@@ -50,3 +50,7 @@ def test_logical_unit_planner_builds_heading_segments_without_provider_state():
     assert [unit["physical_sentence_start"] for unit in units] == [0, 3, 6]
     assert [unit["physical_sentence_end"] for unit in units] == [3, 6, 9]
     assert all(unit["unit_model_version"] == 7 for unit in units)
+    source_block_ids = {id(block) for block in blocks}
+    assert {
+        id(block) for unit in units for block in unit.get("blocks") or []
+    } <= source_block_ids

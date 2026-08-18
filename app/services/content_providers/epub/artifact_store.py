@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import os
 import re
 import tempfile
@@ -16,6 +17,7 @@ from app.services.content_providers.epub.artifact_codec import (
     artifact_envelope,
     artifact_from_envelope,
     canonical_json_bytes,
+    iter_artifact_envelope_bytes,
 )
 from app.services.content_providers.epub.rich_content import ParsedEpubArtifact
 
@@ -109,61 +111,83 @@ class FilesystemEpubArtifactStore:
 
     def save(self, artifact: ParsedEpubArtifact) -> None:
         path = self._path(artifact.artifact_key)
-        envelope_bytes = canonical_json_bytes(artifact_envelope(artifact))
         path.parent.mkdir(parents=True, exist_ok=True)
 
         if path.exists():
-            self._validate_persisted_bytes(path, envelope_bytes)
+            expected_digest, expected_size = self._artifact_envelope_digest(artifact)
+            self._validate_persisted_digest(path, expected_digest, expected_size)
             return
 
-        encoded = gzip.compress(envelope_bytes, compresslevel=6, mtime=0)
         fd, temporary_name = tempfile.mkstemp(
             prefix=f".{artifact.artifact_key}.",
             suffix=".tmp",
             dir=path.parent,
         )
         temporary_path = Path(temporary_name)
+        expected_digest = hashlib.sha256()
+        expected_size = 0
         try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(encoded)
-                stream.flush()
-                os.fsync(stream.fileno())
+            with os.fdopen(fd, "wb") as raw_stream:
+                with gzip.GzipFile(
+                    filename="",
+                    mode="wb",
+                    compresslevel=6,
+                    fileobj=raw_stream,
+                    mtime=0,
+                ) as stream:
+                    for chunk in iter_artifact_envelope_bytes(artifact):
+                        expected_digest.update(chunk)
+                        expected_size += len(chunk)
+                        stream.write(chunk)
+                raw_stream.flush()
+                os.fsync(raw_stream.fileno())
+            digest = expected_digest.digest()
             try:
                 # A hard-link publish is create-if-absent across processes. It
                 # never overwrites an addressed artifact and readers can only
                 # observe the fully written inode.
                 os.link(temporary_path, path)
             except FileExistsError:
-                self._validate_persisted_bytes(path, envelope_bytes)
+                self._validate_persisted_digest(path, digest, expected_size)
             finally:
                 temporary_path.unlink(missing_ok=True)
         except Exception:
             temporary_path.unlink(missing_ok=True)
             raise
 
-        # Validate the published bytes without decoding a second full artifact.
-        # The canonical envelope was already content-address checked above; a
-        # streaming comparison catches truncation and concurrent corruption
-        # without doubling peak memory for large books.
-        self._validate_persisted_bytes(path, envelope_bytes)
+        # Validate the published stream without decoding a second full artifact
+        # or retaining the canonical envelope in memory.
+        self._validate_persisted_digest(path, digest, expected_size)
 
     @staticmethod
-    def _validate_persisted_bytes(path: Path, expected: bytes) -> None:
-        offset = 0
+    def _artifact_envelope_digest(
+        artifact: ParsedEpubArtifact,
+    ) -> tuple[bytes, int]:
+        digest = hashlib.sha256()
+        size = 0
+        for chunk in iter_artifact_envelope_bytes(artifact):
+            digest.update(chunk)
+            size += len(chunk)
+        return digest.digest(), size
+
+    @staticmethod
+    def _validate_persisted_digest(
+        path: Path,
+        expected_digest: bytes,
+        expected_size: int,
+    ) -> None:
+        digest = hashlib.sha256()
+        size = 0
         try:
             with gzip.open(path, "rb") as stream:
                 while chunk := stream.read(1024 * 1024):
-                    end = offset + len(chunk)
-                    if end > len(expected) or chunk != expected[offset:end]:
-                        raise EpubArtifactCorruptError(
-                            f"EPUB artifact {path.name} failed publication validation"
-                        )
-                    offset = end
+                    digest.update(chunk)
+                    size += len(chunk)
         except (OSError, EOFError) as exc:
             raise EpubArtifactCorruptError(
                 f"EPUB artifact {path.name} failed publication validation"
             ) from exc
-        if offset != len(expected):
+        if size != expected_size or digest.digest() != expected_digest:
             raise EpubArtifactCorruptError(
                 f"EPUB artifact {path.name} failed publication validation"
             )

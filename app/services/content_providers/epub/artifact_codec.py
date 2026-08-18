@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -70,20 +71,8 @@ def artifact_semantic_payload(artifact: ParsedEpubArtifact) -> dict[str, Any]:
     paths are likewise omitted; they are rebound after a verified load.
     """
 
-    articles: list[dict[str, Any]] = []
-    for article in artifact.articles:
-        payload = {str(key): _json_value(value) for key, value in article.items()}
-        payload.pop("artifact_key", None)
-        # The whole-book report is stored once below and rebound into article
-        # compatibility projections after load.
-        payload.pop("parse_report", None)
-        articles.append(payload)
-
-    parse_report = {
-        str(key): _json_value(value)
-        for key, value in artifact.parse_report.items()
-        if key != "artifact_key"
-    }
+    articles = [_article_payload(article) for article in artifact.articles]
+    parse_report = _parse_report_payload(artifact.parse_report)
     return {
         "artifact_format_version": artifact.artifact_format_version,
         "build_fingerprint": artifact.build_fingerprint,
@@ -100,9 +89,10 @@ def artifact_semantic_payload(artifact: ParsedEpubArtifact) -> dict[str, Any]:
 
 
 def compute_artifact_key(artifact: ParsedEpubArtifact) -> str:
-    return hashlib.sha256(
-        canonical_json_bytes(artifact_semantic_payload(artifact))
-    ).hexdigest()
+    digest = hashlib.sha256()
+    for chunk in iter_artifact_semantic_payload_bytes(artifact):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
 def artifact_envelope(artifact: ParsedEpubArtifact) -> dict[str, Any]:
@@ -207,6 +197,211 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         return [_json_value(item) for item in value]
     raise TypeError(f"unsupported artifact JSON value: {type(value).__name__}")
+
+
+@dataclass(frozen=True)
+class _CanonicalJsonSegment:
+    value_factory: Callable[[], Any]
+
+
+@dataclass(frozen=True)
+class _LazyJsonObject:
+    items_factory: Callable[[], Iterable[tuple[str, Any]]]
+
+
+@dataclass(frozen=True)
+class _LazyJsonArray:
+    values_factory: Callable[[], Iterable[Any]]
+
+
+def _iter_canonical_json_tokens(value: Any) -> Iterator[bytes]:
+    if isinstance(value, _CanonicalJsonSegment):
+        yield canonical_json_bytes(value.value_factory())
+        return
+    if isinstance(value, Enum):
+        yield from _iter_canonical_json_tokens(value.value)
+        return
+    if value is None or isinstance(value, (bool, int, float, str)):
+        yield json.dumps(
+            value,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return
+    if isinstance(value, BaseModel):
+        yield canonical_json_bytes(value.model_dump(mode="json"))
+        return
+    if isinstance(value, _LazyJsonObject):
+        items = sorted(value.items_factory(), key=lambda item: item[0])
+        yield b"{"
+        for index, (key, item) in enumerate(items):
+            if index:
+                yield b","
+            yield json.dumps(
+                str(key),
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+            yield b":"
+            yield from _iter_canonical_json_tokens(item)
+        yield b"}"
+        return
+    if isinstance(value, Mapping):
+        yield from _iter_canonical_json_tokens(
+            _LazyJsonObject(lambda: ((str(key), item) for key, item in value.items()))
+        )
+        return
+    if isinstance(value, _LazyJsonArray):
+        values = value.values_factory()
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        values = iter(value)
+    else:
+        raise TypeError(f"unsupported artifact JSON value: {type(value).__name__}")
+
+    yield b"["
+    for index, item in enumerate(values):
+        if index:
+            yield b","
+        yield from _iter_canonical_json_tokens(item)
+    yield b"]"
+
+
+def _coalesce_byte_chunks(
+    chunks: Iterable[bytes],
+    *,
+    chunk_size: int = 64 * 1024,
+) -> Iterator[bytes]:
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    pending = bytearray()
+    for chunk in chunks:
+        if len(chunk) >= chunk_size:
+            if pending:
+                yield bytes(pending)
+                pending.clear()
+            yield chunk
+            continue
+        if len(pending) + len(chunk) > chunk_size:
+            yield bytes(pending)
+            pending.clear()
+        pending.extend(chunk)
+    if pending:
+        yield bytes(pending)
+
+
+def iter_canonical_json_bytes(
+    value: Any,
+    *,
+    chunk_size: int = 64 * 1024,
+) -> Iterator[bytes]:
+    """Encode canonical JSON without constructing one whole payload byte string."""
+
+    return _coalesce_byte_chunks(
+        _iter_canonical_json_tokens(value),
+        chunk_size=chunk_size,
+    )
+
+
+def _artifact_semantic_stream_value(artifact: ParsedEpubArtifact) -> _LazyJsonObject:
+    return _LazyJsonObject(
+        lambda: (
+            ("artifact_format_version", artifact.artifact_format_version),
+            ("build_fingerprint", artifact.build_fingerprint),
+            ("source_sha256", artifact.source_sha256),
+            ("source_item_id", artifact.source_item_id),
+            ("parser_schema_version", artifact.parser_schema_version),
+            ("unit_model_version", artifact.unit_model_version),
+            ("index_schema_version", artifact.index_schema_version),
+            (
+                "package",
+                _CanonicalJsonSegment(lambda: _package_payload(artifact.package)),
+            ),
+            (
+                "documents",
+                _LazyJsonArray(
+                    lambda: (
+                        _CanonicalJsonSegment(
+                            lambda document=document: _document_payload(document)
+                        )
+                        for document in artifact.documents
+                    )
+                ),
+            ),
+            (
+                "articles",
+                _LazyJsonArray(
+                    lambda: (
+                        _CanonicalJsonSegment(
+                            lambda article=article: _article_payload(article)
+                        )
+                        for article in artifact.articles
+                    )
+                ),
+            ),
+            (
+                "parse_report",
+                _CanonicalJsonSegment(
+                    lambda: _parse_report_payload(artifact.parse_report)
+                ),
+            ),
+        )
+    )
+
+
+def iter_artifact_semantic_payload_bytes(
+    artifact: ParsedEpubArtifact,
+) -> Iterator[bytes]:
+    """Stream the exact canonical payload addressed by ``artifact_key``."""
+
+    return iter_canonical_json_bytes(_artifact_semantic_stream_value(artifact))
+
+
+def iter_artifact_envelope_bytes(
+    artifact: ParsedEpubArtifact,
+) -> Iterator[bytes]:
+    """Stream and validate one canonical envelope in the same bounded pass."""
+
+    def envelope_chunks() -> Iterator[bytes]:
+        yield b'{"artifact_format_version":'
+        yield canonical_json_bytes(artifact.artifact_format_version)
+        yield b',"artifact_key":'
+        yield canonical_json_bytes(artifact.artifact_key)
+        yield b',"build_fingerprint":'
+        yield canonical_json_bytes(artifact.build_fingerprint)
+        yield b',"payload":'
+
+        semantic_digest = hashlib.sha256()
+        for chunk in iter_artifact_semantic_payload_bytes(artifact):
+            semantic_digest.update(chunk)
+            yield chunk
+        if semantic_digest.hexdigest() != artifact.artifact_key:
+            raise EpubArtifactCodecError(
+                "artifact key does not match deterministic semantic payload"
+            )
+
+        yield b',"source_sha256":'
+        yield canonical_json_bytes(artifact.source_sha256)
+        yield b"}"
+
+    return _coalesce_byte_chunks(envelope_chunks())
+
+
+def _article_payload(article: Mapping[str, Any]) -> dict[str, Any]:
+    payload = {str(key): _json_value(value) for key, value in article.items()}
+    payload.pop("artifact_key", None)
+    # The whole-book report is stored once and rebound after load.
+    payload.pop("parse_report", None)
+    return payload
+
+
+def _parse_report_payload(report: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        str(key): _json_value(value)
+        for key, value in report.items()
+        if key != "artifact_key"
+    }
 
 
 def _package_payload(package: EpubPackage) -> dict[str, Any]:

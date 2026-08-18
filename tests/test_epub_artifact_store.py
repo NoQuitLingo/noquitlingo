@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,15 @@ from app.services.content_providers.epub.artifact import (
     compute_source_sha256,
     project_artifact_articles,
 )
-from app.services.content_providers.epub.artifact_codec import compute_artifact_key
+from app.services.content_providers.epub.artifact_codec import (
+    EpubArtifactCodecError,
+    artifact_envelope,
+    artifact_semantic_payload,
+    canonical_json_bytes,
+    compute_artifact_key,
+    iter_artifact_envelope_bytes,
+    iter_artifact_semantic_payload_bytes,
+)
 from app.services.content_providers.epub.artifact_store import (
     EpubArtifactCorruptError,
     FilesystemEpubArtifactStore,
@@ -97,6 +106,19 @@ def test_filesystem_artifact_round_trip_is_content_addressed_and_path_independen
     assert loaded.articles[0]["blocks"][0].model_dump(mode="json") == (
         artifact.articles[0]["blocks"][0].model_dump(mode="json")
     )
+
+
+def test_streamed_artifact_codec_matches_existing_canonical_bytes(
+    tmp_path: Path,
+) -> None:
+    source = _write_book(tmp_path / "streamed-codec.epub")
+    artifact = _build(source)
+
+    streamed_payload = b"".join(iter_artifact_semantic_payload_bytes(artifact))
+    streamed_envelope = b"".join(iter_artifact_envelope_bytes(artifact))
+
+    assert streamed_payload == canonical_json_bytes(artifact_semantic_payload(artifact))
+    assert streamed_envelope == canonical_json_bytes(artifact_envelope(artifact))
 
 
 def test_project_artifact_articles_shares_one_report_copy_per_projection(
@@ -332,6 +354,20 @@ def test_filesystem_store_rejects_tampered_existing_artifact_on_save(
 
     with pytest.raises(EpubArtifactCorruptError, match="publication validation"):
         store.save(artifact)
+
+
+def test_filesystem_store_removes_temp_file_when_stream_validation_fails(
+    tmp_path: Path,
+) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    artifact = replace(_build(source), artifact_key="0" * 64)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+
+    with pytest.raises(EpubArtifactCodecError, match="artifact key does not match"):
+        store.save(artifact)
+
+    assert not list(store.root.rglob("*.json.gz"))
+    assert not list(store.root.rglob("*.tmp"))
 
 
 def test_filesystem_store_concurrent_writers_converge(tmp_path: Path) -> None:

@@ -480,7 +480,9 @@ class _LogicalUnitPlanner:
         return self._make_candidate("toc_spine_range", units, package)
 
     def _article_blocks(self, article: Dict[str, Any]) -> List[ContentBlock]:
-        return [block.model_copy(deep=True) for block in article.get("blocks") or []]
+        # Candidate plans never mutate blocks. Share them while comparing
+        # strategies and transfer ownership only after one strategy wins.
+        return list(article.get("blocks") or [])
 
     _sentence_anchor_digest = staticmethod(sentence_anchor_digest)
     _v4_sentence_anchor_map = staticmethod(v4_sentence_anchor_map)
@@ -1257,9 +1259,7 @@ class _LogicalUnitPlanner:
                 if boundary_index + 1 < len(boundaries)
                 else len(blocks)
             )
-            segment_blocks = [
-                block.model_copy(deep=True) for block in blocks[start_block:end_block]
-            ]
+            segment_blocks = list(blocks[start_block:end_block])
             sentence_start = sum(
                 len(block.sentences or [])
                 for block in blocks[:start_block]
@@ -1356,9 +1356,7 @@ class _LogicalUnitPlanner:
                 if candidate_index + 1 < len(candidates)
                 else len(blocks)
             )
-            segment_blocks = [
-                block.model_copy(deep=True) for block in blocks[start_block:end_block]
-            ]
+            segment_blocks = list(blocks[start_block:end_block])
             sentence_start = sum(
                 len(block.sentences or [])
                 for block in blocks[:start_block]

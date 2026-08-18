@@ -136,6 +136,9 @@ def build_parsed_epub_artifact(
         extract_structured_blocks=no_reparse,
         get_block_sentence_count=_article_sentence_count,
     )
+    # Logical plans own the selected block references now. Release the complete
+    # physical article wrappers before artifact hashing and publication.
+    del physical_articles
     semantic_counts: Counter[str] = Counter()
     for document in documents:
         semantic_counts.update(document.semantic_counts)
@@ -209,10 +212,10 @@ def build_parsed_epub_artifact(
     ) -> tuple[Mapping[str, Any], ...]:
         frozen: list[Mapping[str, Any]] = []
         for article in logical_articles:
-            # Blocks are copied explicitly below. Avoid deep-copying them once
-            # here and then copying every Pydantic block a second time. The
-            # report is deliberately rebound to the one whole-book object;
-            # artifact_codec already stores it once and rebinds it on load.
+            # Logical planning only shares block references and never mutates
+            # them. Transfer those blocks into the immutable artifact instead
+            # of cloning the whole selected book for draft and final payloads.
+            # Caller-facing projection still returns deep block copies.
             copied = {
                 key: copy.deepcopy(value)
                 for key, value in article.items()
@@ -227,9 +230,7 @@ def build_parsed_epub_artifact(
             copied["index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
             copied["parse_report"] = report
             copied["parse_quality_status"] = report.get("quality_status")
-            copied["blocks"] = tuple(
-                block.model_copy(deep=True) for block in article.get("blocks") or []
-            )
+            copied["blocks"] = tuple(article.get("blocks") or ())
             frozen.append(copied)
         return tuple(frozen)
 
