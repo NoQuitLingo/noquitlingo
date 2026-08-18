@@ -61,10 +61,11 @@ def _project_epub_unit_index_entries(
         }
         if parse_quality_status:
             detail_json["epub_parse_quality_status"] = parse_quality_status
-        if isinstance(article_parse_report, Mapping) and article_parse_report:
-            detail_json["epub_parse_report"] = dict(article_parse_report)
         for field in (*EPUB_UNIT_METADATA_FIELDS, *EPUB_UNIT_INDEX_METADATA_FIELDS):
-            if field in article:
+            # Whole-book diagnostics belong on the candidate and SourceItem.
+            # Persisting the same report on every unit amplifies one book-level
+            # mapping into thousands of independent JSON objects in the database.
+            if field != "epub_parse_report" and field in article:
                 detail_json[field] = article.get(field)
         entry = {
             "source_id": article["source_id"],

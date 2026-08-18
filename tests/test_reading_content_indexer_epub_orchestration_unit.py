@@ -1027,8 +1027,11 @@ async def test_index_reading_content_persists_epub_parse_report_on_source_item(
     await index_reading_content(db_session, generation=1)
 
     await db_session.refresh(item)
+    unit = await db_session.scalar(select(SourceItemUnit))
     assert item.detail_json["epub_parse_quality_status"] == "degraded"
     assert item.detail_json["epub_parse_report"] == parse_report
+    assert unit is not None
+    assert "epub_parse_report" not in unit.detail_json
 
 
 @pytest.mark.asyncio

@@ -310,11 +310,12 @@ class FakeParseReportEpubProvider(FakeV2EpubProvider):
         return self.parse_report
 
 
-def test_build_epub_unit_index_entries_persists_parse_report_metadata():
-    entries = build_epub_unit_index_entries(FakeParseReportEpubProvider(), "book.epub")
+def test_build_epub_index_candidate_stores_parse_report_once_outside_unit_details():
+    candidate = build_epub_index_candidate(FakeParseReportEpubProvider(), "book.epub")
 
-    detail = entries[0]["detail_json"]
+    detail = candidate.entries[0]["detail_json"]
+    assert candidate.parse_report == FakeParseReportEpubProvider.parse_report
     assert detail["epub_parse_quality_status"] == "ready_with_warnings"
-    assert detail["epub_parse_report"] == FakeParseReportEpubProvider.parse_report
+    assert "epub_parse_report" not in detail
     assert detail["fallback_strategy"] == "heading_fallback"
     assert detail["source_file_title"] == "text/part0000.html"

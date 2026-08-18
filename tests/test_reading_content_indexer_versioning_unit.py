@@ -96,6 +96,116 @@ def test_reading_index_fingerprint_includes_epub_schema_identity(
 
 
 @pytest.mark.asyncio
+async def test_active_epub_unit_snapshots_omit_repeated_parse_report(db_session):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source)
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=build_epub_source_id("stable-book", 0),
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=2,
+            detail_json={
+                "artifact_key": "a" * 64,
+                "document_path": "text/chapter.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 2,
+                "sentence_anchor_digest": "digest",
+                "document_spans": [
+                    {
+                        "document_path": "text/chapter.xhtml",
+                        "physical_start": 0,
+                        "physical_end": 2,
+                        "logical_start": 0,
+                        "logical_end": 2,
+                        "sentence_anchor_digest": "digest",
+                    }
+                ],
+                "epub_parse_report": {"large": "x" * (1024 * 1024)},
+            },
+            status="active",
+        )
+    )
+    await db_session.flush()
+
+    snapshots = await reading_content_indexer._load_active_epub_unit_snapshots(
+        db_session, item.id
+    )
+
+    assert len(snapshots) == 1
+    detail = snapshots[0]["detail_json"]
+    assert detail["artifact_key"] == "a" * 64
+    assert detail["document_path"] == "text/chapter.xhtml"
+    assert detail["document_spans"][0]["sentence_anchor_digest"] == "digest"
+    assert "epub_parse_report" not in detail
+
+
+@pytest.mark.asyncio
+async def test_successful_rebuild_removes_legacy_per_unit_parse_report(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source)
+    item.active_epub_artifact_key = "b" * 64
+    mark_instance_library_book(db_session, source, item)
+    identity_detail = {
+        "document_path": "text/chapter.xhtml",
+        "physical_sentence_start": 0,
+        "physical_sentence_end": 2,
+        "sentence_anchor_digest": "digest",
+    }
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=build_epub_source_id("stable-book", 0),
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=2,
+            detail_json={
+                "artifact_key": "b" * 64,
+                "epub_parse_report": {"large": "x" * (1024 * 1024)},
+                **identity_detail,
+            },
+            status="active",
+        )
+    )
+    await db_session.flush()
+    patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "book.epub": [
+                epub_unit_entry(
+                    artifact_key="a" * 64,
+                    progress_total=2,
+                    detail_json=identity_detail,
+                )
+            ]
+        },
+        candidate_details_by_filename={
+            "book.epub": {
+                "parse_report": {"quality_status": "ready"},
+                "parse_quality_status": "ready",
+            }
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert stats["indexed_items"] == 1
+    assert item.active_epub_artifact_key == "a" * 64
+    assert item.detail_json["epub_parse_report"] == {"quality_status": "ready"}
+    assert unit is not None
+    assert "epub_parse_report" not in unit.detail_json
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_skips_current_indexed_item_on_rerun(
     db_session, monkeypatch
 ):

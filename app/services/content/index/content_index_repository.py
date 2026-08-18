@@ -3,6 +3,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import ContentIndexState, SourceItemUnit
@@ -109,7 +110,9 @@ async def upsert_source_item_unit(
     generation: int,
 ) -> SourceItemUnit:
     unit = await db.scalar(
-        select(SourceItemUnit).where(
+        select(SourceItemUnit)
+        .options(defer(SourceItemUnit.detail_json))
+        .where(
             SourceItemUnit.source_item_id == source_item_id,
             SourceItemUnit.unit_index == unit_index,
         )

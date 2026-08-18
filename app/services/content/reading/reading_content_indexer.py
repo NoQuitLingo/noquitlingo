@@ -4,10 +4,11 @@ import logging
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, select
+from sqlalchemy import JSON, Text, cast, func, literal, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
@@ -31,7 +32,6 @@ from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_identity_signatures,
     merge_epub_unit_alias_payload,
     migrate_epub_unit_references_or_raise,
-    snapshot_epub_unit,
 )
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
@@ -400,6 +400,17 @@ def _build_pdf_unit_index_entries(
     return item.item_id, entries
 
 
+def _without_repeated_epub_parse_report(entry: dict[str, Any]) -> dict[str, Any]:
+    detail = entry.get("detail_json")
+    if not isinstance(detail, dict) or "epub_parse_report" not in detail:
+        return entry
+    compact = dict(entry)
+    compact_detail = dict(detail)
+    compact_detail.pop("epub_parse_report", None)
+    compact["detail_json"] = compact_detail
+    return compact
+
+
 def _extract_epub_artifact_key(entries: list[dict[str, Any]]) -> str:
     keys = {
         str(detail.get("artifact_key") or "")
@@ -415,6 +426,57 @@ def _extract_epub_artifact_key(entries: list[dict[str, Any]]) -> str:
     ):
         raise RuntimeError("EPUB index candidate has an invalid artifact key")
     return artifact_key
+
+
+def _compact_epub_unit_detail_expression(db: AsyncSession):
+    detail_column = SourceItemUnit.detail_json
+    bind = db.get_bind()
+    if bind.dialect.name == "postgresql":
+        compact = cast(detail_column, JSONB).op("-")(
+            literal("epub_parse_report", type_=Text)
+        )
+    elif bind.dialect.name == "sqlite":
+        compact = func.json_remove(detail_column, "$.epub_parse_report")
+    else:  # pragma: no cover - production and tests use PostgreSQL/SQLite
+        compact = detail_column
+    return type_coerce(compact, JSON).label("detail_json")
+
+
+async def _load_active_epub_unit_snapshots(
+    db: AsyncSession,
+    source_item_id: int,
+) -> list[dict[str, Any]]:
+    """Load replacement evidence without repeated whole-book diagnostics."""
+
+    rows = (
+        await db.execute(
+            select(
+                SourceItemUnit.source_id,
+                SourceItemUnit.source_type,
+                SourceItemUnit.unit_index,
+                SourceItemUnit.title,
+                SourceItemUnit.progress_unit,
+                SourceItemUnit.progress_total,
+                _compact_epub_unit_detail_expression(db),
+            )
+            .where(SourceItemUnit.source_item_id == source_item_id)
+            .where(SourceItemUnit.source_type == "epub")
+            .where(SourceItemUnit.status == "active")
+        )
+    ).mappings()
+
+    return [
+        {
+            "source_id": str(row["source_id"] or ""),
+            "source_type": str(row["source_type"] or "epub"),
+            "unit_index": int(row["unit_index"] or 0),
+            "title": str(row["title"] or ""),
+            "progress_unit": str(row["progress_unit"] or "sentence"),
+            "progress_total": int(row["progress_total"] or 0),
+            "detail_json": dict(row["detail_json"] or {}),
+        }
+        for row in rows
+    ]
 
 
 def _extract_epub_parse_detail(
@@ -877,7 +939,10 @@ async def index_reading_content(
                 )
                 epub_candidate = await _build_epub_candidate_in_fresh_process(filename)
                 book_id = epub_candidate.source_item_id
-                entries = list(epub_candidate.entries)
+                entries = [
+                    _without_repeated_epub_parse_report(entry)
+                    for entry in epub_candidate.entries
+                ]
         except Exception as exc:
             logger.warning(
                 "Reading index unit build failed: generation=%s item_id=%s title=%s filename=%s error=%s",
@@ -1014,17 +1079,7 @@ async def index_reading_content(
         old_units: list[dict[str, Any]] = []
         old_artifact_key = item.active_epub_artifact_key
         if not is_pdf:
-            old_unit_rows = list(
-                (
-                    await db.scalars(
-                        select(SourceItemUnit)
-                        .where(SourceItemUnit.source_item_id == item.id)
-                        .where(SourceItemUnit.source_type == "epub")
-                        .where(SourceItemUnit.status == "active")
-                    )
-                ).all()
-            )
-            old_units = [snapshot_epub_unit(unit) for unit in old_unit_rows]
+            old_units = await _load_active_epub_unit_snapshots(db, item.id)
             if old_artifact_key:
                 old_index_keys = {
                     str((unit.get("detail_json") or {}).get("artifact_key") or "")
