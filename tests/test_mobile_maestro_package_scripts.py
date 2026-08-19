@@ -194,6 +194,9 @@ def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
     login_screen = (MOBILE_ROOT / "app" / "auth" / "login.tsx").read_text(
         encoding="utf-8"
     )
+    login_surface = (
+        MOBILE_ROOT / "src" / "features" / "auth" / "LoginSurface.tsx"
+    ).read_text(encoding="utf-8")
     expected_login_sequence = '''- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
 - extendedWaitUntil:
     visible: "Add Account|Welcome Back"
@@ -204,12 +207,13 @@ def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
 - tapOn:
     id: "login-submit-button"'''
 
+    assert "<LoginSurface" in login_screen
     for expected_test_id in [
         'testID="login-email-input"',
         'testID="login-password-input"',
         'testID="login-submit-button"',
     ]:
-        assert expected_test_id in login_screen
+        assert expected_test_id in login_surface
     assert "globalThis" in login_screen
     assert "__DEV__" in login_screen
     assert "maestroLogin" in login_screen

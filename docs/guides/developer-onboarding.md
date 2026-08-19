@@ -31,7 +31,7 @@ pnpm turbo dev --filter=@lumoralingo/web
 pnpm turbo dev --filter=@lumoralingo/backend
 pnpm dev:desktop
 pnpm test:ci
-uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
 ## Documentation Map

@@ -60,7 +60,7 @@ pnpm dev:desktop
 
 - Full local fast gate: `./scripts/test.ps1`.
 - Frontend/mobile fast gate: `pnpm test:ci`.
-- Backend fast gate: `uv run pytest tests --ignore=tests/e2e -m "not external and not manual"`.
+- Backend fast gate: `uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile`.
 - Backend integration layer: `uv run pytest tests/integration -m integration -v`.
 - Desktop shell gates: `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.
 - The pre-commit hook is a fast staged-change feedback layer: it runs formatting,

@@ -26,7 +26,7 @@ This playbook defines where backend pytest tests belong and which commands shoul
 ./scripts/test.ps1
 
 # Backend default fast gate, excluding process-level e2e, external providers, and manual checks
-uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 
 # Backend fast integration layer only
 uv run pytest tests/integration -m integration -v
@@ -43,6 +43,24 @@ uv run pytest -m external -v
 
 # Manual verification checks only when explicitly intended
 uv run pytest -m manual -v
+```
+
+## Console Output
+
+The repository default is intentionally concise: compact progress, short failure
+tracebacks, and no expanded warnings summary. The final result still reports the
+warning count, and failures keep their assertion messages and failure/error
+summary.
+
+Use a one-off `addopts` override when investigating skipped tests or warnings.
+These diagnostic commands intentionally run serially so their output stays ordered:
+
+```powershell
+# Full test names, skip reasons, warning bodies, and standard tracebacks
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -o "addopts=-v -ra"
+
+# Compact progress while retaining expanded warning bodies
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -o "addopts=-q --tb=short"
 ```
 
 ## Marker Policy
@@ -66,20 +84,21 @@ Use module-level markers for files that primarily belong to one layer. If a file
 
 ## Default Gate Expectations
 
-The backend default gate must be stable, fast, and external-service-free. It should not require API keys, a running web server, a browser, or external network access.
+The backend default gate must be stable, fast, and external-service-free. It should not require API keys, a running web server, a browser, or external network access. When the marker expression excludes `external`, root test setup clears inherited LLM provider credentials before importing the app so a developer's local `.env` cannot initialize real provider clients during collection.
 
-The root `scripts/test.ps1` command runs `pnpm test:ci` first, then:
+The root `scripts/test.ps1` command runs `pnpm test:ci` first, then uses `pytest-xdist` with the machine's physical core count capped at four. `loadfile` keeps every test module on one worker, preserving module-local ordering and reducing shared-state risk. Focused pytest commands remain serial unless they opt into `-n` explicitly.
 
 ```powershell
-uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
 ## SQLite Vs Postgres Limitation
 
-The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app:
+The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app. Each pytest process receives a process-specific database in the system temp directory so xdist workers cannot drop or mutate another worker's schema:
 
 ```python
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 ```
 

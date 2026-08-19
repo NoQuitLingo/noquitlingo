@@ -97,7 +97,9 @@ async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatc
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(
         db=db_session,
@@ -108,7 +110,7 @@ async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatc
     item = items[0]
     assert item["source_id"] == "epub:book:2"
     assert item["progress_percent"] == 56
-    assert item["updated_at"] == updated_at.replace(tzinfo=None).isoformat()
+    assert item["updated_at"] == updated_at.isoformat()
     assert item["path"] == "/reading?source_id=epub%3Abook%3A2"
 
 

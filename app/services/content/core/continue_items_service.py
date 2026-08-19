@@ -32,7 +32,7 @@ from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
 )
-from app.core.datetime_utils import parse_datetime_string, utc_now
+from app.core.datetime_utils import ensure_utc_datetime, parse_datetime_string, utc_now
 from app.services.core.source_id import parse_source_id
 
 
@@ -40,7 +40,8 @@ PODCAST_OPEN_SESSION_ACTIVE_SECONDS = 30 * 60
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    normalized = ensure_utc_datetime(value)
+    return normalized.isoformat() if normalized else None
 
 
 def _podcast_activity_at(progress: PodcastEpisodeProgress) -> datetime | None:

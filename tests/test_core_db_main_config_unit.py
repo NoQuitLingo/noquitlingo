@@ -256,7 +256,7 @@ def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     )
     monkeypatch.setenv("USE_HTTPS", use_https)
 
-    sys.modules.pop("app.main", None)
+    monkeypatch.delitem(sys.modules, "app.main", raising=False)
 
     runpy.run_module("app.main", run_name="__main__")
     return run_calls

@@ -1,5 +1,7 @@
 import asyncio
 import os
+from pathlib import Path
+from tempfile import gettempdir
 from typing import AsyncGenerator
 
 import pytest
@@ -7,20 +9,49 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-# FORCE Test Database via Environment Variable (Must be done before app imports)
-# Use SQLite for portable testing in CI/Sandbox
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+# FORCE an isolated test database before app imports. A process-specific file keeps
+# concurrent pytest-xdist workers and simultaneous local runs from racing over one
+# SQLite schema while still allowing services with independent engines to share it.
+TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
-from app.core.db import Base, get_db  # noqa: E402
-import app.models.orm  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services.aui import timing as aui_timing  # noqa: E402
+_PROVIDER_CREDENTIAL_ENV_NAMES = (
+    "DEEPSEEK_API_KEY",
+    "MINIMAX_API_KEY",
+    "GEMINI_API_KEY",
+    "DASHSCOPE_API_KEY",
+)
+
+
+def _remove_test_database_files() -> None:
+    for suffix in ("", "-shm", "-wal"):
+        try:
+            Path(f"{TEST_DATABASE_PATH}{suffix}").unlink(missing_ok=True)
+        except OSError:
+            # A separately constructed app engine may still own a Windows handle.
+            # The process-specific temp path prevents that file from being reused.
+            pass
+
+
+_remove_test_database_files()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Keep the external-free gate independent from local provider credentials."""
+
+    mark_expression = config.getoption("markexpr") or ""
+    if "not external" not in mark_expression:
+        return
+    for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
+        os.environ[name] = ""
 
 
 @pytest.fixture
 def fast_aui_streaming(monkeypatch):
     """Preserve AUI scheduling without paying demo presentation delays."""
+
+    from app.services.aui import timing as aui_timing
 
     async def skip_delay(_seconds: float) -> None:
         await asyncio.sleep(0)
@@ -31,6 +62,11 @@ def fast_aui_streaming(monkeypatch):
 @pytest.fixture(scope="session")
 async def db_engine():
     """Create async engine and tables once per session."""
+    from app.core import db as app_db
+    import app.models.orm  # noqa: F401
+
+    Base = app_db.Base
+
     # SQLite-specific args
     connect_args = {"check_same_thread": False} if "sqlite" in TEST_DATABASE_URL else {}
 
@@ -46,9 +82,12 @@ async def db_engine():
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
-    yield engine
-
-    await engine.dispose()
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+        await app_db.engine.dispose()
+        _remove_test_database_files()
 
 
 @pytest.fixture
@@ -91,6 +130,8 @@ async def client(db_session) -> AsyncGenerator[AsyncClient, None]:
     """
     FastAPI Test Client with overridden DB dependency.
     """
+    from app.core.db import get_db
+    from app.main import app
 
     async def override_get_db():
         yield db_session

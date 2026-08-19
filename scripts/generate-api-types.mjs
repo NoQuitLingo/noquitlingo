@@ -51,8 +51,26 @@ function exportCurrentOpenApi() {
   }
 }
 
-async function generateSchemaDeclaration() {
-  const openapi = exportCurrentOpenApi();
+async function readOpenApiFromStdin() {
+  process.stdin.setEncoding("utf8");
+  let source = "";
+  for await (const chunk of process.stdin) {
+    source += chunk;
+  }
+
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    throw new Error(`OpenAPI stdin contained invalid JSON: ${error.message}`, {
+      cause: error,
+    });
+  }
+}
+
+async function generateSchemaDeclaration({ useStdin = false } = {}) {
+  const openapi = useStdin
+    ? await readOpenApiFromStdin()
+    : exportCurrentOpenApi();
   const ast = await openapiTS(openapi);
   return COMMENT_HEADER + astToString(ast);
 }
@@ -100,13 +118,15 @@ async function writeDestinations(generated) {
 
 async function main() {
   const args = new Set(process.argv.slice(2));
-  const supported = new Set(["--check"]);
+  const supported = new Set(["--check", "--stdin"]);
   const unknown = [...args].filter((arg) => !supported.has(arg));
   if (unknown.length > 0) {
     throw new Error(`Unknown argument(s): ${unknown.join(", ")}`);
   }
 
-  const generated = await generateSchemaDeclaration();
+  const generated = await generateSchemaDeclaration({
+    useStdin: args.has("--stdin"),
+  });
   if (args.has("--check")) {
     await checkDestinations(generated);
   } else {

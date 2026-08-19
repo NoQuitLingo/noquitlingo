@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 
@@ -15,9 +16,12 @@ def test_generated_schema_destinations_are_byte_identical():
 
 
 def test_generated_schemas_are_fresh_from_current_backend():
+    from app.main import app
+
     result = subprocess.run(
-        ["node", "scripts/generate-api-types.mjs", "--check"],
+        ["node", "scripts/generate-api-types.mjs", "--check", "--stdin"],
         cwd=REPO_ROOT,
+        input=json.dumps(app.openapi()),
         capture_output=True,
         text=True,
         encoding="utf-8",

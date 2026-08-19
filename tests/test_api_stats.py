@@ -2,6 +2,8 @@ import pytest
 from httpx import AsyncClient
 from unittest.mock import patch, AsyncMock
 
+from app.api.routers.core import stats as stats_router
+
 
 @pytest.mark.asyncio
 async def test_api_get_performance(client: AsyncClient):
@@ -19,9 +21,18 @@ async def test_api_get_performance(client: AsyncClient):
         },
     }
 
-    with patch(
-        "app.api.routers.core.stats.get_performance_data", new_callable=AsyncMock
-    ) as mock_perf:
+    with (
+        patch(
+            "app.api.routers.core.stats.get_performance_data", new_callable=AsyncMock
+        ) as mock_perf,
+        patch.object(
+            stats_router.cache_service,
+            "get",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch.object(stats_router.cache_service, "set", new_callable=AsyncMock),
+    ):
         mock_perf.return_value = mock_performance
 
         response = await client.get("/api/performance?days=30")
