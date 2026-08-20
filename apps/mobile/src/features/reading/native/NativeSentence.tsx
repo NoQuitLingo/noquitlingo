@@ -263,6 +263,22 @@ const getDragState = (
   return "active";
 };
 
+const hasScrollGestureSignalSince = (
+  state: ReadingTouchState | null,
+  startedAt: number,
+  now: number,
+): boolean => {
+  const happenedSince = (elapsedMs: number | null | undefined) =>
+    typeof elapsedMs === "number" &&
+    Number.isFinite(elapsedMs) &&
+    now - Math.max(0, elapsedMs) >= startedAt;
+
+  return (
+    happenedSince(state?.sinceLastScrollEventMs) ||
+    (Boolean(state?.isDragging) && happenedSince(state?.sinceDragStartMs))
+  );
+};
+
 const markerHighlightListeners = new Set<
   (event: NativeSentenceMarkerHighlightEvent) => void
 >();
@@ -819,17 +835,26 @@ export const NativeSentence = React.memo(function NativeSentence({
       const movePx = Math.hypot(moveX, moveY);
       const state = getScrollTouchState?.() || null;
       const dragState = getDragState(state);
+      // Do not use the age of the latest scroll event as proof that a drag is
+      // over. A long render can delay press-out until that event looks stale,
+      // even though the drag began after this token press.
+      const scrollGestureSignalSincePress = hasScrollGestureSignalSince(
+        state,
+        pending.startedAt,
+        now,
+      );
       const shouldCommitFallback =
         durationMs <= TOKEN_FALLBACK_MAX_DURATION_MS &&
         movePx < TOKEN_FALLBACK_CANCEL_MOVE_PX &&
-        dragState !== "active";
+        dragState !== "active" &&
+        !scrollGestureSignalSincePress;
 
       const cancelReason =
         durationMs > TOKEN_FALLBACK_MAX_DURATION_MS
           ? "duration"
           : movePx >= TOKEN_FALLBACK_CANCEL_MOVE_PX
             ? "moved"
-            : dragState === "active"
+            : dragState === "active" || scrollGestureSignalSincePress
               ? "dragging"
               : undefined;
 
@@ -849,16 +874,23 @@ export const NativeSentence = React.memo(function NativeSentence({
           pendingFallbackCommitRef.current = null;
           const latestState = getScrollTouchState?.() || null;
           const latestDragState = getDragState(latestState);
+          const latestNow = getNow();
           const scrollSignalArrivedDuringDefer =
             typeof latestState?.sinceLastScrollEventMs === "number" &&
             Number.isFinite(latestState.sinceLastScrollEventMs) &&
             latestState.sinceLastScrollEventMs <=
               TOKEN_FALLBACK_COMMIT_DEFER_MS;
+          const scrollGestureSignalSincePress = hasScrollGestureSignalSince(
+            latestState,
+            pending.startedAt,
+            latestNow,
+          );
 
           if (
             latestDragState === "active" ||
             latestState?.isMomentum ||
-            scrollSignalArrivedDuringDefer
+            scrollSignalArrivedDuringDefer ||
+            scrollGestureSignalSincePress
           ) {
             canceledTokenPressRef.current = {
               spanKey: spanForTimer.key,

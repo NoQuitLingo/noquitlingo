@@ -203,7 +203,7 @@ describe("NativeSentence", () => {
     );
   });
 
-  it("commits a token lookup when drag state is stale after background loading", () => {
+  it("commits a token lookup when a stale drag predates the press", () => {
     jest.useFakeTimers();
     try {
       const onWordPress = jest.fn();
@@ -221,6 +221,7 @@ describe("NativeSentence", () => {
             sinceScrollEndMs: null,
             sinceMomentumEndMs: null,
             sinceLastScrollEventMs: 220,
+            sinceDragStartMs: 500,
           })}
         />,
       );
@@ -247,6 +248,67 @@ describe("NativeSentence", () => {
         }),
       );
       expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "lookup-handler-start" }),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("cancels a lag-delayed drag when its scroll signal looks stale", () => {
+    jest.useFakeTimers();
+    try {
+      const onWordPress = jest.fn();
+      const onBenchmarkEvent = jest.fn();
+      let touchState = {
+        isScrollActive: false,
+        isDragging: false,
+        isMomentum: false,
+        sinceScrollEndMs: null as number | null,
+        sinceMomentumEndMs: null as number | null,
+        sinceLastScrollEventMs: null as number | null,
+        sinceDragStartMs: null as number | null,
+      };
+      render(
+        <NativeSentence
+          text="Focus on clarity."
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+          onBenchmarkEvent={onBenchmarkEvent}
+          getScrollTouchState={() => touchState}
+        />,
+      );
+
+      const token = screen.getByTestId("token-0-focus");
+      fireEvent(token, "pressIn", touchEvent(10, 20));
+      act(() => {
+        jest.advanceTimersByTime(400);
+      });
+      touchState = {
+        isScrollActive: true,
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 200,
+        sinceDragStartMs: 350,
+      };
+      fireEvent(token, "pressOut", touchEvent(11, 20));
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+
+      expect(onWordPress).not.toHaveBeenCalled();
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "tap",
+          phase: "press-out-cancel",
+          dragState: "stale",
+          cancelReason: "dragging",
+          sinceLastScrollEventMs: 200,
+        }),
+      );
+      expect(onBenchmarkEvent).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: "lookup-handler-start" }),
       );
     } finally {
