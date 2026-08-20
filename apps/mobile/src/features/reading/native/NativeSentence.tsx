@@ -135,6 +135,10 @@ const cjkNoBreakUnitStyle = {
 
 const sentenceContainerStyle = { marginBottom: 18 };
 const hardBreakStyle = { height: 0, width: "100%" as const };
+// This subtree only uses explicit React Native styles. NativeWind otherwise
+// inserts a CssInterop component around every token-level Text/View, doubling
+// the hottest fiber path during long-chapter mounts without adding styling.
+const disableCssInteropProps = { cssInterop: false } as const;
 
 export const getNativeInlineSemanticStyle = (
   semantics: string[] | undefined,
@@ -940,6 +944,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     if (span.hardBreak) {
       return (
         <View
+          {...disableCssInteropProps}
           key={span.key}
           testID={`hard-break-${sentenceIndex}-${span.charStart ?? 0}`}
           style={hardBreakStyle}
@@ -963,6 +968,7 @@ export const NativeSentence = React.memo(function NativeSentence({
 
     return (
       <Text
+        {...disableCssInteropProps}
         key={span.key}
         testID={
           canPress && span.lookupText
@@ -1012,20 +1018,27 @@ export const NativeSentence = React.memo(function NativeSentence({
   const renderedUnits = layoutUnits.map((unit) => {
     if (unit.spans.length === 1) return renderSpan(unit.spans[0]);
     return (
-      <View key={unit.key} style={cjkNoBreakUnitStyle}>
+      <View
+        {...disableCssInteropProps}
+        key={unit.key}
+        style={cjkNoBreakUnitStyle}
+      >
         {unit.spans.map(renderSpan)}
       </View>
     );
   });
 
   const sentenceBody = lightweight ? (
-    <Text style={sentenceTextStyle}>
+    <Text {...disableCssInteropProps} style={sentenceTextStyle}>
       {lightweightRuns.map((run) => (
         <React.Fragment key={run.key}>
           {run.hardBreak ? (
             "\n"
           ) : (
-            <Text style={getNativeInlineSemanticStyle(run.inlineSemantics)}>
+            <Text
+              {...disableCssInteropProps}
+              style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+            >
               {run.text}
             </Text>
           )}
@@ -1034,6 +1047,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     </Text>
   ) : (
     <View
+      {...disableCssInteropProps}
       testID={`native-token-row-${sentenceIndex}`}
       style={sentenceTokenRowStyle}
     >
@@ -1053,6 +1067,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   if (onSentencePress) {
     return (
       <Pressable
+        {...disableCssInteropProps}
         testID={`sentence-${sentenceIndex}`}
         onLayout={handleContainerLayout}
         onPress={() => onSentencePress(text, sentenceIndex)}
@@ -1069,6 +1084,7 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   return (
     <View
+      {...disableCssInteropProps}
       testID={`sentence-${sentenceIndex}`}
       onLayout={handleContainerLayout}
       style={

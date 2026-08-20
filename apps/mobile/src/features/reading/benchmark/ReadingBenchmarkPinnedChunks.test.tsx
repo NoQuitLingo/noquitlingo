@@ -279,6 +279,57 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     );
   });
 
+  it("waits for a scheduled chunk to commit before queuing another", async () => {
+    const events: any[] = [];
+    vi.useFakeTimers();
+
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={2}
+        initialChunkCount={1}
+      />,
+    );
+
+    const renderer = screen.getByTestId("pinned-reading-renderer");
+    const fireNearBottomScroll = () => {
+      fireEvent.scroll(renderer, {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    };
+
+    act(() => {
+      fireNearBottomScroll();
+      vi.advanceTimersByTime(230);
+      fireNearBottomScroll();
+      vi.advanceTimersByTime(230);
+      fireNearBottomScroll();
+      vi.advanceTimersByTime(230);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      events
+        .filter(
+          (event) =>
+            event.type === "pinned-chunk-append" && event.chunkIndex > 0,
+        )
+        .map((event) => event.chunkIndex),
+    ).toEqual([1]);
+    expect(screen.getByTestId("pinned-chunk-1")).toBeTruthy();
+    expect(screen.queryByTestId("pinned-chunk-2")).toBeNull();
+  });
+
   it("does not chain appends from scroll events with stale content height", async () => {
     const events: any[] = [];
     vi.useFakeTimers();

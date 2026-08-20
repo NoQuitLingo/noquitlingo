@@ -362,6 +362,10 @@ export const NativePinnedReadingRenderer = forwardRef<
   const scheduledAppendCancelRef = useRef<(() => void) | null>(null);
   const scheduledAppendTargetRef = useRef<number | null>(null);
   const scheduledAppendReasonRef = useRef(pinnedChunkReason);
+  // A scheduled transition updates mountedChunkRangeRef before React commits the
+  // matching tree. Without this gate, repeated layout/scroll callbacks can use
+  // that speculative range to queue every remaining chunk into one commit.
+  const appendAwaitingCommitRef = useRef(false);
   const appendedChunksRef = useRef<Set<number>>(new Set());
   const pendingPrependCompensationRef =
     useRef<PendingPrependCompensation | null>(null);
@@ -422,6 +426,7 @@ export const NativePinnedReadingRenderer = forwardRef<
 
   useEffect(() => {
     mountedChunkRangeRef.current = mountedChunkRange;
+    appendAwaitingCommitRef.current = false;
   }, [mountedChunkRange]);
 
   const setScrollActivity = useCallback(
@@ -648,7 +653,7 @@ export const NativePinnedReadingRenderer = forwardRef<
 
   const scheduleAppendChunksThrough = useCallback(
     (chunkIndex: number, reason = pinnedChunkReason) => {
-      if (!plan.chunks.length) {
+      if (!plan.chunks.length || appendAwaitingCommitRef.current) {
         return;
       }
 
@@ -684,6 +689,7 @@ export const NativePinnedReadingRenderer = forwardRef<
           return;
         }
 
+        appendAwaitingCommitRef.current = true;
         startTransition(() => {
           appendChunksThrough(target, pendingReason);
         });
@@ -977,6 +983,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     sentenceLocalLayoutsRef.current.clear();
     itemIndexToSentenceIndicesRef.current.clear();
     pendingPrependCompensationRef.current = null;
+    appendAwaitingCommitRef.current = false;
     mountedChunkRangeRef.current = initialChunkRange;
     setMountedChunkRange(initialChunkRange);
     emitBenchmarkEvent({
