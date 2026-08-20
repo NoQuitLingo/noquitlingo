@@ -85,6 +85,7 @@ import {
 import {
   buildReadingArticleRoute,
   getNextReadingContentReviewRoute,
+  shouldUsePinnedReadingRendererForRoute,
 } from "../../src/features/reading/readingEntryRoute";
 import {
   formatLookupButtonLabel,
@@ -1003,8 +1004,13 @@ function ReadingScreen() {
     resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
   const resumeNonce = typeof resume_nonce === "string" ? resume_nonce : "";
   const isContinueResumeRequest = resume === "1" || Boolean(resumeNonce);
-  const shouldUsePinnedReadingRenderer =
-    !isPageReader && (renderer === "pinned" || isContinueResumeRequest);
+  const shouldUsePinnedReadingRenderer = shouldUsePinnedReadingRendererForRoute(
+    {
+      isPageReader,
+      requestedRenderer: renderer,
+      isContinueResumeRequest,
+    },
+  );
 
   useEffect(() => {
     if (!isContentReviewMode || reviewResumeSentenceIndex === null) return;

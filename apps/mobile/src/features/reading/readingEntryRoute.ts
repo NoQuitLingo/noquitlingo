@@ -7,6 +7,17 @@ export const normalizeInitialReadingBookId = (
   return value || null;
 };
 
+// Continue still uses its resume nonce to force a fresh anchor restore, but it
+// must share the bounded FlatList renderer used by ordinary chapter entry.
+export const shouldUsePinnedReadingRendererForRoute = ({
+  isPageReader,
+  requestedRenderer,
+}: {
+  isPageReader: boolean;
+  requestedRenderer?: string | null;
+  isContinueResumeRequest?: boolean;
+}) => !isPageReader && requestedRenderer === "pinned";
+
 export const buildReadingArticleRoute = (
   sourceId: string,
   sourceTitle?: string | null,

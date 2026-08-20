@@ -5,6 +5,7 @@ import {
   buildReadingContentReviewRoute,
   getNextReadingContentReviewRoute,
   normalizeInitialReadingBookId,
+  shouldUsePinnedReadingRendererForRoute,
 } from "./readingEntryRoute";
 
 describe("reading entry route helpers", () => {
@@ -13,6 +14,36 @@ describe("reading entry route helpers", () => {
       "the-economist-2026",
     );
     expect(normalizeInitialReadingBookId(["first", "second"])).toBe("first");
+  });
+
+  it("keeps homepage resume requests on the virtualized prose renderer", () => {
+    expect(
+      shouldUsePinnedReadingRendererForRoute({
+        isPageReader: false,
+        requestedRenderer: undefined,
+        isContinueResumeRequest: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("allows the pinned renderer only when explicitly requested", () => {
+    expect(
+      shouldUsePinnedReadingRendererForRoute({
+        isPageReader: false,
+        requestedRenderer: "pinned",
+        isContinueResumeRequest: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("never selects the pinned renderer for page content", () => {
+    expect(
+      shouldUsePinnedReadingRendererForRoute({
+        isPageReader: true,
+        requestedRenderer: "pinned",
+        isContinueResumeRequest: true,
+      }),
+    ).toBe(false);
   });
 
   it("builds the mobile reading detail route from a source id", () => {
