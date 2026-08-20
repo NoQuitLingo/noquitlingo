@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import { useAuthStore } from "@lumoralingo/store";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { colorTokens } from "../../../styles/tokens";
@@ -174,6 +175,11 @@ vi.mock("../../nav/useNavBackHandler", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  localStorageAdapter: {
+    getItem: vi.fn(async () => null),
+    removeItem: vi.fn(async () => undefined),
+    setItem: vi.fn(async () => undefined),
+  },
   authService: {
     getAccessToken: sourcesScreenMocks.getAccessToken,
     isTokenExpired: sourcesScreenMocks.isTokenExpired,
@@ -339,6 +345,16 @@ const localLibrary: {
   ],
 };
 
+const buildTestUser = (id: string) => ({
+  id,
+  email: `${id}@example.com`,
+  username: id,
+  avatar_url: null,
+  role: "user" as const,
+  is_active: true,
+  created_at: "2026-01-01T00:00:00Z",
+});
+
 const flattenStyle = (style: unknown): Record<string, unknown> => {
   if (Array.isArray(style)) {
     return Object.assign({}, ...style.map(flattenStyle));
@@ -401,6 +417,7 @@ describe("SourcesScreen local library", () => {
       status: "idle",
     });
     sourcesScreenMocks.focusEffectCleanups = [];
+    useAuthStore.setState({ user: buildTestUser("user-a") });
     resetSourcesScreenShelfSession();
   });
 
@@ -415,6 +432,46 @@ describe("SourcesScreen local library", () => {
       await Promise.resolve();
     });
   };
+
+  it("reloads shelf state when the authenticated account changes", async () => {
+    const nextAccountLibrary = {
+      ...localLibrary,
+      sources: localLibrary.sources.map((source, sourceIndex) =>
+        sourceIndex === 0
+          ? {
+              ...source,
+              items: source.items.map((item, itemIndex) =>
+                itemIndex === 0
+                  ? {
+                      ...item,
+                      item_db_id: 909,
+                      item_id: "new-account-book",
+                      title: "New Account Book",
+                    }
+                  : item,
+              ),
+            }
+          : source,
+      ),
+    };
+    sourcesScreenMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce(localLibrary)
+      .mockResolvedValueOnce(nextAccountLibrary);
+
+    const rendered = renderWithProviders(<SourcesScreen hideBack />);
+    await waitFor(() => expect(rendered.getByText("Book One")).toBeTruthy());
+
+    await act(async () => {
+      useAuthStore.setState({ user: buildTestUser("user-b") });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("New Account Book")).toBeTruthy();
+    });
+    expect(screen.queryByText("Book One")).toBeNull();
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+  });
 
   it("uses the shared Home backdrop for a continuous status-bar surface", async () => {
     await renderSourcesScreen();
@@ -1613,6 +1670,7 @@ describe("SourcesScreen local library", () => {
 
   it("restores loaded shelf state and scroll offset after route remount", async () => {
     setSourcesScreenShelfSessionForTest({
+      accountScopeKey: "user-a",
       activeLibraryCollectionKey: null,
       activeSourceId: "builtin:reading:local",
       loadedLibraryCollectionKey: null,
