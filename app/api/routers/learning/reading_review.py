@@ -118,6 +118,7 @@ async def start_reading_review_session(
                 else None
             ),
             signals=[_signal_response(signal) for signal in result.signals],
+            highlight_sentence_indexes=list(result.highlight_sentence_indexes),
         )
         if not result.resumed:
             await _record_mutation(

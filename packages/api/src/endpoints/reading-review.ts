@@ -34,6 +34,7 @@ export interface StartReadingReviewSessionResponse {
   resumed: boolean;
   progress?: { sentence_index?: number | null } | null;
   signals: ReadingReviewSignal[];
+  highlight_sentence_indexes?: number[];
 }
 
 export interface ReadingReviewSignalRequest {

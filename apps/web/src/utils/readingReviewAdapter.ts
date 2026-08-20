@@ -28,6 +28,7 @@ export type StartReadingReviewSessionResponse = {
   resumed: boolean;
   progress?: { sentence_index?: number | null } | null;
   signals: ReadingReviewSignalPayload[];
+  highlight_sentence_indexes?: number[];
 };
 
 const endpointId = (id: ReadingReviewEntityId) =>

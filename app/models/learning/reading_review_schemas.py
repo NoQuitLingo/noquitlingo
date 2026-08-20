@@ -70,6 +70,7 @@ class StartReadingReviewSessionResponse(BaseModel):
     resumed: bool
     progress: ReadingReviewProgress | None = None
     signals: list[ReadingReviewSignalResponse] = Field(default_factory=list)
+    highlight_sentence_indexes: list[int] = Field(default_factory=list)
 
 
 class CompleteReadingReviewSessionResponse(BaseModel):

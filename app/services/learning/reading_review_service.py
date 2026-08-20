@@ -20,6 +20,7 @@ from app.models.orm import (
     ReviewSchedule,
     SourceItem,
     SourceItemUnit,
+    UserMasteredLexicalItem,
 )
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
@@ -70,6 +71,7 @@ class ReadingSessionStart:
     schedule: ReviewSchedule
     session: ReadingReviewSession
     signals: tuple[ReadingReviewSessionSignal, ...]
+    highlight_sentence_indexes: tuple[int, ...]
     resumed: bool
 
 
@@ -432,6 +434,35 @@ async def _session_signals(
     return tuple(rows.all())
 
 
+async def _review_highlight_sentence_indexes(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_id: int,
+) -> tuple[int, ...]:
+    mastered_evidence = (
+        select(UserMasteredLexicalItem.id)
+        .where(
+            UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.item_type == ReadingReviewEvidence.query_type,
+            UserMasteredLexicalItem.canonical_text
+            == ReadingReviewEvidence.normalized_query,
+        )
+        .correlate(ReadingReviewEvidence)
+        .exists()
+    )
+    sentence_indexes = await db.scalars(
+        select(ReadingReviewEvidence.sentence_index)
+        .distinct()
+        .where(
+            ReadingReviewEvidence.review_item_id == item_id,
+            ~mastered_evidence,
+        )
+        .order_by(ReadingReviewEvidence.sentence_index)
+    )
+    return tuple(int(sentence_index) for sentence_index in sentence_indexes)
+
+
 async def start_reading_review_session(
     *,
     db: AsyncSession,
@@ -444,15 +475,29 @@ async def start_reading_review_session(
     item = await _item_for_user(db, user_id=user_id, item_id=item_id)
     schedule = await lock_schedule(db, item.schedule_id)
     require_due_schedule(schedule, now=started_at)
+    highlight_sentence_indexes = await _review_highlight_sentence_indexes(
+        db,
+        user_id=user_id,
+        item_id=item.id,
+    )
     session = await _unfinished_session(db, item_id=item.id, lock=True)
     resumed = session is not None
     if session is None:
+        initial_progress = (
+            {"sentence_index": highlight_sentence_indexes[0]}
+            if highlight_sentence_indexes
+            else None
+        )
         try:
             async with db.begin_nested():
                 session = ReadingReviewSession(
                     review_item_id=item.id,
                     status="unfinished",
                     started_at=started_at,
+                    progress_state=initial_progress,
+                    progress_updated_at=(
+                        started_at if initial_progress is not None else None
+                    ),
                 )
                 db.add(session)
                 await db.flush()
@@ -476,6 +521,7 @@ async def start_reading_review_session(
         schedule=schedule,
         session=session,
         signals=signals,
+        highlight_sentence_indexes=highlight_sentence_indexes,
         resumed=resumed,
     )
 

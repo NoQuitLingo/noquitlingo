@@ -170,7 +170,9 @@ async def test_reading_session_resumes_and_completion_is_idempotent(db_session):
     )
 
     assert first_start.resumed is False
+    assert first_start.highlight_sentence_indexes == (1,)
     assert resumed.resumed is True
+    assert resumed.highlight_sentence_indexes == (1,)
     assert resumed.session.id == first_start.session.id
 
     await record_reading_session_signal(
@@ -220,6 +222,96 @@ async def test_reading_session_resumes_and_completion_is_idempotent(db_session):
     assert first_completion.signal_count == 1
     assert first_completion.rating == "Hard"
     assert transition_count == 1
+
+
+@pytest.mark.asyncio
+async def test_new_reading_session_starts_at_first_unmastered_evidence_and_resumes_progress(
+    db_session,
+):
+    from app.services.learning.lexical_mastery_service import set_lexical_mastery
+    from app.services.learning.reading_review_service import (
+        record_ordinary_reading_query,
+        start_reading_review_session,
+        update_reading_review_progress,
+    )
+
+    await _add_reading_unit(db_session)
+    observed_at = _now() - timedelta(days=2)
+    enrolled = await record_ordinary_reading_query(
+        db=db_session,
+        user_id="u1",
+        source_type="epub",
+        unit_source_id="epub:book:0",
+        sentence_index=8,
+        sentence_text="The final visible clue appears here.",
+        query="final",
+        observed_at=observed_at,
+        commit=False,
+    )
+    await record_ordinary_reading_query(
+        db=db_session,
+        user_id="u1",
+        source_type="epub",
+        unit_source_id="epub:book:0",
+        sentence_index=2,
+        sentence_text="The mastered clue appears first.",
+        query="mastered",
+        observed_at=observed_at + timedelta(seconds=1),
+        commit=False,
+    )
+    await record_ordinary_reading_query(
+        db=db_session,
+        user_id="u1",
+        source_type="epub",
+        unit_source_id="epub:book:0",
+        sentence_index=5,
+        sentence_text="The first active clue appears here.",
+        query="active",
+        observed_at=observed_at + timedelta(seconds=2),
+        commit=False,
+    )
+    await set_lexical_mastery(
+        db=db_session,
+        user_id="u1",
+        text="mastered",
+        mastered=True,
+        commit=False,
+        invalidate=False,
+    )
+
+    started = await start_reading_review_session(
+        db=db_session,
+        user_id="u1",
+        item_id=enrolled.item.id,
+        started_at=_now(),
+        commit=False,
+    )
+
+    assert started.resumed is False
+    assert started.highlight_sentence_indexes == (5, 8)
+    assert started.session.progress_state == {"sentence_index": 5}
+    assert started.session.progress_updated_at == _now()
+
+    await update_reading_review_progress(
+        db=db_session,
+        user_id="u1",
+        session_id=started.session.id,
+        sentence_index=9,
+        updated_at=_now() + timedelta(minutes=1),
+        commit=False,
+    )
+    resumed = await start_reading_review_session(
+        db=db_session,
+        user_id="u1",
+        item_id=enrolled.item.id,
+        started_at=_now() + timedelta(minutes=2),
+        commit=False,
+    )
+
+    assert resumed.resumed is True
+    assert resumed.highlight_sentence_indexes == (5, 8)
+    assert resumed.session.id == started.session.id
+    assert resumed.session.progress_state == {"sentence_index": 9}
 
 
 @pytest.mark.asyncio

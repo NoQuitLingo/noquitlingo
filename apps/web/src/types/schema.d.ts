@@ -8593,6 +8593,8 @@ export interface components {
             progress?: components["schemas"]["ReadingReviewProgress"] | null;
             /** Signals */
             signals?: components["schemas"]["ReadingReviewSignalResponse"][];
+            /** Highlight Sentence Indexes */
+            highlight_sentence_indexes?: number[];
         };
         /** StartSessionRequest */
         StartSessionRequest: {

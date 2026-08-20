@@ -70,6 +70,10 @@ import {
   reviewSignalsToLookupItems,
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
+import {
+  getReadingReviewHighlightNavigationTarget,
+  getReadingReviewHighlightSentenceIndexes,
+} from "../../src/features/reading/readingReviewNavigation";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
 import {
   addSuppressedReadingHighlight,
@@ -132,6 +136,7 @@ import {
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
+import { ReadingReviewHighlightNavigation } from "../../src/features/reading/native/ReadingReviewHighlightNavigation";
 import {
   ReadingTocSheet,
   type ReadingTocProgress,
@@ -391,6 +396,11 @@ function ReadingScreen() {
   const [reviewResumeSentenceIndex, setReviewResumeSentenceIndex] = useState<
     number | null
   >(null);
+  const [reviewHighlightCursor, setReviewHighlightCursor] = useState<
+    number | null
+  >(null);
+  const [reviewEvidenceSentenceIndexes, setReviewEvidenceSentenceIndexes] =
+    useState<number[] | null>(null);
   const reviewResumeOriginSentenceIndexRef = useRef<number | null | undefined>(
     undefined,
   );
@@ -437,6 +447,8 @@ function ReadingScreen() {
     setReviewSessionId(null);
     setReviewSignals({});
     setReviewResumeSentenceIndex(null);
+    setReviewHighlightCursor(null);
+    setReviewEvidenceSentenceIndexes(null);
     reviewResumeOriginSentenceIndexRef.current = undefined;
     setReviewSheetVisible(false);
   }, [id, reviewItemId]);
@@ -471,9 +483,17 @@ function ReadingScreen() {
             ]),
           ),
         );
-        setReviewResumeSentenceIndex(
+        const initialSentenceIndex =
           typeof response.progress?.sentence_index === "number"
             ? response.progress.sentence_index
+            : null;
+        setReviewResumeSentenceIndex(initialSentenceIndex);
+        setReviewHighlightCursor(
+          response.resumed ? null : initialSentenceIndex,
+        );
+        setReviewEvidenceSentenceIndexes(
+          Array.isArray(response.highlight_sentence_indexes)
+            ? response.highlight_sentence_indexes
             : null,
         );
       })
@@ -966,6 +986,46 @@ function ReadingScreen() {
         ? [...renderLookupItems, ...reviewSignalLookupItems]
         : renderLookupItems,
     [renderLookupItems, reviewSignalLookupItems],
+  );
+  const reviewHighlightSentenceIndexes = useMemo(() => {
+    if (!isContentReviewMode) return [];
+    const baselineItems =
+      reviewEvidenceSentenceIndexes === null
+        ? renderLookupItems
+        : reviewEvidenceSentenceIndexes.map((sentenceIndex) => ({
+            sentenceIndex,
+          }));
+    return getReadingReviewHighlightSentenceIndexes(
+      [...baselineItems, ...reviewSignalLookupItems],
+      allSentences.length,
+    );
+  }, [
+    allSentences.length,
+    isContentReviewMode,
+    renderLookupItems,
+    reviewEvidenceSentenceIndexes,
+    reviewSignalLookupItems,
+  ]);
+  const reviewHighlightNavigationTargets = useMemo(
+    () => ({
+      previous: getReadingReviewHighlightNavigationTarget({
+        sentenceIndexes: reviewHighlightSentenceIndexes,
+        currentSentenceIndex: visibleSentenceIndex,
+        navigatedSentenceIndex: reviewHighlightCursor,
+        direction: "up",
+      }),
+      next: getReadingReviewHighlightNavigationTarget({
+        sentenceIndexes: reviewHighlightSentenceIndexes,
+        currentSentenceIndex: visibleSentenceIndex,
+        navigatedSentenceIndex: reviewHighlightCursor,
+        direction: "down",
+      }),
+    }),
+    [
+      reviewHighlightCursor,
+      reviewHighlightSentenceIndexes,
+      visibleSentenceIndex,
+    ],
   );
 
   const renderArticle = useMemo(
@@ -1740,6 +1800,9 @@ function ReadingScreen() {
   }, [isPageReader, setRestorePhase, setTrackerProgressSuppressed]);
 
   const handleReaderUserScrollBegin = useCallback(() => {
+    if (isContentReviewMode) {
+      setReviewHighlightCursor(null);
+    }
     const normalizedSourceId = articleSourceId.trim();
     const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
     if (
@@ -1771,6 +1834,7 @@ function ReadingScreen() {
     markRestoreSettled();
   }, [
     articleSourceId,
+    isContentReviewMode,
     isPageReader,
     markRestoreSettled,
     restoreRequestKey,
@@ -2215,8 +2279,9 @@ function ReadingScreen() {
 
   const handleReviewJumpToSentence = useCallback((sentenceIndex: number) => {
     setReviewSheetVisible(false);
+    setReviewHighlightCursor(sentenceIndex);
     lastKnownSentenceIndexRef.current = sentenceIndex;
-    rendererRef.current?.jumpToSentence(sentenceIndex);
+    rendererRef.current?.jumpToSentence(sentenceIndex, { align: "center" });
   }, []);
 
   const handleTocSelect = useCallback(
@@ -2613,35 +2678,42 @@ function ReadingScreen() {
       </View>
 
       {isContentReviewMode ? (
-        <TouchableOpacity
-          accessibilityLabel="Open article review drawer"
-          activeOpacity={1}
-          className="absolute bottom-6 left-4 right-4 flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() => setReviewSheetVisible(true)}
-        >
-          <View className="flex-1 min-w-0 pr-3">
-            <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
-              Article Review
-            </Text>
-            <Text
-              className="mt-1 text-xs leading-5 text-text-secondary"
-              numberOfLines={1}
-            >
-              {isReviewSessionLoading
-                ? "Starting review session..."
-                : reviewSessionId
-                  ? `${reviewSignalsList.length} unclear item${reviewSignalsList.length === 1 ? "" : "s"} marked`
-                  : "Session unavailable"}
-            </Text>
-          </View>
-          <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
-            <ListChecks color={colorTokens.text.inverse} size={16} />
-            <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
-              Open
-            </Text>
-          </View>
-        </TouchableOpacity>
+        <View className="absolute bottom-6 left-4 right-4 gap-2">
+          <ReadingReviewHighlightNavigation
+            previousTarget={reviewHighlightNavigationTargets.previous}
+            nextTarget={reviewHighlightNavigationTargets.next}
+            onJumpToSentence={handleReviewJumpToSentence}
+          />
+          <TouchableOpacity
+            accessibilityLabel="Open article review drawer"
+            activeOpacity={1}
+            className="flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => setReviewSheetVisible(true)}
+          >
+            <View className="flex-1 min-w-0 pr-3">
+              <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
+                Article Review
+              </Text>
+              <Text
+                className="mt-1 text-xs leading-5 text-text-secondary"
+                numberOfLines={1}
+              >
+                {isReviewSessionLoading
+                  ? "Starting review session..."
+                  : reviewSessionId
+                    ? `${reviewSignalsList.length} unclear item${reviewSignalsList.length === 1 ? "" : "s"} marked`
+                    : "Session unavailable"}
+              </Text>
+            </View>
+            <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
+              <ListChecks color={colorTokens.text.inverse} size={16} />
+              <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
+                Open
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
       ) : null}
 
       {readerChromeState.showTextLearningControls && !isContentReviewMode ? (
