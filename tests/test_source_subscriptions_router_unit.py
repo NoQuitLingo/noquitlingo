@@ -152,6 +152,21 @@ async def test_local_source_library_route_searches_before_paginating(
     assert source["item_count"] == 2
     assert source["has_more_items"] is False
 
+    exact_response = await client.get(
+        "/api/content/local-source-library",
+        params={
+            "source_id": "builtin:reading:local",
+            "item_id": "course-101-one",
+            "items_limit": 1,
+            "include_collections": False,
+        },
+    )
+
+    assert exact_response.status_code == 200
+    exact_source = exact_response.json()["sources"][0]
+    assert [item["item_id"] for item in exact_source["items"]] == ["course-101-one"]
+    assert exact_source["item_count"] == 1
+
 
 @pytest.mark.asyncio
 async def test_local_source_library_route_returns_collapsed_library_collections(

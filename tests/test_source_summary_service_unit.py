@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import event, select
+from sqlalchemy.dialects import postgresql
 
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
@@ -843,6 +844,91 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
     assert [item.item_id for item in second_page.sources[0].items] == [
         "failed-newest",
     ]
+
+
+def test_local_source_library_query_literals_static_shelf_index_predicates():
+    source = ContentSource(
+        id=2,
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        status="active",
+    )
+    conditions = source_summary_service._source_item_page_conditions(
+        source=source,
+        item_id=None,
+        collection=None,
+        library_kind=None,
+    )
+    statement = (
+        select(OrmSourceItem.id)
+        .where(*conditions)
+        .order_by(*source_summary_service._source_item_order_by())
+        .limit(36)
+    )
+
+    compiled = statement.compile(
+        dialect=postgresql.dialect(),
+        compile_kwargs={"render_postcompile": True},
+    )
+    sql = str(compiled)
+
+    assert "source_items.status = 'active'" in sql
+    assert "source_items.item_type = 'book'" in sql
+    assert "source_items.detail_json ->> 'local_book_id'" in sql
+    assert "source_items.detail_json ->> 'source_format'" in sql
+    assert "source_items.detail_json ->> 'index_status'" in sql
+    assert "source_items.detail_json ->> 'index_error'" in sql
+    assert set(compiled.params.values()) <= {2, 36}
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_filters_an_exact_item_id(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="first-book",
+                title="First Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="target:book",
+                title="Target Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        item_id="target:book",
+        items_limit=1,
+        include_collections=False,
+    )
+
+    source = response.sources[0]
+    assert [item.item_id for item in source.items] == ["target:book"]
+    assert source.item_count == 1
+    assert source.has_more_items is False
+    assert source.library_collections == []
 
 
 @pytest.mark.asyncio

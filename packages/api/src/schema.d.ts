@@ -13744,6 +13744,7 @@ export interface operations {
         parameters: {
             query?: {
                 source_id?: string | null;
+                item_id?: string | null;
                 collection_key?: string | null;
                 search_query?: string | null;
                 items_limit?: number | null;

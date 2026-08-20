@@ -34,6 +34,27 @@ describe("sourcesApi", () => {
     );
   });
 
+  it("requests an exact shelf item with cancellation support", async () => {
+    apiGetMock.mockResolvedValue({ schema_version: "1.0", sources: [] });
+    const signal = new AbortController().signal;
+
+    await sourcesApi.getLocalSourceLibrary(
+      {
+        sourceId: "builtin:reading:local",
+        itemId: "book:chaptered",
+        itemsLimit: 1,
+        itemsOffset: 0,
+        includeCollections: false,
+      },
+      signal,
+    );
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/local-source-library?source_id=builtin%3Areading%3Alocal&item_id=book%3Achaptered&items_limit=1&items_offset=0&include_collections=false",
+      { signal },
+    );
+  });
+
   it("routes manual AI collection preview and apply requests", async () => {
     apiPostMock.mockResolvedValue({ schema_version: "1.0" });
     const signal = new AbortController().signal;

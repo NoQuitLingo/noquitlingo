@@ -2,38 +2,97 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildComicSourceCards,
-  buildEpubCoverMap,
+  buildReadingSourceCards,
   buildSourceSummaryPreviewSources,
 } from "./sourceCards";
 
-describe("buildEpubCoverMap", () => {
-  it("does not keep inline data images as catalog cover fallbacks", () => {
-    expect(
-      buildEpubCoverMap([
-        {
-          id: "book-a",
-          filename: "book-a.epub",
-          title: "Book A",
-          thumbnail_url: "data:image/jpeg;base64,abc",
-        },
-      ] as any),
-    ).toEqual({});
+describe("buildReadingSourceCards", () => {
+  it("maps paged EPUB and PDF shelf items without inline cover payloads", () => {
+    const sources = buildReadingSourceCards([
+      {
+        item_db_id: 1,
+        item_id: "book-a",
+        title: "Book A",
+        item_type: "book",
+        mode_capabilities: { reading: "native" },
+        source_format: "epub",
+        index_status: "indexed",
+        cover: { thumbnail_url: "data:image/jpeg;base64,abc" },
+      },
+      {
+        item_db_id: 2,
+        item_id: "book-pdf",
+        title: "Book PDF",
+        item_type: "book",
+        mode_capabilities: { reading: "native" },
+        source_format: "pdf",
+        index_status: "indexed",
+        cover: { thumbnail_url: "/pdf-thumb.jpg" },
+      },
+    ]);
+
+    expect(sources[0]).toMatchObject({
+      id: "epub:book-a",
+      sourceType: "epub",
+      collectionId: "reading",
+      coverImage: undefined,
+    });
+    expect(sources[1]).toMatchObject({
+      id: "pdf:book-pdf:0",
+      sourceType: "pdf",
+      collectionId: "reading",
+    });
+    expect(sources[1].coverImage).toContain("/pdf-thumb.jpg");
+  });
+
+  it("preserves queued and failed index states", () => {
+    const sources = buildReadingSourceCards([
+      {
+        item_db_id: 3,
+        item_id: "queued",
+        title: "Queued Book",
+        item_type: "book",
+        mode_capabilities: { reading: "native" },
+        source_format: "epub",
+        index_status: "queued",
+      },
+      {
+        item_db_id: 4,
+        item_id: "blocked",
+        title: "Blocked Book",
+        item_type: "book",
+        mode_capabilities: { reading: "unsupported" },
+        source_format: "azw3",
+        index_status: "failed",
+        index_error: "DRM protection detected",
+      },
+    ]);
+
+    expect(sources[0]).toMatchObject({ stat: "Queued" });
+    expect(sources[0]).not.toHaveProperty("isProblem");
+    expect(sources[1]).toMatchObject({
+      stat: "DRM blocked",
+      isProblem: true,
+      problemLabel: "DRM blocked",
+      problemDetail: "DRM protection detected",
+    });
   });
 });
 
 describe("buildComicSourceCards", () => {
   it("adds readable comics to the Visual Reading collection", () => {
     const sources = buildComicSourceCards([
-        {
-          id: "comic-id",
-          filename: "sample.cbz",
-          title: "Sample Comic",
-          format: "cbz",
-          page_count: 184,
-          thumbnail_url: "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-          metadata: {},
-        },
-      ]);
+      {
+        id: "comic-id",
+        filename: "sample.cbz",
+        title: "Sample Comic",
+        format: "cbz",
+        page_count: 184,
+        thumbnail_url:
+          "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+        metadata: {},
+      },
+    ]);
 
     expect(sources).toMatchObject([
       {
@@ -51,16 +110,16 @@ describe("buildComicSourceCards", () => {
 
   it("keeps invalid comic archives as problem cards without reader action", () => {
     const sources = buildComicSourceCards([
-        {
-          id: "bad-id",
-          filename: "bad.cbz",
-          title: "bad",
-          format: "cbz",
-          page_count: 0,
-          thumbnail_url: null,
-          metadata: { error: "Comic archive is not a valid ZIP/CBZ file" },
-        },
-      ]);
+      {
+        id: "bad-id",
+        filename: "bad.cbz",
+        title: "bad",
+        format: "cbz",
+        page_count: 0,
+        thumbnail_url: null,
+        metadata: { error: "Comic archive is not a valid ZIP/CBZ file" },
+      },
+    ]);
 
     expect(sources).toMatchObject([
       {
@@ -76,7 +135,6 @@ describe("buildComicSourceCards", () => {
       },
     ]);
   });
-
 });
 
 describe("buildSourceSummaryPreviewSources", () => {
@@ -161,7 +219,8 @@ describe("buildSourceSummaryPreviewSources", () => {
               item_id: "book-a",
               title: "Book A",
               subtitle: "Local Library",
-              cover_url: "/api/content/asset?source_id=local-book:book-a:0&path=cover",
+              cover_url:
+                "/api/content/asset?source_id=local-book:book-a:0&path=cover",
               thumbnail_url:
                 "/api/content/asset?source_id=local-book:book-a:0&path=cover-thumb&v=v1",
             },
@@ -189,7 +248,8 @@ describe("buildSourceSummaryPreviewSources", () => {
               item_id: "book-a",
               title: "Book A",
               subtitle: "Local Library",
-              cover_url: "/api/content/asset?source_id=local-book:book-a:0&path=cover",
+              cover_url:
+                "/api/content/asset?source_id=local-book:book-a:0&path=cover",
               thumbnail_url: "   ",
             },
           ],

@@ -67,6 +67,43 @@ const sourceSummaryWithCountsButNoPreviews = () => ({
   },
 });
 
+const readingShelfItem = (
+  itemId: string,
+  title: string,
+  overrides: Record<string, unknown> = {},
+) => ({
+  item_db_id: Array.from(itemId).reduce(
+    (total, character) => total + character.charCodeAt(0),
+    0,
+  ),
+  item_id: itemId,
+  title,
+  item_type: "book",
+  mode_capabilities: { reading: "native", sentence_study: "derivable" },
+  source_format: "epub",
+  index_status: "indexed",
+  ...overrides,
+});
+
+const localReadingLibrary = (
+  items: ReturnType<typeof readingShelfItem>[] = [],
+) => ({
+  schema_version: "1.0",
+  sources: [
+    {
+      source_db_id: 1,
+      source_id: "builtin:reading:local",
+      source_type: "reading",
+      title: "Local Reading Library",
+      items,
+      item_count: items.length,
+      items_limit: 36,
+      items_offset: 0,
+      has_more_items: false,
+    },
+  ],
+});
+
 const navMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   subscribeToPodcast: vi.fn(),
@@ -77,6 +114,7 @@ const navMocks = vi.hoisted(() => ({
   getContinueItems: vi.fn(),
   getPracticeToday: vi.fn(),
   getSourceSummary: vi.fn(),
+  getLocalSourceLibrary: vi.fn(),
   getPodcastFeeds: vi.fn(),
   getEpubUnitsWithStatus: vi.fn(),
   preloadPodcastRoute: vi.fn(),
@@ -100,6 +138,17 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
+
+vi.mock("@lumoralingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    sourcesApi: {
+      ...actual.sourcesApi,
+      getLocalSourceLibrary: navMocks.getLocalSourceLibrary,
+    },
+  };
+});
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
@@ -151,6 +200,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockReset();
     navMocks.getPracticeToday.mockReset();
     navMocks.getSourceSummary.mockReset();
+    navMocks.getLocalSourceLibrary.mockReset();
     navMocks.getPodcastFeeds.mockReset();
     navMocks.getEpubUnitsWithStatus.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
@@ -171,6 +221,7 @@ describe("NavDashboard behavior", () => {
         "visual-reading": { count: 0, previews: [] },
       },
     });
+    navMocks.getLocalSourceLibrary.mockResolvedValue(localReadingLibrary());
     navMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     navMocks.getContinueItems.mockResolvedValue({
       items: [
@@ -499,32 +550,15 @@ describe("NavDashboard behavior", () => {
 
   it("prioritizes the first reading collection cover on direct collection load", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => ({
-        schema_version: "1.0",
-        collections: {
-          reading:
-            options?.collection === "reading"
-              ? {
-                  count: 1,
-                  previews: [
-                    {
-                      id: "epub:971:065eafb32f935ab9",
-                      source_type: "epub",
-                      item_id: "065eafb32f935ab9",
-                      title: "Atlantic March 2026",
-                      subtitle: "Local EPUB Library",
-                      cover_url:
-                        "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
-                    },
-                  ],
-                }
-              : { count: 0, previews: [] },
-          podcast: { count: 0, previews: [] },
-          audiobook: { count: 0, previews: [] },
-          "visual-reading": { count: 0, previews: [] },
-        },
-      }),
+    navMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibrary([
+        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026", {
+          cover: {
+            thumbnail_url:
+              "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
+          },
+        }),
+      ]),
     );
 
     const { container } = render(
@@ -535,10 +569,15 @@ describe("NavDashboard behavior", () => {
 
     await screen.findByText("Reading Sources");
     await waitFor(() => {
-      expect(navMocks.getSourceSummary).toHaveBeenCalledWith({
-        collection: "reading",
-        previewLimit: 5000,
-      });
+      expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledWith(
+        {
+          sourceId: "builtin:reading:local",
+          itemsLimit: 36,
+          itemsOffset: 0,
+          includeCollections: false,
+        },
+        expect.any(AbortSignal),
+      );
     });
     await waitFor(() => {
       expect(
@@ -555,32 +594,10 @@ describe("NavDashboard behavior", () => {
     expect(cover).toHaveAttribute("fetchpriority", "high");
   });
 
-  it("does not request per-subscription shelf data for reading collection details", async () => {
+  it("requests one bounded local shelf page for reading collection details", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => ({
-        schema_version: "1.0",
-        collections: {
-          reading:
-            options?.collection === "reading"
-              ? {
-                  count: 1,
-                  previews: [
-                    {
-                      id: "epub:901:local-book",
-                      source_type: "epub",
-                      item_id: "local-book",
-                      title: "Local Book",
-                      subtitle: "Local EPUB Library",
-                    },
-                  ],
-                }
-              : { count: 0, previews: [] },
-          podcast: { count: 0, previews: [] },
-          audiobook: { count: 0, previews: [] },
-          "visual-reading": { count: 0, previews: [] },
-        },
-      }),
+    navMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibrary([readingShelfItem("local-book", "Local Book")]),
     );
 
     render(
@@ -598,7 +615,18 @@ describe("NavDashboard behavior", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
     });
-    expect(navMocks.getSourceSummary).toHaveBeenCalledWith({
+    expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+    expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledWith(
+      {
+        sourceId: "builtin:reading:local",
+        itemsLimit: 36,
+        itemsOffset: 0,
+        includeCollections: false,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(navMocks.getEpubCatalog).not.toHaveBeenCalled();
+    expect(navMocks.getSourceSummary).not.toHaveBeenCalledWith({
       collection: "reading",
       previewLimit: 5000,
     });
@@ -612,6 +640,12 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue(
       sourceSummaryWithReadingPreviews(),
+    );
+    navMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibrary([
+        readingShelfItem("book-one", "Book One"),
+        readingShelfItem("book-two", "Book Two"),
+      ]),
     );
 
     const { container } = render(
@@ -659,26 +693,8 @@ describe("NavDashboard behavior", () => {
 
   it("keeps collection loading visible while collection details are still loading", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    const detailSummary = createDeferred<{
-      schema_version: string;
-      collections: Record<string, { count: number; previews: unknown[] }>;
-    }>();
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => {
-        if (options?.collection === "reading") {
-          return detailSummary.promise;
-        }
-        return {
-          schema_version: "1.0",
-          collections: {
-            reading: { count: 0, previews: [] },
-            podcast: { count: 0, previews: [] },
-            audiobook: { count: 0, previews: [] },
-            "visual-reading": { count: 0, previews: [] },
-          },
-        };
-      },
-    );
+    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
+    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
 
     render(
       <MemoryRouter initialEntries={["/nav?collection=reading"]}>
@@ -687,34 +703,17 @@ describe("NavDashboard behavior", () => {
     );
 
     await waitFor(() => {
-      expect(navMocks.getSourceSummary).toHaveBeenCalledWith({
-        collection: "reading",
-        previewLimit: 5000,
-      });
+      expect(navMocks.getLocalSourceLibrary).toHaveBeenCalled();
     });
     expect(
       screen.getByRole("status", { name: /loading reading sources/i }),
     ).toBeVisible();
 
-    detailSummary.resolve({
-      schema_version: "1.0",
-      collections: {
-        reading: {
-          count: 1,
-          previews: [
-            {
-              id: "epub:902:065eafb32f935ab9",
-              source_type: "epub",
-              item_id: "065eafb32f935ab9",
-              title: "Atlantic March 2026",
-            },
-          ],
-        },
-        podcast: { count: 0, previews: [] },
-        audiobook: { count: 0, previews: [] },
-        "visual-reading": { count: 0, previews: [] },
-      },
-    });
+    detailPage.resolve(
+      localReadingLibrary([
+        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026"),
+      ]),
+    );
     await waitFor(() => {
       expect(screen.getAllByText("Atlantic March 2026").length).toBeGreaterThan(
         0,
@@ -725,26 +724,8 @@ describe("NavDashboard behavior", () => {
   it("shows collection loading instead of the home skeleton when Reading Sources opens before home critical data finishes", async () => {
     const critical = createDeferred<{ items: unknown[] }>();
     navMocks.getContinueItems.mockReturnValue(critical.promise);
-    const detailSummary = createDeferred<{
-      schema_version: string;
-      collections: Record<string, { count: number; previews: unknown[] }>;
-    }>();
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => {
-        if (options?.collection === "reading") {
-          return detailSummary.promise;
-        }
-        return {
-          schema_version: "1.0",
-          collections: {
-            reading: { count: 0, previews: [] },
-            podcast: { count: 0, previews: [] },
-            audiobook: { count: 0, previews: [] },
-            "visual-reading": { count: 0, previews: [] },
-          },
-        };
-      },
-    );
+    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
+    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
 
     render(
       <MemoryRouter initialEntries={["/nav?collection=reading"]}>
@@ -770,16 +751,9 @@ describe("NavDashboard behavior", () => {
       title: "Reading Sources",
       label: /loading reading sources/i,
       setup: () => {
-        const detailSummary =
-          createDeferred<ReturnType<typeof emptySourceSummary>>();
-        navMocks.getSourceSummary.mockImplementation(
-          async (options?: { collection?: string; previewLimit?: number }) => {
-            if (options?.collection === "reading") {
-              return detailSummary.promise;
-            }
-            return emptySourceSummary();
-          },
-        );
+        const detailPage =
+          createDeferred<ReturnType<typeof localReadingLibrary>>();
+        navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
       },
     },
     {
@@ -883,26 +857,11 @@ describe("NavDashboard behavior", () => {
       .spyOn(window, "scrollTo")
       .mockImplementation(() => undefined);
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    const detailSummary = createDeferred<{
-      schema_version: string;
-      collections: Record<string, { count: number; previews: unknown[] }>;
-    }>();
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => {
-        if (options?.collection === "reading") {
-          return detailSummary.promise;
-        }
-        return {
-          schema_version: "1.0",
-          collections: {
-            reading: { count: 1, previews: [] },
-            podcast: { count: 0, previews: [] },
-            audiobook: { count: 0, previews: [] },
-            "visual-reading": { count: 0, previews: [] },
-          },
-        };
-      },
+    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithCountsButNoPreviews(),
     );
+    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
 
     render(
       <MemoryRouter>
@@ -1491,28 +1450,10 @@ describe("NavDashboard behavior", () => {
     expect(rail.className).not.toContain("touch-pan-x");
   });
 
-  it("shows source loading state for direct source links until collection details are available", async () => {
+  it("shows source loading state for direct source links until the exact shelf item is available", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    const detailSummary = createDeferred<{
-      schema_version: string;
-      collections: Record<string, { count: number; previews: unknown[] }>;
-    }>();
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => {
-        if (options?.collection === "reading") {
-          return detailSummary.promise;
-        }
-        return {
-          schema_version: "1.0",
-          collections: {
-            reading: { count: 0, previews: [] },
-            podcast: { count: 0, previews: [] },
-            audiobook: { count: 0, previews: [] },
-            "visual-reading": { count: 0, previews: [] },
-          },
-        };
-      },
-    );
+    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
+    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
 
     render(
       <MemoryRouter
@@ -1525,63 +1466,27 @@ describe("NavDashboard behavior", () => {
     );
 
     await waitFor(() => {
-      expect(navMocks.getSourceSummary).toHaveBeenCalledWith({
-        collection: "reading",
-        previewLimit: 5000,
-      });
+      expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledWith(
+        expect.objectContaining({ itemId: "065eafb32f935ab9" }),
+        expect.any(AbortSignal),
+      );
     });
     expect(
       screen.getByRole("status", { name: /loading reading sources/i }),
     ).toBeVisible();
 
-    detailSummary.resolve({
-      schema_version: "1.0",
-      collections: {
-        reading: {
-          count: 1,
-          previews: [
-            {
-              id: "epub:902:065eafb32f935ab9",
-              source_type: "epub",
-              item_id: "065eafb32f935ab9",
-              title: "Atlantic March 2026",
-            },
-          ],
-        },
-        podcast: { count: 0, previews: [] },
-        audiobook: { count: 0, previews: [] },
-        "visual-reading": { count: 0, previews: [] },
-      },
-    });
+    detailPage.resolve(
+      localReadingLibrary([
+        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026"),
+      ]),
+    );
     expect(await screen.findByText("Study Modes")).toBeVisible();
   });
 
   it("shows a source problem instead of study modes when EPUB detail loading fails", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => ({
-        schema_version: "1.0",
-        collections: {
-          reading:
-            options?.collection === "reading"
-              ? {
-                  count: 1,
-                  previews: [
-                    {
-                      id: "epub:902:local-book-drm",
-                      source_type: "epub",
-                      item_id: "local-book-drm",
-                      title: "DRM Book",
-                      subtitle: "Local EPUB Library",
-                    },
-                  ],
-                }
-              : { count: 0, previews: [] },
-          podcast: { count: 0, previews: [] },
-          audiobook: { count: 0, previews: [] },
-          "visual-reading": { count: 0, previews: [] },
-        },
-      }),
+    navMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibrary([readingShelfItem("local-book-drm", "DRM Book")]),
     );
     navMocks.getEpubUnitsWithStatus.mockRejectedValue(
       new Error("Local book conversion failed"),
@@ -1606,37 +1511,18 @@ describe("NavDashboard behavior", () => {
 
   it("does not request EPUB unit status for a known problem source", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => ({
-        schema_version: "1.0",
-        collections: {
-          reading:
-            options?.collection === "reading"
-              ? {
-                  count: 1,
-                  previews: [
-                    {
-                      id: "epub:902:local-book-drm",
-                      source_type: "epub",
-                      item_id: "local-book-drm",
-                      title: "DRM Book",
-                      subtitle: "Local EPUB Library",
-                      summary:
-                        "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
-                      stat: "DRM blocked",
-                      is_problem: true,
-                      problem_label: "DRM blocked",
-                      problem_detail:
-                        "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
-                    },
-                  ],
-                }
-              : { count: 0, previews: [] },
-          podcast: { count: 0, previews: [] },
-          audiobook: { count: 0, previews: [] },
-          "visual-reading": { count: 0, previews: [] },
-        },
-      }),
+    navMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibrary([
+        readingShelfItem("local-book-drm", "DRM Book", {
+          mode_capabilities: {
+            reading: "derivable",
+            sentence_study: "derivable",
+          },
+          source_format: "azw3",
+          index_status: "failed",
+          index_error: "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
+        }),
+      ]),
     );
 
     render(
@@ -1655,31 +1541,15 @@ describe("NavDashboard behavior", () => {
 
   it("prioritizes the active source cover on direct source load", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockImplementation(
-      async (options?: { collection?: string; previewLimit?: number }) => ({
-        schema_version: "1.0",
-        collections: {
-          reading:
-            options?.collection === "reading"
-              ? {
-                  count: 1,
-                  previews: [
-                    {
-                      id: "epub:903:065eafb32f935ab9",
-                      source_type: "epub",
-                      item_id: "065eafb32f935ab9",
-                      title: "Atlantic March 2026",
-                      cover_url:
-                        "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
-                    },
-                  ],
-                }
-              : { count: 0, previews: [] },
-          podcast: { count: 0, previews: [] },
-          audiobook: { count: 0, previews: [] },
-          "visual-reading": { count: 0, previews: [] },
-        },
-      }),
+    navMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibrary([
+        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026", {
+          cover: {
+            thumbnail_url:
+              "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
+          },
+        }),
+      ]),
     );
 
     const { container } = render(

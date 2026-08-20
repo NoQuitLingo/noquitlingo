@@ -174,16 +174,21 @@ export const sourcesApi = {
     ) as Promise<SourceSummaryResponse>;
   },
 
-  async getLocalSourceLibrary(options?: {
-    sourceId?: string | null;
-    collectionKey?: string | null;
-    searchQuery?: string | null;
-    itemsLimit?: number;
-    itemsOffset?: number;
-    includeCollections?: boolean;
-  }) {
+  async getLocalSourceLibrary(
+    options?: {
+      sourceId?: string | null;
+      itemId?: string | null;
+      collectionKey?: string | null;
+      searchQuery?: string | null;
+      itemsLimit?: number;
+      itemsOffset?: number;
+      includeCollections?: boolean;
+    },
+    signal?: AbortSignal,
+  ) {
     const params = new URLSearchParams();
     if (options?.sourceId) params.set("source_id", options.sourceId);
+    if (options?.itemId) params.set("item_id", options.itemId);
     if (options?.collectionKey)
       params.set("collection_key", options.collectionKey);
     if (options?.searchQuery) params.set("search_query", options.searchQuery);
@@ -197,7 +202,9 @@ export const sourcesApi = {
       params.set("include_collections", String(options.includeCollections));
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return apiGet(`/api/content/local-source-library${suffix}`) as Promise<{
+    const path = `/api/content/local-source-library${suffix}`;
+    const request = signal ? apiGet(path, { signal }) : apiGet(path);
+    return request as Promise<{
       schema_version: string;
       sources: LocalSourceLibrarySource[];
     }>;

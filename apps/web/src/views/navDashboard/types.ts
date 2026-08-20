@@ -22,20 +22,6 @@ export interface DownloadItem {
   status: string;
 }
 
-export interface EpubCatalogItem {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-  index_status?: string | null;
-  source_format?: string | null;
-}
-
-export interface EpubCatalogMeta {
-  coverImage?: string;
-  indexStatus?: string | null;
-  sourceFormat?: string | null;
-}
-
 export interface ComicCatalogItem {
   id?: string;
   filename?: string;

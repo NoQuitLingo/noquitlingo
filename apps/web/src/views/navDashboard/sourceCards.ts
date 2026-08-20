@@ -1,10 +1,10 @@
+import type { SourceShelfItem } from "@lumoralingo/api";
+
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { titleGlyph, withTone } from "./coverCard";
 import type {
   CollectionId,
   ComicCatalogItem,
-  EpubCatalogItem,
-  EpubCatalogMeta,
   PodcastFeedItem,
   SourceSummaryResponse,
   SourceCard,
@@ -16,52 +16,76 @@ export const safeTitle = (value: unknown, fallback = "Untitled") => {
   return trimmed || fallback;
 };
 
-export const buildEpubCoverMap = (
-  catalogItems: EpubCatalogItem[],
-): Record<string, string> => {
-  const coverMap: Record<string, string> = {};
-  for (const item of catalogItems) {
-    if (!item || typeof item !== "object") continue;
-    const key =
-      typeof item.filename === "string" && item.filename.trim()
-        ? item.filename.trim()
-        : typeof item.id === "string" && item.id.trim()
-          ? item.id.trim()
-          : "";
-    const thumb = resolveListCoverImageUrl({ thumbnail_url: item.thumbnail_url }) || "";
-    if (key && thumb) {
-      coverMap[key] = thumb;
-    }
-  }
-  return coverMap;
+export const getReadingSourceCardId = (item: SourceShelfItem): string => {
+  const sourceFormat = item.source_format?.trim().toLowerCase();
+  return sourceFormat === "pdf"
+    ? `pdf:${item.item_id}:0`
+    : `epub:${item.item_id}`;
 };
 
-export const buildEpubCatalogMetaMap = (
-  catalogItems: EpubCatalogItem[],
-): Record<string, EpubCatalogMeta> => {
-  const metaMap: Record<string, EpubCatalogMeta> = {};
-  for (const item of catalogItems) {
-    if (!item || typeof item !== "object") continue;
-    const filename =
-      typeof item.filename === "string" && item.filename.trim()
-        ? item.filename.trim()
-        : "";
-    const id =
-      typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
-    const coverImage =
-      resolveListCoverImageUrl({ thumbnail_url: item.thumbnail_url }) || undefined;
-    const meta: EpubCatalogMeta = {
-      ...(coverImage ? { coverImage } : {}),
-      indexStatus:
-        typeof item.index_status === "string" ? item.index_status : null,
-      sourceFormat:
-        typeof item.source_format === "string" ? item.source_format : null,
+export const buildReadingSourceCards = (
+  items: SourceShelfItem[],
+): SourceCard[] =>
+  items.map((item, index) => {
+    const sourceFormat = item.source_format?.trim().toLowerCase();
+    const sourceType = sourceFormat === "pdf" ? "pdf" : "epub";
+    const indexStatus = item.index_status?.trim() || null;
+    const sourceFormatLabel = sourceFormat?.toUpperCase() || "EPUB";
+    const isProblem =
+      indexStatus === "failed" ||
+      indexStatus === "migration_blocked" ||
+      indexStatus === "pending_materialization";
+    const problemLabel =
+      indexStatus === "migration_blocked"
+        ? "Learning migration"
+        : indexStatus === "pending_materialization"
+          ? "Unsupported"
+          : item.index_error?.toLowerCase().includes("drm")
+            ? "DRM blocked"
+            : "Conversion failed";
+    const problemDetail =
+      item.index_error?.trim() ||
+      (indexStatus === "migration_blocked"
+        ? "Saved reading and review positions are being migrated. Try again after indexing finishes."
+        : indexStatus === "pending_materialization"
+          ? `${sourceFormatLabel} reading is not ready yet.`
+          : `${sourceFormatLabel} could not be indexed.`);
+    const indexStat =
+      indexStatus === "indexing"
+        ? "Indexing"
+        : indexStatus === "discovered" ||
+            indexStatus === "queued" ||
+            indexStatus === "pending"
+          ? "Queued"
+          : indexStatus === "too_many_units"
+            ? "Too large"
+            : indexStatus && indexStatus !== "indexed"
+              ? "Not ready"
+              : null;
+
+    return {
+      id: getReadingSourceCardId(item),
+      sourceType,
+      itemId: item.item_id,
+      collectionId: "reading",
+      title: safeTitle(item.title),
+      subtitle: sourceType === "pdf" ? "PDF document" : "EPUB source",
+      summary:
+        item.summary ||
+        (sourceType === "pdf" ? "PDF document" : "Reading source"),
+      stat: isProblem ? problemLabel : indexStat || "Ready",
+      coverGlyph: titleGlyph(item.title),
+      coverTone: withTone(index),
+      coverImage: resolveListCoverImageUrl(item),
+      ...(isProblem
+        ? {
+            isProblem: true,
+            problemLabel,
+            problemDetail,
+          }
+        : {}),
     };
-    if (filename) metaMap[filename] = meta;
-    if (id) metaMap[id] = meta;
-  }
-  return metaMap;
-};
+  });
 
 export const buildPodcastSourceCards = (
   podcastFeeds: PodcastFeedItem[],
@@ -89,15 +113,21 @@ export const buildComicSourceCards = (
   comicCatalog.map((item, index) => {
     const itemId = safeTitle(item.id || item.filename, `comic-${index}`);
     const format = safeTitle(item.format, "comic").toUpperCase();
-    const pageCount = Number.isFinite(item.page_count) ? item.page_count || 0 : 0;
-    const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-    const error = typeof metadata.error === "string" ? metadata.error.trim() : "";
+    const pageCount = Number.isFinite(item.page_count)
+      ? item.page_count || 0
+      : 0;
+    const metadata =
+      item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+    const error =
+      typeof metadata.error === "string" ? metadata.error.trim() : "";
     const problemLabel =
-      typeof metadata.problem_label === "string" && metadata.problem_label.trim()
+      typeof metadata.problem_label === "string" &&
+      metadata.problem_label.trim()
         ? metadata.problem_label.trim()
         : "Unreadable archive";
     const problemDetail =
-      typeof metadata.problem_detail === "string" && metadata.problem_detail.trim()
+      typeof metadata.problem_detail === "string" &&
+      metadata.problem_detail.trim()
         ? metadata.problem_detail.trim()
         : error;
     const isProblem = pageCount <= 0 || Boolean(error);
@@ -110,7 +140,8 @@ export const buildComicSourceCards = (
       title: safeTitle(item.title || item.filename, "Untitled comic"),
       subtitle: isProblem ? problemLabel : `${format} comic`,
       summary: isProblem
-        ? problemDetail || "LumoraLingo found this file, but it cannot be opened as a readable Visual Reading comic."
+        ? problemDetail ||
+          "LumoraLingo found this file, but it cannot be opened as a readable Visual Reading comic."
         : "Image-based story with saved page progress.",
       stat: isProblem
         ? "Needs attention"
@@ -155,8 +186,7 @@ export const buildSourceSummaryPreviewSources = (
         ...(item.source_type === "audiobook"
           ? {
               audiobookOrigin: item.audiobook_origin ?? "remote",
-              audiobookAvailability:
-                item.audiobook_availability ?? ["remote"],
+              audiobookAvailability: item.audiobook_availability ?? ["remote"],
             }
           : {}),
         ...(isProblem

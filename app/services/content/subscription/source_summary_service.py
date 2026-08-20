@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from sqlalchemy import and_, case, false, func, or_, select
+from sqlalchemy import JSON, and_, case, false, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import AsyncSessionLocal
@@ -305,28 +305,40 @@ async def _source_item_inventories(
     return inventories
 
 
+def _static_query_literal(value: str | int):
+    """Inline fixed shelf-query values so PostgreSQL can use expression indexes."""
+    return literal(value, literal_execute=True)
+
+
+def _source_item_detail_text(key: str):
+    key_literal = literal(
+        key,
+        type_=JSON.JSONStrIndexType(),
+        literal_execute=True,
+    )
+    return SourceItem.detail_json[key_literal].as_string()
+
+
 def _source_item_visibility_conditions(source: ContentSource) -> list[Any]:
     conditions: list[Any] = [
         SourceItem.source_db_id == source.id,
-        SourceItem.status == "active",
+        SourceItem.status == _static_query_literal("active"),
     ]
     if source.source_type != "reading":
         return conditions
     if source.source_id != "builtin:reading:local":
         return [*conditions, false()]
 
-    local_book_id = func.trim(SourceItem.detail_json["local_book_id"].as_string())
-    source_format = func.lower(
-        func.trim(SourceItem.detail_json["source_format"].as_string())
-    )
+    local_book_id = func.trim(_source_item_detail_text("local_book_id"))
+    source_format = func.lower(func.trim(_source_item_detail_text("source_format")))
     return [
         *conditions,
-        SourceItem.item_type == "book",
+        SourceItem.item_type == _static_query_literal("book"),
         local_book_id.is_not(None),
-        local_book_id != "",
+        local_book_id != _static_query_literal(""),
         source_format.is_not(None),
-        source_format != "",
-        source_format != "plain_text",
+        source_format != _static_query_literal(""),
+        source_format != _static_query_literal("plain_text"),
     ]
 
 
@@ -343,7 +355,7 @@ def _source_item_collection_condition(
     if item_ids:
         predicates.append(SourceItem.item_id.in_(item_ids))
 
-    folder_key = func.trim(SourceItem.detail_json["library_folder_key"].as_string())
+    folder_key = func.trim(_source_item_detail_text("library_folder_key"))
     folder_keys = rules.get("folder_keys", [])
     if folder_keys:
         predicates.append(folder_key.in_(folder_keys))
@@ -361,37 +373,64 @@ def _source_item_collection_condition(
 def _source_item_page_conditions(
     *,
     source: ContentSource,
+    item_id: str | None,
     collection: LocalSourceLibraryCollection | None,
     library_kind: str | None,
 ) -> list[Any]:
     conditions = _source_item_visibility_conditions(source)
+    if item_id is not None:
+        conditions.append(SourceItem.item_id == item_id)
     if collection is not None:
         conditions.append(_source_item_collection_condition(collection))
     if library_kind in {"pdf", "reading"}:
-        source_format = func.lower(
-            func.trim(SourceItem.detail_json["source_format"].as_string())
-        )
+        source_format = func.lower(func.trim(_source_item_detail_text("source_format")))
+        pdf_format = _static_query_literal("pdf")
         conditions.append(
-            source_format == "pdf" if library_kind == "pdf" else source_format != "pdf"
+            source_format == pdf_format
+            if library_kind == "pdf"
+            else source_format != pdf_format
         )
     return conditions
 
 
 def _source_item_sort_rank_expression():
-    index_status = func.trim(SourceItem.detail_json["index_status"].as_string())
+    index_status = func.trim(_source_item_detail_text("index_status"))
     index_error = func.lower(
         func.coalesce(
-            SourceItem.detail_json["index_error"].as_string(),
-            "",
+            _source_item_detail_text("index_error"),
+            _static_query_literal(""),
         )
     )
     return case(
-        (and_(index_status == "failed", index_error.like("%drm%")), 100),
-        (index_status == "pending_materialization", 90),
-        (index_status == "failed", 85),
-        (index_status == "too_many_units", 80),
-        (index_status.in_(("discovered", "queued", "indexing", "pending")), 20),
-        else_=0,
+        (
+            and_(
+                index_status == _static_query_literal("failed"),
+                index_error.like(_static_query_literal("%drm%")),
+            ),
+            _static_query_literal(100),
+        ),
+        (
+            index_status == _static_query_literal("pending_materialization"),
+            _static_query_literal(90),
+        ),
+        (
+            index_status == _static_query_literal("failed"),
+            _static_query_literal(85),
+        ),
+        (
+            index_status == _static_query_literal("too_many_units"),
+            _static_query_literal(80),
+        ),
+        (
+            index_status.in_(
+                tuple(
+                    _static_query_literal(value)
+                    for value in ("discovered", "queued", "indexing", "pending")
+                )
+            ),
+            _static_query_literal(20),
+        ),
+        else_=_static_query_literal(0),
     )
 
 
@@ -485,6 +524,7 @@ async def _source_item_page(
     db: AsyncSession,
     *,
     source: ContentSource,
+    item_id: str | None,
     collection: LocalSourceLibraryCollection | None,
     items_limit: int | None,
     items_offset: int,
@@ -493,6 +533,7 @@ async def _source_item_page(
 ) -> tuple[list[SourceItem], int]:
     conditions = _source_item_page_conditions(
         source=source,
+        item_id=item_id,
         collection=collection,
         library_kind=library_kind,
     )
@@ -544,6 +585,7 @@ async def get_local_source_library(
     *,
     user_id: str,
     source_id: str | None = None,
+    item_id: str | None = None,
     collection_key: str | None = None,
     search_query: str | None = None,
     items_limit: int | None = None,
@@ -632,6 +674,7 @@ async def get_local_source_library(
                 total_visible_items = 0
             elif (
                 limit == 0
+                and item_id is None
                 and not _source_item_search_terms(search_query)
                 and library_kind is None
                 and inventory is not None
@@ -646,6 +689,7 @@ async def get_local_source_library(
                 paged_source_items, total_visible_items = await _source_item_page(
                     db,
                     source=source,
+                    item_id=item_id,
                     collection=active_collection,
                     items_limit=limit,
                     items_offset=offset,

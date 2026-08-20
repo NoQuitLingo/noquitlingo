@@ -35,6 +35,14 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 target_metadata = Base.metadata
 
+# PostgreSQL canonicalizes expression indexes during reflection, so Alembic
+# cannot compare this hand-authored index with its source SQL reliably.
+_MANAGED_EXPRESSION_INDEXES = {"idx_source_items_local_shelf_page"}
+
+
+def _include_object(_object, name, type_, _reflected, _compare_to):
+    return not (type_ == "index" and name in _MANAGED_EXPRESSION_INDEXES)
+
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.
@@ -52,6 +60,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_object=_include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -61,7 +70,11 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        include_object=_include_object,
+    )
 
     with context.begin_transaction():
         context.run_migrations()

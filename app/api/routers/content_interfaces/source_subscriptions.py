@@ -177,6 +177,7 @@ async def apply_pending_ai_library_collections(
 )
 async def get_local_source_library(
     source_id: str | None = Query(default=None),
+    item_id: str | None = Query(default=None, max_length=500),
     collection_key: str | None = Query(default=None),
     search_query: str | None = Query(default=None, max_length=200),
     items_limit: int | None = Query(default=None, ge=0, le=500),
@@ -189,6 +190,7 @@ async def get_local_source_library(
         db,
         user_id=user_id,
         source_id=source_id,
+        item_id=item_id,
         collection_key=collection_key,
         search_query=search_query,
         items_limit=items_limit,

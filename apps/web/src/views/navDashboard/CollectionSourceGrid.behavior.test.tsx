@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import type { CollectionRenderer } from "./collectionRenderers";
@@ -23,6 +23,10 @@ const comicSource: SourceCard = {
     "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
   coverImage: "https://example.com/tokyo-ghost.jpg",
 };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("CollectionSourceGrid", () => {
   it("keeps the icon-only back action in the collection header", () => {
@@ -113,6 +117,53 @@ describe("CollectionSourceGrid", () => {
     });
 
     expect(card).toHaveAttribute("title", "Tokyo Ghost - 01 The Atomic Garden");
+  });
+
+  it("loads another page when the pagination sentinel enters the viewport", () => {
+    let observerCallback: IntersectionObserverCallback | null = null;
+    class MockIntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = "";
+      readonly thresholds = [0];
+      disconnect = vi.fn();
+      observe = vi.fn();
+      takeRecords = () => [];
+      unobserve = vi.fn();
+
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback;
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+    const onLoadMore = vi.fn();
+
+    render(
+      <CollectionSourceGrid
+        collectionDescription="Image-based stories and comics with saved page progress."
+        collectionTitle="Visual Reading"
+        emptyContent={null}
+        error={null}
+        hasMore
+        loading={false}
+        onBack={vi.fn()}
+        onLoadMore={onLoadMore}
+        onOpenSource={vi.fn()}
+        onRetry={vi.fn()}
+        renderer={renderer}
+        sources={[comicSource]}
+        sourcesLoaded={true}
+      />,
+    );
+
+    expect(observerCallback).not.toBeNull();
+    act(() => {
+      observerCallback?.(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    });
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
   it("renders card actions without opening the source", () => {

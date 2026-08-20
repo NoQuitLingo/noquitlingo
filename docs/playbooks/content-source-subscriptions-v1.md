@@ -12,7 +12,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Discover source APIs under `/api/discover/sources*` have been removed. Source library surfaces are local-first.
 - Source summary API: `GET /api/content/source-summary` returns nav-facing local-first source previews.
 - Local source library API: `GET /api/content/local-source-library` returns local-first collection and item detail payloads.
-- Local source library search uses `search_query`; matching is normalized, case-insensitive, multi-term AND across item metadata and folder paths, and runs before pagination.
+- Local source library search uses `search_query`; matching is normalized, case-insensitive, multi-term AND across item metadata and folder paths, and runs before pagination. Use the exact `item_id` filter when resolving a persisted/deep-linked source card without walking every page.
 - Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 
@@ -49,6 +49,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Supported rebuild scopes are `reading`, `visual-reading`, `audiobook`, and `all`. The script runs synchronously, prints JSON stats, and exits non-zero if any selected scope fails.
 - User-level aggregate responses (`/api/content/continue`, `/api/content/source-summary`) use in-memory stale-while-revalidate caching: fresh for 30 seconds, stale for 15 minutes, with refresh builders opening their own DB sessions.
 - Local-source-library metadata requests (`items_limit=0`) must use narrow identity/folder projections and must not hydrate full `SourceItem` payloads. Ordinary shelf pages push collection filtering, status ordering, count, limit, and offset into SQL so only the requested page is hydrated. Full-shelf search preserves NFKC/casefold semantics with a narrow projection followed by page-ID hydration.
+- PostgreSQL shelf paging relies on `idx_source_items_local_shelf_page` to avoid repeatedly detoasting large EPUB diagnostics in `SourceItem.detail_json`. Keep the fixed local-book visibility keys and status-rank values literal in generated SQL; binding them can make asyncpg/PostgreSQL reuse a generic prepared plan that cannot prove the partial expression index applies.
 - Local-source-library pending-classification reconciliation compares active item IDs with persisted collection membership. It may write when books are added or removed, but an unchanged GET must not rebuild AI metadata fingerprints or commit a no-op update.
 
 ## Storage Root and Path Contracts
@@ -95,7 +96,7 @@ description: Use when changing source-summary, local source library, shelf-item 
   - local EPUB and PDF books belong to `reading` / Reading Sources;
   - ZIP/CBZ/CBR/RAR comics and image-page EPUBs belong to `visual-reading`;
   - PDF Continue items keep their `/pdf/{item_id}` route and page progress, but use `source_collection_id="reading"`.
-- Mobile Reading collection detail pages `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`; callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
+- Web and Mobile Reading collection detail pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`; callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`

@@ -1,38 +1,57 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  sourcesApi,
+  type LocalSourceLibrarySource,
+  type SourceShelfItem,
+} from "@lumoralingo/api";
+import {
   hasSentenceStudyCapableUnits,
   selectReadingResumeSourceId,
   selectSentenceStudyResumeSourceId,
 } from "@lumoralingo/shared";
 
-import {
-  getEpubCatalog,
-  getEpubUnitsWithStatus,
-  getSourceSummary,
-} from "../../api/navDashboard";
 import { ApiError } from "../../api/auth";
+import { getEpubUnitsWithStatus } from "../../api/navDashboard";
 import { readingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { reserveEpubDetailRequest } from "./epubDetailRequests";
-import {
-  buildEpubCatalogMetaMap,
-  buildEpubCoverMap,
-  buildSourceSummaryPreviewSources,
-  safeTitle,
-} from "./sourceCards";
+import { buildReadingSourceCards } from "./sourceCards";
 import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
-import type {
-  EpubCatalogItem,
-  EpubCatalogMeta,
-  EpubDetail,
-  SourceCard,
-  SourceSummaryResponse,
-  UnitItem,
-} from "./types";
+import type { EpubDetail, SourceCard, UnitItem } from "./types";
 
-const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
+const WEB_READING_PAGE_SIZE = 36;
+const WEB_READING_SOURCE_ID = "builtin:reading:local";
+
+type TargetSourceLookup = {
+  error: string | null;
+  item: SourceShelfItem | null;
+  loading: boolean;
+  resolved: boolean;
+  sourceId: string | null;
+};
+
+const emptyTargetSourceLookup = (): TargetSourceLookup => ({
+  error: null,
+  item: null,
+  loading: false,
+  resolved: false,
+  sourceId: null,
+});
+
+const isAbortError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "name" in error &&
+  error.name === "AbortError";
+
+const getRequestErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  return fallback;
+};
 
 const getEpubDetailErrorMessage = (error: unknown) => {
   if (error instanceof ApiError) {
@@ -51,11 +70,92 @@ const getEpubDetailErrorMessage = (error: unknown) => {
     }
     return error.message;
   }
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim();
-  }
-  return "This source couldn't be opened.";
+  return getRequestErrorMessage(error, "This source couldn't be opened.");
 };
+
+const selectReadingSource = (
+  sources: LocalSourceLibrarySource[] | undefined,
+): LocalSourceLibrarySource | null =>
+  Array.isArray(sources)
+    ? (sources.find((source) => source.source_id === WEB_READING_SOURCE_ID) ??
+      null)
+    : null;
+
+const mergeSourceItems = (
+  current: SourceShelfItem[],
+  incoming: SourceShelfItem[],
+): SourceShelfItem[] => {
+  const merged = [...current];
+  const indexById = new Map(
+    current.map((item, index) => [item.item_db_id, index] as const),
+  );
+
+  for (const item of incoming) {
+    const existingIndex = indexById.get(item.item_db_id);
+    if (existingIndex === undefined) {
+      indexById.set(item.item_db_id, merged.length);
+      merged.push(item);
+    } else {
+      merged[existingIndex] = { ...merged[existingIndex], ...item };
+    }
+  }
+
+  return merged;
+};
+
+const readingItemIdFromSourceId = (sourceId: string): string | null => {
+  if (sourceId.startsWith("epub:")) {
+    const rawItemId = sourceId.slice("epub:".length);
+    const [legacyScope, ...legacyItemIdParts] = rawItemId.split(":");
+    if (/^\d+$/.test(legacyScope) && legacyItemIdParts.length > 0) {
+      return legacyItemIdParts.join(":") || null;
+    }
+    return rawItemId || null;
+  }
+  if (sourceId.startsWith("pdf:") && sourceId.endsWith(":0")) {
+    return sourceId.slice("pdf:".length, -":0".length) || null;
+  }
+  return null;
+};
+
+const shelfItemMatchesSourceId = (
+  item: SourceShelfItem,
+  sourceId: string,
+  itemId: string,
+): boolean => {
+  if (item.item_id !== itemId) return false;
+  const sourceFormat = item.source_format?.trim().toLowerCase();
+  return sourceId.startsWith("pdf:")
+    ? sourceFormat === "pdf"
+    : sourceId.startsWith("epub:") && sourceFormat !== "pdf";
+};
+
+const applyEpubDetails = (
+  sources: SourceCard[],
+  epubDetails: Record<string, EpubDetail>,
+): SourceCard[] =>
+  sources.map((source) => {
+    if (source.sourceType !== "epub" || source.isProblem) return source;
+
+    const detail = epubDetails[source.itemId];
+    const detailError = detail?.error?.trim() || "";
+    if (detailError) {
+      return {
+        ...source,
+        summary: detailError,
+        stat: "Unavailable",
+        isProblem: true,
+        problemLabel: "Unavailable",
+        problemDetail: detailError,
+      };
+    }
+
+    if (!detail || detail.loading || detail.chapterCount <= 0) return source;
+    return {
+      ...source,
+      stat: `${detail.studiedCount}/${detail.chapterCount} active`,
+    };
+  });
 
 export function ReadingCollectionPanel({
   collectionDescription,
@@ -72,72 +172,247 @@ export function ReadingCollectionPanel({
   onOpenSource: (source: SourceCard) => void;
   sourceId: string | null;
 }) {
-  const [sourceSummary, setSourceSummary] =
-    useState<SourceSummaryResponse | null>(null);
-  const [epubCoverByItemId, setEpubCoverByItemId] = useState<
-    Record<string, string>
-  >({});
-  const [epubCatalogMetaByItemId, setEpubCatalogMetaByItemId] = useState<
-    Record<string, EpubCatalogMeta>
-  >({});
-  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
-    {},
-  );
-  const epubDetailsRef = useRef<Record<string, EpubDetail>>({});
-  const reservedEpubDetailRequestsRef = useRef<Set<string>>(new Set());
-  const requestVersionRef = useRef(0);
-
+  const [pagedItems, setPagedItems] = useState<SourceShelfItem[]>([]);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [targetLookup, setTargetLookup] = useState<TargetSourceLookup>(
+    emptyTargetSourceLookup,
+  );
+  const [targetRetryVersion, setTargetRetryVersion] = useState(0);
+  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
+    {},
+  );
+
+  const epubDetailsRef = useRef<Record<string, EpubDetail>>({});
+  const reservedEpubDetailRequestsRef = useRef<Set<string>>(new Set());
+  const initialRequestVersionRef = useRef(0);
+  const targetRequestVersionRef = useRef(0);
+  const initialAbortControllerRef = useRef<AbortController | null>(null);
+  const loadMoreAbortControllerRef = useRef<AbortController | null>(null);
+  const targetAbortControllerRef = useRef<AbortController | null>(null);
+  const loadMoreInFlightRef = useRef(false);
 
   useEffect(() => {
     epubDetailsRef.current = epubDetails;
   }, [epubDetails]);
 
-  const loadData = useCallback(
-    async (options?: { force?: boolean }) => {
-      const force = options?.force === true;
-      if (loaded && !force) {
+  const loadFirstPage = useCallback(async () => {
+    const requestVersion = ++initialRequestVersionRef.current;
+    initialAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    initialAbortControllerRef.current = controller;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await sourcesApi.getLocalSourceLibrary(
+        {
+          sourceId: WEB_READING_SOURCE_ID,
+          itemsLimit: WEB_READING_PAGE_SIZE,
+          itemsOffset: 0,
+          includeCollections: false,
+        },
+        controller.signal,
+      );
+      if (requestVersion !== initialRequestVersionRef.current) return;
+
+      const source = selectReadingSource(response.sources);
+      const items = source?.items ?? [];
+      const pageOffset = source?.items_offset ?? 0;
+      setPagedItems(items);
+      setNextOffset(pageOffset + items.length);
+      setHasMore(Boolean(source?.has_more_items && items.length > 0));
+      setLoadMoreError(null);
+      setLoaded(true);
+    } catch (requestError) {
+      if (
+        controller.signal.aborted ||
+        isAbortError(requestError) ||
+        requestVersion !== initialRequestVersionRef.current
+      ) {
         return;
       }
+      setError(
+        getRequestErrorMessage(requestError, "Failed to load reading sources."),
+      );
+    } finally {
+      if (requestVersion === initialRequestVersionRef.current) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
-      setLoading(true);
-      setError(null);
-      const requestVersion = ++requestVersionRef.current;
+  useEffect(() => {
+    void loadFirstPage();
+    return () => {
+      initialRequestVersionRef.current += 1;
+      initialAbortControllerRef.current?.abort();
+      loadMoreAbortControllerRef.current?.abort();
+    };
+  }, [loadFirstPage]);
 
-      try {
-        const [summaryResp, catalogResp] = await Promise.all([
-          getSourceSummary({
-            collection: "reading",
-            previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
-          }) as Promise<SourceSummaryResponse>,
-          getEpubCatalog().catch(() => ({ items: [] })),
-        ]);
-        if (requestVersion !== requestVersionRef.current) return;
+  const loadMore = useCallback(async () => {
+    if (loadMoreInFlightRef.current || !hasMore) return;
 
-        setSourceSummary(summaryResp);
-        const catalogItems = Array.isArray(catalogResp?.items)
-          ? (catalogResp.items as EpubCatalogItem[])
-          : [];
-        setEpubCoverByItemId(buildEpubCoverMap(catalogItems));
-        setEpubCatalogMetaByItemId(buildEpubCatalogMetaMap(catalogItems));
-        setLoaded(true);
-      } catch (e: unknown) {
-        if (requestVersion !== requestVersionRef.current) return;
-        setError(e instanceof Error ? e.message : "Failed to load sources");
-      } finally {
-        if (requestVersion === requestVersionRef.current) {
-          setLoading(false);
+    loadMoreInFlightRef.current = true;
+    loadMoreAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortControllerRef.current = controller;
+    const requestedOffset = nextOffset;
+
+    setLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const response = await sourcesApi.getLocalSourceLibrary(
+        {
+          sourceId: WEB_READING_SOURCE_ID,
+          itemsLimit: WEB_READING_PAGE_SIZE,
+          itemsOffset: requestedOffset,
+          includeCollections: false,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+
+      const source = selectReadingSource(response.sources);
+      const items = source?.items ?? [];
+      const pageOffset = source?.items_offset ?? requestedOffset;
+      setPagedItems((current) => mergeSourceItems(current, items));
+      setNextOffset(pageOffset + items.length);
+      setHasMore(Boolean(source?.has_more_items && items.length > 0));
+    } catch (requestError) {
+      if (controller.signal.aborted || isAbortError(requestError)) return;
+      setLoadMoreError(
+        getRequestErrorMessage(
+          requestError,
+          "Couldn't load more reading sources.",
+        ),
+      );
+    } finally {
+      if (loadMoreAbortControllerRef.current === controller) {
+        loadMoreAbortControllerRef.current = null;
+        loadMoreInFlightRef.current = false;
+        if (!controller.signal.aborted) {
+          setLoadingMore(false);
         }
       }
-    },
-    [loaded],
+    }
+  }, [hasMore, nextOffset]);
+
+  const targetItemId = useMemo(
+    () => (sourceId ? readingItemIdFromSourceId(sourceId) : null),
+    [sourceId],
+  );
+  const pagedTargetItem = useMemo(
+    () =>
+      sourceId && targetItemId
+        ? (pagedItems.find((item) =>
+            shelfItemMatchesSourceId(item, sourceId, targetItemId),
+          ) ?? null)
+        : null,
+    [pagedItems, sourceId, targetItemId],
   );
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    const requestVersion = ++targetRequestVersionRef.current;
+    targetAbortControllerRef.current?.abort();
+    targetAbortControllerRef.current = null;
+
+    if (!sourceId) {
+      setTargetLookup(emptyTargetSourceLookup());
+      return;
+    }
+    if (pagedTargetItem) {
+      setTargetLookup({
+        error: null,
+        item: null,
+        loading: false,
+        resolved: true,
+        sourceId,
+      });
+      return;
+    }
+    if (!targetItemId) {
+      setTargetLookup({
+        error: null,
+        item: null,
+        loading: false,
+        resolved: true,
+        sourceId,
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    targetAbortControllerRef.current = controller;
+    setTargetLookup({
+      error: null,
+      item: null,
+      loading: true,
+      resolved: false,
+      sourceId,
+    });
+
+    void sourcesApi
+      .getLocalSourceLibrary(
+        {
+          sourceId: WEB_READING_SOURCE_ID,
+          itemId: targetItemId,
+          itemsLimit: 1,
+          itemsOffset: 0,
+          includeCollections: false,
+        },
+        controller.signal,
+      )
+      .then((response) => {
+        if (
+          controller.signal.aborted ||
+          requestVersion !== targetRequestVersionRef.current
+        ) {
+          return;
+        }
+        const source = selectReadingSource(response.sources);
+        const item =
+          source?.items.find((candidate) =>
+            shelfItemMatchesSourceId(candidate, sourceId, targetItemId),
+          ) ?? null;
+        setTargetLookup({
+          error: null,
+          item,
+          loading: false,
+          resolved: true,
+          sourceId,
+        });
+      })
+      .catch((requestError: unknown) => {
+        if (
+          controller.signal.aborted ||
+          isAbortError(requestError) ||
+          requestVersion !== targetRequestVersionRef.current
+        ) {
+          return;
+        }
+        setTargetLookup({
+          error: getRequestErrorMessage(
+            requestError,
+            "Failed to load this reading source.",
+          ),
+          item: null,
+          loading: false,
+          resolved: false,
+          sourceId,
+        });
+      });
+
+    return () => controller.abort();
+  }, [pagedTargetItem, sourceId, targetItemId, targetRetryVersion]);
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
     if (
@@ -207,70 +482,32 @@ export function ReadingCollectionPanel({
     }
   }, []);
 
-  const sources = useMemo(() => {
-    const readingSources =
-      buildSourceSummaryPreviewSources(sourceSummary).reading;
-    return readingSources.map((source) => {
-      const detail = epubDetails[source.itemId];
-      const catalogMeta = epubCatalogMetaByItemId[source.itemId];
-      const failedConversion = catalogMeta?.indexStatus === "failed";
-      const detailError =
-        typeof detail?.error === "string" && detail.error.trim()
-          ? detail.error.trim()
-          : "";
-      const hasProblem =
-        source.isProblem || failedConversion || Boolean(detailError);
-      const sourceFormat = safeTitle(catalogMeta?.sourceFormat, "")
-        .trim()
-        .toUpperCase();
-      const sourceProblemLabel = source.problemLabel?.trim() || "";
-      const sourceProblemDetail = source.problemDetail?.trim() || "";
-      const fallbackFailureLabel =
-        failedConversion && sourceFormat && sourceFormat !== "EPUB"
-          ? `${sourceFormat} conversion failed`
-          : "Conversion failed";
-      const fallbackFailureSummary =
-        failedConversion && sourceFormat && sourceFormat !== "EPUB"
-          ? `${fallbackFailureLabel}. Import a DRM-free EPUB instead.`
-          : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
-      const failureLabel = sourceProblemLabel || fallbackFailureLabel;
-      const failureSummary = sourceProblemDetail || fallbackFailureSummary;
-      const problemDetail = failedConversion
-        ? failureSummary
-        : detailError || source.problemDetail;
-
-      return {
-        ...source,
-        coverImage:
-          source.coverImage ||
-          catalogMeta?.coverImage ||
-          epubCoverByItemId[source.itemId] ||
-          undefined,
-        stat: hasProblem
-          ? failedConversion
-            ? failureLabel
-            : detailError
-              ? "Unavailable"
-              : source.stat
-          : detail
-            ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-            : source.stat,
-        ...(hasProblem
-          ? {
-              summary: problemDetail || source.summary,
-              isProblem: true,
-              problemLabel: failedConversion
-                ? failureLabel
-                : source.problemLabel || "Unavailable",
-              problemDetail,
-            }
-          : {}),
-      };
-    });
-  }, [epubCatalogMetaByItemId, epubCoverByItemId, epubDetails, sourceSummary]);
+  const sources = useMemo(
+    () => applyEpubDetails(buildReadingSourceCards(pagedItems), epubDetails),
+    [epubDetails, pagedItems],
+  );
+  const targetSource = useMemo(() => {
+    if (
+      targetLookup.sourceId !== sourceId ||
+      !targetLookup.item ||
+      pagedTargetItem
+    ) {
+      return null;
+    }
+    return (
+      applyEpubDetails(
+        buildReadingSourceCards([targetLookup.item]),
+        epubDetails,
+      )[0] ?? null
+    );
+  }, [epubDetails, pagedTargetItem, sourceId, targetLookup]);
   const activeSource = useMemo(
-    () => findSourceCardById(sources, sourceId),
-    [sourceId, sources],
+    () =>
+      findSourceCardById(
+        targetSource ? [...sources, targetSource] : sources,
+        sourceId,
+      ),
+    [sourceId, sources, targetSource],
   );
   const sourceModes = useMemo(
     () => buildSourceModes({ activeSource, epubDetails }),
@@ -284,6 +521,18 @@ export function ReadingCollectionPanel({
   }, [activeSource, ensureEpubDetail]);
 
   if (sourceId) {
+    const targetLookupMatches = targetLookup.sourceId === sourceId;
+    const targetResolved =
+      Boolean(activeSource) ||
+      (targetLookupMatches && targetLookup.resolved) ||
+      !targetItemId;
+    const targetError = targetLookupMatches ? targetLookup.error : null;
+    const targetLoading =
+      !activeSource &&
+      !targetResolved &&
+      !targetError &&
+      (targetLookup.loading || !targetLookupMatches);
+
     return (
       <SourceDetailPanel
         activeSource={activeSource}
@@ -292,14 +541,14 @@ export function ReadingCollectionPanel({
           activeSource?.sourceType === "epub" &&
           Boolean(epubDetails[activeSource.itemId]?.loading)
         }
-        error={error}
+        error={targetError}
         LoadingSkeleton={readingCollectionRenderer.LoadingSkeleton}
-        loading={loading}
+        loading={targetLoading}
         onBack={onBack}
         onNavigateMode={onNavigateMode}
-        onRetry={() => void loadData({ force: true })}
+        onRetry={() => setTargetRetryVersion((current) => current + 1)}
         sourceModes={sourceModes}
-        sourcesLoaded={loaded}
+        sourcesLoaded={targetResolved}
       />
     );
   }
@@ -313,10 +562,14 @@ export function ReadingCollectionPanel({
         onClick: () => onNavigateMode("/sources"),
       }}
       error={error}
+      hasMore={hasMore}
+      loadMoreError={loadMoreError}
       loading={loading}
+      loadingMore={loadingMore}
       onBack={onBack}
+      onLoadMore={() => void loadMore()}
       onOpenSource={onOpenSource}
-      onRetry={() => void loadData({ force: true })}
+      onRetry={() => void loadFirstPage()}
       renderer={readingCollectionRenderer}
       sources={sources}
       sourcesLoaded={loaded}

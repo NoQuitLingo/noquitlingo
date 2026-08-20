@@ -1,9 +1,81 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
 
 import { BackIconButton } from "../../components/ui";
 import { CoverCard, elevatedCardClass } from "./coverCard";
 import type { CollectionRenderer } from "./collectionRenderers";
 import type { SourceCard } from "./types";
+
+function PaginatedGridFooter({
+  error,
+  hasMore,
+  loading,
+  onLoadMore,
+}: {
+  error: string | null;
+  hasMore: boolean;
+  loading: boolean;
+  onLoadMore: () => void;
+}) {
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !hasMore || loading || error) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMore();
+        }
+      },
+      { root: null, rootMargin: "560px 0px", threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [error, hasMore, loading, onLoadMore]);
+
+  if (!hasMore && !loading && !error) return null;
+
+  return (
+    <div
+      ref={sentinelRef}
+      className="mt-8 flex min-h-12 items-center justify-center"
+      data-testid="collection-source-grid-pagination"
+    >
+      {loading ? (
+        <div
+          aria-live="polite"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-text-muted"
+          role="status"
+        >
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading more sources...
+        </div>
+      ) : error ? (
+        <div className="text-center">
+          <p className="text-sm text-status-warning-fg">{error}</p>
+          <button
+            type="button"
+            onClick={onLoadMore}
+            className="mt-3 rounded-full border border-border-strong bg-surface-card px-4 py-2 text-xs font-semibold text-text-primary shadow-soft transition-colors hover:bg-surface-elevated"
+          >
+            Retry loading sources
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onLoadMore}
+          className="rounded-full border border-border-strong bg-surface-card px-4 py-2 text-xs font-semibold text-text-primary shadow-soft transition-colors hover:bg-surface-elevated"
+        >
+          Load more sources
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function CollectionSourceGrid({
   collectionDescription,
@@ -11,8 +83,12 @@ export function CollectionSourceGrid({
   emptyAction,
   emptyContent,
   error,
+  hasMore = false,
+  loadMoreError = null,
   loading,
+  loadingMore = false,
   onBack,
+  onLoadMore,
   onOpenSource,
   onRetry,
   renderer,
@@ -26,8 +102,12 @@ export function CollectionSourceGrid({
   emptyAction?: { label: string; onClick: () => void };
   emptyContent?: ReactNode;
   error: string | null;
+  hasMore?: boolean;
+  loadMoreError?: string | null;
   loading: boolean;
+  loadingMore?: boolean;
   onBack: () => void;
+  onLoadMore?: () => void;
   onOpenSource: (source: SourceCard) => void;
   onRetry: () => void;
   renderer: CollectionRenderer;
@@ -158,6 +238,15 @@ export function CollectionSourceGrid({
           })}
         </div>
       )}
+
+      {onLoadMore && sourcesLoaded && sources.length > 0 ? (
+        <PaginatedGridFooter
+          error={loadMoreError}
+          hasMore={hasMore}
+          loading={loadingMore}
+          onLoadMore={onLoadMore}
+        />
+      ) : null}
 
       {!loading && sourcesLoaded && sources.length === 0 && !emptyContent ? (
         <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
