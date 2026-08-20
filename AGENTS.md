@@ -45,6 +45,7 @@ pnpm turbo dev --filter=@lumoralingo/web
 pnpm turbo dev --filter=@lumoralingo/backend
 pnpm dev:desktop
 pnpm dist:desktop:win
+pnpm argent:worktree -- <feature-branch>
 ```
 
 Windows shortcuts:
@@ -55,6 +56,10 @@ Windows shortcuts:
 ./scripts/test.ps1
 pnpm dev:desktop
 ```
+
+### Argent Test Worktrees
+
+For Argent-assisted testing, create a sibling worktree with `pnpm argent:worktree -- <feature-branch>`, then start the coding agent in the printed directory. Before opening a PR to `dev`, drop the temporary Argent setup commit and verify the PR diff contains no Argent environment files.
 
 ## Verification Gates
 
