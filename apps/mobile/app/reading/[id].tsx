@@ -97,6 +97,7 @@ import {
   canStartReaderCollocationLoading,
   getInitialReaderCollocationSentences,
   getReaderCollocationPrefetchSentences,
+  getReaderInitialRestoreDecision,
   getReaderLoadRestorePlan,
   getReaderRichSentenceWindow,
   getResumeAnchor,
@@ -575,6 +576,12 @@ function ReadingScreen() {
   const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const deferredMarkerHandlesRef = useRef<Set<InteractionHandle>>(new Set());
   const resumedSourceRef = useRef<string | null>(null);
+  const provisionalRestoreRef = useRef<{
+    requestKey: string;
+    sentenceIndex: number;
+  } | null>(null);
+  const interruptedRestoreKeyRef = useRef<string | null>(null);
+  const restoreAttemptRef = useRef(0);
   const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
   const restoreSettleCancelRef = useRef<(() => void) | null>(null);
   const didInitialCollocationLoadRef = useRef(false);
@@ -1104,6 +1111,9 @@ function ReadingScreen() {
     lastReaderCollocationLoadKeyRef.current = "";
     lastViewableCollocationRangeKeyRef.current = "";
     resumedSourceRef.current = null;
+    provisionalRestoreRef.current = null;
+    interruptedRestoreKeyRef.current = null;
+    restoreAttemptRef.current += 1;
     setRestorePhase("idle");
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = null;
@@ -1482,7 +1492,13 @@ function ReadingScreen() {
 
   const normalizedArticleNodes = useMemo(
     () => normalizeArticleNodes(article),
-    [article],
+    [
+      article?.blocks,
+      article?.metadata?.filename,
+      article?.sentence_count,
+      article?.title,
+      article?.word_count,
+    ],
   );
   const richWindowCenterIndex = isRichWindowExpanded
     ? richWindowAnchorIndex
@@ -1697,17 +1713,70 @@ function ReadingScreen() {
 
   const markRestoreSettled = useCallback(() => {
     restoreSettleCancelRef.current?.();
-    restoreSettleCancelRef.current = scheduleReaderRestoreSettled(() => {
-      settleReadingRestore({
-        isPageReader,
-        setProgressSuppressed: setTrackerProgressSuppressed,
-        setRestorePhase: () => setRestorePhase("restored"),
-        proseRenderer: rendererRef.current,
-        pageRenderer: pageRendererRef.current,
-      });
-      restoreSettleCancelRef.current = null;
-    });
+
+    const scheduleSettleWhenIdle = (delayMs: number) => {
+      restoreSettleCancelRef.current = scheduleReaderRestoreSettled(
+        () => {
+          if (isReaderScrollingRef.current) {
+            scheduleSettleWhenIdle(200);
+            return;
+          }
+
+          settleReadingRestore({
+            isPageReader,
+            setProgressSuppressed: setTrackerProgressSuppressed,
+            setRestorePhase: () => setRestorePhase("restored"),
+            proseRenderer: rendererRef.current,
+            pageRenderer: pageRendererRef.current,
+          });
+          restoreSettleCancelRef.current = null;
+        },
+        undefined,
+        delayMs,
+      );
+    };
+
+    scheduleSettleWhenIdle(900);
   }, [isPageReader, setRestorePhase, setTrackerProgressSuppressed]);
+
+  const handleReaderUserScrollBegin = useCallback(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+    if (
+      isPageReader ||
+      resumeAnchor?.kind !== "sentence" ||
+      !normalizedSourceId ||
+      !appliedRestoreKey
+    ) {
+      return;
+    }
+
+    const restorePhaseAtGesture = restorePhaseRef.current;
+    const hasUnsettledRestore =
+      resumedSourceRef.current !== appliedRestoreKey ||
+      shouldSuppressAnchorReportForRestore(restorePhaseAtGesture);
+    if (!hasUnsettledRestore) {
+      return;
+    }
+
+    interruptedRestoreKeyRef.current = appliedRestoreKey;
+    resumedSourceRef.current = appliedRestoreKey;
+    provisionalRestoreRef.current = null;
+    restoreAttemptRef.current += 1;
+    pendingInitialResumeRef.current?.cancel?.();
+    pendingInitialResumeRef.current = null;
+    if (restorePhaseAtGesture === "idle") {
+      setRestorePhase("restoring");
+    }
+    markRestoreSettled();
+  }, [
+    articleSourceId,
+    isPageReader,
+    markRestoreSettled,
+    restoreRequestKey,
+    resumeAnchor,
+    setRestorePhase,
+  ]);
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
@@ -2223,25 +2292,66 @@ function ReadingScreen() {
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
     const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
-    if (isPageReader || !readerBootstrapReady || !normalizedSourceId) {
+    if (
+      isPageReader ||
+      !normalizedSourceId ||
+      normalizedArticleNodes.nodes.length === 0
+    ) {
+      return;
+    }
+
+    if (interruptedRestoreKeyRef.current === appliedRestoreKey) {
+      resumedSourceRef.current = appliedRestoreKey;
+      provisionalRestoreRef.current = null;
+      return;
+    }
+
+    const provisionalRestore = provisionalRestoreRef.current;
+    const provisionalSentenceIndex =
+      provisionalRestore?.requestKey === appliedRestoreKey
+        ? provisionalRestore.sentenceIndex
+        : null;
+    const restoreDecision = getReaderInitialRestoreDecision({
+      hasAppliedResume: resumedSourceRef.current === appliedRestoreKey,
+      provisionalSentenceIndex,
+      readerBootstrapReady,
+      resumeSentenceIndex,
+    });
+
+    if (
+      restoreDecision === "none" ||
+      restoreDecision === "wait-for-bootstrap"
+    ) {
+      return;
+    }
+    if (restoreDecision === "commit-provisional") {
+      resumedSourceRef.current = appliedRestoreKey;
+      provisionalRestoreRef.current = null;
       return;
     }
 
     const restorePlan = getReaderLoadRestorePlan({
       currentSentenceIndex: null,
       resumeAnchor,
-      hasAppliedResume: resumedSourceRef.current === appliedRestoreKey,
+      hasAppliedResume: false,
       shouldRestoreCurrentSentence: false,
     });
-
     if (restorePlan === null) {
       return;
     }
 
+    const restoreAttempt = restoreAttemptRef.current + 1;
+    restoreAttemptRef.current = restoreAttempt;
     const applyRestore = () => {
       pendingInitialResumeRef.current = null;
-      setRestorePhase("restoring");
+      if (
+        restoreAttemptRef.current !== restoreAttempt ||
+        interruptedRestoreKeyRef.current === appliedRestoreKey
+      ) {
+        return;
+      }
 
+      setRestorePhase("restoring");
       lastKnownSentenceIndexRef.current = restorePlan.sentenceIndex;
       setRichWindowAnchorIndex((previous) =>
         previous === restorePlan.sentenceIndex
@@ -2267,15 +2377,33 @@ function ReadingScreen() {
           : restorePlan.sentenceIndex,
       );
 
-      loadReaderCollocationWindowAtIndex(restorePlan.sentenceIndex, {
-        reason: "restore-bootstrap",
-      });
+      if (readerBootstrapReady) {
+        loadReaderCollocationWindowAtIndex(restorePlan.sentenceIndex, {
+          reason: "restore-bootstrap",
+        });
+      }
+
+      if (restoreDecision === "restore-provisional") {
+        provisionalRestoreRef.current = {
+          requestKey: appliedRestoreKey,
+          sentenceIndex: restorePlan.sentenceIndex,
+        };
+      } else {
+        provisionalRestoreRef.current = null;
+        resumedSourceRef.current = appliedRestoreKey;
+      }
 
       const jumpToRestoredSentence = () => {
+        if (
+          restoreAttemptRef.current !== restoreAttempt ||
+          interruptedRestoreKeyRef.current === appliedRestoreKey
+        ) {
+          return;
+        }
         rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
           animated: restorePlan.behavior !== "auto",
           align: "center",
-          preferItemIndex: true,
+          waitForTargetLayout: true,
           onSettled: markRestoreSettled,
         });
       };
@@ -2283,13 +2411,6 @@ function ReadingScreen() {
         requestAnimationFrame(jumpToRestoredSentence);
       } else {
         setTimeout(jumpToRestoredSentence, 0);
-      }
-
-      if (
-        resumeSentenceIndex !== null &&
-        restorePlan.sentenceIndex === resumeSentenceIndex
-      ) {
-        resumedSourceRef.current = appliedRestoreKey;
       }
     };
 
@@ -2305,7 +2426,6 @@ function ReadingScreen() {
     }
 
     applyRestore();
-
     return undefined;
   }, [
     allSentences.length,
@@ -2313,6 +2433,7 @@ function ReadingScreen() {
     isPageReader,
     loadReaderCollocationWindowAtIndex,
     markRestoreSettled,
+    normalizedArticleNodes.nodes.length,
     readerBootstrapReady,
     resumeAnchor,
     resumeSentenceIndex,
@@ -2465,6 +2586,7 @@ function ReadingScreen() {
             richSentenceWindow={richSentenceWindow}
             criticalSentenceRange={criticalSentenceRange}
             restoreLayoutLockRange={restoreLayoutLockRange}
+            onUserScrollBegin={handleReaderUserScrollBegin}
             interactiveSentenceIndex={interactiveSentenceIndex}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}

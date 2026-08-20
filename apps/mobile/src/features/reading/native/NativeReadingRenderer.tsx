@@ -87,6 +87,7 @@ interface NativeReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
+  onUserScrollBegin?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   initialSentenceIndex?: number | null;
   nextSection?: ReadingContinuationLink | null;
@@ -99,6 +100,7 @@ type SentenceJumpOptions = {
   animated?: boolean;
   align?: SentenceJumpAlign;
   preferItemIndex?: boolean;
+  waitForTargetLayout?: boolean;
   onSettled?: () => void;
 };
 
@@ -118,6 +120,7 @@ type PendingJump = {
   expiresAt: number;
   onSettled?: () => void;
   settledNotified: boolean;
+  waitForTargetLayout: boolean;
 };
 
 type ItemLayout = {
@@ -136,13 +139,15 @@ const SCROLL_IDLE_MS = 500;
 const SCROLL_ACTIVE_REPORT_INTERVAL_MS = 96;
 const BENCHMARK_SCROLL_REPORT_INTERVAL_MS = 120;
 const SCROLL_DIRECTION_THRESHOLD = 2;
-const PREENTER_VIEWPORT_MULTIPLIER = 1.25;
 const LIGHTWEIGHT_VIEWPORT_MARGIN_MULTIPLIER = 1.25;
 const LOOKUP_PRIORITY_WINDOW_MS = 600;
 const VISUAL_FLUSH_RETRY_MS = 50;
 const DEFERRED_COLLOCATION_FLUSH_BATCH_SIZE = 1;
 const RETAINED_ITEM_COUNT_BEHIND = 12;
 const PREPARED_ITEM_COUNT_AHEAD = 6;
+const RESTORED_INITIAL_RENDER_COUNT = 7;
+const RESTORED_INITIAL_RENDER_LEADING_ITEMS = 3;
+const RESTORED_MAX_RENDER_PER_BATCH = 4;
 
 export const getBoundedReadingRetentionRange = ({
   firstIndex,
@@ -267,6 +272,7 @@ export const NativeReadingRenderer = forwardRef<
     onViewableSentenceAnchorChange,
     onViewableItemRangeChange,
     onScrollActivityChange,
+    onUserScrollBegin,
     onBenchmarkEvent,
     initialSentenceIndex,
     nextSection,
@@ -337,6 +343,8 @@ export const NativeReadingRenderer = forwardRef<
   const visibleItemIndicesRef = useRef<Set<number>>(new Set());
   const lastViewableSentenceAnchorRef = useRef<number | null>(null);
   const pendingCollocationListenersRef = useRef<Set<() => void>>(new Set());
+  const restoreLayoutLockRangeRef = useRef(restoreLayoutLockRange);
+  restoreLayoutLockRangeRef.current = restoreLayoutLockRange;
   const lastBenchmarkScrollReportAtRef = useRef(0);
   const continuation = useReadingContinuation({
     contentKey: `${nodes.length}:${nodes.at(-1)?.nodeId || "empty"}`,
@@ -366,7 +374,11 @@ export const NativeReadingRenderer = forwardRef<
   });
 
   const flushPendingCollocationUpdates = useCallback(() => {
-    if (pendingCollocationListenersRef.current.size === 0) {
+    if (
+      pendingCollocationListenersRef.current.size === 0 ||
+      isScrollActiveRef.current ||
+      restoreLayoutLockRangeRef.current
+    ) {
       return;
     }
 
@@ -379,6 +391,9 @@ export const NativeReadingRenderer = forwardRef<
     const delayMs = waitMs > 0 ? waitMs + VISUAL_FLUSH_RETRY_MS : 0;
     visualFlushTimerRef.current = setTimeout(() => {
       visualFlushTimerRef.current = null;
+      if (isScrollActiveRef.current || restoreLayoutLockRangeRef.current) {
+        return;
+      }
       const listeners = Array.from(
         pendingCollocationListenersRef.current,
       ).slice(0, DEFERRED_COLLOCATION_FLUSH_BATCH_SIZE);
@@ -434,6 +449,10 @@ export const NativeReadingRenderer = forwardRef<
       }
       if (isScrolling) {
         markMobilePerformance("reading:scroll:start");
+        if (visualFlushTimerRef.current !== null) {
+          clearTimeout(visualFlushTimerRef.current);
+          visualFlushTimerRef.current = null;
+        }
       } else {
         markMobilePerformance("reading:scroll:end");
         measureMobilePerformance(
@@ -542,75 +561,14 @@ export const NativeReadingRenderer = forwardRef<
   const getCollocationNotifyPolicy = useCallback(
     (
       node: NativeParagraphNode,
-      itemIndex: number | undefined,
+      _itemIndex: number | undefined,
     ): "immediate" | "defer" => {
-      if (!isScrollActiveRef.current) {
-        return "immediate";
-      }
-
       if (intersectsSentenceRange(node, restoreLayoutLockRange)) {
         return "defer";
       }
-
-      if (intersectsAnyStableRange(node)) {
-        return "immediate";
-      }
-
-      if (typeof itemIndex !== "number" || !Number.isFinite(itemIndex)) {
-        return "immediate";
-      }
-
-      const itemLayout = itemLayoutsRef.current.get(itemIndex);
-      const viewportHeight = viewportHeightRef.current;
-      if (visibleItemIndicesRef.current.has(itemIndex)) {
-        return "immediate";
-      }
-
-      const retainedItemRange = retainedItemRangeRef.current;
-      if (
-        retainedItemRange &&
-        itemIndex >= retainedItemRange.firstIndex &&
-        itemIndex <= retainedItemRange.lastIndex
-      ) {
-        return "immediate";
-      }
-
-      if (!itemLayout || viewportHeight <= 0) {
-        return "defer";
-      }
-
-      const viewportTop = scrollOffsetRef.current;
-      const viewportBottom = viewportTop + viewportHeight;
-      const itemTop = itemLayout.y;
-      const itemBottom = itemLayout.y + itemLayout.height;
-      const preenterPx = viewportHeight * PREENTER_VIEWPORT_MULTIPLIER;
-      const direction = scrollDirectionRef.current;
-
-      if (direction === "down") {
-        const freezeUntil = viewportTop + viewportHeight * 0.45;
-        if (itemBottom < viewportTop || itemTop < freezeUntil) {
-          return "defer";
-        }
-        if (itemTop <= viewportBottom + preenterPx) {
-          return "immediate";
-        }
-        return "immediate";
-      }
-
-      if (direction === "up") {
-        const freezeAfter = viewportBottom - viewportHeight * 0.45;
-        if (itemTop > viewportBottom || itemBottom > freezeAfter) {
-          return "defer";
-        }
-        if (itemBottom >= viewportTop - preenterPx) {
-          return "immediate";
-        }
-        return "immediate";
-      }
-
-      return "defer";
+      return isScrollActiveRef.current ? "defer" : "immediate";
     },
-    [intersectsAnyStableRange, intersectsSentenceRange, restoreLayoutLockRange],
+    [intersectsSentenceRange, restoreLayoutLockRange],
   );
 
   const shouldRenderLightweightParagraph = useCallback(
@@ -688,6 +646,10 @@ export const NativeReadingRenderer = forwardRef<
 
   useEffect(() => {
     if (restoreLayoutLockRange) {
+      if (visualFlushTimerRef.current !== null) {
+        clearTimeout(visualFlushTimerRef.current);
+        visualFlushTimerRef.current = null;
+      }
       return;
     }
     flushPendingCollocationUpdates();
@@ -738,7 +700,7 @@ export const NativeReadingRenderer = forwardRef<
     [estimatedItemOffsets, nodes],
   );
 
-  const initialItemIndex = useMemo(() => {
+  const resumeItemIndex = useMemo(() => {
     if (
       typeof initialSentenceIndex !== "number" ||
       !Number.isFinite(initialSentenceIndex)
@@ -759,6 +721,10 @@ export const NativeReadingRenderer = forwardRef<
 
     return itemIndex;
   }, [initialSentenceIndex, nodes.length, sentenceToNodeIndex]);
+  const initialItemIndex =
+    resumeItemIndex === undefined
+      ? undefined
+      : Math.max(resumeItemIndex - RESTORED_INITIAL_RENDER_LEADING_ITEMS, 0);
 
   const getItemOffset = useCallback(
     (itemIndex: number, refresh = false) => {
@@ -1075,6 +1041,14 @@ export const NativeReadingRenderer = forwardRef<
   const scheduleFineAdjustment = useCallback(
     (sentenceIndex: number, align: SentenceJumpAlign) => {
       const run = () => {
+        const pendingJump = pendingJumpRef.current;
+        if (
+          !pendingJump ||
+          pendingJump.sentenceIndex !== sentenceIndex ||
+          Date.now() > pendingJump.expiresAt
+        ) {
+          return;
+        }
         performFineAdjustment(sentenceIndex, false, {
           align,
           keepPending: true,
@@ -1132,6 +1106,9 @@ export const NativeReadingRenderer = forwardRef<
         pendingJump.sentenceIndex,
       );
       if (plan?.kind === "coarse") {
+        if (pendingJump.waitForTargetLayout) {
+          return false;
+        }
         return performCoarseAdjustment(
           pendingJump.sentenceIndex,
           plan.itemIndex,
@@ -1192,6 +1169,7 @@ export const NativeReadingRenderer = forwardRef<
         expiresAt: Date.now() + PENDING_JUMP_EXPIRE_MS,
         onSettled: options?.onSettled,
         settledNotified: false,
+        waitForTargetLayout: options?.waitForTargetLayout ?? false,
       };
       if (pendingJumpSettleTimerRef.current !== null) {
         clearTimeout(pendingJumpSettleTimerRef.current);
@@ -1201,6 +1179,10 @@ export const NativeReadingRenderer = forwardRef<
         pendingJumpSettleTimerRef.current = setTimeout(() => {
           notifyPendingJumpSettled(sentenceIndex);
         }, PENDING_JUMP_EXPIRE_MS);
+      }
+
+      if (options?.waitForTargetLayout && plan.kind !== "fine") {
+        return;
       }
 
       if (
@@ -1290,6 +1272,18 @@ export const NativeReadingRenderer = forwardRef<
       schedulePostLayoutAnchorReport,
     ],
   );
+
+  const cancelPendingJumpForUser = useCallback(() => {
+    const pendingJump = pendingJumpRef.current;
+    pendingJumpRef.current = null;
+    if (pendingJumpSettleTimerRef.current !== null) {
+      clearTimeout(pendingJumpSettleTimerRef.current);
+      pendingJumpSettleTimerRef.current = null;
+    }
+    if (pendingJump && !pendingJump.settledNotified) {
+      pendingJump.onSettled?.();
+    }
+  }, []);
 
   const publishFallbackVisibleParagraph = useCallback(
     (forcePublish = false) => {
@@ -1406,9 +1400,21 @@ export const NativeReadingRenderer = forwardRef<
           publishFallbackVisibleParagraph();
         }
         schedulePostLayoutAnchorReport();
+
+        const pendingJump = pendingJumpRef.current;
+        const pendingPlan = pendingJump
+          ? getSentenceScrollPlan(
+              registryRef.current,
+              pendingJump.sentenceIndex,
+            )
+          : null;
+        if (pendingPlan?.itemIndex === itemIndex) {
+          adjustPendingJump();
+        }
       }
     },
     [
+      adjustPendingJump,
       nodes,
       publishFallbackVisibleParagraph,
       reportActiveSentence,
@@ -1797,8 +1803,12 @@ export const NativeReadingRenderer = forwardRef<
           initialItemIndex === undefined ? undefined : getEstimatedItemLayout
         }
         initialScrollIndex={initialItemIndex}
-        initialNumToRender={1}
-        maxToRenderPerBatch={1}
+        initialNumToRender={
+          initialItemIndex === undefined ? 1 : RESTORED_INITIAL_RENDER_COUNT
+        }
+        maxToRenderPerBatch={
+          initialItemIndex === undefined ? 1 : RESTORED_MAX_RENDER_PER_BATCH
+        }
         removeClippedSubviews={false}
         scrollEventThrottle={16}
         updateCellsBatchingPeriod={100}
@@ -1875,6 +1885,8 @@ export const NativeReadingRenderer = forwardRef<
           isDraggingRef.current = true;
           lastDragStartAtRef.current = getNow();
           setScrollActivity(true);
+          cancelPendingJumpForUser();
+          onUserScrollBegin?.();
         }}
         onScrollEndDrag={() => {
           isDraggingRef.current = false;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   canStartReaderCollocationLoading,
+  getReaderInitialRestoreDecision,
   getReaderLoadRestorePlan,
   getReaderCollocationSentencesAroundIndex,
   getReaderCollocationPrefetchSentences,
@@ -26,7 +27,9 @@ describe("getResumeAnchor", () => {
 
   it("returns a zero-based page anchor from article metadata", () => {
     expect(
-      getResumeAnchor({ metadata: { resume_anchor: { kind: "page", index: 4 } } } as any),
+      getResumeAnchor({
+        metadata: { resume_anchor: { kind: "page", index: 4 } },
+      } as any),
     ).toEqual({ kind: "page", index: 4 });
   });
 
@@ -36,7 +39,9 @@ describe("getResumeAnchor", () => {
       getResumeAnchor({ metadata: { resume_sentence_index: 14 } } as any),
     ).toBeNull();
     expect(
-      getResumeAnchor({ metadata: { resume_anchor: { kind: "sentence", index: -1 } } } as any),
+      getResumeAnchor({
+        metadata: { resume_anchor: { kind: "sentence", index: -1 } },
+      } as any),
     ).toBeNull();
     expect(
       getResumeAnchor({
@@ -130,6 +135,60 @@ describe("getReaderLoadRestorePlan", () => {
   });
 });
 
+describe("getReaderInitialRestoreDecision", () => {
+  it("starts a provisional restore while the cached article refreshes", () => {
+    expect(
+      getReaderInitialRestoreDecision({
+        hasAppliedResume: false,
+        provisionalSentenceIndex: null,
+        readerBootstrapReady: false,
+        resumeSentenceIndex: 284,
+      }),
+    ).toBe("restore-provisional");
+  });
+
+  it("commits the provisional position without a second jump when the fresh anchor matches", () => {
+    expect(
+      getReaderInitialRestoreDecision({
+        hasAppliedResume: false,
+        provisionalSentenceIndex: 284,
+        readerBootstrapReady: true,
+        resumeSentenceIndex: 284,
+      }),
+    ).toBe("commit-provisional");
+  });
+
+  it("corrects the position only when the refreshed anchor actually changes", () => {
+    expect(
+      getReaderInitialRestoreDecision({
+        hasAppliedResume: false,
+        provisionalSentenceIndex: 280,
+        readerBootstrapReady: true,
+        resumeSentenceIndex: 284,
+      }),
+    ).toBe("restore-final");
+  });
+
+  it("does not repeat an applied or missing resume", () => {
+    expect(
+      getReaderInitialRestoreDecision({
+        hasAppliedResume: true,
+        provisionalSentenceIndex: 284,
+        readerBootstrapReady: true,
+        resumeSentenceIndex: 284,
+      }),
+    ).toBe("none");
+    expect(
+      getReaderInitialRestoreDecision({
+        hasAppliedResume: false,
+        provisionalSentenceIndex: null,
+        readerBootstrapReady: false,
+        resumeSentenceIndex: null,
+      }),
+    ).toBe("none");
+  });
+});
+
 describe("shouldSuppressAnchorReportForRestore", () => {
   it("suppresses anchor reports until programmatic restoration settles", () => {
     expect(shouldSuppressAnchorReportForRestore("restorePending")).toBe(true);
@@ -160,12 +219,9 @@ describe("scheduleReaderRestoreSettled", () => {
       }),
     };
 
-    scheduleReaderRestoreSettled(
-      () => {
-        phase = "restored";
-      },
-      scheduler,
-    );
+    scheduleReaderRestoreSettled(() => {
+      phase = "restored";
+    }, scheduler);
 
     expect(scheduler.requestAnimationFrame).toHaveBeenCalledTimes(1);
     expect(phase).toBe("restoring");
@@ -214,7 +270,10 @@ describe("scheduleReaderRestoreSettled", () => {
     frames.shift()?.();
 
     expect(phase).toBe("restoring");
-    expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 900);
+    expect(scheduler.setTimeout).toHaveBeenCalledWith(
+      expect.any(Function),
+      900,
+    );
 
     const settleCallbacks = Array.from(timers.values());
     settleCallbacks[settleCallbacks.length - 1]?.();
@@ -238,15 +297,15 @@ describe("scheduleReaderRestoreSettled", () => {
       requestAnimationFrame: vi.fn((_callback: () => void) => 1),
     };
 
-    scheduleReaderRestoreSettled(
-      () => {
-        phase = "restored";
-      },
-      scheduler,
-    );
+    scheduleReaderRestoreSettled(() => {
+      phase = "restored";
+    }, scheduler);
 
     expect(phase).toBe("restoring");
-    expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 500);
+    expect(scheduler.setTimeout).toHaveBeenCalledWith(
+      expect.any(Function),
+      500,
+    );
 
     timers.get(1)?.();
 
@@ -301,7 +360,10 @@ describe("canStartReaderCollocationLoading", () => {
 });
 
 describe("reader collocation loading windows", () => {
-  const sentences = Array.from({ length: 80 }, (_, index) => `Sentence ${index}`);
+  const sentences = Array.from(
+    { length: 80 },
+    (_, index) => `Sentence ${index}`,
+  );
 
   it("loads enough previous sentences to keep the top visible viewport highlighted", () => {
     expect(
@@ -369,8 +431,8 @@ describe("reader collocation loading windows", () => {
     });
 
     expect(window).toEqual({ centerIndex: 30, before: 8, after: 15 });
-    expect(window ? window.centerIndex - window.before : null).toBeLessThanOrEqual(
-      24,
-    );
+    expect(
+      window ? window.centerIndex - window.before : null,
+    ).toBeLessThanOrEqual(24);
   });
 });

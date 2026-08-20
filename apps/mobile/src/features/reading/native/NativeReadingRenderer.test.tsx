@@ -455,6 +455,7 @@ describe("NativeReadingRenderer", () => {
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
         collocationStore={collocationStore}
+        criticalSentenceRange={{ startIndex: 0, endIndex: 1 }}
       />,
     );
     const getFocusTextStyles = () =>
@@ -494,6 +495,64 @@ describe("NativeReadingRenderer", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps collocation hydration behind the restore layout lock", () => {
+    const listeners = new Set<() => void>();
+    let published = false;
+    const collocationStore = {
+      getCollocations: () =>
+        published
+          ? [
+              {
+                text: "focus helps",
+                start_word_idx: 0,
+                end_word_idx: 1,
+              },
+            ]
+          : [],
+      getSentencesSnapshot: () => (published ? "published" : "pending"),
+      subscribeSentences: (_sentences: string[], listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const renderReader = (
+      restoreLayoutLockRange: {
+        startIndex: number;
+        endIndex: number;
+      } | null,
+    ) => (
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        collocationStore={collocationStore}
+        restoreLayoutLockRange={restoreLayoutLockRange}
+      />
+    );
+    const tree = renderTree(renderReader({ startIndex: 0, endIndex: 1 }));
+    const getFocusTextStyles = () =>
+      screen
+        .UNSAFE_getAllByType(Text)
+        .filter(
+          (instance) =>
+            typeof instance.props.children === "string" &&
+            instance.props.children.toLowerCase().includes("focus"),
+        )
+        .map((instance) => JSON.stringify(instance.props.style))
+        .join("|");
+    const focusUnderlineColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.7);
+
+    act(() => {
+      published = true;
+      listeners.forEach((listener) => listener());
+    });
+    expect(getFocusTextStyles()).not.toContain(focusUnderlineColor);
+
+    act(() => {
+      tree.rerender(renderReader(null));
+    });
+    expect(getFocusTextStyles()).toContain(focusUnderlineColor);
   });
 
   it("keeps newly rendered unmeasured paragraphs tokenized during active scroll", () => {
@@ -966,9 +1025,7 @@ describe("NativeReadingRenderer", () => {
     expect(
       screen.queryByText("At the end, swipe up once more — or tap here."),
     ).toBeNull();
-    expect(
-      screen.getByTestId("reading-next-section-card").props.style,
-    ).toEqual(
+    expect(screen.getByTestId("reading-next-section-card").props.style).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ minHeight: 112, paddingVertical: 16 }),
       ]),
@@ -1171,22 +1228,113 @@ describe("NativeReadingRenderer", () => {
     expect(legendListApi.scrollToOffset).not.toHaveBeenCalled();
   });
 
-  it("starts restored readers at the sentence owner item", () => {
+  it("prefills rows before the restored sentence owner item", () => {
+    const restoredNodes: NativeReadingNode[] = [
+      {
+        kind: "heading",
+        nodeId: "heading:leading-0",
+        blockIndex: -4,
+        text: "Leading zero",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-1",
+        blockIndex: -3,
+        text: "Leading one",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-2",
+        blockIndex: -2,
+        text: "Leading two",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-3",
+        blockIndex: -1,
+        text: "Leading three",
+        level: 2,
+      },
+      ...nodes,
+    ];
     renderTree(
       <NativeReadingRenderer
-        nodes={nodes}
-        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        nodes={restoredNodes}
+        sentenceToNodeIndex={{ 0: 5, 1: 5 }}
         getCollocations={() => []}
         initialSentenceIndex={1}
       />,
     );
 
-    expect(latestFlatListProps().initialScrollIndex).toBe(1);
-    expect(latestFlatListProps().getItemLayout(null, 1)).toEqual({
-      length: 176,
-      offset: 92,
-      index: 1,
+    expect(latestFlatListProps().initialScrollIndex).toBe(2);
+    expect(latestFlatListProps().initialNumToRender).toBe(7);
+    expect(latestFlatListProps().maxToRenderPerBatch).toBe(4);
+  });
+
+  it("waits for target layout instead of issuing a redundant coarse restore", () => {
+    legendListApi.scrollToIndex.mockClear();
+    legendListApi.scrollToOffset.mockClear();
+
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+        waitForTargetLayout: true,
+      });
     });
+
+    expect(legendListApi.scrollToIndex).not.toHaveBeenCalled();
+    expect(legendListApi.scrollToOffset).not.toHaveBeenCalled();
+
+    act(() => {
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
+    });
+
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 345,
+    });
+  });
+
+  it("hands a pending restore to the user when dragging begins", () => {
+    legendListApi.scrollToOffset.mockClear();
+    const onUserScrollBegin = vi.fn();
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onUserScrollBegin={onUserScrollBegin}
+      />,
+    );
+
+    act(() => {
+      rendererRef.current?.jumpToSentence(1);
+    });
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      latestFlatListProps().onScrollBeginDrag?.();
+      latestFlatListProps().onContentSizeChange?.(360, 1400);
+    });
+
+    expect(onUserScrollBegin).toHaveBeenCalledTimes(1);
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledTimes(1);
   });
 
   it("notifies restored jumps only after a measured fine adjustment", () => {
