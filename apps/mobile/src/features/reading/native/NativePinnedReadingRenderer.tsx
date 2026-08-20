@@ -1236,7 +1236,6 @@ export const NativePinnedReadingRenderer = forwardRef<
         <NativeImageBlock
           node={node}
           imageUrl={imageUrl}
-          resolveMissingDimensions={false}
           onPressImage={onImagePress}
         />
       );

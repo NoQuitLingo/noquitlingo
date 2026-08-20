@@ -1728,7 +1728,6 @@ export const NativeReadingRenderer = forwardRef<
             <NativeImageBlock
               node={item}
               imageUrl={imageUrl}
-              resolveMissingDimensions={false}
               onPressImage={onImagePress}
             />
           </View>

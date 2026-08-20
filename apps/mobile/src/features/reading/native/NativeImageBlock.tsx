@@ -1,11 +1,19 @@
 import React from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { NativeImageNode } from "./types";
 import { colorTokens } from "../../../styles/tokens";
 
 const DEFAULT_IMAGE_ASPECT_RATIO = 1.6;
 
-const toValidAspectRatio = (widthValue?: number, heightValue?: number) => {
+type ImageDimensions = {
+  width: number;
+  height: number;
+};
+
+const toValidDimensions = (
+  widthValue?: number,
+  heightValue?: number,
+): ImageDimensions | null => {
   const width = Number(widthValue ?? 0);
   const height = Number(heightValue ?? 0);
   if (
@@ -16,11 +24,8 @@ const toValidAspectRatio = (widthValue?: number, heightValue?: number) => {
   ) {
     return null;
   }
-  return width / height;
+  return { width, height };
 };
-
-const getImageAspectRatio = (node: NativeImageNode): number | null =>
-  toValidAspectRatio(node.imageWidth, node.imageHeight);
 
 const normalizeFallbackAspectRatio = (value?: number): number => {
   const ratio = Number(value ?? 0);
@@ -34,6 +39,7 @@ interface NativeImageBlockProps {
   imageUrl: string;
   fallbackAspectRatio?: number;
   resolveMissingDimensions?: boolean;
+  presentation?: "prose" | "page";
   onPressImage?: (imageUrl: string, alt?: string, caption?: string) => void;
 }
 
@@ -42,18 +48,21 @@ export function NativeImageBlock({
   imageUrl,
   fallbackAspectRatio,
   resolveMissingDimensions = true,
+  presentation = "prose",
   onPressImage,
 }: NativeImageBlockProps) {
-  const metadataAspectRatio = getImageAspectRatio(node);
-  const [intrinsicAspectRatio, setIntrinsicAspectRatio] = React.useState<
-    number | null
-  >(null);
+  const metadataDimensions = React.useMemo(
+    () => toValidDimensions(node.imageWidth, node.imageHeight),
+    [node.imageHeight, node.imageWidth],
+  );
+  const [resolvedDimensions, setResolvedDimensions] =
+    React.useState<ImageDimensions | null>(null);
 
   React.useEffect(() => {
-    setIntrinsicAspectRatio(null);
+    setResolvedDimensions(null);
 
     if (
-      metadataAspectRatio !== null ||
+      metadataDimensions !== null ||
       !imageUrl ||
       !resolveMissingDimensions ||
       typeof Image.getSize !== "function"
@@ -65,9 +74,9 @@ export function NativeImageBlock({
     Image.getSize(
       imageUrl,
       (width, height) => {
-        const nextAspectRatio = toValidAspectRatio(width, height);
-        if (!cancelled && nextAspectRatio !== null) {
-          setIntrinsicAspectRatio(nextAspectRatio);
+        const nextDimensions = toValidDimensions(width, height);
+        if (!cancelled && nextDimensions !== null) {
+          setResolvedDimensions(nextDimensions);
         }
       },
       () => undefined,
@@ -76,15 +85,17 @@ export function NativeImageBlock({
     return () => {
       cancelled = true;
     };
-  }, [imageUrl, metadataAspectRatio, resolveMissingDimensions]);
+  }, [imageUrl, metadataDimensions, resolveMissingDimensions]);
 
-  const aspectRatio =
-    metadataAspectRatio ??
-    intrinsicAspectRatio ??
-    normalizeFallbackAspectRatio(fallbackAspectRatio);
+  const dimensions = metadataDimensions ?? resolvedDimensions;
+  const aspectRatio = dimensions
+    ? dimensions.width / dimensions.height
+    : normalizeFallbackAspectRatio(fallbackAspectRatio);
+  const preserveIntrinsicWidth =
+    presentation === "prose" && dimensions !== null;
 
   return (
-    <View style={{ paddingHorizontal: 20, paddingVertical: 14 }}>
+    <View style={styles.container}>
       <Pressable
         testID={`image-${node.blockIndex}`}
         onPress={
@@ -92,40 +103,53 @@ export function NativeImageBlock({
             ? () => onPressImage(imageUrl, node.alt, node.caption)
             : undefined
         }
-        style={{
-          overflow: "hidden",
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: colorTokens.border.default,
-          backgroundColor: colorTokens.surface.raised,
-        }}
+        style={[
+          preserveIntrinsicWidth ? styles.proseFrame : styles.fullWidthFrame,
+          preserveIntrinsicWidth ? { width: dimensions.width } : null,
+        ]}
       >
         <Image
           source={{ uri: imageUrl }}
           accessibilityLabel={node.alt}
-          style={{
-            width: "100%",
-            aspectRatio,
-            backgroundColor: colorTokens.border.subtle,
-          }}
+          style={[styles.image, { aspectRatio }]}
         />
         {node.caption ? (
-          <Text
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              fontSize: 12,
-              lineHeight: 18,
-              color: colorTokens.text.secondary,
-              fontStyle: "italic",
-            }}
-          >
-            {node.caption}
-          </Text>
+          <Text style={styles.caption}>{node.caption}</Text>
         ) : null}
       </Pressable>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  proseFrame: {
+    alignSelf: "center",
+    maxWidth: "100%",
+  },
+  fullWidthFrame: {
+    width: "100%",
+    overflow: "hidden",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.surface.raised,
+  },
+  image: {
+    width: "100%",
+    backgroundColor: colorTokens.border.subtle,
+  },
+  caption: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colorTokens.text.secondary,
+    fontStyle: "italic",
+  },
+});
 
 export type { NativeImageBlockProps };

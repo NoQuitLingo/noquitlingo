@@ -667,13 +667,7 @@ export const NativePageReadingRenderer = forwardRef<
         Image.prefetch?.(imageUrl);
       }
     });
-  }, [
-    accessToken,
-    baseUrl,
-    currentDensePageIndex,
-    imagePages,
-    sourceId,
-  ]);
+  }, [accessToken, baseUrl, currentDensePageIndex, imagePages, sourceId]);
 
   const publishDensePageIndex = useCallback(
     (densePageIndex: number, options: { forcePublish?: boolean } = {}) => {
@@ -1001,6 +995,7 @@ export const NativePageReadingRenderer = forwardRef<
             node={item}
             imageUrl={imageUrl}
             fallbackAspectRatio={2 / 3}
+            presentation="page"
             resolveMissingDimensions={false}
             onPressImage={onImagePress}
           />

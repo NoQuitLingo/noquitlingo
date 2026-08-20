@@ -45,11 +45,12 @@ describe("NativeParagraphBlock", () => {
       />,
     );
 
-    expect(screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID)).toEqual([
-      "sentence-4",
-      "sentence-5",
-    ]);
-    expect(screen.getByTestId("sentence-4").props.style).toEqual({ marginBottom: 18 });
+    expect(
+      screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID),
+    ).toEqual(["sentence-4", "sentence-5"]);
+    expect(screen.getByTestId("sentence-4").props.style).toEqual({
+      marginBottom: 18,
+    });
 
     fireEvent(screen.getByTestId("sentence-4"), "layout", {
       nativeEvent: { layout: { y: 32, height: 48 } },
@@ -189,12 +190,7 @@ describe("NativeParagraphBlock", () => {
 
     fireEvent.press(screen.getByTestId("token-4-beacon"));
 
-    expect(onWordPress).toHaveBeenCalledWith(
-      "beacon",
-      sentence,
-      4,
-      undefined,
-    );
+    expect(onWordPress).toHaveBeenCalledWith("beacon", sentence, 4, undefined);
   });
 
   it("resolves a collocation that arrives after the base word renders", () => {
@@ -249,7 +245,9 @@ describe("NativeParagraphBlock", () => {
       />,
     );
 
-    expect(flattenStyle(screen.getByTestId("token-4-focus").props.style)).toMatchObject({
+    expect(
+      flattenStyle(screen.getByTestId("token-4-focus").props.style),
+    ).toMatchObject({
       backgroundColor: "rgba(255, 192, 0, 0.1)",
     });
   });
@@ -265,7 +263,9 @@ describe("NativeParagraphBlock", () => {
       />,
     );
 
-    expect(screen.getByTestId("token-4-focus").props.pressRetentionOffset).toMatchObject({
+    expect(
+      screen.getByTestId("token-4-focus").props.pressRetentionOffset,
+    ).toMatchObject({
       bottom: 8,
       left: 4,
       right: 4,
@@ -291,10 +291,14 @@ describe("NativeParagraphBlock", () => {
 
       fireEvent.press(screen.getByTestId("token-4-focus"));
 
-      expect(flattenStyle(screen.getByTestId("token-4-focus").props.style)).toMatchObject({
+      expect(
+        flattenStyle(screen.getByTestId("token-4-focus").props.style),
+      ).toMatchObject({
         backgroundColor: "rgba(255, 192, 0, 0.1)",
       });
-      expect(flattenStyle(screen.getByTestId("token-5-focus").props.style)).not.toMatchObject({
+      expect(
+        flattenStyle(screen.getByTestId("token-5-focus").props.style),
+      ).not.toMatchObject({
         backgroundColor: "rgba(255, 192, 0, 0.1)",
       });
 
@@ -302,7 +306,9 @@ describe("NativeParagraphBlock", () => {
         jest.runAllTimers();
       });
 
-      expect(flattenStyle(screen.getByTestId("token-5-focus").props.style)).toMatchObject({
+      expect(
+        flattenStyle(screen.getByTestId("token-5-focus").props.style),
+      ).toMatchObject({
         backgroundColor: "rgba(255, 192, 0, 0.1)",
       });
     } finally {
@@ -391,11 +397,11 @@ describe("NativeImageBlock", () => {
   });
 
   it("uses remote image dimensions when backend metadata is missing", () => {
-    const getSizeSpy = jest.spyOn(Image, "getSize").mockImplementation(
-      (_uri, onSuccess) => {
+    const getSizeSpy = jest
+      .spyOn(Image, "getSize")
+      .mockImplementation((_uri, onSuccess) => {
         onSuccess(900, 1600);
-      },
-    );
+      });
 
     render(
       <NativeImageBlock
@@ -409,8 +415,53 @@ describe("NativeImageBlock", () => {
       expect.any(Function),
       expect.any(Function),
     );
-    expect(screen.getByLabelText("Cover").props.style).toMatchObject({
+    expect(
+      flattenStyle(screen.getByLabelText("Cover").props.style),
+    ).toMatchObject({
       aspectRatio: 900 / 1600,
+    });
+  });
+
+  it("keeps a tiny prose ornament at its intrinsic width", () => {
+    jest.spyOn(Image, "getSize").mockImplementation((_uri, onSuccess) => {
+      onSuccess(82, 3);
+    });
+
+    render(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/ornament.jpg"
+      />,
+    );
+
+    expect(
+      flattenStyle(screen.getByTestId("image-2").props.style),
+    ).toMatchObject({
+      alignSelf: "center",
+      maxWidth: "100%",
+      width: 82,
+    });
+    expect(
+      flattenStyle(screen.getByLabelText("Cover").props.style),
+    ).toMatchObject({
+      aspectRatio: 82 / 3,
+    });
+  });
+
+  it("keeps page images full width even when their source dimensions are small", () => {
+    render(
+      <NativeImageBlock
+        node={{ ...imageNode, imageWidth: 82, imageHeight: 3 }}
+        imageUrl="https://cdn.example.com/page.jpg"
+        presentation="page"
+        resolveMissingDimensions={false}
+      />,
+    );
+
+    expect(
+      flattenStyle(screen.getByTestId("image-2").props.style),
+    ).toMatchObject({
+      width: "100%",
     });
   });
 
@@ -427,7 +478,9 @@ describe("NativeImageBlock", () => {
     );
 
     expect(getSizeSpy).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Cover").props.style).toMatchObject({
+    expect(
+      flattenStyle(screen.getByLabelText("Cover").props.style),
+    ).toMatchObject({
       aspectRatio: 1.4,
     });
   });

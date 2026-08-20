@@ -43,10 +43,9 @@ export const ImageBlock = memo(function ImageBlock({
   if (error) return null;
 
   return (
-    <figure className="my-8 group">
+    <figure className="my-8 group flex flex-col items-center">
       <div
-        className="relative bg-surface-raised border border-border overflow-hidden cursor-pointer
-                   hover:border-action-primary-bg transition-colors"
+        className="relative max-w-full cursor-pointer"
         onClick={() => onImageClick?.(src, alt, caption)}
       >
         {!loaded && (
@@ -57,9 +56,10 @@ export const ImageBlock = memo(function ImageBlock({
         <img
           ref={imgRef}
           alt={alt || ""}
-          className={`w-full h-auto transition-opacity duration-300 ${
+          className={`block transition-opacity duration-300 ${
             loaded ? "opacity-100" : "opacity-0"
           }`}
+          style={{ width: "auto", maxWidth: "100%", height: "auto" }}
           onLoad={() => setLoaded(true)}
           onError={() => setError(true)}
         />
