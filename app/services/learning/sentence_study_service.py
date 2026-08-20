@@ -42,7 +42,7 @@ from app.services.learning import sentence_study_diagnosis as diagnosis_ops
 logger = logging.getLogger(__name__)
 
 COLLOCATION_CACHE_SCHEMA_VERSION = 2
-COLLOCATION_PROMPT_VERSION = 1
+COLLOCATION_PROMPT_VERSION = 4
 
 
 class CollocationGenerationError(RuntimeError):
@@ -111,6 +111,88 @@ DANGLING_TO_MODIFIERS = {
     "simply",
     "still",
 }
+COLLOCATION_WEAK_HEAD_WORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "been",
+    "being",
+    "but",
+    "by",
+    "can",
+    "could",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "had",
+    "has",
+    "have",
+    "he",
+    "her",
+    "hers",
+    "him",
+    "his",
+    "how",
+    "i",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "me",
+    "might",
+    "mine",
+    "must",
+    "my",
+    "not",
+    "of",
+    "on",
+    "or",
+    "our",
+    "ours",
+    "over",
+    "she",
+    "should",
+    "so",
+    "some",
+    "than",
+    "that",
+    "the",
+    "their",
+    "theirs",
+    "them",
+    "these",
+    "they",
+    "this",
+    "those",
+    "through",
+    "to",
+    "under",
+    "up",
+    "us",
+    "was",
+    "we",
+    "were",
+    "what",
+    "when",
+    "which",
+    "who",
+    "whom",
+    "whose",
+    "will",
+    "with",
+    "would",
+    "you",
+    "your",
+    "yours",
+}
 
 IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
     "name": "return_image_suitability",
@@ -126,40 +208,6 @@ IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
         "additionalProperties": False,
     },
 }
-
-COLLOCATION_JSON_TOOL: Dict[str, Any] = {
-    "name": "return_sentence_collocations",
-    "description": "Return reusable English multi-word expressions with display priority for learners.",
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "collocations": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "text": {"type": "string"},
-                        "key_word": {"type": "string"},
-                        "start_word_idx": {"type": "integer"},
-                        "end_word_idx": {"type": "integer"},
-                        "difficulty": {"type": "integer"},
-                    },
-                    "required": [
-                        "text",
-                        "key_word",
-                        "start_word_idx",
-                        "end_word_idx",
-                        "difficulty",
-                    ],
-                    "additionalProperties": False,
-                },
-            }
-        },
-        "required": ["collocations"],
-        "additionalProperties": False,
-    },
-}
-
 
 # =============================================================================
 # In-Memory Caches
@@ -284,12 +332,12 @@ class SentenceStudyService:
     def _select_collocation_key_word(
         self, span_words: List[str], requested_key_word: str
     ) -> str:
-        phrase_words = [w.strip(".,!?;:\"'()[]{}").lower() for w in span_words]
-        phrase_words = [w for w in phrase_words if w]
+        phrase_words = [self._normalize_word_token(word) for word in span_words]
+        phrase_words = [word for word in phrase_words if word]
         if not phrase_words:
             return ""
 
-        key_word = requested_key_word.strip().lower()
+        key_word = self._normalize_word_token(requested_key_word)
         weak_to_infinitive_heads = {
             "ability",
             "attempt",
@@ -319,7 +367,32 @@ class SentenceStudyService:
                 ):
                     return next_word
 
-        return key_word or phrase_words[0]
+        def is_weak_head(word: str) -> bool:
+            if word in COLLOCATION_WEAK_HEAD_WORDS or word.endswith("n't"):
+                return True
+            base, separator, suffix = word.partition("'")
+            return bool(
+                separator
+                and base in COLLOCATION_WEAK_HEAD_WORDS
+                and suffix in {"d", "ll", "m", "re", "s", "ve"}
+            )
+
+        content_words = [
+            word
+            for word in phrase_words
+            if self._is_english_candidate_word(word) and not is_weak_head(word)
+        ]
+        if key_word in phrase_words and (
+            not is_weak_head(key_word) or not content_words
+        ):
+            return key_word
+        if key_word and not is_weak_head(key_word):
+            # Legacy payloads may carry a useful dictionary lemma (for example,
+            # ``rule`` for ``ruled out``) rather than a copied surface token.
+            return key_word
+        if content_words:
+            return content_words[0]
+        return phrase_words[0]
 
     def _get_english_word_entries(self, words: List[str]) -> List[tuple[int, str]]:
         return [
@@ -328,35 +401,39 @@ class SentenceStudyService:
             if self._is_english_candidate_word(word)
         ]
 
+    def _find_phrase_spans(
+        self,
+        words: List[str],
+        phrase_tokens: List[str],
+    ) -> List[tuple[int, int]]:
+        if not words or not phrase_tokens or len(phrase_tokens) > len(words):
+            return []
+
+        normalized_words = [self._normalize_word_token(w) for w in words]
+        normalized_phrase = [self._normalize_word_token(t) for t in phrase_tokens]
+        normalized_phrase = [t for t in normalized_phrase if t]
+        if not normalized_phrase:
+            return []
+
+        window = len(normalized_phrase)
+        return [
+            (idx, idx + window - 1)
+            for idx in range(len(normalized_words) - window + 1)
+            if normalized_words[idx : idx + window] == normalized_phrase
+        ]
+
     def _find_phrase_span(
         self,
         words: List[str],
         phrase_tokens: List[str],
         preferred_start: Optional[int] = None,
     ) -> Optional[tuple[int, int]]:
-        if not words or not phrase_tokens or len(phrase_tokens) > len(words):
-            return None
-
-        normalized_words = [self._normalize_word_token(w) for w in words]
-        normalized_phrase = [self._normalize_word_token(t) for t in phrase_tokens]
-        normalized_phrase = [t for t in normalized_phrase if t]
-        if not normalized_phrase:
-            return None
-
-        candidates: List[int] = []
-        window = len(normalized_phrase)
-        for idx in range(len(normalized_words) - window + 1):
-            if normalized_words[idx : idx + window] == normalized_phrase:
-                candidates.append(idx)
-
+        candidates = self._find_phrase_spans(words, phrase_tokens)
         if not candidates:
             return None
-
         if preferred_start is None:
-            best_start = candidates[0]
-        else:
-            best_start = min(candidates, key=lambda idx: abs(idx - preferred_start))
-        return best_start, best_start + window - 1
+            return candidates[0]
+        return min(candidates, key=lambda span: abs(span[0] - preferred_start))
 
     def _estimate_difficulty_from_phrase(self, phrase_text: str) -> int:
         phrase = (phrase_text or "").strip().lower()
@@ -716,6 +793,34 @@ class SentenceStudyService:
         }
         return normalized
 
+    def _normalize_collocation_item_occurrences(
+        self, item: Any, words: List[str]
+    ) -> List[Dict[str, Any]]:
+        if not isinstance(item, dict):
+            return []
+
+        if (
+            item.get("start_word_idx") is not None
+            and item.get("end_word_idx") is not None
+        ):
+            fixed = self._normalize_collocation_item(item, words)
+            return [fixed] if fixed else []
+
+        text = str(item.get("text") or "").strip()
+        if not text:
+            return []
+
+        occurrences: List[Dict[str, Any]] = []
+        phrase_tokens = self._tokenize_sentence_words(text)
+        for start_idx, end_idx in self._find_phrase_spans(words, phrase_tokens):
+            located_item = dict(item)
+            located_item["start_word_idx"] = start_idx
+            located_item["end_word_idx"] = end_idx
+            fixed = self._normalize_collocation_item(located_item, words)
+            if fixed:
+                occurrences.append(fixed)
+        return occurrences
+
     def _normalize_collocation_list(
         self, items: Any, words: List[str]
     ) -> List[Dict[str, Any]]:
@@ -724,9 +829,9 @@ class SentenceStudyService:
 
         normalized: List[Dict[str, Any]] = []
         for item in items:
-            fixed = self._normalize_collocation_item(item, words)
-            if fixed and not self._is_low_value_plain_noun_phrase(fixed, words):
-                normalized.append(fixed)
+            for fixed in self._normalize_collocation_item_occurrences(item, words):
+                if not self._is_low_value_plain_noun_phrase(fixed, words):
+                    normalized.append(fixed)
         return self._remove_nested_collocation_noise(normalized)
 
     def _remove_nested_collocation_noise(
@@ -851,6 +956,83 @@ class SentenceStudyService:
                     return text[start : i + 1]
 
         return None
+
+    def _parse_compact_collocation_payload(
+        self, content: str
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Parse the strict line-based model contract.
+
+        Returns an empty list for the explicit ``-`` sentinel and ``None`` for
+        malformed output so the caller can retry once. The right split keeps a
+        comma inside copied sentence text from shifting the final two fields.
+        """
+        if not content:
+            return None
+
+        raw = re.sub(
+            r"<think>[\s\S]*?</think>",
+            "",
+            str(content),
+            flags=re.IGNORECASE,
+        ).strip()
+        raw = raw.removeprefix("\ufeff")
+        if (
+            not raw
+            or "\ufffd" in raw
+            or any(ord(char) < 32 and char not in "\r\n\t" for char in raw)
+        ):
+            return None
+        if raw == "-":
+            return []
+        if raw.startswith(("```", "{", "[", "#", "- ", "* ")):
+            return None
+
+        lines = raw.splitlines()
+        if not 1 <= len(lines) <= 4:
+            return None
+
+        items: List[Dict[str, Any]] = []
+        for line in lines:
+            row = line.strip()
+            if (
+                not row
+                or row == "-"
+                or len(row) > 600
+                or row.startswith(("```", "{", "[", "#", "- ", "* "))
+                or re.match(r"^\d+[.)]\s", row)
+            ):
+                return None
+
+            parts = [part.strip() for part in row.rsplit(",", 2)]
+            if len(parts) != 3:
+                return None
+            text, key_word, difficulty_text = parts
+            if (
+                not text
+                or not key_word
+                or difficulty_text not in {"1", "2", "3"}
+                or text.startswith(('"', "`", "{", "["))
+                or text.endswith(('"', "`", "}", "]"))
+            ):
+                return None
+
+            key_tokens = self._tokenize_sentence_words(key_word)
+            if len(key_tokens) != 1:
+                return None
+            normalized_key = key_word.replace("’", "'").casefold()
+            normalized_token = key_tokens[0].replace("’", "'").casefold()
+            if normalized_key != normalized_token:
+                return None
+
+            items.append(
+                {
+                    "text": text,
+                    "key_word": key_word,
+                    "difficulty": int(difficulty_text),
+                }
+            )
+
+        return items
 
     def _parse_collocation_payload(
         self, content: str
@@ -1488,28 +1670,48 @@ class SentenceStudyService:
         try:
 
             async def _request(prompt_text: str, max_tokens: int) -> str:
-                return await self.llm.create_primary_json_completion(
+                response = await self.llm.create_primary_chat_completion(
                     messages=[{"role": "user", "content": prompt_text}],
                     model=self.llm.model_name,
                     max_tokens=max_tokens,
-                    temperature=0.1,
-                    json_tool=COLLOCATION_JSON_TOOL,
+                    temperature=0.0,
                     empty_content_retries=1,
                 )
+                if not getattr(response, "choices", None):
+                    return ""
+                content = getattr(response.choices[0].message, "content", None)
+                return str(content or "").strip()
 
-            content = await _request(prompt, 1800)
+            def _decode_and_normalize(
+                content: str,
+            ) -> tuple[Optional[List[Dict[str, Any]]], List[Dict[str, Any]]]:
+                collocations = self._parse_compact_collocation_payload(content)
+                if collocations is None:
+                    # Transitional compatibility for providers that still return
+                    # the previous JSON payload despite the plain-text request.
+                    collocations = self._parse_collocation_payload(content)
+                normalized = (
+                    self._normalize_collocation_list(collocations, words)
+                    if collocations is not None
+                    else []
+                )
+                return collocations, normalized
 
-            collocations = self._parse_collocation_payload(content)
-            if collocations is None:
-                retry_content = await _request(retry_prompt, 900)
-                collocations = self._parse_collocation_payload(retry_content)
+            content = await _request(prompt, 160)
+            collocations, normalized = _decode_and_normalize(content)
+            should_retry = collocations is None or (
+                bool(collocations) and not normalized
+            )
+            if should_retry:
+                retry_content = await _request(retry_prompt, 96)
+                collocations, normalized = _decode_and_normalize(retry_content)
 
-            if collocations is None:
+            if collocations is None or (collocations and not normalized):
                 raise CollocationGenerationError(
-                    "Collocation provider returned malformed content"
+                    "Collocation provider returned malformed or unmatched content"
                 )
 
-            return self._normalize_collocation_list(collocations, words)
+            return normalized
         except asyncio.CancelledError:
             raise
         except CollocationGenerationError:

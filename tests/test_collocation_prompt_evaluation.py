@@ -14,7 +14,7 @@ def test_candidate_instructions_are_inserted_before_output_directive():
     )
 
     assert "Span integrity: never stop at a negating adverb." in prompt
-    assert prompt.index("Span integrity:") < prompt.index("Return ONLY valid JSON")
+    assert prompt.index("Span integrity:") < prompt.index("FINAL CONTRACT")
 
 
 def test_expectation_scoring_reports_missing_and_forbidden_phrases():

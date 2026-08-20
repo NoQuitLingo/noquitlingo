@@ -19,13 +19,12 @@ if str(ROOT) not in sys.path:
 
 from app.services.learning.sentence_study_prompts import COLLOCATION_PROMPT
 from app.services.learning.sentence_study_service import (
-    COLLOCATION_JSON_TOOL,
     DANGLING_TO_MODIFIERS,
     SentenceStudyService,
 )
 
 
-OUTPUT_DIRECTIVE = "Return ONLY valid JSON object, no markdown fences, no explanation."
+OUTPUT_DIRECTIVE = "FINAL CONTRACT\n"
 
 
 def _normalize_phrase(value: Any) -> str:
@@ -169,15 +168,19 @@ async def _run_completion(
     )
     started = time.perf_counter()
     try:
-        raw = await service.llm.create_primary_json_completion(
+        response = await service.llm.create_primary_chat_completion(
             messages=[{"role": "user", "content": prompt}],
             model=model,
-            max_tokens=1800,
-            temperature=0.1,
-            json_tool=COLLOCATION_JSON_TOOL,
+            max_tokens=160,
+            temperature=0.0,
             empty_content_retries=1,
         )
-        parsed = service._parse_collocation_payload(raw)
+        if not getattr(response, "choices", None):
+            raise ValueError("model returned no completion choice")
+        raw = str(getattr(response.choices[0].message, "content", None) or "").strip()
+        parsed = service._parse_compact_collocation_payload(raw)
+        if parsed is None:
+            parsed = service._parse_collocation_payload(raw)
         if parsed is None:
             raise ValueError("model returned an invalid collocation payload")
         words = service._tokenize_sentence_words(sentence)
@@ -326,10 +329,10 @@ async def run(args: argparse.Namespace) -> int:
             "fingerprint": _stable_sha256(corpus),
         },
         "model": model,
-        "temperature": 0.1,
+        "temperature": 0.0,
         "repetitions": max(1, args.repetitions),
         "prompt_template_sha256": _stable_sha256(COLLOCATION_PROMPT),
-        "json_tool_sha256": _stable_sha256(COLLOCATION_JSON_TOOL),
+        "output_contract": "plain_text_csv3",
         "variants": {
             name: {
                 "instructions_sha256": _stable_sha256(instructions),

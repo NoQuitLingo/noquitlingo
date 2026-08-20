@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, text
@@ -116,14 +117,16 @@ async def test_postgres_collocation_wait_has_no_idle_transaction():
     async def blocked_provider(**_kwargs):
         provider_started.set()
         await release_provider.wait()
-        return '{"collocations": []}'
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="-"))]
+        )
 
     service.llm = type(
         "BlockedLLM",
         (),
         {
             "model_name": "postgres-lifecycle-model",
-            "create_primary_json_completion": staticmethod(blocked_provider),
+            "create_primary_chat_completion": staticmethod(blocked_provider),
         },
     )()
 

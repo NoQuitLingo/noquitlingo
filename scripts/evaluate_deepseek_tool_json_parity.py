@@ -18,27 +18,18 @@ from sqlalchemy import desc, select
 from app.api.routers.learning.dictionary import DICTIONARY_CONTEXT_JSON_TOOL
 from app.api.routers.learning.dictionary import _should_suppress_dictionary_image
 from app.core.db import AsyncSessionLocal
-from app.models.ai_tools.cache_orm import (
-    ContextExplanationCache,
-    GeneratedImage,
-    SentenceCollocationCache,
-)
+from app.models.ai_tools.cache_orm import ContextExplanationCache, GeneratedImage
 from app.models.learning.learning_orm import PracticeStep
 from app.services.core.llm import llm_service
 from app.services.learning.practice_ai_service import (
     PRACTICE_FEEDBACK_JSON_TOOL,
     PRACTICE_SYSTEM_PROMPT,
 )
-from app.services.learning.sentence_study_prompts import (
-    COLLOCATION_PROMPT,
-    IMAGE_DETECTION_PROMPT,
-)
-from app.services.learning.sentence_study_service import SentenceStudyService
+from app.services.learning.sentence_study_prompts import IMAGE_DETECTION_PROMPT
 from scripts.verify_deepseek_tool_json_scenarios import (
     TARGET_MODEL,
     Scenario,
     _build_scenarios,
-    _collocation_validator,
     _dictionary_context_validator,
     _image_detection_validator,
     _json_mode_call,
@@ -331,35 +322,6 @@ def _practice_messages(payload: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-def _collocation_case_from_sentence(
-    sample_id: str, sentence: str, historical: dict[str, Any] | None = None
-) -> EvalCase | None:
-    service = SentenceStudyService()
-    words = service._tokenize_sentence_words(sentence)
-    entries = service._get_english_word_entries(words)
-    if not entries:
-        return None
-    prompt = COLLOCATION_PROMPT.format(
-        sentence=" ".join(word for _, word in entries),
-        word_list="\n".join([f"{idx}: {word}" for idx, word in entries]),
-    )
-    scenario = Scenario(
-        name="sentence_study.detect_collocations.local",
-        messages=[{"role": "user", "content": prompt}],
-        max_tokens=1800,
-        temperature=0.1,
-        json_tool=__import__(
-            "app.services.learning.sentence_study_service",
-            fromlist=["COLLOCATION_JSON_TOOL"],
-        ).COLLOCATION_JSON_TOOL,
-        validate_json_mode=_collocation_validator,
-        validate_tool_args=_collocation_validator,
-    )
-    return EvalCase(
-        scenario=scenario, sample_id=sample_id, source="local_db", historical=historical
-    )
-
-
 async def _load_local_cases(limit: int) -> tuple[list[EvalCase], list[str]]:
     warnings: list[str] = []
     cases: list[EvalCase] = []
@@ -368,22 +330,6 @@ async def _load_local_cases(limit: int) -> tuple[list[EvalCase], list[str]]:
 
     try:
         async with AsyncSessionLocal() as db:
-            collocation_rows = (
-                await db.execute(
-                    select(SentenceCollocationCache)
-                    .order_by(desc(SentenceCollocationCache.created_at))
-                    .limit(limit)
-                )
-            ).scalars()
-            for row in collocation_rows:
-                case = _collocation_case_from_sentence(
-                    f"cache:{row.id}",
-                    row.sentence_preview,
-                    {"collocations": row.collocations or []},
-                )
-                if case:
-                    cases.append(case)
-
             image_rows = (
                 await db.execute(
                     select(GeneratedImage)
@@ -499,6 +445,7 @@ def _base_cases() -> list[EvalCase]:
             source="fixture",
         )
         for scenario in _build_scenarios()
+        if "collocation" not in scenario.name
     ]
 
 

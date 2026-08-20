@@ -164,11 +164,13 @@ async def test_collocation_provider_wait_releases_pool_connection(tmp_path):
     async def blocked_provider(**_kwargs):
         provider_started.set()
         await release_provider.wait()
-        return '{"collocations": []}'
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="-"))]
+        )
 
     service.llm = SimpleNamespace(
         model_name="lifecycle-model",
-        create_primary_json_completion=blocked_provider,
+        create_primary_chat_completion=blocked_provider,
     )
 
     try:
