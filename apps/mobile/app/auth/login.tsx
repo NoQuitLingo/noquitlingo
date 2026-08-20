@@ -15,6 +15,7 @@ import {
   initializeAuthRuntimeFromStorage,
   readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt,
+  syncMobilePreferencesOnce,
 } from "../../src/lib/platform-init";
 import {
   invalidateAuthenticatedSseHeader,
@@ -164,6 +165,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       setBackendBaseUrl(backendBaseUrl.trim());
 
       await login(email, password);
+      await syncMobilePreferencesOnce();
       invalidateAuthenticatedSseHeader();
       void warmAuthenticatedSseHeader();
       const successRedirect = getMobileLoginSuccessRedirect({

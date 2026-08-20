@@ -20,6 +20,7 @@ const loginMocks = vi.hoisted(() => ({
   initializeAuthRuntimeFromStorage: vi.fn(),
   readMobileAccountRegistry: vi.fn(),
   rollbackMobileLoginAccountAttempt: vi.fn(),
+  syncMobilePreferencesOnce: vi.fn(),
 }));
 
 vi.mock("expo-router", () => ({
@@ -63,6 +64,7 @@ vi.mock("../../lib/platform-init", () => ({
   readMobileAccountRegistry: loginMocks.readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt:
     loginMocks.rollbackMobileLoginAccountAttempt,
+  syncMobilePreferencesOnce: loginMocks.syncMobilePreferencesOnce,
 }));
 
 vi.mock("../../navigation/authGuard", () => ({
@@ -119,11 +121,13 @@ describe("LoginScreen behavior", () => {
     loginMocks.initializeAuthRuntimeFromStorage.mockReset();
     loginMocks.readMobileAccountRegistry.mockReset();
     loginMocks.rollbackMobileLoginAccountAttempt.mockReset();
+    loginMocks.syncMobilePreferencesOnce.mockReset();
     loginMocks.searchParams = {};
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
 
     loginMocks.login.mockResolvedValue(undefined);
     loginMocks.refreshUser.mockResolvedValue(undefined);
+    loginMocks.syncMobilePreferencesOnce.mockResolvedValue(undefined);
     loginMocks.activateMobileAccountById.mockResolvedValue({
       activeAccountId: "acct-b",
     });
@@ -174,6 +178,32 @@ describe("LoginScreen behavior", () => {
       );
     });
     expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+  });
+
+  it("hydrates account preferences after first login before navigating", async () => {
+    const preferencesSync = deferred<void>();
+    loginMocks.syncMobilePreferencesOnce.mockReturnValueOnce(
+      preferencesSync.promise,
+    );
+
+    renderWithProviders(<LoginScreen />);
+
+    fireEvent.changeText(
+      screen.getByPlaceholderText("your@email.com"),
+      "reader@test.com",
+    );
+    fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
+    fireEvent.press(screen.getByTestId("login-submit-button"));
+
+    await waitFor(() => {
+      expect(loginMocks.syncMobilePreferencesOnce).toHaveBeenCalledTimes(1);
+    });
+    expect(loginMocks.replace).not.toHaveBeenCalled();
+
+    preferencesSync.resolve();
+    await waitFor(() => {
+      expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+    });
   });
 
   it("prefills the dev account for Maestro in dev runtime", async () => {
