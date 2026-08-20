@@ -49,6 +49,7 @@ describe("mapVocabularyLookupLogsToItems", () => {
     expect(items[0].id).toBe(22);
     expect(items[0].sentenceIndex).toBe(8);
     expect(items[0].createdAt).toBe("2026-04-01T09:05:00.000Z");
+    expect(items[0].lastLookedUpAt).toBe("2026-04-01T10:05:00.000Z");
   });
 
   it("uses the server aggregate count and first lookup time", () => {
@@ -71,6 +72,7 @@ describe("mapVocabularyLookupLogsToItems", () => {
       id: 23,
       count: 4,
       createdAt: "2026-04-01T09:00:00.000Z",
+      lastLookedUpAt: "2026-04-01T10:10:00.000Z",
     });
   });
 
@@ -247,6 +249,7 @@ describe("mapVocabularyLookupLogsToItems", () => {
       id: 71,
       count: 3,
       createdAt: "2026-06-30T10:00:00Z",
+      lastLookedUpAt: "2026-07-02T10:00:00Z",
     });
   });
 

@@ -15,6 +15,7 @@ import {
   countNavigableEpubTocItems,
   createReadingLearningContextSurface,
   getAdjacentNavigableEpubTocItems,
+  selectLatestReadingLookupHistory,
   type Collocation,
   type EpubTocItem,
   type LookupOrigin,
@@ -289,6 +290,7 @@ const areLookupItemsEqual = (
       item.sentenceIndex === next.sentenceIndex &&
       item.sourceId === next.sourceId &&
       item.createdAt === next.createdAt &&
+      item.lastLookedUpAt === next.lastLookedUpAt &&
       item.count === next.count &&
       item.isMastered === next.isMastered
     );
@@ -902,6 +904,19 @@ function ReadingScreen() {
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
   });
+  const learningContextRecentLookups = useMemo(
+    () =>
+      selectLatestReadingLookupHistory(
+        lookupItems.map((item) => ({
+          term: item.text,
+          sentenceIndex: item.sentenceIndex,
+          sentenceText: item.sentence,
+          sourceId: item.sourceId,
+          createdAt: item.lastLookedUpAt || item.createdAt,
+        })),
+      ) || [],
+    [lookupItems],
+  );
   const readingLearningContextSurface = useMemo(
     () =>
       articleSourceId && allSentences.length > 0
@@ -937,6 +952,7 @@ function ReadingScreen() {
                   sourceId: articleSourceId,
                 }
               : undefined,
+            recentLookups: learningContextRecentLookups,
             mode: isContentReviewMode ? "review" : "article",
           })
         : null,
@@ -948,6 +964,7 @@ function ReadingScreen() {
       explainer.currentSentenceContext,
       explainer.selectedWord,
       isContentReviewMode,
+      learningContextRecentLookups,
       lookupSourceTitle,
       visibleSentenceIndex,
     ],
@@ -960,7 +977,12 @@ function ReadingScreen() {
           surface: readingLearningContextSurface,
           role: "primary",
           attention: "focused",
-          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}`,
+          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}:${learningContextRecentLookups
+            .map(
+              (lookup) =>
+                `${lookup.term}:${lookup.sentenceIndex ?? ""}:${lookup.createdAt || ""}`,
+            )
+            .join("|")}`,
         }
       : null,
   );

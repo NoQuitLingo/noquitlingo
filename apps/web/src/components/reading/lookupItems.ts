@@ -97,10 +97,11 @@ export const mapVocabularyLookupLogsToItems = (
 
       const existingLatestTimestamp =
         latestTimestampByKey.get(semanticKey) ??
-        new Date(existing.createdAt).getTime();
+        new Date(existing.lastLookedUpAt || existing.createdAt).getTime();
       if (lastTimestamp > existingLatestTimestamp) {
         existing.id = log.id;
         existing.key = `id:${log.id}`;
+        existing.lastLookedUpAt = lastLookedUpAt;
         latestTimestampByKey.set(semanticKey, lastTimestamp);
         if (sentence) {
           existing.sentence = sentence;
@@ -120,6 +121,7 @@ export const mapVocabularyLookupLogsToItems = (
       sentenceIndex,
       sourceId,
       createdAt: firstLookedUpAt,
+      lastLookedUpAt,
       count: lookupCount,
       isMastered: Boolean(log.is_mastered),
     });
@@ -151,6 +153,10 @@ export const mergeReadingLookupItems = (
     }
 
     const existing = merged[index];
+    const existingLastLookedUpAt =
+      existing.lastLookedUpAt || existing.createdAt;
+    const incomingLastLookedUpAt =
+      incoming.lastLookedUpAt || incoming.createdAt;
     merged[index] = {
       ...existing,
       sentence: existing.sentence || incoming.sentence,
@@ -159,6 +165,11 @@ export const mergeReadingLookupItems = (
         new Date(incoming.createdAt).getTime()
           ? existing.createdAt
           : incoming.createdAt,
+      lastLookedUpAt:
+        new Date(existingLastLookedUpAt).getTime() >=
+        new Date(incomingLastLookedUpAt).getTime()
+          ? existingLastLookedUpAt
+          : incomingLastLookedUpAt,
       count: existing.count + incoming.count,
       isMastered: existing.isMastered || incoming.isMastered,
     };

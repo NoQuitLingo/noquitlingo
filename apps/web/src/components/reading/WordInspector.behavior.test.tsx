@@ -117,6 +117,29 @@ describe("WordInspector behavior", () => {
     expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
   });
 
+  it("uses a browser-extension icon for extension lookup history", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "tenacious",
+        source_type: "browser_extension",
+        source_id: "https://example.com/article",
+        source_title: "Example article",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "The writer remained tenacious.",
+      },
+    ]);
+
+    const { container } = render(<WordInspector {...baseProps} />);
+
+    await user.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+
+    expect(screen.getByText("browser extension")).toBeInTheDocument();
+    expect(container.querySelector("svg.lucide-puzzle")).not.toBeNull();
+  });
+
   it("marks the selected word through the visible footer action", async () => {
     const user = userEvent.setup();
     const onMarkAsKnown = vi.fn();

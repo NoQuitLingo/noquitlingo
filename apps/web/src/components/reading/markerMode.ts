@@ -6,6 +6,7 @@ export interface ReadingLookupItem {
   sentenceIndex: number;
   sourceId: string;
   createdAt: string;
+  lastLookedUpAt?: string;
   count: number;
   isMastered?: boolean;
 }
@@ -44,6 +45,7 @@ export const upsertLookupItem = (
       sentenceIndex: input.sentenceIndex,
       sourceId: input.sourceId,
       createdAt: next[idx].createdAt || now,
+      lastLookedUpAt: now,
       count: next[idx].count + 1,
     };
     return next;
@@ -59,6 +61,7 @@ export const upsertLookupItem = (
       sentenceIndex: input.sentenceIndex,
       sourceId: input.sourceId,
       createdAt: now,
+      lastLookedUpAt: now,
       count: 1,
     },
   ];
@@ -104,6 +107,11 @@ export const attachLookupId = (
         next[optimisticIdx].createdAt > next[existingIdx].createdAt
           ? next[optimisticIdx].createdAt
           : next[existingIdx].createdAt,
+      lastLookedUpAt:
+        next[optimisticIdx].lastLookedUpAt ||
+        next[optimisticIdx].createdAt ||
+        next[existingIdx].lastLookedUpAt ||
+        next[existingIdx].createdAt,
       count: next[existingIdx].count + next[optimisticIdx].count,
     };
     next.splice(optimisticIdx, 1);

@@ -12,6 +12,7 @@ import {
   Languages,
   Mic,
   Calendar,
+  Puzzle,
 } from "lucide-react";
 import DictionaryResults from "../aui/DictionaryResults";
 import ReactMarkdown from "react-markdown";
@@ -83,6 +84,14 @@ interface HistoryItem {
   created_at: string;
   context_sentence: string;
 }
+
+const getHistorySourceIcon = (sourceType: string) => {
+  const normalizedSourceType = sourceType.toLowerCase();
+  if (normalizedSourceType.includes("epub")) return BookOpen;
+  if (normalizedSourceType.includes("podcast")) return Mic;
+  if (normalizedSourceType.includes("browser_extension")) return Puzzle;
+  return Sparkles;
+};
 
 interface WordInspectorProps {
   selectedWord: string | null;
@@ -910,6 +919,9 @@ const WordInspector = ({
                               : null;
                           const date = new Date(item.created_at);
                           const isRecent = now - date.getTime() < 86400000; // 24h
+                          const SourceIcon = getHistorySourceIcon(
+                            item.source_type,
+                          );
 
                           return (
                             <div
@@ -921,15 +933,7 @@ const WordInspector = ({
                                 <div className="flex items-center justify-between mb-3">
                                   <div className="flex items-center gap-2">
                                     <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-card group-hover:text-text-secondary">
-                                      {item.source_type.includes("epub") ? (
-                                        <BookOpen className="w-3 h-3" />
-                                      ) : item.source_type.includes(
-                                          "podcast",
-                                        ) ? (
-                                        <Mic className="w-3 h-3" />
-                                      ) : (
-                                        <Sparkles className="w-3 h-3" />
-                                      )}
+                                      <SourceIcon className="h-3 w-3" />
                                     </div>
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
                                       {item.source_type.replace(/_/g, " ")}

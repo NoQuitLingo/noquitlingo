@@ -1,3 +1,4 @@
+import { selectLatestReadingLookupHistory } from "./builders";
 import { mergeLearningContextLimits } from "./limits";
 import { sanitizeLearningContextValue } from "./sanitize";
 import type {
@@ -45,7 +46,9 @@ function boundFocus(
     return {
       ...readingFocus,
       sentences: readingFocus.sentences.slice(0, limits.readingSentences),
-      recentLookups: readingFocus.recentLookups?.slice(0, 5),
+      recentLookups: selectLatestReadingLookupHistory(
+        readingFocus.recentLookups,
+      ),
     };
   }
 
@@ -102,9 +105,9 @@ function isPlayingGlobalMedia(surface: LearningContextSurface): boolean {
   const focus = surface.focus;
   return Boolean(
     focus &&
-      focus.type === "global_media" &&
-      "playback" in focus &&
-      focus.playback?.isPlaying,
+    focus.type === "global_media" &&
+    "playback" in focus &&
+    focus.playback?.isPlaying,
   );
 }
 
@@ -127,9 +130,9 @@ function eventMatchesActive(
   if (!eventResource || !activeResource) return false;
   return Boolean(
     eventResource.id &&
-      activeResource.id &&
-      eventResource.type === activeResource.type &&
-      eventResource.id === activeResource.id,
+    activeResource.id &&
+    eventResource.type === activeResource.type &&
+    eventResource.id === activeResource.id,
   );
 }
 
@@ -198,7 +201,9 @@ export function serializeLearningContextForAI(
 ): LearningContextAIPayload {
   const limits = mergeLearningContextLimits(limitsInput);
   const activeSurface = snapshot.activeSurface;
-  const active = activeSurface ? serializeSurface(activeSurface, limits) : undefined;
+  const active = activeSurface
+    ? serializeSurface(activeSurface, limits)
+    : undefined;
   const companions = snapshot.surfaces
     .filter((surface) => surface.id !== activeSurface?.id)
     .filter(shouldIncludeCompanion)

@@ -19,6 +19,7 @@ export interface ReadingLookupItem {
   sentenceIndex: number;
   sourceId: string;
   createdAt: string;
+  lastLookedUpAt?: string;
   count: number;
   isMastered?: boolean;
 }
@@ -181,10 +182,11 @@ export const mapReadingLookupLogsToItems = (
 
       const existingLatestTimestamp =
         latestTimestampByKey.get(semanticKey) ??
-        new Date(existing.createdAt).getTime();
+        new Date(existing.lastLookedUpAt || existing.createdAt).getTime();
       if (lastTimestamp > existingLatestTimestamp) {
         existing.id = log.id;
         existing.key = `id:${log.id}`;
+        existing.lastLookedUpAt = lastLookedUpAt;
         latestTimestampByKey.set(semanticKey, lastTimestamp);
         if (sentence) {
           existing.sentence = sentence;
@@ -204,6 +206,7 @@ export const mapReadingLookupLogsToItems = (
       sentenceIndex,
       sourceId,
       createdAt: firstLookedUpAt,
+      lastLookedUpAt,
       count: lookupCount,
       isMastered: Boolean(log.is_mastered),
     });
@@ -270,6 +273,8 @@ export const attachLookupId = (
     const next = [...items];
     next[existingIdx] = {
       ...next[existingIdx],
+      lastLookedUpAt:
+        next[optimisticIdx].lastLookedUpAt || next[optimisticIdx].createdAt,
       count: next[existingIdx].count + next[optimisticIdx].count,
     };
     next.splice(optimisticIdx, 1);
@@ -311,6 +316,7 @@ export const upsertLookupItem = (
       id: input.id ?? next[idx].id,
       key: input.id !== undefined ? `id:${input.id}` : next[idx].key,
       createdAt: next[idx].createdAt || now,
+      lastLookedUpAt: now,
       count: next[idx].count + 1,
     };
     return next;
@@ -326,6 +332,7 @@ export const upsertLookupItem = (
       sentenceIndex: input.sentenceIndex,
       sourceId: input.sourceId,
       createdAt: now,
+      lastLookedUpAt: now,
       count: 1,
     },
   ];

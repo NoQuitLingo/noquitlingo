@@ -68,6 +68,7 @@ describe("upsertLookupItem", () => {
     expect(next[0].sentence).toBe("New sentence");
     expect(next[0].sentenceIndex).toBe(2);
     expect(next[0].createdAt).toBe("2026-03-23T09:00:00.000Z");
+    expect(next[0].lastLookedUpAt).toBe("2026-03-23T10:00:00.000Z");
   });
 
   it("increments existing item by semantic identity when key differs", () => {
@@ -97,6 +98,7 @@ describe("upsertLookupItem", () => {
     expect(next[0].id).toBe(11);
     expect(next[0].count).toBe(2);
     expect(next[0].createdAt).toBe("2026-03-23T09:00:00.000Z");
+    expect(next[0].lastLookedUpAt).toBe("2026-03-23T10:00:00.000Z");
   });
 });
 

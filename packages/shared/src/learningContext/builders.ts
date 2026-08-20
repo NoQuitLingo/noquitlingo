@@ -9,6 +9,7 @@ import type {
   TranscriptSegmentSnippetContext,
   VisualTextRegionLearningContextFocus,
 } from "./types";
+import { MAX_READING_RECENT_LOOKUPS } from "./limits";
 
 const READING_WINDOW_SIZE = 10;
 const MEDIA_WINDOW_RADIUS = 3;
@@ -92,6 +93,30 @@ export interface BuildReadingLearningContextFocusInput {
   sentenceCount?: number;
 }
 
+export function selectLatestReadingLookupHistory(
+  lookups: ReadonlyArray<LookupSelectionContext> | undefined,
+): LookupSelectionContext[] | undefined {
+  if (!lookups) return undefined;
+
+  return lookups
+    .map((lookup, index) => {
+      const timestamp = Date.parse(lookup.createdAt || "");
+      return {
+        lookup,
+        index,
+        timestamp: Number.isFinite(timestamp)
+          ? timestamp
+          : Number.NEGATIVE_INFINITY,
+      };
+    })
+    .sort(
+      (left, right) =>
+        right.timestamp - left.timestamp || left.index - right.index,
+    )
+    .slice(0, MAX_READING_RECENT_LOOKUPS)
+    .map(({ lookup }) => lookup);
+}
+
 export function buildReadingLearningContextFocus(
   input: BuildReadingLearningContextFocusInput,
 ): ReadingLearningContextFocus {
@@ -136,7 +161,7 @@ export function buildReadingLearningContextFocus(
     sentences: window,
     selectedLookup: input.selectedLookup,
     currentSentence,
-    recentLookups: input.recentLookups?.slice(0, 5),
+    recentLookups: selectLatestReadingLookupHistory(input.recentLookups),
   };
 }
 

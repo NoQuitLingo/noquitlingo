@@ -3,6 +3,8 @@ import type {
   LearningContextLimits,
 } from "./types";
 
+export const MAX_READING_RECENT_LOOKUPS = 3;
+
 export const DEFAULT_LEARNING_CONTEXT_LIMITS: LearningContextLimits = {
   recentEvents: 30,
   dashboardContinueItems: 5,

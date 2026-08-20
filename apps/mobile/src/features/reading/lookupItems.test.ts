@@ -74,6 +74,7 @@ describe("mapReadingLookupLogsToItems", () => {
     expect(items[0].id).toBe(22);
     expect(items[0].sentenceIndex).toBe(8);
     expect(items[0].createdAt).toBe("2026-04-21T09:05:00.000Z");
+    expect(items[0].lastLookedUpAt).toBe("2026-04-21T10:05:00.000Z");
   });
 
   it("uses the server aggregate count and first lookup time", () => {
@@ -96,6 +97,7 @@ describe("mapReadingLookupLogsToItems", () => {
       id: 23,
       count: 4,
       createdAt: "2026-04-21T09:00:00.000Z",
+      lastLookedUpAt: "2026-04-21T10:10:00.000Z",
     });
   });
 
@@ -345,13 +347,14 @@ describe("upsertLookupItem", () => {
     });
   });
 
-  it("merges repeated clicks on the same semantic location instead of duplicating rows", () => {
+  it("merges repeated clicks on the same semantic location and tracks the latest time", () => {
     const first = upsertLookupItem([], {
       key: "temp:1",
       text: "clarity",
       sentence: "Focus on the big deal clarity.",
       sentenceIndex: 4,
       sourceId: "epub:book:1",
+      createdAt: "2026-04-21T09:00:00.000Z",
     });
 
     const second = upsertLookupItem(first, {
@@ -360,9 +363,14 @@ describe("upsertLookupItem", () => {
       sentence: "Focus on the big deal clarity.",
       sentenceIndex: 4,
       sourceId: "epub:book:1",
+      createdAt: "2026-04-21T10:00:00.000Z",
     });
 
     expect(second).toHaveLength(1);
-    expect(second[0].count).toBe(2);
+    expect(second[0]).toMatchObject({
+      count: 2,
+      createdAt: "2026-04-21T09:00:00.000Z",
+      lastLookedUpAt: "2026-04-21T10:00:00.000Z",
+    });
   });
 });

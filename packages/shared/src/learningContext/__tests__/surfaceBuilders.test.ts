@@ -103,6 +103,28 @@ const expectedWindows: Record<LearningContextSceneKind, number> = {
   comic: 1,
 };
 
+describe("reading lookup history context", () => {
+  it("keeps only the latest three lookups", () => {
+    const surface = createReadingLearningContextSurface({
+      id: "web:reading-history",
+      platform: "web",
+      resource: { type: "article", id: "article-1" },
+      sentences: ["A sentence."],
+      recentLookups: [2, 5, 1, 4, 3].map((day) => ({
+        term: `lookup-${day}`,
+        sentenceText: `Lookup sentence ${day}.`,
+        createdAt: `2026-07-0${day}T00:00:00.000Z`,
+      })),
+    });
+
+    expect(
+      surface?.focus?.type === "reading"
+        ? surface.focus.recentLookups?.map((lookup) => lookup.term)
+        : [],
+    ).toEqual(["lookup-5", "lookup-4", "lookup-3"]);
+  });
+});
+
 describe.each(["web", "mobile"] as const)(
   "%s contextual lookup scene fixtures",
   (platform) => {

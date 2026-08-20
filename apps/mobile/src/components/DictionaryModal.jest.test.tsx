@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import { Puzzle } from "lucide-react-native";
 import {
   act,
   fireEvent,
@@ -28,6 +29,7 @@ import {
   DictionaryModalHeader,
   DictionaryTabBar,
   getLoopedDictionaryTabs,
+  getSourceIcon,
   getSourceTabScrollX,
 } from "./DictionaryModal";
 import {
@@ -50,6 +52,7 @@ jest.mock("lucide-react-native", () => ({
   Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
+  Puzzle: () => null,
   RefreshCw: () => null,
   Send: () => null,
   Sparkles: () => null,
@@ -166,6 +169,42 @@ describe("DictionaryBodySection fallback states", () => {
 
     expect(screen.queryByText("Word not found")).toBeNull();
     expect(screen.queryByText("Failed to load definition")).toBeNull();
+  });
+});
+
+describe("Dictionary history presentation", () => {
+  it("uses the extension puzzle icon for browser-extension history", () => {
+    expect(getSourceIcon("browser_extension")).toBe(Puzzle);
+  });
+
+  it("renders the selected collocation as Markdown strong emphasis", () => {
+    const { UNSAFE_getByType } = render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        effectiveTab="HISTORY"
+        selectedWord="take care"
+        dictionaryTabs={[]}
+        history={[
+          {
+            id: 1,
+            source_type: "browser_extension",
+            source_id: "https://example.com/article",
+            source_title: "Example article",
+            context_sentence: "Please take care when crossing the road.",
+            created_at: "2026-08-20T10:00:00.000Z",
+          },
+        ]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(UNSAFE_getByType(SimpleMarkdown).props.children).toBe(
+      "Please **take care** when crossing the road.",
+    );
   });
 });
 

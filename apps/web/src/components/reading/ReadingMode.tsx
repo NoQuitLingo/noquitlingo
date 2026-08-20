@@ -76,6 +76,7 @@ import {
   flattenEpubToc,
   getArticleReaderErrorCode,
   getArticleReaderErrorMessage,
+  selectLatestReadingLookupHistory,
   subscribeContentProgressChanged,
   useCollocationLoader,
 } from "@lumoralingo/shared";
@@ -439,6 +440,19 @@ const ReadingMode = () => {
       return safeBTs - safeATs;
     });
   }, [lookupItems]);
+  const learningContextRecentLookups = useMemo(
+    () =>
+      selectLatestReadingLookupHistory(
+        orderedLookupItems.map((item) => ({
+          term: item.text,
+          sentenceIndex: item.sentenceIndex,
+          sentenceText: item.sentence,
+          sourceId: item.sourceId,
+          createdAt: item.lastLookedUpAt || item.createdAt,
+        })),
+      ) || [],
+    [orderedLookupItems],
+  );
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
   const [reviewSessionId, setReviewSessionId] =
@@ -589,20 +603,14 @@ const ReadingMode = () => {
         article: selectedArticle,
         visibleRange: learningContextVisibleRange,
         selectedLookup: learningContextSelectedLookup,
-        recentLookups: orderedLookupItems.slice(0, 5).map((item) => ({
-          term: item.text,
-          sentenceIndex: item.sentenceIndex,
-          sentenceText: item.sentence,
-          sourceId: item.sourceId,
-          createdAt: item.createdAt,
-        })),
+        recentLookups: learningContextRecentLookups,
         mode: isContentReviewMode ? "review" : "article",
       }),
     [
       isContentReviewMode,
+      learningContextRecentLookups,
       learningContextSelectedLookup,
       learningContextVisibleRange,
-      orderedLookupItems,
       selectedArticle,
     ],
   );
@@ -614,14 +622,19 @@ const ReadingMode = () => {
         learningContextVisibleRange?.end ?? "",
         learningContextSelectedLookup?.term || "",
         learningContextSelectedLookup?.sentenceIndex ?? "",
-        orderedLookupItems.length,
+        learningContextRecentLookups
+          .map(
+            (lookup) =>
+              `${lookup.term}:${lookup.sentenceIndex ?? ""}:${lookup.createdAt || ""}`,
+          )
+          .join("|"),
         isContentReviewMode ? "review" : "article",
       ].join(":"),
     [
       isContentReviewMode,
+      learningContextRecentLookups,
       learningContextSelectedLookup,
       learningContextVisibleRange,
-      orderedLookupItems.length,
       selectedArticle?.id,
     ],
   );

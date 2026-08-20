@@ -30,6 +30,7 @@ import {
   Languages,
   Mic,
   Calendar,
+  Puzzle,
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -48,6 +49,7 @@ import {
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
+  emphasizeVocabularyTermInMarkdown,
   getVocabularySourceLabel,
   groupVocabularyUsagesBySource,
   type VocabularyContextItem,
@@ -65,6 +67,15 @@ const dictionaryExplanationStyles = StyleSheet.create({
   section: {
     backgroundColor: colorTokens.surface.card,
     borderColor: colorTokens.border.default,
+  },
+});
+
+const vocabularyContextStyles = StyleSheet.create({
+  sentence: {
+    color: colorTokens.text.secondary,
+    fontFamily: "Merriweather",
+    fontSize: 14,
+    lineHeight: 24,
   },
 });
 
@@ -148,17 +159,21 @@ const formatContextDate = (value: string) => {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
 
-const getSourceIcon = (sourceType: string) => {
-  if (sourceType.includes("epub")) return BookOpen;
-  if (sourceType.includes("podcast")) return Mic;
+export const getSourceIcon = (sourceType: string) => {
+  const normalizedSourceType = sourceType.toLowerCase();
+  if (normalizedSourceType.includes("epub")) return BookOpen;
+  if (normalizedSourceType.includes("podcast")) return Mic;
+  if (normalizedSourceType.includes("browser_extension")) return Puzzle;
   return Sparkles;
 };
 
 function VocabularyContextCard({
   item,
+  selectedWord,
   contextCount,
 }: {
   item: VocabularyContextItem;
+  selectedWord: string | null;
   contextCount?: number;
 }) {
   const SourceIcon = getSourceIcon(item.source_type || "");
@@ -193,21 +208,23 @@ function VocabularyContextCard({
         {contextCount && contextCount > 1 ? ` (${contextCount} contexts)` : ""}
       </Text>
 
-      <Text className="text-text-secondary text-sm leading-6 font-serif">
-        {item.context_sentence}
-      </Text>
+      <SimpleMarkdown compact style={vocabularyContextStyles.sentence}>
+        {emphasizeVocabularyTermInMarkdown(item.context_sentence, selectedWord)}
+      </SimpleMarkdown>
     </View>
   );
 }
 
 function VocabularyContextSection({
   activeTab,
+  selectedWord,
   history,
   groupedUsages,
   isHistoryLoading,
   isUsagesLoading,
 }: {
   activeTab: "USAGES" | "HISTORY";
+  selectedWord: string | null;
   history: VocabularyContextItem[];
   groupedUsages: VocabularyUsageGroup[];
   isHistoryLoading: boolean;
@@ -259,6 +276,7 @@ function VocabularyContextSection({
           groupedUsages.map((group, groupIdx) => (
             <VocabularyContextCard
               key={`${group.sourceType}:${group.sourceLabel}:${groupIdx}`}
+              selectedWord={selectedWord}
               item={{
                 ...group.items[0],
                 source_type: group.sourceType,
@@ -287,6 +305,7 @@ function VocabularyContextSection({
           <VocabularyContextCard
             key={`${item.id ?? idx}:${item.created_at}`}
             item={item}
+            selectedWord={selectedWord}
           />
         ))
       )}
@@ -731,6 +750,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
       {effectiveTab === "USAGES" && (
         <VocabularyContextSection
           activeTab="USAGES"
+          selectedWord={selectedWord}
           history={history}
           groupedUsages={groupedUsages}
           isHistoryLoading={isHistoryLoading}
@@ -741,6 +761,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
       {effectiveTab === "HISTORY" && (
         <VocabularyContextSection
           activeTab="HISTORY"
+          selectedWord={selectedWord}
           history={history}
           groupedUsages={groupedUsages}
           isHistoryLoading={isHistoryLoading}
