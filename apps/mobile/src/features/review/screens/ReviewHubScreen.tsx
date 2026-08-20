@@ -285,9 +285,11 @@ export default function ReviewHubScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData]),
+  );
 
   // Active mode priority: URL tab, then the current selection, then the
   // recently used mode, then the first mode with due content. URL tabs are

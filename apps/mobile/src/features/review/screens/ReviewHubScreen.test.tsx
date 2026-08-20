@@ -22,6 +22,7 @@ const reviewHubMocks = vi.hoisted(() => {
     getContentQueue: vi.fn(),
     push: vi.fn(),
     searchParams: {} as Record<string, string>,
+    focusCallbacks: new Set<() => void | (() => void)>(),
     settingsState,
     setLastReviewMode: vi.fn((mode: string | null) => {
       settingsState.lastReviewMode = mode;
@@ -52,7 +53,16 @@ vi.mock("@lumoralingo/store", () => ({
 }));
 
 vi.mock("expo-router", () => ({
-  useFocusEffect: (callback: () => void) => callback(),
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    React.useEffect(() => {
+      reviewHubMocks.focusCallbacks.add(callback);
+      const cleanup = callback();
+      return () => {
+        reviewHubMocks.focusCallbacks.delete(callback);
+        if (typeof cleanup === "function") cleanup();
+      };
+    }, [callback]);
+  },
   useLocalSearchParams: () => reviewHubMocks.searchParams,
   useRouter: () => ({
     push: reviewHubMocks.push,
@@ -116,6 +126,7 @@ describe("ReviewHubScreen", () => {
     reviewHubMocks.getContentQueue.mockReset();
     reviewHubMocks.push.mockReset();
     reviewHubMocks.setLastReviewMode.mockClear();
+    reviewHubMocks.focusCallbacks.clear();
     reviewHubMocks.searchParams = {};
     reviewHubMocks.settingsState.lastReviewMode = null;
 
@@ -196,6 +207,38 @@ describe("ReviewHubScreen", () => {
     expect(
       screen.queryByText("Sentence preview should not be rendered on the hub."),
     ).toBeNull();
+  });
+
+  it("refreshes due counts whenever the review hub regains focus", async () => {
+    reviewHubMocks.searchParams = { tab: "reading" };
+    await renderReviewHubAndFlushEffects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue article review")).toBeTruthy();
+    });
+    const initialReadingQueueCalls =
+      reviewHubMocks.getReadingQueue.mock.calls.length;
+
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 2,
+      items: [],
+    });
+
+    await act(async () => {
+      reviewHubMocks.focusCallbacks.forEach((callback) => callback());
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(reviewHubMocks.getReadingQueue).toHaveBeenCalledTimes(
+        initialReadingQueueCalls + 1,
+      );
+      expect(
+        screen.getAllByText("Article queue is clear").length,
+      ).toBeGreaterThan(0);
+    });
   });
 
   it("uses unified badge styling on the review cover", async () => {

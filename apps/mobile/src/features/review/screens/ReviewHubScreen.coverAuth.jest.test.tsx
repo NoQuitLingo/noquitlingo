@@ -34,11 +34,16 @@ jest.mock("@lumoralingo/store", () => ({
     }),
 }));
 
-jest.mock("expo-router", () => ({
-  useFocusEffect: (callback: () => void) => callback(),
-  useLocalSearchParams: () => ({ tab: "reading" }),
-  useRouter: () => ({ push: jest.fn() }),
-}));
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
+  return {
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      useEffect(callback, [callback]);
+    },
+    useLocalSearchParams: () => ({ tab: "reading" }),
+    useRouter: () => ({ push: jest.fn() }),
+  };
+});
 
 jest.mock("../../../hooks/useProtectedImageAuthToken", () => ({
   useProtectedImageAuthToken: () => ({
