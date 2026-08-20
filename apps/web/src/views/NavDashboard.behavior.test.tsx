@@ -1050,13 +1050,11 @@ describe("NavDashboard behavior", () => {
     );
 
     expect(
-      await screen.findByText(/Add an EPUB or reading source/i),
+      await screen.findByText(/Add an EPUB for reading and sentence study/i),
     ).toBeVisible();
     expect(screen.getByText(/Find a podcast channel/i)).toBeVisible();
     expect(screen.getByText(/Add an audiobook/i)).toBeVisible();
-    expect(
-      screen.getByText(/Add PDFs, comics, or image-page EPUBs/i),
-    ).toBeVisible();
+    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeVisible();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {
@@ -1080,7 +1078,7 @@ describe("NavDashboard behavior", () => {
     });
     expect(screen.getByText(/1 source available/i)).toBeVisible();
     expect(
-      screen.queryByText(/Add an EPUB or reading source/i),
+      screen.queryByText(/Add an EPUB for reading and sentence study/i),
     ).not.toBeInTheDocument();
 
     await user.click(browseReading);

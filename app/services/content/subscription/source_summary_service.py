@@ -43,7 +43,7 @@ SOURCE_SUMMARY_CACHE_STALE_SECONDS = 15 * 60
 SOURCE_SUMMARY_INDEX_SCOPES = {
     "reading": ("reading",),
     "audiobook": ("audiobook",),
-    "visual-reading": ("visual-reading", "reading"),
+    "visual-reading": ("visual-reading",),
 }
 LOCAL_SOURCE_IDS = (
     "builtin:reading:local",
@@ -528,8 +528,6 @@ async def _active_sources_by_collection(
         for source_type in target_collections
         if source_type in {"reading", "audiobook", "visual-reading"}
     ]
-    if "visual-reading" in target_collections and "reading" not in source_types:
-        source_types.append("reading")
     if not source_types:
         return []
     result = await db.execute(
@@ -550,20 +548,25 @@ async def get_local_source_library(
     search_query: str | None = None,
     items_limit: int | None = None,
     items_offset: int = 0,
+    include_collections: bool = True,
 ) -> LocalSourceLibraryResponse:
-    result = await db.execute(
+    source_stmt = (
         select(ContentSource)
         .where(ContentSource.source_id.in_(LOCAL_SOURCE_IDS))
         .where(ContentSource.status == "active")
         .order_by(ContentSource.source_id)
     )
+    if source_id is not None:
+        source_stmt = source_stmt.where(ContentSource.source_id == source_id)
+    result = await db.execute(source_stmt)
     sources = [
         source
         for source in result.scalars().all()
         if source_subscription_service._is_builtin_local_source(source)
-        and (source_id is None or source.source_id == source_id)
     ]
-    inventories = await _source_item_inventories(db, sources)
+    inventories = (
+        await _source_item_inventories(db, sources) if include_collections else {}
+    )
 
     order = {source_id: index for index, source_id in enumerate(LOCAL_SOURCE_IDS)}
     response_sources: list[LocalSourceLibrarySource] = []
@@ -592,30 +595,34 @@ async def get_local_source_library(
         ) in response_variants:
             if source_id is not None and response_source_id != source_id:
                 continue
-            inventory = inventories[source.id]
+            inventory = inventories.get(source.id)
             classification_status = None
-            if response_source_id == source.source_id:
-                classification_status = await library_collection_intent_service.sync_pending_classification_state(
-                    db,
-                    user_id=user_id,
-                    source=source,
-                    active_item_ids=set(inventory.item_ids),
+            library_collections: list[LocalSourceLibraryCollection] = []
+            if include_collections and inventory is not None:
+                if response_source_id == source.source_id:
+                    classification_status = await library_collection_intent_service.sync_pending_classification_state(
+                        db,
+                        user_id=user_id,
+                        source=source,
+                        active_item_ids=set(inventory.item_ids),
+                    )
+                library_collections = (
+                    await library_collection_service.ensure_source_library_collections(
+                        db,
+                        user_id=user_id,
+                        source=(
+                            source
+                            if response_source_id == source.source_id
+                            else SimpleNamespace(
+                                id=source.id, source_id=response_source_id
+                            )
+                        ),
+                        items=[],
+                        folder_counts=inventory.folder_counts,
+                        item_folder_keys=inventory.item_folder_keys,
+                        schedule_generation=None,
+                    )
                 )
-            library_collections = (
-                await library_collection_service.ensure_source_library_collections(
-                    db,
-                    user_id=user_id,
-                    source=(
-                        source
-                        if response_source_id == source.source_id
-                        else SimpleNamespace(id=source.id, source_id=response_source_id)
-                    ),
-                    items=[],
-                    folder_counts=inventory.folder_counts,
-                    item_folder_keys=inventory.item_folder_keys,
-                    schedule_generation=None,
-                )
-            )
             active_collection = _find_local_source_collection(
                 library_collections, collection_key
             )
@@ -627,6 +634,7 @@ async def get_local_source_library(
                 limit == 0
                 and not _source_item_search_terms(search_query)
                 and library_kind is None
+                and inventory is not None
             ):
                 paged_source_items = []
                 total_visible_items = (
@@ -818,7 +826,7 @@ async def get_content_source_summary(
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
-        "instance-reading-v2",
+        "instance-reading-v3",
         "u",
         user_id,
         "ver",
@@ -972,17 +980,13 @@ async def _build_content_source_summary(
             detail = item_view.detail_json
             if _is_failed_source_item_detail(detail):
                 continue
-            source_format = _safe_title(detail.get("source_format"), "").lower()
-            target_collection = (
-                "visual-reading" if source_format == "pdf" else "reading"
-            )
-            if target_collection not in target_collections:
+            if "reading" not in target_collections:
                 continue
             seen_reading_item_ids.add(item_id)
-            collection_summary = collections[target_collection]
+            collection_summary = collections["reading"]
             collection_summary.count += 1
             _sample_preview_id(
-                preview_item_ids[target_collection],
+                preview_item_ids["reading"],
                 item_id_db,
                 collection_summary.count,
                 preview_limit,

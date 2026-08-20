@@ -30,6 +30,7 @@ import {
   mobileNavQueryKeys,
   useMobileNavContinueQuery,
   useMobileNavCollectionSourcesQuery,
+  useMobileNavReadingSourcesQuery,
   useMobileNavSourceSummaryQuery,
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
@@ -88,6 +89,7 @@ import {
   buildCollectionSources,
   buildContinueItems,
   buildMobileCollectionCounts,
+  buildReadingSourceCards,
   buildSourceSummaryPreviewSources,
   buildSourceModes,
   shouldRefreshContinueForProgressSource,
@@ -126,7 +128,7 @@ const COLLECTION_EMPTY_META: Record<
 > = {
   reading: {
     setupDescription:
-      "Add an EPUB or reading source to start reading and sentence study.",
+      "Add an EPUB for reading and sentence study, or a PDF for fixed-layout reading.",
     setupActionLabel: "Open Sources",
     setupPath: mobileRoutes.tabSources({ tab: "library" }),
     browseActionLabel: "Browse all Reading Sources",
@@ -155,8 +157,7 @@ const COLLECTION_EMPTY_META: Record<
     heroLabel: "Choose Audiobook",
   },
   "visual-reading": {
-    setupDescription:
-      "Add PDFs, comics, or image-page EPUBs for visual reading.",
+    setupDescription: "Add comics or image-page EPUBs for visual reading.",
     setupActionLabel: "Open Visual Reading",
     setupPath: mobileRoutes.visualReadingLibrary(),
     browseActionLabel: "Open Visual Reading",
@@ -313,6 +314,7 @@ export default function NavScreen() {
   const collectionScrollOffsetsRef = useRef<
     Partial<Record<CollectionId, number>>
   >({});
+  const readingPageFetchInFlightRef = useRef(false);
   const shouldAnimateHomeEntranceRef = useRef(true);
   const routeCollectionId = parseRouteCollectionId(routeParams.collection);
 
@@ -434,10 +436,15 @@ export default function NavScreen() {
     useMobileNavSourceSummaryQuery(accountCacheScopeKey);
   const activeCollectionQueryId =
     view === "collection" || view === "source" ? activeCollectionId : null;
+  const isReadingCollection = activeCollectionQueryId === "reading";
   const sourcesQuery = useMobileNavCollectionSourcesQuery(
     accountCacheScopeKey,
     activeCollectionQueryId,
-    Boolean(activeCollectionQueryId),
+    Boolean(activeCollectionQueryId) && !isReadingCollection,
+  );
+  const readingSourcesQuery = useMobileNavReadingSourcesQuery(
+    accountCacheScopeKey,
+    isReadingCollection,
   );
   const { refetch: refetchContinue } = continueQuery;
   const refetchDashboardData = useCallback(() => {
@@ -538,26 +545,56 @@ export default function NavScreen() {
   );
 
   const continueRecords = continueQuery.data ?? [];
+  const readingSourceCards = useMemo(() => {
+    const seenSourceIds = new Set<string>();
+    return (readingSourcesQuery.data?.pages ?? []).flatMap((page) =>
+      buildReadingSourceCards({
+        assetUrlResolver: resolveAssetUrl,
+        epubDetails,
+        items: page.source?.items ?? [],
+      })
+        .filter((source) => {
+          if (seenSourceIds.has(source.id)) return false;
+          seenSourceIds.add(source.id);
+          return true;
+        })
+        .map((source) => ({
+          ...source,
+          toneIndex: page.offset + source.toneIndex,
+        })),
+    );
+  }, [epubDetails, readingSourcesQuery.data?.pages]);
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
-  const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
-  const pdfCatalogItems = sourcesQuery.data?.pdfCatalogItems ?? [];
-  const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
-  const epubCatalogMetaByItemId =
-    sourcesQuery.data?.epubCatalogMetaByItemId ?? {};
   const collectionDetailSummary = sourcesQuery.data?.sourceSummary ?? null;
   const sourceSummary = sourceSummaryQuery.data ?? null;
-  const hasFullSourceData = Boolean(sourcesQuery.data);
+  const hasFullSourceData = isReadingCollection
+    ? Boolean(readingSourcesQuery.data)
+    : Boolean(sourcesQuery.data);
+
+  const sourceSummaryPreviewSources = useMemo<
+    Record<CollectionId, SourceCard[]>
+  >(
+    () =>
+      buildSourceSummaryPreviewSources({
+        assetUrlResolver: resolveAssetUrl,
+        epubDetails,
+        summary: sourceSummary,
+      }),
+    [epubDetails, sourceSummary],
+  );
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     const detailedSources = buildCollectionSources({
       assetUrlResolver: resolveAssetUrl,
-      comicCatalogItems,
-      epubCatalogMetaByItemId,
-      epubCoverByItemId,
-      epubDetails,
-      pdfCatalogItems,
       podcastFeeds,
     });
+
+    if (activeCollectionQueryId === "reading") {
+      return {
+        ...detailedSources,
+        reading: readingSourceCards,
+      };
+    }
 
     if (!activeCollectionQueryId || !collectionDetailSummary) {
       return detailedSources;
@@ -575,26 +612,11 @@ export default function NavScreen() {
     };
   }, [
     activeCollectionQueryId,
-    comicCatalogItems,
     collectionDetailSummary,
-    epubCatalogMetaByItemId,
-    epubCoverByItemId,
     epubDetails,
-    pdfCatalogItems,
     podcastFeeds,
+    readingSourceCards,
   ]);
-
-  const sourceSummaryPreviewSources = useMemo<
-    Record<CollectionId, SourceCard[]>
-  >(
-    () =>
-      buildSourceSummaryPreviewSources({
-        assetUrlResolver: resolveAssetUrl,
-        epubDetails,
-        summary: sourceSummary,
-      }),
-    [epubDetails, sourceSummary],
-  );
 
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
     return buildMobileCollectionCounts(sourceSummary);
@@ -1122,9 +1144,16 @@ export default function NavScreen() {
   const homeSourcesError = !sourceSummary ? sourceSummaryQuery.error : null;
   const collectionSourcesLoading =
     Boolean(accountCacheScopeKey) &&
-    sourcesQuery.isLoading &&
-    !sourcesQuery.data;
-  const collectionSourcesError = !sourcesQuery.data ? sourcesQuery.error : null;
+    (isReadingCollection
+      ? readingSourcesQuery.isLoading && !readingSourcesQuery.data
+      : sourcesQuery.isLoading && !sourcesQuery.data);
+  const collectionSourcesError = isReadingCollection
+    ? !readingSourcesQuery.data
+      ? readingSourcesQuery.error
+      : null
+    : !sourcesQuery.data
+      ? sourcesQuery.error
+      : null;
   const sourceViewLoading = shouldShowSourceLoadingState({
     activeSource,
     hasFullSourceData,
@@ -1133,6 +1162,38 @@ export default function NavScreen() {
     view,
   });
   const animateHomeEntrance = shouldAnimateHomeEntranceRef.current;
+  const handleLoadMoreCollectionSources = useCallback(() => {
+    if (
+      !isReadingCollection ||
+      !readingSourcesQuery.hasNextPage ||
+      readingSourcesQuery.isFetchingNextPage ||
+      readingPageFetchInFlightRef.current
+    ) {
+      return;
+    }
+
+    readingPageFetchInFlightRef.current = true;
+    void readingSourcesQuery.fetchNextPage().then(
+      () => {
+        readingPageFetchInFlightRef.current = false;
+      },
+      () => {
+        readingPageFetchInFlightRef.current = false;
+      },
+    );
+  }, [
+    isReadingCollection,
+    readingSourcesQuery.fetchNextPage,
+    readingSourcesQuery.hasNextPage,
+    readingSourcesQuery.isFetchingNextPage,
+  ]);
+  const refetchCollectionSources = useCallback(() => {
+    if (isReadingCollection) {
+      void readingSourcesQuery.refetch();
+      return;
+    }
+    void sourcesQuery.refetch();
+  }, [isReadingCollection, readingSourcesQuery.refetch, sourcesQuery.refetch]);
 
   useEffect(() => {
     if (view === "home" && !loading && !error) {
@@ -1190,6 +1251,12 @@ export default function NavScreen() {
               : 0
           }
           onScrollOffsetChange={handleCollectionScrollOffsetChange}
+          onEndReached={
+            isReadingCollection ? handleLoadMoreCollectionSources : undefined
+          }
+          isLoadingMore={
+            isReadingCollection && readingSourcesQuery.isFetchingNextPage
+          }
           sources={activeCollectionSources}
           sourceCardWidth={sourceCardWidth}
           resolveRenderCoverUri={resolveRenderCoverUri}
@@ -1468,9 +1535,7 @@ export default function NavScreen() {
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                     style={nativeWindFallbacks.borderDefault}
-                    onPress={() => {
-                      void sourcesQuery.refetch();
-                    }}
+                    onPress={refetchCollectionSources}
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
                       Retry Sources
@@ -1484,12 +1549,12 @@ export default function NavScreen() {
                 >
                   <Text className="text-text-primary font-semibold">
                     {activeCollectionId === "visual-reading"
-                      ? "No PDFs or comics yet"
+                      ? "No comics yet"
                       : "No sources yet"}
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
                     {activeCollectionId === "visual-reading"
-                      ? "PDFs, ZIP/CBZ comics, and image-page EPUBs from your local libraries will appear here."
+                      ? "ZIP/CBZ comics and image-page EPUBs from your local libraries will appear here."
                       : "Open Sources to browse this collection."}
                   </Text>
                   <TouchableOpacity
@@ -1604,9 +1669,7 @@ export default function NavScreen() {
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                     style={nativeWindFallbacks.borderDefault}
-                    onPress={() => {
-                      void sourcesQuery.refetch();
-                    }}
+                    onPress={refetchCollectionSources}
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
                       Retry Sources

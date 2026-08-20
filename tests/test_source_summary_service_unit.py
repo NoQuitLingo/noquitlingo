@@ -13,8 +13,12 @@ from app.models.orm import (
     SourceItem as OrmSourceItem,
     UserLibraryCollection,
 )
-from app.services.content.subscription import source_summary_service
-from app.services.content.subscription import source_subscription_service
+from app.services.content.subscription import (
+    library_collection_intent_service,
+    library_collection_service,
+    source_subscription_service,
+    source_summary_service,
+)
 from app.services.content.reading import visual_reading_library_service
 
 
@@ -121,7 +125,7 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
     assert swr.refresh_calls == [
         (
-            "content:source-summary:instance-reading-v2:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
+            "content:source-summary:instance-reading-v3:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
             30,
             900,
         )
@@ -170,12 +174,12 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:instance-reading-v2:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
-        "content:source-summary:instance-reading-v2:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
         (
-            "content:source-summary:instance-reading-v2:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+            "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
             30,
             900,
         )
@@ -230,8 +234,8 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
     assert swr.get_calls == [
-        "content:source-summary:instance-reading-v2:u:u1:ver:3:idx:visual-reading:1,reading:0:preview:3:collection:visual-reading",
-        "content:source-summary:instance-reading-v2:u:u1:ver:3:idx:visual-reading:2,reading:0:preview:3:collection:visual-reading",
+        "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
+        "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
     ]
 
 
@@ -424,7 +428,7 @@ async def test_content_source_summary_does_not_sort_all_source_items(
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_session):
+async def test_content_source_summary_counts_local_pdf_as_reading(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -458,15 +462,24 @@ async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_sess
         preview_limit=10,
     )
 
-    assert response.collections["reading"].count == 0
-    assert response.collections["reading"].previews == []
-    assert response.collections["visual-reading"].count == 1
-    preview = response.collections["visual-reading"].previews[0]
+    assert response.collections["reading"].count == 1
+    assert response.collections["visual-reading"].count == 0
+    assert response.collections["visual-reading"].previews == []
+    preview = response.collections["reading"].previews[0]
     assert preview.id == "pdf:local-pdf-id:0"
     assert preview.source_type == "pdf"
     assert preview.item_id == "local-pdf-id"
     assert preview.title == "Local PDF"
     assert preview.stat == "12 pages"
+
+    reading_only = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+    assert reading_only.collections["reading"].count == 1
+    assert reading_only.collections["reading"].previews[0].source_type == "pdf"
 
     visual_only = await source_summary_service._build_content_source_summary(
         db_session,
@@ -474,8 +487,8 @@ async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_sess
         preview_limit=10,
         collection="visual-reading",
     )
-    assert visual_only.collections["visual-reading"].count == 1
-    assert visual_only.collections["visual-reading"].previews[0].source_type == "pdf"
+    assert visual_only.collections["visual-reading"].count == 0
+    assert visual_only.collections["visual-reading"].previews == []
 
 
 @pytest.mark.asyncio
@@ -510,11 +523,11 @@ async def test_content_source_summary_excludes_failed_pdf_from_home_summary(db_s
         db_session,
         user_id="u1",
         preview_limit=10,
-        collection="visual-reading",
+        collection="reading",
     )
 
-    assert response.collections["visual-reading"].count == 0
-    assert response.collections["visual-reading"].previews == []
+    assert response.collections["reading"].count == 0
+    assert response.collections["reading"].previews == []
 
 
 @pytest.mark.asyncio
@@ -1329,6 +1342,65 @@ async def test_local_source_library_can_return_counts_without_items(db_session):
     assert source.items == []
     assert source.items_limit == 0
     assert source.has_more_items is True
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_can_skip_collection_metadata(
+    db_session, monkeypatch
+):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=local_source.id,
+            item_id="paged-book",
+            title="Paged Book",
+            item_type="book",
+            status="active",
+            detail_json={
+                "local_book_id": "paged-book",
+                "source_format": "epub",
+                "index_status": "indexed",
+            },
+            capabilities_json={"reading": "native"},
+        )
+    )
+    await db_session.flush()
+
+    async def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("collection metadata should be skipped")
+
+    monkeypatch.setattr(
+        library_collection_intent_service,
+        "sync_pending_classification_state",
+        fail_if_called,
+    )
+    monkeypatch.setattr(
+        library_collection_service,
+        "ensure_source_library_collections",
+        fail_if_called,
+    )
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=36,
+        include_collections=False,
+    )
+
+    source = response.sources[0]
+    assert source.library_collections == []
+    assert source.classification_status is None
+    assert source.item_count == 1
+    assert [item.item_id for item in source.items] == ["paged-book"]
 
 
 @pytest.mark.asyncio

@@ -1,12 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   apiGet,
   podcastApi,
   sourcesApi,
+  type LocalSourceLibrarySource,
   type PodcastFeed,
   type SourceSummaryResponse,
 } from "@lumoralingo/api";
-import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { CollectionId } from "./navTypes";
 
 type ContinueApiItem = {
@@ -38,47 +38,21 @@ type ContinueResponse = {
   items?: ContinueApiItem[];
 };
 
-type EpubCatalogItem = {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-  index_status?: string | null;
-  source_format?: string | null;
-};
-
-type EpubCatalogResponse = {
-  items?: EpubCatalogItem[];
-};
-
-type ComicCatalogItem = {
-  id?: string;
-  filename?: string;
-  title?: string;
-  format?: string;
-  page_count?: number;
-  thumbnail_url?: string | null;
-  metadata?: Record<string, unknown> | null;
-};
-
 export type MobileNavSourceData = {
   podcastFeeds: PodcastFeed[];
-  epubCoverByItemId: Record<string, string>;
-  epubCatalogMetaByItemId: Record<
-    string,
-    {
-      coverImage?: string;
-      indexStatus?: string | null;
-      sourceFormat?: string | null;
-    }
-  >;
-  comicCatalogItems: ComicCatalogItem[];
-  pdfCatalogItems: ComicCatalogItem[];
   sourceSummary: SourceSummaryResponse | null;
 };
 
 export type MobileNavSourceSummary = SourceSummaryResponse;
 
 const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
+export const MOBILE_NAV_READING_PAGE_SIZE = 36;
+export const MOBILE_NAV_READING_SOURCE_ID = "builtin:reading:local";
+
+export type MobileNavReadingSourcePage = {
+  offset: number;
+  source: LocalSourceLibrarySource | null;
+};
 
 export const mobileNavQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
@@ -96,61 +70,21 @@ export const mobileNavQueryKeys = {
       "source-data-v2",
       collectionId ?? "none",
     ] as const,
+  readingSourcePages: (cacheScopeKey: string) =>
+    [
+      ...mobileNavQueryKeys.base(cacheScopeKey),
+      "collection-sources",
+      "local-library-v1",
+      "reading",
+    ] as const,
 };
 
 const PENDING_NAV_SCOPE_KEY = "pending-scope";
 
 const emptyMobileNavSourceData = (): MobileNavSourceData => ({
   podcastFeeds: [],
-  epubCoverByItemId: {},
-  epubCatalogMetaByItemId: {},
-  comicCatalogItems: [],
-  pdfCatalogItems: [],
   sourceSummary: null,
 });
-
-const buildEpubCatalogMaps = (catalogItems: EpubCatalogItem[]) => {
-  const epubCoverByItemId: Record<string, string> = {};
-  const epubCatalogMetaByItemId: MobileNavSourceData["epubCatalogMetaByItemId"] =
-    {};
-
-  for (const item of catalogItems) {
-    if (!item || typeof item !== "object") continue;
-    const filename =
-      typeof item.filename === "string" && item.filename.trim()
-        ? item.filename.trim()
-        : "";
-    const id =
-      typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
-    const thumb =
-      typeof item.thumbnail_url === "string" && item.thumbnail_url.trim()
-        ? resolveAssetUrl(item.thumbnail_url) || ""
-        : "";
-    if (thumb) {
-      if (filename) {
-        epubCoverByItemId[filename] = thumb;
-      }
-      if (id) {
-        epubCoverByItemId[id] = thumb;
-      }
-    }
-    const meta = {
-      ...(thumb ? { coverImage: thumb } : {}),
-      indexStatus:
-        typeof item.index_status === "string" ? item.index_status : null,
-      sourceFormat:
-        typeof item.source_format === "string" ? item.source_format : null,
-    };
-    if (filename) {
-      epubCatalogMetaByItemId[filename] = meta;
-    }
-    if (id) {
-      epubCatalogMetaByItemId[id] = meta;
-    }
-  }
-
-  return { epubCoverByItemId, epubCatalogMetaByItemId };
-};
 
 export async function fetchMobileNavContinueRecords(): Promise<
   ContinueApiItem[]
@@ -203,22 +137,27 @@ export async function fetchMobileNavCollectionSourceData(
     };
   }
 
-  const [sourceSummary, catalogResp] = await Promise.all([
-    summaryPromise,
-    apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
-  ]);
-  const catalogItems = Array.isArray(catalogResp?.items)
-    ? catalogResp.items
-    : [];
-  const { epubCoverByItemId, epubCatalogMetaByItemId } =
-    buildEpubCatalogMaps(catalogItems);
-
   return {
     ...emptyMobileNavSourceData(),
-    sourceSummary,
-    epubCoverByItemId,
-    epubCatalogMetaByItemId,
+    sourceSummary: await summaryPromise,
   };
+}
+
+export async function fetchMobileNavReadingSourcePage(
+  offset: number,
+): Promise<MobileNavReadingSourcePage> {
+  const response = await sourcesApi.getLocalSourceLibrary({
+    sourceId: MOBILE_NAV_READING_SOURCE_ID,
+    itemsLimit: MOBILE_NAV_READING_PAGE_SIZE,
+    itemsOffset: offset,
+    includeCollections: false,
+  });
+  const source = Array.isArray(response.sources)
+    ? (response.sources.find(
+        (item) => item.source_id === MOBILE_NAV_READING_SOURCE_ID,
+      ) ?? null)
+    : null;
+  return { offset, source };
 }
 
 export function useMobileNavContinueQuery(cacheScopeKey: string | null) {
@@ -255,9 +194,33 @@ export function useMobileNavCollectionSourcesQuery(
       effectiveScopeKey,
       collectionId,
     ),
-    enabled: Boolean(cacheScopeKey && collectionId && enabled),
+    enabled: Boolean(
+      cacheScopeKey && collectionId && collectionId !== "reading" && enabled,
+    ),
     queryFn: () =>
       fetchMobileNavCollectionSourceData(collectionId as CollectionId),
+    staleTime: 60_000,
+  });
+}
+
+export function useMobileNavReadingSourcesQuery(
+  cacheScopeKey: string | null,
+  enabled = true,
+) {
+  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
+
+  return useInfiniteQuery({
+    queryKey: mobileNavQueryKeys.readingSourcePages(effectiveScopeKey),
+    enabled: Boolean(cacheScopeKey && enabled),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchMobileNavReadingSourcePage(pageParam),
+    getNextPageParam: (lastPage) => {
+      const itemCount = lastPage.source?.items.length ?? 0;
+      if (!lastPage.source?.has_more_items || itemCount === 0) {
+        return undefined;
+      }
+      return lastPage.offset + itemCount;
+    },
     staleTime: 60_000,
   });
 }

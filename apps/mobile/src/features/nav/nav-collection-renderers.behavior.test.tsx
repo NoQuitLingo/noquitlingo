@@ -25,6 +25,9 @@ const navScreenMocks = vi.hoisted(() => ({
   getComicOcrItemJob: vi.fn(),
   startComicOcrItemJob: vi.fn(),
   readingCollectionDataEnabled: false,
+  readingHasNextPage: false,
+  readingIsFetchingNextPage: false,
+  fetchNextReadingPage: vi.fn(),
   visualReadingDataEnabled: false,
   sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
   trackEvent: vi.fn(),
@@ -70,7 +73,20 @@ const sourceSummary = {
       ],
     },
     audiobook: { count: 1, previews: [] },
-    "visual-reading": { count: 1, previews: [] },
+    "visual-reading": {
+      count: 1,
+      previews: [
+        {
+          id: "comic:book-one",
+          source_type: "comic",
+          item_id: "book-one",
+          title: "Book One",
+          subtitle: "CBZ",
+          summary: "Image-based story with saved page progress.",
+          stat: "10 pages",
+        },
+      ],
+    },
   },
 };
 
@@ -225,51 +241,65 @@ vi.mock("./queries", () => ({
     isLoading: false,
     refetch: navScreenMocks.refetch,
   }),
+  useMobileNavReadingSourcesQuery: (
+    _scopeKey: string | null,
+    enabled: boolean,
+  ) => ({
+    data:
+      enabled && navScreenMocks.readingCollectionDataEnabled
+        ? {
+            pages: [
+              {
+                offset: 0,
+                source: {
+                  source_db_id: 901,
+                  source_id: "builtin:reading:local",
+                  source_type: "reading",
+                  title: "Local Reading Library",
+                  items: sourceSummary.collections.reading.previews.map(
+                    (item, index) => ({
+                      item_db_id: index + 1,
+                      item_id: item.item_id,
+                      title: item.title,
+                      item_type: "book",
+                      mode_capabilities: { reading: "native" },
+                      source_format: "epub",
+                    }),
+                  ),
+                  item_count: sourceSummary.collections.reading.count,
+                  items_limit: 36,
+                  items_offset: 0,
+                  has_more_items: false,
+                },
+              },
+            ],
+          }
+        : undefined,
+    error: null,
+    isLoading: Boolean(enabled && !navScreenMocks.readingCollectionDataEnabled),
+    hasNextPage: navScreenMocks.readingHasNextPage,
+    isFetchingNextPage: navScreenMocks.readingIsFetchingNextPage,
+    fetchNextPage: navScreenMocks.fetchNextReadingPage,
+    refetch: navScreenMocks.refetch,
+  }),
   useMobileNavCollectionSourcesQuery: (
     _scopeKey: string | null,
     collectionId: string | null,
   ) => ({
     data:
-      collectionId === "reading" && navScreenMocks.readingCollectionDataEnabled
+      collectionId === "visual-reading" &&
+      navScreenMocks.visualReadingDataEnabled
         ? {
-            subscriptions: [],
-            shelfBySubscription: {},
             podcastFeeds: [],
-            epubCoverByItemId: {},
-            epubCatalogMetaByItemId: {},
-            comicCatalogItems: [],
-            pdfCatalogItems: [],
             sourceSummary,
           }
-        : collectionId === "visual-reading" &&
-            navScreenMocks.visualReadingDataEnabled
-          ? {
-              subscriptions: [],
-              shelfBySubscription: {},
-              podcastFeeds: [],
-              epubCoverByItemId: {},
-              epubCatalogMetaByItemId: {},
-              comicCatalogItems: [
-                {
-                  id: "book-one",
-                  title: "Book One",
-                  format: "cbz",
-                  page_count: 10,
-                  thumbnail_url: null,
-                  metadata: {},
-                },
-              ],
-              sourceSummary: null,
-            }
-          : undefined,
+        : undefined,
     error: null,
     isLoading:
-      Boolean(collectionId) &&
+      Boolean(collectionId && collectionId !== "reading") &&
       !(
-        (collectionId === "reading" &&
-          navScreenMocks.readingCollectionDataEnabled) ||
-        (collectionId === "visual-reading" &&
-          navScreenMocks.visualReadingDataEnabled)
+        collectionId === "visual-reading" &&
+        navScreenMocks.visualReadingDataEnabled
       ),
     refetch: navScreenMocks.refetch,
   }),
@@ -304,6 +334,10 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.searchParams = {};
     navScreenMocks.refetch.mockReset();
     navScreenMocks.readingCollectionDataEnabled = false;
+    navScreenMocks.readingHasNextPage = false;
+    navScreenMocks.readingIsFetchingNextPage = false;
+    navScreenMocks.fetchNextReadingPage.mockReset();
+    navScreenMocks.fetchNextReadingPage.mockResolvedValue(undefined);
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.sourceSummaryOverride = undefined;
     navScreenMocks.getComicOcrItemJob.mockReset();
@@ -389,8 +423,8 @@ describe("mobile nav collection renderers", () => {
       "Reading Sources",
       "Loading reading sources",
       [
-        "EPUB books and articles",
-        "Choose a source, then open reading or sentence workflows.",
+        "EPUB and PDF books",
+        "Choose an EPUB or PDF, then open its reading workflow.",
       ],
     ],
     [
@@ -405,8 +439,8 @@ describe("mobile nav collection renderers", () => {
       "Visual Reading",
       "Loading visual reading sources",
       [
-        "PDFs, comics, and image stories",
-        "PDFs and image-based stories with saved page progress.",
+        "Comics and image stories",
+        "Image-based stories with saved page progress.",
       ],
     ],
   ])(
@@ -476,6 +510,60 @@ describe("mobile nav collection renderers", () => {
     });
   });
 
+  it("loads the next Reading Sources page when the grid reaches the end", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      sourceList.props.onEndReached();
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.fetchNextReadingPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("guards rapid duplicate Reading page fetches", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.fetchNextReadingPage.mockReturnValue(
+      new Promise(() => undefined),
+    );
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      sourceList.props.onEndReached();
+      sourceList.props.onEndReached();
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.fetchNextReadingPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Reading pagination progress while loading the next page", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.readingIsFetchingNextPage = true;
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    expect(screen.getByLabelText("Loading more reading sources")).toBeTruthy();
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      sourceList.props.onEndReached();
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.fetchNextReadingPage).not.toHaveBeenCalled();
+  });
+
   it("routes Podcast Sources to the podcast hub without source skeletons", async () => {
     await renderNavScreen();
 
@@ -527,7 +615,9 @@ describe("mobile nav collection renderers", () => {
     );
     expect(readingRail.props.maintainVisibleContentPosition).toBe(false);
     expect(readingRail.props.initialContainerPoolRatio).toBeUndefined();
-    expect(findAncestorWidth(screen.getByLabelText("Open Book One"))).toBe(112);
+    expect(
+      findAncestorWidth(screen.getAllByLabelText("Open Book One")[0]),
+    ).toBe(112);
     expect(
       screen.getByTestId("mobile-home-collection-strip-podcast").props
         .className,
@@ -582,12 +672,12 @@ describe("mobile nav collection renderers", () => {
 
     await renderNavScreen();
 
-    expect(screen.getByText(/Add an EPUB or reading source/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Add an EPUB for reading and sentence study/i),
+    ).toBeTruthy();
     expect(screen.getByText(/Find a podcast channel/i)).toBeTruthy();
     expect(screen.getByText(/Add an audiobook/i)).toBeTruthy();
-    expect(
-      screen.getByText(/Add PDFs, comics, or image-page EPUBs/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeTruthy();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {
@@ -789,7 +879,7 @@ describe("mobile nav collection renderers", () => {
     await renderNavScreen();
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Open Book One"));
+      fireEvent.press(screen.getAllByLabelText("Open Book One")[0]);
       await flushNavScreenMount();
     });
 

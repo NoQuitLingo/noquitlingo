@@ -886,6 +886,7 @@ async def _build_page_continue_items(
     title_fallback: str,
     subtitle_prefix: str,
     path_prefix: str,
+    source_collection_id: str = "visual-reading",
     source_card_suffix: str = "",
 ) -> list[dict[str, Any]]:
     result = await db.execute(
@@ -948,7 +949,7 @@ async def _build_page_continue_items(
                 "native_progress_label": native_progress_label,
                 "updated_at": _iso(progress.updated_at),
                 "path": f"/{path_prefix}/{quote(parsed.item_id, safe='')}",
-                "source_collection_id": "visual-reading",
+                "source_collection_id": source_collection_id,
                 "source_card_id": f"{id_prefix}:{parsed.item_id}{source_card_suffix}",
             }
         )
@@ -983,6 +984,7 @@ async def _build_pdf_continue_items(
         title_fallback="PDF",
         subtitle_prefix="Resume PDF",
         path_prefix="pdf",
+        source_collection_id="reading",
         source_card_suffix=":0",
     )
 

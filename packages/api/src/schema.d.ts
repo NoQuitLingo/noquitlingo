@@ -13748,6 +13748,7 @@ export interface operations {
                 search_query?: string | null;
                 items_limit?: number | null;
                 items_offset?: number;
+                include_collections?: boolean;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;

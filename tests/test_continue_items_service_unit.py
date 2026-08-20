@@ -1397,7 +1397,7 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
             "native_progress_label": "Page 10/395",
             "updated_at": "2026-05-05T10:30:00+00:00",
             "path": "/pdf/design-patterns",
-            "source_collection_id": "visual-reading",
+            "source_collection_id": "reading",
             "source_card_id": "pdf:design-patterns:0",
         }
     ]

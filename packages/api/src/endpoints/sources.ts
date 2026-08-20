@@ -1,7 +1,12 @@
 import type { components } from "../schema";
 import { apiGet, apiPost } from "../auth";
 
-export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
+export type SourceType =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading"
+  | "pdf";
 export type ModeCapability = "native" | "derivable" | "unsupported";
 
 export interface CoverResource {
@@ -164,7 +169,9 @@ export const sourcesApi = {
       params.set("preview_limit", String(options.previewLimit));
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return apiGet(`/api/content/source-summary${suffix}`) as Promise<SourceSummaryResponse>;
+    return apiGet(
+      `/api/content/source-summary${suffix}`,
+    ) as Promise<SourceSummaryResponse>;
   },
 
   async getLocalSourceLibrary(options?: {
@@ -173,16 +180,21 @@ export const sourcesApi = {
     searchQuery?: string | null;
     itemsLimit?: number;
     itemsOffset?: number;
+    includeCollections?: boolean;
   }) {
     const params = new URLSearchParams();
     if (options?.sourceId) params.set("source_id", options.sourceId);
-    if (options?.collectionKey) params.set("collection_key", options.collectionKey);
+    if (options?.collectionKey)
+      params.set("collection_key", options.collectionKey);
     if (options?.searchQuery) params.set("search_query", options.searchQuery);
     if (typeof options?.itemsLimit === "number") {
       params.set("items_limit", String(options.itemsLimit));
     }
     if (typeof options?.itemsOffset === "number") {
       params.set("items_offset", String(options.itemsOffset));
+    }
+    if (typeof options?.includeCollections === "boolean") {
+      params.set("include_collections", String(options.includeCollections));
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
     return apiGet(`/api/content/local-source-library${suffix}`) as Promise<{

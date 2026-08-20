@@ -225,14 +225,14 @@ export function VisualReadingCollectionPanel({
             <Images className="h-6 w-6" />
           </div>
           <p className="text-base font-bold text-text-primary">
-            Add PDFs or local comics to start visual reading.
+            Add comics or image-page EPUBs to start visual reading.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
             LumoraLingo scans your local libraries and saves page progress
             across Web and Mobile.
           </p>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
-            Supported formats: .pdf, .cbz, .zip, .cbr, .rar, image-page .epub
+            Supported formats: .cbz, .zip, .cbr, .rar, image-page .epub
           </p>
         </div>
       }

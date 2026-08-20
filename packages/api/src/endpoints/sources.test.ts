@@ -26,10 +26,11 @@ describe("sourcesApi", () => {
       searchQuery: "Course 101",
       itemsLimit: 36,
       itemsOffset: 0,
+      includeCollections: false,
     });
 
     expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/content/local-source-library?source_id=builtin%3Areading%3Alocal&collection_key=manual%3Acourse&search_query=Course+101&items_limit=36&items_offset=0",
+      "/api/content/local-source-library?source_id=builtin%3Areading%3Alocal&collection_key=manual%3Acourse&search_query=Course+101&items_limit=36&items_offset=0&include_collections=false",
     );
   });
 

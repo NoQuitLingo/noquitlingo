@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
@@ -26,6 +27,8 @@ type NavSourceGridProps = {
   imageAuthToken?: string | null;
   initialScrollOffset?: number;
   onScrollOffsetChange?: (offset: number) => void;
+  onEndReached?: () => void;
+  isLoadingMore?: boolean;
   sources: SourceCard[];
   sourceCardWidth: number;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
@@ -67,6 +70,11 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  loadingMore: {
+    alignItems: "center",
+    minHeight: 52,
+    paddingVertical: 12,
   },
   coverProblemBadge: {
     alignItems: "center",
@@ -237,8 +245,10 @@ export function NavSourceGrid({
   imageAuthToken,
   initialScrollOffset = 0,
   ListHeaderComponent,
+  onEndReached,
   onOpenSource,
   onScrollOffsetChange,
+  isLoadingMore = false,
   renderSourceCard,
   renderCoverActions,
   renderCoverStatus,
@@ -304,9 +314,22 @@ export function NavSourceGrid({
       removeClippedSubviews
       contentOffset={contentOffset}
       onScroll={handleScroll}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.35}
       scrollEventThrottle={16}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={ListHeaderComponent}
+      ListFooterComponent={
+        isLoadingMore ? (
+          <View
+            accessibilityLabel="Loading more reading sources"
+            accessibilityRole="progressbar"
+            style={styles.loadingMore}
+          >
+            <ActivityIndicator size="small" color={colorTokens.text.muted} />
+          </View>
+        ) : null
+      }
       contentContainerStyle={[styles.content, contentContainerStyle]}
       style={[styles.list, style]}
     />

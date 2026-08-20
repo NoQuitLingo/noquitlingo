@@ -96,7 +96,7 @@ const COLLECTION_META: Record<
 > = {
   reading: {
     title: "Reading Sources",
-    subtitle: "EPUB books and articles",
+    subtitle: "EPUB and PDF books",
     icon: BookOpen,
   },
   podcast: {
@@ -132,7 +132,7 @@ const COLLECTION_EMPTY_META: Record<
 > = {
   reading: {
     setupDescription:
-      "Add an EPUB or reading source to start reading and sentence study.",
+      "Add an EPUB for reading and sentence study, or a PDF for fixed-layout reading.",
     setupActionLabel: "Open Sources",
     setupPath: "/sources",
     browseActionLabel: "Browse all Reading Sources",
@@ -161,8 +161,7 @@ const COLLECTION_EMPTY_META: Record<
     heroLabel: "Choose Audiobook",
   },
   "visual-reading": {
-    setupDescription:
-      "Add PDFs, comics, or image-page EPUBs for visual reading.",
+    setupDescription: "Add comics or image-page EPUBs for visual reading.",
     setupActionLabel: "Open Visual Reading",
     setupPath: "/comic",
     browseActionLabel: "Open Visual Reading",

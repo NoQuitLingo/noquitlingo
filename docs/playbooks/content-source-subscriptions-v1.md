@@ -91,6 +91,11 @@ description: Use when changing source-summary, local source library, shelf-item 
   - `builtin:reading:local`
   - `builtin:visual-reading:local`
   - `builtin:audiobook:local`
+- Nav collection ownership is format-specific:
+  - local EPUB and PDF books belong to `reading` / Reading Sources;
+  - ZIP/CBZ/CBR/RAR comics and image-page EPUBs belong to `visual-reading`;
+  - PDF Continue items keep their `/pdf/{item_id}` route and page progress, but use `source_collection_id="reading"`.
+- Mobile Reading collection detail pages `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`; callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
@@ -103,7 +108,7 @@ description: Use when changing source-summary, local source library, shelf-item 
   - Default production Docker images include `ebook-convert` plus the QtGui runtime libraries required by Calibre's MOBI reader (`libxkbcommon0` and `libgl1` on Debian). The image build must import `calibre.ebooks.mobi.reader.mobi6.MobiReader` after Calibre pruning; `ebook-convert --version` alone is not a sufficient smoke test.
   - Custom slim/manual runtimes must provide a working converter on `PATH` or configure `EBOOK_CONVERT_BINARY`. Missing or broken conversion tooling should leave convertible local books unsupported; do not count those items as directly usable Reading/Sentence Study content.
   - Failed local materializations are fingerprinted to avoid retrying a DRM/corrupt source every scan. The fingerprint includes `LOCAL_BOOK_MATERIALIZATION_VERSION`; bump that version whenever converter runtime or materialization behavior changes so source-identical infrastructure failures retry once after rollout.
-  - PDF remains catalog-visible but unsupported for Reading/Sentence Study until a separate PDF design exists.
+  - PDF is visible in Reading Sources and opens the dedicated fixed-layout PDF reader; it does not gain EPUB Reading or Sentence Study modes.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
   - Successful local-book materialization prepares cover variants and updates `SourceItem` cover metadata in the same scan; a second source refresh must not be required. Cover preparation failure may leave a fallback card but must not make an otherwise readable EPUB materialization fail.
 

@@ -255,7 +255,7 @@ describe("buildContinueItems", () => {
         native_progress_label: "Page 10/395",
         updated_at: "2026-05-05T09:30:00+00:00",
         path: "/pdf/design-patterns",
-        source_collection_id: "visual-reading",
+        source_collection_id: "reading",
         source_card_id: "pdf:design-patterns:0",
       },
     ]);
@@ -264,7 +264,7 @@ describe("buildContinueItems", () => {
       type: "PDF",
       subtitle: "Page 10/395",
       path: "/pdf/design-patterns",
-      sourceCollectionId: "visual-reading",
+      sourceCollectionId: "reading",
       sourceId: "pdf:design-patterns:0",
     });
     expect(items[0].modeBadge).toBeUndefined();

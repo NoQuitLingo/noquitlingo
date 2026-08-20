@@ -58,31 +58,6 @@ export type ContinueResponse = {
   items?: ContinueApiItem[];
 };
 
-export type EpubCatalogItem = {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-};
-
-export type EpubCatalogResponse = {
-  items?: EpubCatalogItem[];
-};
-
-export type ComicCatalogItem = {
-  id?: string;
-  filename?: string;
-  title?: string;
-  format?: string;
-  page_count?: number;
-  thumbnail_url?: string | null;
-  metadata?: Record<string, unknown> | null;
-};
-
-export type ComicCatalogResponse = {
-  source_type?: "comic" | "pdf";
-  items?: ComicCatalogItem[];
-};
-
 export type UnitItem = {
   source_id: string;
   sentence_count?: number;
@@ -172,8 +147,8 @@ export const COLLECTION_META: Record<
 > = {
   reading: {
     title: "Reading Sources",
-    subtitle: "EPUB books and articles",
-    description: "Choose a source, then open reading or sentence workflows.",
+    subtitle: "EPUB and PDF books",
+    description: "Choose an EPUB or PDF, then open its reading workflow.",
     icon: BookOpen,
   },
   podcast: {
@@ -190,8 +165,8 @@ export const COLLECTION_META: Record<
   },
   "visual-reading": {
     title: "Visual Reading",
-    subtitle: "PDFs, comics, and image stories",
-    description: "PDFs and image-based stories with saved page progress.",
+    subtitle: "Comics and image stories",
+    description: "Image-based stories with saved page progress.",
     icon: BookOpen,
   },
 };

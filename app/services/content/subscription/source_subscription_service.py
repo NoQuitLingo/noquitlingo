@@ -71,14 +71,14 @@ def _builtin_source_definitions() -> List[Dict[str, Any]]:
         {
             "source_id": BUILTIN_READING_SOURCE_ID,
             "source_type": DiscoverSourceType.READING,
-            "title": "Local EPUB Library",
-            "summary": "Auto-managed local EPUB resources.",
+            "title": "Local Reading Library",
+            "summary": "Auto-managed local EPUB and PDF resources.",
         },
         {
             "source_id": BUILTIN_VISUAL_READING_SOURCE_ID,
             "source_type": DiscoverSourceType.VISUAL_READING,
             "title": "Local Comic Library",
-            "summary": "Auto-managed local ZIP/CBZ visual reading resources.",
+            "summary": "Auto-managed local comics and image-page EPUB resources.",
         },
         {
             "source_id": BUILTIN_AUDIOBOOK_SOURCE_ID,

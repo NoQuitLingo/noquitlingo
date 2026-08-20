@@ -135,10 +135,12 @@ async def preview_pending_ai_library_collections(
     db: AsyncSession = Depends(get_db),
 ) -> LibraryCollectionAIPendingPreviewResponse:
     try:
-        return await library_collection_intent_service.preview_pending_library_collections(
-            db,
-            user_id=user_id,
-            source_id=payload.source_id,
+        return (
+            await library_collection_intent_service.preview_pending_library_collections(
+                db,
+                user_id=user_id,
+                source_id=payload.source_id,
+            )
         )
     except library_collection_intent_service.LibraryCollectionIntentError as exc:
         _raise_collection_intent_http_error(exc)
@@ -179,6 +181,7 @@ async def get_local_source_library(
     search_query: str | None = Query(default=None, max_length=200),
     items_limit: int | None = Query(default=None, ge=0, le=500),
     items_offset: int = Query(default=0, ge=0),
+    include_collections: bool = Query(default=True),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> LocalSourceLibraryResponse:
@@ -190,4 +193,5 @@ async def get_local_source_library(
         search_query=search_query,
         items_limit=items_limit,
         items_offset=items_offset,
+        include_collections=include_collections,
     )
