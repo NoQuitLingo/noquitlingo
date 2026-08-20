@@ -22,14 +22,14 @@ Use this sequence when a tap, toolbar action, or row interaction appears to be i
 
 ### Evidence Interpretation
 
-| Signal | What it establishes | What it does not establish |
-| --- | --- | --- |
-| Network request timing | Whether data delivery is late | Whether delivered data causes expensive render work |
-| Touch phase and handler timestamps | Whether the event reached JS, was cancelled, or waited before the handler | Why the JS thread was unavailable |
-| JS heartbeat gap | Event-loop starvation during that interval | Whether React, parsing, logging, or other synchronous JS caused it |
-| React commit duration | Render/commit work attributable to a React update | All synchronous JS outside React |
-| CPU self time and caller stack | The hot function or native operation consuming CPU | User-visible wall-clock delay by itself; sampled/cumulative time is not wall time |
-| `dumpsys gfxinfo` | Device-visible frame impact and jank | The React component or JavaScript function responsible |
+| Signal                             | What it establishes                                                       | What it does not establish                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Network request timing             | Whether data delivery is late                                             | Whether delivered data causes expensive render work                               |
+| Touch phase and handler timestamps | Whether the event reached JS, was cancelled, or waited before the handler | Why the JS thread was unavailable                                                 |
+| JS heartbeat gap                   | Event-loop starvation during that interval                                | Whether React, parsing, logging, or other synchronous JS caused it                |
+| React commit duration              | Render/commit work attributable to a React update                         | All synchronous JS outside React                                                  |
+| CPU self time and caller stack     | The hot function or native operation consuming CPU                        | User-visible wall-clock delay by itself; sampled/cumulative time is not wall time |
+| `dumpsys gfxinfo`                  | Device-visible frame impact and jank                                      | The React component or JavaScript function responsible                            |
 
 Interpret touch evidence before changing gesture code:
 
@@ -51,6 +51,21 @@ total work ~= cost per row or sentence x number of invalidations x rows or chunk
 - Batch size includes list render parameters, restore windows, prefetch windows, and recursive chunk append behavior.
 
 Reducing only one factor can hide the next one. After removing a CPU hotspot, profile again and verify that invalidation fan-out and batch size are still bounded.
+
+### Incremental Rendering Guardrails
+
+- Treat `requested`, `scheduled`, `committed`, and `visible` as separate phases. A ref advanced before React commits is speculative state.
+- Allow at most one append or hydration batch in flight. Clear the gate after commit and reset it when the content generation changes. `startTransition`, `requestAnimationFrame`, and timers change scheduling; they do not provide backpressure.
+- Record request, commit-effect, and content-size timestamps so a delayed render is not mistaken for network loading.
+- Test both sides of the invariant: callback storms cannot queue another batch, and loading resumes after the first batch commits.
+- Optimize leaf-heavy token nodes before layout shells. Wrappers around `onLayout`, anchor restoration, or scroll compensation can affect behavior even when they appear styling-only.
+
+### Valid Before/After Runs
+
+- Keep source, resume anchor, initial visible and mounted ranges, device/build, and gesture sequence identical. Reject runs that shift the viewport, render less content, or cross a chapter boundary.
+- Run Metro from the implementation checkout. After a full reload, verify a runtime marker or live fiber before measuring structural/Babel changes.
+- Finish preflight before starting profilers, avoid screenshots/UI dumps/debug evaluations during capture, and stop immediately after the interaction.
+- Compare commit distributions, mount counts, heartbeat stalls, and longest native stalls. Raw jank counts and warmed-process RSS are weak signals when capture durations differ.
 
 ### Regression Strategy
 
@@ -150,7 +165,7 @@ The slow `/nav` Continue to Reading issue looked like navigation was delayed, bu
 ## Fix Patterns
 
 - Prefer progressive native rendering for reading/list screens.
-- Render the resume/current cell first, then enrich nearby cells after `InteractionManager.runAfterInteractions`.
+- Render the resume/current cell first, then enrich nearby cells in bounded batches after interaction settles; the scheduling primitive does not enforce the budget.
 - Keep the first rich token window small.
 - Memoize cell components only after stabilizing callback and data props.
 - Avoid fresh empty arrays or objects in hot cell props.
