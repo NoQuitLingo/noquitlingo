@@ -113,7 +113,7 @@ class GoogleProvider(VoiceProvider):
 
     def get_config(self) -> Dict[str, Any]:
         return {
-            "models": ["gemini-2.5-flash-native-audio-latest", "gemini-2.0-flash"],
+            "models": [settings.GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME],
             "voices": [
                 "Puck",
                 "Charon",
@@ -123,20 +123,18 @@ class GoogleProvider(VoiceProvider):
             ],  # Standard Gemini voices
         }
 
-    async def stt(self, audio_data: bytes, model: str = None) -> str:
+    async def stt(self, audio_data: bytes, model: Optional[str] = None) -> str:
         if not model:
-            model = settings.GEMINI_VOICE_MODEL_NAME
+            model = settings.GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME
         if not self.client:
             raise ValueError("Google Client not ready.")
 
-        # Gemini Multimodal STT
-        # We need to wrap bytes in types.Part or dict
-        encoded_audio = types.Part.from_bytes(
-            data=audio_data, mime_type="audio/webm"
-        )  # Assuming webm from frontend
+        # The diagnostic browser recorder currently emits WebM. Interactions does
+        # not document that container, so retain the supported generateContent
+        # compatibility path while using the SDK's native async transport.
+        encoded_audio = types.Part.from_bytes(data=audio_data, mime_type="audio/webm")
 
-        response = await run_in_threadpool(
-            self.client.models.generate_content,
+        response = await self.client.aio.models.generate_content(
             model=model,
             contents=[
                 encoded_audio,

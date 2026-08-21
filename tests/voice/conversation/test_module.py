@@ -213,7 +213,7 @@ async def test_conversation_normalizes_events_with_ids_and_binary_pcm():
 
 
 @pytest.mark.asyncio
-async def test_interrupt_suppresses_late_provider_audio_until_clean_terminal():
+async def test_interrupt_suppresses_late_output_until_provider_reset():
     connection, provider, module = build_harness()
     task, _turn_id = await start_session(connection, module)
 
@@ -230,6 +230,12 @@ async def test_interrupt_suppresses_late_provider_audio_until_clean_terminal():
     assert done["status"] == "interrupted"
     assert provider.interrupt_calls == [80]
 
+    # The explicit product interrupt enters a bounded provider-reset window;
+    # microphone bytes cannot be attached to the stale turn during that window.
+    await connection.send_audio(b"\x02\x00")
+    await asyncio.sleep(0.02)
+    assert provider.incoming_audio == []
+
     bytes_before_late_audio = sum(
         1 for kind, _payload in connection.output if kind == "bytes"
     )
@@ -242,6 +248,11 @@ async def test_interrupt_suppresses_late_provider_audio_until_clean_terminal():
 
     await provider.emit(ConversationResponseTerminal(status="interrupted"))
     await connection.wait_for_json("input.ready", count=2)
+    await connection.send_audio(b"\x03\x00")
+    async with asyncio.timeout(1):
+        while not provider.incoming_audio:
+            await asyncio.sleep(0)
+    assert provider.incoming_audio == [b"\x03\x00"]
     assert (
         len(
             [

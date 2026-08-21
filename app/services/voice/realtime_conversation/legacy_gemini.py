@@ -15,6 +15,8 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from app.config import settings
 from app.services.core.llm import llm_service
+from app.services.voice.realtime_conversation.gemini import build_gemini_live_config
+from app.services.voice.realtime_conversation.models import GeminiConversationSettings
 
 logger = logging.getLogger(__name__)
 
@@ -46,19 +48,14 @@ class LegacyGeminiConversationSession:
                 )
                 return
 
-            async with llm_service.voice_client.aio.live.connect(
+            provider_settings = GeminiConversationSettings(
                 model=settings.GEMINI_VOICE_MODEL_NAME,
-                config={
-                    "response_modalities": ["AUDIO"],
-                    "speech_config": {
-                        "voice_config": {
-                            "prebuilt_voice_config": {"voice_name": voice_name}
-                        }
-                    },
-                    "input_audio_transcription": {},
-                    "output_audio_transcription": {},
-                    "system_instruction": {"parts": [{"text": system_instruction}]},
-                },
+                voice_name=voice_name,
+                system_instruction=system_instruction,
+            )
+            async with llm_service.voice_client.aio.live.connect(
+                model=provider_settings.model,
+                config=build_gemini_live_config(provider_settings),
             ) as provider:
                 await self._send_json({"type": "server_ready"})
                 await self._run_duplex(provider)

@@ -1,10 +1,12 @@
 from types import SimpleNamespace
 
 import pytest
+from google.genai import types
 
 from app.services.voice.realtime_conversation.gemini import (
     GeminiConversationAdapter,
     _normalize_server_message,
+    build_gemini_live_config,
 )
 from app.services.voice.realtime_conversation.models import (
     ConversationAudioChunk,
@@ -92,9 +94,24 @@ async def test_gemini_maps_audio_end_interrupt_and_idempotent_close():
             }
         },
         {"audio_stream_end": True},
-        {"activity_start": {}},
     ]
     assert manager.exited == 1
+
+
+def test_gemini_live_config_matches_latest_sdk_and_automatic_vad_contract():
+    config = build_gemini_live_config(settings())
+
+    parsed = types.LiveConnectConfig.model_validate(config)
+
+    assert parsed.realtime_input_config is not None
+    assert parsed.realtime_input_config.automatic_activity_detection is not None
+    assert parsed.realtime_input_config.automatic_activity_detection.disabled is False
+    assert (
+        parsed.realtime_input_config.activity_handling
+        == types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS
+    )
+    assert parsed.context_window_compression is not None
+    assert parsed.context_window_compression.sliding_window is not None
 
 
 def test_gemini_normalizes_transcripts_pcm_and_terminal_status():

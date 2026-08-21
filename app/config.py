@@ -88,7 +88,8 @@ class Settings(BaseSettings):
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better
-    GEMINI_VOICE_MODEL_NAME: str = "gemini-2.5-flash-native-audio-latest"
+    GEMINI_VOICE_MODEL_NAME: str = "gemini-3.1-flash-live-preview"
+    GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME: str = "gemini-3.7-flash"
     GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
 
     # SenseVoice Settings

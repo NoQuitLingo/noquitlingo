@@ -110,6 +110,12 @@ async def test_legacy_mobile_bridge_preserves_recorded_audio_wire_contract(monke
         manager.connect_kwargs["model"]
         == legacy_gemini.settings.GEMINI_VOICE_MODEL_NAME
     )
+    live_config = manager.connect_kwargs["config"]
+    assert live_config["realtime_input_config"] == {
+        "automatic_activity_detection": {"disabled": False},
+        "activity_handling": "START_OF_ACTIVITY_INTERRUPTS",
+    }
+    assert live_config["context_window_compression"] == {"sliding_window": {}}
     assert [message["type"] for message in websocket.sent] == [
         "server_ready",
         "transcript",

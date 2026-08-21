@@ -28,6 +28,29 @@ logger = logging.getLogger(__name__)
 ConnectFactory = Callable[[GeminiConversationSettings], Any]
 
 
+def build_gemini_live_config(settings: GeminiConversationSettings) -> dict[str, Any]:
+    """Build the backend-owned Google Live setup for automatic-VAD sessions."""
+
+    return {
+        "response_modalities": ["AUDIO"],
+        "speech_config": {
+            "voice_config": {
+                "prebuilt_voice_config": {
+                    "voice_name": settings.voice_name,
+                }
+            }
+        },
+        "input_audio_transcription": {},
+        "output_audio_transcription": {},
+        "system_instruction": {"parts": [{"text": settings.system_instruction}]},
+        "realtime_input_config": {
+            "automatic_activity_detection": {"disabled": False},
+            "activity_handling": "START_OF_ACTIVITY_INTERRUPTS",
+        },
+        "context_window_compression": {"sliding_window": {}},
+    }
+
+
 class GeminiConversationAdapter:
     provider_id = "gemini"
 
@@ -74,21 +97,7 @@ class GeminiConversationAdapter:
             return self._connect_factory(settings)
         return self._client.aio.live.connect(
             model=settings.model,
-            config={
-                "response_modalities": ["AUDIO"],
-                "speech_config": {
-                    "voice_config": {
-                        "prebuilt_voice_config": {
-                            "voice_name": settings.voice_name,
-                        }
-                    }
-                },
-                "input_audio_transcription": {},
-                "output_audio_transcription": {},
-                "system_instruction": {
-                    "parts": [{"text": settings.system_instruction}]
-                },
-            },
+            config=build_gemini_live_config(settings),
         )
 
 
@@ -131,12 +140,10 @@ class GeminiConversationProviderSession:
         del played_output_ms
         if self._closed:
             return
-        try:
-            # Explicit activity start asks Gemini to interrupt current model audio.
-            # Lumora suppresses output before this best-effort provider operation.
-            await self._provider_session.send_realtime_input(activity_start={})
-        except Exception as exc:
-            raise _map_provider_error(exc) from exc
+        # Google permits activity_start only when automatic VAD is disabled. There
+        # is no separate cancel command for an automatic-VAD response. The core
+        # has already invalidated playback; provider-side barge-in is triggered by
+        # the next detected user activity, or the reset watchdog closes the session.
 
     async def events(self) -> AsyncIterator[ConversationProviderEvent]:
         try:

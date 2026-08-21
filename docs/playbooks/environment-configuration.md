@@ -131,13 +131,17 @@ audio to binary PCM.
 
 ```env
 GEMINI_API_KEY='<secret>'
-GEMINI_VOICE_MODEL_NAME=gemini-2.5-flash-native-audio-latest
+GEMINI_VOICE_MODEL_NAME=gemini-3.1-flash-live-preview
+GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
 GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
 
-The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames and
-receives PCM16 little-endian, 24 kHz mono response frames. Provider errors never
-fall back to another provider.
+`GEMINI_VOICE_MODEL_NAME` is the low-latency Gemini Live model.
+`GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME` is separate because the diagnostic
+Voice Lab STT request is a discrete audio-understanding call, not a Live
+session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames
+and receives PCM16 little-endian, 24 kHz mono response frames. Provider errors
+never fall back to another provider.
 
 ### Interactive speech synthesis
 

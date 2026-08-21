@@ -68,7 +68,7 @@ Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同
 - `session_id`、`turn_id`、`response_id`、`transcript_id` 明确出现在 Control Event；
 - 手动输入结束使用产品级 `input.end`，中断使用 `response.interrupt`，不向客户端暴露 Provider 命令；
 - Response terminal 为 `completed|cancelled|interrupted|failed`，Transcript terminal 为 `final|discarded`；
-- 中断先停止本地播放并使 Backend generation 失效，再尽力通知 Provider；`response.done` 后不能继续发送该 Response 的 Binary Frame；
+- 自然抢话依赖持续上行麦克风音频和 Gemini 自动 VAD；Provider 的 `interrupted` Event 触发本地终止。显式 `response.interrupt` 则立即停止本地播放并使 Backend generation 失效，在有界 reset window 内抑制迟到输出和输入；自动 VAD 模式不得伪造手动 `activityStart`。`response.done` 后不能继续发送该 Response 的 Binary Frame；
 - 全部 JSON/Binary 输出经过一个 Serialized Writer；无自动 Provider fallback；
 - Profile 固定由 Backend 解析为 `gemini-conversation-default`，客户端不能提交 Provider、Model、Endpoint 或 Key。
 
@@ -76,9 +76,14 @@ Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同
 
 ```env
 GEMINI_API_KEY=<secret>
-GEMINI_VOICE_MODEL_NAME=gemini-2.5-flash-native-audio-latest
+GEMINI_VOICE_MODEL_NAME=gemini-3.1-flash-live-preview
+GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
 GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
+
+Realtime adapter 使用 `google-genai` 2.x 的 `client.aio.live.connect`，显式启用自动 VAD、`START_OF_ACTIVITY_INTERRUPTS` 与 sliding-window context compression。Interactions API 用于离散请求，不能替代持续双工 Live WebSocket。Voice Lab 的诊断 STT 目前仍使用异步 `generateContent` 兼容路径，因为浏览器录制的是 WebM，而 Interactions 音频文档未列出该容器；迁移前必须先输出受支持的音频格式，且未来 Interactions 调用默认使用 `store=false`。
+
+Google SDK 版本、Live Model 和 VAD Setup 都是 Gemini adapter 的私有实现细节。升级这些内容不得改变 Lumora 的鉴权 WebSocket、ID、Control Event、Canonical PCM、generation gate 或 Browser Client，也不得把 Google Event 暴露到 Provider-neutral Protocol。
 
 旧 `/ws/voice` 只为尚未迁移 Binary PCM 的 Mobile 录音容器保留兼容桥；Web/Desktop Voice Lab 必须使用 V1 Route 和 `RealtimeConversationClient`。
 
