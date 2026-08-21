@@ -687,13 +687,43 @@ export const NativeReadingRenderer = forwardRef<
     return offsets;
   }, [nodes]);
 
-  const getEstimatedItemLayout = useCallback(
+  // FlatList treats getItemLayout as authoritative and stops recording actual
+  // cell layouts. Our CellRenderer still measures them, so fold those height
+  // corrections into later offsets. Otherwise a row crossing the render-window
+  // boundary swaps between its real height and the initial estimate, which can
+  // make content size and the native scroll indicator oscillate.
+  const getAdaptiveItemLayout = useCallback(
     (_data: ArrayLike<NativeReadingNode> | null | undefined, index: number) => {
+      const getMeasuredHeight = (itemIndex: number) => {
+        const height = itemLayoutsRef.current.get(itemIndex)?.height;
+        return typeof height === "number" &&
+          Number.isFinite(height) &&
+          height > 0
+          ? height
+          : null;
+      };
       const item = nodes[index];
-      const length = item ? getEstimatedReadingItemSize(index, item) : 0;
+      const estimatedLength = item
+        ? getEstimatedReadingItemSize(index, item)
+        : 0;
+      let offset = estimatedItemOffsets.get(index) ?? 0;
+      itemLayoutsRef.current.forEach((_layout, measuredIndex) => {
+        if (measuredIndex >= index) {
+          return;
+        }
+        const measuredHeight = getMeasuredHeight(measuredIndex);
+        const measuredItem = nodes[measuredIndex];
+        if (measuredHeight === null || !measuredItem) {
+          return;
+        }
+        offset +=
+          measuredHeight -
+          getEstimatedReadingItemSize(measuredIndex, measuredItem);
+      });
+
       return {
-        length,
-        offset: estimatedItemOffsets.get(index) ?? 0,
+        length: getMeasuredHeight(index) ?? estimatedLength,
+        offset,
         index,
       };
     },
@@ -1799,7 +1829,7 @@ export const NativeReadingRenderer = forwardRef<
         keyExtractor={(item: NativeReadingNode) => item.nodeId}
         renderItem={renderItem}
         getItemLayout={
-          initialItemIndex === undefined ? undefined : getEstimatedItemLayout
+          initialItemIndex === undefined ? undefined : getAdaptiveItemLayout
         }
         initialScrollIndex={initialItemIndex}
         initialNumToRender={

@@ -1274,6 +1274,82 @@ describe("NativeReadingRenderer", () => {
     expect(latestFlatListProps().maxToRenderPerBatch).toBe(4);
   });
 
+  it("reuses measured geometry when restored rows leave the render window", () => {
+    const restoredNodes: NativeReadingNode[] = [
+      {
+        kind: "heading",
+        nodeId: "heading:leading-0",
+        blockIndex: -4,
+        text: "Leading zero",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-1",
+        blockIndex: -3,
+        text: "Leading one",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-2",
+        blockIndex: -2,
+        text: "Leading two",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-3",
+        blockIndex: -1,
+        text: "Leading three",
+        level: 2,
+      },
+      ...nodes,
+    ];
+    renderTree(
+      <NativeReadingRenderer
+        nodes={restoredNodes}
+        sentenceToNodeIndex={{ 0: 5, 1: 5 }}
+        getCollocations={() => []}
+        initialSentenceIndex={1}
+      />,
+    );
+
+    const getItemLayout = latestFlatListProps().getItemLayout;
+    expect(getItemLayout(restoredNodes, 5)).toEqual({
+      index: 5,
+      length: 176,
+      offset: 460,
+    });
+
+    const CellRenderer = latestFlatListProps().CellRendererComponent;
+    const measuredCell = CellRenderer({ index: 5, children: null });
+    act(() => {
+      measuredCell.props.onLayout({
+        nativeEvent: { layout: { y: 7500, height: 255 } },
+      });
+    });
+
+    expect(getItemLayout(restoredNodes, 5)).toEqual({
+      index: 5,
+      length: 255,
+      offset: 460,
+    });
+
+    const previousMeasuredCell = CellRenderer({ index: 4, children: null });
+    act(() => {
+      previousMeasuredCell.props.onLayout({
+        nativeEvent: { layout: { y: 7245, height: 171 } },
+      });
+    });
+
+    expect(getItemLayout(restoredNodes, 5)).toEqual({
+      index: 5,
+      length: 255,
+      offset: 539,
+    });
+  });
+
   it("waits for target layout instead of issuing a redundant coarse restore", () => {
     legendListApi.scrollToIndex.mockClear();
     legendListApi.scrollToOffset.mockClear();
