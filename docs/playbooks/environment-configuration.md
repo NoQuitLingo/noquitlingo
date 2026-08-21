@@ -120,6 +120,59 @@ reference workers use the separate
 `apps/services/speech-synthesis/.env.example`; full model preparation,
 verification, start, and stop commands remain in the Worker README.
 
+### Realtime conversation
+
+The provider-neutral conversation route is
+`/api/voice/conversation/ws`. It uses backend-owned Gemini credentials and the
+fixed `gemini-conversation-default` profile; clients cannot submit provider IDs,
+models, endpoints, or keys. The pre-V1 `/ws/voice` route remains only as a
+Mobile compatibility bridge while that client migrates its recorded-container
+audio to binary PCM.
+
+```env
+GEMINI_API_KEY='<secret>'
+GEMINI_VOICE_MODEL_NAME=gemini-2.5-flash-native-audio-latest
+GEMINI_CONVERSATION_VOICE_NAME=Puck
+```
+
+The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames and
+receives PCM16 little-endian, 24 kHz mono response frames. Provider errors never
+fall back to another provider.
+
+### Interactive speech synthesis
+
+Interactive TTS is independent from the complete-text request API above. It is
+disabled when `INTERACTIVE_TTS_ENABLED_PROVIDERS` is empty. Enable only explicit
+backend profiles; clients connect to `/api/voice/synthesis/interactive/ws` and
+never submit keys, endpoints, models, or Provider option dictionaries.
+
+```env
+# CSV allowlist: qwen_tts_realtime,deepgram_flux
+INTERACTIVE_TTS_ENABLED_PROVIDERS=
+INTERACTIVE_TTS_DEFAULT_PROFILE_ID=
+INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED=false
+
+# qwen_tts_realtime
+DASHSCOPE_API_KEY='<secret>'
+QWEN_TTS_REALTIME_REGION=china
+QWEN_TTS_REALTIME_WORKSPACE_ID=
+QWEN_TTS_REALTIME_MODEL=qwen3-tts-flash-realtime
+QWEN_TTS_REALTIME_VOICE=Cherry
+
+# deepgram_flux
+DEEPGRAM_API_KEY='<secret>'
+DEEPGRAM_FLUX_TTS_MODEL=aura-2-thalia-en
+DEEPGRAM_FLUX_TTS_SPEED=1.0
+DEEPGRAM_FLUX_TTS_EXPRESSIVITY=0
+```
+
+Set `INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED=true` only for an allowlisted
+internal Voice Lab deployment that needs provider comparison. That mode may
+leave the default blank and select an explicit returned profile. Normal product
+clients require the configured default profile; the backend never infers one
+from allowlist order. Provider failures do not trigger fallback, and
+interruption never migrates an utterance to another profile.
+
 ### Self-host quoting and reload semantics
 
 The Self-host file is parsed by Docker Compose. Keep secret values inside outer

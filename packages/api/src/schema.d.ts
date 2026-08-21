@@ -3578,7 +3578,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Api Voice Token */
+        /**
+         * Api Voice Token
+         * @description Return the proxy route retained for older Voice Lab bootstrap callers.
+         */
         post: operations["api_voice_token_api_voice_token_post"];
         delete?: never;
         options?: never;
@@ -3737,6 +3740,23 @@ export interface paths {
         put?: never;
         /** Synthesize Speech */
         post: operations["synthesize_speech_api_speech_synthesis_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/synthesis/interactive/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Interactive Tts Profiles */
+        get: operations["list_interactive_tts_profiles_api_voice_synthesis_interactive_profiles_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6529,6 +6549,36 @@ export interface components {
             wordbook: components["schemas"]["HighlightEntries"];
             unfamiliar: components["schemas"]["HighlightEntries"];
             mastered: components["schemas"]["HighlightEntries"];
+        };
+        /** InteractiveTTSAudioSchema */
+        InteractiveTTSAudioSchema: {
+            /** Encoding */
+            encoding: string;
+            /** Sample Rate Hz */
+            sample_rate_hz: number;
+            /** Channels */
+            channels: number;
+        };
+        /** InteractiveTTSProfileCatalogSchema */
+        InteractiveTTSProfileCatalogSchema: {
+            /** Protocol Version */
+            protocol_version: number;
+            /** Default Profile Id */
+            default_profile_id: string | null;
+            /** Profiles */
+            profiles: components["schemas"]["InteractiveTTSProfileSchema"][];
+            audio: components["schemas"]["InteractiveTTSAudioSchema"];
+        };
+        /** InteractiveTTSProfileSchema */
+        InteractiveTTSProfileSchema: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Locale */
+            locale: string | null;
+            /** Voice Display Name */
+            voice_display_name: string;
         };
         /** LastSessionResponse */
         LastSessionResponse: {
@@ -16764,7 +16814,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -17041,6 +17093,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_interactive_tts_profiles_api_voice_synthesis_interactive_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InteractiveTTSProfileCatalogSchema"];
                 };
             };
             /** @description Validation Error */

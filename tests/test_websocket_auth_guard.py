@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.routers.aui import aui_websocket
-from app.api.routers.voice_interfaces import voice
+from app.api.routers.voice_interfaces import realtime_conversation
 from app.api.routers.voice_interfaces.deepgram import router as deepgram_router
 from app.api.security import websocket_auth
 
@@ -14,7 +14,7 @@ from app.api.security import websocket_auth
 @pytest.fixture
 def client(monkeypatch) -> TestClient:
     app = FastAPI()
-    app.include_router(voice.router)
+    app.include_router(realtime_conversation.router)
     app.include_router(aui_websocket.router)
     app.include_router(deepgram_router)
 
@@ -45,6 +45,7 @@ def _mock_invalid_token(monkeypatch):
 @pytest.mark.parametrize(
     "path",
     [
+        "/api/voice/conversation/ws",
         "/ws/voice",
         "/api/voice-lab/deepgram/live-stt?model=nova-3",
         "/api/aui/ws/ping",

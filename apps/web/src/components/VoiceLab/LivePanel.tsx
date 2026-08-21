@@ -16,11 +16,8 @@ interface TranscriptItem {
   text: string;
 }
 
-interface GeminiLiveClient {
-  connect: (options: {
-    systemInstruction: string;
-    voiceName: string;
-  }) => Promise<void>;
+interface RealtimeConversationClient {
+  connect: (options: { systemInstruction: string }) => Promise<void>;
   disconnect: () => void;
   onDisconnect?: () => void;
   onTranscript?: (text: string, isUser: boolean) => void;
@@ -40,7 +37,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
   const [status, setStatus] = useState("");
 
   const wsRef = useRef<WebSocket | null>(null);
-  const voiceClientRef = useRef<GeminiLiveClient | null>(null);
+  const voiceClientRef = useRef<RealtimeConversationClient | null>(null);
   const logsEndRef = useRef<HTMLDivElement | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -83,8 +80,9 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
       if (provider === "google") {
         // Use Real Gemini Live Client
         try {
-          const module = await import("../../api/gemini-live");
-          const client = new module.GeminiLiveClient() as GeminiLiveClient;
+          const module = await import("../../api/realtime-conversation");
+          const client =
+            new module.RealtimeConversationClient() as RealtimeConversationClient;
 
           client.onDisconnect = () => {
             setIsConnected(false);
@@ -122,7 +120,6 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
 
           await client.connect({
             systemInstruction: "You are a helpful assistant in the Voice Lab.",
-            voiceName: "Puck",
           });
 
           voiceClientRef.current = client;

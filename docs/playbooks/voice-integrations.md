@@ -58,6 +58,67 @@ SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID=cosyvoice3
 
 Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同步生成的 API 文档、客户端设置和测试。
 
+## Realtime Conversation
+
+麦克风对话使用独立的 `RealtimeConversationModule`，正式协议入口是经过鉴权和 Origin 检查的 `/api/voice/conversation/ws`。Core 只依赖 `send_audio`、`finish_input`、`interrupt`、标准化 Event Stream 和 `close`，Gemini 的 SDK Event 与命令隔离在 `app/services/voice/realtime_conversation/gemini.py`。
+
+协议 V1 约束：
+
+- 客户端输入是无 Header PCM16 little-endian、16 kHz、单声道 Binary Frame；输出是 24 kHz 同格式 Binary Frame；
+- `session_id`、`turn_id`、`response_id`、`transcript_id` 明确出现在 Control Event；
+- 手动输入结束使用产品级 `input.end`，中断使用 `response.interrupt`，不向客户端暴露 Provider 命令；
+- Response terminal 为 `completed|cancelled|interrupted|failed`，Transcript terminal 为 `final|discarded`；
+- 中断先停止本地播放并使 Backend generation 失效，再尽力通知 Provider；`response.done` 后不能继续发送该 Response 的 Binary Frame；
+- 全部 JSON/Binary 输出经过一个 Serialized Writer；无自动 Provider fallback；
+- Profile 固定由 Backend 解析为 `gemini-conversation-default`，客户端不能提交 Provider、Model、Endpoint 或 Key。
+
+配置：
+
+```env
+GEMINI_API_KEY=<secret>
+GEMINI_VOICE_MODEL_NAME=gemini-2.5-flash-native-audio-latest
+GEMINI_CONVERSATION_VOICE_NAME=Puck
+```
+
+旧 `/ws/voice` 只为尚未迁移 Binary PCM 的 Mobile 录音容器保留兼容桥；Web/Desktop Voice Lab 必须使用 V1 Route 和 `RealtimeConversationClient`。
+
+## Interactive Speech Synthesis
+
+增量文本输入使用独立的 `InteractiveSpeechSynthesisModule`，不能并入完整文本请求的 `SpeechSynthesisModule`，也不能并入带麦克风、转写和对话状态的 `RealtimeConversationModule`。
+
+正式边界位于 `app/services/voice/speech_synthesis/interactive/`：
+
+- 客户端连接经过鉴权和 Origin 检查的 `/api/voice/synthesis/interactive/ws`；
+- `GET /api/voice/synthesis/interactive/profiles` 只返回安全 Profile，不返回 Provider 密钥、Endpoint、Workspace 或任意设置字典；
+- 一个 Session 只允许一个 active utterance，文本通过 `text.append` 增量输入，以 `text.end` 结束；
+- 输出固定为无 Header 的 PCM16 little-endian、24 kHz、单声道二进制帧；
+- 中断先使 generation 失效并停止转发，再尽力取消上游；弱取消 Provider 的迟到音频也不能越过 `utterance.done`；
+- `QwenTTSRealtimeAdapter` 每个 utterance 使用一个可丢弃的上游流；`DeepgramFluxTTSAdapter` 只在确认 clean Idle terminal 后复用连接；
+- 不存在自动 Provider fallback、客户端 Provider option passthrough、全局连接池或 runtime capability negotiation。
+
+该能力默认关闭。启用时显式 allowlist Provider，并把普通产品客户端限制在默认 Profile；只有内部 Voice Lab 比较才打开 Profile 选择：
+
+```env
+# 可选值：qwen_tts_realtime,deepgram_flux；留空表示关闭。
+INTERACTIVE_TTS_ENABLED_PROVIDERS=qwen_tts_realtime
+INTERACTIVE_TTS_DEFAULT_PROFILE_ID=qwen-realtime-default
+INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED=false
+
+# Qwen Profile（密钥仍只在 Backend）。
+DASHSCOPE_API_KEY=<secret>
+QWEN_TTS_REALTIME_REGION=china
+QWEN_TTS_REALTIME_MODEL=qwen3-tts-flash-realtime
+QWEN_TTS_REALTIME_VOICE=Cherry
+
+# Deepgram Profile 使用既有 DEEPGRAM_API_KEY。
+DEEPGRAM_API_KEY=<secret>
+DEEPGRAM_FLUX_TTS_MODEL=aura-2-thalia-en
+```
+
+普通产品启用时必须显式设置默认 Profile，Backend 不会按 allowlist 顺序隐式选择。内部 Voice Lab 可在 `PROFILE_SELECTION_ENABLED=true` 时留空默认值，并显式选择 Profiles API 返回的条目。
+
+默认 gate 只使用 Fake Provider 和协议级单元测试，不访问外部服务。真实 Provider smoke 必须显式 opt-in，并分别验证短文本、多 chunk、interrupt 和第二 utterance。
+
 ### Synthesis Worker Protocol
 
 重模型不得进入主后端依赖或标准 Desktop sidecar。CosyVoice、IndexTTS、Qwen3-TTS 等模型各自在独立且固定版本的运行时中实现：
@@ -116,9 +177,7 @@ Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同
 
 ## Google Gemini
 
-文件: `app/services/voice/voice_lab.py`
-
-使用官方 `google-genai` SDK，通过 Live API 支持多模态 TTS/STT。
+正式麦克风对话 Adapter 位于 `app/services/voice/realtime_conversation/gemini.py`，通过 `google-genai` Live API 产生标准化 Transcript、Response terminal 和 24 kHz PCM。`app/services/voice/voice_lab.py` 仍承载其他 Vendor Lab 实验，不得让 Browser/Mobile 直接持有 Gemini Key。
 
 ## Dashscope (Alibaba Cloud)
 

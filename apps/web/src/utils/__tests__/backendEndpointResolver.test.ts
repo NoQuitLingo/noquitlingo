@@ -17,8 +17,8 @@ describe("backendEndpointResolver", () => {
     expect(resolver.resolveApiUrl("/api/health")).toBe(
       "https://demo.example.com/api/health",
     );
-    expect(resolver.resolveWsUrl("/ws/voice")).toBe(
-      "wss://demo.example.com/ws/voice",
+    expect(resolver.resolveWsUrl("/api/voice/conversation/ws")).toBe(
+      "wss://demo.example.com/api/voice/conversation/ws",
     );
   });
 

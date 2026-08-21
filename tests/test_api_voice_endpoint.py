@@ -11,7 +11,7 @@ async def test_api_voice_token(client: AsyncClient):
     assert response.status_code == 200
     data = response.json()
     assert "url" in data
-    assert data["url"] == "/ws/voice"
+    assert data["url"] == "/api/voice/conversation/ws"
     assert "token" in data
     assert data["token"] == "proxy"
 

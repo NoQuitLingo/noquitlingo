@@ -89,6 +89,7 @@ class Settings(BaseSettings):
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better
     GEMINI_VOICE_MODEL_NAME: str = "gemini-2.5-flash-native-audio-latest"
+    GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
 
     # SenseVoice Settings
     # default: iic/SenseVoice, can also be set to iic/SenseVoiceSmall(faster but without timestamps)
@@ -157,6 +158,36 @@ class Settings(BaseSettings):
     def parse_realtime_caption_enabled_providers(cls, v):
         return _parse_string_list(v)
 
+    @field_validator("INTERACTIVE_TTS_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_interactive_tts_enabled_providers(cls, v):
+        return _parse_string_list(v)
+
+    @field_validator("INTERACTIVE_TTS_ENABLED_PROVIDERS")
+    @classmethod
+    def validate_interactive_tts_enabled_providers(cls, v):
+        aliases = {
+            "qwen": "qwen_tts_realtime",
+            "qwen_tts": "qwen_tts_realtime",
+            "qwen_tts_realtime": "qwen_tts_realtime",
+            "deepgram": "deepgram_flux",
+            "deepgram_flux": "deepgram_flux",
+        }
+        normalized: list[str] = []
+        invalid: list[str] = []
+        for item in v:
+            provider = str(item).strip().lower().replace("-", "_")
+            provider_id = aliases.get(provider)
+            if provider_id is None:
+                invalid.append(provider)
+            elif provider_id not in normalized:
+                normalized.append(provider_id)
+        if invalid:
+            raise ValueError(
+                "INTERACTIVE_TTS_ENABLED_PROVIDERS contains unsupported providers"
+            )
+        return normalized
+
     # Database Settings
 
     # Default to local postgres if not set. Users should set this in .env
@@ -183,6 +214,37 @@ class Settings(BaseSettings):
     SPEECH_SYNTHESIS_WORKER_URL: str = "http://127.0.0.1:8020"
     SPEECH_SYNTHESIS_WORKER_API_KEY: str = ""
     SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID: str = ""
+
+    # Interactive speech synthesis is opt-in and provider profiles are
+    # allowlisted server-side. Ordinary clients never submit provider settings.
+    INTERACTIVE_TTS_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
+    INTERACTIVE_TTS_DEFAULT_PROFILE_ID: str = ""
+    INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED: bool = False
+    INTERACTIVE_TTS_MAX_CONTROL_FRAME_BYTES: int = 32 * 1024
+    INTERACTIVE_TTS_MAX_TEXT_CHUNK_BYTES: int = 4 * 1024
+    INTERACTIVE_TTS_MAX_UTTERANCE_BYTES: int = 20 * 1024
+    INTERACTIVE_TTS_TEXT_QUEUE_MAX_ITEMS: int = 64
+    INTERACTIVE_TTS_TEXT_QUEUE_MAX_BYTES: int = 16 * 1024
+    INTERACTIVE_TTS_AUDIO_FRAME_TARGET_BYTES: int = 1920
+    INTERACTIVE_TTS_AUDIO_FRAME_MAX_BYTES: int = 32 * 1024
+    INTERACTIVE_TTS_WRITER_SEND_TIMEOUT_SECONDS: float = 5.0
+    INTERACTIVE_TTS_PROVIDER_OPEN_TIMEOUT_SECONDS: float = 10.0
+    INTERACTIVE_TTS_PROVIDER_FINALIZATION_TIMEOUT_SECONDS: float = 30.0
+    INTERACTIVE_TTS_INTERRUPTION_GRACE_SECONDS: float = 0.75
+    INTERACTIVE_TTS_PROVIDER_CLOSE_TIMEOUT_SECONDS: float = 2.0
+    INTERACTIVE_TTS_FORCE_CANCEL_WAIT_SECONDS: float = 0.25
+    INTERACTIVE_TTS_SESSION_IDLE_TIMEOUT_SECONDS: float = 120.0
+
+    QWEN_TTS_REALTIME_REGION: str = "china"
+    QWEN_TTS_REALTIME_WORKSPACE_ID: str = ""
+    QWEN_TTS_REALTIME_MODEL: str = "qwen3-tts-flash-realtime"
+    QWEN_TTS_REALTIME_VOICE: str = "Cherry"
+    QWEN_TTS_REALTIME_INSTRUCTIONS: str = ""
+    QWEN_TTS_REALTIME_OPTIMIZE_INSTRUCTIONS: bool = False
+    DEEPGRAM_FLUX_TTS_MODEL: str = "aura-2-thalia-en"
+    DEEPGRAM_FLUX_TTS_SPEED: float = 1.0
+    DEEPGRAM_FLUX_TTS_EXPRESSIVITY: int = 0
+
     DASHSCOPE_API_KEY: str = ""
     ZHIPU_API_KEY: str = ""
     ENABLE_IMAGE_GENERATION: bool = (

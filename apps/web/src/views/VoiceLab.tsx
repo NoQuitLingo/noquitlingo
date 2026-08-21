@@ -6,6 +6,7 @@ import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";
 
 import TTSPanel from "../components/VoiceLab/TTSPanel";
+import InteractiveTTSPanel from "../components/VoiceLab/InteractiveTTSPanel";
 import STTPanel from "../components/VoiceLab/STTPanel";
 import LivePanel from "../components/VoiceLab/LivePanel";
 import DeepgramStreamingTTS from "../components/VoiceLab/DeepgramStreamingTTS";
@@ -202,7 +203,14 @@ const VoiceLab = () => {
                   <ConversationLoopPanel config={config} />
                   <section>
                     <SectionHeader
-                      title="Product Speech Synthesis"
+                      title="Interactive Speech Synthesis"
+                      icon={Radio}
+                    />
+                    <InteractiveTTSPanel />
+                  </section>
+                  <section>
+                    <SectionHeader
+                      title="Request Speech Synthesis"
                       icon={Volume2}
                     />
                     <TTSToolPanel />

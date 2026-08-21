@@ -71,8 +71,9 @@ app/
 |   |   |   |   |-- unified_agent.py
 |   |   |   |   `-- voice_agent.py
 |   |   |   |-- __init__.py
+|   |   |   |-- interactive_synthesis.py
+|   |   |   |-- realtime_conversation.py
 |   |   |   |-- speech_synthesis.py
-|   |   |   |-- voice.py
 |   |   |   |-- voice_lab.py
 |   |   |   `-- voice_session.py
 |   |   `-- __init__.py
@@ -136,6 +137,7 @@ app/
 |   |   `-- __init__.py
 |   |-- voice/
 |   |   |-- __init__.py
+|   |   |-- interactive_synthesis_schemas.py
 |   |   |-- speech_synthesis_schemas.py
 |   |   `-- voice_orm.py
 |   `-- __init__.py
@@ -220,7 +222,33 @@ app/
 |   |   |-- sensevoice.py
 |   |   `-- utils.py
 |   |-- voice/
+|   |   |-- shared/
+|   |   |   |-- __init__.py
+|   |   |   |-- audio.py
+|   |   |   |-- errors.py
+|   |   |   |-- ids.py
+|   |   |   |-- profiles.py
+|   |   |   |-- runtime.py
+|   |   |   `-- telemetry.py
+|   |   |-- realtime_conversation/
+|   |   |   |-- __init__.py
+|   |   |   |-- configured.py
+|   |   |   |-- gemini.py
+|   |   |   |-- legacy_gemini.py
+|   |   |   |-- models.py
+|   |   |   |-- module.py
+|   |   |   `-- protocol.py
 |   |   |-- speech_synthesis/
+|   |   |   |-- interactive/
+|   |   |   |   |-- __init__.py
+|   |   |   |   |-- configured.py
+|   |   |   |   |-- deepgram_flux.py
+|   |   |   |   |-- models.py
+|   |   |   |   |-- module.py
+|   |   |   |   |-- protocol.py
+|   |   |   |   |-- qwen_tts.py
+|   |   |   |   |-- registry.py
+|   |   |   |   `-- text_queue.py
 |   |   |   |-- providers/
 |   |   |   |   |-- __init__.py
 |   |   |   |   |-- deepgram.py
@@ -235,9 +263,7 @@ app/
 |   |   |   |-- service.py
 |   |   |   `-- worker_protocol.py
 |   |   |-- __init__.py
-|   |   |-- voice.py
-|   |   |-- voice_lab.py
-|   |   `-- voice_session.py
+|   |   `-- voice_lab.py
 |   `-- __init__.py
 |-- AGENTS.md
 |-- __init__.py
@@ -305,8 +331,9 @@ app/
 - `app/api/routers/voice_interfaces/deepgram/streaming_tts.py`: 处理流式语音合成接口。
 - `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
 - `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
+- `app/api/routers/voice_interfaces/interactive_synthesis.py`: 映射经过鉴权和 Origin 检查的增量文本语音合成 Profile 与 WebSocket V1 协议。
+- `app/api/routers/voice_interfaces/realtime_conversation.py`: 映射经过鉴权和 Origin 检查的 Realtime Conversation V1 WebSocket，并临时保留 Mobile 旧协议桥。
 - `app/api/routers/voice_interfaces/speech_synthesis.py`: 将正式语音合成能力映射为经过鉴权的流式 HTTP 接口。
-- `app/api/routers/voice_interfaces/voice.py`: 处理语音交互逻辑。
 - `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
 - `app/api/routers/voice_interfaces/voice_session.py`: 处理语音会话管理逻辑。
 - `app/api/security/__init__.py`: 声明 Python 包并导出模块入口。
@@ -358,6 +385,7 @@ app/
 - `app/models/learning/vocabulary_schemas.py`: 定义该子域数据模型。
 - `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/voice/interactive_synthesis_schemas.py`: 定义不含密钥和 Provider 原始设置的交互式 TTS Profile 发现响应。
 - `app/models/voice/speech_synthesis_schemas.py`: 定义产品语音合成 HTTP 请求模型并转换为领域请求。
 - `app/models/voice/voice_orm.py`: 定义语音数据库实体。
 - `app/prompts.yaml`: 集中维护 LLM Prompt 模板。
@@ -433,6 +461,21 @@ app/
 - `app/services/transcription/sensevoice.py`: 实现本地 SenseVoice 转写。
 - `app/services/transcription/utils.py`: 提供该子域通用工具函数。
 - `app/services/voice/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/voice/shared/*`: 提供固定 PCM、稳定错误、ID、安全 Profile、generation gate、串行 Writer 和无敏感信息 Telemetry 等小型共享内核。
+- `app/services/voice/realtime_conversation/models.py`: 定义麦克风对话的 command/event Provider seam 与 Gemini typed settings。
+- `app/services/voice/realtime_conversation/module.py`: 编排 V1 Session/Turn/Response/Transcript ID、中断、terminal、Binary PCM 和清理。
+- `app/services/voice/realtime_conversation/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Conversation Protocol V1。
+- `app/services/voice/realtime_conversation/configured.py`: 将固定安全 Profile 解析为 Backend-owned Gemini 配置。
+- `app/services/voice/realtime_conversation/gemini.py`: 将 Gemini Live SDK 适配成标准化对话 Event。
+- `app/services/voice/realtime_conversation/legacy_gemini.py`: 在 Mobile 切换到 Binary PCM 前临时承载旧 `/ws/voice` 协议。
+- `app/services/voice/speech_synthesis/interactive/models.py`: 定义 incremental text → canonical PCM 的 Provider-neutral typed contract。
+- `app/services/voice/speech_synthesis/interactive/module.py`: 编排单 active utterance、bounded queue、interrupt suppression、timeout、cleanup 和 exactly-once terminal。
+- `app/services/voice/speech_synthesis/interactive/protocol.py`: 定义不含 Provider 命令的 Interactive Speech Synthesis Protocol V1。
+- `app/services/voice/speech_synthesis/interactive/configured.py`: 从 Backend 配置构建显式安全 Profile、Adapter Registry 和正式 Module。
+- `app/services/voice/speech_synthesis/interactive/qwen_tts.py`: 将 Qwen-TTS Realtime server-commit 协议适配为增量文本和 24 kHz PCM。
+- `app/services/voice/speech_synthesis/interactive/deepgram_flux.py`: 将 Deepgram Flux Speak/Flush/Interrupt 和 clean Idle 复用边界隔离在 Adapter 内。
+- `app/services/voice/speech_synthesis/interactive/registry.py`: 只保存显式允许的 Interactive TTS Adapter。
+- `app/services/voice/speech_synthesis/interactive/text_queue.py`: 提供每个 utterance 的单消费者有界文本流。
 - `app/services/voice/speech_synthesis/base.py`: 定义 Provider 无关的语音合成请求、能力和流式输出合约。
 - `app/services/voice/speech_synthesis/configured.py`: 从后端设置构建显式 Provider registry 和正式 Service 单例。
 - `app/services/voice/speech_synthesis/errors.py`: 定义稳定、可映射的语音合成错误。
@@ -443,9 +486,7 @@ app/
 - `app/services/voice/speech_synthesis/providers/disabled.py`: 表示显式关闭的语音合成配置。
 - `app/services/voice/speech_synthesis/providers/edge.py`: 适配 Edge TTS 并输出异步音频流。
 - `app/services/voice/speech_synthesis/providers/remote_worker.py`: 调用实现 Lumora Worker V1 协议的本地、LAN 或远程模型运行时。
-- `app/services/voice/voice.py`: 处理语音交互逻辑。
 - `app/services/voice/voice_lab.py`: 处理 Voice Lab 逻辑。
-- `app/services/voice/voice_session.py`: 处理语音会话管理逻辑。
 
 ## Backend Maintainability Phase 2 边界约束（长期）
 
