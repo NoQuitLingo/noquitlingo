@@ -77,6 +77,9 @@ describe("MobilePcmStreamPlayer", () => {
     );
 
     player.enqueue(new Uint8Array(96).buffer);
+    expect(harness.playlist.add).toHaveBeenCalledWith({
+      uri: harness.files[0].uri,
+    });
     expect(harness.playlist.add).toHaveBeenCalledTimes(1);
     expect(harness.playlist.play).toHaveBeenCalledTimes(1);
     expect(

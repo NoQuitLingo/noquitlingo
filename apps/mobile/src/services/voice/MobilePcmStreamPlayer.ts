@@ -174,7 +174,7 @@ export class MobilePcmStreamPlayer {
     const trackIndex = playlist.trackCount;
     this.filesByTrackIndex.set(trackIndex, file);
     try {
-      playlist.add(file.uri);
+      playlist.add({ uri: file.uri });
       this.playbackEnded = false;
       playlist.play();
       this.onPlaybackChange?.(true);
