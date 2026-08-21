@@ -108,6 +108,7 @@ import {
   getResumeAnchor,
   scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
+  shouldSuppressReaderProgressReport,
   type ReaderRestorePhase,
 } from "../../src/features/reading/resume";
 import { normalizeArticleNodes } from "../../src/features/reading/native/normalizeArticleNodes";
@@ -603,6 +604,7 @@ function ReadingScreen() {
     sentenceIndex: number;
   } | null>(null);
   const interruptedRestoreKeyRef = useRef<string | null>(null);
+  const readerProgressOwnerKeyRef = useRef<string | null>(null);
   const restoreAttemptRef = useRef(0);
   const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
   const restoreSettleCancelRef = useRef<(() => void) | null>(null);
@@ -1167,6 +1169,17 @@ function ReadingScreen() {
     }
     return `${normalizedSourceId}:continue:${resumeNonce || "resume"}`;
   }, [articleSourceId, isContinueResumeRequest, resumeNonce]);
+  const claimReaderProgressOwnership = useCallback(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+    if (appliedRestoreKey) {
+      readerProgressOwnerKeyRef.current = appliedRestoreKey;
+    }
+  }, [articleSourceId, restoreRequestKey]);
+
+  useEffect(() => {
+    readerProgressOwnerKeyRef.current = null;
+  }, [restoreRequestKey]);
 
   useEffect(() => {
     setLookupVisible(false);
@@ -1822,6 +1835,7 @@ function ReadingScreen() {
   }, [isPageReader, setRestorePhase, setTrackerProgressSuppressed]);
 
   const handleReaderUserScrollBegin = useCallback(() => {
+    claimReaderProgressOwnership();
     if (isContentReviewMode) {
       setReviewHighlightCursor(null);
     }
@@ -1856,6 +1870,7 @@ function ReadingScreen() {
     markRestoreSettled();
   }, [
     articleSourceId,
+    claimReaderProgressOwnership,
     isContentReviewMode,
     isPageReader,
     markRestoreSettled,
@@ -1894,18 +1909,22 @@ function ReadingScreen() {
 
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
-      const suppressForRestore = shouldSuppressAnchorReportForRestore(
-        restorePhaseRef.current,
-      );
       const normalizedSourceId = articleSourceId.trim();
       const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+      const hasSentenceResume =
+        !isPageReader && resumeAnchor?.kind === "sentence";
       const pendingInitialRestore = Boolean(
-        !isPageReader &&
-        resumeAnchor?.kind === "sentence" &&
+        hasSentenceResume &&
         normalizedSourceId &&
         resumedSourceRef.current !== appliedRestoreKey,
       );
-      const progressSuppressed = suppressForRestore || pendingInitialRestore;
+      const progressSuppressed = shouldSuppressReaderProgressReport({
+        hasPendingInitialRestore: pendingInitialRestore,
+        restorePhase: restorePhaseRef.current,
+        resumeRequestKey:
+          hasSentenceResume && appliedRestoreKey ? appliedRestoreKey : null,
+        userOwnedResumeRequestKey: readerProgressOwnerKeyRef.current,
+      });
       if (progressSuppressed) {
         return;
       }
@@ -2293,11 +2312,15 @@ function ReadingScreen() {
     [lookupSourceTitle, router],
   );
 
-  const handleLookupPress = useCallback((item: ReadingLookupItem) => {
-    setLookupVisible(false);
-    lastKnownSentenceIndexRef.current = item.sentenceIndex;
-    rendererRef.current?.jumpToSentence(item.sentenceIndex);
-  }, []);
+  const handleLookupPress = useCallback(
+    (item: ReadingLookupItem) => {
+      claimReaderProgressOwnership();
+      setLookupVisible(false);
+      lastKnownSentenceIndexRef.current = item.sentenceIndex;
+      rendererRef.current?.jumpToSentence(item.sentenceIndex);
+    },
+    [claimReaderProgressOwnership],
+  );
 
   const handleReviewJumpToSentence = useCallback((sentenceIndex: number) => {
     setReviewSheetVisible(false);
@@ -2309,6 +2332,7 @@ function ReadingScreen() {
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
       if (actionType === "current" || sourceId === articleSourceId) {
+        claimReaderProgressOwnership();
         if (isPageReader) {
           pageRendererRef.current?.jumpToPage(0);
         } else {
@@ -2318,7 +2342,12 @@ function ReadingScreen() {
       }
       handleNavigateToSourceId(sourceId);
     },
-    [articleSourceId, handleNavigateToSourceId, isPageReader],
+    [
+      articleSourceId,
+      claimReaderProgressOwnership,
+      handleNavigateToSourceId,
+      isPageReader,
+    ],
   );
 
   const handleDeleteLookupItem = useCallback(

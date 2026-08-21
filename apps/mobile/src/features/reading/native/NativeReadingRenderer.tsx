@@ -285,6 +285,19 @@ export const NativeReadingRenderer = forwardRef<
   const registryRef = useRef<SentenceAnchorRegistry>(
     createSentenceAnchorRegistry(),
   );
+  const sentenceToNodeIndexRef = useRef(sentenceToNodeIndex);
+  sentenceToNodeIndexRef.current = sentenceToNodeIndex;
+  // A background article refresh can replace this object when only resume
+  // metadata changed. Reset measured anchors only when sentence ownership
+  // actually changed; otherwise a final corrected resume can lose layouts for
+  // rows that are already mounted and wait forever for an onLayout rerun.
+  const sentenceOwnerRevision = useMemo(
+    () =>
+      Object.entries(sentenceToNodeIndex)
+        .map(([sentenceIndex, itemIndex]) => `${sentenceIndex}:${itemIndex}`)
+        .join("|"),
+    [sentenceToNodeIndex],
+  );
   // Mirror frequently-rotating decoration props into refs so that new mounts
   // read the latest values while already-mounted rows are not invalidated when
   // the parent recomputes Set references (e.g., a lookup tap appending one
@@ -916,7 +929,7 @@ export const NativeReadingRenderer = forwardRef<
 
   useEffect(() => {
     const registry = createSentenceAnchorRegistry();
-    Object.entries(sentenceToNodeIndex).forEach(
+    Object.entries(sentenceToNodeIndexRef.current).forEach(
       ([sentenceIndex, itemIndex]) => {
         registerSentenceOwner(registry, Number(sentenceIndex), itemIndex);
       },
@@ -932,7 +945,7 @@ export const NativeReadingRenderer = forwardRef<
       clearTimeout(pendingJumpSettleTimerRef.current);
       pendingJumpSettleTimerRef.current = null;
     }
-  }, [sentenceToNodeIndex]);
+  }, [sentenceOwnerRevision]);
 
   const notifyPendingJumpSettled = useCallback((sentenceIndex: number) => {
     const pendingJump = pendingJumpRef.current;

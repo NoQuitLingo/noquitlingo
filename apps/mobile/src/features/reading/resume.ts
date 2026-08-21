@@ -240,6 +240,21 @@ export const shouldSuppressAnchorReportForRestore = (
   phase: ReaderRestorePhase,
 ): boolean => phase === "restorePending" || phase === "restoring";
 
+export const shouldSuppressReaderProgressReport = ({
+  hasPendingInitialRestore,
+  restorePhase,
+  resumeRequestKey,
+  userOwnedResumeRequestKey,
+}: {
+  hasPendingInitialRestore: boolean;
+  restorePhase: ReaderRestorePhase;
+  resumeRequestKey: string | null;
+  userOwnedResumeRequestKey: string | null;
+}): boolean =>
+  shouldSuppressAnchorReportForRestore(restorePhase) ||
+  hasPendingInitialRestore ||
+  Boolean(resumeRequestKey && userOwnedResumeRequestKey !== resumeRequestKey);
+
 export const scheduleReaderRestoreSettled = (
   onSettled: () => void,
   scheduler: ReaderRestoreSettleScheduler = getDefaultRestoreSettleScheduler(),

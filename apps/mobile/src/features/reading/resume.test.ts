@@ -10,6 +10,7 @@ import {
   getResumeAnchor,
   scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
+  shouldSuppressReaderProgressReport,
 } from "./resume";
 
 describe("getResumeAnchor", () => {
@@ -195,6 +196,46 @@ describe("shouldSuppressAnchorReportForRestore", () => {
     expect(shouldSuppressAnchorReportForRestore("restoring")).toBe(true);
     expect(shouldSuppressAnchorReportForRestore("restored")).toBe(false);
     expect(shouldSuppressAnchorReportForRestore("idle")).toBe(false);
+  });
+});
+
+describe("shouldSuppressReaderProgressReport", () => {
+  it("keeps passive restored layouts from replacing the saved resume anchor", () => {
+    expect(
+      shouldSuppressReaderProgressReport({
+        hasPendingInitialRestore: false,
+        restorePhase: "restored",
+        resumeRequestKey: "chapter:continue:1",
+        userOwnedResumeRequestKey: null,
+      }),
+    ).toBe(true);
+    expect(
+      shouldSuppressReaderProgressReport({
+        hasPendingInitialRestore: false,
+        restorePhase: "restored",
+        resumeRequestKey: "chapter:continue:1",
+        userOwnedResumeRequestKey: "chapter:continue:1",
+      }),
+    ).toBe(false);
+  });
+
+  it("still suppresses pending restores and does not gate fresh reads", () => {
+    expect(
+      shouldSuppressReaderProgressReport({
+        hasPendingInitialRestore: true,
+        restorePhase: "restoring",
+        resumeRequestKey: "chapter:continue:1",
+        userOwnedResumeRequestKey: "chapter:continue:1",
+      }),
+    ).toBe(true);
+    expect(
+      shouldSuppressReaderProgressReport({
+        hasPendingInitialRestore: false,
+        restorePhase: "idle",
+        resumeRequestKey: null,
+        userOwnedResumeRequestKey: null,
+      }),
+    ).toBe(false);
   });
 });
 

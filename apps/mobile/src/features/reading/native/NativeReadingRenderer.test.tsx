@@ -1350,6 +1350,41 @@ describe("NativeReadingRenderer", () => {
     });
   });
 
+  it("keeps measured anchors when refreshed sentence ownership is equivalent", () => {
+    legendListApi.scrollToOffset.mockClear();
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const renderReader = (sentenceToNodeIndex: Record<number, number>) => (
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={sentenceToNodeIndex}
+        getCollocations={() => []}
+      />
+    );
+    const tree = renderTree(renderReader({ 0: 1, 1: 1 }));
+
+    act(() => {
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
+    });
+    legendListApi.scrollToOffset.mockClear();
+
+    act(() => {
+      tree.rerender(renderReader({ 0: 1, 1: 1 }));
+    });
+    act(() => {
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+        waitForTargetLayout: true,
+      });
+    });
+
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 345,
+    });
+  });
+
   it("waits for target layout instead of issuing a redundant coarse restore", () => {
     legendListApi.scrollToIndex.mockClear();
     legendListApi.scrollToOffset.mockClear();
