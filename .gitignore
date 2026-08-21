@@ -68,6 +68,7 @@ apps/web/playwright-report/
 apps/web/storybook-static/
 
 .idea
+.vscode
 .agents
 .pi
 .opencode
