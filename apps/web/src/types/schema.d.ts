@@ -3569,26 +3569,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/voice/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Api Voice Token
-         * @description Return the proxy route retained for older Voice Lab bootstrap callers.
-         */
-        post: operations["api_voice_token_api_voice_token_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/voice-lab/config": {
         parameters: {
             query?: never;
@@ -9310,15 +9290,6 @@ export interface components {
          * @enum {string}
          */
         VoicePracticeStep: "original" | "explain_en" | "explain_cn" | "verify";
-        /** VoiceTokenRequest */
-        VoiceTokenRequest: {
-            /** Topic */
-            topic: string;
-            /** Mission Context */
-            mission_context: string;
-            /** Tense */
-            tense: string;
-        };
         /** WordBookResponse */
         WordBookResponse: {
             /** Id */
@@ -16782,41 +16753,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WordbookActiveEntriesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_voice_token_api_voice_token_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoiceTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
                 };
             };
             /** @description Validation Error */

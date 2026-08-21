@@ -1,0 +1,62 @@
+diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
+index 8ecdcc12..5488ece8 100644
+--- a/android/src/main/java/expo/modules/audio/AudioStream.kt
++++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
+@@ -141,6 +141,5 @@ class AudioStream(
+-    val recorder = AudioRecord(
+-      MediaRecorder.AudioSource.MIC,
+-      config.sampleRate,
+-      config.channelConfig,
+-      config.audioEncoding,
+-      config.bufferSize
++    // Prefer VOICE_COMMUNICATION for platform acoustic echo cancellation while
++    // assistant audio is playing, but retain MIC as a device compatibility fallback.
++    val audioSources = intArrayOf(
++      MediaRecorder.AudioSource.VOICE_COMMUNICATION,
++      MediaRecorder.AudioSource.MIC
+@@ -148,7 +147,7 @@ class AudioStream(
+-
+-    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+-      recorder.release()
+-      throw AudioStreamInitializationException(
+-        "Failed to initialize AudioRecord. " +
+-          "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
+-          "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
++    audioSources.forEach { audioSource ->
++      val recorder = AudioRecord(
++        audioSource,
++        config.sampleRate,
++        config.channelConfig,
++        config.audioEncoding,
++        config.bufferSize
+@@ -155,0 +155,4 @@ class AudioStream(
++      if (recorder.state == AudioRecord.STATE_INITIALIZED) {
++        return recorder
++      }
++      recorder.release()
+@@ -158 +161,5 @@ class AudioStream(
+-    return recorder
++    throw AudioStreamInitializationException(
++      "Failed to initialize AudioRecord. " +
++        "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
++        "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
++    )
+diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
+index f938eff0..e8992a00 100644
+--- a/ios/AudioStream.swift
++++ b/ios/AudioStream.swift
+@@ -33 +33,13 @@ class AudioStream: SharedObject {
+-    try session.setCategory(.record, mode: .measurement)
++    if session.category == .playAndRecord {
++      // Preserve the caller's route options and enable voice processing so
++      // microphone capture can coexist with echo-cancelled assistant audio.
++      try session.setMode(.voiceChat)
++    } else {
++      var categoryOptions: AVAudioSession.CategoryOptions = [.defaultToSpeaker]
++#if compiler(>=6.2) // Xcode 26
++      categoryOptions.insert(.allowBluetoothHFP)
++#else
++      categoryOptions.insert(.allowBluetooth)
++#endif
++      try session.setCategory(.playAndRecord, mode: .voiceChat, options: categoryOptions)
++    }

@@ -1,0 +1,263 @@
+import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { authFetch } from "@lumoralingo/api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+
+import { renderWithProviders } from "../../../test/renderWithProviders";
+import { createMobileAudioRecorder } from "../../../utils/mobileAudio";
+import { playAuthenticatedTts } from "../../../utils/ttsAudio";
+import VoiceLabScreen from "./VoiceLabScreen";
+
+const harness = vi.hoisted(() => ({
+  back: vi.fn(),
+  interactiveProps: null as Record<string, any> | null,
+  conversationProps: null as Record<string, any> | null,
+  recorder: {
+    uri: "file:///voice-lab.m4a",
+    prepareToRecordAsync: vi.fn(async () => undefined),
+    record: vi.fn(async () => undefined),
+    stop: vi.fn(async () => undefined),
+  },
+}));
+
+vi.mock("lucide-react-native", () => {
+  const Icon = () => null;
+  return {
+    Beaker: Icon,
+    Bot: Icon,
+    ChevronLeft: Icon,
+    Cloud: Icon,
+    Globe2: Icon,
+    Info: Icon,
+    Mic: Icon,
+    Radio: Icon,
+    RefreshCw: Icon,
+    Send: Icon,
+    Volume2: Icon,
+    Zap: Icon,
+  };
+});
+
+vi.mock("expo-router", () => ({
+  useRouter: () => ({ back: harness.back }),
+}));
+
+vi.mock("expo-audio", () => ({
+  requestRecordingPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  setAudioModeAsync: vi.fn(async () => undefined),
+}));
+
+vi.mock("@lumoralingo/api", () => ({
+  apiGet: vi.fn(async () => ({
+    google: {
+      voices: [{ id: "google-voice", name: "Google voice" }],
+      models: ["google-model"],
+    },
+    deepgram: {
+      voices: [{ id: "deepgram-voice", name: "Deepgram voice" }],
+      models: ["deepgram-model"],
+    },
+    elevenlabs: {
+      voices: [{ id: "eleven-voice", name: "ElevenLabs voice" }],
+      models: ["eleven-model"],
+    },
+    dashscope: {
+      voices: [{ id: "dashscope-voice", name: "Dashscope voice" }],
+      models: ["dashscope-model"],
+    },
+  })),
+  authFetch: vi.fn(),
+  authService: { getAccessToken: vi.fn(async () => "token") },
+}));
+
+vi.mock("@lumoralingo/shared", () => ({
+  createBackendResolver: vi.fn(() => ({
+    resolveWsUrl: (path: string) => `ws://localhost:8000${path}`,
+  })),
+}));
+
+vi.mock("../../../lib/platform-init", () => ({
+  getApiBaseUrl: () => "http://localhost:8000",
+}));
+
+vi.mock("../../../utils/mobileAudio", () => ({
+  MOBILE_VOICE_RECORDING_OPTIONS: {},
+  createMobileAudioRecorder: vi.fn(() => harness.recorder),
+}));
+
+vi.mock("../../../utils/ttsAudio", () => ({
+  playAuthenticatedTts: vi.fn(async () => ({ id: "player" })),
+  stopTtsPlayback: vi.fn(async () => undefined),
+}));
+
+vi.mock("../../../components/ui/nativeDialog", () => ({
+  showNativeAlert: vi.fn(),
+}));
+
+vi.mock("../components/MobileInteractiveTTSPanel", async () => {
+  const { Text, View } = await import("react-native");
+  return {
+    default: (props: Record<string, any>) => {
+      harness.interactiveProps = props;
+      return (
+        <View testID="mock-interactive-panel">
+          <Text>Interactive TTS mock</Text>
+        </View>
+      );
+    },
+  };
+});
+
+vi.mock("../components/MobileRealtimeConversationPanel", async () => {
+  const { Pressable, Text, View } = await import("react-native");
+  return {
+    default: (props: Record<string, any>) => {
+      harness.conversationProps = props;
+      return (
+        <View testID="mock-conversation-panel">
+          <Text>Conversation mock</Text>
+          <Pressable
+            testID="mock-conversation-ready"
+            onPress={() => props.onConnectionStateChange?.("ready")}
+          />
+        </View>
+      );
+    },
+  };
+});
+
+function renderVoiceLab() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={queryClient}>
+      <VoiceLabScreen />
+    </QueryClientProvider>,
+  );
+}
+
+describe("VoiceLabScreen Web-aligned hierarchy", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(authFetch).mockReset();
+    harness.interactiveProps = null;
+    harness.conversationProps = null;
+  });
+
+  it("uses the same primary vendor tabs and section ordering as Web", () => {
+    renderVoiceLab();
+
+    expect(screen.getByText("Voice Vendor Lab")).toBeTruthy();
+    expect(screen.getAllByText("Conversation Loop")).toHaveLength(2);
+    expect(screen.getByText("Google Gemini")).toBeTruthy();
+    expect(screen.getByText("Deepgram")).toBeTruthy();
+    expect(screen.getByText("ElevenLabs")).toBeTruthy();
+    expect(screen.getByText("Dashscope")).toBeTruthy();
+
+    expect(screen.getByTestId("voice-lab-conversation-loop")).toBeTruthy();
+    expect(screen.getByText("Interactive Speech Synthesis")).toBeTruthy();
+    expect(screen.getByText("Request Speech Synthesis")).toBeTruthy();
+    expect(screen.getByTestId("mock-interactive-panel")).toBeTruthy();
+    expect(screen.queryByTestId("mock-conversation-panel")).toBeNull();
+  });
+
+  it("maps provider tabs to their Web-equivalent diagnostic sections", async () => {
+    renderVoiceLab();
+
+    fireEvent.press(screen.getByTestId("voice-lab-tab-google"));
+    expect(screen.getByText("Speech-to-Text (Multimodal)")).toBeTruthy();
+    expect(screen.getByText("Live Streaming (Native Audio)")).toBeTruthy();
+    expect(screen.getByTestId("mock-conversation-panel")).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("voice-lab-tab-deepgram"));
+    expect(screen.getByText("🎙️ Live STT")).toBeTruthy();
+    expect(screen.getByText("🤖 Voice Agent")).toBeTruthy();
+    expect(screen.getByText("🛠️ Tools & REST")).toBeTruthy();
+    expect(screen.getByText("Real-time Transcription")).toBeTruthy();
+    expect(screen.getByTestId("voice-lab-connectivity-check")).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("voice-lab-deepgram-tools"));
+    expect(screen.getByText("Developer Tools & REST APIs")).toBeTruthy();
+    expect(screen.getByText("Streaming TTS Test")).toBeTruthy();
+    expect(screen.getByTestId("mock-interactive-panel")).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("voice-lab-deepgram-agent"));
+    expect(screen.getByText("Voice Agent API (End-to-End)")).toBeTruthy();
+    expect(
+      screen.getByText(/does not expose a raw vendor agent socket/),
+    ).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("voice-lab-tab-elevenlabs"));
+    expect(screen.getByText("Voice Agent (STT + LLM + TTS)")).toBeTruthy();
+    expect(screen.getByText("Real-time STT (WebSocket)")).toBeTruthy();
+    expect(screen.getByText("REST: Speech-to-Text (Scribe v1)")).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("voice-lab-tab-dashscope"));
+    expect(screen.getByText("Speech-to-Text (Qwen3-ASR)")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByText(/Dashscope diagnostics use/)).toBeTruthy(),
+    );
+  });
+
+  it("runs the captured STT to LLM to request-TTS conversation loop", async () => {
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ text: "Hello from the learner." }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ text: "Hello! What would you like to practice?" }),
+      } as Response);
+
+    renderVoiceLab();
+
+    fireEvent.press(screen.getByTestId("voice-lab-loop-record"));
+    await waitFor(() =>
+      expect(createMobileAudioRecorder).toHaveBeenCalledTimes(1),
+    );
+    fireEvent.press(screen.getByTestId("voice-lab-loop-record"));
+    await waitFor(() => expect(harness.recorder.stop).toHaveBeenCalled());
+
+    fireEvent.press(screen.getByTestId("voice-lab-loop-run"));
+
+    await waitFor(() =>
+      expect(screen.getByText("Hello from the learner.")).toBeTruthy(),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("Hello! What would you like to practice?"),
+      ).toBeTruthy(),
+    );
+    expect(authFetch).toHaveBeenNthCalledWith(
+      1,
+      "/api/voice-lab/stt",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(authFetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/voice-lab/llm",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(playAuthenticatedTts).toHaveBeenCalledWith(
+      "Hello! What would you like to practice?",
+      null,
+      {},
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("locks provider tabs while realtime audio owns the session", () => {
+    renderVoiceLab();
+
+    fireEvent.press(screen.getByTestId("voice-lab-tab-google"));
+    fireEvent.press(screen.getByTestId("mock-conversation-ready"));
+    fireEvent.press(screen.getByTestId("voice-lab-tab-deepgram"));
+
+    expect(screen.getByText("Live Streaming (Native Audio)")).toBeTruthy();
+    expect(screen.getByText(/Provider tabs stay locked/)).toBeTruthy();
+    expect(screen.queryByText("Streaming TTS Test")).toBeNull();
+  });
+});

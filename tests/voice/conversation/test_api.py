@@ -40,6 +40,14 @@ def client(monkeypatch):
         yield test_client, module
 
 
+def test_router_exposes_only_the_protocol_v1_conversation_entrypoint():
+    paths = {route.path for route in realtime_conversation.router.routes}
+
+    assert "/api/voice/conversation/ws" in paths
+    assert "/ws/voice" not in paths
+    assert "/api/voice/token" not in paths
+
+
 def test_canonical_conversation_route_is_authenticated_and_delegated(client):
     test_client, module = client
 

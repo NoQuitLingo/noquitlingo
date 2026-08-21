@@ -34,6 +34,7 @@ import {
 import * as Sharing from "expo-sharing";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
@@ -311,9 +312,20 @@ export default function StatsScreen() {
                   Events
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => router.push("/debug/voice")}>
+              <TouchableOpacity
+                accessibilityLabel="Open Voice Practice"
+                onPress={() => router.push(mobileRoutes.voice())}
+              >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Voice
+                  Voice Practice
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel="Open Voice Lab"
+                onPress={() => router.push(mobileRoutes.voiceLab())}
+              >
+                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                  Voice Lab
                 </Text>
               </TouchableOpacity>
             </View>

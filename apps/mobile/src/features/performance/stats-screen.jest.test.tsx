@@ -11,6 +11,7 @@ import { apiGet } from "@lumoralingo/api";
 
 const mockUsePerformanceStats = jest.fn();
 const mockRefetch = jest.fn();
+const mockRouterPush = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
 const mockWriteAsStringAsync = jest.fn(
   (_fileUri: string, _contents: string, _options: { encoding: string }) =>
@@ -55,7 +56,7 @@ jest.mock("lucide-react-native", () => ({
 }));
 
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockRouterPush }),
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockFocusEffects.push(effect);
   },
@@ -519,6 +520,18 @@ describe("StatsScreen", () => {
     });
   });
 
+  it("offers distinct Voice Practice and Voice Lab development shortcuts", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    render(<StatsScreen />);
+
+    fireEvent.press(screen.getByLabelText("Open Voice Practice"));
+    expect(mockRouterPush).toHaveBeenCalledWith("/voice");
+
+    fireEvent.press(screen.getByLabelText("Open Voice Lab"));
+    expect(mockRouterPush).toHaveBeenCalledWith("/voice-lab");
+  });
+
   it("hides development diagnostics outside development builds", () => {
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
     mockUsePerformanceStats.mockReturnValue(loadedStats);
@@ -528,7 +541,8 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("Algo")).toBeNull();
     expect(screen.queryByText("Curve")).toBeNull();
     expect(screen.queryByText("Events")).toBeNull();
-    expect(screen.queryByText("Voice")).toBeNull();
+    expect(screen.queryByText("Voice Practice")).toBeNull();
+    expect(screen.queryByText("Voice Lab")).toBeNull();
   });
 
   it("refreshes stats and study details when returning to the Stats tab", async () => {

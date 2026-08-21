@@ -234,7 +234,6 @@ app/
 |   |   |   |-- __init__.py
 |   |   |   |-- configured.py
 |   |   |   |-- gemini.py
-|   |   |   |-- legacy_gemini.py
 |   |   |   |-- models.py
 |   |   |   |-- module.py
 |   |   |   `-- protocol.py
@@ -332,7 +331,7 @@ app/
 - `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
 - `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
 - `app/api/routers/voice_interfaces/interactive_synthesis.py`: 映射经过鉴权和 Origin 检查的增量文本语音合成 Profile 与 WebSocket V1 协议。
-- `app/api/routers/voice_interfaces/realtime_conversation.py`: 映射经过鉴权和 Origin 检查的 Realtime Conversation V1 WebSocket，并临时保留 Mobile 旧协议桥。
+- `app/api/routers/voice_interfaces/realtime_conversation.py`: 映射经过鉴权和 Origin 检查的 Realtime Conversation V1 WebSocket。
 - `app/api/routers/voice_interfaces/speech_synthesis.py`: 将正式语音合成能力映射为经过鉴权的流式 HTTP 接口。
 - `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
 - `app/api/routers/voice_interfaces/voice_session.py`: 处理语音会话管理逻辑。
@@ -467,7 +466,6 @@ app/
 - `app/services/voice/realtime_conversation/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Conversation Protocol V1。
 - `app/services/voice/realtime_conversation/configured.py`: 将固定安全 Profile 解析为 Backend-owned Gemini 配置。
 - `app/services/voice/realtime_conversation/gemini.py`: 将 Gemini Live SDK 适配成标准化对话 Event。
-- `app/services/voice/realtime_conversation/legacy_gemini.py`: 在 Mobile 切换到 Binary PCM 前临时承载旧 `/ws/voice` 协议。
 - `app/services/voice/speech_synthesis/interactive/models.py`: 定义 incremental text → canonical PCM 的 Provider-neutral typed contract。
 - `app/services/voice/speech_synthesis/interactive/module.py`: 编排单 active utterance、bounded queue、interrupt suppression、timeout、cleanup 和 exactly-once terminal。
 - `app/services/voice/speech_synthesis/interactive/protocol.py`: 定义不含 Provider 命令的 Interactive Speech Synthesis Protocol V1。

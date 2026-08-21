@@ -1,0 +1,216 @@
+import { createPcmS16leWavHeader } from "@lumoralingo/api";
+import {
+  createAudioPlaylist,
+  setAudioModeAsync,
+  type AudioPlaylist,
+} from "expo-audio";
+import { File, FileMode, Paths } from "expo-file-system";
+
+import {
+  PCM16_BYTES_PER_SAMPLE,
+  PcmChunkAccumulator,
+  VOICE_OUTPUT_SAMPLE_RATE_HZ,
+} from "./pcmAudio";
+
+interface RemovableSubscription {
+  remove(): void;
+}
+
+let nextPlayerInstanceId = 1;
+
+interface MobilePcmStreamPlayerOptions {
+  duplex?: boolean;
+  segmentDurationMs?: number;
+  onError?: (error: Error) => void;
+  onPlaybackChange?: (playing: boolean) => void;
+}
+
+export class MobilePcmStreamPlayer {
+  private readonly accumulator: PcmChunkAccumulator;
+  private readonly duplex: boolean;
+  private readonly onError?: (error: Error) => void;
+  private readonly onPlaybackChange?: (playing: boolean) => void;
+  private playlist: AudioPlaylist | null = null;
+  private subscriptions: RemovableSubscription[] = [];
+  private filesByTrackIndex = new Map<number, File>();
+  private readonly instanceId = nextPlayerInstanceId++;
+  private sequence = 0;
+  private prepared = false;
+  private playbackEnded = false;
+
+  constructor(options: MobilePcmStreamPlayerOptions = {}) {
+    const segmentDurationMs = options.segmentDurationMs ?? 180;
+    const targetBytes = Math.max(
+      PCM16_BYTES_PER_SAMPLE,
+      Math.round(
+        (VOICE_OUTPUT_SAMPLE_RATE_HZ *
+          PCM16_BYTES_PER_SAMPLE *
+          segmentDurationMs) /
+          1_000,
+      ),
+    );
+    this.accumulator = new PcmChunkAccumulator(targetBytes);
+    this.duplex = options.duplex ?? false;
+    this.onError = options.onError;
+    this.onPlaybackChange = options.onPlaybackChange;
+  }
+
+  async prepare(): Promise<void> {
+    if (this.prepared) return;
+    await setAudioModeAsync({
+      allowsRecording: this.duplex,
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+      shouldRouteThroughEarpiece: false,
+    });
+    this.ensurePlaylist();
+    this.prepared = true;
+  }
+
+  enqueue(chunk: ArrayBuffer): void {
+    if (!chunk.byteLength || chunk.byteLength % PCM16_BYTES_PER_SAMPLE !== 0) {
+      return;
+    }
+    try {
+      const segment = this.accumulator.append(chunk);
+      if (segment) this.enqueueSegment(segment);
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  finish(): void {
+    try {
+      const segment = this.accumulator.flush();
+      if (segment) this.enqueueSegment(segment);
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  stop(): void {
+    this.accumulator.reset();
+    const playlist = this.playlist;
+    if (playlist) {
+      try {
+        playlist.pause();
+        playlist.clear();
+      } catch {
+        // Native ownership may already have ended while tearing down.
+      }
+    }
+    this.deleteAllFiles();
+    this.playbackEnded = false;
+    this.onPlaybackChange?.(false);
+  }
+
+  close(): void {
+    this.stop();
+    for (const subscription of this.subscriptions) subscription.remove();
+    this.subscriptions = [];
+    try {
+      this.playlist?.destroy();
+    } catch {
+      // The native object may already have been released during app teardown.
+    }
+    this.playlist = null;
+    this.prepared = false;
+  }
+
+  private ensurePlaylist(): AudioPlaylist {
+    if (this.playlist) return this.playlist;
+    const playlist = createAudioPlaylist({
+      sources: [],
+      updateInterval: 50,
+      loop: "none",
+    });
+    this.subscriptions.push(
+      playlist.addListener("trackChanged", ({ previousIndex }) => {
+        this.deleteTrackFile(previousIndex);
+      }),
+      playlist.addListener("playlistStatusUpdate", (status) => {
+        this.onPlaybackChange?.(status.playing);
+        if (status.didJustFinish) {
+          this.playbackEnded = true;
+          this.deleteTrackFile(status.currentIndex);
+        }
+      }),
+    );
+    this.playlist = playlist;
+    return playlist;
+  }
+
+  private enqueueSegment(pcm: Uint8Array): void {
+    const playlist = this.ensurePlaylist();
+    if (this.playbackEnded) {
+      playlist.clear();
+      this.deleteAllFiles();
+      this.playbackEnded = false;
+    }
+    const file = new File(
+      Paths.cache,
+      `lumora_voice_pcm_${this.instanceId}_${Date.now()}_${this.sequence++}.wav`,
+    );
+    try {
+      file.create({ overwrite: true, intermediates: true });
+      const handle = file.open(FileMode.WriteOnly);
+      try {
+        handle.writeBytes(
+          createPcmS16leWavHeader(
+            pcm.byteLength,
+            VOICE_OUTPUT_SAMPLE_RATE_HZ,
+            1,
+          ),
+        );
+        handle.writeBytes(pcm);
+      } finally {
+        handle.close();
+      }
+    } catch (error) {
+      deleteFile(file);
+      throw error;
+    }
+
+    const trackIndex = playlist.trackCount;
+    this.filesByTrackIndex.set(trackIndex, file);
+    try {
+      playlist.add(file.uri);
+      this.playbackEnded = false;
+      playlist.play();
+      this.onPlaybackChange?.(true);
+    } catch (error) {
+      this.filesByTrackIndex.delete(trackIndex);
+      deleteFile(file);
+      throw error;
+    }
+  }
+
+  private deleteTrackFile(index: number): void {
+    const file = this.filesByTrackIndex.get(index);
+    if (!file) return;
+    this.filesByTrackIndex.delete(index);
+    deleteFile(file);
+  }
+
+  private deleteAllFiles(): void {
+    for (const file of this.filesByTrackIndex.values()) deleteFile(file);
+    this.filesByTrackIndex.clear();
+  }
+
+  private handleError(error: unknown): void {
+    this.stop();
+    this.onError?.(
+      error instanceof Error
+        ? error
+        : new Error("Voice audio playback failed."),
+    );
+  }
+}
+
+function deleteFile(file: File): void {
+  try {
+    if (file.exists) file.delete();
+  } catch {
+    // Temporary audio cleanup is best effort.
+  }
+}

@@ -85,7 +85,9 @@ Realtime adapter 使用 `google-genai` 2.x 的 `client.aio.live.connect`，显�
 
 Google SDK 版本、Live Model 和 VAD Setup 都是 Gemini adapter 的私有实现细节。升级这些内容不得改变 Lumora 的鉴权 WebSocket、ID、Control Event、Canonical PCM、generation gate 或 Browser Client，也不得把 Google Event 暴露到 Provider-neutral Protocol。
 
-旧 `/ws/voice` 只为尚未迁移 Binary PCM 的 Mobile 录音容器保留兼容桥；Web/Desktop Voice Lab 必须使用 V1 Route 和 `RealtimeConversationClient`。
+Web/Desktop 与 Mobile 都必须直接使用 V1 Route；不得恢复 `/ws/voice`、录音容器/Base64 对话协议或 token bootstrap 路由。Mobile 使用 `expo-audio` 的 `AudioStream` 持续发送 16 kHz PCM，并以短 WAV segment 队列播放 24 kHz PCM。仓库固定的 `expo-audio` patch 让 iOS 保持 `playAndRecord` + `voiceChat`，并让 Android 优先使用 `VOICE_COMMUNICATION`，以便双工播放与系统回声消除；修改或升级 Expo Audio 时必须在真实 iOS/Android 设备上复验持续采集、播放与自然抢话。
+
+Mobile 的 `/voice` 是学习者使用的 Voice Practice，`/voice-lab` 才是内部诊断工具；Stats 开发快捷区必须把两者显示为独立入口，不能都叫 `Voice`。Mobile Voice Lab 与 Web 对齐一级信息架构：`Conversation Loop`、`Google Gemini`、`Deepgram`、`ElevenLabs`、`Dashscope`，并保留 Deepgram 的 `Live STT`、`Voice Agent`、`Tools & REST` 二级分区；控件仍使用原生组件而不是复制 Web DOM。功能映射必须保持边界清楚：Conversation Loop 组合录音 STT、共享 LLM 与产品 Request TTS；Google Live 使用 Provider-neutral Conversation V1；Interactive TTS 使用 Synthesis V1；供应商实验 WebSocket 卡片在没有专用 Native 音频实现时只做鉴权 Echo，并必须在界面中明确说明。不得为了视觉一致恢复 Legacy transport、绕过产品 TTS API，或把 Provider 私有事件带进 V1。
 
 ## Interactive Speech Synthesis
 

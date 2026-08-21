@@ -49,9 +49,8 @@ export const mobileRoutes = Object.freeze({
   dictionary: () => "/dictionary",
   weakPoints: () => "/weak-points",
   studyDetail: (sourceId: string) => `/study/${toPathSegment(sourceId)}`,
-  /** @deprecated Legacy mobile Voice Mode. */
-  voice: () => "/debug/voice",
-  voiceLab: () => "/debug/voice-lab",
+  voice: () => "/voice",
+  voiceLab: () => "/voice-lab",
   performance: () => "/performance",
   performanceAnalyticsDebug: () => "/performance/analytics-debug",
   designSystem: () => "/debug/design-system",

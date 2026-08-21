@@ -125,9 +125,9 @@ verification, start, and stop commands remain in the Worker README.
 The provider-neutral conversation route is
 `/api/voice/conversation/ws`. It uses backend-owned Gemini credentials and the
 fixed `gemini-conversation-default` profile; clients cannot submit provider IDs,
-models, endpoints, or keys. The pre-V1 `/ws/voice` route remains only as a
-Mobile compatibility bridge while that client migrates its recorded-container
-audio to binary PCM.
+models, endpoints, or keys. Web, Desktop, and Mobile use this V1 route directly;
+there is no pre-V1 WebSocket, recorded-container/Base64 conversation bridge, or
+token-bootstrap route.
 
 ```env
 GEMINI_API_KEY='<secret>'

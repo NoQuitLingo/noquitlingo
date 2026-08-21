@@ -1,0 +1,687 @@
+import { AudioLines, Mic, MicOff, Pause, Radio } from "lucide-react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import {
+  requestRecordingPermissionsAsync,
+  useAudioStream,
+  type AudioStreamBuffer,
+} from "expo-audio";
+
+import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
+import {
+  RealtimeConversationClient,
+  type ConversationTranscriptEvent,
+  type RealtimeConversationConnectionState,
+} from "../../../services/voice/RealtimeConversationClient";
+import {
+  calculatePcm16Level,
+  normalizePcm16Mono,
+} from "../../../services/voice/pcmAudio";
+import { colorTokens, rgbaToken } from "../../../styles";
+
+const DEFAULT_INSTRUCTION =
+  "You are a concise English conversation coach. Respond naturally, then give one brief correction when useful.";
+
+type ConversationPhase =
+  | "idle"
+  | "connecting"
+  | "listening"
+  | "responding"
+  | "stopping"
+  | "error";
+
+interface TranscriptRow {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  final: boolean;
+}
+
+interface MobileRealtimeConversationPanelProps {
+  caption?: string;
+  disabled?: boolean;
+  initialInstruction?: string;
+  onConnectionStateChange?: (
+    state: RealtimeConversationConnectionState,
+  ) => void;
+  onSessionStarted?: (profileId: string) => void;
+  showInstruction?: boolean;
+  startLabel?: string;
+  title?: string;
+}
+
+export default function MobileRealtimeConversationPanel({
+  caption = "16 kHz microphone · 24 kHz playback · transcripts · barge-in",
+  disabled = false,
+  initialInstruction = DEFAULT_INSTRUCTION,
+  onConnectionStateChange,
+  onSessionStarted,
+  showInstruction = true,
+  startLabel = "Start session",
+  title = "Realtime Conversation V1",
+}: MobileRealtimeConversationPanelProps = {}) {
+  const [connectionState, setConnectionState] =
+    useState<RealtimeConversationConnectionState>("disconnected");
+  const [phase, setPhase] = useState<ConversationPhase>("idle");
+  const [instruction, setInstruction] = useState(initialInstruction);
+  const [status, setStatus] = useState(
+    "Start a session for continuous microphone streaming.",
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [microphoneLevel, setMicrophoneLevel] = useState(0);
+  const [outputBytes, setOutputBytes] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [transcripts, setTranscripts] = useState<TranscriptRow[]>([]);
+  const clientRef = useRef<RealtimeConversationClient | null>(null);
+  const playerRef = useRef<MobilePcmStreamPlayer | null>(null);
+  const mountedRef = useRef(true);
+  const sessionGenerationRef = useRef(0);
+  const startInFlightRef = useRef(false);
+
+  const handleAudioBuffer = useCallback((event: AudioStreamBuffer) => {
+    const client = clientRef.current;
+    if (!client || client.connectionState !== "ready") return;
+    const source = event.data as ArrayBuffer;
+    setMicrophoneLevel(calculatePcm16Level(source));
+    const normalized = normalizePcm16Mono(
+      source,
+      event.sampleRate,
+      event.channels,
+    );
+    if (normalized.byteLength) client.sendAudio(normalized);
+  }, []);
+
+  const { stream: audioStream } = useAudioStream({
+    sampleRate: 16_000,
+    channels: 1,
+    encoding: "int16",
+    onBuffer: handleAudioBuffer,
+  });
+  const audioStreamRef = useRef(audioStream);
+  audioStreamRef.current = audioStream;
+
+  useEffect(() => {
+    onConnectionStateChange?.(connectionState);
+  }, [connectionState, onConnectionStateChange]);
+
+  useEffect(() => {
+    if (connectionState === "disconnected") {
+      setInstruction(initialInstruction);
+    }
+  }, [connectionState, initialInstruction]);
+
+  const stopSession = useCallback(async () => {
+    if (
+      !clientRef.current &&
+      connectionState === "disconnected" &&
+      !startInFlightRef.current
+    ) {
+      return;
+    }
+    sessionGenerationRef.current += 1;
+    startInFlightRef.current = false;
+    setPhase("stopping");
+    setStatus("Closing conversation…");
+    try {
+      audioStreamRef.current.stop();
+    } catch {
+      // Capture may already be stopped after a native interruption.
+    }
+    setMicrophoneLevel(0);
+    const client = clientRef.current;
+    const player = playerRef.current;
+    clientRef.current = null;
+    playerRef.current = null;
+    try {
+      await client?.close();
+    } finally {
+      player?.close();
+      if (mountedRef.current) {
+        setConnectionState("disconnected");
+        setPhase("idle");
+        setPlaying(false);
+        setStatus("Conversation stopped.");
+      }
+    }
+  }, [connectionState]);
+
+  const stopSessionRef = useRef(stopSession);
+  stopSessionRef.current = stopSession;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (
+        nextState !== "active" &&
+        (clientRef.current || startInFlightRef.current)
+      ) {
+        void stopSessionRef.current();
+      }
+    });
+    return () => {
+      mountedRef.current = false;
+      sessionGenerationRef.current += 1;
+      startInFlightRef.current = false;
+      subscription.remove();
+      try {
+        audioStreamRef.current.stop();
+      } catch {
+        // Capture may not have started.
+      }
+      const client = clientRef.current;
+      const player = playerRef.current;
+      clientRef.current = null;
+      playerRef.current = null;
+      client?.disconnect();
+      player?.close();
+    };
+  }, []);
+
+  const startSession = async () => {
+    if (
+      disabled ||
+      connectionState !== "disconnected" ||
+      startInFlightRef.current
+    ) {
+      return;
+    }
+    startInFlightRef.current = true;
+    const generation = sessionGenerationRef.current + 1;
+    sessionGenerationRef.current = generation;
+    setError(null);
+    setOutputBytes(0);
+    setTranscripts([]);
+    setMicrophoneLevel(0);
+    setPhase("connecting");
+    setStatus("Requesting microphone access…");
+
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        startInFlightRef.current = false;
+        setPhase("error");
+        setError(
+          "Microphone permission is required for realtime conversation.",
+        );
+        setStatus("Microphone access denied.");
+        return;
+      }
+    } catch (cause) {
+      startInFlightRef.current = false;
+      if (!mountedRef.current || sessionGenerationRef.current !== generation) {
+        return;
+      }
+      setPhase("error");
+      setError(readError(cause));
+      setStatus("Microphone permission check failed.");
+      return;
+    }
+    if (!mountedRef.current || sessionGenerationRef.current !== generation) {
+      startInFlightRef.current = false;
+      return;
+    }
+
+    const player = new MobilePcmStreamPlayer({
+      duplex: true,
+      onError: (cause) => {
+        if (!mountedRef.current) return;
+        setError(cause.message);
+        setPhase("error");
+        setStatus("Conversation audio playback failed.");
+      },
+      onPlaybackChange: (nextPlaying) => {
+        if (mountedRef.current) setPlaying(nextPlaying);
+      },
+    });
+    const client = new RealtimeConversationClient({
+      onAudioChunk: (chunk) => {
+        if (mountedRef.current) {
+          setOutputBytes((current) => current + chunk.byteLength);
+        }
+        player.enqueue(chunk);
+      },
+      onError: (event) => {
+        if (!mountedRef.current) return;
+        setError(event.message);
+        setPhase("error");
+        setStatus(`Protocol error: ${event.code}`);
+      },
+      onInputReady: () => {
+        if (!mountedRef.current) return;
+        setPhase("listening");
+        setStatus("Listening continuously. Speak naturally.");
+      },
+      onPlaybackReset: () => player.stop(),
+      onResponseStarted: () => {
+        player.stop();
+        if (!mountedRef.current) return;
+        setPhase("responding");
+        setStatus("Assistant is responding; speak to barge in.");
+      },
+      onResponseDone: (event) => {
+        if (event.status === "completed") {
+          player.finish();
+          if (mountedRef.current) {
+            setStatus("Response complete; listening for the next turn.");
+          }
+        } else {
+          player.stop();
+          if (mountedRef.current) {
+            setStatus(`Response ${event.status}; listening continues.`);
+          }
+        }
+      },
+      onStateChange: (state) => {
+        if (mountedRef.current) setConnectionState(state);
+      },
+      onTranscript: (event) => {
+        if (mountedRef.current) {
+          setTranscripts((current) => updateTranscripts(current, event));
+        }
+      },
+      onDisconnect: () => {
+        startInFlightRef.current = false;
+        try {
+          audioStreamRef.current.stop();
+        } catch {
+          // Native capture may already be stopped.
+        }
+        if (clientRef.current === client) {
+          clientRef.current = null;
+          playerRef.current = null;
+          player.close();
+          setPhase("idle");
+          setStatus("Conversation disconnected.");
+        }
+        if (mountedRef.current) {
+          setMicrophoneLevel(0);
+          setPlaying(false);
+        }
+      },
+    });
+    clientRef.current = client;
+    playerRef.current = player;
+
+    try {
+      setStatus("Connecting to Conversation V1…");
+      await player.prepare();
+      if (!mountedRef.current || sessionGenerationRef.current !== generation) {
+        client.disconnect();
+        player.close();
+        return;
+      }
+      const ready = await client.connect({ systemInstruction: instruction });
+      if (
+        clientRef.current !== client ||
+        !mountedRef.current ||
+        sessionGenerationRef.current !== generation
+      ) {
+        client.disconnect();
+        player.close();
+        return;
+      }
+      await audioStreamRef.current.start();
+      startInFlightRef.current = false;
+      setPhase("listening");
+      setStatus(`Listening with ${ready.profile_id}.`);
+      onSessionStarted?.(ready.profile_id);
+    } catch (cause) {
+      try {
+        audioStreamRef.current.stop();
+      } catch {
+        // Capture may not have started.
+      }
+      client.disconnect();
+      player.close();
+      if (clientRef.current === client) clientRef.current = null;
+      if (playerRef.current === player) playerRef.current = null;
+      startInFlightRef.current = false;
+      if (mountedRef.current && sessionGenerationRef.current === generation) {
+        setConnectionState("disconnected");
+        setPhase("error");
+        setError(readError(cause));
+        setStatus("Conversation failed to start.");
+      }
+    }
+  };
+
+  const interrupt = () => {
+    clientRef.current?.interrupt();
+    playerRef.current?.stop();
+    setStatus("Response interruption requested; microphone remains live.");
+  };
+
+  const connected = connectionState === "ready";
+  const responseActive = clientRef.current?.responseId != null;
+
+  return (
+    <View style={styles.card} testID="mobile-realtime-conversation-panel">
+      <View style={styles.headingRow}>
+        <AudioLines size={18} color={colorTokens.status.success} />
+        <View style={styles.headingCopy}>
+          <Text style={styles.heading}>{title}</Text>
+          <Text style={styles.caption}>{caption}</Text>
+        </View>
+        <View style={[styles.badge, connected && styles.badgeReady]}>
+          <Text style={styles.badgeText}>{phase}</Text>
+        </View>
+      </View>
+
+      {showInstruction ? (
+        <>
+          <Text style={styles.label}>System instruction</Text>
+          <TextInput
+            accessibilityLabel="Conversation system instruction"
+            editable={!connected && connectionState !== "connecting"}
+            multiline
+            onChangeText={setInstruction}
+            style={styles.textInput}
+            value={instruction}
+          />
+        </>
+      ) : null}
+
+      <View style={styles.meterRow}>
+        <View style={styles.meterTrack}>
+          <View
+            style={[
+              styles.meterFill,
+              { width: `${Math.max(2, microphoneLevel * 100)}%` },
+            ]}
+          />
+        </View>
+        <Text style={styles.metric}>
+          mic {Math.round(microphoneLevel * 100)}% · output{" "}
+          {Math.round(outputBytes / 1_024)} KiB{playing ? " · playing" : ""}
+        </Text>
+      </View>
+
+      <View style={styles.buttonRow}>
+        {!connected ? (
+          <ActionButton
+            disabled={disabled || connectionState !== "disconnected"}
+            icon={
+              connectionState === "connecting" ? (
+                <ActivityIndicator
+                  size="small"
+                  color={colorTokens.text.inverse}
+                />
+              ) : (
+                <Mic size={16} color={colorTokens.text.inverse} />
+              )
+            }
+            label={startLabel}
+            onPress={() => void startSession()}
+            primary
+            testID="conversation-start"
+          />
+        ) : (
+          <ActionButton
+            icon={<MicOff size={16} color={colorTokens.text.primary} />}
+            label="Stop session"
+            onPress={() => void stopSession()}
+            testID="conversation-stop"
+          />
+        )}
+        <ActionButton
+          destructive
+          disabled={disabled || !connected || !responseActive}
+          icon={<Pause size={16} color={colorTokens.status.error} />}
+          label="Interrupt response"
+          onPress={interrupt}
+          testID="conversation-interrupt"
+        />
+      </View>
+
+      <Text accessibilityLiveRegion="polite" style={styles.status}>
+        {status}
+      </Text>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <View style={styles.transcriptArea}>
+        <View style={styles.transcriptHeadingRow}>
+          <Radio size={13} color={colorTokens.text.muted} />
+          <Text style={styles.transcriptHeading}>Live transcripts</Text>
+        </View>
+        {transcripts.length ? (
+          transcripts.map((row) => (
+            <View
+              key={row.id}
+              style={[
+                styles.transcriptRow,
+                row.role === "assistant" && styles.assistantTranscript,
+              ]}
+            >
+              <Text style={styles.transcriptRole}>{row.role}</Text>
+              <Text style={styles.transcriptText}>{row.text || "…"}</Text>
+              {!row.final ? <Text style={styles.partial}>live</Text> : null}
+            </View>
+          ))
+        ) : (
+          <Text style={styles.emptyTranscript}>
+            User and assistant transcript events will appear here.
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function ActionButton({
+  destructive = false,
+  disabled = false,
+  icon,
+  label,
+  onPress,
+  primary = false,
+  testID,
+}: {
+  destructive?: boolean;
+  disabled?: boolean;
+  icon: React.ReactNode;
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.button,
+        primary && styles.buttonPrimary,
+        destructive && styles.buttonDestructive,
+        disabled && styles.buttonDisabled,
+      ]}
+      testID={testID}
+    >
+      {icon}
+      <Text
+        style={[
+          styles.buttonText,
+          primary && styles.buttonTextPrimary,
+          destructive && styles.buttonTextDestructive,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function updateTranscripts(
+  current: TranscriptRow[],
+  event: ConversationTranscriptEvent,
+): TranscriptRow[] {
+  const existingIndex = current.findIndex(
+    (row) => row.id === event.transcript_id,
+  );
+  const final = event.type === "transcript.done";
+  const nextText = final
+    ? event.text
+    : `${existingIndex >= 0 ? current[existingIndex].text : ""}${event.text}`;
+  const nextRow: TranscriptRow = {
+    id: event.transcript_id,
+    role: event.role,
+    text: nextText,
+    final,
+  };
+  if (existingIndex < 0) return [...current, nextRow].slice(-12);
+  return current.map((row, index) => (index === existingIndex ? nextRow : row));
+}
+
+function readError(error: unknown): string {
+  return error instanceof Error ? error.message : "Voice operation failed.";
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 16,
+    padding: 16,
+  },
+  headingRow: { alignItems: "center", flexDirection: "row", marginBottom: 16 },
+  headingCopy: { flex: 1, marginLeft: 10 },
+  heading: { color: colorTokens.text.primary, fontSize: 16, fontWeight: "700" },
+  caption: { color: colorTokens.text.muted, fontSize: 11, marginTop: 2 },
+  label: {
+    color: colorTokens.text.secondary,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    marginBottom: 7,
+    textTransform: "uppercase",
+  },
+  textInput: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    color: colorTokens.text.primary,
+    fontSize: 12,
+    minHeight: 80,
+    padding: 11,
+    textAlignVertical: "top",
+  },
+  meterRow: { marginTop: 13 },
+  meterTrack: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderRadius: 999,
+    height: 6,
+    overflow: "hidden",
+  },
+  meterFill: {
+    backgroundColor: colorTokens.status.success,
+    borderRadius: 999,
+    height: 6,
+  },
+  metric: { color: colorTokens.text.muted, fontSize: 10, marginTop: 6 },
+  buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
+  button: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 9,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 12,
+  },
+  buttonPrimary: {
+    backgroundColor: colorTokens.action.primaryBg,
+    borderColor: colorTokens.action.primaryBg,
+  },
+  buttonDestructive: {
+    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.08),
+    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
+  },
+  buttonDisabled: { opacity: 0.42 },
+  buttonText: {
+    color: colorTokens.text.primary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  buttonTextPrimary: { color: colorTokens.text.inverse },
+  buttonTextDestructive: { color: colorTokens.status.error },
+  status: {
+    color: colorTokens.text.secondary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 11,
+  },
+  error: { color: colorTokens.status.error, fontSize: 11, marginTop: 7 },
+  badge: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  badgeReady: {
+    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.12),
+    borderColor: rgbaToken(colorTokens.status.successRgb, 0.5),
+  },
+  badgeText: {
+    color: colorTokens.text.secondary,
+    fontSize: 9,
+    fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  transcriptArea: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 7,
+    marginTop: 13,
+    padding: 10,
+  },
+  transcriptHeadingRow: { alignItems: "center", flexDirection: "row", gap: 6 },
+  transcriptHeading: {
+    color: colorTokens.text.muted,
+    fontSize: 10,
+    fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  transcriptRow: {
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.07),
+    borderRadius: 8,
+    padding: 9,
+  },
+  assistantTranscript: {
+    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.07),
+  },
+  transcriptRole: {
+    color: colorTokens.text.muted,
+    fontSize: 9,
+    fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  transcriptText: {
+    color: colorTokens.text.primary,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  partial: { color: colorTokens.status.info, fontSize: 9, marginTop: 3 },
+  emptyTranscript: {
+    color: colorTokens.text.muted,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+});

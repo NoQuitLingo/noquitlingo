@@ -46,7 +46,6 @@ def _mock_invalid_token(monkeypatch):
     "path",
     [
         "/api/voice/conversation/ws",
-        "/ws/voice",
         "/api/voice-lab/deepgram/live-stt?model=nova-3",
         "/api/aui/ws/ping",
     ],

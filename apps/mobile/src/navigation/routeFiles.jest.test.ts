@@ -60,16 +60,16 @@ describe("mobile Expo route file contracts under Jest", () => {
       routeFile: "debug/design-system.tsx",
     },
     {
-      name: "deprecated voice debug",
+      name: "product voice practice",
       route: mobileRoutes.voice(),
-      routePattern: /^\/debug\/voice$/,
-      routeFile: "debug/voice.tsx",
+      routePattern: /^\/voice$/,
+      routeFile: "voice.tsx",
     },
     {
-      name: "deprecated voice lab debug",
+      name: "voice lab",
       route: mobileRoutes.voiceLab(),
-      routePattern: /^\/debug\/voice-lab$/,
-      routeFile: "debug/voice-lab.tsx",
+      routePattern: /^\/voice-lab$/,
+      routeFile: "voice-lab.tsx",
     },
   ])(
     "keeps $name backed by an app route file",
@@ -78,4 +78,10 @@ describe("mobile Expo route file contracts under Jest", () => {
       expect(routeFileExists(routeFile)).toBe(true);
     },
   );
+
+  it("does not retain pre-V1 voice route wrappers", () => {
+    expect(routeFileExists("debug/voice.tsx")).toBe(false);
+    expect(routeFileExists("debug/voice-lab.tsx")).toBe(false);
+    expect(routeFileExists("(tabs)/voice.tsx")).toBe(false);
+  });
 });

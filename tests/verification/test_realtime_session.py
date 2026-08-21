@@ -19,17 +19,6 @@ async def test_realtime_conversation_flow():
     """Exercise the canonical backend-proxied conversation route."""
 
     client = TestClient(app)
-    response = client.post(
-        "/api/voice/token",
-        json={
-            "topic": "Verification",
-            "mission_context": "Testing connection",
-            "tense": "Present",
-        },
-    )
-    assert response.status_code == 200
-    assert response.json()["url"] == "/api/voice/conversation/ws"
-
     token, _ = create_access_token({"sub": "1", "email": "test@example.com"})
     with client.websocket_connect(
         f"/api/voice/conversation/ws?token={token}"
