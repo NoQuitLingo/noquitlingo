@@ -6,8 +6,8 @@ import { getApiBaseUrl } from "../../lib/platform-init";
 export class MobileVoiceAuthenticationError extends Error {
   readonly code = "unauthorized";
 
-  constructor() {
-    super("Authentication is required.");
+  constructor(message = "Authentication is required.") {
+    super(message);
     this.name = "MobileVoiceAuthenticationError";
   }
 }
@@ -15,9 +15,25 @@ export class MobileVoiceAuthenticationError extends Error {
 export async function resolveAuthenticatedVoiceWebSocketUrl(
   path: string,
 ): Promise<string> {
-  const token = await authService.getAccessToken();
+  let token = await authService.getAccessToken();
   if (!token?.trim()) {
     throw new MobileVoiceAuthenticationError();
+  }
+
+  if (await authService.isTokenExpired()) {
+    try {
+      await authService.refreshAccessToken();
+      token = await authService.getAccessToken();
+    } catch {
+      throw new MobileVoiceAuthenticationError(
+        "Your session expired. Sign in again.",
+      );
+    }
+    if (!token?.trim()) {
+      throw new MobileVoiceAuthenticationError(
+        "Your session expired. Sign in again.",
+      );
+    }
   }
 
   const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";

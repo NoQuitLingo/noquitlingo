@@ -1,3 +1,4 @@
+import logging
 import os
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -6,6 +7,9 @@ from fastapi import WebSocket
 
 from app.config import settings
 from app.services.core.auth import verify_token
+
+
+logger = logging.getLogger(__name__)
 
 
 DEV_WS_ORIGINS = {
@@ -65,6 +69,18 @@ def _allowed_ws_origins() -> set[str]:
     return normalized
 
 
+def _request_backend_origin(websocket: WebSocket) -> str | None:
+    try:
+        parsed = urlparse(str(websocket.url))
+    except Exception:
+        return None
+
+    scheme = {"ws": "http", "wss": "https"}.get(parsed.scheme)
+    if not scheme or not parsed.netloc:
+        return None
+    return f"{scheme}://{parsed.netloc}"
+
+
 def _extract_access_token(websocket: WebSocket) -> str | None:
     query_token = websocket.query_params.get("token") or websocket.query_params.get(
         "access_token"
@@ -94,6 +110,13 @@ def _validate_origin(websocket: WebSocket) -> None:
     if not normalized_origin:
         raise WebSocketAuthError(code=4403, reason="Invalid WebSocket origin")
 
+    # React Native's WebSocket implementations attach the HTTP(S) form of the
+    # target WebSocket URL as Origin. Accept that same-backend origin in
+    # addition to configured browser origins; a browser connecting cross-origin
+    # still sends the page origin and remains subject to the allowlist.
+    if normalized_origin == _request_backend_origin(websocket):
+        return
+
     if normalized_origin not in allowed_origins:
         raise WebSocketAuthError(code=4403, reason="WebSocket origin not allowed")
 
@@ -112,5 +135,13 @@ async def require_websocket_auth(websocket: WebSocket) -> str | None:
 
         return str(token_data.user_id)
     except WebSocketAuthError as exc:
+        logger.warning(
+            "WebSocket rejected: path=%s code=%s reason=%s origin=%s backend_origin=%s",
+            websocket.url.path,
+            exc.code,
+            exc.reason,
+            websocket.headers.get("origin") or "missing",
+            _request_backend_origin(websocket) or "unknown",
+        )
         await websocket.close(code=exc.code, reason=exc.reason)
         return None

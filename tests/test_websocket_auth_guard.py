@@ -89,6 +89,27 @@ def test_ws_rejects_disallowed_origin(client: TestClient, monkeypatch):
     assert exc_info.value.code == 4403
 
 
+def test_ws_allows_backend_origin_sent_by_native_client(
+    client: TestClient, monkeypatch
+):
+    _mock_valid_token(monkeypatch)
+    monkeypatch.setattr(
+        websocket_auth.settings,
+        "WS_ALLOWED_ORIGINS",
+        ["https://web.example.com"],
+    )
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOW_MISSING_ORIGIN", False)
+
+    with client.websocket_connect(
+        "/api/aui/ws/ping?token=ok",
+        headers={"origin": "http://testserver"},
+    ) as websocket:
+        payload = websocket.receive_json()
+
+    assert payload["type"] == "pong"
+    assert payload["user_id"] == "1"
+
+
 def test_ws_allows_configured_origin_with_valid_token(client: TestClient, monkeypatch):
     _mock_valid_token(monkeypatch)
     monkeypatch.setattr(
