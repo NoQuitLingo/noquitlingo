@@ -135,10 +135,15 @@ async def test_deepgram_live_short_multichunk_interrupt_and_reuse():
 
         cancellation = CancellationSignal.create()
         received = 0
+        # Flux may buffer a short partial turn until Flush. Finish the text stream,
+        # then interrupt as soon as post-Flush audio starts arriving.
         async with asyncio.timeout(30):
             async for part in session.stream_utterance(
                 request(3),
-                one_chunk_then_wait("Please interrupt this sentence."),
+                chunks(
+                    "Please interrupt this deliberately long sentence while it is still ",
+                    "being generated so the remaining words should be cancelled.",
+                ),
                 cancellation,
             ):
                 received += len(part)

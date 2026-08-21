@@ -117,8 +117,10 @@ QWEN_TTS_REALTIME_VOICE=Cherry
 
 # Deepgram Profile 使用既有 DEEPGRAM_API_KEY。
 DEEPGRAM_API_KEY=<secret>
-DEEPGRAM_FLUX_TTS_MODEL=aura-2-thalia-en
+DEEPGRAM_FLUX_TTS_MODEL=flux-haley-en
 ```
+
+Deepgram interactive adapter 使用 `/v2/speak`，因此 Model 必须是 `flux-*` Voice；Aura / `aura-*` 只适用于 `/v1/speak`，不能混用。Streaming WebSocket 输出 Raw Audio，不得传入 batch-only `container` 参数。`Flushed` 只表示 Buffer 已 Flush，必须继续读取到 `SpeechMetadata`；Interrupt 则以 `SpeechInterrupted` 作为可复用连接的 clean terminal。若取消发生在任何 Audio Frame 到达之前，Flux 可能忽略 `Interrupt`，Adapter 会丢弃该 Socket 而不是等待一个不会到达的 Terminal Event。
 
 普通产品启用时必须显式设置默认 Profile，Backend 不会按 allowlist 顺序隐式选择。内部 Voice Lab 可在 `PROFILE_SELECTION_ENABLED=true` 时留空默认值，并显式选择 Profiles API 返回的条目。
 

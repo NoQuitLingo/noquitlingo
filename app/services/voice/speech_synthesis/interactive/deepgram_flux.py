@@ -172,7 +172,7 @@ class DeepgramFluxTTSProviderSession:
             )
             normalizer = PCM16ChunkNormalizer()
             clean_terminal = False
-            interrupted = False
+            received_audio = False
             try:
                 while True:
                     waiters: set[asyncio.Task[Any]] = {receiver}
@@ -186,12 +186,15 @@ class DeepgramFluxTTSProviderSession:
                     )
 
                     if cancellation_waiter is not None and cancellation_waiter in done:
-                        interrupted = True
                         cancellation_waiter = None
                         if sender is not None:
                             sender.cancel()
                             await _await_cancelled(sender)
                             sender = None
+                        if not received_audio:
+                            # Flux can buffer a partial turn without producing audio. Its
+                            # Interrupt is ignored in that state, so discard the socket.
+                            break
                         await websocket.send(json.dumps(build_deepgram_interrupt()))
 
                     if sender is not None and sender in done:
@@ -205,6 +208,7 @@ class DeepgramFluxTTSProviderSession:
                                 raise ProviderOutputError(
                                     "Deepgram audio chunk exceeded its size limit"
                                 )
+                            received_audio = received_audio or bool(message)
                             if not cancellation.is_cancelled:
                                 aligned = normalizer.feed(message)
                                 if aligned:
@@ -242,9 +246,6 @@ class DeepgramFluxTTSProviderSession:
                 if not clean_terminal:
                     await self._discard_connection(websocket)
 
-            if interrupted and not clean_terminal:
-                await self._discard_connection(websocket)
-
     async def _send_text(
         self,
         websocket: ProviderWebSocket,
@@ -268,7 +269,6 @@ class DeepgramFluxTTSProviderSession:
                 "model": self._settings.model,
                 "encoding": "linear16",
                 "sample_rate": self._settings.sample_rate_hz,
-                "container": "none",
                 "speed": self._settings.speed,
                 "expressivity": self._settings.expressivity,
             }
@@ -350,14 +350,10 @@ def _raise_for_error_event(event: dict[str, object]) -> None:
 
 
 def _is_turn_terminal(event: dict[str, object]) -> bool:
-    event_type = str(event.get("type") or "").lower().replace("_", "")
-    state = str(event.get("state") or "").lower()
-    if event_type in {"flushed", "turncompleted", "turninfo"} and state in {
-        "",
-        "idle",
-    }:
-        return True
-    return state == "idle" and event_type in {"metadata", "state", "turnstate"}
+    event_type = str(event.get("type") or "").lower().replace("_", "").replace("-", "")
+    # Flushed only acknowledges buffer flush. Deepgram may still send audio until
+    # SpeechMetadata. Interrupted turns end with SpeechInterrupted instead.
+    return event_type in {"speechmetadata", "speechinterrupted"}
 
 
 def _map_provider_event_error(
@@ -389,6 +385,8 @@ def _map_transport_error(exc: Exception, *, provider: str) -> VoiceError:
         return ProviderAuthError(f"{provider} handshake was rejected")
     if status == 429:
         return ProviderRateLimitedError(f"{provider} handshake was rate limited")
+    if status in {400, 404, 422}:
+        return ProviderProtocolError(f"{provider} handshake configuration was rejected")
     return ProviderUnavailableError(
         f"{provider} transport failed with {type(exc).__name__}"
     )

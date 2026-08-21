@@ -75,7 +75,7 @@ class FakeResolver:
             ),
             provider_id="fake",
             secret_ref="env:FAKE_KEY",
-            settings=DeepgramFluxTTSSettings(model="fake-model"),
+            settings=DeepgramFluxTTSSettings(model="flux-fake-en"),
         )
 
     def list_safe_profiles(self, user_id):

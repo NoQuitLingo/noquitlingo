@@ -30,6 +30,9 @@ class QwenTTSRealtimeSettings:
             raise ValueError("Qwen workspace ID cannot be blank")
 
 
+DEEPGRAM_FLUX_SPEEDS = frozenset({0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15})
+
+
 @dataclass(frozen=True)
 class DeepgramFluxTTSSettings:
     model: str
@@ -38,14 +41,14 @@ class DeepgramFluxTTSSettings:
     expressivity: int = 0
 
     def __post_init__(self) -> None:
-        if not self.model.strip():
-            raise ValueError("Deepgram model must be configured")
+        if not self.model.strip().lower().startswith("flux-"):
+            raise ValueError("Deepgram /v2/speak requires a Flux TTS model")
         if self.sample_rate_hz != 24_000:
             raise ValueError("Interactive TTS V1 requires 24 kHz Deepgram output")
-        if not 0.5 <= self.speed <= 2.0:
-            raise ValueError("Deepgram speed must be between 0.5 and 2.0")
-        if not 0 <= self.expressivity <= 100:
-            raise ValueError("Deepgram expressivity must be between 0 and 100")
+        if self.speed not in DEEPGRAM_FLUX_SPEEDS:
+            raise ValueError("Deepgram speed is not supported by Flux TTS")
+        if not -2 <= self.expressivity <= 2:
+            raise ValueError("Deepgram expressivity must be between -2 and 2")
 
 
 InteractiveTTSProviderSettings: TypeAlias = (

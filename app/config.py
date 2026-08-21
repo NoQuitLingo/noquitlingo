@@ -242,7 +242,7 @@ class Settings(BaseSettings):
     QWEN_TTS_REALTIME_VOICE: str = "Cherry"
     QWEN_TTS_REALTIME_INSTRUCTIONS: str = ""
     QWEN_TTS_REALTIME_OPTIMIZE_INSTRUCTIONS: bool = False
-    DEEPGRAM_FLUX_TTS_MODEL: str = "aura-2-thalia-en"
+    DEEPGRAM_FLUX_TTS_MODEL: str = "flux-haley-en"
     DEEPGRAM_FLUX_TTS_SPEED: float = 1.0
     DEEPGRAM_FLUX_TTS_EXPRESSIVITY: int = 0
 
