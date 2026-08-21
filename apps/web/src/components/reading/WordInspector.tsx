@@ -85,6 +85,25 @@ interface HistoryItem {
   context_sentence: string;
 }
 
+const getHistorySourceTitles = (item: HistoryItem) => {
+  const sourceTitle = item.source_title?.trim() || null;
+  const chapterTitle = item.chapter_title?.trim() || null;
+  const primaryTitle =
+    sourceTitle ||
+    chapterTitle ||
+    item.source_label?.trim() ||
+    item.source_id?.trim() ||
+    "Unknown Source";
+  const secondaryTitle =
+    sourceTitle &&
+    chapterTitle &&
+    sourceTitle.toLocaleLowerCase() !== chapterTitle.toLocaleLowerCase()
+      ? chapterTitle
+      : null;
+
+  return { primaryTitle, secondaryTitle };
+};
+
 const getHistorySourceIcon = (sourceType: string) => {
   const normalizedSourceType = sourceType.toLowerCase();
   if (normalizedSourceType.includes("epub")) return BookOpen;
@@ -922,6 +941,8 @@ const WordInspector = ({
                           const SourceIcon = getHistorySourceIcon(
                             item.source_type,
                           );
+                          const { primaryTitle, secondaryTitle } =
+                            getHistorySourceTitles(item);
 
                           return (
                             <div
@@ -956,16 +977,25 @@ const WordInspector = ({
                                   </div>
                                 </div>
 
-                                <div className="mb-3 truncate text-xs font-medium text-text-secondary">
-                                  {item.chapter_title ||
-                                    item.source_title ||
-                                    item.source_label ||
-                                    item.source_id ||
-                                    "Unknown Source"}
-                                  {usageGroup ? (
-                                    <span className="ml-2 text-[10px] text-text-muted">
-                                      ({usageGroup.items.length} contexts)
-                                    </span>
+                                <div className="mb-3 min-w-0">
+                                  <div
+                                    className="truncate text-xs font-medium text-text-secondary"
+                                    title={primaryTitle}
+                                  >
+                                    {primaryTitle}
+                                    {usageGroup ? (
+                                      <span className="ml-2 text-[10px] text-text-muted">
+                                        ({usageGroup.items.length} contexts)
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {secondaryTitle ? (
+                                    <div
+                                      className="mt-0.5 truncate text-[10px] text-text-muted"
+                                      title={secondaryTitle}
+                                    >
+                                      {secondaryTitle}
+                                    </div>
                                   ) : null}
                                 </div>
 

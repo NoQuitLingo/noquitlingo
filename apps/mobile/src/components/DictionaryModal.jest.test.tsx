@@ -177,6 +177,36 @@ describe("Dictionary history presentation", () => {
     expect(getSourceIcon("browser_extension")).toBe(Puzzle);
   });
 
+  it("shows both the book and chapter for reading lookup history", () => {
+    render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        effectiveTab="HISTORY"
+        selectedWord="perennial"
+        dictionaryTabs={[]}
+        history={[
+          {
+            id: 2,
+            source_type: "epub",
+            source_id: "epub:book-a@u2:3",
+            source_title: "A Test Book",
+            chapter_title: "Chapter 2",
+            context_sentence: "These perennial plants return every spring.",
+            created_at: "2026-08-20T12:30:51.255Z",
+          },
+        ]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(screen.getByText("A Test Book")).toBeOnTheScreen();
+    expect(screen.getByText("Chapter 2")).toBeOnTheScreen();
+  });
+
   it("renders the selected collocation as Markdown strong emphasis", () => {
     const { UNSAFE_getByType } = render(
       <DictionaryBodySection

@@ -61,6 +61,25 @@ export const getVocabularySourceLabel = (item: VocabularyContextItem) =>
   item.source_id ||
   item.source_type.replace(/_/g, " ");
 
+export const getVocabularySourceDisplay = (item: VocabularyContextItem) => {
+  const sourceTitle = item.source_title?.trim() || null;
+  const chapterTitle = item.chapter_title?.trim() || null;
+  const primaryTitle =
+    sourceTitle ||
+    chapterTitle ||
+    item.source_label?.trim() ||
+    item.source_id?.trim() ||
+    item.source_type.replace(/_/g, " ");
+  const secondaryTitle =
+    sourceTitle &&
+    chapterTitle &&
+    sourceTitle.toLocaleLowerCase() !== chapterTitle.toLocaleLowerCase()
+      ? chapterTitle
+      : null;
+
+  return { primaryTitle, secondaryTitle };
+};
+
 export const groupVocabularyUsagesBySource = (
   usages: VocabularyContextItem[],
 ): VocabularyUsageGroup[] => {

@@ -117,6 +117,36 @@ describe("WordInspector behavior", () => {
     expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
   });
 
+  it("shows both the book and chapter for reading lookup history", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "perennial",
+        source_type: "epub",
+        source_id: "epub:book-a@u2:3",
+        source_title: "A Test Book",
+        chapter_title: "Chapter 2",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "These perennial plants return every spring.",
+      },
+    ]);
+
+    render(
+      <WordInspector
+        {...baseProps}
+        selectedWord="perennial"
+        currentSentenceContext="These perennial plants return every spring."
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+
+    expect(screen.getByText("A Test Book")).toBeInTheDocument();
+    expect(screen.getByText("Chapter 2")).toBeInTheDocument();
+  });
+
   it("uses a browser-extension icon for extension lookup history", async () => {
     const user = userEvent.setup();
     vi.mocked(getWordContexts).mockResolvedValueOnce([

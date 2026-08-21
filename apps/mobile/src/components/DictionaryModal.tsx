@@ -50,7 +50,7 @@ import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
   emphasizeVocabularyTermInMarkdown,
-  getVocabularySourceLabel,
+  getVocabularySourceDisplay,
   groupVocabularyUsagesBySource,
   type VocabularyContextItem,
   type VocabularyUsageGroup,
@@ -177,6 +177,7 @@ function VocabularyContextCard({
   contextCount?: number;
 }) {
   const SourceIcon = getSourceIcon(item.source_type || "");
+  const { primaryTitle, secondaryTitle } = getVocabularySourceDisplay(item);
 
   return (
     <View
@@ -200,13 +201,25 @@ function VocabularyContextCard({
         </View>
       </View>
 
-      <Text
-        className="text-xs font-medium text-text-secondary mb-2"
-        numberOfLines={1}
-      >
-        {getVocabularySourceLabel(item)}
-        {contextCount && contextCount > 1 ? ` (${contextCount} contexts)` : ""}
-      </Text>
+      <View className="mb-2">
+        <Text
+          className="text-xs font-medium text-text-secondary"
+          numberOfLines={1}
+        >
+          {primaryTitle}
+          {contextCount && contextCount > 1
+            ? ` (${contextCount} contexts)`
+            : ""}
+        </Text>
+        {secondaryTitle ? (
+          <Text
+            className="mt-0.5 text-[10px] text-text-muted"
+            numberOfLines={1}
+          >
+            {secondaryTitle}
+          </Text>
+        ) : null}
+      </View>
 
       <SimpleMarkdown compact style={vocabularyContextStyles.sentence}>
         {emphasizeVocabularyTermInMarkdown(item.context_sentence, selectedWord)}
