@@ -1141,6 +1141,7 @@ export default function VoiceLabScreen() {
                 caption="Protocol V1 · native PCM · transcripts · barge-in"
                 disabled={recordingState === "recording"}
                 onConnectionStateChange={handleConversationStateChange}
+                showAudioEngineSelector
                 title="Realtime Conversation V1"
               />
             </>

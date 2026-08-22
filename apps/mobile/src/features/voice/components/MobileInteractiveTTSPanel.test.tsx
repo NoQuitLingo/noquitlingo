@@ -11,6 +11,8 @@ const harness = vi.hoisted(() => ({
   callbacks: null as Record<string, (...args: any[]) => void> | null,
   client: null as any,
   player: null as any,
+  playerCallbacks: null as Record<string, (...args: any[]) => void> | null,
+  selectedEngine: null as string | null,
 }));
 
 vi.mock("lucide-react-native", () => {
@@ -56,18 +58,34 @@ vi.mock("../../../services/voice/InteractiveTTSClient", () => ({
   },
 }));
 
-vi.mock("../../../services/voice/MobilePcmStreamPlayer", () => ({
-  MobilePcmStreamPlayer: class {
-    prepare = vi.fn(async () => undefined);
-    enqueue = vi.fn();
-    finish = vi.fn();
-    stop = vi.fn();
-    close = vi.fn();
-
-    constructor() {
-      harness.player = this;
-    }
-  },
+vi.mock("../../../services/voice/createVoiceLabAudioSession", () => ({
+  VOICE_LAB_AUDIO_ENGINES: [
+    {
+      id: "expo-wav",
+      label: "Expo WAV",
+      detail: "working baseline · temporary files",
+    },
+    {
+      id: "rnaa-pcm",
+      label: "RNAA PCM",
+      detail: "experimental · direct memory queue",
+    },
+  ],
+  createVoiceLabAudioSession: vi.fn(
+    (engine: string, callbacks: Record<string, (...args: any[]) => void>) => {
+      harness.selectedEngine = engine;
+      harness.playerCallbacks = callbacks;
+      harness.player = {
+        prepare: vi.fn(async () => undefined),
+        startCapture: vi.fn(async () => undefined),
+        enqueueOutput: vi.fn(),
+        finishOutput: vi.fn(),
+        clearOutput: vi.fn(),
+        close: vi.fn(async () => undefined),
+      };
+      return harness.player;
+    },
+  ),
 }));
 
 describe("MobileInteractiveTTSPanel", () => {
@@ -75,14 +93,18 @@ describe("MobileInteractiveTTSPanel", () => {
     harness.callbacks = null;
     harness.client = null;
     harness.player = null;
+    harness.playerCallbacks = null;
+    harness.selectedEngine = null;
   });
 
   it("connects, incrementally sends text, interrupts, and stays reusable", async () => {
     renderWithProviders(<MobileInteractiveTTSPanel />);
 
     await waitFor(() => expect(screen.getByText("Deepgram Flux")).toBeTruthy());
+    fireEvent.press(screen.getByTestId("interactive-tts-engine-rnaa-pcm"));
     fireEvent.press(screen.getByTestId("interactive-tts-connect"));
     await waitFor(() => expect(screen.getByText("Disconnect")).toBeTruthy());
+    expect(harness.selectedEngine).toBe("rnaa-pcm");
     expect(harness.client.connect).toHaveBeenCalledWith("flux");
     expect(harness.player.prepare).toHaveBeenCalledTimes(1);
 
@@ -100,7 +122,7 @@ describe("MobileInteractiveTTSPanel", () => {
     );
 
     harness.callbacks?.onAudioChunk?.(new Uint8Array([1, 0]).buffer, "utt-1");
-    expect(harness.player.enqueue).toHaveBeenCalledTimes(1);
+    expect(harness.player.enqueueOutput).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("interactive-tts-interrupt"));
     expect(harness.client.interrupt).toHaveBeenCalledWith("mobile_voice_lab");
@@ -110,7 +132,7 @@ describe("MobileInteractiveTTSPanel", () => {
       utterance_id: "utt-1",
       status: "completed",
     });
-    expect(harness.player.finish).toHaveBeenCalledTimes(1);
+    expect(harness.player.finishOutput).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(screen.getByText(/Connection remains reusable/)).toBeTruthy(),
     );

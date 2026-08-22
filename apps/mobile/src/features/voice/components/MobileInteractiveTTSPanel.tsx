@@ -16,7 +16,12 @@ import {
   type InteractiveTTSConnectionState,
   type InteractiveTTSProfile,
 } from "../../../services/voice/InteractiveTTSClient";
-import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
+import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
+import {
+  createVoiceLabAudioSession,
+  type VoiceLabAudioEngine,
+  VOICE_LAB_AUDIO_ENGINES,
+} from "../../../services/voice/createVoiceLabAudioSession";
 import { colorTokens, rgbaToken } from "../../../styles";
 
 const DEFAULT_TEXT =
@@ -44,8 +49,10 @@ export default function MobileInteractiveTTSPanel({
   const [audioBytes, setAudioBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loadingProfiles, setLoadingProfiles] = useState(true);
+  const [audioEngine, setAudioEngine] =
+    useState<VoiceLabAudioEngine>("expo-wav");
   const clientRef = useRef<InteractiveTTSClient | null>(null);
-  const playerRef = useRef<MobilePcmStreamPlayer | null>(null);
+  const playerRef = useRef<RealtimeVoiceAudioSession | null>(null);
   const streamGenerationRef = useRef(0);
   const connectionGenerationRef = useRef(0);
   const connectInFlightRef = useRef(false);
@@ -86,7 +93,7 @@ export default function MobileInteractiveTTSPanel({
       clientRef.current = null;
       playerRef.current = null;
       client?.disconnect();
-      player?.close();
+      void player?.close();
     };
   }, []);
 
@@ -117,7 +124,7 @@ export default function MobileInteractiveTTSPanel({
     setAudioBytes(0);
     setStatus("Connecting to interactive speech synthesis…");
 
-    const player = new MobilePcmStreamPlayer({
+    const player = createVoiceLabAudioSession(audioEngine, {
       onError: (cause) => {
         if (!mountedRef.current) return;
         setError(cause.message);
@@ -132,14 +139,14 @@ export default function MobileInteractiveTTSPanel({
         if (mountedRef.current) {
           setAudioBytes((current) => current + chunk.byteLength);
         }
-        player.enqueue(chunk);
+        player.enqueueOutput(chunk);
       },
       onError: (event) => {
         if (!mountedRef.current) return;
         setError(event.message);
         setStatus(`Protocol error: ${event.code}`);
       },
-      onPlaybackReset: () => player.stop(),
+      onPlaybackReset: () => player.clearOutput(),
       onStateChange: (state) => {
         if (mountedRef.current) setConnectionState(state);
       },
@@ -148,7 +155,7 @@ export default function MobileInteractiveTTSPanel({
       },
       onUtteranceDone: (event) => {
         if (!mountedRef.current) return;
-        if (event.status === "completed") player.finish();
+        if (event.status === "completed") player.finishOutput();
         setUtteranceActive(false);
         setStatus(
           event.status === "completed"
@@ -161,7 +168,7 @@ export default function MobileInteractiveTTSPanel({
         if (clientRef.current === client) {
           clientRef.current = null;
           playerRef.current = null;
-          player.close();
+          void player.close();
         }
         if (mountedRef.current) {
           setUtteranceActive(false);
@@ -179,7 +186,7 @@ export default function MobileInteractiveTTSPanel({
         connectionGenerationRef.current !== generation
       ) {
         client.disconnect();
-        player.close();
+        void player.close();
         return;
       }
       const ready = await client.connect(selectedProfileId);
@@ -189,14 +196,14 @@ export default function MobileInteractiveTTSPanel({
         connectionGenerationRef.current !== generation
       ) {
         client.disconnect();
-        player.close();
+        void player.close();
         return;
       }
       connectInFlightRef.current = false;
-      setStatus(`Connected with ${ready.profile_id}.`);
+      setStatus(`Connected with ${ready.profile_id} via ${audioEngine}.`);
     } catch (cause) {
       client.disconnect();
-      player.close();
+      void player.close();
       if (clientRef.current === client) clientRef.current = null;
       if (playerRef.current === player) playerRef.current = null;
       connectInFlightRef.current = false;
@@ -220,7 +227,7 @@ export default function MobileInteractiveTTSPanel({
     setAudioBytes(0);
     setUtteranceActive(true);
     setStatus("Streaming text chunks…");
-    playerRef.current?.stop();
+    playerRef.current?.clearOutput();
 
     try {
       const utteranceId = client.startUtterance(
@@ -261,7 +268,7 @@ export default function MobileInteractiveTTSPanel({
     try {
       await client?.close();
     } finally {
-      player?.close();
+      await player?.close();
       if (mountedRef.current) {
         setConnectionState("disconnected");
         setStatus("Disconnected.");
@@ -280,6 +287,41 @@ export default function MobileInteractiveTTSPanel({
           </Text>
         </View>
         <StateBadge state={connectionState} />
+      </View>
+
+      <Text style={styles.label}>Voice Lab playback engine</Text>
+      <View style={styles.engineRow}>
+        {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
+          const selected = engine.id === audioEngine;
+          return (
+            <Pressable
+              accessibilityLabel={`Use ${engine.label} playback`}
+              accessibilityRole="button"
+              accessibilityState={{
+                selected,
+                disabled: connectionState !== "disconnected" || disabled,
+              }}
+              disabled={connectionState !== "disconnected" || disabled}
+              key={engine.id}
+              onPress={() => setAudioEngine(engine.id)}
+              style={[
+                styles.engineChoice,
+                selected && styles.engineChoiceSelected,
+              ]}
+              testID={`interactive-tts-engine-${engine.id}`}
+            >
+              <Text
+                style={[
+                  styles.engineName,
+                  selected && styles.engineNameSelected,
+                ]}
+              >
+                {engine.label}
+              </Text>
+              <Text style={styles.engineDetail}>{engine.detail}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <Text style={styles.label}>Backend profile</Text>
@@ -388,7 +430,8 @@ export default function MobileInteractiveTTSPanel({
           {status}
         </Text>
         <Text style={styles.metric}>
-          {Math.round(audioBytes / 1_024)} KiB{playing ? " · playing" : ""}
+          {audioEngine} · {Math.round(audioBytes / 1_024)} KiB
+          {playing ? " · playing" : ""}
         </Text>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -487,6 +530,27 @@ const styles = StyleSheet.create({
     marginTop: 4,
     textTransform: "uppercase",
   },
+  engineRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  engineChoice: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    flex: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  engineChoiceSelected: {
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
+    borderColor: colorTokens.status.info,
+  },
+  engineName: {
+    color: colorTokens.text.secondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  engineNameSelected: { color: colorTokens.status.info },
+  engineDetail: { color: colorTokens.text.muted, fontSize: 9, marginTop: 3 },
   profileRow: { gap: 8, paddingBottom: 12 },
   profileChip: {
     backgroundColor: colorTokens.surface.canvas,

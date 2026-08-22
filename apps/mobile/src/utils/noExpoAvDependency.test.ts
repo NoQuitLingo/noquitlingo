@@ -42,7 +42,7 @@ describe("mobile audio dependencies", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("does not keep deferred native audio engines in the mobile runtime", () => {
+  it("keeps RNAA experimental and leaves Track Player deferred", () => {
     const packageJson = JSON.parse(
       readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
     ) as {
@@ -58,38 +58,66 @@ describe("mobile audio dependencies", () => {
       ...(packageJson.dependencies || {}),
       ...(packageJson.devDependencies || {}),
     };
-    const deferredPackages = [
-      "react-native-audio-api",
-      "react-native-track-player",
-    ];
-    const sourceOffenders = collectFiles(MOBILE_ROOT)
-      .filter((path) => !path.endsWith("noExpoAvDependency.test.ts"))
-      .filter((path) => {
-        const content = readFileSync(path, "utf8");
-        return deferredPackages.some((packageName) =>
-          content.includes(packageName),
-        );
-      })
-      .map((path) => relative(MOBILE_ROOT, path).replace(/\\/g, "/"));
     const plugins = appJson.expo?.plugins || [];
 
-    for (const packageName of deferredPackages) {
-      expect(dependencies).not.toHaveProperty(packageName);
-      expect(plugins).not.toContain(packageName);
-      expect(
-        plugins.some(
-          (plugin) => Array.isArray(plugin) && plugin[0] === packageName,
-        ),
-      ).toBe(false);
-    }
-    expect(sourceOffenders).toEqual([]);
+    expect(dependencies["react-native-audio-api"]).toBe("0.13.3");
+    expect(
+      plugins.find(
+        (plugin) =>
+          Array.isArray(plugin) && plugin[0] === "react-native-audio-api",
+      ),
+    ).toEqual([
+      "react-native-audio-api",
+      {
+        iosBackgroundMode: false,
+        androidPermissions: [],
+        androidForegroundService: false,
+        androidFSTypes: [],
+        disableFFmpeg: true,
+        disableStaticExternalLibs: true,
+      },
+    ]);
+
+    const allowedRnaaReferences = new Set([
+      "app.json",
+      "package.json",
+      "src/services/voice/RnaaRealtimeVoiceAudioSession.test.ts",
+      "src/services/voice/RnaaRealtimeVoiceAudioSession.ts",
+      "src/services/voice/expoAudioDuplexPatch.test.ts",
+    ]);
+    const rnaaOffenders = collectFiles(MOBILE_ROOT)
+      .filter((path) => !path.endsWith("noExpoAvDependency.test.ts"))
+      .filter((path) =>
+        readFileSync(path, "utf8").includes("react-native-audio-api"),
+      )
+      .map((path) => relative(MOBILE_ROOT, path).replace(/\\/g, "/"))
+      .filter((path) => !allowedRnaaReferences.has(path));
+    expect(rnaaOffenders).toEqual([]);
+
+    expect(dependencies).not.toHaveProperty("react-native-track-player");
+    expect(plugins).not.toContain("react-native-track-player");
+    expect(
+      plugins.some(
+        (plugin) =>
+          Array.isArray(plugin) && plugin[0] === "react-native-track-player",
+      ),
+    ).toBe(false);
+    const trackPlayerOffenders = collectFiles(MOBILE_ROOT)
+      .filter((path) => !path.endsWith("noExpoAvDependency.test.ts"))
+      .filter((path) =>
+        readFileSync(path, "utf8").includes("react-native-track-player"),
+      )
+      .map((path) => relative(MOBILE_ROOT, path).replace(/\\/g, "/"));
+    expect(trackPlayerOffenders).toEqual([]);
   });
 });
 
 describe("mobile reading renderer boundary", () => {
   it("does not reintroduce the old WebView/htmlGenerator reading path", () => {
     const readingFiles = collectFiles(MOBILE_ROOT).filter((path) =>
-      relative(MOBILE_ROOT, path).replace(/\\/g, "/").startsWith("app/reading/"),
+      relative(MOBILE_ROOT, path)
+        .replace(/\\/g, "/")
+        .startsWith("app/reading/"),
     );
     const nativeReadingFiles = collectFiles(MOBILE_ROOT).filter((path) =>
       relative(MOBILE_ROOT, path)
@@ -128,7 +156,8 @@ describe("mobile WebView dependency boundary", () => {
       .filter((path) => {
         const relativePath = relative(MOBILE_ROOT, path).replace(/\\/g, "/");
         if (
-          relativePath === "src/features/pdf-webview/WebViewPdfReaderScreen.tsx" ||
+          relativePath ===
+            "src/features/pdf-webview/WebViewPdfReaderScreen.tsx" ||
           relativePath.startsWith("app/pdf-webview/")
         ) {
           return false;

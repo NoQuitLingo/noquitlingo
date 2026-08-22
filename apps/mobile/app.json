@@ -16,10 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "UIBackgroundModes": [
-          "audio",
-          "fetch"
-        ]
+        "UIBackgroundModes": ["audio", "fetch"]
       },
       "bundleIdentifier": "com.lumoralingo.practice"
     },
@@ -45,6 +42,17 @@
       "expo-router",
       "./plugins/with-expo-audio-playback",
       "expo-audio",
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": false,
+          "androidPermissions": [],
+          "androidForegroundService": false,
+          "androidFSTypes": [],
+          "disableFFmpeg": true,
+          "disableStaticExternalLibs": true
+        }
+      ],
       "expo-image",
       [
         "expo-image-picker",

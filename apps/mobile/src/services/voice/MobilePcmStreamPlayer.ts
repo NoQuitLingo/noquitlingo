@@ -5,6 +5,7 @@ import {
   type AudioPlaylist,
 } from "expo-audio";
 import { File, FileMode, Paths } from "expo-file-system";
+import { Platform } from "react-native";
 
 import {
   PCM16_BYTES_PER_SAMPLE,
@@ -62,6 +63,8 @@ export class MobilePcmStreamPlayer {
       playsInSilentMode: true,
       shouldPlayInBackground: false,
       shouldRouteThroughEarpiece: false,
+      shouldUseVoiceCommunicationAndroid:
+        Platform.OS === "android" && this.duplex,
     });
     this.ensurePlaylist();
     this.prepared = true;
@@ -104,7 +107,7 @@ export class MobilePcmStreamPlayer {
     this.onPlaybackChange?.(false);
   }
 
-  close(): void {
+  async close(): Promise<void> {
     this.stop();
     for (const subscription of this.subscriptions) subscription.remove();
     this.subscriptions = [];
@@ -115,6 +118,15 @@ export class MobilePcmStreamPlayer {
     }
     this.playlist = null;
     this.prepared = false;
+    if (this.duplex) {
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+        shouldRouteThroughEarpiece: false,
+        shouldUseVoiceCommunicationAndroid: false,
+      });
+    }
   }
 
   private ensurePlaylist(): AudioPlaylist {

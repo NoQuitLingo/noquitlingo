@@ -29,4 +29,5 @@ allowBuilds:
 
 patchedDependencies:
   expo-audio@56.0.13: patches/expo-audio@56.0.13.patch
+  react-native-audio-api@0.13.3: patches/react-native-audio-api@0.13.3.patch
   react-native-css-interop@0.2.6: patches/react-native-css-interop@0.2.6.patch

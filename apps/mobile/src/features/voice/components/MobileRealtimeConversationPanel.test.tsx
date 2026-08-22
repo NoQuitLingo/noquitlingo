@@ -66,18 +66,24 @@ vi.mock("../../../services/voice/RealtimeConversationClient", () => ({
   },
 }));
 
-vi.mock("../../../services/voice/MobilePcmStreamPlayer", () => ({
-  MobilePcmStreamPlayer: class {
-    prepare = vi.fn(async () => undefined);
-    enqueue = vi.fn();
-    finish = vi.fn();
-    stop = vi.fn();
-    close = vi.fn();
-
-    constructor() {
-      harness.player = this;
-    }
-  },
+vi.mock("../../../services/voice/createVoiceLabAudioSession", () => ({
+  VOICE_LAB_AUDIO_ENGINES: [
+    { id: "expo-wav", label: "Expo WAV", detail: "working baseline" },
+    { id: "rnaa-pcm", label: "RNAA PCM", detail: "experimental" },
+  ],
+  createVoiceLabAudioSession: vi.fn(() => {
+    const clearOutput = vi.fn();
+    harness.player = {
+      prepare: vi.fn(async () => undefined),
+      startCapture: vi.fn(async () => undefined),
+      enqueueOutput: vi.fn(),
+      finishOutput: vi.fn(),
+      clearOutput,
+      stop: clearOutput,
+      close: vi.fn(async () => undefined),
+    };
+    return harness.player;
+  }),
 }));
 
 describe("MobileRealtimeConversationPanel", () => {

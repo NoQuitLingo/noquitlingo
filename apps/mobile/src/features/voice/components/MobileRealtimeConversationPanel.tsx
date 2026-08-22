@@ -15,7 +15,12 @@ import {
   type AudioStreamBuffer,
 } from "expo-audio";
 
-import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
+import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
+import {
+  createVoiceLabAudioSession,
+  type VoiceLabAudioEngine,
+  VOICE_LAB_AUDIO_ENGINES,
+} from "../../../services/voice/createVoiceLabAudioSession";
 import {
   RealtimeConversationClient,
   type ConversationTranscriptEvent,
@@ -53,6 +58,7 @@ interface MobileRealtimeConversationPanelProps {
     state: RealtimeConversationConnectionState,
   ) => void;
   onSessionStarted?: (profileId: string) => void;
+  showAudioEngineSelector?: boolean;
   showInstruction?: boolean;
   startLabel?: string;
   title?: string;
@@ -64,6 +70,7 @@ export default function MobileRealtimeConversationPanel({
   initialInstruction = DEFAULT_INSTRUCTION,
   onConnectionStateChange,
   onSessionStarted,
+  showAudioEngineSelector = false,
   showInstruction = true,
   startLabel = "Start session",
   title = "Realtime Conversation V1",
@@ -80,8 +87,10 @@ export default function MobileRealtimeConversationPanel({
   const [outputBytes, setOutputBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [transcripts, setTranscripts] = useState<TranscriptRow[]>([]);
+  const [audioEngine, setAudioEngine] =
+    useState<VoiceLabAudioEngine>("expo-wav");
   const clientRef = useRef<RealtimeConversationClient | null>(null);
-  const playerRef = useRef<MobilePcmStreamPlayer | null>(null);
+  const playerRef = useRef<RealtimeVoiceAudioSession | null>(null);
   const mountedRef = useRef(true);
   const sessionGenerationRef = useRef(0);
   const startInFlightRef = useRef(false);
@@ -143,7 +152,7 @@ export default function MobileRealtimeConversationPanel({
     try {
       await client?.close();
     } finally {
-      player?.close();
+      await player?.close();
       if (mountedRef.current) {
         setConnectionState("disconnected");
         setPhase("idle");
@@ -181,7 +190,7 @@ export default function MobileRealtimeConversationPanel({
       clientRef.current = null;
       playerRef.current = null;
       client?.disconnect();
-      player?.close();
+      void player?.close();
     };
   }, []);
 
@@ -229,24 +238,35 @@ export default function MobileRealtimeConversationPanel({
       return;
     }
 
-    const player = new MobilePcmStreamPlayer({
-      duplex: true,
-      onError: (cause) => {
-        if (!mountedRef.current) return;
-        setError(cause.message);
-        setPhase("error");
-        setStatus("Conversation audio playback failed.");
+    const player = createVoiceLabAudioSession(
+      audioEngine,
+      {
+        onInputPcm: (pcm16) => {
+          const activeClient = clientRef.current;
+          if (!activeClient || activeClient.connectionState !== "ready") return;
+          if (mountedRef.current) {
+            setMicrophoneLevel(calculatePcm16Level(pcm16));
+          }
+          activeClient.sendAudio(pcm16);
+        },
+        onError: (cause) => {
+          if (!mountedRef.current) return;
+          setError(cause.message);
+          setPhase("error");
+          setStatus("Conversation audio failed.");
+        },
+        onPlaybackChange: (nextPlaying) => {
+          if (mountedRef.current) setPlaying(nextPlaying);
+        },
       },
-      onPlaybackChange: (nextPlaying) => {
-        if (mountedRef.current) setPlaying(nextPlaying);
-      },
-    });
+      "duplex",
+    );
     const client = new RealtimeConversationClient({
       onAudioChunk: (chunk) => {
         if (mountedRef.current) {
           setOutputBytes((current) => current + chunk.byteLength);
         }
-        player.enqueue(chunk);
+        player.enqueueOutput(chunk);
       },
       onError: (event) => {
         if (!mountedRef.current) return;
@@ -259,21 +279,21 @@ export default function MobileRealtimeConversationPanel({
         setPhase("listening");
         setStatus("Listening continuously. Speak naturally.");
       },
-      onPlaybackReset: () => player.stop(),
+      onPlaybackReset: () => player.clearOutput(),
       onResponseStarted: () => {
-        player.stop();
+        player.clearOutput();
         if (!mountedRef.current) return;
         setPhase("responding");
         setStatus("Assistant is responding; speak to barge in.");
       },
       onResponseDone: (event) => {
         if (event.status === "completed") {
-          player.finish();
+          player.finishOutput();
           if (mountedRef.current) {
             setStatus("Response complete; listening for the next turn.");
           }
         } else {
-          player.stop();
+          player.clearOutput();
           if (mountedRef.current) {
             setStatus(`Response ${event.status}; listening continues.`);
           }
@@ -297,7 +317,7 @@ export default function MobileRealtimeConversationPanel({
         if (clientRef.current === client) {
           clientRef.current = null;
           playerRef.current = null;
-          player.close();
+          void player.close();
           setPhase("idle");
           setStatus("Conversation disconnected.");
         }
@@ -315,7 +335,7 @@ export default function MobileRealtimeConversationPanel({
       await player.prepare();
       if (!mountedRef.current || sessionGenerationRef.current !== generation) {
         client.disconnect();
-        player.close();
+        void player.close();
         return;
       }
       const ready = await client.connect({ systemInstruction: instruction });
@@ -325,10 +345,14 @@ export default function MobileRealtimeConversationPanel({
         sessionGenerationRef.current !== generation
       ) {
         client.disconnect();
-        player.close();
+        void player.close();
         return;
       }
-      await audioStreamRef.current.start();
+      if (audioEngine === "rnaa-pcm") {
+        await player.startCapture();
+      } else {
+        await audioStreamRef.current.start();
+      }
       startInFlightRef.current = false;
       setPhase("listening");
       setStatus(`Listening with ${ready.profile_id}.`);
@@ -340,7 +364,7 @@ export default function MobileRealtimeConversationPanel({
         // Capture may not have started.
       }
       client.disconnect();
-      player.close();
+      void player.close();
       if (clientRef.current === client) clientRef.current = null;
       if (playerRef.current === player) playerRef.current = null;
       startInFlightRef.current = false;
@@ -355,7 +379,7 @@ export default function MobileRealtimeConversationPanel({
 
   const interrupt = () => {
     clientRef.current?.interrupt();
-    playerRef.current?.stop();
+    playerRef.current?.clearOutput();
     setStatus("Response interruption requested; microphone remains live.");
   };
 
@@ -374,6 +398,45 @@ export default function MobileRealtimeConversationPanel({
           <Text style={styles.badgeText}>{phase}</Text>
         </View>
       </View>
+
+      {showAudioEngineSelector ? (
+        <>
+          <Text style={styles.label}>Voice Lab duplex engine</Text>
+          <View style={styles.engineRow}>
+            {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
+              const selected = engine.id === audioEngine;
+              return (
+                <Pressable
+                  accessibilityLabel={`Use ${engine.label} duplex audio`}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    selected,
+                    disabled: connectionState !== "disconnected" || disabled,
+                  }}
+                  disabled={connectionState !== "disconnected" || disabled}
+                  key={engine.id}
+                  onPress={() => setAudioEngine(engine.id)}
+                  style={[
+                    styles.engineChoice,
+                    selected && styles.engineChoiceSelected,
+                  ]}
+                  testID={`conversation-engine-${engine.id}`}
+                >
+                  <Text
+                    style={[
+                      styles.engineName,
+                      selected && styles.engineNameSelected,
+                    ]}
+                  >
+                    {engine.label}
+                  </Text>
+                  <Text style={styles.engineDetail}>{engine.detail}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
 
       {showInstruction ? (
         <>
@@ -399,7 +462,8 @@ export default function MobileRealtimeConversationPanel({
           />
         </View>
         <Text style={styles.metric}>
-          mic {Math.round(microphoneLevel * 100)}% · output{" "}
+          {showAudioEngineSelector ? `${audioEngine} · ` : ""}mic{" "}
+          {Math.round(microphoneLevel * 100)}% · output{" "}
           {Math.round(outputBytes / 1_024)} KiB{playing ? " · playing" : ""}
         </Text>
       </View>
@@ -565,6 +629,27 @@ const styles = StyleSheet.create({
     marginBottom: 7,
     textTransform: "uppercase",
   },
+  engineRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  engineChoice: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    flex: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  engineChoiceSelected: {
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
+    borderColor: colorTokens.status.info,
+  },
+  engineName: {
+    color: colorTokens.text.secondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  engineNameSelected: { color: colorTokens.status.info },
+  engineDetail: { color: colorTokens.text.muted, fontSize: 9, marginTop: 3 },
   textInput: {
     backgroundColor: colorTokens.surface.canvas,
     borderColor: colorTokens.border.default,
