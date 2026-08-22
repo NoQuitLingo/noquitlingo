@@ -9,9 +9,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
-import type { ReadingReviewSignalPayload } from "../readingReviewSignals";
+import type { ReadingReviewAgendaItem } from "../readingReviewNavigation";
 
 interface ReadingReviewSheetProps {
   visible: boolean;
@@ -19,23 +19,24 @@ interface ReadingReviewSheetProps {
   reviewSessionId: number | null;
   isReviewSessionLoading: boolean;
   isReviewSubmitting: boolean;
-  signals: ReadingReviewSignalPayload[];
+  targets: ReadingReviewAgendaItem[];
+  savedLookupCount: number;
   onClose: () => void;
   onJumpToSentence: (sentenceIndex: number) => void;
   onComplete: () => void;
 }
 
-// Mobile counterpart of the desktop ReadingContentReviewSidebar: same content
-// model (session state, collected unclear words/phrases, remove one, clear all,
-// sticky Complete + Abandon) presented as a bottom sheet instead of a fixed
-// right-hand panel. See docs/plans/2026-06-12-review-workspace-design.md.
+// Mobile counterpart of the desktop ReadingContentReviewSidebar. It presents
+// the review agenda while lookups remain durable session signals behind the
+// scenes. See docs/plans/2026-06-12-review-workspace-design.md.
 export function ReadingReviewSheet({
   visible,
   title,
   reviewSessionId,
   isReviewSessionLoading,
   isReviewSubmitting,
-  signals,
+  targets,
+  savedLookupCount,
   onClose,
   onJumpToSentence,
   onComplete,
@@ -43,6 +44,9 @@ export function ReadingReviewSheet({
   const insets = useSafeAreaInsets();
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
+  const revisitedTargetCount = targets.filter(
+    (target) => target.wasLookedUpAgain,
+  ).length;
 
   // Guard the session-gated actions in the handler too, not only via the
   // disabled prop, so the contract holds regardless of how the press is fired.
@@ -83,52 +87,78 @@ export function ReadingReviewSheet({
         </View>
 
         <Text style={styles.helperText}>
-          Each lookup is saved immediately. You can leave and continue this
-          session later without changing its review date.
+          These are the saved targets for this review. Select one to jump to its
+          sentence. Any lookup you make is still saved immediately.
         </Text>
 
         <View style={styles.listHeader}>
-          <Text style={styles.listHeaderTitle}>Unclear words and phrases</Text>
+          <Text style={styles.listHeaderTitle}>Review targets</Text>
+          {targets.length > 0 ? (
+            <Text style={styles.listHeaderMeta}>
+              {revisitedTargetCount} looked up again
+            </Text>
+          ) : null}
         </View>
 
         <ScrollView
           style={styles.list}
           contentContainerStyle={styles.listContent}
         >
-          {signals.length === 0 ? (
+          {targets.length === 0 ? (
             <View testID="reading-review-empty" style={styles.emptyState}>
               <Text style={styles.emptyText}>
-                Nothing collected yet. Tap a word or phrase in the article to
-                add it here and open the lookup popup.
+                No review targets are available for this session. Lookups are
+                still saved automatically.
               </Text>
             </View>
           ) : (
-            signals.map((signal) => {
-              const isPhrase = signal.query_type === "phrase";
-              return (
-                <Pressable
-                  key={signal.signal_key}
-                  testID={`reading-review-row-${signal.signal_key}`}
-                  style={styles.row}
-                  onPress={() => onJumpToSentence(signal.sentence_index)}
-                >
-                  <View style={styles.rowBody}>
-                    <View style={styles.rowTextBlock}>
-                      <Text style={styles.rowText} numberOfLines={1}>
-                        {signal.normalized_query}
-                      </Text>
-                      <Text style={styles.rowMeta}>
-                        {isPhrase ? "phrase" : "word"} · sentence{" "}
-                        {signal.sentence_index + 1}
-                      </Text>
-                    </View>
+            targets.map((target) => (
+              <Pressable
+                key={target.key}
+                testID={`reading-review-target-${target.sentenceIndex}-${target.text}`}
+                accessibilityLabel={`Jump to ${target.text}, sentence ${target.sentenceIndex + 1}`}
+                style={styles.row}
+                onPress={() => {
+                  onClose();
+                  onJumpToSentence(target.sentenceIndex);
+                }}
+              >
+                <View style={styles.rowBody}>
+                  <View style={styles.rowTextBlock}>
+                    <Text style={styles.rowText} numberOfLines={1}>
+                      {target.text}
+                    </Text>
+                    <Text style={styles.rowMeta}>
+                      {target.queryType} · sentence {target.sentenceIndex + 1}
+                    </Text>
                   </View>
-                  <Text style={styles.rowContext} numberOfLines={2}>
-                    {signal.sentence_text || "No sentence context"}
-                  </Text>
-                </Pressable>
-              );
-            })
+                  <View
+                    style={[
+                      styles.targetStatus,
+                      target.wasLookedUpAgain
+                        ? styles.targetStatusRevisited
+                        : null,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.targetStatusText,
+                        target.wasLookedUpAgain
+                          ? styles.targetStatusTextRevisited
+                          : null,
+                      ]}
+                    >
+                      {target.wasLookedUpAgain
+                        ? "Looked up again"
+                        : "To review"}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.rowContext} numberOfLines={2}>
+                  {target.sentenceText || "No sentence context"}
+                </Text>
+              </Pressable>
+            ))
           )}
         </ScrollView>
 
@@ -143,7 +173,7 @@ export function ReadingReviewSheet({
               {isReviewSessionLoading
                 ? "Starting review session..."
                 : reviewSessionId
-                  ? `Review session #${reviewSessionId} is active.`
+                  ? `Review session #${reviewSessionId} is active. ${savedLookupCount} lookup${savedLookupCount === 1 ? "" : "s"} saved this session.`
                   : "Session unavailable. Reload this review if actions stay disabled."}
             </Text>
           </View>
@@ -205,28 +235,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
   },
-  countBadge: {
-    alignItems: "flex-end",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.canvas,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  countLabel: {
-    color: colorTokens.text.muted,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-  },
-  countValue: {
-    marginTop: 2,
-    color: colorTokens.text.primary,
-    fontSize: 20,
-    fontWeight: "700",
-  },
   closeButton: {
     alignItems: "center",
     justifyContent: "center",
@@ -258,13 +266,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
-  clearAllText: {
-    color: colorTokens.action.primaryBg,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  clearAllDisabled: {
+  listHeaderMeta: {
     color: colorTokens.text.muted,
+    fontSize: 11,
   },
   list: {
     flexShrink: 1,
@@ -304,12 +308,25 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
-  removeButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    width: 28,
-    height: 28,
+  targetStatus: {
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.surface.canvas,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  targetStatusRevisited: {
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.3),
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+  },
+  targetStatusText: {
+    color: colorTokens.text.muted,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  targetStatusTextRevisited: {
+    color: colorTokens.action.primaryBg,
   },
   rowContext: {
     marginTop: 8,
@@ -368,26 +385,6 @@ const styles = StyleSheet.create({
   },
   completeText: {
     color: colorTokens.text.inverse,
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  abandonButton: {
-    width: 126,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-  },
-  abandonText: {
-    color: colorTokens.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,

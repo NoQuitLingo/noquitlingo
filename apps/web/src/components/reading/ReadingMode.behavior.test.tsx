@@ -78,6 +78,9 @@ interface MockReaderViewProps {
     { status?: string | null; progressPercent?: number | null }
   >;
   onInitialPositionReady?: (articleId: string) => void;
+  resumeSentenceIndexOverride?: number | null;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   onVisibleSentenceRangeChange?: (
     range: { start: number; end: number } | null,
   ) => void;
@@ -113,6 +116,7 @@ const readerViewMocks = vi.hoisted(() => ({
   publishVisibleRange: null as
     | ((range: { start: number; end: number } | null) => void)
     | null,
+  resumeSentenceIndexOverrides: [] as Array<number | null | undefined>,
 }));
 const highlightStateMocks = vi.hoisted(() => ({
   studyWordSet: new Set<string>(),
@@ -147,6 +151,15 @@ vi.mock("./ReaderView", async () => {
   return {
     default: function MockReaderView(props: MockReaderViewProps) {
       const { article, onInitialPositionReady, trackerRef } = props;
+      const lastOverride = readerViewMocks.resumeSentenceIndexOverrides.at(-1);
+      if (
+        readerViewMocks.resumeSentenceIndexOverrides.length === 0 ||
+        lastOverride !== props.resumeSentenceIndexOverride
+      ) {
+        readerViewMocks.resumeSentenceIndexOverrides.push(
+          props.resumeSentenceIndexOverride,
+        );
+      }
       React.useEffect(() => {
         readerViewMocks.publishVisibleRange =
           props.onVisibleSentenceRangeChange || null;
@@ -177,7 +190,7 @@ vi.mock("./ReaderView", async () => {
       }, [article.id, onInitialPositionReady]);
 
       return (
-        <div>
+        <div data-testid="reader-view">
           <div>{props.reviewWorkspaceHeader}</div>
           {props.customWordbookBanner ? (
             <div>
@@ -198,6 +211,16 @@ vi.mock("./ReaderView", async () => {
           </div>
           <div data-testid="study-phrases">
             {Array.from(article.studyPhraseSet || [])
+              .sort()
+              .join(", ")}
+          </div>
+          <div data-testid="emphasized-study-words">
+            {Array.from(props.emphasizedStudyWordSet || [])
+              .sort()
+              .join(", ")}
+          </div>
+          <div data-testid="emphasized-study-phrases">
+            {Array.from(props.emphasizedStudyPhraseSet || [])
               .sort()
               .join(", ")}
           </div>
@@ -273,10 +296,16 @@ vi.mock("../../utils/ReadingTracker", () => ({
 vi.mock("./WordInspector", () => ({
   default: (props: {
     onMarkAsKnown: (word: string) => void | Promise<void>;
+    showVocabularyActions?: boolean;
   }) => (
-    <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
-      Mark selected known
-    </button>
+    <div>
+      <span data-testid="word-inspector-vocabulary-actions">
+        {props.showVocabularyActions === false ? "hidden" : "shown"}
+      </span>
+      <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
+        Mark selected known
+      </button>
+    </div>
   ),
 }));
 
@@ -331,9 +360,7 @@ vi.mock("../../hooks/useHighlightState", () => ({
 }));
 
 const getArticleReviewSidebar = () => {
-  const sidebar = screen
-    .getByText(/Unclear words and phrases/i)
-    .closest("aside");
+  const sidebar = screen.getByText(/Review targets/i).closest("aside");
   expect(sidebar).not.toBeNull();
   return sidebar as HTMLElement;
 };
@@ -348,6 +375,7 @@ describe("ReadingMode behavior", () => {
     readerViewMocks.deferInitialPositionReady = false;
     readerViewMocks.completeInitialPosition = null;
     readerViewMocks.publishVisibleRange = null;
+    readerViewMocks.resumeSentenceIndexOverrides = [];
     highlightStateMocks.studyWordSet = new Set();
     highlightStateMocks.studyPhraseSet = new Set();
     highlightStateMocks.wordbookWordSet = new Set();
@@ -438,6 +466,15 @@ describe("ReadingMode behavior", () => {
           resumed: false,
           progress: null,
           signals: [],
+          review_targets: [
+            {
+              query_type: "word",
+              normalized_query: "opaque",
+              sentence_index: 0,
+              sentence_text: "The rule was opaque.",
+            },
+          ],
+          highlight_sentence_indexes: [0],
         };
       }
       if (requestUrl.endsWith("/sessions/42/signals")) {
@@ -692,6 +729,9 @@ describe("ReadingMode behavior", () => {
     );
 
     await screen.findByText("Chapter One");
+    expect(
+      screen.getByTestId("reader-view").closest(".review-study-highlights"),
+    ).toBeNull();
     const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
       .at(-1)
       ?.at(0) as
@@ -1748,7 +1788,7 @@ describe("ReadingMode behavior", () => {
     );
   });
 
-  it("starts article review with an empty sidebar instead of persisted lookup logs", async () => {
+  it("starts article review with its targets instead of persisted lookup logs", async () => {
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
       id: "epub:book-one:0",
@@ -1790,12 +1830,230 @@ describe("ReadingMode behavior", () => {
     });
 
     const reviewSidebar = getArticleReviewSidebar();
-    expect(
-      within(reviewSidebar).getByText(/Nothing collected yet/i),
-    ).toBeVisible();
+    expect(within(reviewSidebar).getByText("opaque")).toBeVisible();
+    expect(within(reviewSidebar).getByText("To review")).toBeVisible();
     expect(
       within(reviewSidebar).queryByText("stale word"),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the review reader hidden until its session resume target is ready", async () => {
+    const sessionStart = createDeferred<Record<string, unknown>>();
+    const defaultPost = apiAuthMocks.apiPost.getMockImplementation();
+    apiAuthMocks.apiPost.mockImplementation((...args) => {
+      if (String(args[0]).endsWith("/items/12/sessions")) {
+        return sessionStart.promise;
+      }
+      return defaultPost?.(...args);
+    });
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue(
+      readingBundle(0, "Chapter One", 1),
+    );
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    const reader = await screen.findByTestId("reader-view");
+    expect(reader.closest(".review-study-highlights")).not.toBeNull();
+    await waitFor(() => {
+      expect(reader.closest('[aria-hidden="true"]')).not.toBeNull();
+    });
+
+    await act(async () => {
+      sessionStart.resolve({
+        session_id: 42,
+        item: {
+          id: 12,
+          unit_source_id: "epub:book-one:0",
+          source_type: "epub",
+          title: "Chapter One",
+          due_at: "2026-08-10T00:00:00Z",
+          enrolled_at: "2026-08-09T00:00:00Z",
+          metadata: {},
+        },
+        resumed: true,
+        progress: { sentence_index: 0 },
+        signals: [],
+        highlight_sentence_indexes: [1],
+      });
+    });
+
+    await waitFor(() => {
+      expect(readerViewMocks.resumeSentenceIndexOverrides).toContain(1);
+    });
+    act(() => {
+      readerViewMocks.publishVisibleRange?.({ start: 1, end: 1 });
+    });
+    await waitFor(() => {
+      expect(reader.closest('[aria-hidden="true"]')).toBeNull();
+    });
+  });
+
+  it("deepens only the current article-review targets", async () => {
+    const defaultPost = apiAuthMocks.apiPost.getMockImplementation();
+    apiAuthMocks.apiPost.mockImplementation((...args) => {
+      if (String(args[0]).endsWith("/items/12/sessions")) {
+        return Promise.resolve({
+          session_id: 42,
+          item: {
+            id: 12,
+            unit_source_id: "epub:book-one:0",
+            source_type: "epub",
+            title: "Chapter One",
+            due_at: "2026-08-10T00:00:00Z",
+            enrolled_at: "2026-08-09T00:00:00Z",
+            metadata: {},
+          },
+          resumed: false,
+          progress: { sentence_index: 0 },
+          signals: [],
+          review_targets: [
+            {
+              query_type: "word",
+              normalized_query: "opaque",
+              sentence_index: 0,
+              sentence_text: "The rule was opaque.",
+            },
+            {
+              query_type: "phrase",
+              normalized_query: "big deal",
+              sentence_index: 1,
+              sentence_text: "It was a big deal.",
+            },
+          ],
+          highlight_sentence_indexes: [0, 1],
+        });
+      }
+      return defaultPost?.(...args);
+    });
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["The rule was opaque.", "It was a big deal."],
+      metadata: {},
+      study_highlights: ["legacy", "old phrase"],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText(/Review session #42 is active/i);
+    await waitFor(() => {
+      expect(screen.getByTestId("study-words")).toHaveTextContent(
+        "legacy, opaque",
+      );
+      expect(screen.getByTestId("study-phrases")).toHaveTextContent(
+        "big deal, old phrase",
+      );
+      expect(screen.getByTestId("emphasized-study-words")).toHaveTextContent(
+        "opaque",
+      );
+      expect(
+        screen.getByTestId("emphasized-study-words"),
+      ).not.toHaveTextContent("legacy");
+      expect(screen.getByTestId("emphasized-study-phrases")).toHaveTextContent(
+        "big deal",
+      );
+      expect(
+        screen.getByTestId("emphasized-study-phrases"),
+      ).not.toHaveTextContent("old phrase");
+    });
+  });
+
+  it("uses session evidence for desktop previous and next highlight jumps", async () => {
+    const user = userEvent.setup();
+    const defaultPost = apiAuthMocks.apiPost.getMockImplementation();
+    apiAuthMocks.apiPost.mockImplementation((...args) => {
+      if (String(args[0]).endsWith("/items/12/sessions")) {
+        return Promise.resolve({
+          session_id: 42,
+          item: {
+            id: 12,
+            unit_source_id: "epub:book-one:0",
+            source_type: "epub",
+            title: "Chapter One",
+            due_at: "2026-08-10T00:00:00Z",
+            enrolled_at: "2026-08-09T00:00:00Z",
+            metadata: {},
+          },
+          resumed: false,
+          progress: { sentence_index: 0 },
+          signals: [],
+          highlight_sentence_indexes: [0, 1],
+        });
+      }
+      return defaultPost?.(...args);
+    });
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue(
+      readingBundle(0, "Chapter One"),
+    );
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(
+      await screen.findByTestId("word-inspector-vocabulary-actions"),
+    ).toHaveTextContent("hidden");
+    await screen.findByText(/Review session #42 is active/i);
+
+    const previous = screen.getByRole("button", {
+      name: "Previous article highlight",
+    });
+    const next = screen.getByRole("button", {
+      name: "Next article highlight",
+    });
+    expect(previous).toBeDisabled();
+    expect(next).toBeEnabled();
+
+    await user.click(next);
+    await waitFor(() => expect(next).toBeDisabled());
+    expect(previous).toBeEnabled();
+
+    act(() => {
+      readerViewMocks.publishVisibleRange?.({ start: 0, end: 1 });
+    });
+    await waitFor(
+      () => {
+        expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
+          "/api/reading-review/sessions/42/progress",
+          { progress: { sentence_index: 1 } },
+        );
+      },
+      { timeout: 1500 },
+    );
   });
 
   it("does not overwrite resumed review progress before reaching it", async () => {
@@ -1813,7 +2071,7 @@ describe("ReadingMode behavior", () => {
       title: "Chapter One",
       source_type: "epub",
       blocks: [],
-      sentences: ["First.", "Final."],
+      sentences: Array.from({ length: 8 }, (_, index) => `Sentence ${index}.`),
       metadata: {},
       study_highlights: [],
       unclear_sentences: [],
@@ -1831,7 +2089,7 @@ describe("ReadingMode behavior", () => {
       </ToastProvider>,
     );
 
-    await screen.findByRole("button", { name: /mark opaque/i });
+    await screen.findByTestId("reader-view");
     await waitFor(() =>
       expect(readerViewMocks.publishVisibleRange).not.toBeNull(),
     );
@@ -1979,6 +2237,9 @@ describe("ReadingMode behavior", () => {
     });
 
     expect(within(getArticleReviewSidebar()).getByText("opaque")).toBeVisible();
+    expect(
+      within(getArticleReviewSidebar()).getByText("Looked up again"),
+    ).toBeVisible();
   });
 
   it("saves a review signal immediately and completes by session id", async () => {
@@ -2025,6 +2286,7 @@ describe("ReadingMode behavior", () => {
 
     const reviewSidebar = getArticleReviewSidebar();
     expect(await within(reviewSidebar).findByText("opaque")).toBeVisible();
+    expect(within(reviewSidebar).getByText("Looked up again")).toBeVisible();
     expect(
       within(reviewSidebar).queryByText("stale word"),
     ).not.toBeInTheDocument();

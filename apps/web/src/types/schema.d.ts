@@ -8331,6 +8331,20 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** ReadingReviewTargetResponse */
+        ReadingReviewTargetResponse: {
+            /**
+             * Query Type
+             * @enum {string}
+             */
+            query_type: "word" | "phrase";
+            /** Normalized Query */
+            normalized_query: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+        };
         /** RecordRequest */
         RecordRequest: {
             /** Source Type */
@@ -8623,6 +8637,8 @@ export interface components {
             progress?: components["schemas"]["ReadingReviewProgress"] | null;
             /** Signals */
             signals?: components["schemas"]["ReadingReviewSignalResponse"][];
+            /** Review Targets */
+            review_targets?: components["schemas"]["ReadingReviewTargetResponse"][];
             /** Highlight Sentence Indexes */
             highlight_sentence_indexes?: number[];
         };

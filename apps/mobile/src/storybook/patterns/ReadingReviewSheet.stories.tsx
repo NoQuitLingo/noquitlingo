@@ -1,4 +1,4 @@
-import type { ReadingReviewSignalPayload } from "../../features/reading/readingReviewSignals";
+import type { ReadingReviewAgendaItem } from "../../features/reading/readingReviewNavigation";
 import { ReadingReviewSheet } from "../../features/reading/native/ReadingReviewSheet";
 
 const meta = {
@@ -11,56 +11,51 @@ const noop = () => {};
 const storyTitle =
   "Listening for Meaning in Fast, Connected Workplace Conversations";
 
-const collectedSignals: ReadingReviewSignalPayload[] = [
+const reviewTargets: ReadingReviewAgendaItem[] = [
   {
-    signal_key: "word::reduced::2",
-    query_type: "word",
-    normalized_query: "reduced",
-    sentence_index: 2,
-    sentence_text:
+    key: '[2,"word","reduced"]',
+    queryType: "word",
+    text: "reduced",
+    sentenceIndex: 2,
+    sentenceText:
       "Function words are often reduced when the speaker moves quickly toward the main idea.",
-    observed_at: "2026-08-15T09:00:00Z",
-    metadata: {},
+    wasLookedUpAgain: true,
   },
   {
-    signal_key: "phrase::pick-up-on::4",
-    query_type: "phrase",
-    normalized_query: "pick up on",
-    sentence_index: 4,
-    sentence_text:
+    key: '[4,"phrase","pick up on"]',
+    queryType: "phrase",
+    text: "pick up on",
+    sentenceIndex: 4,
+    sentenceText:
       "Experienced listeners pick up on the speaker's intention before every individual word becomes clear.",
-    observed_at: "2026-08-15T09:01:00Z",
-    metadata: {},
+    wasLookedUpAgain: false,
   },
   {
-    signal_key: "word::underlying::6",
-    query_type: "word",
-    normalized_query: "underlying",
-    sentence_index: 6,
-    sentence_text:
+    key: '[6,"word","underlying"]',
+    queryType: "word",
+    text: "underlying",
+    sentenceIndex: 6,
+    sentenceText:
       "The underlying message remains stable even when several sounds disappear or connect.",
-    observed_at: "2026-08-15T09:02:00Z",
-    metadata: {},
+    wasLookedUpAgain: false,
   },
   {
-    signal_key: "phrase::in-real-time::8",
-    query_type: "phrase",
-    normalized_query: "in real time",
-    sentence_index: 8,
-    sentence_text:
+    key: '[8,"phrase","in real time"]',
+    queryType: "phrase",
+    text: "in real time",
+    sentenceIndex: 8,
+    sentenceText:
       "The goal is to recognize the phrase in real time without translating it word by word.",
-    observed_at: "2026-08-15T09:03:00Z",
-    metadata: {},
+    wasLookedUpAgain: true,
   },
   {
-    signal_key: "word::anticipate::10",
-    query_type: "word",
-    normalized_query: "anticipate",
-    sentence_index: 10,
-    sentence_text:
+    key: '[10,"word","anticipate"]',
+    queryType: "word",
+    text: "anticipate",
+    sentenceIndex: 10,
+    sentenceText:
       "Context lets you anticipate what the speaker is likely to say next.",
-    observed_at: "2026-08-15T09:04:00Z",
-    metadata: {},
+    wasLookedUpAgain: false,
   },
 ];
 
@@ -68,14 +63,16 @@ interface ReviewSheetFixtureProps {
   reviewSessionId: number | null;
   isReviewSessionLoading?: boolean;
   isReviewSubmitting?: boolean;
-  signals?: ReadingReviewSignalPayload[];
+  targets?: ReadingReviewAgendaItem[];
+  savedLookupCount?: number;
 }
 
 function ReviewSheetFixture({
   reviewSessionId,
   isReviewSessionLoading = false,
   isReviewSubmitting = false,
-  signals = collectedSignals,
+  targets = reviewTargets,
+  savedLookupCount = 2,
 }: ReviewSheetFixtureProps) {
   return (
     <ReadingReviewSheet
@@ -84,7 +81,8 @@ function ReviewSheetFixture({
       reviewSessionId={reviewSessionId}
       isReviewSessionLoading={isReviewSessionLoading}
       isReviewSubmitting={isReviewSubmitting}
-      signals={signals}
+      targets={targets}
+      savedLookupCount={savedLookupCount}
       onClose={noop}
       onJumpToSentence={noop}
       onComplete={noop}
@@ -92,12 +90,18 @@ function ReviewSheetFixture({
   );
 }
 
-export const ActiveWithCollectedSignals = {
+export const ActiveWithReviewTargets = {
   render: () => <ReviewSheetFixture reviewSessionId={1402} />,
 };
 
 export const ActiveEmpty = {
-  render: () => <ReviewSheetFixture reviewSessionId={1402} signals={[]} />,
+  render: () => (
+    <ReviewSheetFixture
+      reviewSessionId={1402}
+      targets={[]}
+      savedLookupCount={0}
+    />
+  ),
 };
 
 export const StartingSession = {
@@ -105,7 +109,7 @@ export const StartingSession = {
     <ReviewSheetFixture
       reviewSessionId={null}
       isReviewSessionLoading
-      signals={collectedSignals.slice(0, 2)}
+      targets={reviewTargets.slice(0, 2)}
     />
   ),
 };
@@ -120,7 +124,7 @@ export const SessionUnavailable = {
   render: () => (
     <ReviewSheetFixture
       reviewSessionId={null}
-      signals={collectedSignals.slice(0, 2)}
+      targets={reviewTargets.slice(0, 2)}
     />
   ),
 };

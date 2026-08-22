@@ -21,7 +21,11 @@ function fakeContainer(
   top: number,
   bottom: number,
   items: Array<{ index: number; top: number; bottom: number }>,
-  scrollState?: { scrollTop: number; scrollHeight: number; clientHeight: number },
+  scrollState?: {
+    scrollTop: number;
+    scrollHeight: number;
+    clientHeight: number;
+  },
 ) {
   return {
     scrollTop: scrollState?.scrollTop ?? 0,
@@ -186,8 +190,9 @@ describe("ReadingVirtualizedRenderer layout", () => {
     const scrollerClass =
       html.match(/data-testid="virtuoso-scroller" class="([^"]*)"/)?.[1] || "";
 
-    expect(html).toContain("lg:pr-[21rem]");
-    expect(html).toContain("xl:pr-[23rem]");
-    expect(scrollerClass).not.toContain("lg:pr-[21rem]");
+    expect(html).toContain("lg:pl-[20rem]");
+    expect(html).not.toContain("lg:pr-[21rem]");
+    expect(html).not.toContain("xl:pr-[23rem]");
+    expect(scrollerClass).not.toContain("lg:pl-[20rem]");
   });
 });

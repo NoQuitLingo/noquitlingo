@@ -50,6 +50,8 @@ interface NativeSentenceProps {
     charEnd?: number;
   }) => string | null | undefined;
   showHighlights?: boolean;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   lightweight?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
@@ -100,6 +102,16 @@ const studyPhraseHighlightStyle = {
   borderBottomWidth: 1.5,
   borderRadius: 4,
   borderStyle: "solid",
+};
+
+const emphasizedStudyWordHighlightStyle = {
+  ...studyWordHighlightStyle,
+  backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.28),
+};
+
+const emphasizedStudyPhraseHighlightStyle = {
+  ...studyPhraseHighlightStyle,
+  backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.28),
 };
 
 const sentenceTextStyle = {
@@ -362,17 +374,22 @@ export const broadcastReadingMarkerHighlightRemoval = (lookupText: string) => {
 
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
+  emphasizeStudyHighlight = false,
 ): Record<string, unknown> => {
   switch (variant) {
     case "study-word":
       return {
         ...baseInteractiveTokenStyle,
-        ...studyWordHighlightStyle,
+        ...(emphasizeStudyHighlight
+          ? emphasizedStudyWordHighlightStyle
+          : studyWordHighlightStyle),
       };
     case "study-phrase":
       return {
         ...baseInteractiveTokenStyle,
-        ...studyPhraseHighlightStyle,
+        ...(emphasizeStudyHighlight
+          ? emphasizedStudyPhraseHighlightStyle
+          : studyPhraseHighlightStyle),
       };
     case "wordbook-phrase":
       return {
@@ -403,6 +420,59 @@ export const getNativeSentenceTokenStyle = (
     default:
       return {};
   }
+};
+
+const containsNormalizedPhrase = (
+  container: string,
+  target: string,
+): boolean => {
+  const containerTokens = container.split(" ").filter(Boolean);
+  const targetTokens = target.split(" ").filter(Boolean);
+  if (
+    targetTokens.length === 0 ||
+    targetTokens.length > containerTokens.length
+  ) {
+    return false;
+  }
+
+  for (
+    let startIndex = 0;
+    startIndex <= containerTokens.length - targetTokens.length;
+    startIndex += 1
+  ) {
+    if (
+      targetTokens.every(
+        (token, offset) => containerTokens[startIndex + offset] === token,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export const isNativeSentenceStudyHighlightEmphasized = (
+  span: NativeSentenceTokenSpan,
+  emphasizedStudyWordSet?: Set<string>,
+  emphasizedStudyPhraseSet?: Set<string>,
+): boolean => {
+  const normalizedLookup = normalizeReadingLookupText(
+    span.lookupText || span.text,
+  );
+  if (!normalizedLookup) return false;
+
+  if (span.variant === "study-word") {
+    return Boolean(emphasizedStudyWordSet?.has(normalizedLookup));
+  }
+  if (span.variant !== "study-phrase") return false;
+
+  return Array.from(emphasizedStudyPhraseSet || []).some((target) => {
+    const normalizedTarget = normalizeReadingLookupText(target);
+    return (
+      normalizedTarget === normalizedLookup ||
+      containsNormalizedPhrase(normalizedLookup, normalizedTarget)
+    );
+  });
 };
 
 export const getNativeSentenceTokenJoinStyle = (
@@ -450,6 +520,8 @@ export const NativeSentence = React.memo(function NativeSentence({
   sentenceIndex,
   compactSpacing = false,
   showHighlights = true,
+  emphasizedStudyWordSet,
+  emphasizedStudyPhraseSet,
   lightweight = false,
   highlightSet,
   studyWordSet,
@@ -993,7 +1065,14 @@ export const NativeSentence = React.memo(function NativeSentence({
       canPress || (span.variant !== "plain" && span.variant !== "word");
     const tokenBoxStyle = shouldUseTokenBox
       ? [
-          getNativeSentenceTokenStyle(span.variant),
+          getNativeSentenceTokenStyle(
+            span.variant,
+            isNativeSentenceStudyHighlightEmphasized(
+              span,
+              emphasizedStudyWordSet,
+              emphasizedStudyPhraseSet,
+            ),
+          ),
           getNativeSentenceTokenJoinStyle(span),
         ]
       : undefined;

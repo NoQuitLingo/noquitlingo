@@ -51,6 +51,8 @@ interface ReadingVirtualizedRendererProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   selectedWord?: string | null;
@@ -204,6 +206,8 @@ const ReadingVirtualizedRenderer = forwardRef<
     highlightSet,
     studyWordSet,
     studyPhraseSet,
+    emphasizedStudyWordSet,
+    emphasizedStudyPhraseSet,
     wordbookPhraseSet,
     knownWords,
     selectedWord,
@@ -525,6 +529,8 @@ const ReadingVirtualizedRenderer = forwardRef<
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
+              emphasizedStudyWordSet={emphasizedStudyWordSet}
+              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
               wordbookPhraseSet={wordbookPhraseSet}
               knownWords={knownWords}
               showHighlights={showHighlights}
@@ -575,6 +581,8 @@ const ReadingVirtualizedRenderer = forwardRef<
     },
     [
       articleId,
+      emphasizedStudyPhraseSet,
+      emphasizedStudyWordSet,
       getCollocations,
       handleClick,
       highlightSet,
@@ -610,7 +618,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     <div
       className={
         reserveReviewChromeSpace
-          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pr-[21rem] xl:pr-[23rem]"
+          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pl-[20rem]"
           : "h-full px-4"
       }
     >

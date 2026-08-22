@@ -115,8 +115,7 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
         is_first_review: false,
         source_title: "It Doesn't Have to Be Crazy at Work",
         chapter_title: "It's Crazy at Work",
-        cover_url:
-          "/api/content/asset?source_id=local-book:book:0&path=cover",
+        cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
       },
     ],
     loading: false,
@@ -127,8 +126,7 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
       is_first_review: false,
       source_title: "It Doesn't Have to Be Crazy at Work",
       chapter_title: "It's Crazy at Work",
-      cover_url:
-        "/api/content/asset?source_id=local-book:book:0&path=cover",
+      cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
     },
     currentIndex: 0,
     stats: { due_items: 1 },
@@ -202,7 +200,8 @@ describe("ReviewScreen highlight lookup", () => {
         return (
           props.visible === true &&
           props.selectedWord === "big deal" &&
-          props.isInspecting === false
+          props.isInspecting === false &&
+          props.showVocabularyActions === false
         );
       }),
     ).toBe(true);

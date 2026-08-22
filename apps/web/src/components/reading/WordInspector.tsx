@@ -139,6 +139,7 @@ interface WordInspectorProps {
     chapterTitle?: string | null;
   };
   reserveReviewSidebarSpace?: boolean;
+  showVocabularyActions?: boolean;
   contextualLookupSessionKey?: string | null;
   conversation?: ContextualLookupConversationViewModel;
 }
@@ -213,6 +214,7 @@ const WordInspector = ({
   onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
+  showVocabularyActions = true,
   contextualLookupSessionKey = null,
   conversation,
 }: WordInspectorProps) => {
@@ -589,9 +591,7 @@ const WordInspector = ({
   return (
     <div
       className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8 ${
-        reserveReviewSidebarSpace
-          ? "lg:pr-[calc(21rem+2rem)] xl:pr-[calc(23rem+2rem)]"
-          : ""
+        reserveReviewSidebarSpace ? "lg:pl-[calc(18rem+2rem)]" : ""
       }`}
     >
       {/* Backdrop for mobile only - blurred */}
@@ -1094,20 +1094,21 @@ const WordInspector = ({
           />
         ) : null}
 
-        {/* Footer Actions */}
-        <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-canvas/95 p-4 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
-          <button
-            onClick={() => onMarkAsKnown(selectedWord)}
-            className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary active:scale-95"
-          >
-            <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
-            {isWordKnown ? "Unmark Known" : "Mark Known"}
-          </button>
-          <button className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95">
-            <Bookmark className="w-4 h-4 fill-current" />
-            Add to Review
-          </button>
-        </div>
+        {showVocabularyActions ? (
+          <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-canvas/95 p-4 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
+            <button
+              onClick={() => onMarkAsKnown(selectedWord)}
+              className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary active:scale-95"
+            >
+              <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
+              {isWordKnown ? "Unmark Known" : "Mark Known"}
+            </button>
+            <button className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95">
+              <Bookmark className="w-4 h-4 fill-current" />
+              Add to Review
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

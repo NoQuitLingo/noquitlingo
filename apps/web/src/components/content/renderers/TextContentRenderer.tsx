@@ -58,6 +58,8 @@ function TextContentRendererComponent({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  emphasizedStudyWordSet,
+  emphasizedStudyPhraseSet,
   wordbookPhraseSet,
   knownWords,
   showHighlights = true,
@@ -293,6 +295,8 @@ function TextContentRendererComponent({
                       highlightSet={highlightSet}
                       studyWordSet={studyWordSet}
                       studyPhraseSet={studyPhraseSet}
+                      emphasizedStudyWordSet={emphasizedStudyWordSet}
+                      emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
                       wordbookPhraseSet={wordbookPhraseSet}
                       knownWords={knownWords}
                       showHighlights={showHighlights}
@@ -379,6 +383,8 @@ function TextContentRendererComponent({
                   highlightSet={highlightSet}
                   studyWordSet={studyWordSet}
                   studyPhraseSet={studyPhraseSet}
+                  emphasizedStudyWordSet={emphasizedStudyWordSet}
+                  emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
                   wordbookPhraseSet={wordbookPhraseSet}
                   knownWords={knownWords}
                   showHighlights={showHighlights}

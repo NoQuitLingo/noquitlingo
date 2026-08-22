@@ -181,6 +181,17 @@ describe("WordInspector behavior", () => {
     expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
   });
 
+  it("hides vocabulary mutation actions during a review lookup", () => {
+    render(<WordInspector {...baseProps} showVocabularyActions={false} />);
+
+    expect(
+      screen.queryByRole("button", { name: /mark known/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /add to review/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("closes the lookup dialog with Escape", () => {
     const onClose = vi.fn();
 

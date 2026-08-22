@@ -298,6 +298,14 @@
     border-bottom-color: var(--color-learning-wordHighlight-border);
   }
 
+  .review-study-highlights .study-highlight-emphasized {
+    background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 28%);
+  }
+
+  .review-study-highlights .study-highlight-emphasized:hover {
+    background-color: rgb(var(--color-learning-wordHighlight-bg-rgb) / 42%);
+  }
+
   /* Gradient Text */
   .text-gradient {
     background: linear-gradient(

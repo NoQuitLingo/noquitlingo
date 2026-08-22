@@ -50,6 +50,15 @@ class ReadingReviewSignalResponse(BaseModel):
     )
 
 
+class ReadingReviewTargetResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    query_type: Literal["word", "phrase"]
+    normalized_query: str
+    sentence_index: int
+    sentence_text: str
+
+
 class ReadingReviewProgress(BaseModel):
     sentence_index: int | None = Field(default=None, ge=0)
 
@@ -70,6 +79,7 @@ class StartReadingReviewSessionResponse(BaseModel):
     resumed: bool
     progress: ReadingReviewProgress | None = None
     signals: list[ReadingReviewSignalResponse] = Field(default_factory=list)
+    review_targets: list[ReadingReviewTargetResponse] = Field(default_factory=list)
     highlight_sentence_indexes: list[int] = Field(default_factory=list)
 
 

@@ -53,6 +53,8 @@ interface NativePinnedReadingRendererProps {
   baseUrl?: string;
   accessToken?: string;
   showHighlights?: boolean;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -268,6 +270,8 @@ export const NativePinnedReadingRenderer = forwardRef<
     baseUrl = "",
     accessToken,
     showHighlights = true,
+    emphasizedStudyWordSet,
+    emphasizedStudyPhraseSet,
     highlightSet,
     studyWordSet,
     studyPhraseSet,
@@ -879,7 +883,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       return;
     }
 
-    const targetY = Math.max(
+    const desiredTargetY = Math.max(
       0,
       pendingJump.align === "center"
         ? sentenceLayout.y -
@@ -887,6 +891,44 @@ export const NativePinnedReadingRenderer = forwardRef<
             sentenceLayout.height / 2
         : sentenceLayout.y,
     );
+    const contentHeight = contentHeightRef.current;
+    const maxReachableY = Math.max(
+      0,
+      contentHeight - viewportHeightRef.current,
+    );
+    const targetBottomY = sentenceLayout.y + sentenceLayout.height;
+
+    // React can report the newly mounted target layout before native
+    // ScrollView publishes its larger contentSize. A scroll issued in that
+    // window is clamped to the old bottom, so keep the jump pending and retry
+    // from onContentSizeChange instead of falsely settling it.
+    if (contentHeight + 1 < targetBottomY) {
+      const coarseTargetY = Math.min(desiredTargetY, maxReachableY);
+      if (coarseTargetY > scrollOffsetRef.current + 1) {
+        pendingJumpRef.current = {
+          ...pendingJump,
+          coarseScrolled: true,
+          expiresAt: getNow() + 5000,
+        };
+        scrollRef.current?.scrollTo({
+          y: coarseTargetY,
+          animated: pendingJump.animated,
+        });
+        scrollOffsetRef.current = coarseTargetY;
+        emitBenchmarkEvent({
+          type: "jump",
+          phase: "coarse",
+          sentenceIndex: pendingJump.sentenceIndex,
+          itemIndex: sentenceToNodeIndex[pendingJump.sentenceIndex] ?? null,
+          offsetY: coarseTargetY,
+          animated: pendingJump.animated,
+          align: pendingJump.align,
+        });
+      }
+      return;
+    }
+
+    const targetY = Math.min(desiredTargetY, maxReachableY);
     pendingJumpRef.current = null;
     scrollRef.current?.scrollTo({ y: targetY, animated: pendingJump.animated });
     scrollOffsetRef.current = targetY;
@@ -1104,8 +1146,13 @@ export const NativePinnedReadingRenderer = forwardRef<
         layout: localLayout,
       });
       const chunkLayout = chunkLayoutsRef.current.get(chunkIndex);
+      // Child layout can arrive before its chunk wrapper. Keep only the local
+      // measurement until the ancestor position makes this coordinate absolute.
+      if (!chunkLayout) {
+        return;
+      }
       recordItemLayout(node, itemIndex, {
-        y: (chunkLayout?.y ?? 0) + localLayout.y,
+        y: chunkLayout.y + localLayout.y,
         height: localLayout.height,
       });
     },
@@ -1115,29 +1162,34 @@ export const NativePinnedReadingRenderer = forwardRef<
   const handleSentenceLayout = useCallback(
     (sentenceIndex: number, localY: number, height = 0) => {
       const itemIndex = sentenceToNodeIndex[sentenceIndex];
-      if (typeof itemIndex === "number") {
-        let ownedSentenceIndices =
-          itemIndexToSentenceIndicesRef.current.get(itemIndex);
-        if (!ownedSentenceIndices) {
-          ownedSentenceIndices = new Set();
-          itemIndexToSentenceIndicesRef.current.set(
-            itemIndex,
-            ownedSentenceIndices,
-          );
-        }
-        ownedSentenceIndices.add(sentenceIndex);
-        sentenceLocalLayoutsRef.current.set(sentenceIndex, {
-          itemIndex,
-          localY,
-          height,
-        });
+      if (typeof itemIndex !== "number") {
+        return;
       }
-      const itemLayout =
-        typeof itemIndex === "number"
-          ? itemLayoutsRef.current.get(itemIndex)
-          : null;
+
+      let ownedSentenceIndices =
+        itemIndexToSentenceIndicesRef.current.get(itemIndex);
+      if (!ownedSentenceIndices) {
+        ownedSentenceIndices = new Set();
+        itemIndexToSentenceIndicesRef.current.set(
+          itemIndex,
+          ownedSentenceIndices,
+        );
+      }
+      ownedSentenceIndices.add(sentenceIndex);
+      sentenceLocalLayoutsRef.current.set(sentenceIndex, {
+        itemIndex,
+        localY,
+        height,
+      });
+
+      const itemLayout = itemLayoutsRef.current.get(itemIndex);
+      // A pending jump may settle as soon as sentenceLayoutsRef is populated,
+      // so never publish a paragraph-local y value as an absolute sentence y.
+      if (!itemLayout) {
+        return;
+      }
       sentenceLayoutsRef.current.set(sentenceIndex, {
-        y: (itemLayout?.y ?? 0) + localY,
+        y: itemLayout.y + localY,
         height,
       });
       tryPendingJump();
@@ -1164,6 +1216,8 @@ export const NativePinnedReadingRenderer = forwardRef<
           node={node}
           itemIndex={itemIndex}
           showHighlights={showHighlights}
+          emphasizedStudyWordSet={emphasizedStudyWordSet}
+          emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
           lightweight={false}
           isScrolling={false}
           highlightSet={highlightSet}

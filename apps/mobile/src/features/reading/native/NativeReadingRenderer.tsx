@@ -60,6 +60,8 @@ interface NativeReadingRendererProps {
   baseUrl?: string;
   accessToken?: string;
   showHighlights?: boolean;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -258,6 +260,8 @@ export const NativeReadingRenderer = forwardRef<
     baseUrl = "",
     accessToken,
     showHighlights = true,
+    emphasizedStudyWordSet,
+    emphasizedStudyPhraseSet,
     highlightSet,
     studyWordSet,
     studyPhraseSet,
@@ -678,6 +682,8 @@ export const NativeReadingRenderer = forwardRef<
       knownWords,
       scrollRenderEpoch,
       showHighlights,
+      emphasizedStudyWordSet,
+      emphasizedStudyPhraseSet,
     }),
     [
       collocationStore,
@@ -687,6 +693,8 @@ export const NativeReadingRenderer = forwardRef<
       legacyGetCollocations,
       scrollRenderEpoch,
       showHighlights,
+      emphasizedStudyWordSet,
+      emphasizedStudyPhraseSet,
       restoreLayoutLockRange,
     ],
   );
@@ -1671,6 +1679,8 @@ export const NativeReadingRenderer = forwardRef<
               node={item}
               itemIndex={index}
               showHighlights={showHighlights}
+              emphasizedStudyWordSet={emphasizedStudyWordSet}
+              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
               lightweight={lightweight}
               decorationsFrozen={decorationsFrozen}
               isScrolling={isScrollActiveRef.current}
@@ -1826,6 +1836,8 @@ export const NativeReadingRenderer = forwardRef<
       onWordPress,
       shouldRenderLightweightParagraph,
       showHighlights,
+      emphasizedStudyWordSet,
+      emphasizedStudyPhraseSet,
       sourceId,
       restoreLayoutLockRange,
       subscribeCollocationUpdates,

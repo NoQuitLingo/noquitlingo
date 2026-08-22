@@ -167,6 +167,12 @@ export interface ContentRendererProps {
   /** 学习短语集合 (looked up during study - amber background) */
   studyPhraseSet?: Set<string>;
 
+  /** Current review targets that should receive stronger word emphasis. */
+  emphasizedStudyWordSet?: Set<string>;
+
+  /** Current review targets that should receive stronger phrase emphasis. */
+  emphasizedStudyPhraseSet?: Set<string>;
+
   /** Shared Wordbook phrases */
   wordbookPhraseSet?: Set<string>;
 
@@ -341,6 +347,12 @@ export interface SentenceBlockProps {
 
   /** 学习短语集合 (looked up during study - amber background) */
   studyPhraseSet?: Set<string>;
+
+  /** Current review targets that should receive stronger word emphasis. */
+  emphasizedStudyWordSet?: Set<string>;
+
+  /** Current review targets that should receive stronger phrase emphasis. */
+  emphasizedStudyPhraseSet?: Set<string>;
 
   /** Shared Wordbook phrases */
   wordbookPhraseSet?: Set<string>;

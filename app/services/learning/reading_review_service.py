@@ -71,6 +71,7 @@ class ReadingSessionStart:
     schedule: ReviewSchedule
     session: ReadingReviewSession
     signals: tuple[ReadingReviewSessionSignal, ...]
+    review_targets: tuple[ReadingReviewEvidence, ...]
     highlight_sentence_indexes: tuple[int, ...]
     resumed: bool
 
@@ -434,12 +435,12 @@ async def _session_signals(
     return tuple(rows.all())
 
 
-async def _review_highlight_sentence_indexes(
+async def _review_targets(
     db: AsyncSession,
     *,
     user_id: str,
     item_id: int,
-) -> tuple[int, ...]:
+) -> tuple[ReadingReviewEvidence, ...]:
     mastered_evidence = (
         select(UserMasteredLexicalItem.id)
         .where(
@@ -451,16 +452,15 @@ async def _review_highlight_sentence_indexes(
         .correlate(ReadingReviewEvidence)
         .exists()
     )
-    sentence_indexes = await db.scalars(
-        select(ReadingReviewEvidence.sentence_index)
-        .distinct()
+    targets = await db.scalars(
+        select(ReadingReviewEvidence)
         .where(
             ReadingReviewEvidence.review_item_id == item_id,
             ~mastered_evidence,
         )
-        .order_by(ReadingReviewEvidence.sentence_index)
+        .order_by(ReadingReviewEvidence.sentence_index, ReadingReviewEvidence.id)
     )
-    return tuple(int(sentence_index) for sentence_index in sentence_indexes)
+    return tuple(targets.all())
 
 
 async def start_reading_review_session(
@@ -475,10 +475,13 @@ async def start_reading_review_session(
     item = await _item_for_user(db, user_id=user_id, item_id=item_id)
     schedule = await lock_schedule(db, item.schedule_id)
     require_due_schedule(schedule, now=started_at)
-    highlight_sentence_indexes = await _review_highlight_sentence_indexes(
+    review_targets = await _review_targets(
         db,
         user_id=user_id,
         item_id=item.id,
+    )
+    highlight_sentence_indexes = tuple(
+        dict.fromkeys(target.sentence_index for target in review_targets)
     )
     session = await _unfinished_session(db, item_id=item.id, lock=True)
     resumed = session is not None
@@ -521,6 +524,7 @@ async def start_reading_review_session(
         schedule=schedule,
         session=session,
         signals=signals,
+        review_targets=review_targets,
         highlight_sentence_indexes=highlight_sentence_indexes,
         resumed=resumed,
     )

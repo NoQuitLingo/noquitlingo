@@ -16,6 +16,13 @@ export type ReadingReviewQueueItem = {
   metadata?: Record<string, unknown>;
 };
 
+export type ReadingReviewTarget = {
+  query_type: "word" | "phrase";
+  normalized_query: string;
+  sentence_index: number;
+  sentence_text: string;
+};
+
 export type ReadingReviewQueueResponse = {
   items: ReadingReviewQueueItem[];
   due_count: number;
@@ -28,6 +35,7 @@ export type StartReadingReviewSessionResponse = {
   resumed: boolean;
   progress?: { sentence_index?: number | null } | null;
   signals: ReadingReviewSignalPayload[];
+  review_targets?: ReadingReviewTarget[];
   highlight_sentence_indexes?: number[];
 };
 

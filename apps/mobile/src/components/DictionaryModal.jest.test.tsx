@@ -129,6 +129,26 @@ describe("DictionaryModal memo sections", () => {
   });
 });
 
+describe("DictionaryModal review actions", () => {
+  it("hides vocabulary mutation actions during a review lookup", () => {
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+    const view = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        showVocabularyActions={false}
+      />,
+    );
+
+    try {
+      expect(screen.queryByText("Mark Known")).toBeNull();
+      expect(screen.queryByText("Add to Review")).toBeNull();
+    } finally {
+      view.unmount();
+    }
+  });
+});
+
 describe("DictionaryBodySection fallback states", () => {
   it("shows the shared unavailable message when the dictionary is not configured", () => {
     render(

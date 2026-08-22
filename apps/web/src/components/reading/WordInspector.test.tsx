@@ -50,8 +50,9 @@ describe("WordInspector known-state action", () => {
       <WordInspector {...baseProps} reserveReviewSidebarSpace />,
     );
 
-    expect(html).toContain("lg:pr-[calc(21rem+2rem)]");
-    expect(html).toContain("xl:pr-[calc(23rem+2rem)]");
+    expect(html).toContain("lg:pl-[calc(18rem+2rem)]");
+    expect(html).not.toContain("lg:pr-[calc(21rem+2rem)]");
+    expect(html).not.toContain("xl:pr-[calc(23rem+2rem)]");
   });
 
   it("reports activity for interactions inside the inspector", async () => {

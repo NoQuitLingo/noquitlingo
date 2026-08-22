@@ -116,6 +116,7 @@ describe("ReaderView toolbar", () => {
     });
 
     const article = container.querySelector("main");
-    expect(article).toHaveClass("lg:pr-[21rem]", "xl:pr-[23rem]");
+    expect(article).toHaveClass("lg:pl-[20rem]");
+    expect(article).not.toHaveClass("lg:pr-[21rem]", "xl:pr-[23rem]");
   });
 });

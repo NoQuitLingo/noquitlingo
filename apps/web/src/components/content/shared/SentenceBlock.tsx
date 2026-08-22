@@ -121,6 +121,12 @@ const arePropsEqual = (
   if (!areSetsEqual(prev.highlightSet, next.highlightSet)) return false;
   if (!areSetsEqual(prev.studyWordSet, next.studyWordSet)) return false;
   if (!areSetsEqual(prev.studyPhraseSet, next.studyPhraseSet)) return false;
+  if (!areSetsEqual(prev.emphasizedStudyWordSet, next.emphasizedStudyWordSet))
+    return false;
+  if (
+    !areSetsEqual(prev.emphasizedStudyPhraseSet, next.emphasizedStudyPhraseSet)
+  )
+    return false;
   if (!areSetsEqual(prev.wordbookPhraseSet, next.wordbookPhraseSet))
     return false;
   if (!areSetsEqual(prev.knownWords, next.knownWords)) return false;
@@ -137,6 +143,8 @@ export const SentenceBlock = memo(function SentenceBlock({
   highlightSet,
   studyWordSet = new Set(),
   studyPhraseSet = new Set(),
+  emphasizedStudyWordSet = new Set(),
+  emphasizedStudyPhraseSet = new Set(),
   wordbookPhraseSet = new Set(),
   knownWords = new Set(),
   showHighlights = true,
@@ -170,6 +178,42 @@ export const SentenceBlock = memo(function SentenceBlock({
     });
     return set;
   }, [knownWords]);
+
+  const normalizedEmphasizedStudyWordSet = useMemo(
+    () =>
+      new Set(
+        Array.from(emphasizedStudyWordSet)
+          .map((word) => normalizeWordToken(word))
+          .filter(Boolean),
+      ),
+    [emphasizedStudyWordSet],
+  );
+
+  const emphasizedStudyPhraseMeta = useMemo(
+    () =>
+      Array.from(emphasizedStudyPhraseSet)
+        .map((phrase) => ({
+          normalized: normalizePhrase(phrase),
+          tokens: tokenizePhrase(phrase),
+        }))
+        .filter((phrase) => phrase.normalized && phrase.tokens.length > 1),
+    [emphasizedStudyPhraseSet],
+  );
+
+  const isEmphasizedStudyPhrase = useCallback(
+    (phraseText: string): boolean => {
+      const normalized = normalizePhrase(phraseText);
+      const tokens = tokenizePhrase(phraseText);
+      if (!normalized || tokens.length < 2) return false;
+
+      return emphasizedStudyPhraseMeta.some(
+        (target) =>
+          target.normalized === normalized ||
+          isContiguousSubsequence(target.tokens, tokens),
+      );
+    },
+    [emphasizedStudyPhraseMeta],
+  );
 
   const studiedPhraseMeta = useMemo(() => {
     const matchedWordbookPhrases = matchWordbookPhrases(
@@ -500,7 +544,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         const phraseCanLookup = interactiveWords && Boolean(phraseLookupText);
         const phraseClassName = studyPhraseInfo.isWordbook
           ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-1 py-0.5 rounded text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5`.trim()
-          : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim();
+          : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(studyPhraseInfo.normalized) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim();
         result.push(
           <span
             key={`study-phrase-${studyPhraseInfo.start_word_idx}`}
@@ -592,7 +636,7 @@ export const SentenceBlock = memo(function SentenceBlock({
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
-          ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim()
+          ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(collocationTextRaw) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim()
           : `${phraseCanLookup ? "reading-word cursor-pointer hover:bg-action-primary-bg/5 hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
 
         result.push(
@@ -665,7 +709,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         let className = `${canLookup ? "reading-word cursor-pointer" : ""} px-0.5 `;
         if (isStudyWordHighlighted) {
           // Study-highlight words use the same visual language as studied phrases
-          className += `study-highlight study-highlight-warm text-text-primary rounded ${canLookup ? "hover:text-text-primary" : ""}`;
+          className += `study-highlight study-highlight-warm ${normalizedEmphasizedStudyWordSet.has(clean) ? "study-highlight-emphasized" : ""} text-text-primary rounded ${canLookup ? "hover:text-text-primary" : ""}`;
         } else if (isVocabHighlighted) {
           className +=
             "text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 rounded-[2px]";
@@ -712,6 +756,8 @@ export const SentenceBlock = memo(function SentenceBlock({
     showHighlights,
     highlightSet,
     studyWordSet,
+    normalizedEmphasizedStudyWordSet,
+    isEmphasizedStudyPhrase,
     normalizedKnownSet,
     sentenceText,
     interactiveWords,

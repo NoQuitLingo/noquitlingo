@@ -170,8 +170,14 @@ async def test_reading_session_resumes_and_completion_is_idempotent(db_session):
     )
 
     assert first_start.resumed is False
+    assert [target.normalized_query for target in first_start.review_targets] == [
+        "difficult"
+    ]
     assert first_start.highlight_sentence_indexes == (1,)
     assert resumed.resumed is True
+    assert [target.normalized_query for target in resumed.review_targets] == [
+        "difficult"
+    ]
     assert resumed.highlight_sentence_indexes == (1,)
     assert resumed.session.id == first_start.session.id
 
@@ -288,6 +294,10 @@ async def test_new_reading_session_starts_at_first_unmastered_evidence_and_resum
     )
 
     assert started.resumed is False
+    assert [target.normalized_query for target in started.review_targets] == [
+        "active",
+        "final",
+    ]
     assert started.highlight_sentence_indexes == (5, 8)
     assert started.session.progress_state == {"sentence_index": 5}
     assert started.session.progress_updated_at == _now()

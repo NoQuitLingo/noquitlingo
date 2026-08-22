@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
-import type { ReadingReviewSignalPayload } from "../readingReviewSignals";
+import type { ReadingReviewAgendaItem } from "../readingReviewNavigation";
 import { ReadingReviewSheet } from "./ReadingReviewSheet";
 
 vi.mock("../../../components/ui/NativeBottomSheet", async () => {
@@ -36,30 +36,28 @@ vi.mock("lucide-react-native", () => {
   return { CheckCircle2: Icon, X: Icon };
 });
 
-const signal = (
-  signalKey: string,
-  normalizedQuery: string,
+const target = (
+  text: string,
   sentenceIndex: number,
   sentenceText: string,
-): ReadingReviewSignalPayload => ({
-  signal_key: signalKey,
-  query_type: normalizedQuery.includes(" ") ? "phrase" : "word",
-  normalized_query: normalizedQuery,
-  sentence_index: sentenceIndex,
-  sentence_text: sentenceText,
-  observed_at: "2026-08-10T12:00:00Z",
-  metadata: { source_id: "epub:book:1" },
+  wasLookedUpAgain = false,
+): ReadingReviewAgendaItem => ({
+  key: JSON.stringify([
+    sentenceIndex,
+    text.includes(" ") ? "phrase" : "word",
+    text,
+  ]),
+  queryType: text.includes(" ") ? "phrase" : "word",
+  text,
+  sentenceIndex,
+  sentenceText,
+  wasLookedUpAgain,
 });
 
 describe("ReadingReviewSheet behavior", () => {
-  it("renders durable signals and wires jump, complete, and leave", () => {
-    const word = signal("word-key", "focus", 11, "Focus on it.");
-    const phrase = signal(
-      "phrase-key",
-      "key phrase",
-      4,
-      "The key phrase matters.",
-    );
+  it("renders review targets and wires jump, complete, and leave", () => {
+    const word = target("focus", 11, "Focus on it.", true);
+    const phrase = target("key phrase", 4, "The key phrase matters.");
     const handlers = {
       onClose: vi.fn(),
       onJumpToSentence: vi.fn(),
@@ -73,26 +71,31 @@ describe("ReadingReviewSheet behavior", () => {
         reviewSessionId={7}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
-        signals={[word, phrase]}
+        targets={[word, phrase]}
+        savedLookupCount={1}
         {...handlers}
       />,
     );
 
     expect(screen.getByText("Article Review")).toBeTruthy();
+    expect(screen.getByText("Review targets")).toBeTruthy();
     expect(screen.getByText("Complete & Next")).toBeTruthy();
     expect(screen.getByText("focus")).toBeTruthy();
     expect(screen.getByText("key phrase")).toBeTruthy();
     expect(screen.getByText("phrase · sentence 5")).toBeTruthy();
-    expect(screen.getByText(/Each lookup is saved immediately/)).toBeTruthy();
+    expect(screen.getByText("Looked up again")).toBeTruthy();
+    expect(screen.getByText("To review")).toBeTruthy();
+    expect(screen.getByText(/Any lookup you make is still saved/)).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId("reading-review-row-word-key"));
+    fireEvent.press(screen.getByTestId("reading-review-target-11-focus"));
     expect(handlers.onJumpToSentence).toHaveBeenCalledWith(11);
+    expect(handlers.onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("reading-review-complete"));
     expect(handlers.onComplete).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("reading-review-backdrop"));
-    expect(handlers.onClose).toHaveBeenCalledTimes(1);
+    expect(handlers.onClose).toHaveBeenCalledTimes(2);
   });
 
   it("shows the empty state and disables completion without a session", () => {
@@ -104,7 +107,8 @@ describe("ReadingReviewSheet behavior", () => {
         reviewSessionId={null}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
-        signals={[]}
+        targets={[]}
+        savedLookupCount={0}
         onClose={vi.fn()}
         onJumpToSentence={vi.fn()}
         onComplete={onComplete}
@@ -112,6 +116,7 @@ describe("ReadingReviewSheet behavior", () => {
     );
 
     expect(screen.getByTestId("reading-review-empty")).toBeTruthy();
+    expect(screen.getByText(/No review targets are available/)).toBeTruthy();
     fireEvent.press(screen.getByTestId("reading-review-complete"));
     expect(onComplete).not.toHaveBeenCalled();
   });
@@ -124,7 +129,8 @@ describe("ReadingReviewSheet behavior", () => {
         reviewSessionId={7}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
-        signals={[]}
+        targets={[]}
+        savedLookupCount={0}
         onClose={vi.fn()}
         onJumpToSentence={vi.fn()}
         onComplete={vi.fn()}

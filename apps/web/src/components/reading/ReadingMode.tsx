@@ -54,6 +54,7 @@ import {
   saveReadingReviewProgress,
   startReadingReviewSession,
   type ReadingReviewEntityId,
+  type ReadingReviewTarget,
 } from "../../utils/readingReviewAdapter";
 import { recordDesktopLocalLookupEvent } from "../../utils/localLearningEvents";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
@@ -76,6 +77,11 @@ import {
   flattenEpubToc,
   getArticleReaderErrorCode,
   getArticleReaderErrorMessage,
+  getReadingReviewHighlightNavigationTarget,
+  getReadingReviewHighlightSentenceIndexes,
+  getReadingReviewResumeSentenceIndex,
+  getReadingReviewTargetAgenda,
+  getReadingReviewTargetStudySets,
   selectLatestReadingLookupHistory,
   subscribeContentProgressChanged,
   useCollocationLoader,
@@ -244,6 +250,21 @@ interface ReadingArticleData {
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
 }
+
+const getReadingArticleSentenceCount = (article: ReadingArticleData | null) => {
+  if (!article) return 0;
+  const explicitCount = Number(article.sentence_count);
+  const flattenedCount = article.sentences?.length || 0;
+  const blockCount = article.blocks.reduce(
+    (count, block) => count + (block.sentences?.length || 0),
+    0,
+  );
+  return Math.max(
+    Number.isFinite(explicitCount) ? Math.floor(explicitCount) : 0,
+    flattenedCount,
+    blockCount,
+  );
+};
 
 interface ConfirmAction {
   isOpen: boolean;
@@ -463,12 +484,15 @@ const ReadingMode = () => {
   const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
     {},
   );
+  const [reviewEvidenceSentenceIndexes, setReviewEvidenceSentenceIndexes] =
+    useState<number[] | null>(null);
+  const [reviewTargets, setReviewTargets] = useState<ReadingReviewTarget[]>([]);
+  const [reviewHighlightCursor, setReviewHighlightCursor] = useState<
+    number | null
+  >(null);
   const [reviewResumeSentenceIndex, setReviewResumeSentenceIndex] = useState<
     number | null
   >(null);
-  const reviewResumeOriginSentenceIndexRef = useRef<number | null | undefined>(
-    undefined,
-  );
   const contentReviewBaselineStudySetsRef = useRef<{
     wordSet: Set<string>;
     phraseSet: Set<string>;
@@ -595,6 +619,65 @@ const ReadingMode = () => {
   const reviewSignalsList = useMemo(
     () => Object.values(reviewSignals),
     [reviewSignals],
+  );
+  const reviewTargetStudySets = useMemo(
+    () =>
+      getReadingReviewTargetStudySets(
+        isContentReviewMode ? [...reviewTargets, ...reviewSignalsList] : [],
+      ),
+    [isContentReviewMode, reviewSignalsList, reviewTargets],
+  );
+  const reviewAgendaItems = useMemo(
+    () =>
+      isContentReviewMode
+        ? getReadingReviewTargetAgenda(reviewTargets, reviewSignalsList)
+        : [],
+    [isContentReviewMode, reviewSignalsList, reviewTargets],
+  );
+  const selectedArticleSentenceCount = useMemo(
+    () => getReadingArticleSentenceCount(selectedArticle),
+    [selectedArticle],
+  );
+  const reviewHighlightSentenceIndexes = useMemo(() => {
+    if (!isContentReviewMode) return [];
+    const candidates = [
+      ...(reviewEvidenceSentenceIndexes || []).map((sentenceIndex) => ({
+        sentenceIndex,
+      })),
+      ...reviewSignalsList.map((signal) => ({
+        sentenceIndex: signal.sentence_index,
+      })),
+    ];
+    return getReadingReviewHighlightSentenceIndexes(
+      candidates,
+      selectedArticleSentenceCount,
+    );
+  }, [
+    isContentReviewMode,
+    reviewEvidenceSentenceIndexes,
+    reviewSignalsList,
+    selectedArticleSentenceCount,
+  ]);
+  const reviewHighlightNavigationTargets = useMemo(
+    () => ({
+      previous: getReadingReviewHighlightNavigationTarget({
+        sentenceIndexes: reviewHighlightSentenceIndexes,
+        currentSentenceIndex: learningContextVisibleRange?.start ?? null,
+        navigatedSentenceIndex: reviewHighlightCursor,
+        direction: "up",
+      }),
+      next: getReadingReviewHighlightNavigationTarget({
+        sentenceIndexes: reviewHighlightSentenceIndexes,
+        currentSentenceIndex: learningContextVisibleRange?.start ?? null,
+        navigatedSentenceIndex: reviewHighlightCursor,
+        direction: "down",
+      }),
+    }),
+    [
+      learningContextVisibleRange?.start,
+      reviewHighlightCursor,
+      reviewHighlightSentenceIndexes,
+    ],
   );
   const selectedArticleId = getReadingReviewSessionArticleId(selectedArticle);
   const readingLearningContextSurface = useMemo(
@@ -1097,8 +1180,10 @@ const ReadingMode = () => {
         setLookupItems([]);
         setReviewSignals({});
         setReviewSessionId(null);
+        setReviewTargets([]);
+        setReviewEvidenceSentenceIndexes(null);
+        setReviewHighlightCursor(null);
         setReviewResumeSentenceIndex(null);
-        reviewResumeOriginSentenceIndexRef.current = undefined;
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
 
@@ -1316,6 +1401,12 @@ const ReadingMode = () => {
   }, [reviewItemId]);
 
   useEffect(() => {
+    setReviewTargets([]);
+    setReviewEvidenceSentenceIndexes(null);
+    setReviewHighlightCursor(null);
+  }, [activeReviewItemId, isContentReviewMode, selectedArticleId]);
+
+  useEffect(() => {
     if (
       !isContentReviewMode ||
       !selectedArticleId ||
@@ -1354,9 +1445,36 @@ const ReadingMode = () => {
             ]),
           ),
         );
+        setReviewTargets(response.review_targets || []);
+        const evidenceSentenceIndexes =
+          getReadingReviewHighlightSentenceIndexes(
+            (response.highlight_sentence_indexes || []).map(
+              (sentenceIndex) => ({ sentenceIndex }),
+            ),
+            selectedArticleSentenceCount,
+          );
+        const rawResumeSentenceIndex = response.progress?.sentence_index;
+        const progressSentenceIndex =
+          typeof rawResumeSentenceIndex === "number" &&
+          Number.isFinite(rawResumeSentenceIndex) &&
+          rawResumeSentenceIndex >= 0 &&
+          rawResumeSentenceIndex < selectedArticleSentenceCount
+            ? Math.floor(rawResumeSentenceIndex)
+            : null;
+        const initialSentenceIndex = getReadingReviewResumeSentenceIndex({
+          sentenceIndexes: evidenceSentenceIndexes,
+          progressSentenceIndex,
+        });
+        setReviewEvidenceSentenceIndexes(evidenceSentenceIndexes);
+        setReviewHighlightCursor(
+          initialSentenceIndex !== null &&
+            evidenceSentenceIndexes.includes(initialSentenceIndex)
+            ? initialSentenceIndex
+            : null,
+        );
         setReviewResumeSentenceIndex(
-          typeof response.progress?.sentence_index === "number"
-            ? response.progress.sentence_index
+          initialSentenceIndex !== null && initialSentenceIndex > 0
+            ? initialSentenceIndex
             : null,
         );
       })
@@ -1366,6 +1484,10 @@ const ReadingMode = () => {
           !cancelled &&
           requestEpoch === reviewSessionRequestEpochRef.current
         ) {
+          setReviewTargets([]);
+          setReviewEvidenceSentenceIndexes([]);
+          setReviewHighlightCursor(null);
+          setReviewResumeSentenceIndex(null);
           addToast("Failed to start reading review session", "error");
         }
       })
@@ -1388,6 +1510,7 @@ const ReadingMode = () => {
     reviewSessionId,
     runtimeSettings,
     selectedArticleId,
+    selectedArticleSentenceCount,
   ]);
 
   useEffect(() => {
@@ -1398,7 +1521,14 @@ const ReadingMode = () => {
     ) {
       return;
     }
-    const sentenceIndex = learningContextVisibleRange?.start ?? null;
+    const visibleRange = learningContextVisibleRange;
+    const sentenceIndex =
+      reviewHighlightCursor !== null &&
+      visibleRange !== null &&
+      reviewHighlightCursor >= visibleRange.start &&
+      reviewHighlightCursor <= visibleRange.end
+        ? reviewHighlightCursor
+        : (visibleRange?.start ?? null);
     const timeoutId = window.setTimeout(() => {
       void saveReadingReviewProgress(
         reviewSessionId,
@@ -1411,7 +1541,8 @@ const ReadingMode = () => {
     return () => window.clearTimeout(timeoutId);
   }, [
     isContentReviewMode,
-    learningContextVisibleRange?.start,
+    learningContextVisibleRange,
+    reviewHighlightCursor,
     reviewResumeSentenceIndex,
     reviewSessionId,
     runtimeSettings,
@@ -1471,6 +1602,14 @@ const ReadingMode = () => {
     [setVisibleCount],
   );
 
+  const jumpToReviewHighlight = useCallback(
+    (sentenceIndex: number) => {
+      setReviewHighlightCursor(sentenceIndex);
+      jumpToSentence(sentenceIndex);
+    },
+    [jumpToSentence],
+  );
+
   const rebuildContentReviewStudySets = useCallback(
     (items: ReadingLookupItem[]) => {
       setSelectedArticle((prev) => {
@@ -1519,32 +1658,30 @@ const ReadingMode = () => {
         count: 1,
       }),
     );
+    const targetItems: ReadingLookupItem[] = reviewTargets.map((target) => ({
+      key: `review-target:${target.query_type}:${target.sentence_index}:${target.normalized_query}`,
+      text: target.normalized_query,
+      sentence: target.sentence_text,
+      sentenceIndex: target.sentence_index,
+      sourceId: selectedArticleId,
+      createdAt: "",
+      count: 1,
+    }));
     setLookupItems(restoredItems);
-    rebuildContentReviewStudySets(restoredItems);
+    rebuildContentReviewStudySets([...targetItems, ...restoredItems]);
   }, [
     isContentReviewMode,
     rebuildContentReviewStudySets,
     reviewSignalsList,
+    reviewTargets,
     selectedArticleId,
   ]);
 
   useEffect(() => {
-    if (reviewResumeSentenceIndex === null) return;
-    reviewResumeOriginSentenceIndexRef.current =
-      learningContextVisibleSentenceIndexRef.current;
-    jumpToSentence(reviewResumeSentenceIndex);
-  }, [jumpToSentence, reviewResumeSentenceIndex]);
-
-  useEffect(() => {
-    if (reviewResumeSentenceIndex === null) return;
-    const visibleSentenceIndex = learningContextVisibleRange?.start;
-    if (visibleSentenceIndex === undefined) return;
-    const origin = reviewResumeOriginSentenceIndexRef.current;
     if (
-      visibleSentenceIndex === reviewResumeSentenceIndex ||
-      (origin !== undefined && visibleSentenceIndex !== origin)
+      reviewResumeSentenceIndex !== null &&
+      learningContextVisibleRange?.start === reviewResumeSentenceIndex
     ) {
-      reviewResumeOriginSentenceIndexRef.current = undefined;
       setReviewResumeSentenceIndex(null);
     }
   }, [learningContextVisibleRange?.start, reviewResumeSentenceIndex]);
@@ -1946,8 +2083,10 @@ const ReadingMode = () => {
       setLookupItems([]);
       setReviewSignals({});
       setReviewSessionId(null);
+      setReviewTargets([]);
+      setReviewEvidenceSentenceIndexes(null);
+      setReviewHighlightCursor(null);
       setReviewResumeSentenceIndex(null);
-      reviewResumeOriginSentenceIndexRef.current = undefined;
       setLookupSidebarMobileOpen(false);
       closeInspector();
       navigate(href);
@@ -1969,8 +2108,10 @@ const ReadingMode = () => {
     setLookupItems([]);
     setReviewSignals({});
     setReviewSessionId(null);
+    setReviewTargets([]);
+    setReviewEvidenceSentenceIndexes(null);
+    setReviewHighlightCursor(null);
     setReviewResumeSentenceIndex(null);
-    reviewResumeOriginSentenceIndexRef.current = undefined;
     setLookupSidebarMobileOpen(false);
     closeInspector();
     await refreshReadingLibraryAfterExit({
@@ -2123,12 +2264,21 @@ const ReadingMode = () => {
     (articleId: string) => {
       if (articleId === selectedArticle?.id) {
         setIsDirectArticlePositionPending(false);
+        if (isContentReviewMode) {
+          setReviewResumeSentenceIndex(null);
+        }
       }
     },
-    [selectedArticle?.id],
+    [isContentReviewMode, selectedArticle?.id],
   );
   const isWaitingForDirectArticlePosition =
     isDirectArticlePositionPending && selectedArticle !== null;
+  const isWaitingForReviewSessionPosition =
+    isContentReviewMode &&
+    (reviewEvidenceSentenceIndexes === null ||
+      reviewResumeSentenceIndex !== null);
+  const isWaitingForInitialPosition =
+    isWaitingForDirectArticlePosition || isWaitingForReviewSessionPosition;
 
   const tocProgressSourceItemId = useMemo(() => {
     const value =
@@ -2258,22 +2408,23 @@ const ReadingMode = () => {
             isReviewSubmitting || pendingReviewSignalWrites > 0
           }
           reviewSessionId={reviewSessionId}
-          reviewSignalCount={reviewSignalsList.length}
+          savedLookupCount={reviewSignalsList.length}
           title={selectedArticle.title}
-          orderedLookupItems={orderedLookupItems}
+          targets={reviewAgendaItems}
+          previousTarget={reviewHighlightNavigationTargets.previous}
+          nextTarget={reviewHighlightNavigationTargets.next}
           onComplete={() => void handleCompleteContentReview()}
-          onJumpToSentence={jumpToSentence}
+          onJumpToSentence={jumpToReviewHighlight}
           onMobileOpenChange={setLookupSidebarMobileOpen}
         />
       )}
 
       <div
+        className={isContentReviewMode ? "review-study-highlights" : undefined}
         style={
-          isWaitingForDirectArticlePosition
-            ? { visibility: "hidden" }
-            : undefined
+          isWaitingForInitialPosition ? { visibility: "hidden" } : undefined
         }
-        aria-hidden={isWaitingForDirectArticlePosition || undefined}
+        aria-hidden={isWaitingForInitialPosition || undefined}
       >
         <ReaderView
           article={readerArticle || selectedArticle}
@@ -2318,6 +2469,11 @@ const ReadingMode = () => {
           suppressReadingControls={isContentReviewMode}
           tocProgressBySourceId={tocProgressBySourceId}
           onInitialPositionReady={handleReaderInitialPositionReady}
+          resumeSentenceIndexOverride={
+            isContentReviewMode ? reviewResumeSentenceIndex : undefined
+          }
+          emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+          emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
         />
       </div>
 
@@ -2368,6 +2524,7 @@ const ReadingMode = () => {
           chapterTitle: selectedArticle?.title || null,
         }}
         reserveReviewSidebarSpace={isContentReviewMode}
+        showVocabularyActions={!isContentReviewMode}
         contextualLookupSessionKey={contextualLookupSession?.key}
         conversation={contextualLookupSession ? conversation : undefined}
       />
@@ -2396,9 +2553,7 @@ const ReadingMode = () => {
         onClose={() => setConfirmAction(null)}
       />
 
-      {isWaitingForDirectArticlePosition ? (
-        <ReadingOpeningState overlay />
-      ) : null}
+      {isWaitingForInitialPosition ? <ReadingOpeningState overlay /> : null}
     </>
   );
 };

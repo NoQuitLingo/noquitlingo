@@ -16,6 +16,7 @@ from app.models.learning.reading_review_schemas import (
     ReadingReviewQueueResponse,
     ReadingReviewSignalRequest,
     ReadingReviewSignalResponse,
+    ReadingReviewTargetResponse,
     StartReadingReviewSessionResponse,
 )
 from app.services.core.cache_invalidation import invalidate_vocab_and_review
@@ -118,6 +119,10 @@ async def start_reading_review_session(
                 else None
             ),
             signals=[_signal_response(signal) for signal in result.signals],
+            review_targets=[
+                ReadingReviewTargetResponse.model_validate(target)
+                for target in result.review_targets
+            ],
             highlight_sentence_indexes=list(result.highlight_sentence_indexes),
         )
         if not result.resumed:

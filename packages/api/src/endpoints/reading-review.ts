@@ -22,6 +22,13 @@ export interface ReadingReviewSignal {
   metadata: Record<string, unknown>;
 }
 
+export interface ReadingReviewTarget {
+  query_type: "word" | "phrase";
+  normalized_query: string;
+  sentence_index: number;
+  sentence_text: string;
+}
+
 export interface ReadingReviewQueueResponse {
   items: ReadingReviewItem[];
   due_count: number;
@@ -34,6 +41,7 @@ export interface StartReadingReviewSessionResponse {
   resumed: boolean;
   progress?: { sentence_index?: number | null } | null;
   signals: ReadingReviewSignal[];
+  review_targets?: ReadingReviewTarget[];
   highlight_sentence_indexes?: number[];
 }
 

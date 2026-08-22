@@ -129,6 +129,9 @@ interface ReaderViewProps {
   suppressReadingControls?: boolean;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onInitialPositionReady?: (articleId: string) => void;
+  resumeSentenceIndexOverride?: number | null;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
 }
 
 /**
@@ -165,6 +168,9 @@ const ReaderView = ({
   suppressReadingControls = false,
   tocProgressBySourceId,
   onInitialPositionReady,
+  resumeSentenceIndexOverride,
+  emphasizedStudyWordSet,
+  emphasizedStudyPhraseSet,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -193,13 +199,20 @@ const ReaderView = ({
   );
   const isPageReader = readerChromeState.readerMode === "page";
   const reserveReviewChromeSpace = Boolean(reviewWorkspaceHeader);
+  const hasSentenceResumeOverride = resumeSentenceIndexOverride !== undefined;
   const resumeSentenceIndex = useMemo(
-    () => getWebResumeSentenceIndex(article.metadata),
-    [article.metadata],
+    () =>
+      hasSentenceResumeOverride
+        ? resumeSentenceIndexOverride
+        : getWebResumeSentenceIndex(article.metadata),
+    [article.metadata, hasSentenceResumeOverride, resumeSentenceIndexOverride],
   );
   const resumePageIndex = useMemo(
-    () => getWebResumePageIndex(article.metadata),
-    [article.metadata],
+    () =>
+      hasSentenceResumeOverride
+        ? null
+        : getWebResumePageIndex(article.metadata),
+    [article.metadata, hasSentenceResumeOverride],
   );
   const notifyInitialPositionReady = useCallback(() => {
     onInitialPositionReady?.(article.id);
@@ -327,7 +340,9 @@ const ReaderView = ({
         direction === "previous"
           ? pageSections[0]?.sourceId
           : pageSections[pageSections.length - 1]?.sourceId;
-      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[direction];
+      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[
+        direction
+      ];
     },
     [pageSections, tocItems],
   );
@@ -349,7 +364,10 @@ const ReaderView = ({
           sourceId: data.id || sourceId,
           title: data.title,
           filename: data.metadata?.filename,
-          blocks: removeLeadingDuplicateTitleHeading(data.blocks || [], data.title),
+          blocks: removeLeadingDuplicateTitleHeading(
+            data.blocks || [],
+            data.title,
+          ),
         };
         pageSectionCacheRef.current = {
           ...pageSectionCacheRef.current,
@@ -383,7 +401,9 @@ const ReaderView = ({
         if (prev.some((item) => item.sourceId === section.sourceId)) {
           return prev;
         }
-        return direction === "previous" ? [section, ...prev] : [...prev, section];
+        return direction === "previous"
+          ? [section, ...prev]
+          : [...prev, section];
       });
     },
     [getPageSectionNeighbor, loadPageSection],
@@ -401,7 +421,12 @@ const ReaderView = ({
     if (next) {
       void loadPageSection(next.sourceId);
     }
-  }, [getPageSectionNeighbor, isPageReader, loadPageSection, pageSections.length]);
+  }, [
+    getPageSectionNeighbor,
+    isPageReader,
+    loadPageSection,
+    pageSections.length,
+  ]);
 
   const previousPageSection = isPageReader
     ? getPageSectionNeighbor("previous")
@@ -439,7 +464,12 @@ const ReaderView = ({
       }
       handleNavigateToSourceId(action.sourceId, fragment, action.depth);
     },
-    [article.id, handleNavigateToSourceId, handleScrollToTop, scrollToTocFragment],
+    [
+      article.id,
+      handleNavigateToSourceId,
+      handleScrollToTop,
+      scrollToTocFragment,
+    ],
   );
 
   useEffect(() => {
@@ -947,7 +977,8 @@ const ReaderView = ({
                 {paragraphSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence (if loaded)
-                  const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
+                  const collocations =
+                    getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
                   return (
                     <span
                       key={`s-${globalIdx}`}
@@ -959,6 +990,8 @@ const ReaderView = ({
                         highlightSet={effectiveHighlightSet}
                         studyWordSet={article.studyWordSet}
                         studyPhraseSet={article.studyPhraseSet}
+                        emphasizedStudyWordSet={emphasizedStudyWordSet}
+                        emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
                         wordbookPhraseSet={article.wordbookPhraseSet}
                         showHighlights={true}
                         unclearInfo={article.unclearSentenceMap?.[globalIdx]}
@@ -1165,9 +1198,7 @@ const ReaderView = ({
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"
               : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
-                  reserveReviewChromeSpace
-                    ? "lg:pr-[21rem] xl:pr-[23rem]"
-                    : ""
+                  reserveReviewChromeSpace ? "lg:pl-[20rem]" : ""
                 }`
           }
         >
@@ -1203,7 +1234,9 @@ const ReaderView = ({
                   : null
               }
               nextLoadedSection={
-                nextPageSection ? pageSectionCache[nextPageSection.sourceId] || null : null
+                nextPageSection
+                  ? pageSectionCache[nextPageSection.sourceId] || null
+                  : null
               }
               onLoadPreviousSection={() => loadAdjacentPageSection("previous")}
               onLoadNextSection={() => loadAdjacentPageSection("next")}
@@ -1222,6 +1255,8 @@ const ReaderView = ({
               highlightSet={effectiveHighlightSet}
               studyWordSet={article.studyWordSet}
               studyPhraseSet={article.studyPhraseSet}
+              emphasizedStudyWordSet={emphasizedStudyWordSet}
+              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
               wordbookPhraseSet={article.wordbookPhraseSet}
               knownWords={article.knownWords}
               selectedWord={selectedWord}
@@ -1273,6 +1308,8 @@ const ReaderView = ({
                     highlightSet: effectiveHighlightSet,
                     studyWordSet: article.studyWordSet,
                     studyPhraseSet: article.studyPhraseSet,
+                    emphasizedStudyWordSet,
+                    emphasizedStudyPhraseSet,
                     knownWords: article.knownWords,
                     showHighlights: true,
                     getCollocations,

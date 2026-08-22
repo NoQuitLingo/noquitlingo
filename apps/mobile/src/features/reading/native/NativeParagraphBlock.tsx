@@ -63,6 +63,8 @@ interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
   itemIndex?: number;
   showHighlights?: boolean;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   lightweight?: boolean;
   isScrolling?: boolean;
   highlightSet?: Set<string>;
@@ -108,6 +110,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
   itemIndex,
   showHighlights = true,
+  emphasizedStudyWordSet,
+  emphasizedStudyPhraseSet,
   lightweight = false,
   isScrolling = false,
   highlightSet,
@@ -267,6 +271,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         sentenceIndex={sentenceIndex}
         compactSpacing={Boolean(node.listKind)}
         showHighlights={decorationsFrozen ? false : showHighlights}
+        emphasizedStudyWordSet={emphasizedStudyWordSet}
+        emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
         lightweight={lightweight}
         highlightSet={highlightSet}
         studyWordSet={decorationsFrozen ? undefined : studyWordSet}

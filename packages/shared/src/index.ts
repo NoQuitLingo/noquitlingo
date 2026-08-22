@@ -20,6 +20,7 @@ export * from "./utils/visualReadingState";
 export * from "./utils/libraryCollectionOrganizer";
 export * from "./utils/readingTocProgress";
 export * from "./utils/readingReviewSignals";
+export * from "./utils/readingReviewNavigation";
 export * from "./utils/podcastTranscriptStatus";
 export * from "./utils/dictionaryDisplay";
 export * from "./utils/dictionarySourceSelection";

@@ -574,6 +574,110 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     );
   });
 
+  it("waits for absolute geometry and content growth before settling a jump into an unloaded chunk", () => {
+    const events: any[] = [];
+    const onSettled = vi.fn();
+    const ref = React.createRef<any>();
+
+    render(
+      <NativePinnedReadingRenderer
+        ref={ref}
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={1}
+      />,
+    );
+
+    act(() => {
+      fireEvent(screen.getByTestId("pinned-reading-renderer"), "layout", {
+        nativeEvent: { layout: { height: 400 } },
+      });
+      fireEvent(
+        screen.getByTestId("pinned-reading-renderer"),
+        "contentSizeChange",
+        360,
+        600,
+      );
+      ref.current?.jumpToSentence(12, {
+        animated: false,
+        align: "center",
+        onSettled,
+      });
+    });
+
+    const targetParagraphProps = [...paragraphBlockMock.render.mock.calls]
+      .reverse()
+      .find(([props]) => props.itemIndex === 13)?.[0];
+    expect(targetParagraphProps).toBeDefined();
+
+    act(() => {
+      targetParagraphProps.onSentenceLayout(12, 24, 20);
+    });
+
+    expect(events).not.toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "fine",
+        sentenceIndex: 12,
+      }),
+    );
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent(screen.getByTestId("pinned-node-13"), "layout", {
+        nativeEvent: { layout: { y: 120, height: 100 } },
+      });
+    });
+
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent(screen.getByTestId("pinned-chunk-3"), "layout", {
+        nativeEvent: { layout: { y: 1600, height: 300 } },
+      });
+    });
+
+    expect(events).not.toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "fine",
+        sentenceIndex: 12,
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "coarse",
+        sentenceIndex: 12,
+        offsetY: 200,
+      }),
+    );
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent(
+        screen.getByTestId("pinned-reading-renderer"),
+        "contentSizeChange",
+        360,
+        1800,
+      );
+    });
+
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "fine",
+        sentenceIndex: 12,
+        offsetY: 1400,
+      }),
+    );
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
   it("navigates from the final pinned chunk without appending prose nodes", () => {
     const onNavigateToSection = vi.fn();
     render(

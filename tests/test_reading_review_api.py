@@ -111,9 +111,20 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
     assert resumed_start.status_code == 200
     assert first_start.json()["resumed"] is False
     assert first_start.json()["progress"] == {"sentence_index": 2}
+    assert first_start.json()["review_targets"] == [
+        {
+            "query_type": "word",
+            "normalized_query": "opaque",
+            "sentence_index": 2,
+            "sentence_text": "The rule was opaque.",
+        }
+    ]
     assert first_start.json()["highlight_sentence_indexes"] == [2]
     assert resumed_start.json()["resumed"] is True
     assert resumed_start.json()["progress"] == {"sentence_index": 2}
+    assert (
+        resumed_start.json()["review_targets"] == first_start.json()["review_targets"]
+    )
     assert resumed_start.json()["highlight_sentence_indexes"] == [2]
     assert resumed_start.json()["session_id"] == first_start.json()["session_id"]
     session_id = first_start.json()["session_id"]

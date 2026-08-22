@@ -139,6 +139,7 @@ interface DictionaryModalProps {
   onGenerateImage: () => void;
   onMarkAsKnown: (word: string) => void;
   onAddToReview?: (word: string) => void;
+  showVocabularyActions?: boolean;
   onPlayAudio: (text: string) => void;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   onUserActivity?: () => void;
@@ -887,6 +888,7 @@ export function DictionaryModal({
   onGenerateImage,
   onMarkAsKnown,
   onAddToReview,
+  showVocabularyActions = true,
   onPlayAudio,
   onLookupTerm,
   onUserActivity,
@@ -1286,12 +1288,16 @@ export function DictionaryModal({
             />
           ) : null}
 
-          <DictionaryActionFooter
-            selectedWord={selectedWord}
-            onMarkAsKnown={onMarkAsKnown}
-            onAddToReview={onAddToReview}
-            bottomInset={insets.bottom}
-          />
+          {showVocabularyActions ? (
+            <DictionaryActionFooter
+              selectedWord={selectedWord}
+              onMarkAsKnown={onMarkAsKnown}
+              onAddToReview={onAddToReview}
+              bottomInset={insets.bottom}
+            />
+          ) : (
+            <View style={{ height: Math.max(insets.bottom, 12) }} />
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>

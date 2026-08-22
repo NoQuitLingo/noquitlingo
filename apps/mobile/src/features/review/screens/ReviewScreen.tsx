@@ -161,11 +161,7 @@ export default function ReviewScreen() {
         lookupOrigin,
       });
     },
-    [
-      currentItem,
-      ensureForgotBeforeAnswerHelp,
-      openLookup,
-    ],
+    [currentItem, ensureForgotBeforeAnswerHelp, openLookup],
   );
 
   const handleDictionaryMarkAsKnown = useCallback((_word: string) => {}, []);
@@ -314,6 +310,7 @@ export default function ReviewScreen() {
         onGenerateImage={generateImage}
         onMarkAsKnown={handleDictionaryMarkAsKnown}
         onAddToReview={handleDictionaryAddToReview}
+        showVocabularyActions={false}
         onPlayAudio={playAudio}
         onLookupTerm={(term, origin) =>
           openReviewLookup(term, currentSentenceContext || term, origin)

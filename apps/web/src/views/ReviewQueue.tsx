@@ -19,9 +19,7 @@ import { navigateBackOr } from "../utils/navigation";
 import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
-import {
-  TtsPlaybackSession,
-} from "../utils/ttsAudio";
+import { TtsPlaybackSession } from "../utils/ttsAudio";
 import { useLearningContextSource } from "../utils/learningContext";
 
 const ReviewQueue = () => {
@@ -41,8 +39,7 @@ const ReviewQueue = () => {
 
   const onAnswerAccepted = useCallback((event: ReviewAnswerAcceptedEvent) => {
     trackEvent({
-      event_name:
-        event.kind === "answer" ? "review_submit" : "review_correct",
+      event_name: event.kind === "answer" ? "review_submit" : "review_correct",
       module: "review",
       action: event.action,
       source_type: "review",
@@ -131,22 +128,26 @@ const ReviewQueue = () => {
 
   const playAudio = useCallback((text: string) => {
     if (!text) return;
-    void ttsSessionRef.current!.play(text)
-      .catch((error) => {
-        if (
-          error instanceof Error &&
-          (error.name === "NotAllowedError" || error.name === "AbortError")
-        )
-          return;
-        console.error("Failed to play Sentence Review audio:", error);
-      });
+    void ttsSessionRef.current!.play(text).catch((error) => {
+      if (
+        error instanceof Error &&
+        (error.name === "NotAllowedError" || error.name === "AbortError")
+      )
+        return;
+      console.error("Failed to play Sentence Review audio:", error);
+    });
   }, []);
 
   useEffect(() => {
     if (settings.autoPronounce && currentItem?.sentence_text) {
       playAudio(currentItem.sentence_text);
     }
-  }, [currentItem?.id, currentItem?.sentence_text, playAudio, settings.autoPronounce]);
+  }, [
+    currentItem?.id,
+    currentItem?.sentence_text,
+    playAudio,
+    settings.autoPronounce,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -300,12 +301,9 @@ const ReviewQueue = () => {
           onClose={closeInspector}
           onPlayAudio={playAudio}
           onMarkAsKnown={() => {}}
+          showVocabularyActions={false}
           onLookupTerm={(term, origin) =>
-            void handleWordClick(
-              term,
-              currentItem?.sentence_text ?? "",
-              origin,
-            )
+            void handleWordClick(term, currentItem?.sentence_text ?? "", origin)
           }
           currentSentenceContext={currentItem?.sentence_text ?? ""}
           contextExplanation={wordExplanation}
