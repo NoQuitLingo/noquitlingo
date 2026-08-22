@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   getReadingReviewHighlightNavigationTarget,
   getReadingReviewHighlightSentenceIndexes,
+  jumpToReadingReviewSentence,
 } from "./readingReviewNavigation";
 
 describe("reading review highlight navigation", () => {
@@ -79,5 +80,52 @@ describe("reading review highlight navigation", () => {
         direction: "up",
       }),
     ).toBe(15);
+  });
+});
+
+describe("jumpToReadingReviewSentence", () => {
+  it("materializes the owner row before centering a review target", () => {
+    const jumpToSentence = vi.fn();
+    const renderer = {
+      jumpToSentence,
+      publishCurrentAnchor: vi.fn(),
+    };
+
+    expect(jumpToReadingReviewSentence({ renderer, sentenceIndex: 38 })).toBe(
+      true,
+    );
+    expect(jumpToSentence).toHaveBeenCalledWith(38, {
+      animated: true,
+      align: "center",
+      preferItemIndex: true,
+      onSettled: undefined,
+    });
+  });
+
+  it("supports non-animated session opening and a missing renderer", () => {
+    const onSettled = vi.fn();
+    const jumpToSentence = vi.fn();
+    const renderer = {
+      jumpToSentence,
+      publishCurrentAnchor: vi.fn(),
+    };
+
+    expect(
+      jumpToReadingReviewSentence({
+        renderer,
+        sentenceIndex: 16,
+        animated: false,
+        onSettled,
+      }),
+    ).toBe(true);
+    expect(jumpToSentence).toHaveBeenCalledWith(16, {
+      animated: false,
+      align: "center",
+      preferItemIndex: true,
+      onSettled,
+    });
+    expect(
+      jumpToReadingReviewSentence({ renderer: null, sentenceIndex: 16 }),
+    ).toBe(false);
   });
 });

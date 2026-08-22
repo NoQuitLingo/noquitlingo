@@ -1,3 +1,5 @@
+import type { NativeReadingRendererHandle } from "./native/NativeReadingRenderer";
+
 export {
   getReadingReviewHighlightNavigationTarget,
   getReadingReviewHighlightSentenceIndexes,
@@ -11,3 +13,27 @@ export type {
   ReadingReviewStudyTarget,
   ReadingReviewTargetStudySets,
 } from "@lumoralingo/shared";
+
+export const jumpToReadingReviewSentence = ({
+  renderer,
+  sentenceIndex,
+  animated = true,
+  onSettled,
+}: {
+  renderer: NativeReadingRendererHandle | null;
+  sentenceIndex: number;
+  animated?: boolean;
+  onSettled?: () => void;
+}): boolean => {
+  if (!renderer) {
+    return false;
+  }
+
+  renderer.jumpToSentence(sentenceIndex, {
+    animated,
+    align: "center",
+    preferItemIndex: true,
+    onSettled,
+  });
+  return true;
+};

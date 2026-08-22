@@ -1198,6 +1198,87 @@ describe("NativeReadingRenderer", () => {
     });
   });
 
+  it("uses measured corrections when jumping into an unmounted review row", () => {
+    positionAtIndex.mockImplementation(() => undefined as any);
+    legendListApi.scrollToOffset.mockClear();
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const jumpNodes: NativeReadingNode[] = [
+      {
+        kind: "heading",
+        nodeId: "heading:measured",
+        blockIndex: 0,
+        text: "Measured heading",
+        level: 2,
+      },
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:near",
+        blockIndex: 1,
+        sentenceStartIndex: 0,
+        sentenceEndIndex: 0,
+        sentences: ["Near sentence."],
+      },
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:review-target",
+        blockIndex: 2,
+        sentenceStartIndex: 1,
+        sentenceEndIndex: 1,
+        sentences: ["Unmounted review target."],
+      },
+    ];
+
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={jumpNodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 2 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    const CellRenderer = latestFlatListProps().CellRendererComponent;
+    const measuredCell = CellRenderer({ index: 0, children: null });
+    act(() => {
+      measuredCell.props.onLayout({
+        nativeEvent: { layout: { y: 0, height: 500 } },
+      });
+      rendererRef.current?.jumpToSentence(1);
+    });
+
+    // Raw estimates place item 2 at 196. Preserve the measured +408 height
+    // correction so the coarse jump lands near enough to mount its sentence.
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
+      animated: true,
+      offset: 604,
+    });
+
+    act(() => {
+      latestFlatListProps().onLayout?.({
+        nativeEvent: { layout: { height: 300 } },
+      });
+      rendererRef.current?.jumpToSentence(1, {
+        align: "center",
+        preferItemIndex: true,
+      });
+    });
+    legendListApi.scrollToOffset.mockClear();
+
+    act(() => {
+      latestFlatListProps().onScrollToIndexFailed?.({
+        averageItemLength: 100,
+        index: 2,
+      });
+    });
+
+    // FlatList can reject an index outside its measured window. Its fallback
+    // must keep the same adaptive correction and requested center alignment.
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 454,
+    });
+  });
+
   it("can prefer list item index for restored sentence jumps", () => {
     legendListApi.scrollToIndex.mockClear();
     legendListApi.scrollToOffset.mockClear();
@@ -1628,6 +1709,35 @@ describe("NativeReadingRenderer", () => {
       animated: false,
       offset: 215,
     });
+  });
+
+  it("keeps a jump pending through more than four geometry corrections", () => {
+    legendListApi.scrollToOffset.mockClear();
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+      });
+    });
+
+    act(() => {
+      for (let index = 0; index < 5; index += 1) {
+        latestFlatListProps().onContentSizeChange?.(360, 1400 + index);
+      }
+    });
+
+    expect(legendListApi.scrollToOffset).toHaveBeenCalledTimes(6);
   });
 
   it("keeps a recent sentence jump aligned when the target layout changes", () => {

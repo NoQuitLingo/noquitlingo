@@ -84,6 +84,7 @@ import {
   getReadingReviewResumeSentenceIndex,
   getReadingReviewTargetAgenda,
   getReadingReviewTargetStudySets,
+  jumpToReadingReviewSentence,
 } from "../../src/features/reading/readingReviewNavigation";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
 import {
@@ -1164,19 +1165,32 @@ function ReadingScreen() {
   useEffect(() => {
     if (!isContentReviewMode || reviewResumeSentenceIndex === null) return;
     const targetSentenceIndex = reviewResumeSentenceIndex;
-    const task = InteractionManager.runAfterInteractions(() => {
-      rendererRef.current?.jumpToSentence(targetSentenceIndex, {
+    const markReviewPositioned = () => {
+      setReviewResumeSentenceIndex((current) =>
+        current === targetSentenceIndex ? null : current,
+      );
+    };
+    const startJump = () =>
+      jumpToReadingReviewSentence({
+        renderer: rendererRef.current,
+        sentenceIndex: targetSentenceIndex,
         animated: false,
-        align: "center",
-        waitForTargetLayout: true,
-        onSettled: () => {
-          setReviewResumeSentenceIndex((current) =>
-            current === targetSentenceIndex ? null : current,
-          );
-        },
+        onSettled: markReviewPositioned,
       });
-    });
-    return () => task.cancel();
+
+    // The session anchor arrives after the FlatList has mounted. Materialize
+    // its owner row immediately instead of waiting behind route interactions;
+    // otherwise an unmounted target can leave this screen on Opening review.
+    if (startJump()) {
+      return;
+    }
+
+    const retryTimer = setTimeout(() => {
+      if (!startJump()) {
+        markReviewPositioned();
+      }
+    }, 0);
+    return () => clearTimeout(retryTimer);
   }, [isContentReviewMode, reviewResumeSentenceIndex]);
 
   useEffect(() => {
@@ -2387,7 +2401,10 @@ function ReadingScreen() {
     setReviewSheetVisible(false);
     setReviewHighlightCursor(sentenceIndex);
     lastKnownSentenceIndexRef.current = sentenceIndex;
-    rendererRef.current?.jumpToSentence(sentenceIndex, { align: "center" });
+    jumpToReadingReviewSentence({
+      renderer: rendererRef.current,
+      sentenceIndex,
+    });
   }, []);
 
   const handleTocSelect = useCallback(

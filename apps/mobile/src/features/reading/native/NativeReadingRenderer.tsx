@@ -118,7 +118,6 @@ type PendingJump = {
   sentenceIndex: number;
   animated: boolean;
   align: SentenceJumpAlign;
-  remainingLayoutAdjustments: number;
   expiresAt: number;
   onSettled?: () => void;
   settledNotified: boolean;
@@ -135,8 +134,7 @@ type NativeReadingItemRange = {
   lastIndex: number;
 };
 
-const RECENT_JUMP_LAYOUT_ADJUSTMENTS = 4;
-const PENDING_JUMP_EXPIRE_MS = 3000;
+const PENDING_JUMP_EXPIRE_MS = 5000;
 const SCROLL_IDLE_MS = 500;
 const SCROLL_ACTIVE_REPORT_INTERVAL_MS = 96;
 const BENCHMARK_SCROLL_REPORT_INTERVAL_MS = 120;
@@ -800,9 +798,12 @@ export const NativeReadingRenderer = forwardRef<
         return offset;
       }
 
-      return measuredLayout?.y ?? estimatedItemOffsets.get(itemIndex) ?? null;
+      const adaptiveOffset = getAdaptiveItemLayout(nodes, itemIndex).offset;
+      return Number.isFinite(adaptiveOffset)
+        ? adaptiveOffset
+        : (measuredLayout?.y ?? estimatedItemOffsets.get(itemIndex) ?? null);
     },
-    [estimatedItemOffsets, nodes],
+    [estimatedItemOffsets, getAdaptiveItemLayout, nodes],
   );
 
   const getCurrentItemOffsets = useCallback(() => {
@@ -1129,60 +1130,68 @@ export const NativeReadingRenderer = forwardRef<
     return pendingJump;
   }, []);
 
+  const keepPendingJumpAlive = useCallback((sentenceIndex: number) => {
+    const pendingJump = pendingJumpRef.current;
+    if (pendingJump?.sentenceIndex !== sentenceIndex) {
+      return;
+    }
+    pendingJumpRef.current = {
+      ...pendingJump,
+      animated: false,
+      expiresAt: Date.now() + PENDING_JUMP_EXPIRE_MS,
+    };
+  }, []);
+
   const adjustPendingJump = useCallback(() => {
     const pendingJump = getActivePendingJump();
     if (!pendingJump) {
       return false;
     }
 
-    const remainingLayoutAdjustments = Math.max(
-      0,
-      pendingJump.remainingLayoutAdjustments - 1,
-    );
-    const keepPending = remainingLayoutAdjustments > 0;
     const adjusted = performFineAdjustment(
       pendingJump.sentenceIndex,
       pendingJump.animated,
       {
         align: pendingJump.align,
         benchmarkPhase: "adjusted",
-        keepPending,
+        keepPending: true,
         refreshItemOffset: true,
       },
     );
 
-    if (!adjusted) {
-      const plan = getSentenceScrollPlan(
-        registryRef.current,
-        pendingJump.sentenceIndex,
-      );
-      if (plan?.kind === "coarse") {
-        if (pendingJump.waitForTargetLayout) {
-          return false;
-        }
-        return performCoarseAdjustment(
-          pendingJump.sentenceIndex,
-          plan.itemIndex,
-          false,
-          pendingJump.align,
-          { refreshItemOffset: true },
-        );
-      }
+    if (adjusted) {
+      // Rows above the target can continue replacing estimates with measured
+      // heights after the target itself mounts. Keep correcting until layout
+      // activity has been quiet for the full pending-jump window; user drag or
+      // a newer imperative jump still cancels this ownership immediately.
+      keepPendingJumpAlive(pendingJump.sentenceIndex);
+      return true;
     }
 
-    if (adjusted && keepPending) {
-      const latestPendingJump = pendingJumpRef.current;
-      pendingJumpRef.current = {
-        ...(latestPendingJump?.sentenceIndex === pendingJump.sentenceIndex
-          ? latestPendingJump
-          : pendingJump),
-        animated: false,
-        remainingLayoutAdjustments,
-      };
+    const plan = getSentenceScrollPlan(
+      registryRef.current,
+      pendingJump.sentenceIndex,
+    );
+    if (plan?.kind !== "coarse" || pendingJump.waitForTargetLayout) {
+      return false;
     }
-
-    return adjusted;
-  }, [getActivePendingJump, performCoarseAdjustment, performFineAdjustment]);
+    const coarseAdjusted = performCoarseAdjustment(
+      pendingJump.sentenceIndex,
+      plan.itemIndex,
+      false,
+      pendingJump.align,
+      { refreshItemOffset: true },
+    );
+    if (coarseAdjusted) {
+      keepPendingJumpAlive(pendingJump.sentenceIndex);
+    }
+    return coarseAdjusted;
+  }, [
+    getActivePendingJump,
+    keepPendingJumpAlive,
+    performCoarseAdjustment,
+    performFineAdjustment,
+  ]);
 
   const jumpToSentence = useCallback(
     (sentenceIndex: number, options?: SentenceJumpOptions) => {
@@ -1216,7 +1225,6 @@ export const NativeReadingRenderer = forwardRef<
         sentenceIndex,
         animated: false,
         align,
-        remainingLayoutAdjustments: RECENT_JUMP_LAYOUT_ADJUSTMENTS,
         expiresAt: Date.now() + PENDING_JUMP_EXPIRE_MS,
         onSettled: options?.onSettled,
         settledNotified: false,
@@ -1984,13 +1992,38 @@ export const NativeReadingRenderer = forwardRef<
           averageItemLength?: number;
           index: number;
         }) => {
-          const estimatedOffset = estimatedItemOffsets.get(info.index);
+          const adaptiveOffset = getAdaptiveItemLayout(
+            nodes,
+            info.index,
+          ).offset;
+          const estimatedOffset = Number.isFinite(adaptiveOffset)
+            ? adaptiveOffset
+            : (estimatedItemOffsets.get(info.index) ??
+              (info.averageItemLength || 160) * info.index);
+          const pendingJump = pendingJumpRef.current;
+          const pendingPlan = pendingJump
+            ? getSentenceScrollPlan(
+                registryRef.current,
+                pendingJump.sentenceIndex,
+              )
+            : null;
+          const isPendingTarget = pendingPlan?.itemIndex === info.index;
           const fallbackOffset = Math.max(
-            typeof estimatedOffset === "number"
-              ? estimatedOffset
-              : (info.averageItemLength || 160) * info.index,
+            isPendingTarget &&
+              pendingJump?.align === "center" &&
+              viewportHeightRef.current > 0
+              ? estimatedOffset - viewportHeightRef.current / 2
+              : estimatedOffset,
             0,
           );
+
+          if (isPendingTarget && pendingJump) {
+            pendingJumpRef.current = {
+              ...pendingJump,
+              animated: false,
+              expiresAt: Date.now() + PENDING_JUMP_EXPIRE_MS,
+            };
+          }
           listRef.current?.scrollToOffset({
             offset: fallbackOffset,
             animated: false,
