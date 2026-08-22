@@ -6,7 +6,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "test": "vitest run src",
+    "test": "node ../../scripts/run-vitest.mjs run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

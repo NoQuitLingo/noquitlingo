@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-const resolveFromRoot = (...segments: string[]) => path.resolve(rootDir, ...segments);
+const resolveFromRoot = (...segments: string[]) =>
+  path.resolve(rootDir, ...segments);
 
 export default defineConfig({
   esbuild: {
@@ -58,6 +59,10 @@ export default defineConfig({
     ],
   },
   test: {
+    include: configDefaults.include.flatMap((pattern) => [
+      `src/${pattern}`,
+      `scripts/${pattern}`,
+    ]),
     exclude: [
       ...configDefaults.exclude,
       "**/*.jest.test.ts",

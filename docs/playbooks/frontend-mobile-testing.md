@@ -119,6 +119,36 @@ Local fast gate:
 pnpm test:ci
 ```
 
+Test commands use concise output by default. Passing Vitest console output and
+per-file noise are collapsed, Jest and Node success output is reduced to final
+counts, Playwright uses dots, and Turbo only prints failed task logs plus its
+task summary. A failure still prints its assertion, stack, and relevant test
+console output during the same run; do not rerun merely to see the error.
+
+Pass `--verbose` to restore detailed passing output. The same switch is
+supported by the root workspace test, API/Shared Vitest, token Node tests,
+Mobile Jest, and Web Playwright commands:
+
+```powershell
+pnpm test:ci --verbose
+pnpm --filter @lumoralingo/web test --verbose src/utils/mediaUrl.test.ts
+pnpm --filter @lumoralingo/web test:ui --verbose src/components/ui/BackIconButton.behavior.test.tsx
+pnpm --filter @lumoralingo/mobile test:jest --verbose src/components/DictionaryModal.jest.test.tsx
+```
+
+For focused Vitest runs, put the file filter directly after the script name.
+The wrappers also tolerate a legacy bare `--`, but it is unnecessary. Mobile
+test discovery is configured for `src/` and `scripts/`, so adding a file filter
+now runs only that matching file rather than the complete Mobile suite. Native
+runner controls such as `--reporter=json` still take precedence over the
+concise default.
+
+```powershell
+pnpm --filter @lumoralingo/web test src/utils/mediaUrl.test.ts
+pnpm --filter @lumoralingo/web test:ui src/components/ui/BackIconButton.behavior.test.tsx
+pnpm --filter @lumoralingo/mobile test src/features/reading/readingSentenceStudy.test.ts
+```
+
 The Git pre-commit hook is intentionally a separate, change-scoped feedback
 layer. Ordinary Web/Mobile source changes use the matching related-test runner,
 typecheck, and static guardrails; shared packages, test infrastructure, config,
