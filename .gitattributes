@@ -5,3 +5,5 @@ deploy/self-host/runtime-version text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 packages/ui-tokens/generated/** text eol=lf
+packages/api/src/schema.d.ts text eol=lf
+apps/web/src/types/schema.d.ts text eol=lf
