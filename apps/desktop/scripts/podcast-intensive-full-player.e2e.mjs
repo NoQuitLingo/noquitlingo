@@ -699,11 +699,14 @@ async function run() {
         const style = window.getComputedStyle(textContainer);
         return {
           top: bounds.top,
+          width: bounds.width,
           height: bounds.height,
           lineHeight: style.lineHeight,
           wordSpacing: style.wordSpacing,
           paddingTop: style.paddingTop,
           paddingBottom: style.paddingBottom,
+          paddingLeft: style.paddingLeft,
+          paddingRight: style.paddingRight,
         };
       });
     const subtitleMetricsBeforeQuickJump = await readActiveSubtitleMetrics();
@@ -720,31 +723,40 @@ async function run() {
     const subtitleMetricsDuringQuickJump = await readActiveSubtitleMetrics();
     assert.deepEqual(
       {
-        lineHeight: subtitleMetricsDuringQuickJump.lineHeight,
         wordSpacing: subtitleMetricsDuringQuickJump.wordSpacing,
-        paddingTop: subtitleMetricsDuringQuickJump.paddingTop,
         paddingBottom: subtitleMetricsDuringQuickJump.paddingBottom,
+        paddingLeft: subtitleMetricsDuringQuickJump.paddingLeft,
+        paddingRight: subtitleMetricsDuringQuickJump.paddingRight,
       },
       {
-        lineHeight: subtitleMetricsBeforeQuickJump.lineHeight,
         wordSpacing: subtitleMetricsBeforeQuickJump.wordSpacing,
-        paddingTop: subtitleMetricsBeforeQuickJump.paddingTop,
         paddingBottom: subtitleMetricsBeforeQuickJump.paddingBottom,
+        paddingLeft: subtitleMetricsBeforeQuickJump.paddingLeft,
+        paddingRight: subtitleMetricsBeforeQuickJump.paddingRight,
       },
-      "Quick Jump must not change subtitle text metrics",
+      "Quick Jump must preserve horizontal subtitle text metrics",
+    );
+    assert(
+      Number.parseFloat(subtitleMetricsDuringQuickJump.lineHeight) >
+        Number.parseFloat(subtitleMetricsBeforeQuickJump.lineHeight),
+      "Quick Jump must add vertical line spacing for badge lanes",
+    );
+    assert(
+      Number.parseFloat(subtitleMetricsDuringQuickJump.paddingTop) >
+        Number.parseFloat(subtitleMetricsBeforeQuickJump.paddingTop),
+      "Quick Jump must add top clearance for badge lanes",
     );
     assert(
       Math.abs(
-        subtitleMetricsDuringQuickJump.height -
-          subtitleMetricsBeforeQuickJump.height,
+        subtitleMetricsDuringQuickJump.width -
+          subtitleMetricsBeforeQuickJump.width,
       ) < 1,
-      "Quick Jump must not change subtitle height",
+      "Quick Jump must not change subtitle width",
     );
     assert(
-      Math.abs(
-        subtitleMetricsDuringQuickJump.top - subtitleMetricsBeforeQuickJump.top,
-      ) < 1,
-      "Quick Jump must not move the subtitle vertically",
+      subtitleMetricsDuringQuickJump.height >
+        subtitleMetricsBeforeQuickJump.height,
+      "Quick Jump must expand only the vertical subtitle geometry",
     );
     await window.keyboard.press("Enter");
     const wordInspector = window.locator("[data-word-inspector]");
