@@ -222,15 +222,21 @@ export default function AppTopNav({
             }`}
             style={desktopNoDragRegionStyle}
           >
-            <div className="relative" ref={desktopUserMenuRef}>
+            <div
+              className="group/account-control relative"
+              ref={desktopUserMenuRef}
+            >
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-1.5 transition-colors duration-200 hover:bg-surface-raised"
+                className="inline-flex cursor-pointer items-center overflow-hidden rounded-full border border-transparent bg-transparent p-1.5 transition-[background-color,border-color,padding] duration-200 group-hover/account-control:border-border-default group-hover/account-control:bg-surface-raised group-hover/account-control:px-3 group-focus-within/account-control:border-border-default group-focus-within/account-control:bg-surface-raised group-focus-within/account-control:px-3"
               >
-                <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse">
+                <div
+                  data-lumoralingo-account-avatar="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse ring-1 ring-border-default"
+                >
                   {avatarUrl ? (
                     <img
                       alt=""
@@ -241,14 +247,19 @@ export default function AppTopNav({
                     <User className="h-4 w-4" />
                   )}
                 </div>
-                <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
-                  {userName}
+                <span
+                  data-lumoralingo-account-details="true"
+                  className="ml-0 inline-flex min-w-0 max-w-0 translate-x-1 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,margin,opacity,transform] duration-200 ease-out group-hover/account-control:ml-2 group-hover/account-control:max-w-[9.5rem] group-hover/account-control:translate-x-0 group-hover/account-control:opacity-100 group-focus-within/account-control:ml-2 group-focus-within/account-control:max-w-[9.5rem] group-focus-within/account-control:translate-x-0 group-focus-within/account-control:opacity-100 motion-reduce:transition-none"
+                >
+                  <span className="max-w-32 truncate whitespace-nowrap text-sm font-semibold text-text-primary">
+                    {userName}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-text-muted transition-transform duration-200 ${
+                      isDesktopUserMenuOpen ? "rotate-180" : "rotate-0"
+                    }`}
+                  />
                 </span>
-                <ChevronDown
-                  className={`h-4 w-4 text-text-muted transition-transform duration-200 ${
-                    isDesktopUserMenuOpen ? "rotate-180" : "rotate-0"
-                  }`}
-                />
               </button>
 
               {isDesktopUserMenuOpen ? (

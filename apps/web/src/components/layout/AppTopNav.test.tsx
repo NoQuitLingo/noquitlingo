@@ -59,24 +59,73 @@ afterEach(() => {
 });
 
 describe("AppTopNav desktop contrast styling", () => {
-  it("renders account button with dark surface-card background by default", () => {
+  it("shows a thin avatar ring without the full account capsule by default", () => {
     renderNav();
 
     const accountButton = screen.getByRole("button", { name: /ada/i });
-    expect(accountButton.className).toContain("bg-surface-card");
-    // Should not have bg-surface-raised as the static default (only in hover)
-    const classArray = accountButton.className.split(" ");
-    const hasStaticBgRaised = classArray.some(
-      (cls) => cls === "bg-surface-raised",
+    const accountAvatar = accountButton.querySelector(
+      '[data-lumoralingo-account-avatar="true"]',
     );
-    expect(hasStaticBgRaised).toBe(false);
+    const classArray = accountButton.className.split(" ");
+
+    expect(classArray).toContain("bg-transparent");
+    expect(classArray).toContain("border-transparent");
+    expect(classArray).not.toContain("bg-surface-card");
+    expect(classArray).not.toContain("border-border-default");
+    expect(accountAvatar?.className.split(" ")).toContain("ring-1");
+    expect(accountAvatar?.className.split(" ")).toContain(
+      "ring-border-default",
+    );
   });
 
-  it("applies lighter surface-raised hover style to account button", () => {
+  it("restores the raised capsule chrome on hover and keyboard focus", () => {
     renderNav();
 
     const accountButton = screen.getByRole("button", { name: /ada/i });
-    expect(accountButton.className).toContain("hover:bg-surface-raised");
+    expect(accountButton.className).toContain(
+      "group-hover/account-control:bg-surface-raised",
+    );
+    expect(accountButton.className).toContain(
+      "group-hover/account-control:border-border-default",
+    );
+    expect(accountButton.className).toContain(
+      "group-focus-within/account-control:bg-surface-raised",
+    );
+    expect(accountButton.className).toContain(
+      "group-focus-within/account-control:border-border-default",
+    );
+  });
+
+  it("shows only the avatar with compact padding until hovered or focused", () => {
+    renderNav();
+
+    const accountButton = screen.getByRole("button", { name: /ada/i });
+    const accountDetails = accountButton.querySelector(
+      '[data-lumoralingo-account-details="true"]',
+    );
+
+    expect(accountButton.className).toContain("overflow-hidden");
+    expect(accountButton.className.split(" ")).toContain("p-1.5");
+    expect(accountButton.className).toContain(
+      "group-hover/account-control:px-3",
+    );
+    expect(accountButton.className).toContain(
+      "group-focus-within/account-control:px-3",
+    );
+    expect(accountDetails?.className).toContain("max-w-0");
+    expect(accountDetails?.className).toContain("opacity-0");
+    expect(accountDetails?.className).toContain(
+      "group-hover/account-control:max-w-[9.5rem]",
+    );
+    expect(accountDetails?.className).toContain(
+      "group-hover/account-control:opacity-100",
+    );
+    expect(accountDetails?.className).toContain(
+      "group-focus-within/account-control:max-w-[9.5rem]",
+    );
+    expect(accountDetails?.className).toContain(
+      "group-focus-within/account-control:opacity-100",
+    );
   });
 
   it("uses one account-colored rail without per-tab backgrounds", () => {
