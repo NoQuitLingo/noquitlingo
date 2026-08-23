@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   ScrollView,
   FlatList,
+  type ListRenderItemInfo,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -16,13 +17,8 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronLeft,
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-} from "lucide-react-native";
+import { useSharedValue } from "react-native-reanimated";
+import { ChevronLeft } from "lucide-react-native";
 import {
   audiobookApi,
   lexicalMasteryApi,
@@ -52,9 +48,10 @@ import { useFocusedLearningContextSource } from "../../src/learningContext/useFo
 import {
   clampAudiobookSeekSeconds,
   getAudiobookResumeSeconds,
-  getAudiobookProgressPercent,
   parseAudiobookStartAtSeconds,
 } from "../../src/features/audiobook/audiobookProgress";
+import { AudiobookPlaybackControls } from "../../src/features/audiobook/AudiobookPlaybackControls";
+import { findActiveSegmentIndexByTime } from "../../src/features/player/activeSegmentLookup";
 
 type SubtitleSegment = {
   text: string;
@@ -95,12 +92,15 @@ export default function AudiobookPlayerScreen() {
   const [isBuffering, setIsBuffering] = useState(false);
   const [positionMillis, setPositionMillis] = useState(0);
   const [durationMillis, setDurationMillis] = useState(0);
+  const livePositionMillis = useSharedValue(0);
   const soundRef = useRef<AudioPlayer | null>(null);
   const progressDataRef = useRef<AudiobookProgressResponse | null | undefined>(
     undefined,
   );
   const latestDurationSecondsRef = useRef(0);
   const latestPositionSecondsRef = useRef(0);
+  const lastPublishedPositionSecondRef = useRef(-1);
+  const lastPublishedSegmentIndexRef = useRef<number | null>(null);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
     null,
   );
@@ -190,14 +190,45 @@ export default function AudiobookPlayerScreen() {
       .filter((seg) => seg.text.trim().length > 0);
   }, [data?.blocks]);
 
+  const publishPlaybackPosition = useCallback(
+    (nextSeconds: number, forceReactUpdate = false) => {
+      const safeSeconds = Number.isFinite(nextSeconds)
+        ? Math.max(0, nextSeconds)
+        : 0;
+      const nextMillis = safeSeconds * 1000;
+      const nextSecond = Math.floor(safeSeconds);
+      const nextSegmentIndex = findActiveSegmentIndexByTime(
+        segments,
+        safeSeconds,
+        { previousIndex: lastPublishedSegmentIndexRef.current },
+      );
+
+      latestPositionSecondsRef.current = safeSeconds;
+      livePositionMillis.value = nextMillis;
+
+      if (
+        forceReactUpdate ||
+        nextSecond !== lastPublishedPositionSecondRef.current ||
+        nextSegmentIndex !== lastPublishedSegmentIndexRef.current
+      ) {
+        lastPublishedPositionSecondRef.current = nextSecond;
+        lastPublishedSegmentIndexRef.current = nextSegmentIndex;
+        setPositionMillis(nextMillis);
+      }
+    },
+    [livePositionMillis, segments],
+  );
+
   const currentTime = positionMillis / 1000;
   const shouldWaitForProgress =
     !!bookId && track === 0 && !hasExplicitStartAt && !progressQuery.isFetched;
-  const activeSegmentIndex = useMemo(() => {
-    return segments.findIndex(
-      (seg) => currentTime >= seg.startTime && currentTime <= seg.endTime + 0.2,
-    );
-  }, [segments, currentTime]);
+  const activeSegmentIndex = useMemo(
+    () =>
+      findActiveSegmentIndexByTime(segments, currentTime, {
+        toleranceSeconds: 0.2,
+      }) ?? -1,
+    [segments, currentTime],
+  );
   const [learningContextSegmentIndex, setLearningContextSegmentIndex] =
     useState<number | null>(null);
   const audiobookResourceId = bookId
@@ -328,7 +359,7 @@ export default function AudiobookPlayerScreen() {
           segmentIndex: resolvedIndex,
           startSeconds: segment?.startTime,
           endSeconds: segment?.endTime,
-          positionSeconds: currentTime,
+          positionSeconds: latestPositionSecondsRef.current,
         },
         contextWindow: segments
           .slice(Math.max(0, resolvedIndex - 3), resolvedIndex + 4)
@@ -341,14 +372,7 @@ export default function AudiobookPlayerScreen() {
         lookupOrigin,
       });
     },
-    [
-      audiobookResourceId,
-      currentTime,
-      data?.title,
-      openLookup,
-      segments,
-      setExtraContext,
-    ],
+    [audiobookResourceId, data?.title, openLookup, segments, setExtraContext],
   );
 
   const renderSegmentText = useCallback(
@@ -415,9 +439,8 @@ export default function AudiobookPlayerScreen() {
             Number.isFinite(status.duration)
               ? Math.max(0, status.duration)
               : 0;
-          latestPositionSecondsRef.current = status.currentTime;
+          publishPlaybackPosition(status.currentTime);
           latestDurationSecondsRef.current = durationSeconds;
-          setPositionMillis(status.currentTime * 1000);
           setDurationMillis(durationSeconds > 0 ? durationSeconds * 1000 : 0);
           setIsPlaying(status.playing);
           setIsBuffering(status.isBuffering);
@@ -437,12 +460,8 @@ export default function AudiobookPlayerScreen() {
       setIsPlaying(false);
       if (setupSeekSeconds > 0) {
         await sound.seekTo(setupSeekSeconds);
-        latestPositionSecondsRef.current = setupSeekSeconds;
-        setPositionMillis(setupSeekSeconds * 1000);
-      } else {
-        latestPositionSecondsRef.current = 0;
-        setPositionMillis(0);
       }
+      publishPlaybackPosition(setupSeekSeconds, true);
     };
 
     setup().catch((e) => console.error("Failed to setup audiobook audio", e));
@@ -465,6 +484,7 @@ export default function AudiobookPlayerScreen() {
     bookId,
     hasExplicitStartAt,
     initialSeekSeconds,
+    publishPlaybackPosition,
     shouldWaitForProgress,
     track,
   ]);
@@ -513,9 +533,10 @@ export default function AudiobookPlayerScreen() {
 
   const togglePlay = async () => {
     if (!soundRef.current) return;
+    const actionPositionSeconds = latestPositionSecondsRef.current;
     if (isPlaying) {
       soundRef.current.pause();
-      void persistProgressAt(currentTime).catch((e) => {
+      void persistProgressAt(actionPositionSeconds).catch((e) => {
         console.warn("Failed to persist audiobook progress", e);
       });
       trackEvent({
@@ -524,7 +545,7 @@ export default function AudiobookPlayerScreen() {
         action: "pause",
         source_type: "audiobook",
         content_id: bookId,
-        position_seconds: currentTime,
+        position_seconds: actionPositionSeconds,
       });
     } else {
       soundRef.current.play();
@@ -534,7 +555,7 @@ export default function AudiobookPlayerScreen() {
         action: "play",
         source_type: "audiobook",
         content_id: bookId,
-        position_seconds: currentTime,
+        position_seconds: actionPositionSeconds,
       });
     }
   };
@@ -578,34 +599,45 @@ export default function AudiobookPlayerScreen() {
     }
   };
 
-  const seekTo = async (seconds: number) => {
-    if (!soundRef.current) return;
-    const knownDurationSeconds =
-      latestDurationSecondsRef.current > 0
-        ? latestDurationSecondsRef.current
-        : durationMillis / 1000;
-    const nextSeconds = clampAudiobookSeekSeconds(
-      seconds,
-      knownDurationSeconds,
-    );
-    const nextMillis = nextSeconds * 1000;
-    await soundRef.current.seekTo(nextSeconds);
-    latestPositionSecondsRef.current = nextSeconds;
-    setPositionMillis(nextMillis);
-    void persistProgressAt(nextSeconds).catch((e) => {
-      console.warn("Failed to persist audiobook progress", e);
-    });
-    trackEvent({
-      event_name: "audiobook_seek",
-      module: "audiobook",
-      action: "seek",
-      source_type: "audiobook",
-      content_id: bookId,
-      position_seconds: nextSeconds,
-    });
-  };
+  const seekTo = useCallback(
+    async (seconds: number) => {
+      if (!soundRef.current) return;
+      const knownDurationSeconds =
+        latestDurationSecondsRef.current > 0
+          ? latestDurationSecondsRef.current
+          : durationMillis / 1000;
+      const nextSeconds = clampAudiobookSeekSeconds(
+        seconds,
+        knownDurationSeconds,
+      );
+      await soundRef.current.seekTo(nextSeconds);
+      publishPlaybackPosition(nextSeconds, true);
+      void persistProgressAt(nextSeconds).catch((e) => {
+        console.warn("Failed to persist audiobook progress", e);
+      });
+      trackEvent({
+        event_name: "audiobook_seek",
+        module: "audiobook",
+        action: "seek",
+        source_type: "audiobook",
+        content_id: bookId,
+        position_seconds: nextSeconds,
+      });
+    },
+    [bookId, durationMillis, persistProgressAt, publishPlaybackPosition],
+  );
 
-  const progress = getAudiobookProgressPercent(positionMillis, durationMillis);
+  const handleSeekMillis = useCallback(
+    (millis: number) => seekTo(millis / 1000),
+    [seekTo],
+  );
+
+  const handleSkipBy = useCallback(
+    (seconds: number) => {
+      void seekTo(latestPositionSecondsRef.current + seconds);
+    },
+    [seekTo],
+  );
 
   const onMarkAsKnown = useCallback(
     async (word: string) => {
@@ -641,6 +673,27 @@ export default function AudiobookPlayerScreen() {
       }
     },
     [closeInspector],
+  );
+
+  const renderTranscriptSegment = useCallback(
+    ({ item: segment, index }: ListRenderItemInfo<SubtitleSegment>) => (
+      <TouchableOpacity
+        className={`p-3 rounded-lg mb-2 border ${
+          index === activeSegmentIndex
+            ? "border-action-primary-bg"
+            : "bg-surface-card border-border-default"
+        }`}
+        style={
+          index === activeSegmentIndex
+            ? nativeWindFallbacks.primarySoft
+            : nativeWindFallbacks.borderDefault
+        }
+        onPress={() => void seekTo(segment.startTime)}
+      >
+        {renderSegmentText(segment.text, index)}
+      </TouchableOpacity>
+    ),
+    [activeSegmentIndex, renderSegmentText, seekTo],
   );
 
   if (!bookId) {
@@ -738,70 +791,18 @@ export default function AudiobookPlayerScreen() {
         </ScrollView>
       )}
 
-      <View
-        className="px-4 py-4 border-b border-border-default"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <View className="flex-row justify-end mb-3">
-          <TouchableOpacity
-            className="px-3 py-2 rounded-lg border border-border-default bg-surface-card"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={handleTranscribe}
-            disabled={isTranscribing}
-          >
-            <Text className="text-text-secondary text-xs font-bold">
-              {isTranscribing ? "TRANSCRIBING..." : "TRANSCRIBE"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-        <View className="h-1 bg-surface-raised rounded-full overflow-hidden mb-2">
-          <View
-            className="h-full bg-action-primary-bg"
-            style={{ width: `${progress}%` }}
-          />
-        </View>
-        <View className="flex-row justify-between mb-4">
-          <Text className="text-text-muted text-xs">
-            {Math.floor(currentTime)}s
-          </Text>
-          <Text className="text-text-muted text-xs">
-            {Math.floor(durationMillis / 1000)}s
-          </Text>
-        </View>
-
-        <View className="flex-row items-center justify-center">
-          <TouchableOpacity
-            onPress={() => seekTo(currentTime - 10)}
-            className="p-2"
-          >
-            <SkipBack size={24} color={colorTokens.text.secondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={togglePlay}
-            className="mx-6 w-14 h-14 rounded-full bg-action-primary-bg items-center justify-center"
-            disabled={isBuffering}
-          >
-            {isBuffering ? (
-              <ActivityIndicator
-                size="small"
-                color={colorTokens.text.inverse}
-              />
-            ) : isPlaying ? (
-              <Pause size={28} color={colorTokens.text.inverse} />
-            ) : (
-              <Play size={28} color={colorTokens.text.inverse} />
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => seekTo(currentTime + 15)}
-            className="p-2"
-          >
-            <SkipForward size={24} color={colorTokens.text.secondary} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <AudiobookPlaybackControls
+        durationMillis={durationMillis}
+        isBuffering={isBuffering}
+        isPlaying={isPlaying}
+        isTranscribing={isTranscribing}
+        livePositionMillis={livePositionMillis}
+        onSeek={handleSeekMillis}
+        onSkipBy={handleSkipBy}
+        onTogglePlay={() => void togglePlay()}
+        onTranscribe={() => void handleTranscribe()}
+        positionMillis={positionMillis}
+      />
 
       <FlatList
         data={segments}
@@ -817,23 +818,7 @@ export default function AudiobookPlayerScreen() {
             No subtitle segments for this track.
           </Text>
         }
-        renderItem={({ item: segment, index }) => (
-          <TouchableOpacity
-            className={`p-3 rounded-lg mb-2 border ${
-              index === activeSegmentIndex
-                ? "border-action-primary-bg"
-                : "bg-surface-card border-border-default"
-            }`}
-            style={
-              index === activeSegmentIndex
-                ? nativeWindFallbacks.primarySoft
-                : nativeWindFallbacks.borderDefault
-            }
-            onPress={() => seekTo(segment.startTime)}
-          >
-            {renderSegmentText(segment.text, index)}
-          </TouchableOpacity>
-        )}
+        renderItem={renderTranscriptSegment}
       />
 
       <DictionaryModal

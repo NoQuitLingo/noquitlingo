@@ -116,8 +116,5 @@ describe("audiobook progress helpers", () => {
     expect(setupEffectMatch?.[1]).not.toContain("progressQuery.data");
     expect(setupEffectMatch?.[1]).not.toContain("resumeSeconds");
     expect(source).toContain("progressDataRef.current = progressQuery.data");
-    expect(source).toContain(
-      "getAudiobookProgressPercent(positionMillis, durationMillis)",
-    );
   });
 });
