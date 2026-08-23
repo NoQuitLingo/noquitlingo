@@ -33,7 +33,10 @@ from lumoralingo_dictionary.compilers.html_artifact import (
     HtmlDictionaryResource,
 )
 from lumoralingo_dictionary.html import decode_dictionary_definition
-from lumoralingo_dictionary.parsers.collins import CollinsParser
+from lumoralingo_dictionary.parsers.collins import (
+    COLLINS_RUNTIME_PARSER_VERSION,
+    CollinsParser,
+)
 from lumoralingo_dictionary.parsers.ldoce import (
     LDOCE_RUNTIME_PARSER_VERSION,
     LDOCEParser,
@@ -442,7 +445,9 @@ class LegacySQLiteStructuredArtifactCompiler:
                     yield row
             return
 
-        sql = "SELECT rowid AS source_rowid, word, definition FROM entries ORDER BY rowid"
+        sql = (
+            "SELECT rowid AS source_rowid, word, definition FROM entries ORDER BY rowid"
+        )
         params: tuple[int, ...] = ()
         if limit is not None:
             sql += " LIMIT ?"
@@ -741,7 +746,7 @@ class LegacySQLiteStructuredArtifactCompiler:
             parser_version=(
                 LDOCE_RUNTIME_PARSER_VERSION
                 if self.parser_name == "ldoce"
-                else "collins.unlimited.v1"
+                else COLLINS_RUNTIME_PARSER_VERSION
             ),
             entry_count=entry_count,
             capabilities=capabilities,
@@ -807,7 +812,9 @@ class LegacySQLiteStructuredArtifactCompiler:
             shutil.rmtree(backup_dir)
 
 
-def _html_record_from_row(row: sqlite3.Row | tuple[object, object]) -> HtmlDictionaryRecord:
+def _html_record_from_row(
+    row: sqlite3.Row | tuple[object, object],
+) -> HtmlDictionaryRecord:
     word = str(row[0])
     return HtmlDictionaryRecord(
         word=word,
@@ -1124,18 +1131,23 @@ def _asset_role(asset_type: str, *, resource_path: str | None = None) -> str | N
 
 
 def _looks_like_media_path(value: str) -> bool:
-    return str(value or "").split("?", 1)[0].split("#", 1)[0].endswith(
-        (
-            ".mp3",
-            ".wav",
-            ".ogg",
-            ".m4a",
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".gif",
-            ".webp",
-            ".svg",
+    return (
+        str(value or "")
+        .split("?", 1)[0]
+        .split("#", 1)[0]
+        .endswith(
+            (
+                ".mp3",
+                ".wav",
+                ".ogg",
+                ".m4a",
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".gif",
+                ".webp",
+                ".svg",
+            )
         )
     )
 

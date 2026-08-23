@@ -13,6 +13,7 @@ from lumoralingo_dictionary.schemas.entry import (
     DictionaryEntry,
     DictionaryExample,
     DictionaryForm,
+    DictionaryNote,
     DictionaryPhrase,
     DictionaryPronunciation,
     DictionaryRelatedTerm,
@@ -26,13 +27,20 @@ from lumoralingo_dictionary.schemas.ldoce import (
 )
 
 
-def collins_word_to_entry(parsed: CollinsWord, *, source_id: str) -> DictionaryEntry | None:
+def collins_word_to_entry(
+    parsed: CollinsWord, *, source_id: str
+) -> DictionaryEntry | None:
     if not parsed.found or parsed.entry is None:
         return None
 
     entry = parsed.entry
     audio_refs = [
-        ref for ref in (_collins_audio_ref(entry.audio_uk), _collins_audio_ref(entry.audio_us)) if ref
+        ref
+        for ref in (
+            _collins_audio_ref(entry.audio_uk),
+            _collins_audio_ref(entry.audio_us),
+        )
+        if ref
     ]
     pronunciations = []
     if entry.pronunciation_uk:
@@ -220,13 +228,21 @@ def _collins_sense_to_entry_sense(sense: CollinsSense) -> DictionarySense:
         index=sense.index,
         part_of_speech=sense.part_of_speech,
         definitions=definitions,
-        examples=[*examples, *note_examples],
+        examples=examples,
         labels=[value for value in (sense.domain,) if value],
         related_terms=[
             DictionaryRelatedTerm(term=synonym, relation="synonym")
             for synonym in sense.synonyms
         ],
-        metadata={"note": sense.note} if sense.note else {},
+        note=(
+            DictionaryNote(
+                text=sense.note,
+                translation=sense.note_translation,
+                examples=note_examples,
+            )
+            if sense.note
+            else None
+        ),
     )
 
 
@@ -324,7 +340,9 @@ def _ldoce_audio_ref(audio_url: str | None) -> DictionaryAudioRef | None:
     return DictionaryAudioRef(api_url=audio_url)
 
 
-def _dedupe_audio_refs(audio_refs: list[DictionaryAudioRef]) -> list[DictionaryAudioRef]:
+def _dedupe_audio_refs(
+    audio_refs: list[DictionaryAudioRef],
+) -> list[DictionaryAudioRef]:
     seen: set[tuple[str | None, str | None]] = set()
     deduped: list[DictionaryAudioRef] = []
     for audio in audio_refs:

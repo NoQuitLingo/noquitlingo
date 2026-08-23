@@ -62,6 +62,12 @@ class DictionaryExample(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class DictionaryNote(BaseModel):
+    text: str
+    translation: str | None = None
+    examples: list[DictionaryExample] = Field(default_factory=list)
+
+
 class DictionaryRelatedTerm(BaseModel):
     term: str
     relation: str | None = None
@@ -71,7 +77,9 @@ class DictionaryRelatedTerm(BaseModel):
 
 
 class DictionaryLink(BaseModel):
-    type: Literal["cross_reference", "see_also", "related", "external", "resource", "entry"]
+    type: Literal[
+        "cross_reference", "see_also", "related", "external", "resource", "entry"
+    ]
     label: str | None = None
     target: str | None = Field(
         None, description="Normalized target word or entry key when available."
@@ -103,6 +111,7 @@ class DictionarySense(BaseModel):
     tags: list[str] = Field(default_factory=list)
     collocations: list[DictionaryPhrase] = Field(default_factory=list)
     related_terms: list[DictionaryRelatedTerm] = Field(default_factory=list)
+    note: DictionaryNote | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

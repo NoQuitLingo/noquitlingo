@@ -40,6 +40,14 @@ def test_collins_entry_adapter_preserves_core_structured_fields() -> None:
                         )
                     ],
                     synonyms=["sprint"],
+                    note="Run is also a noun.",
+                    note_translation="run 也可作名词。",
+                    note_examples=[
+                        CollinsExample(
+                            text="I went for a run.",
+                            translation="我去跑了步。",
+                        )
+                    ],
                 )
             ],
             phrasal_verbs=["run into"],
@@ -53,6 +61,11 @@ def test_collins_entry_adapter_preserves_core_structured_fields() -> None:
     assert entry.senses[0].definitions[0].text == "to move quickly on foot"
     assert entry.senses[0].definitions[0].translation == "to run"
     assert entry.senses[0].examples[0].translation == "I run daily."
+    assert entry.senses[0].note is not None
+    assert entry.senses[0].note.text == "Run is also a noun."
+    assert entry.senses[0].note.translation == "run 也可作名词。"
+    assert entry.senses[0].note.examples[0].text == "I went for a run."
+    assert entry.senses[0].note.examples[0].translation == "我去跑了步。"
     assert entry.senses[0].related_terms[0].term == "sprint"
     assert entry.phrases[0].phrase == "run into"
 

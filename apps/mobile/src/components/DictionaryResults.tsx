@@ -1,5 +1,12 @@
 import React, { memo, useState } from "react";
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Pressable } from "react-native";
+import {
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Pressable,
+} from "react-native";
 import {
   createAudioPlayer,
   type AudioPlayer,
@@ -67,7 +74,9 @@ const uniqueLabels = (values: Array<string | undefined>) =>
 
 const getPhraseDefinition = (phrase: DictionaryPhrasalVerb) => {
   if (typeof phrase === "string") return undefined;
-  return phrase.definition || phrase.definitions?.find((item) => item.text)?.text;
+  return (
+    phrase.definition || phrase.definitions?.find((item) => item.text)?.text
+  );
 };
 
 const getPhraseTranslation = (phrase: DictionaryPhrasalVerb) => {
@@ -314,7 +323,10 @@ const hasAudioResource = (audio?: DictionaryAudio) =>
 
 const getEntryAudio = (entry: any): DictionaryAudio[] => {
   const explicitAudio: DictionaryAudio[] = [];
-  const addAudio = (audio: DictionaryAudio | undefined, fallbackLabel: string) => {
+  const addAudio = (
+    audio: DictionaryAudio | undefined,
+    fallbackLabel: string,
+  ) => {
     if (!hasAudioResource(audio)) return;
     explicitAudio.push({ ...audio, label: audio.label || fallbackLabel });
   };
@@ -437,7 +449,7 @@ const cleanPronunciation = (value?: string) => {
 const isSamePronunciation = (left?: string, right?: string) =>
   Boolean(
     cleanPronunciation(left) &&
-      cleanPronunciation(left) === cleanPronunciation(right),
+    cleanPronunciation(left) === cleanPronunciation(right),
   );
 
 const getStandalonePronunciation = (entry: any) => {
@@ -474,7 +486,9 @@ const FieldChips = memo(function FieldChips({
     <View className={`flex-row flex-wrap gap-1.5 ${className}`}>
       {labels.map((label) => (
         <View key={label} className="px-1.5 py-0.5 bg-surface-raised rounded">
-          <Text className="text-text-secondary text-xs">{labelText(label)}</Text>
+          <Text className="text-text-secondary text-xs">
+            {labelText(label)}
+          </Text>
         </View>
       ))}
     </View>
@@ -499,7 +513,9 @@ const HeaderChips = memo(function HeaderChips({
     >
       {labels.map((label) => (
         <View key={label} className="px-1.5 py-0.5 bg-surface-raised rounded">
-          <Text className="text-text-secondary text-xs">{labelText(label)}</Text>
+          <Text className="text-text-secondary text-xs">
+            {labelText(label)}
+          </Text>
         </View>
       ))}
     </ScrollView>
@@ -610,7 +626,8 @@ const LinksSection = memo(function LinksSection({
       </Text>
       <View className="flex-row flex-wrap gap-2">
         {links.slice(0, 20).map((link, idx) => {
-          const text = link.label || link.source_text || link.target || link.href;
+          const text =
+            link.label || link.source_text || link.target || link.href;
           const lookupTerm = getLookupTerm(link.target) || getLookupTerm(text);
           if (!text) return null;
           return (
@@ -621,7 +638,10 @@ const LinksSection = memo(function LinksSection({
             >
               <LookupTermPressable
                 term={lookupTerm}
-                origin={{ sourceTerm, relation: link.relation || "cross_reference" }}
+                origin={{
+                  sourceTerm,
+                  relation: link.relation || "cross_reference",
+                }}
                 textClassName="text-text-secondary text-xs"
                 onLookupTerm={onLookupTerm}
               >
@@ -651,7 +671,9 @@ const MediaSection = memo(function MediaSection({
       <View className="space-y-2">
         {mediaAssets.slice(0, 8).map((asset, idx) => {
           const key = asset.api_url || asset.original_path || `${idx}`;
-          const imageUrl = resolveAssetUrl(asset.api_url || asset.original_path);
+          const imageUrl = resolveAssetUrl(
+            asset.api_url || asset.original_path,
+          );
           return (
             <View
               key={`${key}-${idx}`}
@@ -673,11 +695,7 @@ const MediaSection = memo(function MediaSection({
   );
 });
 
-function RevealableTranslation({
-  text,
-}: {
-  text?: string;
-}) {
+function RevealableTranslation({ text }: { text?: string }) {
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -766,10 +784,7 @@ const EntryPronunciations = memo(function EntryPronunciations({
   const audio = getRegionalEntryAudio(entry);
   const standalonePronunciation = getStandalonePronunciation(entry);
   const hasRegionalPronunciation = Boolean(
-    entry.pronunciation_uk ||
-      entry.pronunciation_us ||
-      audio.uk ||
-      audio.us,
+    entry.pronunciation_uk || entry.pronunciation_us || audio.uk || audio.us,
   );
   const genericAudio = hasRegionalPronunciation ? undefined : audio.other[0];
   const extraAudio = hasRegionalPronunciation
@@ -918,23 +933,22 @@ const ExampleLine = memo(function ExampleLine({
             {display.text}
           </Text>
         ) : null}
-        <AudioIconBadge audio={getExampleAudio(example)} label="example audio" />
+        <AudioIconBadge
+          audio={getExampleAudio(example)}
+          label="example audio"
+        />
       </View>
       <RevealableTranslation text={display.translation} />
     </View>
   );
 });
 
-const EntryHeader = memo(function EntryHeader({
-  entry,
-}: {
-  entry: any;
-}) {
+const EntryHeader = memo(function EntryHeader({ entry }: { entry: any }) {
   return (
-  <View
-    className="px-4 py-3 bg-surface-raised border-b border-border"
-    style={nativeWindFallbacks.borderBottomDefault}
-  >
+    <View
+      className="px-4 py-3 bg-surface-raised border-b border-border"
+      style={nativeWindFallbacks.borderBottomDefault}
+    >
       <View className="flex-row items-center gap-2 flex-wrap">
         <Text className="font-bold text-text-primary">{entry.headword}</Text>
         {entry.homnum && (
@@ -952,11 +966,13 @@ const EntryHeader = memo(function EntryHeader({
             </Text>
           </View>
         )}
-        <HeaderChips values={[...(entry.labels || []), ...(entry.tags || [])]} />
+        <HeaderChips
+          values={[...(entry.labels || []), ...(entry.tags || [])]}
+        />
       </View>
       <EntryPronunciations entry={entry} />
       <EntryInflections inflections={entry.inflections} />
-  </View>
+    </View>
   );
 });
 
@@ -974,108 +990,123 @@ const SenseItem = memo(function SenseItem({
   const senseLabel = sense.part_of_speech || sense.grammar;
 
   return (
-  <View className="space-y-2">
-    <View className="flex-row items-start gap-2">
-      <View className="w-6 h-6 rounded-full bg-action-primary-bg/20 items-center justify-center">
-        <Text className="text-action-primary-bg text-xs font-bold">{index}</Text>
-      </View>
-      <View className="flex-1">
-        {senseLabel && (
-          <Text className="text-text-secondary text-xs mr-2">
-            {senseLabel}
+    <View className="space-y-2">
+      <View className="flex-row items-start gap-2">
+        <View className="w-6 h-6 rounded-full bg-action-primary-bg/20 items-center justify-center">
+          <Text className="text-action-primary-bg text-xs font-bold">
+            {index}
           </Text>
-        )}
-        {sense.domain && (
-          <Text className="text-text-muted text-xs mr-2">{sense.domain}</Text>
-        )}
-        <Text className="text-text-primary">{sense.definition}</Text>
-        <RevealableTranslation text={sense.definition_cn} />
-        <FieldChips values={[...(sense.labels || []), ...(sense.tags || [])]} />
-        {sense.definitions && sense.definitions.length > 1 && (
-          <View className="mt-2 space-y-1">
-            {sense.definitions
-              .filter((definition: any) => definition.text !== sense.definition)
-              .slice(0, 4)
-              .map((definition: any, definitionIdx: number) => (
-                <Text
-                  key={`${definition.text}-${definitionIdx}`}
-                  className="text-text-secondary text-sm"
-                >
-                  {definition.text}
-                </Text>
-              ))}
-          </View>
-        )}
-        {sense.synonyms && sense.synonyms.length > 0 && (
-          <View className="flex-row flex-wrap gap-1.5 mt-2">
-            {sense.synonyms.map((synonym: string) => (
-              <View key={synonym} className="px-1.5 py-0.5 bg-surface-raised rounded">
-                <Text className="text-text-secondary text-xs">{synonym}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-        <RelatedTerms
-          terms={(sense.related_terms || []).filter(
-            (term: DictionaryDisplayRelatedTerm) => term.relation !== "synonym",
+        </View>
+        <View className="flex-1">
+          {senseLabel && (
+            <Text className="text-text-secondary text-xs mr-2">
+              {senseLabel}
+            </Text>
           )}
-          sourceTerm={sourceTerm}
-          onLookupTerm={onLookupTerm}
-        />
+          {sense.domain && (
+            <Text className="text-text-muted text-xs mr-2">{sense.domain}</Text>
+          )}
+          <Text className="text-text-primary">{sense.definition}</Text>
+          <RevealableTranslation text={sense.definition_cn} />
+          <FieldChips
+            values={[...(sense.labels || []), ...(sense.tags || [])]}
+          />
+          {sense.definitions && sense.definitions.length > 1 && (
+            <View className="mt-2 space-y-1">
+              {sense.definitions
+                .filter(
+                  (definition: any) => definition.text !== sense.definition,
+                )
+                .slice(0, 4)
+                .map((definition: any, definitionIdx: number) => (
+                  <Text
+                    key={`${definition.text}-${definitionIdx}`}
+                    className="text-text-secondary text-sm"
+                  >
+                    {definition.text}
+                  </Text>
+                ))}
+            </View>
+          )}
+          {sense.synonyms && sense.synonyms.length > 0 && (
+            <View className="flex-row flex-wrap gap-1.5 mt-2">
+              {sense.synonyms.map((synonym: string) => (
+                <View
+                  key={synonym}
+                  className="px-1.5 py-0.5 bg-surface-raised rounded"
+                >
+                  <Text className="text-text-secondary text-xs">{synonym}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          <RelatedTerms
+            terms={(sense.related_terms || []).filter(
+              (term: DictionaryDisplayRelatedTerm) =>
+                term.relation !== "synonym",
+            )}
+            sourceTerm={sourceTerm}
+            onLookupTerm={onLookupTerm}
+          />
+        </View>
       </View>
-    </View>
-    {sense.examples && sense.examples.length > 0 && (
-      <View className="ml-8 space-y-2">
-        {sense.examples.map((ex: any, exIdx: number) => (
-          <View
-            key={exIdx}
-            className="pl-3 border-l-2 border-border"
-            style={nativeWindFallbacks.borderLeftDefault}
-          >
-            <ExampleLine example={ex} />
-          </View>
-        ))}
-      </View>
-    )}
-    {sense.note && (
-      <View className="ml-8 p-3 bg-surface-raised rounded">
-        <Text className="text-text-muted text-xs uppercase tracking-wider">Note</Text>
-        <Text className="text-text-secondary text-sm mt-1">{sense.note}</Text>
-        {sense.note_examples && sense.note_examples.length > 0 && (
-          <View className="mt-2 space-y-2">
-            {sense.note_examples.map((ex: any, exIdx: number) => (
-              <View
-                key={exIdx}
-                className="pl-3 border-l-2 border-border"
-                style={nativeWindFallbacks.borderLeftDefault}
-              >
-                <ExampleLine example={ex} />
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-    )}
-    {sense.collocations && sense.collocations.length > 0 && (
-      <View className="ml-8 p-3 bg-surface-raised rounded">
-        <Text className="text-text-muted text-xs uppercase tracking-wider mb-2">
-          Sense Collocations
-        </Text>
-        <View className="flex-row flex-wrap gap-2">
-          {sense.collocations.slice(0, 8).map((phrase: any, phraseIdx: number) => (
+      {sense.examples && sense.examples.length > 0 && (
+        <View className="ml-8 space-y-2">
+          {sense.examples.map((ex: any, exIdx: number) => (
             <View
-              key={`${phrase.phrase}-${phraseIdx}`}
-              className="px-2 py-1 bg-action-primary-bg/20 rounded"
+              key={exIdx}
+              className="pl-3 border-l-2 border-border"
+              style={nativeWindFallbacks.borderLeftDefault}
             >
-              <Text className="text-action-primary-bg text-xs">
-                {phrase.phrase}
-              </Text>
+              <ExampleLine example={ex} />
             </View>
           ))}
         </View>
-      </View>
-    )}
-  </View>
+      )}
+      {sense.note && (
+        <View className="ml-8 p-3 bg-surface-raised rounded">
+          <Text className="text-text-muted text-xs uppercase tracking-wider">
+            Note
+          </Text>
+          <Text className="text-text-secondary text-sm mt-1">{sense.note}</Text>
+          <RevealableTranslation text={sense.note_translation} />
+          {sense.note_examples && sense.note_examples.length > 0 && (
+            <View className="mt-2 space-y-2">
+              {sense.note_examples.map((ex: any, exIdx: number) => (
+                <View
+                  key={exIdx}
+                  className="pl-3 border-l-2 border-border"
+                  style={nativeWindFallbacks.borderLeftDefault}
+                >
+                  <ExampleLine example={ex} />
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+      {sense.collocations && sense.collocations.length > 0 && (
+        <View className="ml-8 p-3 bg-surface-raised rounded">
+          <Text className="text-text-muted text-xs uppercase tracking-wider mb-2">
+            Sense Collocations
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            {sense.collocations
+              .slice(0, 8)
+              .map((phrase: any, phraseIdx: number) => (
+                <View
+                  key={`${phrase.phrase}-${phraseIdx}`}
+                  className="px-2 py-1 bg-action-primary-bg/20 rounded"
+                >
+                  <Text className="text-action-primary-bg text-xs">
+                    {phrase.phrase}
+                  </Text>
+                </View>
+              ))}
+          </View>
+        </View>
+      )}
+    </View>
   );
 });
 
@@ -1089,53 +1120,55 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
   onLookupTerm?: LookupTermHandler;
 }) {
   return (
-  <View
-    className="mt-4 pt-4 border-t border-border"
-    style={nativeWindFallbacks.borderTopDefault}
-  >
-    <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-      Phrasal Verbs
-    </Text>
-    <View className="space-y-2">
-      {phrasalVerbs.map((pv, pvIdx) => {
-        const phrase = typeof pv === "string" ? pv : pv.phrase;
-        const definition = getPhraseDefinition(pv);
-        const definitionCn = getPhraseTranslation(pv);
-        const examples = typeof pv === "string" ? [] : pv.examples || [];
+    <View
+      className="mt-4 pt-4 border-t border-border"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
+      <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+        Phrasal Verbs
+      </Text>
+      <View className="space-y-2">
+        {phrasalVerbs.map((pv, pvIdx) => {
+          const phrase = typeof pv === "string" ? pv : pv.phrase;
+          const definition = getPhraseDefinition(pv);
+          const definitionCn = getPhraseTranslation(pv);
+          const examples = typeof pv === "string" ? [] : pv.examples || [];
 
-        if (!phrase && !definition && !definitionCn) {
-          return null;
-        }
+          if (!phrase && !definition && !definitionCn) {
+            return null;
+          }
 
-        return (
+          return (
             <View key={pvIdx} className="p-2 bg-surface-raised rounded">
               {phrase && (
-              <LookupTermPressable
-                term={phrase}
-                origin={{ sourceTerm, relation: "phrasal_verb" }}
-                textClassName="font-bold text-action-primary-bg"
-                onLookupTerm={onLookupTerm}
-              >
-                {phrase}
-              </LookupTermPressable>
-            )}
-            {definition && <Text className="text-text-primary ml-2">{definition}</Text>}
-            <RevealableTranslation text={definitionCn} />
-            {examples.length > 0 ? (
-              <View
-                className="mt-2 space-y-1 border-l-2 border-border pl-3"
-                style={nativeWindFallbacks.borderLeftDefault}
-              >
-                {examples.slice(0, 3).map((example, exIdx) => (
-                  <ExampleLine key={exIdx} example={example} />
-                ))}
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
+                <LookupTermPressable
+                  term={phrase}
+                  origin={{ sourceTerm, relation: "phrasal_verb" }}
+                  textClassName="font-bold text-action-primary-bg"
+                  onLookupTerm={onLookupTerm}
+                >
+                  {phrase}
+                </LookupTermPressable>
+              )}
+              {definition && (
+                <Text className="text-text-primary ml-2">{definition}</Text>
+              )}
+              <RevealableTranslation text={definitionCn} />
+              {examples.length > 0 ? (
+                <View
+                  className="mt-2 space-y-1 border-l-2 border-border pl-3"
+                  style={nativeWindFallbacks.borderLeftDefault}
+                >
+                  {examples.slice(0, 3).map((example, exIdx) => (
+                    <ExampleLine key={exIdx} example={example} />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
     </View>
-  </View>
   );
 });
 
@@ -1155,10 +1188,7 @@ const IncrementalListControl = memo(function IncrementalListControl({
   const remainingCount = Math.max(0, totalCount - visibleCount);
   if (remainingCount === 0) return null;
 
-  const nextBatchSize = Math.min(
-    DICTIONARY_LIST_BATCH_SIZE,
-    remainingCount,
-  );
+  const nextBatchSize = Math.min(DICTIONARY_LIST_BATCH_SIZE, remainingCount);
 
   return (
     <TouchableOpacity
@@ -1187,9 +1217,7 @@ const Collocations = memo(function Collocations({
   collocations: DictionaryCollocation[];
 }) {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
-  const [visibleCount, setVisibleCount] = useState(
-    DICTIONARY_LIST_BATCH_SIZE,
-  );
+  const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
   return (
     <View
@@ -1221,8 +1249,7 @@ const Collocations = memo(function Collocations({
               ? collocation.examples
               : [];
             const hasExamples = examples.length > 0;
-            const isExpanded =
-              hasExamples && expandedIdx === collocationIndex;
+            const isExpanded = hasExamples && expandedIdx === collocationIndex;
             const exampleHint = hasExamples
               ? `${examples.length} ${examples.length === 1 ? "example" : "examples"}`
               : undefined;
@@ -1266,7 +1293,11 @@ const Collocations = memo(function Collocations({
             return (
               <View
                 key={`${pattern}-${collocationIndex}`}
-                style={collocationIndex > 0 ? styles.collocationRowDivider : undefined}
+                style={
+                  collocationIndex > 0
+                    ? styles.collocationRowDivider
+                    : undefined
+                }
               >
                 {hasExamples ? (
                   <Pressable
@@ -1450,7 +1481,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
                         {f.form}
                       </Text>
                     </View>
-                ))}
+                  ))}
               </View>
             </View>
           )}
@@ -1563,9 +1594,7 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
   examples?: DictionaryExampleLike[];
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(
-    DICTIONARY_LIST_BATCH_SIZE,
-  );
+  const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
   if (!examples || examples.length === 0) return null;
 
@@ -1601,7 +1630,9 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
               style={idx > 0 ? styles.extraExampleSeparatedRow : undefined}
             >
               {example.source ? (
-                <Text className="text-text-muted text-xs">{example.source}</Text>
+                <Text className="text-text-muted text-xs">
+                  {example.source}
+                </Text>
               ) : null}
               <View className="min-w-0 flex-1">
                 <ExampleLine example={example} />
@@ -1657,76 +1688,76 @@ const DictionaryResults = memo(function DictionaryResults({
       {entries.map((entry, idx) => {
         const sourceTerm = word || entry.headword || "";
         return (
-        <View
-          key={idx}
-          className="bg-surface-card border border-border rounded-lg overflow-hidden"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <EntryHeader entry={entry} />
+          <View
+            key={idx}
+            className="bg-surface-card border border-border rounded-lg overflow-hidden"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <EntryHeader entry={entry} />
 
-          <View className="p-4 space-y-4">
-            <MediaSection assets={entry.assets || []} />
+            <View className="p-4 space-y-4">
+              <MediaSection assets={entry.assets || []} />
 
-            {entry.senses &&
-              entry.senses.map((sense: any, sIdx: number) => (
-                <SenseItem
-                  key={sIdx}
-                  sense={sense}
-                  index={sIdx + 1}
+              {entry.senses &&
+                entry.senses.map((sense: any, sIdx: number) => (
+                  <SenseItem
+                    key={sIdx}
+                    sense={sense}
+                    index={sIdx + 1}
+                    sourceTerm={sourceTerm}
+                    onLookupTerm={onLookupTerm}
+                  />
+                ))}
+
+              {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
+                <PhrasalVerbs
+                  phrasalVerbs={entry.phrasal_verbs}
                   sourceTerm={sourceTerm}
                   onLookupTerm={onLookupTerm}
                 />
-              ))}
+              )}
 
-            {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
-              <PhrasalVerbs
-                phrasalVerbs={entry.phrasal_verbs}
+              <PhraseList title="Phrases" phrases={entry.phrases || []} />
+              <PhraseList title="Idioms" phrases={entry.idioms || []} />
+
+              {entry.related_terms && entry.related_terms.length > 0 && (
+                <View
+                  className="mt-4 pt-4 border-t border-border"
+                  style={nativeWindFallbacks.borderTopDefault}
+                >
+                  <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+                    Related Terms
+                  </Text>
+                  <RelatedTerms
+                    terms={entry.related_terms}
+                    sourceTerm={sourceTerm}
+                    onLookupTerm={onLookupTerm}
+                  />
+                </View>
+              )}
+
+              <LinksSection
+                links={entry.links || []}
                 sourceTerm={sourceTerm}
                 onLookupTerm={onLookupTerm}
               />
-            )}
 
-            <PhraseList title="Phrases" phrases={entry.phrases || []} />
-            <PhraseList title="Idioms" phrases={entry.idioms || []} />
+              <EtymologySection etymology={entry.etymology} />
 
-            {entry.related_terms && entry.related_terms.length > 0 && (
-              <View
-                className="mt-4 pt-4 border-t border-border"
-                style={nativeWindFallbacks.borderTopDefault}
-              >
-                <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-                  Related Terms
-                </Text>
-                <RelatedTerms
-                  terms={entry.related_terms}
-                  sourceTerm={sourceTerm}
-                  onLookupTerm={onLookupTerm}
+              {entry.collocations && entry.collocations.length > 0 && (
+                <Collocations
+                  key={`${sourceTerm}-${entry.collocations.length}`}
+                  collocations={entry.collocations || []}
                 />
-              </View>
-            )}
-
-            <LinksSection
-              links={entry.links || []}
-              sourceTerm={sourceTerm}
-              onLookupTerm={onLookupTerm}
-            />
-
-            <EtymologySection etymology={entry.etymology} />
-
-            {entry.collocations && entry.collocations.length > 0 && (
-              <Collocations
-                key={`${sourceTerm}-${entry.collocations.length}`}
-                collocations={entry.collocations || []}
+              )}
+              <VerbTable verbTable={entry.verb_table} />
+              <ThesaurusSection thesaurus={entry.thesaurus} />
+              <ExtraExamplesSection
+                key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
+                examples={entry.extra_examples || []}
               />
-            )}
-            <VerbTable verbTable={entry.verb_table} />
-            <ThesaurusSection thesaurus={entry.thesaurus} />
-            <ExtraExamplesSection
-              key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
-              examples={entry.extra_examples || []}
-            />
+            </View>
           </View>
-        </View>
         );
       })}
     </View>

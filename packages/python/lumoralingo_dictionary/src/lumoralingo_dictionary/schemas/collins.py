@@ -58,6 +58,9 @@ class CollinsSense(BaseModel):
     note: Optional[str] = Field(
         None, description="Usage note (e.g., 'Simmer is also a noun.')"
     )
+    note_translation: Optional[str] = Field(
+        None, description="Chinese translation of the usage note"
+    )
     note_examples: List[CollinsExample] = Field(
         default_factory=list, description="Examples in note section"
     )

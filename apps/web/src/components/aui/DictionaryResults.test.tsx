@@ -25,13 +25,15 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="flies"
         source="Collins"
-        entries={[
-          {
-            headword: "fly",
-            senses: [],
-            phrasal_verbs: ["fly at", "fly into"],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "fly",
+              senses: [],
+              phrasal_verbs: ["fly at", "fly into"],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -47,13 +49,15 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="bulk"
         source="Collins"
-        entries={[
-          {
-            headword: "bulk",
-            senses: [],
-            phrasal_verbs: [{ phrase: "bulk up", type: "phrasal_verb" }],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "bulk",
+              senses: [],
+              phrasal_verbs: [{ phrase: "bulk up", type: "phrasal_verb" }],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -73,19 +77,21 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="bulk"
         source="Collins"
-        entries={[
-          {
-            headword: "bulk",
-            senses: [],
-            links: [
-              {
-                label: "bulk up",
-                target: "bulk up",
-                relation: "cross_reference",
-              },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "bulk",
+              senses: [],
+              links: [
+                {
+                  label: "bulk up",
+                  target: "bulk up",
+                  relation: "cross_reference",
+                },
+              ],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -105,19 +111,21 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="levels of closeness"
         source="Collins"
-        entries={[
-          {
-            headword: "close",
-            senses: [],
-            links: [
-              {
-                label: "similar",
-                target: "similar",
-                relation: "cross_reference",
-              },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "close",
+              senses: [],
+              links: [
+                {
+                  label: "similar",
+                  target: "similar",
+                  relation: "cross_reference",
+                },
+              ],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -137,13 +145,15 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="humanities"
         source="Free Wiktextract"
-        entries={[
-          {
-            headword: "humanities",
-            senses: [],
-            related_terms: [{ term: "arts", relation: "related" }],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "humanities",
+              senses: [],
+              related_terms: [{ term: "arts", relation: "related" }],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -161,20 +171,22 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="attempt"
         source="LDOCE"
-        entries={[
-          {
-            headword: "attempt",
-            senses: [],
-            collocations: [
-              {
-                pattern: "make an attempt",
-                part_of_speech: "verb_phrase",
-                examples: [{ text: "She made an attempt to explain." }],
-              },
-              { pattern: "a serious attempt", examples: [] },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "attempt",
+              senses: [],
+              collocations: [
+                {
+                  pattern: "make an attempt",
+                  part_of_speech: "verb_phrase",
+                  examples: [{ text: "She made an attempt to explain." }],
+                },
+                { pattern: "a serious attempt", examples: [] },
+              ],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -212,14 +224,16 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="batch"
         source="LDOCE"
-        entries={[
-          {
-            headword: "batch",
-            senses: [],
-            collocations,
-            extra_examples: extraExamples,
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "batch",
+              senses: [],
+              collocations,
+              extra_examples: extraExamples,
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -243,13 +257,9 @@ describe("DictionaryResults", () => {
     );
 
     expect(screen.getByText("collocation 25")).toBeTruthy();
-    expect(
-      screen.queryByTestId("dictionary-collocation-show-more"),
-    ).toBeNull();
+    expect(screen.queryByTestId("dictionary-collocation-show-more")).toBeNull();
 
-    await user.click(
-      screen.getByRole("button", { name: /Extra Examples/ }),
-    );
+    await user.click(screen.getByRole("button", { name: /Extra Examples/ }));
 
     expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
       10,
@@ -290,22 +300,24 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="order"
         source="LDOCE"
-        entries={[
-          {
-            headword: "order",
-            senses: [],
-            collocations: [
-              {
-                pattern: "obey an order服从命令",
-                examples: [
-                  {
-                    text: "They refused to obey the order.他们拒绝服从命令。",
-                  },
-                ],
-              },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "order",
+              senses: [],
+              collocations: [
+                {
+                  pattern: "obey an order服从命令",
+                  examples: [
+                    {
+                      text: "They refused to obey the order.他们拒绝服从命令。",
+                    },
+                  ],
+                },
+              ],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -333,9 +345,7 @@ describe("DictionaryResults", () => {
     );
 
     expect(screen.getByText("服从命令")).toBeTruthy();
-    expect(
-      screen.queryByText("They refused to obey the order."),
-    ).toBeNull();
+    expect(screen.queryByText("They refused to obey the order.")).toBeNull();
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
 
     await user.click(screen.getByText("服从命令"));
@@ -344,9 +354,7 @@ describe("DictionaryResults", () => {
     const examples = screen.getByTestId("dictionary-collocation-examples-0");
     expect(screen.getByText("They refused to obey the order.")).toBeTruthy();
     expect(
-      screen.queryByText(
-        "They refused to obey the order.他们拒绝服从命令。",
-      ),
+      screen.queryByText("They refused to obey the order.他们拒绝服从命令。"),
     ).toBeNull();
     expect(screen.queryByText("服从命令")).toBeNull();
     expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
@@ -372,18 +380,20 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="order"
         source="LDOCE"
-        entries={[
-          {
-            headword: "order",
-            senses: [],
-            collocations: [
-              {
-                pattern: "issue an order发布命令",
-                examples: [],
-              },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "order",
+              senses: [],
+              collocations: [
+                {
+                  pattern: "issue an order发布命令",
+                  examples: [],
+                },
+              ],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -396,9 +406,7 @@ describe("DictionaryResults", () => {
     ).toBeNull();
     expect(screen.queryByText("发布命令")).toBeNull();
 
-    await user.click(
-      within(row).getByRole("button", { name: "Translate" }),
-    );
+    await user.click(within(row).getByRole("button", { name: "Translate" }));
 
     expect(screen.getByText("发布命令")).toBeTruthy();
     expect(
@@ -411,33 +419,39 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="simmer"
         source="Collins"
-        entries={[
-          {
-            headword: "simmer",
-            frequency: 2,
-            audio_uk: { api_url: "/dict/resource?path=COLmp3/50560.mp3" },
-            audio_us: { api_url: "/dict/resource?path=COLmp3/en_us_simmer.mp3" },
-            senses: [
-              {
-                index: 1,
-                definition: "When you simmer food, you cook it gently.",
-                definition_cn: "用文火炖",
-                part_of_speech: "V-ERG",
-                domain: "COOKING",
-                examples: [
-                  {
-                    text: "Turn the heat down.",
-                    translation: "调小火。",
-                    grammar_pattern: "VERB noun",
-                  },
-                ],
-                synonyms: ["stew", "bubble"],
-                note: "Simmer is also a noun.",
-                note_examples: [{ text: "Give it a simmer.", translation: "炖一下。" }],
+        entries={
+          [
+            {
+              headword: "simmer",
+              frequency: 2,
+              audio_uk: { api_url: "/dict/resource?path=COLmp3/50560.mp3" },
+              audio_us: {
+                api_url: "/dict/resource?path=COLmp3/en_us_simmer.mp3",
               },
-            ],
-          },
-        ] as never[]}
+              senses: [
+                {
+                  index: 1,
+                  definition: "When you simmer food, you cook it gently.",
+                  definition_cn: "用文火炖",
+                  part_of_speech: "V-ERG",
+                  domain: "COOKING",
+                  examples: [
+                    {
+                      text: "Turn the heat down.",
+                      translation: "调小火。",
+                      grammar_pattern: "VERB noun",
+                    },
+                  ],
+                  synonyms: ["stew", "bubble"],
+                  note: "Simmer is also a noun.",
+                  note_examples: [
+                    { text: "Give it a simmer.", translation: "炖一下。" },
+                  ],
+                },
+              ],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -450,6 +464,45 @@ describe("DictionaryResults", () => {
     expect(html).toContain("stew");
     expect(html).toContain("Simmer is also a noun.");
     expect(html).toContain("Give it a simmer.");
+  });
+
+  it("reveals Collins note translations on demand", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DictionaryResults
+        word="paranoid"
+        source="Collins"
+        entries={
+          [
+            {
+              headword: "paranoid",
+              senses: [
+                {
+                  index: 2,
+                  definition: "Suffering from paranoia.",
+                  note: "A paranoid is someone who is paranoid.",
+                  note_translation: "偏执狂患者；妄想症患者",
+                },
+              ],
+            },
+          ] as never[]
+        }
+      />,
+    );
+
+    const note = screen.getByText("A paranoid is someone who is paranoid.");
+    const noteRegion = note.parentElement;
+    expect(noteRegion).not.toBeNull();
+    expect(screen.queryByText("偏执狂患者；妄想症患者")).toBeNull();
+
+    await user.click(
+      within(noteRegion as HTMLElement).getByRole("button", {
+        name: "Translate",
+      }),
+    );
+
+    expect(screen.getByText("偏执狂患者；妄想症患者")).toBeTruthy();
   });
 
   it("renders runtime dictionary structure beyond legacy fields", () => {
@@ -587,22 +640,24 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="humanities"
         source="Local LDOCE"
-        entries={[
-          {
-            headword: "humanity",
-            part_of_speech: "noun",
-            pronunciation: "hjuːˈmænəti",
-            pronunciation_uk: "hjuːˈmænəti",
-            audio_uk: {
-              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+        entries={
+          [
+            {
+              headword: "humanity",
+              part_of_speech: "noun",
+              pronunciation: "hjuːˈmænəti",
+              pronunciation_uk: "hjuːˈmænəti",
+              audio_uk: {
+                api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+              },
+              audio: [
+                { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
+                { api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3" },
+              ],
+              senses: [],
             },
-            audio: [
-              { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
-              { api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3" },
-            ],
-            senses: [],
-          },
-        ] as never[]}
+          ] as never[]
+        }
       />,
     );
 
@@ -671,39 +726,43 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="humanity"
         source="LDOCE"
-        entries={[
-          {
-            headword: "humanity",
-            audio: [{ api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" }],
-            assets: [
-              {
-                type: "image",
-                role: "illustration",
-                original_path: "img/spkr_r.png",
-                api_url:
-                  "/api/dictionary/sources/local_ldoce/assets/img/spkr_r.png",
-                media_type: "image/png",
-              },
-              {
-                type: "image",
-                role: "illustration",
-                original_path: "img/spkr_b.png",
-                api_url:
-                  "/api/dictionary/sources/local_ldoce/assets/img/spkr_b.png",
-                media_type: "image/png",
-              },
-              {
-                type: "audio",
-                role: "example",
-                original_path: "exa/bre/0/p008-001823562.mp3",
-                api_url:
-                  "/api/dictionary/sources/local_ldoce/assets/exa/bre/0/p008-001823562.mp3",
-                media_type: "audio/mpeg",
-              },
-            ],
-            senses: [],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "humanity",
+              audio: [
+                { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
+              ],
+              assets: [
+                {
+                  type: "image",
+                  role: "illustration",
+                  original_path: "img/spkr_r.png",
+                  api_url:
+                    "/api/dictionary/sources/local_ldoce/assets/img/spkr_r.png",
+                  media_type: "image/png",
+                },
+                {
+                  type: "image",
+                  role: "illustration",
+                  original_path: "img/spkr_b.png",
+                  api_url:
+                    "/api/dictionary/sources/local_ldoce/assets/img/spkr_b.png",
+                  media_type: "image/png",
+                },
+                {
+                  type: "audio",
+                  role: "example",
+                  original_path: "exa/bre/0/p008-001823562.mp3",
+                  api_url:
+                    "/api/dictionary/sources/local_ldoce/assets/exa/bre/0/p008-001823562.mp3",
+                  media_type: "audio/mpeg",
+                },
+              ],
+              senses: [],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -734,13 +793,15 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="humanity"
         source="Local Collins"
-        entries={[
-          {
-            headword: "humanity",
-            audio: [{ api_url: "/dict/resource?path=COLmp3/27087.mp3" }],
-            senses: [],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "humanity",
+              audio: [{ api_url: "/dict/resource?path=COLmp3/27087.mp3" }],
+              senses: [],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -765,21 +826,23 @@ describe("DictionaryResults", () => {
       <DictionaryResults
         word="humanity"
         source="Local LDOCE"
-        entries={[
-          {
-            headword: "humanity",
-            assets: [
-              {
-                type: "image",
-                role: "illustration",
-                api_url:
-                  "/api/dictionary/sources/local_ldoce/assets/pic/humanity.jpg",
-                media_type: "image/jpeg",
-              },
-            ],
-            senses: [],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "humanity",
+              assets: [
+                {
+                  type: "image",
+                  role: "illustration",
+                  api_url:
+                    "/api/dictionary/sources/local_ldoce/assets/pic/humanity.jpg",
+                  media_type: "image/jpeg",
+                },
+              ],
+              senses: [],
+            },
+          ] as never[]
+        }
       />,
     );
 

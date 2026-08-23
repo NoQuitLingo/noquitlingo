@@ -74,6 +74,7 @@ export interface DictionaryDisplaySense {
   labels: string[];
   tags: string[];
   note?: string;
+  note_translation?: string;
   note_examples: DictionaryDisplayExample[];
   collocations: DictionaryDisplayPhrase[];
 }
@@ -178,7 +179,8 @@ const ECDICT_POS_PREFIX_RE = /^\s*([A-Za-z][A-Za-z-]*)\.?\s+(.+?)\s*$/;
 const ECDICT_SPACE_ONLY_POS_PREFIXES = new Set(["n", "v", "vi", "vt"]);
 
 const isEcdictEntry = (entry: Record<string, any>) =>
-  entry.source_id === "free_ecdict" || asRecord(entry.metadata).source === "ecdict";
+  entry.source_id === "free_ecdict" ||
+  asRecord(entry.metadata).source === "ecdict";
 
 const parseEcdictPosPrefixedDefinition = (text?: string) => {
   const value = nonEmptyString(text);
@@ -200,7 +202,10 @@ const parseEcdictPosPrefixedDefinition = (text?: string) => {
   };
 };
 
-const cleanEcdictDefinitionText = (text: string, stripEcdictPosPrefix: boolean) =>
+const cleanEcdictDefinitionText = (
+  text: string,
+  stripEcdictPosPrefix: boolean,
+) =>
   stripEcdictPosPrefix
     ? parseEcdictPosPrefixedDefinition(text)?.text || text
     : text;
@@ -251,7 +256,8 @@ const toDisplayDefinitions = (
 
 const getPrimaryDefinition = (
   definitions: DictionaryDisplayDefinition[],
-): string | undefined => firstText(definitions.map((definition) => definition.text));
+): string | undefined =>
+  firstText(definitions.map((definition) => definition.text));
 
 const getTranslations = (
   translations: unknown,
@@ -402,16 +408,32 @@ const getDomain = (sense: Record<string, any>): string | undefined => {
   );
 };
 
-const getNote = (sense: Record<string, any>): string | undefined => {
+const getNote = (
+  sense: Record<string, any>,
+): {
+  text?: string;
+  translation?: string;
+  examples: DictionaryDisplayExample[];
+} => {
   const metadata = asRecord(sense.metadata);
-  return (
-    nonEmptyString(sense.note) ||
-    nonEmptyString(metadata.note) ||
-    nonEmptyString(metadata.usage_note)
-  );
+  const structuredNote = asRecord(sense.note);
+  return {
+    text:
+      nonEmptyString(structuredNote.text) ||
+      nonEmptyString(sense.note) ||
+      nonEmptyString(metadata.note) ||
+      nonEmptyString(metadata.usage_note),
+    translation:
+      nonEmptyString(structuredNote.translation) ||
+      nonEmptyString(sense.note_translation) ||
+      nonEmptyString(metadata.note_translation),
+    examples: toDisplayExamples(structuredNote.examples),
+  };
 };
 
-const toDisplaySenses = (entry: Record<string, any>): DictionaryDisplaySense[] => {
+const toDisplaySenses = (
+  entry: Record<string, any>,
+): DictionaryDisplaySense[] => {
   const stripEcdictPosPrefix = isEcdictEntry(entry);
   const senses = asArray(entry.senses);
   if (senses.length > 0) {
@@ -437,6 +459,7 @@ const toDisplaySenses = (entry: Record<string, any>): DictionaryDisplaySense[] =
         getPrimaryDefinition(definitions) ||
         primaryTranslation;
       const relatedTerms = toDisplayRelatedTerms(sense.related_terms);
+      const note = getNote(sense);
 
       return {
         index: sense.index ?? index + 1,
@@ -461,8 +484,12 @@ const toDisplaySenses = (entry: Record<string, any>): DictionaryDisplaySense[] =
         related_terms: relatedTerms,
         labels: compactStrings(asArray(sense.labels)),
         tags: compactStrings(asArray(sense.tags)),
-        note: getNote(sense),
-        note_examples: toDisplayExamples(sense.note_examples),
+        note: note.text,
+        note_translation: note.translation,
+        note_examples: [
+          ...note.examples,
+          ...toDisplayExamples(sense.note_examples),
+        ],
         collocations: toDisplayPhrases(sense.collocations),
       };
     });
@@ -511,9 +538,7 @@ const toDisplaySenses = (entry: Record<string, any>): DictionaryDisplaySense[] =
   return [];
 };
 
-const toDisplayInflections = (
-  forms: unknown,
-): DictionaryDisplayInflection[] =>
+const toDisplayInflections = (forms: unknown): DictionaryDisplayInflection[] =>
   asArray(forms)
     .map((form) => {
       if (typeof form === "string") {
@@ -529,7 +554,9 @@ const toDisplayInflections = (
     })
     .filter((form) => Boolean(form.form));
 
-const toTopLevelAudio = (entry: Record<string, any>): DictionaryDisplayAudio[] => {
+const toTopLevelAudio = (
+  entry: Record<string, any>,
+): DictionaryDisplayAudio[] => {
   const pronunciationAudio = asArray(entry.pronunciations)
     .map((pronunciation) => {
       const item = asRecord(pronunciation);
@@ -550,11 +577,7 @@ const toTopLevelAudio = (entry: Record<string, any>): DictionaryDisplayAudio[] =
 
   const seen = new Set<string>();
   const result: DictionaryDisplayAudio[] = [];
-  for (const audio of [
-    ...pronunciationAudio,
-    ...entryAudio,
-    ...legacyAudio,
-  ]) {
+  for (const audio of [...pronunciationAudio, ...entryAudio, ...legacyAudio]) {
     const key =
       `${audio.api_url || ""}|${audio.original_path || ""}` ||
       audio.label ||
@@ -615,10 +638,15 @@ export const toDictionaryDisplayEntry = (
     pronunciation_us:
       nonEmptyString(entry.pronunciation_us) ||
       nonEmptyString(usPronunciationRecord.value),
-    audio_uk: toDisplayAudio(entry.audio_uk) || toDisplayAudio(ukPronunciationRecord.audio),
-    audio_us: toDisplayAudio(entry.audio_us) || toDisplayAudio(usPronunciationRecord.audio),
+    audio_uk:
+      toDisplayAudio(entry.audio_uk) ||
+      toDisplayAudio(ukPronunciationRecord.audio),
+    audio_us:
+      toDisplayAudio(entry.audio_us) ||
+      toDisplayAudio(usPronunciationRecord.audio),
     audio,
-    frequency: typeof entry.frequency === "number" ? entry.frequency : undefined,
+    frequency:
+      typeof entry.frequency === "number" ? entry.frequency : undefined,
     inflections:
       Array.isArray(entry.inflections) || typeof entry.inflections === "string"
         ? entry.inflections

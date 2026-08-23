@@ -21,6 +21,8 @@ from lumoralingo_dictionary.schemas.collins import (
 
 logger = logging.getLogger(__name__)
 
+COLLINS_RUNTIME_PARSER_VERSION = "collins.unlimited.v2"
+
 # ========== PERFORMANCE LIMITS ==========
 # High-frequency words can have many senses and examples.
 # Truncating to reasonable limits improves performance.
@@ -319,14 +321,16 @@ class CollinsParser:
             if sense:
                 senses.append(sense)
 
-                # Check for note block (e.g., "Simmer is also a noun")
-                note_block = block.find_next_sibling("div", class_="note")
-                if note_block and "type-sense" in note_block.get("class", []):
-                    # Parse note as additional info
+                # A type-sense note belongs only to the immediately preceding
+                # sense. A filtered sibling search can skip later sense blocks and
+                # attach the same note to each earlier sense.
+                note_block = block.find_next_sibling()
+                note_classes = note_block.get("class", []) if note_block else []
+                if "note" in note_classes and "type-sense" in note_classes:
                     note_sense = self._parse_note_block(note_block, len(senses))
                     if note_sense:
-                        # Add note examples to current sense or create sub-sense
                         sense.note = note_sense.definition
+                        sense.note_translation = note_sense.definition_cn
                         sense.note_examples = note_sense.examples
 
         return senses  # Already limited by early termination
@@ -382,22 +386,32 @@ class CollinsParser:
         self, block: Tag, parent_index: int
     ) -> Optional[CollinsSense]:
         """Parse a note block (e.g., 'Simmer is also a noun')."""
-        # Get note text
-        note_text = ""
+        note_parts: list[str] = []
         for child in block.children:
             if isinstance(child, str):
-                note_text += child
-            elif child.name not in ["ul", "div"]:
-                note_text += child.get_text()
+                note_parts.append(child)
+                continue
 
-        note_text = note_text.strip()
+            child_classes = child.get("class", [])
+            if child.name in ["ul", "div"] or "def_cn" in child_classes:
+                continue
+            note_parts.append(child.get_text())
 
-        # Extract examples from note
+        note_text = " ".join("".join(note_parts).split())
+        translation_element = block.select_one(".def_cn")
+        note_translation = (
+            self._extract_chinese_text(translation_element)
+            if translation_element
+            else None
+        )
         examples = self._extract_examples(block)
 
         if note_text:
             return CollinsSense(
-                index=parent_index, definition=note_text, examples=examples
+                index=parent_index,
+                definition=note_text,
+                definition_cn=note_translation,
+                examples=examples,
             )
         return None
 
