@@ -19,13 +19,13 @@ import {
 import { PlayerBarView } from "./PlayerBarView";
 import {
   PodcastCurrentListModal,
-  buildPodcastPlaybackContextFromCurrentList,
+  playPodcastCurrentListItem,
 } from "../features/podcast/PodcastCurrentListModal";
 import type {
   PodcastCurrentListItem,
   PodcastCurrentListResponse,
 } from "@lumoralingo/api";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function persistCurrentDownloadedEpisodeCover(
   episodeId: number,
@@ -70,16 +70,29 @@ export default function PlayerBar() {
   const pathname = usePathname();
   const segments = useSegments();
   const [currentListOpen, setCurrentListOpen] = useState(false);
+  const [dismissedEpisodeId, setDismissedEpisodeId] = useState<number | null>(
+    null,
+  );
+  const closeRequestRef = useRef(0);
+  const isMountedRef = useRef(true);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
   const playbackDuration = usePodcastStore((state) => state.duration);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
   const playbackError = usePodcastStore((state) => state.playbackError);
 
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   // Hide on player screen and auth screens
   const isHidden = shouldHideGlobalPlayerBar(pathname);
+  const isDismissed = currentEpisode?.id === dismissedEpisodeId;
 
-  if (!currentEpisode || isHidden) return null;
+  if (!currentEpisode || isHidden || isDismissed) return null;
 
   const shouldPauseOnToggle = shouldPausePodcastPlayerOnToggle({
     isCurrentEpisode: true,
@@ -88,7 +101,9 @@ export default function PlayerBar() {
   });
 
   const handlePress = () => {
-    router.push(mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never);
+    router.push(
+      mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never,
+    );
   };
 
   const togglePlay = () => {
@@ -107,21 +122,34 @@ export default function PlayerBar() {
     list: PodcastCurrentListResponse,
   ) => {
     if (item.episode.id === currentEpisode.id) return;
-    await audioService.playEpisode(
-      item.episode,
-      0,
-      "normal",
-      buildPodcastPlaybackContextFromCurrentList(list),
-    );
+    await playPodcastCurrentListItem(audioService, item, list);
   };
 
   const closePlayer = () => {
-    const imageUrl = currentEpisode.image_url?.trim();
+    const closingEpisode = currentEpisode;
+    const closeRequest = ++closeRequestRef.current;
+    const imageUrl = closingEpisode.image_url?.trim();
     if (imageUrl) {
-      persistCurrentDownloadedEpisodeCover(currentEpisode.id, imageUrl);
+      persistCurrentDownloadedEpisodeCover(closingEpisode.id, imageUrl);
     }
-    usePodcastStore.getState().reset();
+
+    // Remove the mini-player in its own lightweight commit. Resetting the
+    // shared playback store wakes every subscriber, so doing both in one
+    // event can delay the visibly closed frame behind unrelated route work.
+    setDismissedEpisodeId(closingEpisode.id);
     void audioService.unload();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (closeRequestRef.current !== closeRequest) return;
+        const store = usePodcastStore.getState();
+        if (store.currentEpisode === closingEpisode) {
+          store.reset();
+        }
+        if (isMountedRef.current) {
+          setDismissedEpisodeId(null);
+        }
+      });
+    });
   };
 
   const isTabScreen = isTabNavigatorPath(pathname, segments);
@@ -141,7 +169,9 @@ export default function PlayerBar() {
       <PlayerBarView
         title={currentEpisode.title}
         artworkSource={
-          currentEpisode.image_url ? { uri: currentEpisode.image_url } : undefined
+          currentEpisode.image_url
+            ? { uri: currentEpisode.image_url }
+            : undefined
         }
         durationSeconds={currentEpisode.duration_seconds}
         isPlaying={isPlaying}

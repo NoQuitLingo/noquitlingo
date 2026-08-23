@@ -3,11 +3,21 @@ import { act, render, screen } from "@testing-library/react-native";
 
 import { PodcastSeekBar } from "./PodcastSeekBar";
 
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
+
 const layoutEvent = (width: number) =>
   ({ nativeEvent: { layout: { width } } }) as any;
 
-const seekEvent = (locationX: number) =>
-  ({ nativeEvent: { locationX } }) as any;
+type MockSeekGesture = {
+  __handlers: {
+    onStart: (event: { x: number }) => void;
+    onUpdate: (event: { x: number }) => void;
+    onEnd: (event: { x: number }) => void;
+    onFinalize?: (event: unknown, success: boolean) => void;
+  };
+};
 
 describe("PodcastSeekBar under Jest", () => {
   it("commits the seek position from a horizontal drag", () => {
@@ -27,14 +37,21 @@ describe("PodcastSeekBar under Jest", () => {
       target.props.onLayout(layoutEvent(200));
     });
 
-    expect(target.props.onStartShouldSetResponder()).toBe(true);
+    const gesture = target.props.gesture as MockSeekGesture;
 
     act(() => {
-      target.props.onResponderGrant(seekEvent(40));
-      target.props.onResponderMove(seekEvent(150));
-      target.props.onResponderRelease(seekEvent(150));
+      gesture.__handlers.onStart({ x: 40 });
+      gesture.__handlers.onUpdate({ x: 100 });
+      gesture.__handlers.onUpdate({ x: 150 });
+    });
+    expect(onSeek).not.toHaveBeenCalled();
+
+    act(() => {
+      gesture.__handlers.onEnd({ x: 150 });
+      gesture.__handlers.onFinalize?.({}, true);
     });
 
+    expect(onSeek).toHaveBeenCalledTimes(1);
     expect(onSeek).toHaveBeenCalledWith(90_000);
   });
 
@@ -49,10 +66,9 @@ describe("PodcastSeekBar under Jest", () => {
 
     act(() => {
       target.props.onLayout(layoutEvent(200));
-      target.props.onResponderRelease(seekEvent(150));
     });
 
-    expect(target.props.onStartShouldSetResponder()).toBe(false);
+    expect(target.props.accessibilityState).toMatchObject({ disabled: true });
     expect(onSeek).not.toHaveBeenCalled();
   });
 });

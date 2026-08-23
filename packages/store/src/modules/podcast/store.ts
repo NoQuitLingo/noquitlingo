@@ -18,6 +18,14 @@ export const usePodcastStore = create<PodcastPlayerState>((set) => ({
       playbackError:
         state.currentEpisode?.id === episode.id ? state.playbackError : null,
     })),
+  setEpisodeProgress: (episode, position, duration) =>
+    set((state) => ({
+      currentEpisode: episode,
+      position,
+      duration,
+      playbackError:
+        state.currentEpisode?.id === episode.id ? state.playbackError : null,
+    })),
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   setProgress: (position, duration) => set({ position, duration }),
   setBuffering: (isBuffering) => set({ isBuffering }),

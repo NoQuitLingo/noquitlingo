@@ -102,13 +102,13 @@ curl https://localhost:8000/api/verify/health
 
 When a change addresses route latency or a slow interaction:
 
-1. Capture before and after timings against the same semantic ready condition.
+1. Capture before and after timings against the same semantic ready condition. For Mobile UI latency, use a painted milestone; Router, store, and native state timestamps are supporting evidence only.
 2. Prefer an existing Desktop route performance scenario; add a small scenario when the journey will be reused.
 3. Retain the sanitized JSON report when the result matters to the issue or review.
 4. Treat real remote measurements as diagnostic evidence, not a required PR gate.
 5. Convert the identified root behavior into a deterministic test or controlled-fixture budget whenever possible.
 
-See [Desktop E2E Automation](desktop-e2e-automation.md) for the scenario contract and [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md) for trace-based attribution.
+See [Mobile React Profiler](mobile-react-profiler.md) for painted Mobile latency, [Desktop E2E Automation](desktop-e2e-automation.md) for the Desktop scenario contract, and [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md) for browser trace-based attribution.
 
 ## Page Inference Rules
 

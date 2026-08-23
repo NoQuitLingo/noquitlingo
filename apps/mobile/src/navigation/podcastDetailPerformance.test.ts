@@ -16,15 +16,79 @@ describe("Podcast detail performance contracts", () => {
     expect(routeSource).not.toContain("currentDurationSeconds=");
   });
 
-  it("subscribes to live playback progress inside individual episode rows", () => {
+  it("queues player navigation before playback startup work", () => {
+    const routeSource = readMobileSource("app/podcast/[id].tsx");
+    const playHandler = routeSource.slice(
+      routeSource.indexOf("onPlayEpisode={(episode) =>"),
+      routeSource.indexOf("onIntensiveEpisode={(episode) =>"),
+    );
+
+    expect(playHandler.indexOf("router.push(")).toBeGreaterThanOrEqual(0);
+    expect(playHandler.indexOf("audioService.playEpisode(")).toBeGreaterThan(
+      playHandler.indexOf("router.push("),
+    );
+  });
+
+  it("isolates high-frequency progress and transport state from the full player route", () => {
+    const routeSource = readMobileSource("app/podcast/player.tsx");
+    const playbackSurfaceSource = readMobileSource(
+      "src/features/podcast/PodcastPlayerPlaybackSurface.tsx",
+    );
+
+    expect(routeSource).not.toContain("selectProgress");
+    expect(routeSource).not.toContain(
+      "usePodcastStore((state) => state.position)",
+    );
+    expect(routeSource).not.toContain(
+      "usePodcastStore((state) => state.isPlaying)",
+    );
+    expect(routeSource).toContain("<PodcastPlayerProgress");
+    expect(routeSource).toContain("<PodcastPlayerPlayButton");
+    expect(playbackSurfaceSource).toContain(
+      "const positionMillis = usePodcastStore",
+    );
+    expect(playbackSurfaceSource).toContain(
+      "const isPlaying = usePodcastStore",
+    );
+    expect(playbackSurfaceSource).not.toContain("selectProgress");
+  });
+
+  it("mounts the action row with the first player shell", () => {
+    const routeSource = readMobileSource("app/podcast/player.tsx");
+
+    expect(routeSource).not.toContain(
+      "InteractionManager.runAfterInteractions",
+    );
+    expect(routeSource).not.toContain("isSecondaryPlayerUiReady");
+    expect(routeSource).not.toContain("deferredActionPlaceholder");
+    expect(routeSource).toContain("contentContainerStyle={styles.actionRow}");
+    expect(routeSource).toContain("playlistModalOpen ? (");
+    expect(routeSource).toContain("currentListModalOpen ? (");
+  });
+
+  it("isolates live progress from the full episode row", () => {
     const viewSource = readMobileSource(
       "src/components/podcast/PodcastDetailView.tsx",
     );
+    const liveProgressSource = viewSource.slice(
+      viewSource.indexOf("const PodcastEpisodeLiveProgress"),
+      viewSource.indexOf("export const PodcastEpisodeRow"),
+    );
+    const episodeRowSource = viewSource.slice(
+      viewSource.indexOf("export const PodcastEpisodeRow"),
+      viewSource.indexOf("function areEpisodeRowsEqual"),
+    );
 
-    expect(viewSource).toContain("const livePositionMillis = usePodcastStore");
-    expect(viewSource).toContain("state.currentEpisode?.id === item.id");
-    expect(viewSource).toContain("state.position");
-    expect(viewSource).toContain("state.duration");
+    expect(liveProgressSource).toContain(
+      "const livePositionMillis = usePodcastStore",
+    );
+    expect(liveProgressSource).toContain(
+      "state.currentEpisode?.id === episode.id",
+    );
+    expect(liveProgressSource).toContain("state.position");
+    expect(liveProgressSource).toContain("state.duration");
+    expect(episodeRowSource).not.toContain("usePodcastStore(");
+    expect(episodeRowSource).toContain("<PodcastEpisodeLiveProgress");
   });
 
   it("keeps LegendList extraData free of high-frequency progress", () => {

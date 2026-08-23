@@ -9,6 +9,19 @@ Use this when a mobile screen feels slow but network logs do not explain the del
 - Backend/API timing looks fine, yet the mobile UI takes seconds to respond.
 - React Native list screens mount many `Text`, `Pressable`, or NativeWind interop nodes.
 
+## Painted Latency Contract
+
+Accept user-visible latency from painted pixels, not Router, store, service, or native-player state alone. Align one screen-recording timeline with touch, route/store, service-command, native playback, and audio-output events. Track the first changed frame, first usable screen, critical controls, settled status, and close frame as separate milestones.
+
+| Observation                                              | Primary suspect                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------- |
+| Route/store is fast but first usable frame is late       | React work, JS starvation, or native main-thread work      |
+| First frame is fast but the native start command is late | Pre-start awaits, queue/source preparation, or persistence |
+| Native playback is ready but UI status is late           | Event delivery, state projection, or React commit backlog  |
+| Store reset is fast but dismissal is late                | Broad synchronous subscriber fan-out                       |
+
+Use one profiled run to attribute cost and a minimally instrumented clean run for acceptance. Keep the scenario and cache state identical. During the measured window, avoid accessibility polling, screenshots/UI dumps, debugger evaluations, and method monkey-patching because they can distort or change the path. Export traces before reload or cleanup, and do not infer audio onset from a screen recording without a verified audio track.
+
 ## Interaction Stall SOP
 
 Use this sequence when a tap, toolbar action, or row interaction appears to be ignored during mount, restore, scrolling, or incremental loading.
@@ -164,6 +177,10 @@ The slow `/nav` Continue to Reading issue looked like navigation was delayed, bu
 
 ## Fix Patterns
 
+- Render critical controls with the first usable frame; do not hide them behind `InteractionManager`, settled-state gates, or safety timers.
+- Keep high-frequency progress and playback subscriptions in the smallest leaf component; rich list rows must not subscribe to global ticks.
+- Commit local visible feedback before broad store resets or noncritical persistence, while guarding deferred cleanup against a newer action.
+- Navigate before nonessential async preparation and keep the native startup critical path minimal.
 - Prefer progressive native rendering for reading/list screens.
 - Render the resume/current cell first, then enrich nearby cells in bounded batches after interaction settles; the scheduling primitive does not enforce the budget.
 - Keep the first rich token window small.

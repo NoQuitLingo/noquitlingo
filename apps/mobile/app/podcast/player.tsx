@@ -28,8 +28,6 @@ import {
 } from "react";
 import {
   ChevronDown,
-  Play,
-  Pause,
   SkipBack,
   SkipForward,
   Gauge,
@@ -42,7 +40,6 @@ import {
   Plus,
 } from "lucide-react-native";
 import {
-  formatDuration,
   formatPodcastSkipSeconds,
   getPodcastSkipStepsForPlaybackRate,
   useFavoriteEpisodeIds,
@@ -51,8 +48,6 @@ import {
 import {
   usePodcastStore,
   selectCurrentEpisode,
-  selectIsPlaying,
-  selectProgress,
   useDownloadStore,
   useSettingsStore,
 } from "@lumoralingo/store";
@@ -64,7 +59,6 @@ import {
 } from "../../src/features/podcast/episodeMetadata";
 import {
   STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_PRIMARY_BUTTON,
   STYLE_PLAYER_SPEED_OPTION,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
@@ -75,16 +69,20 @@ import {
 import {
   getPodcastDownloadActionPresentation,
   getPodcastLiveCaptionButtonText,
-  getPodcastPlayerStatusLabel,
-  shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
   type PodcastPlayerAdjustmentMode,
 } from "../../src/features/podcast/playerControls";
 import { PodcastPlayerAdjustmentModal } from "../../src/features/podcast/PodcastPlayerAdjustmentModal";
-import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
+import {
+  getPodcastPlayerVisibleProgressSnapshot,
+  PodcastPlayerPlayButton,
+  PodcastPlayerProgress,
+  PodcastPlayerStatus,
+  type PodcastPlayerToggleIntent,
+} from "../../src/features/podcast/PodcastPlayerPlaybackSurface";
 import {
   PodcastCurrentListModal,
-  buildPodcastPlaybackContextFromCurrentList,
+  playPodcastCurrentListItem,
 } from "../../src/features/podcast/PodcastCurrentListModal";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
@@ -124,7 +122,6 @@ import {
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 
-const PLAYER_ICON_COLOR = colorTokens.text.inverse;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
 const SPEED_MIN = 0.5;
@@ -400,11 +397,7 @@ export default function PodcastPlayerScreen() {
 
   // Global State
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
-  const isPlaying = usePodcastStore(selectIsPlaying);
-  const { position, duration } = usePodcastStore(selectProgress);
-  const isBuffering = usePodcastStore((state) => state.isBuffering);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
-  const playbackError = usePodcastStore((state) => state.playbackError);
   const realtimeCaptionProvider = useSettingsStore(
     (state) => state.realtimeCaptionProvider,
   );
@@ -433,8 +426,6 @@ export default function PodcastPlayerScreen() {
     id,
     scopeKey,
   );
-  const isCurrentEpisode = currentEpisode?.id === id;
-
   // Display Episode: active player state, fresh API progress, then offline download fallback.
   const displayEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
@@ -461,6 +452,11 @@ export default function PodcastPlayerScreen() {
     isLoading,
     resume,
   ]);
+  const episodePositionMillis =
+    Number(displayEpisode?.position_seconds ?? 0) * 1000;
+  const episodeDurationMillis =
+    Number(displayEpisode?.duration_seconds ?? 0) * 1000;
+  const episodeIsFinished = Boolean(displayEpisode?.is_finished);
   const liveCaptionAudioUri =
     download?.localPath ?? displayEpisode?.audio_url ?? null;
 
@@ -633,9 +629,9 @@ export default function PodcastPlayerScreen() {
     refetchEpisode,
     transcriptStatusOverride,
   ]);
-  const collapseAdjustmentControl = () => {
+  const collapseAdjustmentControl = useCallback(() => {
     setActiveAdjustment(null);
-  };
+  }, []);
 
   const liveCaptionAvailability = getMobileLiveCaptionAvailability({
     hasAudioSource: Boolean(liveCaptionAudioUri),
@@ -825,6 +821,7 @@ export default function PodcastPlayerScreen() {
   }, [
     activeAdjustment,
     cancelPendingLiveCaptionReanchor,
+    collapseAdjustmentControl,
     liveCaptionAvailability.canStartLiveCaptions,
     liveCaptionAvailability.unavailableMessage,
     liveCaptionsOpen,
@@ -832,38 +829,50 @@ export default function PodcastPlayerScreen() {
     stopMobileLiveCaptions,
   ]);
 
-  const togglePlay = () => {
-    if (activePlaybackError && !activePlaybackError.recoverable) {
-      return;
-    }
-    if (
-      shouldCollapsePodcastAdjustmentOnPlayToggle({
-        activeAdjustment,
-        liveCaptionsOpen,
-      })
-    ) {
-      collapseAdjustmentControl();
-    }
-    if (
-      shouldPausePodcastPlayerOnToggle({
-        isCurrentEpisode,
-        isBuffering,
-        isPlaying,
-      })
-    ) {
-      liveCaptionControllerRef.current?.pause();
-      void audioService.pause();
-    } else {
+  const handlePlaybackToggle = useCallback(
+    (intent: PodcastPlayerToggleIntent) => {
+      if (
+        shouldCollapsePodcastAdjustmentOnPlayToggle({
+          activeAdjustment,
+          liveCaptionsOpen,
+        })
+      ) {
+        collapseAdjustmentControl();
+      }
+
+      if (intent === "pause") {
+        liveCaptionControllerRef.current?.pause();
+        void audioService.pause();
+        return;
+      }
+
       liveCaptionControllerRef.current?.resume();
       void audioService.resume();
-    }
-  };
+    },
+    [activeAdjustment, collapseAdjustmentControl, liveCaptionsOpen],
+  );
 
-  const seek = async (millis: number) => {
-    collapseAdjustmentControl();
-    await audioService.seek(millis);
-    liveCaptionControllerRef.current?.seek(millis / 1000);
-  };
+  const seek = useCallback(
+    async (millis: number) => {
+      collapseAdjustmentControl();
+      await audioService.seek(millis);
+      liveCaptionControllerRef.current?.seek(millis / 1000);
+    },
+    [collapseAdjustmentControl],
+  );
+
+  const seekBy = useCallback(
+    (deltaMillis: number) => {
+      const progress = getPodcastPlayerVisibleProgressSnapshot({
+        episodeId: id,
+        episodePositionMillis,
+        episodeDurationMillis,
+        episodeIsFinished,
+      });
+      void seek(progress.positionMillis + deltaMillis);
+    },
+    [episodeDurationMillis, episodeIsFinished, episodePositionMillis, id, seek],
+  );
 
   const setPlaybackRate = (rate: number) => {
     liveCaptionControllerRef.current?.setPlaybackRate(rate);
@@ -935,12 +944,7 @@ export default function PodcastPlayerScreen() {
   ) => {
     collapseAdjustmentControl();
     if (item.episode.id === currentEpisode?.id) return;
-    await audioService.playEpisode(
-      item.episode,
-      0,
-      "normal",
-      buildPodcastPlaybackContextFromCurrentList(list),
-    );
+    await playPodcastCurrentListItem(audioService, item, list);
   };
 
   const handleSelectPlaylist = async (playlistId: string) => {
@@ -1069,15 +1073,6 @@ export default function PodcastPlayerScreen() {
 
   if (!displayEpisode) return null;
 
-  const hasPlaybackTiming = isCurrentEpisode && duration > 1;
-  const activePlaybackError = isCurrentEpisode ? playbackError : null;
-  const playerStatusLabel = getPodcastPlayerStatusLabel({
-    hasPlaybackError: Boolean(activePlaybackError),
-    isEpisodeLoading: isLoading && !displayEpisode,
-    isBuffering: isCurrentEpisode && isBuffering,
-    hasPlaybackTiming,
-    isPlaying: isCurrentEpisode && isPlaying,
-  });
   const transcriptAction = getPodcastTranscriptAction(
     transcriptStatusOverride || displayEpisode.transcript_status,
   );
@@ -1099,9 +1094,11 @@ export default function PodcastPlayerScreen() {
         <TouchableOpacity onPress={handleCollapse} hitSlop={12}>
           <ChevronDown color={ICON_PRIMARY} size={30} />
         </TouchableOpacity>
-        <Text className="text-text-muted text-xs font-bold tracking-widest">
-          {playerStatusLabel}
-        </Text>
+        <PodcastPlayerStatus
+          episodeId={id}
+          episodeDurationMillis={episodeDurationMillis}
+          isEpisodeLoading={isLoading && !displayEpisode}
+        />
         <View className="h-6 w-6" />
       </View>
 
@@ -1119,7 +1116,6 @@ export default function PodcastPlayerScreen() {
           <ArtworkTitleStage episode={displayEpisode} />
         )}
 
-        {/* Actions */}
         <View className="w-full mb-6">
           <ScrollView
             horizontal
@@ -1391,22 +1387,15 @@ export default function PodcastPlayerScreen() {
           </ScrollView>
         </View>
 
-        {/* Progress */}
-        <View className="w-full mb-8">
-          <PodcastSeekBar
-            positionMillis={position}
-            durationMillis={duration}
-            onSeek={seek}
-          />
-          <View className="flex-row justify-between">
-            <Text className="text-text-muted text-xs font-mono">
-              {formatDuration(position / 60000)}
-            </Text>
-            <Text className="text-text-muted text-xs font-mono">
-              {formatDuration((duration - position) / 60000)}
-            </Text>
-          </View>
-        </View>
+        {/* Progress updates stay inside this small subtree so Media3's 500 ms
+            status cadence never rerenders the full player screen. */}
+        <PodcastPlayerProgress
+          episodeId={id}
+          episodePositionMillis={episodePositionMillis}
+          episodeDurationMillis={episodeDurationMillis}
+          episodeIsFinished={episodeIsFinished}
+          onSeek={seek}
+        />
 
         {/* Controls */}
         <View
@@ -1416,52 +1405,21 @@ export default function PodcastPlayerScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={skipBackAccessibilityLabel}
-            onPress={() => seek(position - skipBackSeconds * 1000)}
+            onPress={() => seekBy(-skipBackSeconds * 1000)}
             className="h-14 w-14 items-center justify-center rounded-full"
           >
             <SkipBack color={ICON_PRIMARY} size={32} />
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={togglePlay}
-            disabled={Boolean(
-              activePlaybackError && !activePlaybackError.recoverable,
-            )}
-            accessibilityRole="button"
-            accessibilityLabel={
-              activePlaybackError
-                ? activePlaybackError.recoverable
-                  ? "Retry podcast"
-                  : "Podcast unavailable"
-                : isPlaying || isBuffering
-                  ? "Pause podcast"
-                  : "Resume podcast"
-            }
-            className="w-20 h-20 rounded-full items-center justify-center"
-            style={STYLE_PLAYER_PRIMARY_BUTTON}
-          >
-            {isBuffering ? (
-              <ActivityIndicator color={PLAYER_ICON_COLOR} />
-            ) : isPlaying ? (
-              <Pause
-                color={PLAYER_ICON_COLOR}
-                size={32}
-                fill={PLAYER_ICON_COLOR}
-              />
-            ) : (
-              <Play
-                color={PLAYER_ICON_COLOR}
-                size={32}
-                fill={PLAYER_ICON_COLOR}
-                className="ml-1"
-              />
-            )}
-          </TouchableOpacity>
+          <PodcastPlayerPlayButton
+            episodeId={id}
+            onToggle={handlePlaybackToggle}
+          />
 
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={skipForwardAccessibilityLabel}
-            onPress={() => seek(position + skipForwardSeconds * 1000)}
+            onPress={() => seekBy(skipForwardSeconds * 1000)}
             className="h-14 w-14 items-center justify-center rounded-full"
           >
             <SkipForward color={ICON_PRIMARY} size={32} />
@@ -1469,23 +1427,27 @@ export default function PodcastPlayerScreen() {
         </View>
       </View>
 
-      <PodcastPlaylistModal
-        visible={playlistModalOpen}
-        episodeId={id}
-        playlists={playlists}
-        isSaving={playlistSaving}
-        feedbackMessage={playlistFeedback}
-        feedbackTone={playlistFeedbackTone}
-        onClose={handleClosePlaylistModal}
-        onCreatePlaylist={handleCreatePlaylistFromModal}
-        onSelectPlaylist={handleSelectPlaylist}
-      />
-      <PodcastCurrentListModal
-        visible={currentListModalOpen}
-        currentEpisodeId={currentEpisode?.id ?? id}
-        onClose={() => setCurrentListModalOpen(false)}
-        onSelectItem={handleSelectCurrentListItem}
-      />
+      {playlistModalOpen ? (
+        <PodcastPlaylistModal
+          visible={true}
+          episodeId={id}
+          playlists={playlists}
+          isSaving={playlistSaving}
+          feedbackMessage={playlistFeedback}
+          feedbackTone={playlistFeedbackTone}
+          onClose={handleClosePlaylistModal}
+          onCreatePlaylist={handleCreatePlaylistFromModal}
+          onSelectPlaylist={handleSelectPlaylist}
+        />
+      ) : null}
+      {currentListModalOpen ? (
+        <PodcastCurrentListModal
+          visible={true}
+          currentEpisodeId={currentEpisode?.id ?? id}
+          onClose={() => setCurrentListModalOpen(false)}
+          onSelectItem={handleSelectCurrentListItem}
+        />
+      ) : null}
       {activeAdjustment === "caption-offset" ? (
         <PodcastPlayerAdjustmentModal
           visible={true}

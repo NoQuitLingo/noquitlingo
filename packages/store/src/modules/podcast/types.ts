@@ -20,8 +20,7 @@ export function isPodcastPlaybackErrorCategory(
   value: unknown,
 ): value is PodcastPlaybackErrorCategory {
   return (
-    typeof value === "string" &&
-    PODCAST_PLAYBACK_ERROR_CATEGORY_SET.has(value)
+    typeof value === "string" && PODCAST_PLAYBACK_ERROR_CATEGORY_SET.has(value)
   );
 }
 
@@ -54,6 +53,11 @@ export interface PodcastPlayerState {
 
   // Actions
   setEpisode: (episode: PodcastEpisode) => void;
+  setEpisodeProgress: (
+    episode: PodcastEpisode,
+    position: number,
+    duration: number,
+  ) => void;
   setIsPlaying: (isPlaying: boolean) => void;
   setProgress: (position: number, duration: number) => void;
   setBuffering: (isBuffering: boolean) => void;

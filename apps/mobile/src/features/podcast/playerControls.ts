@@ -7,6 +7,8 @@ export const PODCAST_PLAYBACK_SPEED_OPTIONS = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
 ] as const;
 
+const PODCAST_REPLAY_END_EPSILON_MILLIS = 3000;
+
 export type PodcastPlayerPrimaryAction = {
   key: "speed";
   label: string;
@@ -60,6 +62,50 @@ export function getPodcastDownloadActionPresentation({
 
 export function getPodcastLiveCaptionButtonText(): "Live CC" {
   return "Live CC";
+}
+
+export function getPodcastPlayerVisibleProgress({
+  isCurrentEpisode,
+  positionMillis,
+  durationMillis,
+  episodePositionMillis = 0,
+  episodeDurationMillis = 0,
+  episodeIsFinished = false,
+}: {
+  isCurrentEpisode: boolean;
+  positionMillis: number;
+  durationMillis: number;
+  episodePositionMillis?: number;
+  episodeDurationMillis?: number;
+  episodeIsFinished?: boolean;
+}) {
+  const sourceDurationMillis = isCurrentEpisode
+    ? durationMillis
+    : episodeDurationMillis;
+  const sourcePositionMillis = isCurrentEpisode
+    ? positionMillis
+    : episodePositionMillis;
+  const safeDurationMillis = Number.isFinite(sourceDurationMillis)
+    ? Math.max(0, sourceDurationMillis)
+    : 0;
+  const safePositionMillis = Number.isFinite(sourcePositionMillis)
+    ? Math.max(0, sourcePositionMillis)
+    : 0;
+  const shouldReplayFromBeginning = Boolean(
+    !isCurrentEpisode &&
+    episodeIsFinished &&
+    safeDurationMillis > 0 &&
+    safePositionMillis >=
+      safeDurationMillis - PODCAST_REPLAY_END_EPSILON_MILLIS,
+  );
+
+  return {
+    positionMillis:
+      safeDurationMillis > 0 && !shouldReplayFromBeginning
+        ? Math.min(safePositionMillis, safeDurationMillis)
+        : 0,
+    durationMillis: safeDurationMillis,
+  };
 }
 
 export function getPodcastSeekMillisFromTrackLocation({

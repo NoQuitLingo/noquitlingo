@@ -1,9 +1,4 @@
-import {
-  View,
-  ActivityIndicator,
-  Text,
-  TouchableOpacity,
-} from "react-native";
+import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import {
@@ -79,12 +74,8 @@ export default function PodcastDetailScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
 
-  const {
-    subscribe,
-    addFavorite,
-    removeFavorite,
-    isSubscribing,
-  } = usePodcastMutations(podcastQueryOptions);
+  const { subscribe, addFavorite, removeFavorite, isSubscribing } =
+    usePodcastMutations(podcastQueryOptions);
   const [favoriteLoading, setFavoriteLoading] = useState<
     Record<number, boolean>
   >({});
@@ -138,31 +129,28 @@ export default function PodcastDetailScreen() {
     [],
   );
 
-  const handleRefreshFeed = useCallback(
-    async () => {
-      if (!Number.isFinite(feedId) || feedId <= 0) return;
-      if (refreshInFlightRef.current) return;
+  const handleRefreshFeed = useCallback(async () => {
+    if (!Number.isFinite(feedId) || feedId <= 0) return;
+    if (refreshInFlightRef.current) return;
 
-      refreshInFlightRef.current = true;
-      setRefreshBusy(true);
+    refreshInFlightRef.current = true;
+    setRefreshBusy(true);
+    try {
+      await podcastApi.refreshFeed(feedId);
+    } catch {
+      void showNativeAlert({
+        title: "Refresh failed",
+        message: "Could not refresh this podcast feed.",
+      });
+    } finally {
       try {
-        await podcastApi.refreshFeed(feedId);
-      } catch {
-        void showNativeAlert({
-          title: "Refresh failed",
-          message: "Could not refresh this podcast feed.",
-        });
+        await refetch();
       } finally {
-        try {
-          await refetch();
-        } finally {
-          refreshInFlightRef.current = false;
-          setRefreshBusy(false);
-        }
+        refreshInFlightRef.current = false;
+        setRefreshBusy(false);
       }
-    },
-    [feedId, refetch],
-  );
+    }
+  }, [feedId, refetch]);
 
   const loadMore = useCallback(async () => {
     if (!hasNextPage || isFetchingNextPage) return;
@@ -228,7 +216,10 @@ export default function PodcastDetailScreen() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas"
+        style={surfaceStyles.page}
+      >
         <View
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
@@ -241,7 +232,9 @@ export default function PodcastDetailScreen() {
           </Text>
         </View>
         <View className="flex-1 justify-center items-center px-4">
-          <Text className="text-action-destructive-bg text-center mb-4">{error}</Text>
+          <Text className="text-action-destructive-bg text-center mb-4">
+            {error}
+          </Text>
           <TouchableOpacity
             onPress={handleBack}
             className="bg-surface-card px-6 py-3 rounded-lg"
@@ -255,7 +248,10 @@ export default function PodcastDetailScreen() {
 
   if (isLoading || !data) {
     return (
-      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas"
+        style={surfaceStyles.page}
+      >
         <View
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
@@ -369,7 +365,10 @@ export default function PodcastDetailScreen() {
 
   const currentEpisodeId = currentEpisode?.id ?? null;
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
@@ -412,6 +411,13 @@ export default function PodcastDetailScreen() {
         isCurrentEpisodePlaying={isPlaying}
         isCurrentEpisodeBuffering={isBuffering}
         onPlayEpisode={(episode) => {
+          // Queue navigation before playback publishes its first store burst.
+          router.push(
+            mobileRoutes.podcastPlayer(
+              episode.id,
+              mobileRoutes.podcastFeed(feedId),
+            ) as never,
+          );
           void audioService.playEpisode(episode, undefined, "normal", {
             mode: "channel",
             feedId,
@@ -420,12 +426,6 @@ export default function PodcastDetailScreen() {
             sourceName: data.feed.title,
             queue: data.episodes,
           });
-          router.push(
-            mobileRoutes.podcastPlayer(
-              episode.id,
-              mobileRoutes.podcastFeed(feedId),
-            ) as never,
-          );
         }}
         onIntensiveEpisode={(episode) => {
           void openIntensiveListening(episode);

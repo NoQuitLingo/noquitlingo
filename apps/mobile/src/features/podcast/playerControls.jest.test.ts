@@ -3,6 +3,7 @@ import {
   getPodcastSeekMillisFromTrackLocation,
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
+  getPodcastPlayerVisibleProgress,
   getPodcastLiveCaptionButtonText,
   shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
@@ -172,6 +173,51 @@ describe("podcast player controls under Jest", () => {
         isPlaying: true,
       }),
     ).toBe("NOW PLAYING");
+  });
+
+  it("hides stale global timing until the route episode becomes current", () => {
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: false,
+        positionMillis: 118_000,
+        durationMillis: 120_000,
+      }),
+    ).toEqual({ positionMillis: 0, durationMillis: 0 });
+
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: true,
+        positionMillis: 30_000,
+        durationMillis: 120_000,
+        episodePositionMillis: 90_000,
+        episodeDurationMillis: 100_000,
+      }),
+    ).toEqual({ positionMillis: 30_000, durationMillis: 120_000 });
+  });
+
+  it("shows the route episode resume timing before it becomes current", () => {
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: false,
+        positionMillis: 118_000,
+        durationMillis: 120_000,
+        episodePositionMillis: 90_000,
+        episodeDurationMillis: 100_000,
+      }),
+    ).toEqual({ positionMillis: 90_000, durationMillis: 100_000 });
+  });
+
+  it("shows a finished route episode at its replay start", () => {
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: false,
+        positionMillis: 0,
+        durationMillis: 1,
+        episodePositionMillis: 99_000,
+        episodeDurationMillis: 100_000,
+        episodeIsFinished: true,
+      }),
+    ).toEqual({ positionMillis: 0, durationMillis: 100_000 });
   });
 
   it("maps a dragged track location to a clamped seek position", () => {

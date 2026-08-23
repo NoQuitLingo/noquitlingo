@@ -7,6 +7,15 @@ const mockRouter = {
   push: jest.fn(),
 };
 const mockSegments = ["podcast", "1"];
+let pendingAnimationFrames: FrameRequestCallback[] = [];
+let requestAnimationFrameSpy: jest.SpyInstance;
+
+function flushNextAnimationFrame() {
+  const callbacks = pendingAnimationFrames.splice(0);
+  act(() => {
+    callbacks.forEach((callback) => callback(0));
+  });
+}
 
 jest.mock("expo-router", () => ({
   usePathname: () => "/podcast/1",
@@ -53,6 +62,14 @@ const mockGetActiveMobilePersistenceScope = jest.mocked(
 
 describe("PlayerBar podcast loading state under Jest", () => {
   beforeEach(() => {
+    pendingAnimationFrames = [];
+    requestAnimationFrameSpy = jest
+      .spyOn(global, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        pendingAnimationFrames.push(callback);
+        return pendingAnimationFrames.length;
+      });
+
     act(() => {
       const store = usePodcastStore.getState();
       store.reset();
@@ -73,6 +90,13 @@ describe("PlayerBar podcast loading state under Jest", () => {
     mockAudioService.resume.mockClear();
     mockAudioService.unload.mockClear();
     mockGetActiveMobilePersistenceScope.mockClear();
+  });
+
+  afterEach(() => {
+    while (pendingAnimationFrames.length > 0) {
+      flushNextAnimationFrame();
+    }
+    requestAnimationFrameSpy.mockRestore();
   });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
@@ -177,15 +201,22 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(view.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
   });
 
-  it("closes without triggering playback or opening the player", () => {
+  it("paints closed before resetting shared playback state", () => {
     render(<PlayerBar />);
 
     fireEvent.press(screen.getByLabelText("Close podcast mini player"));
 
+    expect(screen.queryByLabelText("Close podcast mini player")).toBeNull();
     expect(mockAudioService.unload).toHaveBeenCalledTimes(1);
     expect(mockAudioService.pause).not.toHaveBeenCalled();
     expect(mockAudioService.resume).not.toHaveBeenCalled();
     expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
+
+    flushNextAnimationFrame();
+    expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
+
+    flushNextAnimationFrame();
     expect(usePodcastStore.getState().currentEpisode).toBeNull();
   });
 

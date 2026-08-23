@@ -425,6 +425,54 @@ function EpisodeCoverPlayButton({
   );
 }
 
+function EpisodeProgressBar({ progressPercent }: { progressPercent: number }) {
+  return (
+    <View style={styles.episodeProgressTrack}>
+      <View
+        style={[styles.episodeProgressFill, { width: `${progressPercent}%` }]}
+      />
+    </View>
+  );
+}
+
+const PodcastEpisodeLiveProgress = memo(function PodcastEpisodeLiveProgress({
+  currentDurationSeconds,
+  currentPositionSeconds,
+  episode,
+}: {
+  currentDurationSeconds?: number;
+  currentPositionSeconds?: number;
+  episode: PodcastEpisode;
+}) {
+  const livePositionMillis = usePodcastStore((state) =>
+    state.currentEpisode?.id === episode.id ? state.position : undefined,
+  );
+  const liveDurationMillis = usePodcastStore((state) =>
+    state.currentEpisode?.id === episode.id ? state.duration : undefined,
+  );
+  const livePositionSeconds =
+    typeof livePositionMillis === "number" &&
+    Number.isFinite(livePositionMillis)
+      ? livePositionMillis / 1000
+      : currentPositionSeconds;
+  const liveDurationSeconds =
+    typeof liveDurationMillis === "number" &&
+    Number.isFinite(liveDurationMillis) &&
+    liveDurationMillis > 1
+      ? liveDurationMillis / 1000
+      : currentDurationSeconds;
+  const { effectivePosition, progressPercent, isFinished } =
+    resolvePodcastEpisodeProgress({
+      episode,
+      isCurrentEpisode: true,
+      currentPositionSeconds: livePositionSeconds,
+      currentDurationSeconds: liveDurationSeconds,
+    });
+
+  if (effectivePosition <= 0 || isFinished) return null;
+  return <EpisodeProgressBar progressPercent={progressPercent} />;
+});
+
 export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   item,
   feedImageUrl,
@@ -444,39 +492,23 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   onToggleFavorite,
   onAddToPlaylist,
 }: PodcastEpisodeRowProps) {
-  const playableEpisode = withFeedImageFallback(
-    item,
-    feedImageUrl,
-    feedImageSourceUrl,
+  const playableEpisode = useMemo(
+    () => withFeedImageFallback(item, feedImageUrl, feedImageSourceUrl),
+    [feedImageSourceUrl, feedImageUrl, item],
   );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
-  const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
+  const transcriptMeta = useMemo(
+    () => getTranscriptMeta(mergedTranscriptStatus),
+    [mergedTranscriptStatus],
+  );
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const TranscriptIcon = transcriptMeta.icon;
-  const livePositionMillis = usePodcastStore((state) =>
-    state.currentEpisode?.id === item.id ? state.position : undefined,
-  );
-  const liveDurationMillis = usePodcastStore((state) =>
-    state.currentEpisode?.id === item.id ? state.duration : undefined,
-  );
-  const livePositionSeconds =
-    typeof livePositionMillis === "number" &&
-    Number.isFinite(livePositionMillis)
-      ? livePositionMillis / 1000
-      : currentPositionSeconds;
-  const liveDurationSeconds =
-    typeof liveDurationMillis === "number" &&
-    Number.isFinite(liveDurationMillis) &&
-    liveDurationMillis > 1
-      ? liveDurationMillis / 1000
-      : currentDurationSeconds;
-
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
       episode: item,
       isCurrentEpisode,
-      currentPositionSeconds: livePositionSeconds,
-      currentDurationSeconds: liveDurationSeconds,
+      currentPositionSeconds,
+      currentDurationSeconds,
     });
 
   const isDownloading = activeDownload?.status === "downloading";
@@ -494,11 +526,14 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
             : effectivePosition > 0
               ? `${progressPercent}% complete`
               : "";
-  const metadataLabel = [
-    formatDateLabel(item.published_at),
-    formatDurationLabel(item.duration_seconds),
-    episodeStateLabel,
-  ]
+  const staticMetadataLabels = useMemo(
+    () => [
+      formatDateLabel(item.published_at),
+      formatDurationLabel(item.duration_seconds),
+    ],
+    [item.duration_seconds, item.published_at],
+  );
+  const metadataLabel = [...staticMetadataLabels, episodeStateLabel]
     .filter(Boolean)
     .join(" · ");
   const rowTestID = `podcast-detail-episode-row-${item.id}`;
@@ -680,15 +715,14 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         </View>
       </View>
 
-      {effectivePosition > 0 && !isFinished ? (
-        <View style={styles.episodeProgressTrack}>
-          <View
-            style={[
-              styles.episodeProgressFill,
-              { width: `${progressPercent}%` },
-            ]}
-          />
-        </View>
+      {isCurrentEpisode ? (
+        <PodcastEpisodeLiveProgress
+          currentDurationSeconds={currentDurationSeconds}
+          currentPositionSeconds={currentPositionSeconds}
+          episode={item}
+        />
+      ) : effectivePosition > 0 && !isFinished ? (
+        <EpisodeProgressBar progressPercent={progressPercent} />
       ) : null}
     </View>
   );

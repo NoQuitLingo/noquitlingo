@@ -76,7 +76,7 @@ Use CDP to inspect the native module surface:
     isAvailable: m?.isAvailable?.(),
     keys: m ? Object.keys(m).sort() : null,
   };
-})()
+})();
 ```
 
 Expected methods for the current Media3 path include `start`, `stop`, `pause`, `resume`, `seekTo`, `setPlaybackRate`, `getStats`, `getPlaybackCacheInfo`, `getPlaybackLedgerEventsSince`, and `ackPlaybackLedgerEvents`.
@@ -259,15 +259,21 @@ Use CDP diagnostics when available:
   globalThis.__media3Diag = { pending: true };
 
   Promise.all([
-    Promise.resolve(m.getPlaybackCacheInfo()).then((value) => ({ name: "cacheInfo", value })),
-    Promise.resolve(m.getPlaybackLedgerEventsSince(0)).then((value) => ({ name: "ledgerEventsSince0", value })),
+    Promise.resolve(m.getPlaybackCacheInfo()).then((value) => ({
+      name: "cacheInfo",
+      value,
+    })),
+    Promise.resolve(m.getPlaybackLedgerEventsSince(0)).then((value) => ({
+      name: "ledgerEventsSince0",
+      value,
+    })),
     Promise.resolve(m.getStats()).then((value) => ({ name: "stats", value })),
   ]).then((items) => {
     globalThis.__media3Diag = { isAvailable: m.isAvailable?.(), items };
   });
 
   return { started: true };
-})()
+})();
 ```
 
 ## Background Completion And Foreground Reconciliation
@@ -301,6 +307,7 @@ When testing updated JS in an installed dev-client, do not assume `curl http://1
 
 ## Pitfalls
 
+- Do not claim visual responsiveness from Router, podcast-store, or Media3 timestamps alone. Use painted milestones and the attribution rules in [Mobile React Profiler](mobile-react-profiler.md).
 - Do not use ADB screenshots during automated agent flows.
 - Do not clear app data to make a route easier to reach.
 - Do not rebuild or prebuild while doing verification-only work.

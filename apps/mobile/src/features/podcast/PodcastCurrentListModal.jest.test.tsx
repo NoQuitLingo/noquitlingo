@@ -1,9 +1,15 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { podcastApi } from "@lumoralingo/api";
 
 import {
   buildPodcastPlaybackContextFromCurrentList,
+  playPodcastCurrentListItem,
   PodcastCurrentListModal,
 } from "./PodcastCurrentListModal";
 
@@ -106,6 +112,63 @@ describe("PodcastCurrentListModal under Jest", () => {
     );
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes immediately without waiting for audio startup", async () => {
+    const onClose = jest.fn();
+    const onSelectItem = jest.fn(() => new Promise<void>(() => undefined));
+    render(
+      <PodcastCurrentListModal
+        visible
+        currentEpisodeId={2}
+        onClose={onClose}
+        onSelectItem={onSelectItem}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Next episode")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText("Next episode"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelectItem).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(onSelectItem).toHaveBeenCalledWith(
+        currentList.items[2],
+        currentList,
+      );
+    });
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(
+      onSelectItem.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("lets selected list items restore their saved progress", async () => {
+    const playEpisode = jest.fn().mockResolvedValue(undefined);
+    const selectedItem = {
+      ...currentList.items[2],
+      episode: {
+        ...currentList.items[2].episode,
+        position_seconds: 37.5,
+      },
+    };
+
+    await playPodcastCurrentListItem(
+      { playEpisode },
+      selectedItem as any,
+      currentList as any,
+    );
+
+    expect(playEpisode).toHaveBeenCalledWith(
+      selectedItem.episode,
+      undefined,
+      "normal",
+      expect.objectContaining({
+        mode: "playlist",
+        playlistId: "pl_1",
+      }),
+    );
   });
 
   it("preserves source order when building playback context", () => {
