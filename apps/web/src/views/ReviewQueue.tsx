@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
+  buildReviewAnswerAnalyticsEvent,
   createFocusedSentenceLearningContextSurface,
   useCollocationLoader,
   useReviewQueue,
@@ -9,6 +10,7 @@ import {
   type ReviewAnswerAcceptedEvent,
 } from "@lumoralingo/shared";
 import { useWordExplainer } from "../hooks/useWordExplainer";
+import { useReviewActivityTracker } from "../hooks/useReviewActivityTracker";
 import WordInspector from "../components/reading/WordInspector";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
 import { useToast } from "../components/ui";
@@ -38,18 +40,7 @@ const ReviewQueue = () => {
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
 
   const onAnswerAccepted = useCallback((event: ReviewAnswerAcceptedEvent) => {
-    trackEvent({
-      event_name: event.kind === "answer" ? "review_submit" : "review_correct",
-      module: "review",
-      action: event.action,
-      source_type: "review",
-      content_id: String(event.result.item_id),
-      duration_ms: event.durationMs,
-      attributes: {
-        rating: event.result.rating,
-        transition_id: event.result.transition_id,
-      },
-    });
+    trackEvent(buildReviewAnswerAnalyticsEvent(event));
   }, []);
 
   const {
@@ -58,6 +49,7 @@ const ReviewQueue = () => {
     currentItem,
     currentIndex,
     isSubmitting,
+    isRandomMode,
     selectedAction,
     submissionError,
     refreshQueue,
@@ -78,6 +70,11 @@ const ReviewQueue = () => {
     handleSkipHelp,
     retryHelp,
   } = useReviewQueue({ onAnswerAccepted });
+  const { recordInteraction: recordReviewInteraction } =
+    useReviewActivityTracker({
+      itemId: currentItem ? String(currentItem.id) : null,
+      mode: isRandomMode ? "random" : "due",
+    });
 
   const { getCollocations, loadCollocations } = useCollocationLoader({
     prefetchAhead: 3,
@@ -300,6 +297,7 @@ const ReviewQueue = () => {
           isInspecting={isInspecting}
           onClose={closeInspector}
           onPlayAudio={playAudio}
+          onUserActivity={recordReviewInteraction}
           onMarkAsKnown={() => {}}
           showVocabularyActions={false}
           onLookupTerm={(term, origin) =>

@@ -1,4 +1,5 @@
 import {
+  buildReviewAnswerAnalyticsEvent,
   useReviewQueue,
   type ReviewAnswerAcceptedEvent,
   type ReviewExplanationStreamer,
@@ -8,6 +9,7 @@ import EventSource from "react-native-sse";
 import { buildAuthenticatedSseOptions } from "../../../lib/authenticatedSse";
 import { getApiBaseUrl } from "../../../lib/platform-init";
 import { trackEvent } from "../../../utils/analyticsTracker";
+import { useMobileReviewActivityTracker } from "./useMobileReviewActivityTracker";
 
 const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
   request,
@@ -82,24 +84,22 @@ const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
 };
 
 export function useMobileReviewQueue(options: ReviewQueueOptions = {}) {
-  return useReviewQueue({
+  const reviewQueue = useReviewQueue({
     ...options,
-    streamExplanation: options.streamExplanation ?? streamMobileReviewExplanation,
+    streamExplanation:
+      options.streamExplanation ?? streamMobileReviewExplanation,
     onAnswerAccepted: (event: ReviewAnswerAcceptedEvent) => {
-      trackEvent({
-        event_name:
-          event.kind === "answer" ? "review_submit" : "review_correct",
-        module: "review",
-        action: event.action,
-        source_type: "review",
-        content_id: String(event.result.item_id),
-        duration_ms: event.durationMs,
-        attributes: {
-          rating: event.result.rating,
-          transition_id: event.result.transition_id,
-        },
-      });
+      trackEvent(buildReviewAnswerAnalyticsEvent(event));
       options.onAnswerAccepted?.(event);
     },
   });
+  const { recordInteraction } = useMobileReviewActivityTracker({
+    itemId: reviewQueue.currentItem ? String(reviewQueue.currentItem.id) : null,
+    mode: reviewQueue.isRandomMode ? "random" : "due",
+  });
+
+  return {
+    ...reviewQueue,
+    recordReviewInteraction: recordInteraction,
+  };
 }

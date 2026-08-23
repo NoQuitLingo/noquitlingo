@@ -46,6 +46,20 @@ def _canonical_review_submit_filter():
     )
 
 
+def _review_active_delta_filter():
+    return and_(
+        UserActionEvent.event_name == "review_active_delta",
+        UserActionEvent.event_version == 2,
+        UserActionEvent.module == "review",
+        UserActionEvent.action == "active_delta",
+    )
+
+
+def _review_time_authority_filter():
+    """Combine canonical v1 answer latency with accepted v2 active deltas."""
+    return or_(_canonical_review_submit_filter(), _review_active_delta_filter())
+
+
 async def fetch_overall_totals(
     session: AsyncSession,
     *,
@@ -150,7 +164,7 @@ async def fetch_overall_totals(
             and_(
                 UserActionEvent.occurred_at >= cutoff,
                 UserActionEvent.user_id == user_id,
-                _canonical_review_submit_filter(),
+                _review_time_authority_filter(),
             )
         )
         .scalar_subquery()
@@ -586,7 +600,7 @@ async def fetch_daily_study_data(
                 and_(
                     UserActionEvent.occurred_at >= cutoff,
                     UserActionEvent.user_id == user_id,
-                    _canonical_review_submit_filter(),
+                    _review_time_authority_filter(),
                 )
             )
             .order_by(UserActionEvent.occurred_at.asc())
@@ -603,7 +617,7 @@ async def fetch_daily_study_data(
                 and_(
                     UserActionEvent.occurred_at >= cutoff,
                     UserActionEvent.user_id == user_id,
-                    _canonical_review_submit_filter(),
+                    _review_time_authority_filter(),
                 )
             )
             .group_by("day")

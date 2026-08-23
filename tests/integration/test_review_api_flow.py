@@ -6,7 +6,10 @@ import pytest
 from sqlalchemy import select
 
 from app.core.datetime_utils import utc_now
-from app.database.performance_aggregations import fetch_overall_totals
+from app.database.performance_aggregations import (
+    fetch_daily_study_data,
+    fetch_overall_totals,
+)
 from app.models.orm import (
     ReviewSchedule,
     ReviewTransition,
@@ -77,6 +80,41 @@ async def test_review_time_keeps_unmigrated_history_without_double_counting_copi
                 duration_ms=3_300,
                 dedupe_key="new-answer",
             ),
+            UserActionEvent(
+                user_id="default_user",
+                event_name="review_active_delta",
+                event_version=2,
+                module="review",
+                action="active_delta",
+                source="web",
+                source_type="review",
+                content_id="active-item",
+                session_id="review-session-1",
+                duration_ms=4_400,
+                client_event_id="review-active-v2:review-session-1:1",
+                dedupe_key="review-active-v2:review-session-1:1",
+                attributes={
+                    "sequence": 1,
+                    "timing_authority": "review_active_v2",
+                },
+                occurred_at=occurred_at,
+                received_at=occurred_at,
+            ),
+            UserActionEvent(
+                user_id="default_user",
+                event_name="review_submit",
+                event_version=2,
+                module="review",
+                action="remembered",
+                source="web",
+                source_type="review",
+                content_id="active-item",
+                duration_ms=None,
+                dedupe_key="new-answer-with-active-authority",
+                attributes={"timing_authority": "review_active_v2"},
+                occurred_at=occurred_at,
+                received_at=occurred_at,
+            ),
         ]
     )
     await db_session.flush()
@@ -87,7 +125,82 @@ async def test_review_time_keeps_unmigrated_history_without_double_counting_copi
         user_id="default_user",
     )
 
-    assert totals["review_seconds"] == 6
+    assert totals["review_seconds"] == 11
+
+    daily = await fetch_daily_study_data(
+        db_session,
+        cutoff=occurred_at - timedelta(minutes=1),
+        user_id="default_user",
+        timezone="UTC",
+    )
+    review_day = next(
+        row for row in daily["daily"] if row["date"] == occurred_at.date().isoformat()
+    )
+    assert review_day["review"] == 11
+
+
+@pytest.mark.asyncio
+async def test_review_active_delta_ingest_is_idempotent_and_bounded(
+    client,
+    db_session,
+):
+    occurred_at = utc_now()
+    event = {
+        "event_name": "review_active_delta",
+        "event_version": 2,
+        "module": "review",
+        "action": "active_delta",
+        "source": "web",
+        "source_type": "review",
+        "content_id": "101",
+        "session_id": "review-session-ingest",
+        "duration_ms": 5_000,
+        "client_event_id": "review-active-v2:review-session-ingest:1",
+        "dedupe_key": "review-active-v2:review-session-ingest:1",
+        "attributes": {
+            "sequence": 1,
+            "review_mode": "due",
+            "flush_reason": "heartbeat",
+            "foreground": True,
+            "idle": False,
+            "timing_authority": "review_active_v2",
+        },
+        "occurred_at": occurred_at.isoformat(),
+    }
+
+    first = await client.post("/api/analytics/events/batch", json={"events": [event]})
+    retry = await client.post("/api/analytics/events/batch", json={"events": [event]})
+    invalid = await client.post(
+        "/api/analytics/events/batch",
+        json={"events": [{**event, "duration_ms": 60_001}]},
+    )
+
+    assert first.status_code == 200
+    assert first.json() == {
+        "accepted": 1,
+        "deduped": 0,
+        "rejected": 0,
+        "errors": [],
+    }
+    assert retry.status_code == 200
+    assert retry.json()["accepted"] == 0
+    assert retry.json()["deduped"] == 1
+    assert invalid.status_code == 200
+    assert invalid.json()["rejected"] == 1
+
+    rows = list(
+        (
+            await db_session.scalars(
+                select(UserActionEvent).where(
+                    UserActionEvent.user_id == "default_user",
+                    UserActionEvent.event_name == "review_active_delta",
+                    UserActionEvent.session_id == "review-session-ingest",
+                )
+            )
+        ).all()
+    )
+    assert len(rows) == 1
+    assert rows[0].duration_ms == 5_000
 
 
 @pytest.mark.asyncio

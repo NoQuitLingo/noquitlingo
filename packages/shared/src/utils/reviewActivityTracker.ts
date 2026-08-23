@@ -1,0 +1,374 @@
+export type ReviewActivityMode = "due" | "random";
+
+export type ReviewActivityFlushReason =
+  | "heartbeat"
+  | "item_change"
+  | "hidden"
+  | "background"
+  | "route_exit"
+  | "unmount"
+  | "manual";
+
+export interface ReviewActivityItem {
+  itemId: string;
+  mode: ReviewActivityMode;
+}
+
+export interface ReviewActiveDelta {
+  eventVersion: 2;
+  sessionId: string;
+  sequence: number;
+  dedupeKey: string;
+  itemId: string;
+  mode: ReviewActivityMode;
+  durationMs: number;
+  reason: ReviewActivityFlushReason;
+  occurredAt: string;
+  foreground: boolean;
+  idle: boolean;
+}
+
+export type ReviewActivityAnalyticsSource = "web" | "mobile" | "desktop";
+
+export interface ReviewActiveAnalyticsEvent {
+  event_name: "review_active_delta";
+  module: "review";
+  action: "active_delta";
+  source: ReviewActivityAnalyticsSource;
+  source_type: "review";
+  content_id: string;
+  session_id: string;
+  duration_ms: number;
+  event_version: 2;
+  client_event_id: string;
+  dedupe_key: string;
+  occurred_at: string;
+  attributes: {
+    sequence: number;
+    review_mode: ReviewActivityMode;
+    flush_reason: ReviewActivityFlushReason;
+    foreground: boolean;
+    idle: boolean;
+    timing_authority: "review_active_v2";
+  };
+}
+
+export const buildReviewActiveAnalyticsEvent = (
+  delta: ReviewActiveDelta,
+  source: ReviewActivityAnalyticsSource,
+): ReviewActiveAnalyticsEvent => ({
+  event_name: "review_active_delta",
+  module: "review",
+  action: "active_delta",
+  source,
+  source_type: "review",
+  content_id: delta.itemId,
+  session_id: delta.sessionId,
+  duration_ms: delta.durationMs,
+  event_version: 2,
+  client_event_id: delta.dedupeKey,
+  dedupe_key: delta.dedupeKey,
+  occurred_at: delta.occurredAt,
+  attributes: {
+    sequence: delta.sequence,
+    review_mode: delta.mode,
+    flush_reason: delta.reason,
+    foreground: delta.foreground,
+    idle: delta.idle,
+    timing_authority: "review_active_v2",
+  },
+});
+
+export interface ReviewAnswerAnalyticsInput {
+  kind: "answer" | "correction";
+  action: string;
+  durationMs: number;
+  result: {
+    item_id: string | number;
+    rating: unknown;
+    transition_id: string | number;
+  };
+}
+
+export interface ReviewAnswerAnalyticsEvent {
+  event_name: "review_submit" | "review_correct";
+  module: "review";
+  action: string;
+  source_type: "review";
+  content_id: string;
+  event_version: 2;
+  attributes: {
+    rating: unknown;
+    transition_id: string | number;
+    answer_latency_ms: number;
+    timing_authority: "review_active_v2";
+  };
+}
+
+export const buildReviewAnswerAnalyticsEvent = (
+  event: ReviewAnswerAnalyticsInput,
+): ReviewAnswerAnalyticsEvent => ({
+  event_name: event.kind === "answer" ? "review_submit" : "review_correct",
+  module: "review",
+  action: event.action,
+  source_type: "review",
+  content_id: String(event.result.item_id),
+  event_version: 2,
+  attributes: {
+    rating: event.result.rating,
+    transition_id: event.result.transition_id,
+    answer_latency_ms: event.durationMs,
+    timing_authority: "review_active_v2",
+  },
+});
+
+export interface ReviewActivityTrackerOptions {
+  emitDelta: (delta: ReviewActiveDelta) => Promise<void> | void;
+  now?: () => number;
+  createSessionId?: () => string;
+  heartbeatMs?: number;
+  idleMs?: number;
+  maxDeltaMs?: number;
+  initialForeground?: boolean;
+  scheduleInterval?: (callback: () => void, intervalMs: number) => unknown;
+  cancelInterval?: (handle: unknown) => void;
+  onEmitError?: (error: unknown) => void;
+}
+
+const DEFAULT_HEARTBEAT_MS = 5_000;
+const DEFAULT_IDLE_MS = 60_000;
+const DEFAULT_MAX_DELTA_MS = 60_000;
+
+const createDefaultSessionId = (): string => {
+  const cryptoRef = globalThis.crypto as
+    | { randomUUID?: () => string }
+    | undefined;
+  if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+};
+
+const scheduleDefaultInterval = (
+  callback: () => void,
+  intervalMs: number,
+): unknown => globalThis.setInterval(callback, intervalMs);
+
+const cancelDefaultInterval = (handle: unknown): void => {
+  globalThis.clearInterval(handle as ReturnType<typeof setInterval>);
+};
+
+/**
+ * Platform-neutral Review active-time authority.
+ *
+ * The tracker measures bounded foreground activity and emits immutable,
+ * sequence-addressed deltas. Transport retries reuse the same delta and dedupe
+ * key, so the server can accept each interval at most once.
+ */
+export class ReviewActivityTracker {
+  readonly sessionId: string;
+
+  private readonly emitDelta: ReviewActivityTrackerOptions["emitDelta"];
+  private readonly now: () => number;
+  private readonly heartbeatMs: number;
+  private readonly idleMs: number;
+  private readonly maxDeltaMs: number;
+  private readonly scheduleInterval: NonNullable<
+    ReviewActivityTrackerOptions["scheduleInterval"]
+  >;
+  private readonly cancelInterval: NonNullable<
+    ReviewActivityTrackerOptions["cancelInterval"]
+  >;
+  private readonly onEmitError: (error: unknown) => void;
+
+  private item: ReviewActivityItem | null = null;
+  private foreground: boolean;
+  private running = false;
+  private lastSampleAt = 0;
+  private lastInteractionAt = 0;
+  private pendingMs = 0;
+  private sequence = 0;
+  private intervalHandle: unknown = null;
+  private outbox: ReviewActiveDelta[] = [];
+  private drainPromise: Promise<void> | null = null;
+
+  constructor(options: ReviewActivityTrackerOptions) {
+    this.emitDelta = options.emitDelta;
+    this.now = options.now ?? Date.now;
+    this.heartbeatMs = Math.max(
+      1,
+      Math.floor(options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS),
+    );
+    this.idleMs = Math.max(1, Math.floor(options.idleMs ?? DEFAULT_IDLE_MS));
+    this.maxDeltaMs = Math.max(
+      1,
+      Math.floor(options.maxDeltaMs ?? DEFAULT_MAX_DELTA_MS),
+    );
+    this.foreground = options.initialForeground ?? true;
+    this.scheduleInterval = options.scheduleInterval ?? scheduleDefaultInterval;
+    this.cancelInterval = options.cancelInterval ?? cancelDefaultInterval;
+    this.onEmitError = options.onEmitError ?? (() => {});
+    this.sessionId = (options.createSessionId ?? createDefaultSessionId)();
+  }
+
+  start(item: ReviewActivityItem): void {
+    if (this.running) {
+      void this.changeItem(item).catch(this.onEmitError);
+      return;
+    }
+
+    const now = this.readNow();
+    this.item = item;
+    this.running = true;
+    this.lastSampleAt = now;
+    this.lastInteractionAt = now;
+    this.ensureHeartbeat();
+  }
+
+  async changeItem(item: ReviewActivityItem): Promise<void> {
+    if (!this.running || !this.item) {
+      this.start(item);
+      return;
+    }
+    if (this.item.itemId === item.itemId && this.item.mode === item.mode)
+      return;
+
+    const now = this.readNow();
+    this.sample(now);
+    this.enqueuePending("item_change", now);
+    this.item = item;
+    this.lastSampleAt = now;
+    this.lastInteractionAt = now;
+    await this.drainOutbox();
+  }
+
+  recordInteraction(): void {
+    if (!this.running || !this.item) return;
+    const now = this.readNow();
+    this.sample(now);
+    if (this.foreground) {
+      this.lastInteractionAt = now;
+      this.lastSampleAt = now;
+    }
+  }
+
+  async setForeground(
+    foreground: boolean,
+    hiddenReason: Extract<
+      ReviewActivityFlushReason,
+      "hidden" | "background"
+    > = "hidden",
+  ): Promise<void> {
+    if (this.foreground === foreground) return;
+
+    const now = this.readNow();
+    if (this.running && this.item) {
+      this.sample(now);
+    }
+    this.foreground = foreground;
+
+    if (foreground) {
+      this.lastSampleAt = now;
+      this.lastInteractionAt = now;
+      return;
+    }
+
+    this.enqueuePending(hiddenReason, now);
+    await this.drainOutbox();
+  }
+
+  async flush(reason: ReviewActivityFlushReason): Promise<void> {
+    const now = this.readNow();
+    if (this.running && this.item) {
+      this.sample(now);
+      this.enqueuePending(reason, now);
+    }
+    await this.drainOutbox();
+  }
+
+  async stop(
+    reason: Extract<ReviewActivityFlushReason, "route_exit" | "unmount">,
+  ): Promise<void> {
+    const now = this.readNow();
+    if (this.running && this.item) {
+      this.sample(now);
+      this.enqueuePending(reason, now);
+    }
+    this.running = false;
+    this.item = null;
+    this.clearHeartbeat();
+    await this.drainOutbox();
+  }
+
+  private readNow(): number {
+    const value = this.now();
+    if (!Number.isFinite(value)) return this.lastSampleAt;
+    return Math.max(this.lastSampleAt, value);
+  }
+
+  private sample(now: number): void {
+    if (!this.running || !this.item) return;
+
+    if (this.foreground) {
+      const activeUntil = Math.min(now, this.lastInteractionAt + this.idleMs);
+      if (activeUntil > this.lastSampleAt) {
+        this.pendingMs += activeUntil - this.lastSampleAt;
+      }
+    }
+    this.lastSampleAt = now;
+  }
+
+  private enqueuePending(reason: ReviewActivityFlushReason, now: number): void {
+    if (!this.item) return;
+
+    let wholePendingMs = Math.floor(this.pendingMs);
+    this.pendingMs -= wholePendingMs;
+    while (wholePendingMs > 0) {
+      const durationMs = Math.min(wholePendingMs, this.maxDeltaMs);
+      wholePendingMs -= durationMs;
+      this.sequence += 1;
+      this.outbox.push({
+        eventVersion: 2,
+        sessionId: this.sessionId,
+        sequence: this.sequence,
+        dedupeKey: `review-active-v2:${this.sessionId}:${this.sequence}`,
+        itemId: this.item.itemId,
+        mode: this.item.mode,
+        durationMs,
+        reason,
+        occurredAt: new Date(now).toISOString(),
+        foreground: this.foreground,
+        idle: now >= this.lastInteractionAt + this.idleMs,
+      });
+    }
+  }
+
+  private drainOutbox(): Promise<void> {
+    if (this.drainPromise) return this.drainPromise;
+    if (this.outbox.length === 0) return Promise.resolve();
+
+    const drain = async () => {
+      while (this.outbox.length > 0) {
+        const delta = this.outbox[0];
+        if (!delta) return;
+        await this.emitDelta(delta);
+        this.outbox.shift();
+      }
+    };
+    this.drainPromise = drain().finally(() => {
+      this.drainPromise = null;
+    });
+    return this.drainPromise;
+  }
+
+  private ensureHeartbeat(): void {
+    if (this.intervalHandle !== null) return;
+    this.intervalHandle = this.scheduleInterval(() => {
+      void this.flush("heartbeat").catch(this.onEmitError);
+    }, this.heartbeatMs);
+  }
+
+  private clearHeartbeat(): void {
+    if (this.intervalHandle === null) return;
+    this.cancelInterval(this.intervalHandle);
+    this.intervalHandle = null;
+  }
+}

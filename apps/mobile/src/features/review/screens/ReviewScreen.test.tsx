@@ -24,6 +24,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
   handleForgot: vi.fn(),
   handleHelpResponse: vi.fn(),
   handleSkipHelp: vi.fn(),
+  recordReviewInteraction: vi.fn(),
   DictionaryModal: vi.fn((_props: any) => null),
 }));
 
@@ -150,6 +151,7 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
     handleForgot: reviewScreenMocks.handleForgot,
     handleHelpResponse: reviewScreenMocks.handleHelpResponse,
     handleSkipHelp: reviewScreenMocks.handleSkipHelp,
+    recordReviewInteraction: reviewScreenMocks.recordReviewInteraction,
   }),
 }));
 
@@ -201,7 +203,8 @@ describe("ReviewScreen highlight lookup", () => {
           props.visible === true &&
           props.selectedWord === "big deal" &&
           props.isInspecting === false &&
-          props.showVocabularyActions === false
+          props.showVocabularyActions === false &&
+          props.onUserActivity === reviewScreenMocks.recordReviewInteraction
         );
       }),
     ).toBe(true);

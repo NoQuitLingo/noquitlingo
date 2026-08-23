@@ -10,6 +10,7 @@ from sqlalchemy.sql.dml import Insert
 from sqlalchemy.sql import Select
 
 from app.models.learning.analytics_schemas import AnalyticsEventInput
+from app.services.learning import user_activity_service as user_activity_service_module
 from app.services.learning.user_activity_service import UserActivityService
 
 
@@ -113,6 +114,118 @@ async def test_ingest_events_rejects_invalid_event_name():
     assert result.accepted == 0
     assert result.rejected == 1
     assert result.deduped == 0
+
+
+@pytest.mark.asyncio
+async def test_ingest_review_active_delta_validates_contract_and_invalidates_stats(
+    monkeypatch,
+):
+    db = _FakeDB()
+    service = UserActivityService()
+    invalidated_users: list[str] = []
+
+    async def invalidate_review_study_time(user_id: str) -> None:
+        invalidated_users.append(user_id)
+
+    monkeypatch.setattr(
+        user_activity_service_module,
+        "invalidate_review_study_time",
+        invalidate_review_study_time,
+    )
+    event = AnalyticsEventInput(
+        event_name="review_active_delta",
+        event_version=2,
+        module="review",
+        action="active_delta",
+        source="web",
+        source_type="review",
+        content_id="101",
+        session_id="review-session-1",
+        duration_ms=5_000,
+        client_event_id="review-active-v2:review-session-1:1",
+        dedupe_key="review-active-v2:review-session-1:1",
+        attributes={
+            "sequence": 1,
+            "review_mode": "due",
+            "flush_reason": "heartbeat",
+            "foreground": True,
+            "idle": False,
+            "timing_authority": "review_active_v2",
+        },
+        occurred_at=datetime.utcnow(),
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event])
+    db.duplicate_keys_to_skip.add(event.dedupe_key)
+    retry = await service.ingest_events(cast(Any, db), "u1", [event])
+
+    assert result.accepted == 1
+    assert result.rejected == 0
+    assert retry.accepted == 0
+    assert retry.deduped == 1
+    assert db._rows[0].duration_ms == 5_000
+    assert invalidated_users == ["u1"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("changes", "expected_error"),
+    [
+        ({"duration_ms": 0}, "duration_ms"),
+        ({"duration_ms": 60_001}, "duration_ms"),
+        ({"session_id": None}, "session_id"),
+        ({"event_version": 1}, "event_version"),
+        ({"action": "heartbeat"}, "action"),
+        (
+            {
+                "attributes": {
+                    "sequence": 1,
+                    "review_mode": "random",
+                    "flush_reason": "background",
+                    "foreground": False,
+                    "idle": False,
+                }
+            },
+            "timing_authority",
+        ),
+    ],
+)
+async def test_ingest_review_active_delta_rejects_invalid_authority_contract(
+    changes,
+    expected_error,
+):
+    payload = {
+        "event_name": "review_active_delta",
+        "event_version": 2,
+        "module": "review",
+        "action": "active_delta",
+        "source": "mobile",
+        "source_type": "review",
+        "content_id": "101",
+        "session_id": "review-session-1",
+        "duration_ms": 5_000,
+        "client_event_id": "review-active-v2:review-session-1:1",
+        "dedupe_key": "review-active-v2:review-session-1:1",
+        "attributes": {
+            "sequence": 1,
+            "review_mode": "random",
+            "flush_reason": "background",
+            "foreground": False,
+            "idle": False,
+            "timing_authority": "review_active_v2",
+        },
+        "occurred_at": datetime.utcnow(),
+    }
+    payload.update(changes)
+    event = AnalyticsEventInput(**payload)
+
+    result = await UserActivityService().ingest_events(
+        cast(Any, _FakeDB()), "u1", [event]
+    )
+
+    assert result.accepted == 0
+    assert result.rejected == 1
+    assert any(expected_error in error for error in result.errors)
 
 
 @pytest.mark.asyncio

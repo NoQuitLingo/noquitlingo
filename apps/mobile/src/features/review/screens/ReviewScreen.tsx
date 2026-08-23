@@ -51,6 +51,7 @@ export default function ReviewScreen() {
     handleForgot,
     handleHelpResponse,
     handleSkipHelp,
+    recordReviewInteraction,
   } = useMobileReviewQueue();
 
   const {
@@ -217,6 +218,7 @@ export default function ReviewScreen() {
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
+      onTouchStart={recordReviewInteraction}
     >
       {/* Header */}
       <View
@@ -312,6 +314,7 @@ export default function ReviewScreen() {
         onAddToReview={handleDictionaryAddToReview}
         showVocabularyActions={false}
         onPlayAudio={playAudio}
+        onUserActivity={recordReviewInteraction}
         onLookupTerm={(term, origin) =>
           openReviewLookup(term, currentSentenceContext || term, origin)
         }
