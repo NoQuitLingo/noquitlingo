@@ -25,6 +25,19 @@ const highlightStateMocks = vi.hoisted(() => ({
   masteredWordSet: new Set<string>(),
   masteredPhraseSet: new Set<string>(),
 }));
+const comicWorkletMocks = vi.hoisted(() => ({
+  scheduleOnRN: vi.fn(
+    (callback: (...args: unknown[]) => unknown, ...args: unknown[]) =>
+      callback(...args),
+  ),
+}));
+const comicAnimationMocks = vi.hoisted(() => ({
+  withSpring: vi.fn(<T,>(value: T) => value),
+  withTiming: vi.fn(
+    <T,>(value: T, _config?: unknown, callback?: (finished: boolean) => void) =>
+      value,
+  ),
+}));
 
 vi.hoisted(() => {
   vi.stubGlobal("__DEV__", true);
@@ -36,6 +49,16 @@ vi.hoisted(() => {
 
 vi.mock("expo-crypto", () => ({
   randomUUID: vi.fn(() => "test-uuid"),
+}));
+
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: comicWorkletMocks.scheduleOnRN,
+}));
+
+vi.mock("react-native-reanimated", async () => ({
+  ...(await import("../../test/reactNativeReanimatedMock")),
+  withSpring: comicAnimationMocks.withSpring,
+  withTiming: comicAnimationMocks.withTiming,
 }));
 
 const comicReaderMocks = vi.hoisted(() => ({
@@ -301,6 +324,109 @@ describe("ComicReaderScreen OCR", () => {
     mobileStorageAsync.setItem.mockReset();
     mobileStorageAsync.getItem.mockResolvedValue(null);
     mobileStorageAsync.setItem.mockResolvedValue(undefined);
+    comicAnimationMocks.withSpring.mockClear();
+    comicAnimationMocks.withTiming.mockClear();
+    comicWorkletMocks.scheduleOnRN.mockClear();
+  });
+
+  it("commits exactly one navigation in each swipe direction", async () => {
+    comicReaderMocks.getComicBundle.mockResolvedValueOnce({
+      ...comicBundle,
+      blocks: [
+        comicBundle.blocks[0],
+        {
+          type: "image",
+          page_index: 1,
+          image_path: "pages/1",
+          image_width: 1200,
+          image_height: 1800,
+          alt: "Page 2",
+        },
+      ],
+    });
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+
+    const swipeSurface = await screen.findByTestId("comic-page-swipe-surface");
+    const composedGesture = swipeSurface.props.gesture as {
+      __gestures: Array<{
+        __handlers: {
+          onStart?: () => void;
+          onUpdate: (event: { translationX: number }) => void;
+          onEnd: (event: {
+            translationX: number;
+            translationY: number;
+            velocityX: number;
+          }) => void;
+          onFinalize?: () => void;
+        };
+        __type: string;
+      }>;
+    };
+    const pageSwipeGesture = composedGesture.__gestures.at(-1);
+
+    expect(pageSwipeGesture?.__type).toBe("Pan");
+    comicAnimationMocks.withSpring.mockClear();
+    comicAnimationMocks.withTiming.mockClear();
+    act(() => {
+      pageSwipeGesture?.__handlers.onStart?.();
+      pageSwipeGesture?.__handlers.onUpdate({ translationX: -72 });
+      pageSwipeGesture?.__handlers.onEnd({
+        translationX: -72,
+        translationY: 4,
+        velocityX: -200,
+      });
+      pageSwipeGesture?.__handlers.onFinalize?.();
+    });
+
+    expect(comicAnimationMocks.withTiming).toHaveBeenCalledTimes(1);
+    expect(comicAnimationMocks.withSpring).not.toHaveBeenCalled();
+    const finishAnimation = comicAnimationMocks.withTiming.mock.calls[0]?.[2];
+    expect(finishAnimation).toEqual(expect.any(Function));
+    act(() => {
+      finishAnimation?.(true);
+    });
+    expect(comicWorkletMocks.scheduleOnRN).toHaveBeenCalledTimes(1);
+    expect(comicWorkletMocks.scheduleOnRN.mock.calls[0]?.[1]).toBe(1);
+    expect(comicAnimationMocks.withSpring).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByLabelText("Show comic controls"));
+    fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Page 2/2").length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText("Loading page image...")).toBeNull();
+
+    const updatedSwipeSurface = screen.getByTestId("comic-page-swipe-surface");
+    const updatedComposedGesture = updatedSwipeSurface.props
+      .gesture as typeof composedGesture;
+    const previousPageGesture = updatedComposedGesture.__gestures.at(-1);
+    comicAnimationMocks.withSpring.mockClear();
+    comicAnimationMocks.withTiming.mockClear();
+    comicWorkletMocks.scheduleOnRN.mockClear();
+
+    act(() => {
+      previousPageGesture?.__handlers.onStart?.();
+      previousPageGesture?.__handlers.onUpdate({ translationX: 72 });
+      previousPageGesture?.__handlers.onEnd({
+        translationX: 72,
+        translationY: 4,
+        velocityX: 200,
+      });
+      previousPageGesture?.__handlers.onFinalize?.();
+    });
+
+    expect(comicAnimationMocks.withSpring).not.toHaveBeenCalled();
+    expect(comicAnimationMocks.withTiming).toHaveBeenCalledTimes(1);
+    const finishPreviousAnimation =
+      comicAnimationMocks.withTiming.mock.calls[0]?.[2];
+    act(() => {
+      finishPreviousAnimation?.(true);
+    });
+    expect(comicWorkletMocks.scheduleOnRN).toHaveBeenCalledTimes(1);
+    expect(comicWorkletMocks.scheduleOnRN.mock.calls[0]?.[1]).toBe(-1);
   });
 
   it(

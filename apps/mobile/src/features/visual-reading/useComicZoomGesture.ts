@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import {
   cancelAnimation,
-  runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 const MIN_PINCH_SCALE = 0.85;
 const MAX_ZOOM_SCALE = 4;
@@ -59,7 +59,7 @@ export const useComicZoomGesture = ({
     () => scale.value > ZOOMED_IN_THRESHOLD,
     (zoomed, previous) => {
       if (zoomed !== previous) {
-        runOnJS(setIsZoomed)(zoomed);
+        scheduleOnRN(setIsZoomed, zoomed);
       }
     },
   );
@@ -126,7 +126,7 @@ export const useComicZoomGesture = ({
             translateX.value = withTiming(0);
             translateY.value = withTiming(0);
           }
-          runOnJS(notifyGestureSettled)();
+          scheduleOnRN(notifyGestureSettled);
         }),
     [
       containerHeight,
@@ -171,7 +171,7 @@ export const useComicZoomGesture = ({
         }
       })
       .onEnd(() => {
-        runOnJS(notifyGestureSettled)();
+        scheduleOnRN(notifyGestureSettled);
       });
     if (panAxis === "horizontal") {
       // Vertical drags stay owned by the inner scrollable while zoomed.

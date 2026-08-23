@@ -19,7 +19,6 @@ import {
   ActivityIndicator,
   AppState,
   FlatList,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,8 +30,15 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contentProgressApi } from "@lumoralingo/api";
 import {
@@ -103,6 +109,11 @@ import { useFocusedLearningContextSource } from "../../learningContext/useFocuse
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
+const PAGE_SWIPE_ACTIVATION_DISTANCE = 24;
+const PAGE_SWIPE_NAVIGATION_DISTANCE = 48;
+const PAGE_SWIPE_NAVIGATION_VELOCITY = 700;
+const PAGE_SWIPE_VISUAL_LIMIT = 72;
+const PAGE_SWIPE_COMMIT_DURATION_MS = 120;
 const SCROLL_IMAGE_LOAD_BEFORE = 6;
 const SCROLL_IMAGE_LOAD_AFTER = 28;
 const SCROLL_IMAGE_RETAIN_BEFORE = 10;
@@ -703,6 +714,8 @@ function VisualPageReaderScreen({
   );
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
+  const pageSwipeX = useSharedValue(0);
+  const pageSwipeCommitted = useSharedValue(false);
 
   const flatListRef = useRef<FlatList<ComicPage> | null>(null);
   const currentPageRef = useRef(0);
@@ -718,6 +731,8 @@ function VisualPageReaderScreen({
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
+  const prefetchedPageUrisRef = useRef<Set<string>>(new Set());
+  const currentImageUriRef = useRef("");
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   if (!ttsSessionRef.current) {
     ttsSessionRef.current = new TtsPlaybackSession();
@@ -754,6 +769,7 @@ function VisualPageReaderScreen({
     currentImageUrl,
     imageAuthToken,
   );
+  const currentImageUri = currentImageSource?.uri ?? "";
   const isPagedImageLoading = Boolean(
     !loading &&
     !error &&
@@ -820,11 +836,18 @@ function VisualPageReaderScreen({
 
   useEffect(() => {
     currentPageRef.current = currentPage;
-  }, [currentPage]);
+    pageSwipeX.value = 0;
+    pageSwipeCommitted.value = false;
+  }, [currentPage, pageSwipeCommitted, pageSwipeX]);
 
   useEffect(() => {
-    setCurrentPageImageReady(false);
-  }, [currentImageUrl]);
+    currentImageUriRef.current = currentImageUri;
+    setCurrentPageImageReady(
+      Boolean(
+        currentImageUri && prefetchedPageUrisRef.current.has(currentImageUri),
+      ),
+    );
+  }, [currentImageUri]);
 
   useEffect(() => {
     readerModeRef.current = readerMode;
@@ -1591,7 +1614,16 @@ function VisualPageReaderScreen({
         imageAuthToken,
       );
       if (source?.uri) {
-        void Image.prefetch(source.uri).catch(() => undefined);
+        const uri = source.uri;
+        void Image.prefetch(uri)
+          .then((didPrefetch) => {
+            if (!didPrefetch) return;
+            prefetchedPageUrisRef.current.add(uri);
+            if (currentImageUriRef.current === uri) {
+              setCurrentPageImageReady(true);
+            }
+          })
+          .catch(() => undefined);
       }
     });
   }, [
@@ -1604,20 +1636,94 @@ function VisualPageReaderScreen({
     sourceId,
   ]);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          !isZoomed &&
-          Math.abs(gesture.dx) > 24 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy),
-        onPanResponderRelease: (_event, gesture) => {
-          if (gesture.dx <= -48) goToPage(currentPageRef.current + 1);
-          else if (gesture.dx >= 48) goToPage(currentPageRef.current - 1);
-        },
-      }),
-    [goToPage, isZoomed],
+  const goToRelativePage = useCallback(
+    (pageDelta: number) => {
+      goToPage(currentPageRef.current + pageDelta);
+    },
+    [goToPage],
   );
+
+  const pageSwipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!isZoomed && pageCount > 1)
+        .maxPointers(1)
+        .activeOffsetX([
+          -PAGE_SWIPE_ACTIVATION_DISTANCE,
+          PAGE_SWIPE_ACTIVATION_DISTANCE,
+        ])
+        .failOffsetY([
+          -PAGE_SWIPE_ACTIVATION_DISTANCE,
+          PAGE_SWIPE_ACTIVATION_DISTANCE,
+        ])
+        .onStart(() => {
+          cancelAnimation(pageSwipeX);
+          pageSwipeCommitted.value = false;
+        })
+        .onUpdate((event) => {
+          if (pageSwipeCommitted.value) return;
+          pageSwipeX.value = Math.max(
+            -PAGE_SWIPE_VISUAL_LIMIT,
+            Math.min(PAGE_SWIPE_VISUAL_LIMIT, event.translationX * 0.65),
+          );
+        })
+        .onEnd((event) => {
+          const horizontalDistance = Math.abs(event.translationX);
+          const qualifies =
+            horizontalDistance > Math.abs(event.translationY) &&
+            (horizontalDistance >= PAGE_SWIPE_NAVIGATION_DISTANCE ||
+              Math.abs(event.velocityX) >= PAGE_SWIPE_NAVIGATION_VELOCITY);
+          const releaseX =
+            horizontalDistance >= PAGE_SWIPE_NAVIGATION_DISTANCE
+              ? event.translationX
+              : event.velocityX;
+          const pageDelta = releaseX < 0 ? 1 : -1;
+          const canNavigate =
+            pageDelta > 0 ? currentPage < pageCount - 1 : currentPage > 0;
+
+          if (qualifies && canNavigate) {
+            pageSwipeCommitted.value = true;
+            pageSwipeX.value = withTiming(
+              pageDelta > 0 ? -canvasWidth : canvasWidth,
+              { duration: PAGE_SWIPE_COMMIT_DURATION_MS },
+              (finished) => {
+                if (finished) {
+                  scheduleOnRN(goToRelativePage, pageDelta);
+                  return;
+                }
+                pageSwipeCommitted.value = false;
+                pageSwipeX.value = withSpring(0);
+              },
+            );
+            return;
+          }
+
+          pageSwipeX.value = withSpring(0);
+        })
+        .onFinalize(() => {
+          if (!pageSwipeCommitted.value && pageSwipeX.value !== 0) {
+            pageSwipeX.value = withSpring(0);
+          }
+        }),
+    [
+      canvasWidth,
+      currentPage,
+      goToRelativePage,
+      isZoomed,
+      pageCount,
+      pageSwipeCommitted,
+      pageSwipeX,
+    ],
+  );
+
+  const pagedGesture = useMemo(
+    () => Gesture.Simultaneous(zoomGesture, pageSwipeGesture),
+    [pageSwipeGesture, zoomGesture],
+  );
+
+  const pageSwipeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pageSwipeX.value }],
+  }));
 
   const scrollLayouts = useMemo(() => {
     let offset = 0;
@@ -1727,6 +1833,7 @@ function VisualPageReaderScreen({
                 transition={150}
                 onLoad={(event) => {
                   rememberMeasuredPageShape(currentPageData.assetPath, event);
+                  prefetchedPageUrisRef.current.add(currentImageUri);
                   setCurrentPageImageReady(true);
                 }}
                 onError={() => {
@@ -1765,6 +1872,7 @@ function VisualPageReaderScreen({
           transition={150}
           onLoad={(event) => {
             rememberMeasuredPageShape(currentPageData.assetPath, event);
+            prefetchedPageUrisRef.current.add(currentImageUri);
             setCurrentPageImageReady(true);
           }}
           onError={() => {
@@ -1951,18 +2059,19 @@ function VisualPageReaderScreen({
               </Animated.View>
             </GestureDetector>
           ) : (
-            <GestureDetector gesture={zoomGesture}>
-              <View
+            <GestureDetector gesture={pagedGesture}>
+              <Animated.View
+                testID="comic-page-swipe-surface"
                 className="relative flex-1"
                 collapsable={false}
-                {...panResponder.panHandlers}
+                style={pageSwipeStyle}
               >
                 <Animated.View
                   style={[styles.pagedZoomContent, zoomAnimatedStyle]}
                 >
                   {renderPagedContent()}
                 </Animated.View>
-              </View>
+              </Animated.View>
             </GestureDetector>
           )}
         </View>
