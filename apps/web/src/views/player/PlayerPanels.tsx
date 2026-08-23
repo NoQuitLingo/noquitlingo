@@ -14,6 +14,7 @@ import type {
   LookupItem,
   UnclearMark,
 } from "./useStudyBasket";
+import type { QuickJumpBadge } from "./useQuickJump";
 
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
@@ -24,15 +25,6 @@ function formatStudyBasketTime(seconds: number | undefined): string {
   const minutes = Math.floor(totalSeconds / 60);
   const remainingSeconds = totalSeconds % 60;
   return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
-}
-
-interface QuickJumpBadge {
-  id: string;
-  label: string;
-  x: number;
-  y: number;
-  isSelected: boolean;
-  isCollocation: boolean;
 }
 
 interface StudyBasketPanelProps {
@@ -1201,7 +1193,8 @@ export function QuickJumpOverlay({
         return (
           <div
             key={badge.id}
-            className={`absolute inline-flex h-[18px] min-w-5 items-center justify-center rounded border px-1.5 text-[10px] leading-none font-mono tracking-wide shadow-sm transition-[opacity,transform] ${
+            data-quick-jump-badge={badge.id}
+            className={`absolute inline-flex h-3.5 min-w-3.5 -translate-x-1/2 items-center justify-center rounded border px-0.5 text-[9px] leading-none font-mono tracking-normal shadow-sm transition-[opacity,transform] ${
               matchesInput ? "opacity-100" : "opacity-20 scale-95"
             } ${
               badge.isSelected
@@ -1210,7 +1203,11 @@ export function QuickJumpOverlay({
                   ? "border-category-dictionary-border/70 text-category-dictionary-fg/90 bg-surface-raised/60"
                   : "border-border text-text-primary bg-surface-card/60"
             }`}
-            style={{ left: `${badge.x}px`, top: `${badge.y}px` }}
+            style={{
+              left: `${badge.centerX}px`,
+              top: `${badge.y}px`,
+              width: `${badge.width}px`,
+            }}
           >
             {badge.label}
           </div>

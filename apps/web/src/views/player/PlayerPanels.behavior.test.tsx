@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { HotkeyHelpModal, StudyBasketPanel } from "./PlayerPanels";
+import {
+  HotkeyHelpModal,
+  QuickJumpOverlay,
+  StudyBasketPanel,
+} from "./PlayerPanels";
 
 const baseProps = {
   showStudySidebarDesktop: true,
@@ -303,5 +307,32 @@ describe("StudyBasketPanel", () => {
     expect(
       screen.getByText("Shift+ArrowUp / Shift+ArrowDown"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("QuickJumpOverlay", () => {
+  it("renders each badge at its measured word center", () => {
+    const { container } = render(
+      <QuickJumpOverlay
+        quickJumpActive
+        quickJumpInput=""
+        selectedWord={null}
+        quickJumpBadges={[
+          {
+            id: "target",
+            label: "a",
+            centerX: 100,
+            y: 80,
+            width: 18,
+            isSelected: true,
+            isCollocation: false,
+          },
+        ]}
+      />,
+    );
+
+    const badge = container.querySelector('[data-quick-jump-badge="target"]');
+    expect(badge).toHaveStyle({ left: "100px", top: "80px", width: "18px" });
+    expect(container.querySelector("[data-quick-jump-legend]")).toBeNull();
   });
 });

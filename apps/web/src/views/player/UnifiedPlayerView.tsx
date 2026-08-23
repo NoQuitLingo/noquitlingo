@@ -320,6 +320,7 @@ export default function UnifiedPlayerView() {
 
   // Audio Player State Tracking
   const wasPlayingRef = useRef(false);
+  const pendingInspectorPlaybackIntentRef = useRef<boolean | null>(null);
   const prevSelectedWordRef = useRef<string | null>(null);
   const lastCollocationRangeKeyRef = useRef<string | null>(null);
   const lastFocusPrefetchBucketRef = useRef<number | null>(null);
@@ -1529,6 +1530,13 @@ export default function UnifiedPlayerView() {
     ],
   );
 
+  const handoffQuickJumpPlaybackIntent = useCallback(
+    (shouldResumePlayback: boolean) => {
+      pendingInspectorPlaybackIntentRef.current = shouldResumePlayback;
+    },
+    [],
+  );
+
   const {
     quickJumpActive,
     quickJumpTargets,
@@ -1552,6 +1560,7 @@ export default function UnifiedPlayerView() {
     markPodcastInteraction,
     addToast,
     onLookupWord: handleWordClick,
+    onLookupPlaybackIntent: handoffQuickJumpPlaybackIntent,
     onQuickJumpLookup: (event) => {
       trackPodcastControlNow({
         action: "quick_jump_lookup",
@@ -2186,19 +2195,21 @@ export default function UnifiedPlayerView() {
     const prevSelectedWord = prevSelectedWordRef.current;
 
     if (selectedWord && !prevSelectedWord) {
-      // Opening Inspector
+      // Opening Inspector. Quick Jump already paused playback, so prefer its
+      // transferred pre-jump intent over the current audio snapshot.
+      wasPlayingRef.current =
+        pendingInspectorPlaybackIntentRef.current ?? audioState.isPlaying;
+      pendingInspectorPlaybackIntentRef.current = null;
       if (audioState.isPlaying) {
-        wasPlayingRef.current = true;
         audioActions.pause();
-      } else {
-        wasPlayingRef.current = false;
       }
     } else if (!selectedWord && prevSelectedWord) {
       // Closing Inspector
       if (wasPlayingRef.current) {
         audioActions.play();
-        wasPlayingRef.current = false;
       }
+      wasPlayingRef.current = false;
+      pendingInspectorPlaybackIntentRef.current = null;
     }
 
     prevSelectedWordRef.current = selectedWord;

@@ -563,6 +563,8 @@ async function run() {
 
         constructor(src) {
           super();
+          window.__podcastTestAudios ??= [];
+          window.__podcastTestAudios.push(this);
           if (src) this.src = src;
         }
 
@@ -631,11 +633,56 @@ async function run() {
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowUp");
+    const isEpisodeAudioPaused = () =>
+      window.evaluate((episodeId) => {
+        const episodeAudio = window.__podcastTestAudios?.find((audio) =>
+          audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+        );
+        return episodeAudio?.paused ?? null;
+      }, podcastEpisodeId);
+    const waitForEpisodeAudioPaused = (paused) =>
+      window.waitForFunction(
+        ({ episodeId, paused }) => {
+          const episodeAudio = window.__podcastTestAudios?.find((audio) =>
+            audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+          );
+          return episodeAudio?.paused === paused;
+        },
+        { episodeId: podcastEpisodeId, paused },
+      );
+    if (await isEpisodeAudioPaused()) {
+      await window.keyboard.press("Space");
+    }
+    await waitForEpisodeAudioPaused(false);
     await window.keyboard.press("Space");
+    await waitForEpisodeAudioPaused(true);
+    await window.keyboard.press("Space");
+    await waitForEpisodeAudioPaused(false);
+
     await window
       .locator('[data-audio-segment-index="0"] span[data-word]')
       .first()
       .waitFor({ state: "visible", timeout: 5000 });
+    const activeTranscriptSegment = window.locator(
+      '[data-audio-segment-active="true"]',
+    );
+    const readActiveSubtitleMetrics = () =>
+      activeTranscriptSegment.evaluate((segment) => {
+        const textContainer =
+          segment.querySelector('[data-audio-segment-text="true"]') ?? segment;
+        const bounds = textContainer.getBoundingClientRect();
+        const style = window.getComputedStyle(textContainer);
+        return {
+          top: bounds.top,
+          height: bounds.height,
+          lineHeight: style.lineHeight,
+          wordSpacing: style.wordSpacing,
+          paddingTop: style.paddingTop,
+          paddingBottom: style.paddingBottom,
+        };
+      });
+    const subtitleMetricsBeforeQuickJump = await readActiveSubtitleMetrics();
+
     await window.keyboard.press("Control+Enter");
     await window
       .getByText(/Quick Jump/)
@@ -644,8 +691,42 @@ async function run() {
         state: "visible",
         timeout: 5000,
       });
+    await waitForEpisodeAudioPaused(true);
+    const subtitleMetricsDuringQuickJump = await readActiveSubtitleMetrics();
+    assert.deepEqual(
+      {
+        lineHeight: subtitleMetricsDuringQuickJump.lineHeight,
+        wordSpacing: subtitleMetricsDuringQuickJump.wordSpacing,
+        paddingTop: subtitleMetricsDuringQuickJump.paddingTop,
+        paddingBottom: subtitleMetricsDuringQuickJump.paddingBottom,
+      },
+      {
+        lineHeight: subtitleMetricsBeforeQuickJump.lineHeight,
+        wordSpacing: subtitleMetricsBeforeQuickJump.wordSpacing,
+        paddingTop: subtitleMetricsBeforeQuickJump.paddingTop,
+        paddingBottom: subtitleMetricsBeforeQuickJump.paddingBottom,
+      },
+      "Quick Jump must not change subtitle text metrics",
+    );
+    assert(
+      Math.abs(
+        subtitleMetricsDuringQuickJump.height -
+          subtitleMetricsBeforeQuickJump.height,
+      ) < 1,
+      "Quick Jump must not change subtitle height",
+    );
+    assert(
+      Math.abs(
+        subtitleMetricsDuringQuickJump.top - subtitleMetricsBeforeQuickJump.top,
+      ) < 1,
+      "Quick Jump must not move the subtitle vertically",
+    );
     await window.keyboard.press("Enter");
+    const wordInspector = window.locator("[data-word-inspector]");
+    await wordInspector.waitFor({ state: "visible", timeout: 5000 });
     await window.keyboard.press("Escape");
+    await wordInspector.waitFor({ state: "hidden", timeout: 5000 });
+    await waitForEpisodeAudioPaused(false);
     await window.getByRole("button", { name: "Focus" }).click();
     await window.keyboard.press("m");
 
