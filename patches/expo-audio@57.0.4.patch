@@ -248,7 +248,7 @@ index 977ef78d69ddfa720f7897ee8f6392be9f33d988..d80a4aade50f1ef30c1435cd714e4e88
              allowsBackgroundRecording: mode.allowsBackgroundRecording,
              playsInSilentMode: mode.playsInSilentMode,
 diff --git a/expo-module.config.json b/expo-module.config.json
-index e143c7e1c96e77704c15f36ee02559ecf2f9116b..9a131dd948d2eb5adf3cf9b759829a0e8fed15a1 100644
+index c1234cf4a238e1fc459fb1729ffdf4691e8c4d98..9a131dd948d2eb5adf3cf9b759829a0e8fed15a1 100644
 --- a/expo-module.config.json
 +++ b/expo-module.config.json
 @@ -4,12 +4,6 @@
@@ -259,7 +259,7 @@ index e143c7e1c96e77704c15f36ee02559ecf2f9116b..9a131dd948d2eb5adf3cf9b759829a0e
 -    "publication": {
 -      "groupId": "expo.modules.audio",
 -      "artifactId": "expo.modules.audio",
--      "version": "56.0.13",
+-      "version": "57.0.4",
 -      "repository": "local-maven-repo"
 -    }
 +    "modules": ["expo.modules.audio.AudioModule"]
