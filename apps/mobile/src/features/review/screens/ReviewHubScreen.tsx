@@ -25,11 +25,11 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
@@ -479,7 +479,7 @@ export default function ReviewHubScreen() {
         },
         (finished) => {
           if (finished) {
-            runOnJS(commitSettledMode)(nextMode);
+            scheduleOnRN(commitSettledMode, nextMode);
           }
         },
       );
@@ -526,7 +526,8 @@ export default function ReviewHubScreen() {
             Math.abs(event.velocityX) >= REVIEW_MODE_SWIPE_VELOCITY;
 
           if (shouldChange) {
-            runOnJS(handleSwipeRelease)(
+            scheduleOnRN(
+              handleSwipeRelease,
               Math.abs(event.translationX) >= REVIEW_MODE_SWIPE_THRESHOLD
                 ? event.translationX
                 : event.velocityX,

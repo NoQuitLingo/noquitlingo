@@ -10,12 +10,12 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
-  runOnJS,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { LegendList } from "@legendapp/list/react-native";
 import { ArrowRight } from "lucide-react-native";
@@ -253,7 +253,7 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
           })
           .onEnd((_event, success) => {
             if (success && pullReady.value) {
-              runOnJS(onEnterCollection)(collectionId);
+              scheduleOnRN(onEnterCollection, collectionId);
             }
             edgePullStartTranslationX.value = Number.NaN;
             pullOffset.value = withTiming(0, { duration: 140 });

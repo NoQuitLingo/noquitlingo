@@ -18,6 +18,7 @@ import {
   useRef,
 } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import { Image } from "expo-image";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 
@@ -235,7 +236,6 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
         .shouldCancelWhenOutside(false)
         .activeOffsetX([-SOURCE_SWIPE_X_ACTIVATION, SOURCE_SWIPE_X_ACTIVATION])
         .failOffsetY([-SOURCE_SWIPE_Y_FAILURE, SOURCE_SWIPE_Y_FAILURE])
-        .runOnJS(true)
         .onEnd(({ translationX, translationY, velocityX }) => {
           const horizontalDistance = Math.abs(translationX);
           if (horizontalDistance <= Math.abs(translationY)) return;
@@ -249,7 +249,9 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
             horizontalDistance >= SOURCE_SWIPE_DISTANCE
               ? translationX
               : velocityX;
-          onHorizontalSourceSwipe?.(releaseX);
+          if (onHorizontalSourceSwipe) {
+            scheduleOnRN(onHorizontalSourceSwipe, releaseX);
+          }
         }),
     [onHorizontalSourceSwipe],
   );

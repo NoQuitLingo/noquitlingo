@@ -33,6 +33,10 @@ export default defineConfig({
         replacement: resolveFromRoot("src/test/reactNativeReanimatedMock.tsx"),
       },
       {
+        find: /^react-native-worklets$/,
+        replacement: resolveFromRoot("src/test/reactNativeWorkletsMock.ts"),
+      },
+      {
         find: /^react-native-mmkv$/,
         replacement: resolveFromRoot("src/test/reactNativeMMKVMock.ts"),
       },

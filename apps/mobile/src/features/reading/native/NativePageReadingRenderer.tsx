@@ -17,11 +17,11 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { colorTokens, rgbaToken } from "../../../styles";
@@ -581,7 +581,7 @@ export const NativePageReadingRenderer = forwardRef<
         if (success && pullReady.value) {
           pullCommitted.value = true;
           pullProgress.value = withTiming(1, { duration: 100 });
-          runOnJS(requestNextSection)();
+          scheduleOnRN(requestNextSection);
           return;
         }
         pullProgress.value = withTiming(0, {

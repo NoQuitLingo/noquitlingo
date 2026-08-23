@@ -14,12 +14,12 @@ import {
 } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import Reanimated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { colorTokens, rgbaToken } from "../../../styles";
 
@@ -107,12 +107,7 @@ export const useReadingContinuation = ({
         pullProgress.value = withTiming(0, { duration: PULL_RESET_DURATION });
       }
     }
-  }, [
-    nextSectionSourceId,
-    onNavigateToSection,
-    pullProgress,
-    updateStatus,
-  ]);
+  }, [nextSectionSourceId, onNavigateToSection, pullProgress, updateStatus]);
 
   const resetPullProgress = useCallback(() => {
     pullStartTranslationY.value = Number.NaN;
@@ -125,9 +120,7 @@ export const useReadingContinuation = ({
 
   const gesture = useMemo(() => {
     const canContinue = Boolean(
-      nextSectionSourceId &&
-      onNavigateToSection &&
-      status !== "loading",
+      nextSectionSourceId && onNavigateToSection && status !== "loading",
     );
     const panGesture = Gesture.Pan()
       .enabled(canContinue)
@@ -192,7 +185,7 @@ export const useReadingContinuation = ({
         if (success && pullReady.value) {
           pullCommitted.value = true;
           pullProgress.value = withTiming(1, { duration: 100 });
-          runOnJS(requestNextSection)();
+          scheduleOnRN(requestNextSection);
           return;
         }
         pullProgress.value = withTiming(0, { duration: PULL_RESET_DURATION });

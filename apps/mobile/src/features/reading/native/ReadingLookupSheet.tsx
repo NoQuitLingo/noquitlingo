@@ -1,20 +1,25 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Animated,
   Dimensions,
   Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import Reanimated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import type { ReadingLookupItem } from "../lookupItems";
@@ -46,63 +51,76 @@ export function ReadingLookupSheet({
     [],
   );
   const listBottomPadding = Math.max(LIST_BOTTOM_PADDING, insets.bottom + 16);
-  const dragY = useRef(new Animated.Value(0)).current;
+  const dragY = useSharedValue(0);
+  const dragClosing = useSharedValue(false);
   const [backdropVisible, setBackdropVisible] = useState(visible);
 
   useEffect(() => {
     if (visible) {
-      dragY.setValue(0);
+      dragY.value = 0;
+      dragClosing.value = false;
       setBackdropVisible(true);
     }
-  }, [dragY, visible]);
+  }, [dragClosing, dragY, visible]);
 
   const closeImmediately = useCallback(() => {
     setBackdropVisible(false);
     onClose();
   }, [onClose]);
 
-  const closeWithSheetAnimation = useCallback(() => {
+  const hideBackdrop = useCallback(() => {
     setBackdropVisible(false);
-    Animated.timing(dragY, {
-      toValue: sheetMaxHeight,
-      duration: 140,
-      useNativeDriver: true,
-    }).start(() => onClose());
-  }, [dragY, onClose, sheetMaxHeight]);
+  }, []);
 
-  const dragHandlePanResponder = useMemo(
+  const finishDragClose = useCallback(() => {
+    onClose();
+  }, [onClose]);
+
+  const dragGesture = useMemo(
     () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_event, gestureState) =>
-          gestureState.dy > 6 &&
-          Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
-        onPanResponderMove: (_event, gestureState) => {
-          dragY.setValue(Math.max(gestureState.dy, 0));
-        },
-        onPanResponderRelease: (_event, gestureState) => {
+      Gesture.Pan()
+        .activeOffsetY([-6, 6])
+        .failOffsetX([-24, 24])
+        .onStart(() => {
+          cancelAnimation(dragY);
+          dragClosing.value = false;
+        })
+        .onUpdate((event) => {
+          dragY.value = Math.max(event.translationY, 0);
+        })
+        .onEnd((event) => {
           const shouldClose =
-            gestureState.dy > DRAG_CLOSE_THRESHOLD || gestureState.vy > 1.1;
+            event.translationY > DRAG_CLOSE_THRESHOLD ||
+            event.velocityY > 1_100;
 
           if (shouldClose) {
-            closeWithSheetAnimation();
+            dragClosing.value = true;
+            scheduleOnRN(hideBackdrop);
+            dragY.value = withTiming(
+              sheetMaxHeight,
+              { duration: 140 },
+              (finished) => {
+                if (finished) {
+                  scheduleOnRN(finishDragClose);
+                }
+              },
+            );
             return;
           }
 
-          Animated.spring(dragY, {
-            toValue: 0,
-            useNativeDriver: true,
-          }).start();
-        },
-        onPanResponderTerminate: () => {
-          Animated.spring(dragY, {
-            toValue: 0,
-            useNativeDriver: true,
-          }).start();
-        },
-      }),
-    [closeWithSheetAnimation, dragY],
+          dragY.value = withSpring(0);
+        })
+        .onFinalize(() => {
+          if (!dragClosing.value && dragY.value > 0) {
+            dragY.value = withSpring(0);
+          }
+        }),
+    [dragClosing, dragY, finishDragClose, hideBackdrop, sheetMaxHeight],
   );
+
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+  }));
 
   if (!visible) {
     return null;
@@ -116,197 +134,203 @@ export function ReadingLookupSheet({
       animationType="none"
       onRequestClose={closeImmediately}
     >
-      <View style={{ flex: 1, justifyContent: "flex-end" }}>
-        <Pressable
-          testID="lookup-backdrop"
-          pointerEvents={backdropVisible ? "auto" : "none"}
-          onPress={closeImmediately}
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            bottom: 0,
-            left: 0,
-            backgroundColor: backdropVisible
-              ? rgbaToken(colorTokens.overlay.scrimRgb, 0.28)
-              : "transparent",
-          }}
-        />
-
-        <Animated.View
-          style={{
-            maxHeight: sheetMaxHeight,
-            overflow: "hidden",
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            backgroundColor: colorTokens.surface.raised,
-            shadowColor: colorTokens.overlay.scrim,
-            shadowOpacity: 0.12,
-            shadowRadius: 18,
-            shadowOffset: { width: 0, height: -4 },
-            elevation: 24,
-            transform: [{ translateY: dragY }],
-          }}
-        >
-          <View
-            testID="lookup-drag-area"
-            {...dragHandlePanResponder.panHandlers}
+      <GestureHandlerRootView testID="lookup-gesture-root" style={{ flex: 1 }}>
+        <View style={{ flex: 1, justifyContent: "flex-end" }}>
+          <Pressable
+            testID="lookup-backdrop"
+            pointerEvents={backdropVisible ? "auto" : "none"}
+            onPress={closeImmediately}
             style={{
-              alignItems: "center",
-              paddingTop: 10,
-              paddingBottom: 14,
+              position: "absolute",
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundColor: backdropVisible
+                ? rgbaToken(colorTokens.overlay.scrimRgb, 0.28)
+                : "transparent",
             }}
+          />
+
+          <Reanimated.View
+            style={[
+              {
+                maxHeight: sheetMaxHeight,
+                overflow: "hidden",
+                borderTopLeftRadius: 28,
+                borderTopRightRadius: 28,
+                backgroundColor: colorTokens.surface.raised,
+                shadowColor: colorTokens.overlay.scrim,
+                shadowOpacity: 0.12,
+                shadowRadius: 18,
+                shadowOffset: { width: 0, height: -4 },
+                elevation: 24,
+              },
+              dragStyle,
+            ]}
           >
-            <View
-              testID="lookup-drag-handle"
-              style={{
-                width: 42,
-                height: 4,
-                borderRadius: 999,
-                backgroundColor: colorTokens.action.secondaryBg,
-              }}
-            />
-          </View>
-
-          <View style={{ flexShrink: 1, paddingHorizontal: 20 }}>
-            <View style={{ marginBottom: 16 }}>
-              <Text
+            <GestureDetector gesture={dragGesture}>
+              <View
+                testID="lookup-drag-area"
+                accessibilityLabel="Drag down to close lookups"
                 style={{
-                  color: colorTokens.text.primary,
-                  fontSize: 22,
-                  lineHeight: 28,
-                  fontWeight: "700",
+                  alignItems: "center",
+                  paddingTop: 10,
+                  paddingBottom: 14,
                 }}
               >
-                Lookups
-              </Text>
-              <Text
-                style={{
-                  marginTop: 6,
-                  color: colorTokens.text.muted,
-                  fontSize: 12,
-                  lineHeight: 18,
-                }}
-              >
-                Collected lookups for this reading.
-              </Text>
-            </View>
-
-            <ScrollView
-              style={{ flexShrink: 1 }}
-              contentContainerStyle={{ paddingBottom: listBottomPadding }}
-            >
-              {items.map((item) => (
                 <View
-                  key={item.key}
-                  testID={`lookup-row-${item.key}`}
+                  testID="lookup-drag-handle"
                   style={{
-                    marginBottom: 12,
-                    flexDirection: "row",
-                    alignItems: "flex-start",
-                    borderRadius: 18,
-                    borderWidth: 1,
-                    borderColor: colorTokens.border.default,
-                    backgroundColor: colorTokens.surface.card,
-                    paddingHorizontal: 14,
-                    paddingVertical: 12,
+                    width: 42,
+                    height: 4,
+                    borderRadius: 999,
+                    backgroundColor: colorTokens.action.secondaryBg,
+                  }}
+                />
+              </View>
+            </GestureDetector>
+
+            <View style={{ flexShrink: 1, paddingHorizontal: 20 }}>
+              <View style={{ marginBottom: 16 }}>
+                <Text
+                  style={{
+                    color: colorTokens.text.primary,
+                    fontSize: 22,
+                    lineHeight: 28,
+                    fontWeight: "700",
                   }}
                 >
-                  <Pressable
-                    testID={`lookup-jump-${item.key}`}
-                    onPress={() =>
-                      onJumpToSentence(item.sentenceIndex, item.sourceId)
-                    }
-                    style={{ flex: 1, paddingRight: 12 }}
+                  Lookups
+                </Text>
+                <Text
+                  style={{
+                    marginTop: 6,
+                    color: colorTokens.text.muted,
+                    fontSize: 12,
+                    lineHeight: 18,
+                  }}
+                >
+                  Collected lookups for this reading.
+                </Text>
+              </View>
+
+              <ScrollView
+                style={{ flexShrink: 1 }}
+                contentContainerStyle={{ paddingBottom: listBottomPadding }}
+              >
+                {items.map((item) => (
+                  <View
+                    key={item.key}
+                    testID={`lookup-row-${item.key}`}
+                    style={{
+                      marginBottom: 12,
+                      flexDirection: "row",
+                      alignItems: "flex-start",
+                      borderRadius: 18,
+                      borderWidth: 1,
+                      borderColor: colorTokens.border.default,
+                      backgroundColor: colorTokens.surface.card,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                    }}
                   >
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                      }}
+                    <Pressable
+                      testID={`lookup-jump-${item.key}`}
+                      onPress={() =>
+                        onJumpToSentence(item.sentenceIndex, item.sourceId)
+                      }
+                      style={{ flex: 1, paddingRight: 12 }}
                     >
-                      <Text
+                      <View
                         style={{
-                          color: colorTokens.text.primary,
-                          fontSize: 14,
-                          fontWeight: "700",
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
                         }}
                       >
-                        {item.text}
-                      </Text>
-                      {item.count > 1 ? (
                         <Text
                           style={{
-                            color: colorTokens.text.muted,
-                            fontSize: 11,
-                            lineHeight: 16,
+                            color: colorTokens.text.primary,
+                            fontSize: 14,
                             fontWeight: "700",
                           }}
                         >
-                          {item.count}x
+                          {item.text}
                         </Text>
-                      ) : null}
-                    </View>
+                        {item.count > 1 ? (
+                          <Text
+                            style={{
+                              color: colorTokens.text.muted,
+                              fontSize: 11,
+                              lineHeight: 16,
+                              fontWeight: "700",
+                            }}
+                          >
+                            {item.count}x
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text
+                        style={{
+                          marginTop: 8,
+                          color: colorTokens.text.secondary,
+                          fontSize: 12,
+                          lineHeight: 18,
+                        }}
+                        numberOfLines={2}
+                      >
+                        {item.sentence || "Jump back to this sentence."}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      testID={`lookup-delete-${item.key}`}
+                      accessibilityLabel={`Remove ${item.text} from lookup history`}
+                      onPress={() => onDeleteItem(item)}
+                      style={{
+                        alignItems: "center",
+                        justifyContent: "center",
+                        paddingHorizontal: 4,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <X size={16} color={colorTokens.text.muted} />
+                    </Pressable>
+                  </View>
+                ))}
+
+                {items.length === 0 ? (
+                  <View
+                    testID="lookup-empty-state"
+                    style={{
+                      borderRadius: 18,
+                      borderWidth: 1,
+                      borderColor: colorTokens.border.default,
+                      backgroundColor: colorTokens.surface.card,
+                      paddingHorizontal: 16,
+                      paddingVertical: 18,
+                    }}
+                  >
                     <Text
                       style={{
-                        marginTop: 8,
                         color: colorTokens.text.secondary,
-                        fontSize: 12,
-                        lineHeight: 18,
+                        fontSize: 14,
+                        lineHeight: 20,
+                        textAlign: "center",
                       }}
-                      numberOfLines={2}
                     >
-                      {item.sentence || "Jump back to this sentence."}
+                      {loadFailed
+                        ? "Could not load lookup history right now."
+                        : "No lookups yet for this article."}
                     </Text>
-                  </Pressable>
-
-                  <Pressable
-                    testID={`lookup-delete-${item.key}`}
-                    accessibilityLabel={`Remove ${item.text} from lookup history`}
-                    onPress={() => onDeleteItem(item)}
-                    style={{
-                      alignItems: "center",
-                      justifyContent: "center",
-                      paddingHorizontal: 4,
-                      paddingVertical: 4,
-                    }}
-                  >
-                    <X size={16} color={colorTokens.text.muted} />
-                  </Pressable>
-                </View>
-              ))}
-
-              {items.length === 0 ? (
-                <View
-                  testID="lookup-empty-state"
-                  style={{
-                    borderRadius: 18,
-                    borderWidth: 1,
-                    borderColor: colorTokens.border.default,
-                    backgroundColor: colorTokens.surface.card,
-                    paddingHorizontal: 16,
-                    paddingVertical: 18,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: colorTokens.text.secondary,
-                      fontSize: 14,
-                      lineHeight: 20,
-                      textAlign: "center",
-                    }}
-                  >
-                    {loadFailed
-                      ? "Could not load lookup history right now."
-                      : "No lookups yet for this article."}
-                  </Text>
-                </View>
-              ) : null}
-            </ScrollView>
-          </View>
-        </Animated.View>
-      </View>
+                  </View>
+                ) : null}
+              </ScrollView>
+            </View>
+          </Reanimated.View>
+        </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
