@@ -55,7 +55,11 @@ async def get_performance_data(
             reading_active_days = totals["reading_active_days"]
             reading_articles = totals["reading_articles"]
             voice_seconds = totals["voice_seconds"]
-            review_seconds = totals["review_seconds"]
+            sentence_review_seconds = totals.get("sentence_review_seconds")
+            if sentence_review_seconds is None:
+                sentence_review_seconds = totals.get("review_seconds", 0)
+            article_review_seconds = totals.get("article_review_seconds", 0)
+            review_seconds = sentence_review_seconds + article_review_seconds
             podcast_seconds = totals["podcast_seconds"]
             visual_reading_seconds = totals.get("visual_reading_seconds", 0)
             youtube_seconds = totals.get("youtube_seconds", 0)
@@ -80,6 +84,8 @@ async def get_performance_data(
                         "sentence_study": sentence_seconds,
                         "reading": reading_seconds,
                         "voice": voice_seconds,
+                        "sentence_review": sentence_review_seconds,
+                        "article_review": article_review_seconds,
                         "review": review_seconds,
                         "podcast": podcast_seconds,
                         "visual_reading": visual_reading_seconds,
@@ -103,11 +109,32 @@ async def get_performance_data(
         except Exception:
             logger.exception("DB Error get_performance_data")
             return {
-                "study_time": {"total_seconds": 0, "total_minutes": 0, "breakdown": {}},
+                "study_time": {
+                    "total_seconds": 0,
+                    "total_minutes": 0,
+                    "breakdown": {
+                        "sentence_study": 0,
+                        "reading": 0,
+                        "voice": 0,
+                        "sentence_review": 0,
+                        "article_review": 0,
+                        "review": 0,
+                        "podcast": 0,
+                        "visual_reading": 0,
+                        "youtube": 0,
+                    },
+                },
                 "reading_stats": {
                     "total_words": 0,
                     "sessions_count": 0,
                     "articles_count": 0,
+                    "breakdown": {
+                        "reading_mode": 0,
+                        "sentence_study": 0,
+                        "visual_reading_seconds": 0,
+                        "visual_reading_pages": 0,
+                        "visual_reading_sources": 0,
+                    },
                 },
             }
 

@@ -88,6 +88,30 @@ describe("PerformanceWidgets", () => {
     expect(screen.queryByText("Podcast")).toBeNull();
   });
 
+  it("keeps Sentence and Article detail inside one Review series", () => {
+    render(
+      <DailyTrendChart
+        dailyData={[
+          {
+            date: "2026-08-23",
+            total: 180,
+            reading: 0,
+            sentence_study: 0,
+            voice: 0,
+            sentence_review: 60,
+            article_review: 120,
+            review: 180,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByLabelText(/^Hide /)).toHaveLength(8);
+    expect(screen.getAllByText("Review").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Sentence Review")).toBeNull();
+    expect(screen.queryByText("Article Review")).toBeNull();
+  });
+
   it("hides a study type when its legend item is pressed", () => {
     const view = render(
       <DailyTrendChart

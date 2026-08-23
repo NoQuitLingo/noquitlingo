@@ -426,6 +426,7 @@ class UserActionEvent(Base):
     source: Mapped[str] = mapped_column(Text)
 
     source_type: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     content_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     session_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 

@@ -168,6 +168,135 @@ async def test_ingest_review_active_delta_validates_contract_and_invalidates_sta
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("review_kind", ["sentence", "article"])
+async def test_ingest_enriched_review_active_delta_preserves_resource_identity(
+    monkeypatch,
+    review_kind,
+):
+    db = _FakeDB()
+    service = UserActivityService()
+
+    async def invalidate_review_study_time(_user_id: str) -> None:
+        return None
+
+    monkeypatch.setattr(
+        user_activity_service_module,
+        "invalidate_review_study_time",
+        invalidate_review_study_time,
+    )
+    attributes = {
+        "sequence": 3,
+        "review_kind": review_kind,
+        "review_mode": "due",
+        "review_item_id": "321",
+        "source_type": "epub",
+        "source_id": "epub:book@u7:4",
+        "flush_reason": "heartbeat",
+        "foreground": True,
+        "idle": False,
+        "timing_authority": "review_active_v2",
+    }
+    if review_kind == "article":
+        attributes["review_session_id"] = "908"
+
+    event = AnalyticsEventInput(
+        event_name="review_active_delta",
+        event_version=2,
+        module="review",
+        action="active_delta",
+        source="mobile",
+        source_type="review",
+        source_id="epub:book@u7:4",
+        content_id="321",
+        session_id="timing-session-1",
+        duration_ms=5_000,
+        client_event_id="review-active-v2:timing-session-1:3",
+        dedupe_key="review-active-v2:timing-session-1:3",
+        attributes=attributes,
+        occurred_at=datetime.now(UTC),
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event])
+
+    assert result.accepted == 1
+    assert result.rejected == 0
+    assert db._rows[0].source_type == "review"
+    assert db._rows[0].source_id == "epub:book@u7:4"
+    assert db._rows[0].attributes["review_kind"] == review_kind
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("changes", "expected_error"),
+    [
+        (
+            {"source_id": "epub:other"},
+            "source_id",
+        ),
+        (
+            {"attributes.review_item_id": "999"},
+            "review_item_id",
+        ),
+        (
+            {"attributes.review_session_id": None},
+            "review_session_id",
+        ),
+        (
+            {"attributes.review_kind": "podcast"},
+            "review_kind",
+        ),
+    ],
+)
+async def test_ingest_enriched_review_active_delta_rejects_mismatched_context(
+    changes,
+    expected_error,
+):
+    payload = {
+        "event_name": "review_active_delta",
+        "event_version": 2,
+        "module": "review",
+        "action": "active_delta",
+        "source": "mobile",
+        "source_type": "review",
+        "source_id": "epub:book@u7:4",
+        "content_id": "321",
+        "session_id": "timing-session-1",
+        "duration_ms": 5_000,
+        "client_event_id": "review-active-v2:timing-session-1:3",
+        "dedupe_key": "review-active-v2:timing-session-1:3",
+        "attributes": {
+            "sequence": 3,
+            "review_kind": "article",
+            "review_mode": "due",
+            "review_item_id": "321",
+            "review_session_id": "908",
+            "source_type": "epub",
+            "source_id": "epub:book@u7:4",
+            "flush_reason": "heartbeat",
+            "foreground": True,
+            "idle": False,
+            "timing_authority": "review_active_v2",
+        },
+        "occurred_at": datetime.now(UTC),
+    }
+    for path, value in changes.items():
+        if path.startswith("attributes."):
+            payload["attributes"][path.removeprefix("attributes.")] = value
+        else:
+            payload[path] = value
+
+    result = await UserActivityService().ingest_events(
+        cast(Any, _FakeDB()),
+        "u1",
+        [AnalyticsEventInput(**payload)],
+    )
+
+    assert result.accepted == 0
+    assert result.rejected == 1
+    assert any(expected_error in error for error in result.errors)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("changes", "expected_error"),
     [

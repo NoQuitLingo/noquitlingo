@@ -29,7 +29,11 @@ import type {
   UnclearSentenceInfo,
   SourceType,
 } from "../content/types";
-import type { LookupOrigin, LookupSelectionContext } from "@lumoralingo/shared";
+import type {
+  LookupOrigin,
+  LookupSelectionContext,
+  ReviewActivityItem,
+} from "@lumoralingo/shared";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
@@ -88,6 +92,7 @@ import {
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
@@ -478,6 +483,15 @@ const ReadingMode = () => {
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
   const [reviewSessionId, setReviewSessionId] =
     useState<ReadingReviewEntityId | null>(null);
+  const [reviewActivityItem, setReviewActivityItem] =
+    useState<ReviewActivityItem | null>(null);
+  const {
+    recordInteraction: recordReviewInteraction,
+    stop: stopReviewActivity,
+  } = useReviewActivityTracker({
+    item: reviewActivityItem,
+    enabled: isContentReviewMode,
+  });
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
   const [pendingReviewSignalWrites, setPendingReviewSignalWrites] = useState(0);
@@ -1061,6 +1075,10 @@ const ReadingMode = () => {
 
   const loadArticle = useCallback(
     async (sourceId: string) => {
+      if (isContentReviewMode) {
+        await stopReviewActivity("route_exit");
+        setReviewActivityItem(null);
+      }
       const loadEpoch = ++articleLoadEpochRef.current;
       cancelDeferredLookupLogHydration();
       setArticleLoadFailure(null);
@@ -1180,6 +1198,7 @@ const ReadingMode = () => {
         setLookupItems([]);
         setReviewSignals({});
         setReviewSessionId(null);
+        setReviewActivityItem(null);
         setReviewTargets([]);
         setReviewEvidenceSentenceIndexes(null);
         setReviewHighlightCursor(null);
@@ -1323,6 +1342,7 @@ const ReadingMode = () => {
       runtimeSettings,
       scheduleDeferredLookupLogHydration,
       shutdownTracker,
+      stopReviewActivity,
     ],
   );
 
@@ -1401,6 +1421,7 @@ const ReadingMode = () => {
   }, [reviewItemId]);
 
   useEffect(() => {
+    setReviewActivityItem(null);
     setReviewTargets([]);
     setReviewEvidenceSentenceIndexes(null);
     setReviewHighlightCursor(null);
@@ -1436,7 +1457,30 @@ const ReadingMode = () => {
         ) {
           throw new Error("Missing session_id");
         }
+        const responseItem = response?.item;
+        const responseItemId = String(responseItem?.id ?? "").trim();
+        const responseSourceType = String(
+          responseItem?.source_type ?? "",
+        ).trim();
+        const responseSourceId = String(
+          responseItem?.unit_source_id ?? "",
+        ).trim();
+        if (
+          responseItemId !== String(activeReviewItemId) ||
+          !responseSourceType ||
+          !responseSourceId
+        ) {
+          throw new Error("Invalid Article Review activity context");
+        }
         setReviewSessionId(nextSessionId);
+        setReviewActivityItem({
+          reviewKind: "article",
+          reviewItemId: responseItemId,
+          reviewMode: "due",
+          sourceType: responseSourceType,
+          sourceId: responseSourceId,
+          reviewSessionId: String(nextSessionId),
+        });
         setReviewSignals(
           Object.fromEntries(
             (response.signals || []).map((signal) => [
@@ -1484,6 +1528,7 @@ const ReadingMode = () => {
           !cancelled &&
           requestEpoch === reviewSessionRequestEpochRef.current
         ) {
+          setReviewActivityItem(null);
           setReviewTargets([]);
           setReviewEvidenceSentenceIndexes([]);
           setReviewHighlightCursor(null);
@@ -1548,16 +1593,22 @@ const ReadingMode = () => {
     runtimeSettings,
   ]);
 
-  const playTtsAudio = useCallback(async (text: string) => {
-    if (!text) return;
+  const playTtsAudio = useCallback(
+    async (text: string) => {
+      if (!text) return;
+      if (isContentReviewMode) {
+        recordReviewInteraction();
+      }
 
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      console.error("[ReadingMode] Failed to play TTS audio:", e);
-    }
-  }, []);
+      try {
+        await ttsSessionRef.current!.play(text);
+      } catch (e) {
+        if (e instanceof Error && e.name === "AbortError") return;
+        console.error("[ReadingMode] Failed to play TTS audio:", e);
+      }
+    },
+    [isContentReviewMode, recordReviewInteraction],
+  );
 
   const jumpToSentence = useCallback(
     (sentenceIndex: number) => {
@@ -2077,6 +2128,8 @@ const ReadingMode = () => {
   const exitContentReviewTo = useCallback(
     async (href: string) => {
       articleLoadEpochRef.current += 1;
+      await stopReviewActivity("route_exit");
+      setReviewActivityItem(null);
       await shutdownTracker();
       setIsLoading(false);
       setSelectedArticle(null);
@@ -2091,7 +2144,7 @@ const ReadingMode = () => {
       closeInspector();
       navigate(href);
     },
-    [closeInspector, navigate, shutdownTracker],
+    [closeInspector, navigate, shutdownTracker, stopReviewActivity],
   );
 
   const handleBackToLibrary = useCallback(async () => {
@@ -2108,6 +2161,7 @@ const ReadingMode = () => {
     setLookupItems([]);
     setReviewSignals({});
     setReviewSessionId(null);
+    setReviewActivityItem(null);
     setReviewTargets([]);
     setReviewEvidenceSentenceIndexes(null);
     setReviewHighlightCursor(null);
@@ -2147,6 +2201,8 @@ const ReadingMode = () => {
     setIsReviewSubmitting(true);
     try {
       await completeReadingReviewSession(reviewSessionId, runtimeSettings);
+      await stopReviewActivity("route_exit");
+      setReviewActivityItem(null);
       addToast("Reading review scheduled", "success");
       requestReviewWorkspaceRefresh();
       try {
@@ -2180,6 +2236,7 @@ const ReadingMode = () => {
     pendingReviewSignalWrites,
     reviewSessionId,
     runtimeSettings,
+    stopReviewActivity,
   ]);
 
   const handleImageClick = useCallback(
@@ -2502,7 +2559,13 @@ const ReadingMode = () => {
         onLookupTerm={(term, origin) =>
           handleWordClick(term, currentSentenceContext || "", term, origin)
         }
-        onUserActivity={() => trackerRef.current?.onInteraction()}
+        onUserActivity={() => {
+          if (isContentReviewMode) {
+            recordReviewInteraction();
+          } else {
+            trackerRef.current?.onInteraction();
+          }
+        }}
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}

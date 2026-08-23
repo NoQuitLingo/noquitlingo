@@ -41,6 +41,9 @@ async def test_api_get_performance(client: AsyncClient):
         data = response.json()
         assert "study_time" in data
         assert data["study_time"]["total_minutes"] == 60
+        assert data["study_time"]["breakdown"]["sentence_review"] == 0
+        assert data["study_time"]["breakdown"]["article_review"] == 0
+        assert data["study_time"]["breakdown"]["review"] == 0
         assert "reading_stats" in data
         assert data["reading_stats"]["total_words"] == 5000
         assert "memory_curve" not in data

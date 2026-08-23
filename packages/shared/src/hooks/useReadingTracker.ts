@@ -26,6 +26,7 @@ export interface UseReadingTrackerProps {
   sentences: string[];
   sourceType?: string;
   initialProgressSuppressed?: boolean;
+  enabled?: boolean;
 }
 
 export interface ReadingAnchorReportOptions {
@@ -63,9 +64,10 @@ function getLocalDateString(date = new Date()): string {
 
 function createInitialTrackerState(
   progressSuppressed = false,
+  enabled = true,
 ): ReadingTrackerState {
   return {
-    isActive: true,
+    isActive: enabled,
     activeStartTime: Date.now(),
     totalActiveMs: 0,
     pendingActivityMs: 0,
@@ -96,8 +98,8 @@ function getErrorStatus(error: unknown): number | null {
     return status;
   }
 
-  const responseStatus = (error as { response?: { status?: unknown } })?.response
-    ?.status;
+  const responseStatus = (error as { response?: { status?: unknown } })
+    ?.response?.status;
   return typeof responseStatus === "number" ? responseStatus : null;
 }
 
@@ -114,8 +116,9 @@ async function getPendingProgressKeyForSource(
       const registry = await readAccountRegistry(storage);
       accountId = registry.activeAccountId || accountId;
       backendOrigin =
-        registry.accounts.find((account) => account.id === registry.activeAccountId)
-          ?.backendBaseUrl || backendOrigin;
+        registry.accounts.find(
+          (account) => account.id === registry.activeAccountId,
+        )?.backendBaseUrl || backendOrigin;
     } catch {
       accountId = "anonymous";
       backendOrigin = "default";
@@ -179,6 +182,7 @@ export function useReadingTracker({
   sentences: _sentences,
   sourceType = "epub",
   initialProgressSuppressed = false,
+  enabled = true,
 }: UseReadingTrackerProps) {
   const sourceIdRef = useRef(articleId);
   const sourceTypeRef = useRef(sourceType);
@@ -186,8 +190,10 @@ export function useReadingTracker({
   const suppressionSeededArticleIdRef = useRef(
     initialProgressSuppressed ? articleId : "",
   );
+  const trackingEnabledRef = useRef(enabled);
+  trackingEnabledRef.current = enabled;
   const stateRef = useRef<ReadingTrackerState>(
-    createInitialTrackerState(initialProgressSuppressed),
+    createInitialTrackerState(initialProgressSuppressed, enabled),
   );
   const progressWriteChainRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -195,7 +201,10 @@ export function useReadingTracker({
     activeArticleIdRef.current = articleId;
     sourceIdRef.current = articleId;
     sourceTypeRef.current = sourceType;
-    stateRef.current = createInitialTrackerState(initialProgressSuppressed);
+    stateRef.current = createInitialTrackerState(
+      initialProgressSuppressed,
+      enabled,
+    );
     suppressionSeededArticleIdRef.current = initialProgressSuppressed
       ? articleId
       : "";
@@ -237,6 +246,9 @@ export function useReadingTracker({
   }, []);
 
   const resetIdleTimer = useCallback(() => {
+    if (!trackingEnabledRef.current) {
+      return;
+    }
     if (!stateRef.current.isActive) {
       stateRef.current.isActive = true;
       stateRef.current.activeStartTime = Date.now();
@@ -463,12 +475,18 @@ export function useReadingTracker({
   }, [recordActiveTime]);
 
   const onInteraction = useCallback(() => {
+    if (!trackingEnabledRef.current) {
+      return;
+    }
     recordActiveTime();
     resetIdleTimer();
   }, [recordActiveTime, resetIdleTimer]);
 
   const setAnchor = useCallback(
     (anchor: ContentAnchor, options: ReadingAnchorReportOptions = {}) => {
+      if (!trackingEnabledRef.current) {
+        return;
+      }
       const normalized = normalizeAnchor(anchor);
       if (!normalized || !sourceIdRef.current) {
         return;
@@ -492,17 +510,30 @@ export function useReadingTracker({
     [flushProgress, onInteraction, scheduleProgressFlush],
   );
 
-  const setProgressSuppressed = useCallback((suppressed: boolean) => {
-    stateRef.current.progressSuppressed = suppressed;
-    if (!suppressed) {
-      void flushProgress();
-    }
-  }, [flushProgress]);
+  const setProgressSuppressed = useCallback(
+    (suppressed: boolean) => {
+      stateRef.current.progressSuppressed = suppressed;
+      if (!trackingEnabledRef.current) {
+        return;
+      }
+      if (!suppressed) {
+        void flushProgress();
+      }
+    },
+    [flushProgress],
+  );
 
   const setContentSource = useCallback(
     (sourceId: string, sourceType = sourceTypeRef.current) => {
       const nextSourceId = sourceId.trim();
       if (!nextSourceId || nextSourceId === sourceIdRef.current) {
+        return;
+      }
+      if (!trackingEnabledRef.current) {
+        sourceIdRef.current = nextSourceId;
+        sourceTypeRef.current = sourceType;
+        stateRef.current.currentAnchor = null;
+        stateRef.current.progressDirty = false;
         return;
       }
 
@@ -518,7 +549,8 @@ export function useReadingTracker({
 
   const onSentenceView = useCallback(
     (index: number | string, options?: ReadingAnchorReportOptions) => {
-      const parsed = typeof index === "string" ? Number.parseInt(index, 10) : index;
+      const parsed =
+        typeof index === "string" ? Number.parseInt(index, 10) : index;
       if (!Number.isFinite(parsed)) {
         return;
       }
@@ -529,7 +561,8 @@ export function useReadingTracker({
 
   const onPageView = useCallback(
     (index: number | string, options?: ReadingAnchorReportOptions) => {
-      const parsed = typeof index === "string" ? Number.parseInt(index, 10) : index;
+      const parsed =
+        typeof index === "string" ? Number.parseInt(index, 10) : index;
       if (!Number.isFinite(parsed)) {
         return;
       }
@@ -539,24 +572,34 @@ export function useReadingTracker({
   );
 
   const onWordClick = useCallback(() => {
+    if (!trackingEnabledRef.current) {
+      return;
+    }
     stateRef.current.wordClickCount += 1;
     onInteraction();
   }, [onInteraction]);
 
   useEffect(() => {
-    if (!articleId) {
+    if (!articleId || !enabled) {
+      stateRef.current = createInitialTrackerState(
+        initialProgressSuppressed,
+        false,
+      );
       return undefined;
     }
 
-    stateRef.current = createInitialTrackerState(initialProgressSuppressed);
+    stateRef.current = createInitialTrackerState(
+      initialProgressSuppressed,
+      true,
+    );
     resetIdleTimer();
     void retryPendingProgress();
     timerRef.current.activity = setInterval(() => {
       void flushActivity();
     }, ACTIVITY_FLUSH_INTERVAL_MS);
 
-    const cleanupVisibility = getPlatformAdapter()?.visibility?.onVisibilityChange(
-      (isVisible) => {
+    const cleanupVisibility =
+      getPlatformAdapter()?.visibility?.onVisibilityChange((isVisible) => {
         if (isVisible) {
           stateRef.current.isActive = true;
           stateRef.current.activeStartTime = Date.now();
@@ -572,8 +615,7 @@ export function useReadingTracker({
         }
         void flushProgress();
         void flushActivity();
-      },
-    );
+      });
 
     return () => {
       cleanupVisibility?.();
@@ -595,6 +637,7 @@ export function useReadingTracker({
     };
   }, [
     articleId,
+    enabled,
     flushActivity,
     flushProgress,
     initialProgressSuppressed,

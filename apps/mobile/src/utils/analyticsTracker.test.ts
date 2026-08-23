@@ -58,6 +58,47 @@ describe("createAnalyticsTracker", () => {
     vi.useRealTimers();
   });
 
+  it("hydrates and preserves source identity for persisted review events", async () => {
+    analyticsMocks.getItem.mockResolvedValue(
+      JSON.stringify([
+        {
+          event_name: "review_active_delta",
+          module: "review",
+          action: "active_delta",
+          source: "mobile",
+          source_type: "review",
+          source_id: "epub:book@u7:4",
+          content_id: "321",
+          event_version: 2,
+          client_event_id: "event-1",
+          dedupe_key: "event-1",
+          attributes: {},
+          occurred_at: "2026-06-30T00:00:00.000Z",
+        },
+      ]),
+    );
+    analyticsMocks.batchEvents.mockResolvedValue({
+      accepted: 1,
+      deduped: 0,
+      rejected: 0,
+      errors: [],
+    });
+    const tracker = createAnalyticsTracker();
+
+    await tracker.flushNow();
+
+    expect(analyticsMocks.batchEvents).toHaveBeenCalledWith({
+      events: [
+        expect.objectContaining({
+          source_type: "review",
+          source_id: "epub:book@u7:4",
+          content_id: "321",
+        }),
+      ],
+    });
+    tracker.dispose();
+  });
+
   it("backs off after auth failures instead of retrying every flush tick", async () => {
     const tracker = createAnalyticsTracker({
       authFailureBackoffMs: 60000,

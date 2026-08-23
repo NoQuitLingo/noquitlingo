@@ -106,6 +106,12 @@ const sharedMocks = vi.hoisted(() => ({
   useWordExplainer: vi.fn(),
   handleWordClick: vi.fn(),
 }));
+const reviewActivityMocks = vi.hoisted(() => ({
+  options: [] as Array<Record<string, unknown>>,
+  recordInteraction: vi.fn(),
+  flush: vi.fn(async () => undefined),
+  stop: vi.fn(async () => undefined),
+}));
 
 const globalStateMocks = vi.hoisted(() => ({
   activeWordbookWords: [] as string[],
@@ -296,6 +302,7 @@ vi.mock("../../utils/ReadingTracker", () => ({
 vi.mock("./WordInspector", () => ({
   default: (props: {
     onMarkAsKnown: (word: string) => void | Promise<void>;
+    onUserActivity?: () => void;
     showVocabularyActions?: boolean;
   }) => (
     <div>
@@ -304,6 +311,9 @@ vi.mock("./WordInspector", () => ({
       </span>
       <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
         Mark selected known
+      </button>
+      <button type="button" onClick={props.onUserActivity}>
+        Inspector activity
       </button>
     </div>
   ),
@@ -359,6 +369,17 @@ vi.mock("../../hooks/useHighlightState", () => ({
   useHighlightState: () => highlightStateMocks,
 }));
 
+vi.mock("../../hooks/useReviewActivityTracker", () => ({
+  useReviewActivityTracker: (options: Record<string, unknown>) => {
+    reviewActivityMocks.options.push(options);
+    return {
+      recordInteraction: reviewActivityMocks.recordInteraction,
+      flush: reviewActivityMocks.flush,
+      stop: reviewActivityMocks.stop,
+    };
+  },
+}));
+
 const getArticleReviewSidebar = () => {
   const sidebar = screen.getByText(/Review targets/i).closest("aside");
   expect(sidebar).not.toBeNull();
@@ -406,6 +427,10 @@ describe("ReadingMode behavior", () => {
     readingTrackerMocks.getPendingReadingProgress.mockReturnValue(null);
     sharedMocks.useWordExplainer.mockReset();
     sharedMocks.handleWordClick.mockReset();
+    reviewActivityMocks.options.length = 0;
+    reviewActivityMocks.recordInteraction.mockReset();
+    reviewActivityMocks.flush.mockClear();
+    reviewActivityMocks.stop.mockClear();
     apiAuthMocks.apiGet.mockReset();
     apiAuthMocks.apiPost.mockReset();
     apiAuthMocks.apiPut.mockReset();
@@ -673,6 +698,48 @@ describe("ReadingMode behavior", () => {
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByText("Reading Mode")).toBeVisible();
+  });
+
+  it("starts Article Review activity only after a valid domain session", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(reviewActivityMocks.options.at(-1)).toEqual({
+      item: null,
+      enabled: true,
+    });
+    await screen.findByText(/Review session #42 is active/i);
+    await waitFor(() => {
+      expect(reviewActivityMocks.options.at(-1)).toEqual({
+        item: {
+          reviewKind: "article",
+          reviewItemId: "12",
+          reviewMode: "due",
+          sourceType: "epub",
+          sourceId: "epub:book-one:0",
+          reviewSessionId: "42",
+        },
+        enabled: true,
+      });
+    });
+    expect(readingTrackerMocks.construct).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Inspector activity" }),
+    );
+    expect(reviewActivityMocks.recordInteraction).toHaveBeenCalledOnce();
   });
 
   it("disables global lookup logging in content review mode", async () => {
@@ -2281,6 +2348,7 @@ describe("ReadingMode behavior", () => {
     await waitFor(() => {
       expect(screen.getByText(/Review session #42 is active/i)).toBeVisible();
     });
+    reviewActivityMocks.stop.mockClear();
 
     await user.click(screen.getByRole("button", { name: /mark opaque/i }));
 
@@ -2311,10 +2379,52 @@ describe("ReadingMode behavior", () => {
         "/api/reading-review/sessions/42/complete",
         {},
       );
+      expect(reviewActivityMocks.stop).toHaveBeenCalledWith("route_exit");
     });
     expect(apiAuthMocks.apiPost).not.toHaveBeenCalledWith(
       "/api/vocabulary/log",
       expect.anything(),
+    );
+  });
+
+  it("keeps Article Review activity running when completion fails", async () => {
+    const user = userEvent.setup();
+    const defaultPost = apiAuthMocks.apiPost.getMockImplementation();
+    apiAuthMocks.apiPost.mockImplementation((...args) => {
+      if (String(args[0]).endsWith("/sessions/42/complete")) {
+        return Promise.reject(new Error("complete failed"));
+      }
+      return defaultPost?.(...args);
+    });
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText(/Review session #42 is active/i);
+    reviewActivityMocks.stop.mockClear();
+    await user.click(screen.getByRole("button", { name: /complete & next/i }));
+
+    expect(
+      await screen.findByText("Failed to complete reading review"),
+    ).toBeVisible();
+    expect(reviewActivityMocks.stop).not.toHaveBeenCalled();
+    expect(reviewActivityMocks.options.at(-1)).toEqual(
+      expect.objectContaining({
+        item: expect.objectContaining({
+          reviewKind: "article",
+          reviewSessionId: "42",
+        }),
+      }),
     );
   });
 

@@ -10,6 +10,7 @@ SentenceReviewRating = Literal["Again", "Good", "Easy"]
 class ReviewQueueItem(BaseModel):
     id: int
     source_id: str
+    source_type: Optional[str] = None
     sentence_index: int
     sentence_text: str
     source_title: Optional[str] = None

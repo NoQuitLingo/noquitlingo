@@ -3,7 +3,22 @@ import { AppState, type AppStateStatus } from "react-native";
 import { act, cleanup, render } from "@testing-library/react-native/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type {
+  ReviewActivityItem,
+  ReviewActivityMode,
+} from "@lumoralingo/shared";
 import { useMobileReviewActivityTracker } from "./useMobileReviewActivityTracker";
+
+const sentenceItem = (
+  reviewItemId: string,
+  reviewMode: ReviewActivityMode,
+): ReviewActivityItem => ({
+  reviewKind: "sentence",
+  reviewItemId,
+  reviewMode,
+  sourceType: "epub",
+  sourceId: `epub:book:${reviewItemId}`,
+});
 
 const analyticsMocks = vi.hoisted(() => ({
   flushAnalyticsTrackerNow: vi.fn(async () => undefined),
@@ -43,7 +58,7 @@ describe("useMobileReviewActivityTracker", () => {
       itemId: string;
       mode: "due" | "random";
     }) {
-      useMobileReviewActivityTracker({ itemId, mode });
+      useMobileReviewActivityTracker({ item: sentenceItem(itemId, mode) });
       return React.createElement("ReviewActivityHarness");
     }
 
@@ -57,9 +72,14 @@ describe("useMobileReviewActivityTracker", () => {
     expect(analyticsMocks.trackEvent).toHaveBeenLastCalledWith(
       expect.objectContaining({
         source: "mobile",
+        source_id: "epub:book:101",
         content_id: "101",
         duration_ms: 3_000,
         attributes: expect.objectContaining({
+          review_kind: "sentence",
+          review_item_id: "101",
+          source_type: "epub",
+          source_id: "epub:book:101",
           flush_reason: "background",
           foreground: false,
         }),
@@ -101,7 +121,7 @@ describe("useMobileReviewActivityTracker", () => {
       itemId: string;
       mode: "due" | "random";
     }) {
-      useMobileReviewActivityTracker({ itemId, mode });
+      useMobileReviewActivityTracker({ item: sentenceItem(itemId, mode) });
       return React.createElement("ReviewActivityHarness");
     }
 

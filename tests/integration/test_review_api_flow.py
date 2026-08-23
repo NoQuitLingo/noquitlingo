@@ -102,6 +102,31 @@ async def test_review_time_keeps_unmigrated_history_without_double_counting_copi
             ),
             UserActionEvent(
                 user_id="default_user",
+                event_name="review_active_delta",
+                event_version=2,
+                module="review",
+                action="active_delta",
+                source="mobile",
+                source_type="review",
+                source_id="epub:article:1",
+                content_id="article-item",
+                session_id="review-session-article",
+                duration_ms=2_500,
+                client_event_id="review-active-v2:review-session-article:1",
+                dedupe_key="review-active-v2:review-session-article:1",
+                attributes={
+                    "sequence": 1,
+                    "review_kind": "article",
+                    "review_session_id": "article-domain-session-1",
+                    "source_type": "epub",
+                    "source_id": "epub:article:1",
+                    "timing_authority": "review_active_v2",
+                },
+                occurred_at=occurred_at,
+                received_at=occurred_at,
+            ),
+            UserActionEvent(
+                user_id="default_user",
                 event_name="review_submit",
                 event_version=2,
                 module="review",
@@ -125,7 +150,9 @@ async def test_review_time_keeps_unmigrated_history_without_double_counting_copi
         user_id="default_user",
     )
 
-    assert totals["review_seconds"] == 11
+    assert totals["sentence_review_seconds"] == 11
+    assert totals["article_review_seconds"] == 2
+    assert totals["review_seconds"] == 13
 
     daily = await fetch_daily_study_data(
         db_session,
@@ -136,7 +163,9 @@ async def test_review_time_keeps_unmigrated_history_without_double_counting_copi
     review_day = next(
         row for row in daily["daily"] if row["date"] == occurred_at.date().isoformat()
     )
-    assert review_day["review"] == 11
+    assert review_day["sentence_review"] == 11
+    assert review_day["article_review"] == 2
+    assert review_day["review"] == 13
 
 
 @pytest.mark.asyncio
@@ -223,7 +252,9 @@ async def test_create_answer_and_correct_sentence_review_flow(client, db_session
     random_response = await client.get("/api/review/random?limit=10")
     assert random_response.status_code == 200
     random_items = random_response.json()["items"]
-    assert any(item["id"] == item_id for item in random_items)
+    created_random_item = next(item for item in random_items if item["id"] == item_id)
+    assert created_random_item["source_id"] == "manual:integration-review"
+    assert created_random_item["source_type"] == "manual"
 
     due_response = await client.get("/api/review/queue?limit=10")
     assert due_response.status_code == 200

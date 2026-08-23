@@ -166,10 +166,20 @@ export function normalizeArticleDetail(
   return normalized;
 }
 
-export function useArticleReader(articleId: string) {
+export type ArticleReaderTrackingOwner = "reading" | "review";
+
+export interface UseArticleReaderOptions {
+  trackingOwner?: ArticleReaderTrackingOwner;
+}
+
+export function useArticleReader(
+  articleId: string,
+  options: UseArticleReaderOptions = {},
+) {
+  const trackingOwner = options.trackingOwner ?? "reading";
   // 1. Fetch Article Data
   const query = useQuery({
-    queryKey: ["article", articleId],
+    queryKey: ["article", articleId, trackingOwner],
     queryFn: async () => {
       const raw = (await readingApi.getArticleDetail(articleId)) as Record<
         string,
@@ -200,7 +210,9 @@ export function useArticleReader(articleId: string) {
         normalized.highlightSet = fallbackMap;
       }
 
-      return mergePendingReadingProgress(articleId, normalized);
+      return trackingOwner === "reading"
+        ? mergePendingReadingProgress(articleId, normalized)
+        : normalized;
     },
     enabled: !!articleId,
     retry: shouldRetryArticleReaderRequest,
@@ -238,8 +250,9 @@ export function useArticleReader(articleId: string) {
     articleId: trackerArticleId,
     articleTitle: article?.title || "",
     sentences,
-    sourceType: "epub", // Assuming EPUB for now
+    sourceType: article?.source_type || "epub",
     initialProgressSuppressed,
+    enabled: trackingOwner === "reading",
   });
 
   return {

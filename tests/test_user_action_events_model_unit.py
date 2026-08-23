@@ -11,6 +11,7 @@ def test_user_action_event_table_shape_and_constraints():
         "module",
         "action",
         "source",
+        "source_id",
         "occurred_at",
         "dedupe_key",
         "attributes",

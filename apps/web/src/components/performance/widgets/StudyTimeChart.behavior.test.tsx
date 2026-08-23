@@ -40,6 +40,30 @@ describe("StudyTimeChart", () => {
     );
   });
 
+  it("keeps Sentence and Article detail inside one Review series", () => {
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-08-23",
+            total: 180,
+            reading: 0,
+            sentence_study: 0,
+            voice: 0,
+            sentence_review: 60,
+            article_review: 120,
+            review: 180,
+          } satisfies DailyStudyItem,
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Hide / })).toHaveLength(8);
+    expect(screen.getAllByText("Review").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Sentence Review")).toBeNull();
+    expect(screen.queryByText("Article Review")).toBeNull();
+  });
+
   it("keeps long tooltip labels separated from values", () => {
     render(
       <StudyTimeChart

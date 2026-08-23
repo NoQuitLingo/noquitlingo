@@ -6,6 +6,7 @@ export type SentenceReviewRating = "Again" | "Good" | "Easy";
 export interface ReviewQueueItem {
   id: number;
   source_id: string;
+  source_type?: string | null;
   sentence_index: number;
   sentence_text: string;
   source_title?: string | null;

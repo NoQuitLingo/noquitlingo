@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import {
   buildReviewAnswerAnalyticsEvent,
   createFocusedSentenceLearningContextSurface,
+  resolveReviewSourceType,
   useCollocationLoader,
   useReviewQueue,
   type LookupOrigin,
@@ -70,11 +71,24 @@ const ReviewQueue = () => {
     handleSkipHelp,
     retryHelp,
   } = useReviewQueue({ onAnswerAccepted });
+  const reviewActivityItem = useMemo(
+    () =>
+      currentItem
+        ? {
+            reviewKind: "sentence" as const,
+            reviewItemId: String(currentItem.id),
+            reviewMode: isRandomMode ? ("random" as const) : ("due" as const),
+            sourceType: resolveReviewSourceType(
+              currentItem.source_id,
+              currentItem.source_type,
+            ),
+            sourceId: currentItem.source_id,
+          }
+        : null,
+    [currentItem, isRandomMode],
+  );
   const { recordInteraction: recordReviewInteraction } =
-    useReviewActivityTracker({
-      itemId: currentItem ? String(currentItem.id) : null,
-      mode: isRandomMode ? "random" : "due",
-    });
+    useReviewActivityTracker({ item: reviewActivityItem });
 
   const { getCollocations, loadCollocations } = useCollocationLoader({
     prefetchAhead: 3,

@@ -1,5 +1,7 @@
+import { useMemo } from "react";
 import {
   buildReviewAnswerAnalyticsEvent,
+  resolveReviewSourceType,
   useReviewQueue,
   type ReviewAnswerAcceptedEvent,
   type ReviewExplanationStreamer,
@@ -83,7 +85,11 @@ const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
   return cleanup;
 };
 
-export function useMobileReviewQueue(options: ReviewQueueOptions = {}) {
+interface MobileReviewQueueOptions extends ReviewQueueOptions {
+  activityEnabled?: boolean;
+}
+
+export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
   const reviewQueue = useReviewQueue({
     ...options,
     streamExplanation:
@@ -93,9 +99,27 @@ export function useMobileReviewQueue(options: ReviewQueueOptions = {}) {
       options.onAnswerAccepted?.(event);
     },
   });
+  const reviewActivityItem = useMemo(
+    () =>
+      reviewQueue.currentItem
+        ? {
+            reviewKind: "sentence" as const,
+            reviewItemId: String(reviewQueue.currentItem.id),
+            reviewMode: reviewQueue.isRandomMode
+              ? ("random" as const)
+              : ("due" as const),
+            sourceType: resolveReviewSourceType(
+              reviewQueue.currentItem.source_id,
+              reviewQueue.currentItem.source_type,
+            ),
+            sourceId: reviewQueue.currentItem.source_id,
+          }
+        : null,
+    [reviewQueue.currentItem, reviewQueue.isRandomMode],
+  );
   const { recordInteraction } = useMobileReviewActivityTracker({
-    itemId: reviewQueue.currentItem ? String(reviewQueue.currentItem.id) : null,
-    mode: reviewQueue.isRandomMode ? "random" : "due",
+    item: reviewActivityItem,
+    enabled: options.activityEnabled ?? true,
   });
 
   return {

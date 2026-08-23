@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import {
   buildReviewActiveAnalyticsEvent,
   ReviewActivityTracker,
-  type ReviewActivityMode,
+  type ReviewActivityFlushReason,
   type ReviewActivityItem,
 } from "@lumoralingo/shared";
 import {
@@ -12,8 +12,8 @@ import {
 } from "../utils/analyticsTracker";
 
 interface UseReviewActivityTrackerOptions {
-  itemId: string | null;
-  mode: ReviewActivityMode;
+  item: ReviewActivityItem | null;
+  enabled?: boolean;
 }
 
 const reportTrackerError = (error: unknown) => {
@@ -21,8 +21,8 @@ const reportTrackerError = (error: unknown) => {
 };
 
 export function useReviewActivityTracker({
-  itemId,
-  mode,
+  item,
+  enabled = true,
 }: UseReviewActivityTrackerOptions) {
   const trackerRef = useRef<ReviewActivityTracker | null>(null);
   const activeItemRef = useRef<ReviewActivityItem | null>(null);
@@ -43,7 +43,7 @@ export function useReviewActivityTracker({
     const tracker = trackerRef.current;
     if (!tracker) return;
 
-    if (!itemId) {
+    if (!enabled || !item) {
       if (activeItemRef.current) {
         activeItemRef.current = null;
         void tracker.stop("route_exit").catch(reportTrackerError);
@@ -51,16 +51,15 @@ export function useReviewActivityTracker({
       return;
     }
 
-    const nextItem = { itemId, mode };
     if (!activeItemRef.current) {
-      activeItemRef.current = nextItem;
-      tracker.start(nextItem);
+      activeItemRef.current = item;
+      tracker.start(item);
       return;
     }
 
-    activeItemRef.current = nextItem;
-    void tracker.changeItem(nextItem).catch(reportTrackerError);
-  }, [itemId, mode]);
+    activeItemRef.current = item;
+    void tracker.changeItem(item).catch(reportTrackerError);
+  }, [enabled, item]);
 
   useEffect(() => {
     const tracker = trackerRef.current;
@@ -79,6 +78,7 @@ export function useReviewActivityTracker({
     document.addEventListener("pointerdown", recordInteraction, true);
     document.addEventListener("touchstart", recordInteraction, true);
     document.addEventListener("keydown", recordInteraction, true);
+    document.addEventListener("input", recordInteraction, true);
     document.addEventListener("scroll", recordInteraction, true);
     document.addEventListener("wheel", recordInteraction, true);
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -88,6 +88,7 @@ export function useReviewActivityTracker({
       document.removeEventListener("pointerdown", recordInteraction, true);
       document.removeEventListener("touchstart", recordInteraction, true);
       document.removeEventListener("keydown", recordInteraction, true);
+      document.removeEventListener("input", recordInteraction, true);
       document.removeEventListener("scroll", recordInteraction, true);
       document.removeEventListener("wheel", recordInteraction, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -101,5 +102,19 @@ export function useReviewActivityTracker({
     trackerRef.current?.recordInteraction();
   }, []);
 
-  return { recordInteraction };
+  const flush = useCallback(
+    (reason: ReviewActivityFlushReason = "manual") =>
+      trackerRef.current?.flush(reason) ?? Promise.resolve(),
+    [],
+  );
+
+  const stop = useCallback(
+    (reason: "route_exit" | "unmount" = "route_exit") => {
+      activeItemRef.current = null;
+      return trackerRef.current?.stop(reason) ?? Promise.resolve();
+    },
+    [],
+  );
+
+  return { recordInteraction, flush, stop };
 }

@@ -39,7 +39,7 @@ from app.services.core.log_collector import (
     LogSource,
     log_collector,
 )
-from app.services.core.source_id import parse_epub_source_id
+from app.services.core.source_id import get_source_type, parse_epub_source_id
 from app.services.learning import review_command_service
 from app.services.learning.review_projection_service import (
     project_review_items_for_user,
@@ -84,6 +84,7 @@ async def _review_source_metadata_by_id(
     result = await db.execute(
         select(
             SourceItemUnit.source_id,
+            SourceItemUnit.source_type,
             SourceItemUnit.title.label("chapter_title"),
             SourceItem,
         )
@@ -96,6 +97,7 @@ async def _review_source_metadata_by_id(
         source_item = row.SourceItem
         cover = build_shelf_cover_resource(source_item, include_cover=True)
         metadata_by_source_id[row.source_id] = {
+            "source_type": row.source_type,
             "source_title": source_item.title,
             "chapter_title": row.chapter_title,
             "cover_url": (cover.image_url if cover else None)
@@ -113,6 +115,8 @@ def _build_review_queue_item(
     return ReviewQueueItem(
         id=item.id,
         source_id=item.source_id,
+        source_type=metadata.get("source_type")
+        or get_source_type(item.source_id, default="unknown"),
         sentence_index=item.sentence_index,
         sentence_text=item.sentence_text,
         source_title=metadata.get("source_title"),

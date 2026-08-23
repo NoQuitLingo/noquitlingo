@@ -1,4 +1,5 @@
 export type ReviewActivityMode = "due" | "random";
+export type ReviewActivityKind = "sentence" | "article";
 
 export type ReviewActivityFlushReason =
   | "heartbeat"
@@ -10,8 +11,12 @@ export type ReviewActivityFlushReason =
   | "manual";
 
 export interface ReviewActivityItem {
-  itemId: string;
-  mode: ReviewActivityMode;
+  reviewKind: ReviewActivityKind;
+  reviewItemId: string;
+  reviewMode: ReviewActivityMode;
+  sourceType: string;
+  sourceId: string;
+  reviewSessionId?: string;
 }
 
 export interface ReviewActiveDelta {
@@ -19,8 +24,12 @@ export interface ReviewActiveDelta {
   sessionId: string;
   sequence: number;
   dedupeKey: string;
-  itemId: string;
-  mode: ReviewActivityMode;
+  reviewKind: ReviewActivityKind;
+  reviewItemId: string;
+  reviewMode: ReviewActivityMode;
+  sourceType: string;
+  sourceId: string;
+  reviewSessionId?: string;
   durationMs: number;
   reason: ReviewActivityFlushReason;
   occurredAt: string;
@@ -30,12 +39,24 @@ export interface ReviewActiveDelta {
 
 export type ReviewActivityAnalyticsSource = "web" | "mobile" | "desktop";
 
+export const resolveReviewSourceType = (
+  sourceId: string,
+  sourceType?: string | null,
+): string => {
+  const explicitType = sourceType?.trim();
+  if (explicitType) return explicitType;
+  const separatorIndex = sourceId.indexOf(":");
+  if (separatorIndex > 0) return sourceId.slice(0, separatorIndex);
+  return "unknown";
+};
+
 export interface ReviewActiveAnalyticsEvent {
   event_name: "review_active_delta";
   module: "review";
   action: "active_delta";
   source: ReviewActivityAnalyticsSource;
   source_type: "review";
+  source_id: string;
   content_id: string;
   session_id: string;
   duration_ms: number;
@@ -45,7 +66,12 @@ export interface ReviewActiveAnalyticsEvent {
   occurred_at: string;
   attributes: {
     sequence: number;
+    review_kind: ReviewActivityKind;
     review_mode: ReviewActivityMode;
+    review_item_id: string;
+    review_session_id?: string;
+    source_type: string;
+    source_id: string;
     flush_reason: ReviewActivityFlushReason;
     foreground: boolean;
     idle: boolean;
@@ -62,7 +88,8 @@ export const buildReviewActiveAnalyticsEvent = (
   action: "active_delta",
   source,
   source_type: "review",
-  content_id: delta.itemId,
+  source_id: delta.sourceId,
+  content_id: delta.reviewItemId,
   session_id: delta.sessionId,
   duration_ms: delta.durationMs,
   event_version: 2,
@@ -71,7 +98,14 @@ export const buildReviewActiveAnalyticsEvent = (
   occurred_at: delta.occurredAt,
   attributes: {
     sequence: delta.sequence,
-    review_mode: delta.mode,
+    review_kind: delta.reviewKind,
+    review_mode: delta.reviewMode,
+    review_item_id: delta.reviewItemId,
+    ...(delta.reviewSessionId
+      ? { review_session_id: delta.reviewSessionId }
+      : {}),
+    source_type: delta.sourceType,
+    source_id: delta.sourceId,
     flush_reason: delta.reason,
     foreground: delta.foreground,
     idle: delta.idle,
@@ -228,7 +262,14 @@ export class ReviewActivityTracker {
       this.start(item);
       return;
     }
-    if (this.item.itemId === item.itemId && this.item.mode === item.mode)
+    if (
+      this.item.reviewKind === item.reviewKind &&
+      this.item.reviewItemId === item.reviewItemId &&
+      this.item.reviewMode === item.reviewMode &&
+      this.item.sourceType === item.sourceType &&
+      this.item.sourceId === item.sourceId &&
+      this.item.reviewSessionId === item.reviewSessionId
+    )
       return;
 
     const now = this.readNow();
@@ -330,8 +371,14 @@ export class ReviewActivityTracker {
         sessionId: this.sessionId,
         sequence: this.sequence,
         dedupeKey: `review-active-v2:${this.sessionId}:${this.sequence}`,
-        itemId: this.item.itemId,
-        mode: this.item.mode,
+        reviewKind: this.item.reviewKind,
+        reviewItemId: this.item.reviewItemId,
+        reviewMode: this.item.reviewMode,
+        sourceType: this.item.sourceType,
+        sourceId: this.item.sourceId,
+        ...(this.item.reviewSessionId
+          ? { reviewSessionId: this.item.reviewSessionId }
+          : {}),
         durationMs,
         reason,
         occurredAt: new Date(now).toISOString(),

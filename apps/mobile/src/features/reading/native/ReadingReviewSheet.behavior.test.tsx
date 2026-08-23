@@ -62,6 +62,7 @@ describe("ReadingReviewSheet behavior", () => {
       onClose: vi.fn(),
       onJumpToSentence: vi.fn(),
       onComplete: vi.fn(),
+      onUserActivity: vi.fn(),
     };
 
     renderWithProviders(
@@ -86,6 +87,9 @@ describe("ReadingReviewSheet behavior", () => {
     expect(screen.getByText("Looked up again")).toBeTruthy();
     expect(screen.getByText("To review")).toBeTruthy();
     expect(screen.getByText(/Any lookup you make is still saved/)).toBeTruthy();
+
+    fireEvent(screen.getByTestId("reading-review-sheet"), "touchStart");
+    expect(handlers.onUserActivity).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("reading-review-target-11-focus"));
     expect(handlers.onJumpToSentence).toHaveBeenCalledWith(11);

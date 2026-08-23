@@ -4124,6 +4124,8 @@ export interface components {
             source: string;
             /** Source Type */
             source_type?: string | null;
+            /** Source Id */
+            source_id?: string | null;
             /** Content Id */
             content_id?: string | null;
             /** Session Id */
@@ -4171,6 +4173,8 @@ export interface components {
             source: string;
             /** Source Type */
             source_type?: string | null;
+            /** Source Id */
+            source_id?: string | null;
             /** Content Id */
             content_id?: string | null;
             /** Session Id */
@@ -7323,6 +7327,139 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PerformancePodcastChannel */
+        PerformancePodcastChannel: {
+            /** Feed Id */
+            feed_id: number;
+            /** Title */
+            title: string;
+            /** Image Url */
+            image_url?: string | null;
+            /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
+             * Total Minutes
+             * @default 0
+             */
+            total_minutes: number;
+        };
+        /** PerformanceReadingBreakdown */
+        PerformanceReadingBreakdown: {
+            /**
+             * Reading Mode
+             * @default 0
+             */
+            reading_mode: number;
+            /**
+             * Sentence Study
+             * @default 0
+             */
+            sentence_study: number;
+            /**
+             * Visual Reading Seconds
+             * @default 0
+             */
+            visual_reading_seconds: number;
+            /**
+             * Visual Reading Pages
+             * @default 0
+             */
+            visual_reading_pages: number;
+            /**
+             * Visual Reading Sources
+             * @default 0
+             */
+            visual_reading_sources: number;
+        };
+        /** PerformanceReadingStats */
+        PerformanceReadingStats: {
+            /**
+             * Total Words
+             * @default 0
+             */
+            total_words: number;
+            /**
+             * Sessions Count
+             * @default 0
+             */
+            sessions_count: number;
+            /**
+             * Articles Count
+             * @default 0
+             */
+            articles_count: number;
+            breakdown?: components["schemas"]["PerformanceReadingBreakdown"];
+        };
+        /** PerformanceResponse */
+        PerformanceResponse: {
+            study_time?: components["schemas"]["PerformanceStudyTime"];
+            reading_stats?: components["schemas"]["PerformanceReadingStats"];
+        };
+        /** PerformanceStudyTime */
+        PerformanceStudyTime: {
+            /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
+             * Total Minutes
+             * @default 0
+             */
+            total_minutes: number;
+            breakdown?: components["schemas"]["PerformanceStudyTimeBreakdown"];
+        };
+        /** PerformanceStudyTimeBreakdown */
+        PerformanceStudyTimeBreakdown: {
+            /**
+             * Sentence Study
+             * @default 0
+             */
+            sentence_study: number;
+            /**
+             * Reading
+             * @default 0
+             */
+            reading: number;
+            /**
+             * Voice
+             * @default 0
+             */
+            voice: number;
+            /**
+             * Sentence Review
+             * @default 0
+             */
+            sentence_review: number;
+            /**
+             * Article Review
+             * @default 0
+             */
+            article_review: number;
+            /**
+             * Review
+             * @default 0
+             */
+            review: number;
+            /**
+             * Podcast
+             * @default 0
+             */
+            podcast: number;
+            /**
+             * Visual Reading
+             * @default 0
+             */
+            visual_reading: number;
+            /**
+             * Youtube
+             * @default 0
+             */
+            youtube: number;
+        };
         /** PlainTextImportRequest */
         PlainTextImportRequest: {
             /** Title */
@@ -8451,6 +8588,8 @@ export interface components {
             id: number;
             /** Source Id */
             source_id: string;
+            /** Source Type */
+            source_type?: string | null;
             /** Sentence Index */
             sentence_index: number;
             /** Sentence Text */
@@ -8817,6 +8956,108 @@ export interface components {
             unclear_count: number;
             /** Current Index */
             current_index: number;
+        };
+        /** StudyTimeDetailResponse */
+        StudyTimeDetailResponse: {
+            /** Daily */
+            daily?: components["schemas"]["StudyTimePeriodRow"][];
+            /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /** Podcast Channels */
+            podcast_channels?: components["schemas"]["PerformancePodcastChannel"][];
+            meta?: components["schemas"]["StudyTimeMeta"];
+        };
+        /** StudyTimeMeta */
+        StudyTimeMeta: {
+            /** Requested Timezone */
+            requested_timezone?: string | null;
+            /** Resolved Timezone */
+            resolved_timezone?: string | null;
+            /** Granularity */
+            granularity?: ("day" | "week" | "month") | null;
+            /** Content Activity Date Source */
+            content_activity_date_source?: string | null;
+            /**
+             * Db Error
+             * @default false
+             */
+            db_error: boolean;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** StudyTimePeriodRow */
+        StudyTimePeriodRow: {
+            /** Date */
+            date: string;
+            /** Label */
+            label?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /**
+             * Sentence Study
+             * @default 0
+             */
+            sentence_study: number;
+            /**
+             * Reading
+             * @default 0
+             */
+            reading: number;
+            /**
+             * Visual Reading
+             * @default 0
+             */
+            visual_reading: number;
+            /**
+             * Youtube
+             * @default 0
+             */
+            youtube: number;
+            /**
+             * Voice
+             * @default 0
+             */
+            voice: number;
+            /**
+             * Sentence Review
+             * @default 0
+             */
+            sentence_review: number;
+            /**
+             * Article Review
+             * @default 0
+             */
+            article_review: number;
+            /**
+             * Review
+             * @default 0
+             */
+            review: number;
+            /**
+             * Podcast Normal
+             * @default 0
+             */
+            podcast_normal: number;
+            /**
+             * Podcast Intensive
+             * @default 0
+             */
+            podcast_intensive: number;
+            /**
+             * Podcast
+             * @default 0
+             */
+            podcast: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
         };
         /** SubscribeRequest */
         SubscribeRequest: {
@@ -10058,7 +10299,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PerformanceResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10094,7 +10335,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StudyTimeDetailResponse"];
                 };
             };
             /** @description Validation Error */

@@ -20,7 +20,11 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   }) => {
     mocks.reviewOptions.push(options);
     return {
-      currentItem: { id: 101 },
+      currentItem: {
+        id: 101,
+        source_id: "epub:book:4",
+        source_type: "epub",
+      },
       isRandomMode: true,
       handleAction: vi.fn(),
     };
@@ -61,8 +65,14 @@ describe("useMobileReviewQueue active-time cutover", () => {
     render(<Harness />);
 
     expect(mocks.activityOptions.at(-1)).toEqual({
-      itemId: "101",
-      mode: "random",
+      item: {
+        reviewKind: "sentence",
+        reviewItemId: "101",
+        reviewMode: "random",
+        sourceType: "epub",
+        sourceId: "epub:book:4",
+      },
+      enabled: true,
     });
     expect(result.recordReviewInteraction).toBe(mocks.recordInteraction);
 

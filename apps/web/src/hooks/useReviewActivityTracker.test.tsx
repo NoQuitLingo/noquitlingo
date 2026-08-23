@@ -2,7 +2,22 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type {
+  ReviewActivityItem,
+  ReviewActivityMode,
+} from "@lumoralingo/shared";
 import { useReviewActivityTracker } from "./useReviewActivityTracker";
+
+const sentenceItem = (
+  reviewItemId: string,
+  reviewMode: ReviewActivityMode,
+): ReviewActivityItem => ({
+  reviewKind: "sentence",
+  reviewItemId,
+  reviewMode,
+  sourceType: "epub",
+  sourceId: `epub:book:${reviewItemId}`,
+});
 
 const analyticsMocks = vi.hoisted(() => ({
   flushAnalyticsTrackerNow: vi.fn(async () => undefined),
@@ -38,7 +53,9 @@ describe("useReviewActivityTracker", () => {
   it("flushes heartbeat, item-change, hidden, and unmount deltas without counting hidden time", async () => {
     const hook = renderHook(
       ({ itemId, mode }: { itemId: string | null; mode: "due" | "random" }) =>
-        useReviewActivityTracker({ itemId, mode }),
+        useReviewActivityTracker({
+          item: itemId ? sentenceItem(itemId, mode) : null,
+        }),
       {
         initialProps: {
           itemId: "101",
@@ -55,8 +72,13 @@ describe("useReviewActivityTracker", () => {
         event_name: "review_active_delta",
         content_id: "101",
         duration_ms: 5_000,
+        source_id: "epub:book:101",
         attributes: expect.objectContaining({
+          review_kind: "sentence",
           review_mode: "due",
+          review_item_id: "101",
+          source_type: "epub",
+          source_id: "epub:book:101",
           flush_reason: "heartbeat",
         }),
       }),
@@ -123,7 +145,7 @@ describe("useReviewActivityTracker", () => {
       value: {},
     });
     const hook = renderHook(() =>
-      useReviewActivityTracker({ itemId: "101", mode: "due" }),
+      useReviewActivityTracker({ item: sentenceItem("101", "due") }),
     );
 
     await act(async () => {
@@ -146,11 +168,13 @@ describe("useReviewActivityTracker", () => {
   });
 
   it("refreshes the idle window from route-owned pointer interaction", async () => {
-    renderHook(() => useReviewActivityTracker({ itemId: "101", mode: "due" }));
+    renderHook(() =>
+      useReviewActivityTracker({ item: sentenceItem("101", "due") }),
+    );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(55_000);
-      document.dispatchEvent(new Event("pointerdown"));
+      document.dispatchEvent(new Event("input"));
       await vi.advanceTimersByTimeAsync(10_000);
     });
 

@@ -52,8 +52,9 @@ class _PodcastModeRow:
 @pytest.mark.asyncio
 async def test_get_performance_data_uses_v2_delta_and_v1_fallback_sources():
     # sentence_ms, sentence_words, sentence_articles, reading_s, reading_words,
-    # reading_active_days, reading_articles, voice_s, review_ms, podcast_s
-    result = _ExecResult(first=(0, 0, 0, 0, 0, 0, 0, 0, 0, 130))
+    # reading_active_days, reading_articles, voice_s, sentence_review_ms,
+    # article_review_ms, podcast_s, visual_s, visual_pages, visual_sources, youtube_s
+    result = _ExecResult(first=(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 130, 0, 0, 0, 0))
     session = _CaptureSession(result)
 
     out = await performance.get_performance_data(days=30, user_id="u1", db=session)

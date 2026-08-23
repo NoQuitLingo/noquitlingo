@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     onAnswerAccepted?: (event: Record<string, unknown>) => void;
   }>,
   trackEvent: vi.fn(),
+  activityOptions: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("react-router-dom", () => ({
@@ -27,9 +28,21 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   }) => {
     mocks.reviewQueueOptions.push(options);
     return {
-      queue: [{ id: 42, sentence_text: "The answer is opaque." }],
+      queue: [
+        {
+          id: 42,
+          sentence_text: "The answer is opaque.",
+          source_id: "epub:book:4",
+          source_type: "epub",
+        },
+      ],
       loading: false,
-      currentItem: { id: 42, sentence_text: "The answer is opaque." },
+      currentItem: {
+        id: 42,
+        sentence_text: "The answer is opaque.",
+        source_id: "epub:book:4",
+        source_type: "epub",
+      },
       currentIndex: 0,
       isSubmitting: false,
       selectedAction: null,
@@ -56,7 +69,10 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
 }));
 
 vi.mock("../hooks/useReviewActivityTracker", () => ({
-  useReviewActivityTracker: () => ({ recordInteraction: vi.fn() }),
+  useReviewActivityTracker: (options: Record<string, unknown>) => {
+    mocks.activityOptions.push(options);
+    return { recordInteraction: vi.fn() };
+  },
 }));
 
 vi.mock("../hooks/useWordExplainer", () => ({
@@ -125,10 +141,21 @@ describe("ReviewQueue dictionary lookup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.reviewQueueOptions.length = 0;
+    mocks.activityOptions.length = 0;
   });
 
   it("marks v2 answers as non-timing telemetry", () => {
     render(<ReviewQueue />);
+
+    expect(mocks.activityOptions.at(-1)).toEqual({
+      item: {
+        reviewKind: "sentence",
+        reviewItemId: "42",
+        reviewMode: "due",
+        sourceType: "epub",
+        sourceId: "epub:book:4",
+      },
+    });
 
     const onAnswerAccepted = mocks.reviewQueueOptions.at(-1)?.onAnswerAccepted;
     expect(onAnswerAccepted).toBeTypeOf("function");

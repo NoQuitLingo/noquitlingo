@@ -21,6 +21,8 @@ interface DailyStudyItem {
   youtube?: number;
   sentence_study: number;
   voice: number;
+  sentence_review?: number;
+  article_review?: number;
   review?: number;
   podcast?: number;
   podcast_normal?: number;

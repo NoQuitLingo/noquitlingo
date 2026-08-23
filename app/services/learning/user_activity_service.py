@@ -93,6 +93,43 @@ class UserActivityService:
             return False, "review_active_delta client_event_id does not match sequence"
         if event.attributes.get("review_mode") not in {"due", "random"}:
             return False, "review_active_delta review_mode is invalid"
+
+        if "review_kind" in event.attributes:
+            review_kind = event.attributes.get("review_kind")
+            if review_kind not in {"sentence", "article"}:
+                return False, "review_active_delta review_kind is invalid"
+
+            review_item_id = event.attributes.get("review_item_id")
+            if not isinstance(review_item_id, str) or not review_item_id.strip():
+                return False, "review_active_delta review_item_id is required"
+            if review_item_id != event.content_id:
+                return False, "review_active_delta review_item_id must match content_id"
+
+            original_source_type = event.attributes.get("source_type")
+            if (
+                not isinstance(original_source_type, str)
+                or not original_source_type.strip()
+            ):
+                return False, "review_active_delta source_type context is required"
+            original_source_id = event.attributes.get("source_id")
+            if (
+                not isinstance(original_source_id, str)
+                or not original_source_id.strip()
+            ):
+                return False, "review_active_delta source_id context is required"
+            if not (event.source_id or "").strip():
+                return False, "review_active_delta source_id is required"
+            if event.source_id != original_source_id:
+                return False, "review_active_delta source_id context does not match"
+
+            if review_kind == "article":
+                review_session_id = event.attributes.get("review_session_id")
+                if (
+                    not isinstance(review_session_id, str)
+                    or not review_session_id.strip()
+                ):
+                    return False, "review_active_delta review_session_id is required"
+
         if event.attributes.get("flush_reason") not in self.REVIEW_ACTIVE_FLUSH_REASONS:
             return False, "review_active_delta flush_reason is invalid"
         if type(event.attributes.get("foreground")) is not bool:
@@ -136,6 +173,7 @@ class UserActivityService:
                     "action": event.action,
                     "source": event.source,
                     "source_type": event.source_type,
+                    "source_id": event.source_id,
                     "content_id": event.content_id,
                     "session_id": event.session_id,
                     "duration_ms": event.duration_ms,

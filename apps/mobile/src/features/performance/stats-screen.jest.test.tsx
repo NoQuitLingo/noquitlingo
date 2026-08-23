@@ -474,6 +474,8 @@ describe("StatsScreen", () => {
           youtube: 180,
           sentence_study: 180,
           voice: 60,
+          sentence_review: 20,
+          article_review: 40,
           review: 60,
           podcast: 180,
           podcast_normal: 60,

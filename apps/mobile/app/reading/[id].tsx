@@ -25,6 +25,7 @@ import {
   type Collocation,
   type EpubTocItem,
   type LookupOrigin,
+  type ReviewActivityItem,
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
@@ -159,6 +160,8 @@ import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
+import { useMobileReviewActivityTracker } from "../../src/features/review/hooks/useMobileReviewActivityTracker";
+import { buildArticleReviewActivityItem } from "../../src/features/reading/articleReviewActivity";
 
 type InteractionHandle = {
   cancel?: () => void;
@@ -351,7 +354,9 @@ function ReadingScreen() {
 
   // Hooks
   const { article, isLoading, isFetching, error, errorCode, tracker, refetch } =
-    useArticleReader(id);
+    useArticleReader(id, {
+      trackingOwner: isContentReviewMode ? "review" : "reading",
+    });
   const {
     onPageView: trackPageView,
     onSentenceView: trackSentenceView,
@@ -401,6 +406,8 @@ function ReadingScreen() {
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [reviewActivityItem, setReviewActivityItem] =
+    useState<ReviewActivityItem | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
   const [pendingReviewSignalWrites, setPendingReviewSignalWrites] = useState(0);
@@ -440,6 +447,16 @@ function ReadingScreen() {
   const [isRichWindowExpanded, setIsRichWindowExpanded] = useState(false);
   const [isReaderScrolling, setIsReaderScrolling] = useState(false);
   const [isReaderFocused, setIsReaderFocused] = useState(false);
+  const {
+    recordInteraction: recordArticleReviewInteraction,
+    stop: stopArticleReviewActivity,
+  } = useMobileReviewActivityTracker({
+    item: reviewActivityItem,
+    enabled:
+      isReaderFocused &&
+      isContentReviewMode &&
+      reviewActivityItem?.reviewItemId === String(reviewItemId),
+  });
   const [restorePhase, setRestorePhaseState] =
     useState<ReaderRestorePhase>("idle");
   const [articleFetchSettledSourceId, setArticleFetchSettledSourceId] =
@@ -471,6 +488,7 @@ function ReadingScreen() {
 
   useEffect(() => {
     setReviewSessionId(null);
+    setReviewActivityItem(null);
     setReviewSignals({});
     setReviewTargets([]);
     setReviewResumeSentenceIndex(null);
@@ -496,11 +514,16 @@ function ReadingScreen() {
       .startSession(reviewItemId)
       .then((response) => {
         if (cancelled) return;
-        const nextSessionId = Number(response.session_id);
-        if (!Number.isFinite(nextSessionId)) {
-          throw new Error("Missing session_id");
+        const nextActivityItem = buildArticleReviewActivityItem(
+          response,
+          reviewItemId,
+        );
+        if (!nextActivityItem) {
+          throw new Error("Incomplete Reading Review session authority");
         }
+        const nextSessionId = Number(nextActivityItem.reviewSessionId);
         setReviewSessionId(nextSessionId);
+        setReviewActivityItem(nextActivityItem);
         setReviewSignals(
           Object.fromEntries(
             (response.signals || []).map((signal) => [
@@ -536,6 +559,7 @@ function ReadingScreen() {
       .catch((error) => {
         console.error("Failed to start mobile reading review session", error);
         if (!cancelled) {
+          setReviewActivityItem(null);
           setReviewTargets([]);
           setReviewEvidenceSentenceIndexes([]);
           setReviewHighlightCursor(null);
@@ -573,6 +597,8 @@ function ReadingScreen() {
     setIsReviewSubmitting(true);
     try {
       await readingReviewApi.completeSession(reviewSessionId);
+      await stopArticleReviewActivity("route_exit");
+      setReviewActivityItem(null);
       const fallbackRoute = mobileRoutes.tabReview({ tab: "reading" });
       let nextRoute = fallbackRoute;
       try {
@@ -604,6 +630,7 @@ function ReadingScreen() {
     router,
     reviewItemId,
     reviewSessionId,
+    stopArticleReviewActivity,
   ]);
 
   // Sentence Inspector State
@@ -1440,6 +1467,9 @@ function ReadingScreen() {
 
   const handleReaderScrollActivityChange = useCallback(
     (isScrolling: boolean) => {
+      if (isScrolling) {
+        recordArticleReviewInteraction();
+      }
       isReaderScrollingRef.current = isScrolling;
       if (isScrolling && viewableCollocationFlushTimeoutRef.current) {
         clearTimeout(viewableCollocationFlushTimeoutRef.current);
@@ -1449,7 +1479,7 @@ function ReadingScreen() {
         previous === isScrolling ? previous : isScrolling,
       );
     },
-    [],
+    [recordArticleReviewInteraction],
   );
 
   useEffect(() => {
@@ -2049,15 +2079,19 @@ function ReadingScreen() {
     [isContentReviewMode, setTrackerContentSource, trackPageView],
   );
 
-  const playTtsAudio = useCallback(async (text: string) => {
-    if (!text) return;
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      console.error("TTS playback failed", e);
-    }
-  }, []);
+  const playTtsAudio = useCallback(
+    async (text: string) => {
+      if (!text) return;
+      recordArticleReviewInteraction();
+      try {
+        await ttsSessionRef.current!.play(text);
+      } catch (e) {
+        if (e instanceof Error && e.name === "AbortError") return;
+        console.error("TTS playback failed", e);
+      }
+    },
+    [recordArticleReviewInteraction],
+  );
 
   const handleWordClick = useCallback(
     (
@@ -2067,6 +2101,7 @@ function ReadingScreen() {
       keyWord?: string,
       lookupOrigin?: LookupOrigin,
     ) => {
+      recordArticleReviewInteraction();
       const normalizedText = word.toLowerCase().trim();
       const sentenceIndex = resolveMarkerModeSentenceIndex(
         rendererSentenceIndex,
@@ -2245,6 +2280,7 @@ function ReadingScreen() {
       playTtsAudio,
       prefetchContextExplanation,
       resolveSentenceIndex,
+      recordArticleReviewInteraction,
       reviewSessionId,
       scheduleDeferredMarkerWork,
       trackWordClick,
@@ -2253,6 +2289,7 @@ function ReadingScreen() {
 
   const handleSentenceClick = useCallback(
     (text: string, unclearInfo?: any) => {
+      recordArticleReviewInteraction();
       trackEvent({
         event_name: "reading_sentence_tap",
         module: "reading",
@@ -2264,7 +2301,7 @@ function ReadingScreen() {
       setSelectedUnclearInfo(unclearInfo || null);
       setInspectorVisible(true);
     },
-    [id],
+    [id, recordArticleReviewInteraction],
   );
 
   const handleRendererSentencePress = useCallback(
@@ -2397,15 +2434,19 @@ function ReadingScreen() {
     [claimReaderProgressOwnership],
   );
 
-  const handleReviewJumpToSentence = useCallback((sentenceIndex: number) => {
-    setReviewSheetVisible(false);
-    setReviewHighlightCursor(sentenceIndex);
-    lastKnownSentenceIndexRef.current = sentenceIndex;
-    jumpToReadingReviewSentence({
-      renderer: rendererRef.current,
-      sentenceIndex,
-    });
-  }, []);
+  const handleReviewJumpToSentence = useCallback(
+    (sentenceIndex: number) => {
+      recordArticleReviewInteraction();
+      setReviewSheetVisible(false);
+      setReviewHighlightCursor(sentenceIndex);
+      lastKnownSentenceIndexRef.current = sentenceIndex;
+      jumpToReadingReviewSentence({
+        renderer: rendererRef.current,
+        sentenceIndex,
+      });
+    },
+    [recordArticleReviewInteraction],
+  );
 
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
@@ -2661,6 +2702,11 @@ function ReadingScreen() {
     setRestorePhase,
   ]);
 
+  const handleDictionaryUserActivity = useCallback(() => {
+    trackDictionaryInteraction();
+    recordArticleReviewInteraction();
+  }, [recordArticleReviewInteraction, trackDictionaryInteraction]);
+
   if (fallbackReason !== "ready") {
     return (
       <>
@@ -2681,6 +2727,7 @@ function ReadingScreen() {
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
+      onTouchStart={recordArticleReviewInteraction}
     >
       <Stack.Screen options={{ headerShown: false }} />
 
@@ -2940,6 +2987,7 @@ function ReadingScreen() {
           onClose={() => setReviewSheetVisible(false)}
           onJumpToSentence={handleReviewJumpToSentence}
           onComplete={() => void completeContentReview()}
+          onUserActivity={recordArticleReviewInteraction}
         />
       ) : null}
 
@@ -2972,7 +3020,7 @@ function ReadingScreen() {
             origin,
           )
         }
-        onUserActivity={trackDictionaryInteraction}
+        onUserActivity={handleDictionaryUserActivity}
         currentSentenceContext={explainer.currentSentenceContext}
         lookupSourceMeta={{
           sourceType: "epub",

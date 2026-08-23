@@ -24,6 +24,7 @@ interface ReadingReviewSheetProps {
   onClose: () => void;
   onJumpToSentence: (sentenceIndex: number) => void;
   onComplete: () => void;
+  onUserActivity?: () => void;
 }
 
 // Mobile counterpart of the desktop ReadingContentReviewSidebar. It presents
@@ -40,6 +41,7 @@ export function ReadingReviewSheet({
   onClose,
   onJumpToSentence,
   onComplete,
+  onUserActivity,
 }: ReadingReviewSheetProps) {
   const insets = useSafeAreaInsets();
   const actionsDisabled =
@@ -65,10 +67,17 @@ export function ReadingReviewSheet({
       testID="reading-review-modal"
       backdropTestID="reading-review-backdrop"
       visible
-      onDismiss={onClose}
+      onDismiss={() => {
+        onUserActivity?.();
+        onClose();
+      }}
       snapPoints={["100%"]}
     >
-      <View testID="reading-review-sheet" style={styles.sheet}>
+      <View
+        testID="reading-review-sheet"
+        style={styles.sheet}
+        onTouchStart={onUserActivity}
+      >
         <View style={styles.header}>
           <View style={styles.headerTextBlock}>
             <Text style={styles.eyebrow}>Article Review</Text>

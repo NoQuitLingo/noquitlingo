@@ -14,6 +14,7 @@ export interface AnalyticsTrackPayload {
   action: string;
   source?: AnalyticsSource;
   source_type?: string;
+  source_id?: string;
   content_id?: string;
   session_id?: string;
   duration_ms?: number;
@@ -34,6 +35,7 @@ interface AnalyticsQueueEvent {
   action: string;
   source: AnalyticsSource;
   source_type?: string;
+  source_id?: string;
   content_id?: string;
   session_id?: string;
   duration_ms?: number;
@@ -169,6 +171,9 @@ const parseStoredQueue = (raw: string | null): AnalyticsQueueEvent[] => {
           source,
           source_type: (item as any).source_type
             ? String((item as any).source_type)
+            : undefined,
+          source_id: (item as any).source_id
+            ? String((item as any).source_id)
             : undefined,
           content_id: (item as any).content_id
             ? String((item as any).content_id)
@@ -348,6 +353,7 @@ export function createAnalyticsTracker(options?: {
         action: payload.action,
         source: payload.source || "mobile",
         source_type: payload.source_type,
+        source_id: payload.source_id,
         content_id: payload.content_id,
         session_id: payload.session_id,
         duration_ms: payload.duration_ms,

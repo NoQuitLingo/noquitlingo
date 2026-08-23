@@ -10,6 +10,9 @@ export interface PerformanceData {
     history: Record<string, number>;
     breakdown?: {
       youtube?: number;
+      sentence_review?: number;
+      article_review?: number;
+      review?: number;
       [key: string]: number | undefined;
     };
   };

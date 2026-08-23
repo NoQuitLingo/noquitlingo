@@ -5,7 +5,21 @@ import {
   buildReviewAnswerAnalyticsEvent,
   ReviewActivityTracker,
   type ReviewActiveDelta,
+  type ReviewActivityItem,
+  type ReviewActivityMode,
 } from "./reviewActivityTracker";
+
+const sentenceItem = (
+  reviewItemId: string,
+  reviewMode: ReviewActivityMode,
+  sourceId = `epub:book:${reviewItemId}`,
+): ReviewActivityItem => ({
+  reviewKind: "sentence",
+  reviewItemId,
+  reviewMode,
+  sourceType: "epub",
+  sourceId,
+});
 
 const createHarness = (options?: {
   emitDelta?: (delta: ReviewActiveDelta) => Promise<void> | void;
@@ -87,8 +101,12 @@ describe("buildReviewActiveAnalyticsEvent", () => {
         sessionId: "review-session-1",
         sequence: 3,
         dedupeKey: "review-active-v2:review-session-1:3",
-        itemId: "101",
-        mode: "random",
+        reviewKind: "article",
+        reviewItemId: "101",
+        reviewMode: "due",
+        sourceType: "plain_text",
+        sourceId: "plain_text:essay:7",
+        reviewSessionId: "article-session-9",
         durationMs: 4_500,
         reason: "heartbeat",
         occurredAt: "2026-08-23T00:00:05.000Z",
@@ -104,6 +122,7 @@ describe("buildReviewActiveAnalyticsEvent", () => {
       action: "active_delta",
       source: "mobile",
       source_type: "review",
+      source_id: "plain_text:essay:7",
       content_id: "101",
       session_id: "review-session-1",
       duration_ms: 4_500,
@@ -113,7 +132,12 @@ describe("buildReviewActiveAnalyticsEvent", () => {
       occurred_at: "2026-08-23T00:00:05.000Z",
       attributes: {
         sequence: 3,
-        review_mode: "random",
+        review_kind: "article",
+        review_mode: "due",
+        review_item_id: "101",
+        review_session_id: "article-session-9",
+        source_type: "plain_text",
+        source_id: "plain_text:essay:7",
         flush_reason: "heartbeat",
         foreground: true,
         idle: false,
@@ -126,14 +150,14 @@ describe("buildReviewActiveAnalyticsEvent", () => {
 describe("ReviewActivityTracker", () => {
   it("accrues visible study across interactions and attributes item transitions once", async () => {
     const harness = createHarness();
-    harness.tracker.start({ itemId: "101", mode: "due" });
+    harness.tracker.start(sentenceItem("101", "due"));
 
     harness.setNow(2_500);
     harness.tracker.recordInteraction();
     harness.setNow(5_000);
     await harness.tracker.flush("heartbeat");
     harness.setNow(7_000);
-    await harness.tracker.changeItem({ itemId: "102", mode: "due" });
+    await harness.tracker.changeItem(sentenceItem("102", "due"));
     harness.setNow(9_000);
     await harness.tracker.stop("route_exit");
 
@@ -141,22 +165,22 @@ describe("ReviewActivityTracker", () => {
       {
         sessionId: "review-session-1",
         sequence: 1,
-        itemId: "101",
-        mode: "due",
+        reviewItemId: "101",
+        reviewMode: "due",
         durationMs: 5_000,
         reason: "heartbeat",
       },
       {
         sessionId: "review-session-1",
         sequence: 2,
-        itemId: "101",
+        reviewItemId: "101",
         durationMs: 2_000,
         reason: "item_change",
       },
       {
         sessionId: "review-session-1",
         sequence: 3,
-        itemId: "102",
+        reviewItemId: "102",
         durationMs: 2_000,
         reason: "route_exit",
       },
@@ -169,9 +193,42 @@ describe("ReviewActivityTracker", () => {
     expect(harness.cancelled).toEqual(["heartbeat-handle"]);
   });
 
+  it("flushes the immutable Article context before a session or source change", async () => {
+    const harness = createHarness();
+    harness.tracker.start({
+      reviewKind: "article",
+      reviewItemId: "301",
+      reviewMode: "due",
+      sourceType: "epub",
+      sourceId: "epub:book:1",
+      reviewSessionId: "article-session-1",
+    });
+
+    harness.setNow(2_000);
+    await harness.tracker.changeItem({
+      reviewKind: "article",
+      reviewItemId: "301",
+      reviewMode: "due",
+      sourceType: "epub",
+      sourceId: "epub:book:2",
+      reviewSessionId: "article-session-2",
+    });
+
+    expect(harness.deltas).toMatchObject([
+      {
+        reviewKind: "article",
+        reviewItemId: "301",
+        sourceId: "epub:book:1",
+        reviewSessionId: "article-session-1",
+        durationMs: 2_000,
+        reason: "item_change",
+      },
+    ]);
+  });
+
   it("stops at the 60-second idle cutoff and resumes only after interaction", async () => {
     const harness = createHarness();
-    harness.tracker.start({ itemId: "random-1", mode: "random" });
+    harness.tracker.start(sentenceItem("random-1", "random"));
 
     harness.setNow(70_000);
     await harness.tracker.flush("heartbeat");
@@ -183,12 +240,12 @@ describe("ReviewActivityTracker", () => {
 
     expect(harness.deltas).toMatchObject([
       {
-        mode: "random",
+        reviewMode: "random",
         durationMs: 60_000,
         idle: true,
       },
       {
-        mode: "random",
+        reviewMode: "random",
         durationMs: 5_000,
         idle: false,
       },
@@ -197,7 +254,7 @@ describe("ReviewActivityTracker", () => {
 
   it("flushes on background and never counts the hidden gap", async () => {
     const harness = createHarness();
-    harness.tracker.start({ itemId: "101", mode: "due" });
+    harness.tracker.start(sentenceItem("101", "due"));
 
     harness.setNow(3_000);
     await harness.tracker.setForeground(false, "hidden");
@@ -236,7 +293,7 @@ describe("ReviewActivityTracker", () => {
         attempts.push(delta);
       });
     const harness = createHarness({ emitDelta });
-    harness.tracker.start({ itemId: "101", mode: "due" });
+    harness.tracker.start(sentenceItem("101", "due"));
 
     harness.setNow(1_000);
     const firstFlush = harness.tracker.flush("heartbeat");
@@ -258,7 +315,7 @@ describe("ReviewActivityTracker", () => {
 
   it("splits delayed flushes into server-bounded deltas", async () => {
     const harness = createHarness();
-    harness.tracker.start({ itemId: "101", mode: "due" });
+    harness.tracker.start(sentenceItem("101", "due"));
 
     harness.setNow(55_000);
     harness.tracker.recordInteraction();
@@ -273,7 +330,7 @@ describe("ReviewActivityTracker", () => {
 
   it("owns the heartbeat scheduler and flushes accrued time", async () => {
     const harness = createHarness();
-    harness.tracker.start({ itemId: "101", mode: "due" });
+    harness.tracker.start(sentenceItem("101", "due"));
     harness.setNow(5_000);
 
     harness.runHeartbeat();

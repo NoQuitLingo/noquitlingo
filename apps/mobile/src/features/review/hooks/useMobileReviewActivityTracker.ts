@@ -4,8 +4,8 @@ import { AppState } from "react-native";
 import {
   buildReviewActiveAnalyticsEvent,
   ReviewActivityTracker,
+  type ReviewActivityFlushReason,
   type ReviewActivityItem,
-  type ReviewActivityMode,
 } from "@lumoralingo/shared";
 import {
   flushAnalyticsTrackerNow,
@@ -13,8 +13,8 @@ import {
 } from "../../../utils/analyticsTracker";
 
 interface UseMobileReviewActivityTrackerOptions {
-  itemId: string | null;
-  mode: ReviewActivityMode;
+  item: ReviewActivityItem | null;
+  enabled?: boolean;
 }
 
 const reportTrackerError = (error: unknown) => {
@@ -22,8 +22,8 @@ const reportTrackerError = (error: unknown) => {
 };
 
 export function useMobileReviewActivityTracker({
-  itemId,
-  mode,
+  item,
+  enabled = true,
 }: UseMobileReviewActivityTrackerOptions) {
   const trackerRef = useRef<ReviewActivityTracker | null>(null);
   const activeItemRef = useRef<ReviewActivityItem | null>(null);
@@ -43,7 +43,7 @@ export function useMobileReviewActivityTracker({
     const tracker = trackerRef.current;
     if (!tracker) return;
 
-    if (!itemId) {
+    if (!enabled || !item) {
       if (activeItemRef.current) {
         activeItemRef.current = null;
         void tracker.stop("route_exit").catch(reportTrackerError);
@@ -51,16 +51,15 @@ export function useMobileReviewActivityTracker({
       return;
     }
 
-    const nextItem = { itemId, mode };
     if (!activeItemRef.current) {
-      activeItemRef.current = nextItem;
-      tracker.start(nextItem);
+      activeItemRef.current = item;
+      tracker.start(item);
       return;
     }
 
-    activeItemRef.current = nextItem;
-    void tracker.changeItem(nextItem).catch(reportTrackerError);
-  }, [itemId, mode]);
+    activeItemRef.current = item;
+    void tracker.changeItem(item).catch(reportTrackerError);
+  }, [enabled, item]);
 
   useEffect(() => {
     const tracker = trackerRef.current;
@@ -83,5 +82,19 @@ export function useMobileReviewActivityTracker({
     trackerRef.current?.recordInteraction();
   }, []);
 
-  return { recordInteraction };
+  const flush = useCallback(
+    (reason: ReviewActivityFlushReason = "manual") =>
+      trackerRef.current?.flush(reason) ?? Promise.resolve(),
+    [],
+  );
+
+  const stop = useCallback(
+    (reason: "route_exit" | "unmount" = "route_exit") => {
+      activeItemRef.current = null;
+      return trackerRef.current?.stop(reason) ?? Promise.resolve();
+    },
+    [],
+  );
+
+  return { recordInteraction, flush, stop };
 }

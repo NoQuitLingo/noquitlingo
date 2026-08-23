@@ -15,8 +15,14 @@ from app.database import (
     get_daily_study_time,
 )
 from app.core.db import get_db, AsyncSessionLocal
+from app.models.core.performance_schemas import (
+    PerformanceResponse,
+    StudyTimeDetailResponse,
+)
 
 router = APIRouter()
+
+_PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v1"
 
 
 def _normalize_timezone(tz: str) -> tuple[str, str | None]:
@@ -30,7 +36,7 @@ def _normalize_timezone(tz: str) -> tuple[str, str | None]:
     return candidate, None
 
 
-@router.get("/api/performance")
+@router.get("/api/performance", response_model=PerformanceResponse)
 async def api_get_performance(
     days: int = Query(30, ge=7, le=365),
     granularity: Literal["day", "week", "month"] = Query("day"),
@@ -48,6 +54,7 @@ async def api_get_performance(
     cache_key = cache_service.namespaced(
         "stats",
         "performance",
+        _PERFORMANCE_SCHEMA_VERSION,
         "u",
         user_id,
         "days",
@@ -73,7 +80,7 @@ async def api_get_performance(
     return data
 
 
-@router.get("/api/performance/study-time")
+@router.get("/api/performance/study-time", response_model=StudyTimeDetailResponse)
 async def api_get_study_time_detail(
     days: int = Query(30, ge=7, le=365),
     granularity: Literal["day", "week", "month"] = Query("day"),
@@ -99,6 +106,7 @@ async def api_get_study_time_detail(
     cache_key = cache_service.namespaced(
         "stats",
         "study_time",
+        _PERFORMANCE_SCHEMA_VERSION,
         "u",
         user_id,
         "days",

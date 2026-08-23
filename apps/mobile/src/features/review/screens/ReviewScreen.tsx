@@ -1,9 +1,9 @@
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ArrowLeft, Brain } from "lucide-react-native";
-import { useRef, useEffect, useCallback, useMemo } from "react";
+import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
@@ -26,6 +26,13 @@ import {
 
 export default function ReviewScreen() {
   const router = useRouter();
+  const [isScreenFocused, setIsScreenFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => setIsScreenFocused(false);
+    }, []),
+  );
   const {
     queue,
     loading,
@@ -52,7 +59,7 @@ export default function ReviewScreen() {
     handleHelpResponse,
     handleSkipHelp,
     recordReviewInteraction,
-  } = useMobileReviewQueue();
+  } = useMobileReviewQueue({ activityEnabled: isScreenFocused });
 
   const {
     selectedWord,
