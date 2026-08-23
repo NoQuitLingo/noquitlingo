@@ -6046,6 +6046,15 @@ export interface components {
             /** Results */
             results?: components["schemas"]["DictionaryLookupResponse"][];
         };
+        /** DictionaryNote */
+        DictionaryNote: {
+            /** Text */
+            text: string;
+            /** Translation */
+            translation?: string | null;
+            /** Examples */
+            examples?: components["schemas"]["DictionaryExample"][];
+        };
         /** DictionaryPhrase */
         DictionaryPhrase: {
             /** Phrase */
@@ -6149,6 +6158,7 @@ export interface components {
             collocations?: components["schemas"]["DictionaryPhrase"][];
             /** Related Terms */
             related_terms?: components["schemas"]["DictionaryRelatedTerm"][];
+            note?: components["schemas"]["DictionaryNote"] | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
