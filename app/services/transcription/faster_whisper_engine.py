@@ -341,10 +341,11 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
         def flush_current() -> None:
             if not current_words:
                 return
+            # Faster Whisper's Word.word values retain tokenizer spacing. Joining
+            # them verbatim reconstructs compounds and punctuation; stripping each
+            # token and injecting spaces turns `self-centered` into `self -centered`.
             text = _normalize_word_text(
-                " ".join(
-                    (getattr(word, "word", "") or "").strip() for word in current_words
-                )
+                "".join(getattr(word, "word", "") or "" for word in current_words)
             )
             if not text:
                 current_words.clear()
