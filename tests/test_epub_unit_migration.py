@@ -1345,6 +1345,60 @@ async def test_progress_and_cursor_migrate_through_split_unit(db_session):
 
 
 @pytest.mark.asyncio
+async def test_progress_migration_preserves_user_activity_timestamps(db_session):
+    old = [_unit("epub:book@u7:0", 0, document_path="Text/a.xhtml", start=0, end=8)]
+    current = [_unit("epub:book@u8:0", 0, document_path="Text/a.xhtml", start=0, end=8)]
+    aliases = build_epub_unit_alias_payload(old, current)
+    activity_at = datetime(2026, 5, 7, 8, 30, tzinfo=UTC)
+    db_session.add_all(
+        [
+            ContentProgress(
+                user_id="u1",
+                source_type="epub",
+                source_id=old[0]["source_id"],
+                anchor_kind="sentence",
+                anchor_index=3,
+                created_at=activity_at,
+                updated_at=activity_at,
+                last_activity_at=activity_at,
+            ),
+            ContentProgressCursor(
+                user_id="u1",
+                source_type="epub",
+                content_id=old[0]["source_id"],
+                track_index=0,
+                position_seconds=4,
+                duration_seconds=8,
+                is_finished=False,
+                last_mode="reading",
+                locator={
+                    "kind": "sentence",
+                    "source_id": old[0]["source_id"],
+                    "sentence_index": 3,
+                    "total_sentences": 8,
+                },
+                created_at=activity_at,
+                updated_at=activity_at,
+                last_activity_at=activity_at,
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    await migrate_epub_unit_references_or_raise(db_session, aliases)
+    await db_session.flush()
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    assert progress is not None
+    assert cursor is not None
+    assert progress.last_activity_at.replace(tzinfo=UTC) == activity_at
+    assert cursor.last_activity_at.replace(tzinfo=UTC) == activity_at
+    assert progress.updated_at.replace(tzinfo=UTC) > activity_at
+    assert cursor.updated_at.replace(tzinfo=UTC) > activity_at
+
+
+@pytest.mark.asyncio
 async def test_completed_progress_remains_at_completed_target_anchor(db_session):
     old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
     current = [

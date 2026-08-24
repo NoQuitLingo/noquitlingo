@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.orm import ContentProgress
 from app.services.core.source_id import parse_source_id
+from app.services.learning.progress_activity import progress_activity_at
 
 
 class ComicCatalogProvider(Protocol):
@@ -26,7 +27,7 @@ def _progress_payload(progress: ContentProgress | None) -> dict[str, Any] | None
         "source_type": getattr(progress, "source_type", "comic"),
         "source_id": progress.source_id,
         "anchor": {"kind": progress.anchor_kind, "index": progress.anchor_index},
-        "updated_at": _iso(progress.updated_at),
+        "updated_at": _iso(progress_activity_at(progress)),
         "is_completed": bool(getattr(progress, "is_completed", False)),
         "completed_at": _iso(getattr(progress, "completed_at", None)),
     }
@@ -44,7 +45,10 @@ def normalize_comic_problem_reason(
         return None
 
     normalized_error = (error or "").strip().lower()
-    if "no supported image" in normalized_error or "no readable image" in normalized_error:
+    if (
+        "no supported image" in normalized_error
+        or "no readable image" in normalized_error
+    ):
         return "no_readable_pages"
     if "valid zip" in normalized_error or "zip/cbz" in normalized_error:
         return "unreadable_archive"
@@ -145,9 +149,13 @@ async def build_visual_reading_catalog(
         item_id = str(item.get("id") or item.get("filename") or f"comic-{index}")
         source_id = f"comic:{item_id}:0"
         seen_source_ids.add(source_id)
-        metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        metadata = (
+            item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        )
         metadata = dict(metadata)
-        error = metadata.get("error") if isinstance(metadata.get("error"), str) else None
+        error = (
+            metadata.get("error") if isinstance(metadata.get("error"), str) else None
+        )
         try:
             page_count = int(item.get("page_count") or 0)
         except (TypeError, ValueError):
@@ -177,7 +185,9 @@ async def build_visual_reading_catalog(
                     page_count=page_count,
                     problem_reason=problem_reason,
                 ),
-                "last_read_at": _iso(progress.updated_at if progress else None),
+                "last_read_at": _iso(
+                    progress_activity_at(progress) if progress else None
+                ),
                 "is_completed": bool(getattr(progress, "is_completed", False))
                 if progress
                 else False,
@@ -212,7 +222,7 @@ async def build_visual_reading_catalog(
                 },
                 "progress": _progress_payload(progress),
                 "card_state": "unreadable",
-                "last_read_at": _iso(progress.updated_at),
+                "last_read_at": _iso(progress_activity_at(progress)),
                 "is_completed": bool(getattr(progress, "is_completed", False)),
                 "completed_at": _iso(getattr(progress, "completed_at", None)),
                 "native_progress_label": None,

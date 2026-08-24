@@ -14,6 +14,7 @@ import logging
 from pathlib import Path
 
 from app.api.deps.auth import get_current_user_id
+from app.core.datetime_utils import utc_now
 from app.core.db import get_db
 from app.models.orm import ContentProgressCursor
 from app.services.content.audiobook.audiobook_identity import (
@@ -21,6 +22,7 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_progress_content_id,
     build_audiobook_progress_locator,
 )
+from app.services.learning.progress_activity import progress_activity_at
 from app.services.content.core.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.models.content.content_schemas import SourceType
@@ -102,6 +104,7 @@ async def get_audiobook_progress(
             "updated_at": None,
         }
 
+    activity_at = progress_activity_at(cursor)
     return {
         "book_id": book_id,
         "content_origin": origin,
@@ -110,7 +113,7 @@ async def get_audiobook_progress(
         "duration_seconds": cursor.duration_seconds,
         "is_finished": cursor.is_finished,
         "last_mode": cursor.last_mode,
-        "updated_at": cursor.updated_at.isoformat() if cursor.updated_at else None,
+        "updated_at": activity_at.isoformat() if activity_at else None,
     }
 
 
@@ -136,6 +139,7 @@ async def upsert_audiobook_progress(
         )
     )
     cursor = result.scalar_one_or_none()
+    now = utc_now()
     if not cursor:
         cursor = ContentProgressCursor(
             user_id=user_id,
@@ -147,6 +151,8 @@ async def upsert_audiobook_progress(
             is_finished=bool(req.is_finished),
             last_mode=req.last_mode,
             locator=progress_locator,
+            last_activity_at=now,
+            updated_at=now,
         )
         db.add(cursor)
     else:
@@ -155,12 +161,15 @@ async def upsert_audiobook_progress(
         cursor.duration_seconds = safe_duration
         cursor.is_finished = bool(req.is_finished)
         cursor.locator = progress_locator
+        cursor.last_activity_at = now
+        cursor.updated_at = now
         if req.last_mode is not None:
             cursor.last_mode = req.last_mode
 
     await db.commit()
     await db.refresh(cursor)
 
+    activity_at = progress_activity_at(cursor)
     return {
         "success": True,
         "book_id": book_id,
@@ -170,7 +179,7 @@ async def upsert_audiobook_progress(
         "duration_seconds": cursor.duration_seconds,
         "is_finished": cursor.is_finished,
         "last_mode": cursor.last_mode,
-        "updated_at": cursor.updated_at.isoformat() if cursor.updated_at else None,
+        "updated_at": activity_at.isoformat() if activity_at else None,
     }
 
 

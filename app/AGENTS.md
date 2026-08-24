@@ -202,6 +202,7 @@ app/
 |   |   |-- __init__.py
 |   |   |-- lexical_item.py
 |   |   |-- lexical_mastery_service.py
+|   |   |-- progress_activity.py
 |   |   |-- progress_cursor_service.py
 |   |   |-- reading_review_service.py
 |   |   |-- review_command_service.py
@@ -441,6 +442,7 @@ app/
 - `app/services/learning/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/learning/lexical_item.py`: 规范化账号级单词与短语身份。
 - `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
+- `app/services/learning/progress_activity.py`: 投影与排序时读取独立于技术更新时间的用户进度活动时钟。
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
 - `app/services/learning/reading_review_service.py`: 编排 Reading enrollment、Evidence、Session、Rating 映射、mastery 与队列投影。
 - `app/services/learning/review_command_service.py`: 编排 Sentence Review 注册、语义回答和当前回答改档。

@@ -754,11 +754,13 @@ async def save_content_progress(
         is_completed=is_completed,
         completed_at=now if is_completed else None,
         created_at=now,
+        last_activity_at=now,
         updated_at=now,
     )
     update_values = {
         "anchor_kind": anchor.kind,
         "anchor_index": canonical_anchor_index,
+        "last_activity_at": now,
         "updated_at": now,
     }
     if is_page_completion_source:
@@ -938,6 +940,7 @@ async def record_content_activity(
             anchor_index=int(canonical_anchor_index),
             word_counted_total=0,
             created_at=now,
+            last_activity_at=now,
             updated_at=now,
         )
         progress_insert = on_conflict_do_nothing_for_session(
@@ -956,6 +959,8 @@ async def record_content_activity(
             with_for_update_if_supported(progress_stmt, db)
         )
         locked_progress = progress_result.scalar_one_or_none()
+        if locked_progress is not None:
+            locked_progress.last_activity_at = now
         previous_counted_total = int(
             getattr(locked_progress, "word_counted_total", 0) or 0
         )
@@ -1036,6 +1041,7 @@ async def record_content_activity(
                     ),
                     else_=new_counted_total,
                 ),
+                last_activity_at=now,
                 updated_at=now,
             )
         )

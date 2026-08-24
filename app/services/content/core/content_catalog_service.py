@@ -18,6 +18,7 @@ from app.services.core.source_id import (
 from app.services.learning.review_projection_service import (
     project_review_items_for_user,
 )
+from app.services.learning.progress_activity import progress_activity_at
 
 
 EPUB_UNIT_METADATA_FIELDS = (
@@ -143,7 +144,7 @@ def build_content_progress_payload(progress_row, progress_total: int) -> dict:
 
     anchor_index = max(int(getattr(progress_row, "anchor_index", 0) or 0), 0)
     current_index = min(anchor_index + 1, total) if total > 0 else 0
-    updated_at = getattr(progress_row, "updated_at", None)
+    updated_at = progress_activity_at(progress_row)
     return {
         "anchor": {
             "kind": getattr(progress_row, "anchor_kind", "sentence"),
@@ -364,7 +365,7 @@ async def list_epub_articles_with_status(
                 ContentProgress.source_id,
                 ContentProgress.anchor_kind,
                 ContentProgress.anchor_index,
-                ContentProgress.updated_at,
+                ContentProgress.last_activity_at,
             )
             .where(ContentProgress.user_id == user_id)
             .where(ContentProgress.source_type == SourceType.EPUB.value)
@@ -518,7 +519,7 @@ async def get_article_status(
                 ContentProgress.source_id,
                 ContentProgress.anchor_kind,
                 ContentProgress.anchor_index,
-                ContentProgress.updated_at,
+                ContentProgress.last_activity_at,
             )
             .where(ContentProgress.user_id == user_id)
             .where(ContentProgress.source_type == SourceType.EPUB.value)

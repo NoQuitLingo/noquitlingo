@@ -184,6 +184,33 @@ async def test_audiobook_progress_isolated_by_content_origin(db_session):
     assert remote_progress["content_origin"] == "remote"
 
 
+@pytest.mark.asyncio
+async def test_audiobook_progress_keeps_explicit_unfinished_state_at_duration(
+    db_session,
+):
+    response = await router.upsert_audiobook_progress(
+        "book-at-end",
+        router.AudiobookProgressUpsertRequest(
+            position_seconds=100,
+            duration_seconds=100,
+            is_finished=False,
+        ),
+        origin="remote",
+        user_id="unfinished-user",
+        db=db_session,
+    )
+
+    cursor = await db_session.scalar(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == "unfinished-user"
+        )
+    )
+    assert response["is_finished"] is False
+    assert cursor is not None
+    assert cursor.is_finished is False
+    assert cursor.last_activity_at == cursor.updated_at
+
+
 def test_timestamp_and_segments_to_srt():
     assert router._format_timestamp(3661.25) == "01:01:01,250"
 

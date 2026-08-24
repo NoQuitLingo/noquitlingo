@@ -17,7 +17,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.core.datetime_utils import utc_now
 from app.db.indexes import partial_index
+
+
+def _progress_activity_default(context) -> datetime:
+    updated_at = context.get_current_parameters().get("updated_at")
+    return updated_at if isinstance(updated_at, datetime) else utc_now()
 
 
 class VocabLearningLog(Base):
@@ -183,6 +189,11 @@ class ContentProgress(Base):
     __table_args__ = (
         Index("idx_content_progress_user", "user_id"),
         Index("idx_content_progress_by_user_updated", "user_id", "updated_at"),
+        Index(
+            "idx_content_progress_user_activity",
+            "user_id",
+            "last_activity_at",
+        ),
         Index("idx_content_progress_source", "source_type", "source_id"),
         CheckConstraint(
             "anchor_kind IN ('sentence', 'page')",
@@ -220,6 +231,11 @@ class ContentProgress(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    last_activity_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=_progress_activity_default,
+        server_default=func.now(),
     )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -369,6 +385,11 @@ class ContentProgressCursor(Base):
             name="uq_content_progress_scope",
         ),
         Index("idx_content_progress_user_updated", "user_id", "updated_at"),
+        Index(
+            "idx_content_progress_cursor_user_activity",
+            "user_id",
+            "last_activity_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -390,6 +411,11 @@ class ContentProgressCursor(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    last_activity_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=_progress_activity_default,
+        server_default=func.now(),
     )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()

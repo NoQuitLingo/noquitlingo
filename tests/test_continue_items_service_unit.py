@@ -131,6 +131,74 @@ async def test_epub_continue_reads_unit_index_without_provider_scan(
 
 
 @pytest.mark.asyncio
+async def test_epub_continue_orders_by_user_activity_not_maintenance_time(
+    db_session, monkeypatch
+):
+    user_id = "epub_activity_order"
+    old_activity = datetime(2026, 5, 7, 8, 30, tzinfo=UTC)
+    recent_activity = datetime(2026, 8, 23, 9, 15, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="reading:weird",
+        item_id="WIRED_2026-03-02.epub",
+        title="WIRED_2026-03-02",
+        unit_source_id="epub:WIRED_2026-03-02@u8:0",
+        progress_total=8,
+    )
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="reading:recent",
+        item_id="recent.epub",
+        title="Actually Recent",
+        unit_source_id="epub:recent@u8:0",
+        progress_total=8,
+    )
+    db_session.add_all(
+        [
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id="epub:WIRED_2026-03-02@u8:0",
+                position_seconds=2,
+                duration_seconds=8,
+                is_finished=False,
+                last_mode="reading",
+                last_activity_at=old_activity,
+                updated_at=maintenance_at,
+            ),
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id="epub:recent@u8:0",
+                position_seconds=2,
+                duration_seconds=8,
+                is_finished=False,
+                last_mode="reading",
+                last_activity_at=recent_activity,
+                updated_at=recent_activity,
+            ),
+        ]
+    )
+    await db_session.commit()
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert [item["title"] for item in items] == [
+        "Actually Recent",
+        "WIRED_2026-03-02",
+    ]
+    assert [item["updated_at"] for item in items] == [
+        recent_activity.isoformat(),
+        old_activity.isoformat(),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_epub_completed_chapter_projects_atomic_handoff_to_next_unread(
     db_session,
 ):

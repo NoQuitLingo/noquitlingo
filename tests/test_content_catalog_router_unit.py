@@ -1502,13 +1502,13 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             source_id="epub:book-1@u8:2",
             anchor_kind="sentence",
             anchor_index=3,
-            updated_at=datetime(2026, 1, 4, 9, 0, 0),
+            last_activity_at=datetime(2026, 1, 4, 9, 0, 0),
         ),
         SimpleNamespace(
             source_id="epub:book-1@u8:3",
             anchor_kind="sentence",
             anchor_index=1,
-            updated_at=datetime(2026, 1, 5, 9, 0, 0),
+            last_activity_at=datetime(2026, 1, 5, 9, 0, 0),
         ),
     ]
 

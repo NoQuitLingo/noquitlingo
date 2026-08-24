@@ -61,6 +61,7 @@ async def upsert_progress_cursor(
     safe_finished = bool(
         is_finished or (safe_duration > 0 and safe_position >= safe_duration)
     )
+    now = utc_now()
 
     if cursor is None:
         cursor = ContentProgressCursor(
@@ -73,6 +74,8 @@ async def upsert_progress_cursor(
             is_finished=safe_finished,
             last_mode=last_mode,
             locator=locator,
+            last_activity_at=now,
+            updated_at=now,
         )
         db.add(cursor)
         return cursor
@@ -80,7 +83,9 @@ async def upsert_progress_cursor(
     previous_position = max(0.0, float(cursor.position_seconds or 0.0))
     previous_finished = bool(getattr(cursor, "is_finished", False))
     should_preserve_position = keep_max_position and safe_position < previous_position
-    effective_position = previous_position if should_preserve_position else safe_position
+    effective_position = (
+        previous_position if should_preserve_position else safe_position
+    )
     if not should_preserve_position:
         cursor.track_index = safe_track
         cursor.position_seconds = safe_position
@@ -94,5 +99,6 @@ async def upsert_progress_cursor(
     )
     if last_mode is not None:
         cursor.last_mode = last_mode
-    cursor.updated_at = utc_now()
+    cursor.last_activity_at = now
+    cursor.updated_at = now
     return cursor

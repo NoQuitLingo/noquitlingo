@@ -33,6 +33,7 @@ from app.services.content.reading.visual_reading_library_service import (
     _sort_key,
     normalize_comic_problem_reason,
 )
+from app.services.learning.progress_activity import progress_activity_at
 
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
@@ -716,6 +717,7 @@ async def list_indexed_comic_catalog(
             page_count=page_count,
         )
         completed_at = getattr(progress, "completed_at", None) if progress else None
+        activity_at = progress_activity_at(progress) if progress else None
         items.append(
             {
                 "id": item.item_id,
@@ -733,7 +735,7 @@ async def list_indexed_comic_catalog(
                     page_count=page_count,
                     problem_reason=problem_reason,
                 ),
-                "last_read_at": progress.updated_at.isoformat() if progress else None,
+                "last_read_at": activity_at.isoformat() if activity_at else None,
                 "is_completed": bool(getattr(progress, "is_completed", False))
                 if progress
                 else False,
@@ -750,7 +752,8 @@ async def list_indexed_comic_catalog(
         if not parsed or parsed.source_type != "comic":
             continue
         problem_reason = "missing_file"
-        updated_at = progress.updated_at.isoformat() if progress.updated_at else None
+        activity_at = progress_activity_at(progress)
+        updated_at = activity_at.isoformat() if activity_at else None
         completed_at = getattr(progress, "completed_at", None)
         items.append(
             {

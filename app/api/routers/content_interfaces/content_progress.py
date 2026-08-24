@@ -10,6 +10,7 @@ from app.models.content.content_schemas import (
     ContentProgressResponse,
 )
 from app.services.content.core import content_progress_service
+from app.services.learning.progress_activity import progress_activity_at
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
@@ -37,7 +38,7 @@ def _to_progress_response(
         source_type=progress.source_type,
         source_id=progress.source_id,
         anchor=ContentAnchor(kind=progress.anchor_kind, index=progress.anchor_index),
-        updated_at=progress.updated_at,
+        updated_at=progress_activity_at(progress),
         is_completed=bool(getattr(progress, "is_completed", False)),
         completed_at=getattr(progress, "completed_at", None),
     )

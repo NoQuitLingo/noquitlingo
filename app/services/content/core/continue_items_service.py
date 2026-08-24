@@ -34,6 +34,7 @@ from app.services.content.podcast.podcast_progress_service import (
 )
 from app.core.datetime_utils import ensure_utc_datetime, parse_datetime_string, utc_now
 from app.services.core.source_id import parse_source_id
+from app.services.learning.progress_activity import progress_activity_at
 
 
 PODCAST_OPEN_SESSION_ACTIVE_SECONDS = 30 * 60
@@ -158,7 +159,7 @@ async def _build_epub_next_chapter_handoff(
             ContentProgressCursor.source_type == "epub",
             ContentProgressCursor.is_finished.is_(True),
         )
-        .order_by(ContentProgressCursor.updated_at.desc())
+        .order_by(ContentProgressCursor.last_activity_at.desc())
         .limit(1)
     )
     if finished_cursor is None or not finished_cursor.content_id:
@@ -250,7 +251,7 @@ async def _build_epub_next_chapter_handoff(
             "chapter_title": next_chapter_title,
             "cover_image_url": cover_image_url,
             "progress_percent": 0,
-            "updated_at": _iso(finished_cursor.updated_at),
+            "updated_at": _iso(progress_activity_at(finished_cursor)),
             "path": f"/reading?source_id={quote(next_unit.source_id, safe='')}",
             "source_collection_id": "reading",
             "source_card_id": source_card_id,
@@ -276,7 +277,7 @@ async def _build_epub_continue_items(
             ContentProgress.user_id == user_id,
             ContentProgress.source_type == "epub",
         )
-        .order_by(ContentProgress.updated_at.desc())
+        .order_by(ContentProgress.last_activity_at.desc())
     )
 
     seen_source_ids: set[str] = set()
@@ -288,7 +289,7 @@ async def _build_epub_continue_items(
             ContentProgressCursor.source_type == "epub",
             ContentProgressCursor.is_finished.is_(False),
         )
-        .order_by(ContentProgressCursor.updated_at.desc())
+        .order_by(ContentProgressCursor.last_activity_at.desc())
         .limit(3)
     )
     epub_cursor_rows = cursor_result.scalars().all()
@@ -336,7 +337,7 @@ async def _build_epub_continue_items(
                 "chapter_title": chapter_title,
                 "cover_image_url": build_list_cover_url(source_item),
                 "progress_percent": progress_percent,
-                "updated_at": _iso(cursor.updated_at),
+                "updated_at": _iso(progress_activity_at(cursor)),
                 "path": f"/reading?source_id={quote(source_id, safe='')}",
                 "source_collection_id": "reading",
                 "source_card_id": f"epub:{parsed.item_id}",
@@ -410,7 +411,7 @@ async def _build_epub_continue_items(
                     "chapter_title": chapter_title,
                     "cover_image_url": build_list_cover_url(source_item),
                     "progress_percent": progress_percent,
-                    "updated_at": _iso(progress.updated_at),
+                    "updated_at": _iso(progress_activity_at(progress)),
                     "path": (
                         f"/sentence-study?source_id={quote(progress.source_id, safe='')}"
                         if mode == "sentence_study"
@@ -794,7 +795,7 @@ async def _build_audiobook_continue_item(
             )
         )
     audiobook_result = await db.execute(
-        audiobook_query.order_by(ContentProgressCursor.updated_at.desc()).limit(1)
+        audiobook_query.order_by(ContentProgressCursor.last_activity_at.desc()).limit(1)
     )
     audiobook_cursor = audiobook_result.scalar_one_or_none()
     if not audiobook_cursor or not audiobook_cursor.content_id:
@@ -870,7 +871,7 @@ async def _build_audiobook_continue_item(
         ),
         "cover_image_url": source_item.cover_url if source_item is not None else None,
         "progress_percent": progress_percent,
-        "updated_at": _iso(audiobook_cursor.updated_at),
+        "updated_at": _iso(progress_activity_at(audiobook_cursor)),
         "path": path,
         "source_collection_id": "audiobook",
         "source_card_id": f"audiobook:{item_identity}",
@@ -896,7 +897,7 @@ async def _build_page_continue_items(
             ContentProgress.source_type == source_type,
             ContentProgress.anchor_kind == "page",
         )
-        .order_by(ContentProgress.updated_at.desc())
+        .order_by(ContentProgress.last_activity_at.desc())
         .limit(3)
     )
     progress_rows = result.scalars().all()
@@ -947,7 +948,7 @@ async def _build_page_continue_items(
                 "cover_image_url": source_item.cover_url,
                 "progress_percent": progress_percent,
                 "native_progress_label": native_progress_label,
-                "updated_at": _iso(progress.updated_at),
+                "updated_at": _iso(progress_activity_at(progress)),
                 "path": f"/{path_prefix}/{quote(parsed.item_id, safe='')}",
                 "source_collection_id": source_collection_id,
                 "source_card_id": f"{id_prefix}:{parsed.item_id}{source_card_suffix}",

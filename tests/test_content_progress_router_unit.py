@@ -92,7 +92,7 @@ async def test_put_content_progress_saves_anchor(monkeypatch):
             source_id="epub:stable:2",
             anchor_kind=anchor.kind,
             anchor_index=anchor.index,
-            updated_at=updated_at,
+            last_activity_at=updated_at,
         )
 
     monkeypatch.setattr(router.content_progress_service, "save_content_progress", _save)

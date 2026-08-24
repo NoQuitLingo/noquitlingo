@@ -242,7 +242,7 @@ async def fetch_overall_totals(
         select(func.coalesce(func.sum(ContentProgress.anchor_index + 1), 0))
         .where(
             and_(
-                ContentProgress.updated_at >= cutoff,
+                ContentProgress.last_activity_at >= cutoff,
                 ContentProgress.user_id == user_id,
                 ContentProgress.source_type == "comic",
                 ContentProgress.anchor_kind == "page",
@@ -254,7 +254,7 @@ async def fetch_overall_totals(
         select(func.count(func.distinct(ContentProgress.source_id)))
         .where(
             and_(
-                ContentProgress.updated_at >= cutoff,
+                ContentProgress.last_activity_at >= cutoff,
                 ContentProgress.user_id == user_id,
                 ContentProgress.source_type == "comic",
                 ContentProgress.anchor_kind == "page",

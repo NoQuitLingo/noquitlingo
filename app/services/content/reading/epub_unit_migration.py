@@ -25,6 +25,7 @@ from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
 )
+from app.services.learning.progress_activity import progress_activity_at
 
 logger = logging.getLogger(__name__)
 
@@ -1055,16 +1056,16 @@ def _timestamp_value(value: datetime | None) -> float:
 
 
 def _candidate_is_newer(
-    candidate_updated_at: datetime | None,
+    candidate_activity_at: datetime | None,
     candidate_anchor: int,
-    existing_updated_at: datetime | None,
+    existing_activity_at: datetime | None,
     existing_anchor: int,
 ) -> bool:
     return (
-        _timestamp_value(candidate_updated_at),
+        _timestamp_value(candidate_activity_at),
         int(candidate_anchor),
     ) > (
-        _timestamp_value(existing_updated_at),
+        _timestamp_value(existing_activity_at),
         int(existing_anchor),
     )
 
@@ -1544,10 +1545,12 @@ async def _migrate_epub_progress_records(
             if value is not None
         ]
         merged_is_completed = bool(existing.is_completed or row.is_completed)
+        row_activity_at = progress_activity_at(row)
+        existing_activity_at = progress_activity_at(existing)
         if _candidate_is_newer(
-            row.updated_at,
+            row_activity_at,
             resolved_anchor,
-            existing.updated_at,
+            existing_activity_at,
             existing.anchor_index,
         ):
             existing.anchor_kind = row.anchor_kind
@@ -1556,7 +1559,8 @@ async def _migrate_epub_progress_records(
             existing.word_counted_total = (
                 int(row.word_counted_total or 0) if counted_anchor is not None else 0
             )
-            existing.updated_at = row.updated_at
+            if row_activity_at is not None:
+                existing.last_activity_at = row_activity_at
         existing.is_completed = merged_is_completed
         if merged_is_completed:
             existing.anchor_index = resolved.total - 1
@@ -1642,10 +1646,12 @@ async def _migrate_epub_progress_records(
             continue
 
         merged_is_finished = bool(existing.is_finished or row.is_finished)
+        row_activity_at = progress_activity_at(row)
+        existing_activity_at = progress_activity_at(existing)
         if _candidate_is_newer(
-            row.updated_at,
+            row_activity_at,
             resolved_anchor,
-            existing.updated_at,
+            existing_activity_at,
             max(int(round(float(existing.position_seconds or 0))) - 1, 0),
         ):
             existing.track_index = 0
@@ -1653,7 +1659,8 @@ async def _migrate_epub_progress_records(
             existing.duration_seconds = float(resolved.total)
             existing.last_mode = row.last_mode
             existing.locator = canonical_locator
-            existing.updated_at = row.updated_at
+            if row_activity_at is not None:
+                existing.last_activity_at = row_activity_at
         existing.is_finished = merged_is_finished
         if merged_is_finished:
             existing.position_seconds = float(resolved.total)
