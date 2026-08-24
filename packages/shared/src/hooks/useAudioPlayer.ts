@@ -51,6 +51,16 @@ export interface UseAudioPlayerOptions {
 
   /** Called before this player starts or resumes playback. */
   onBeforePlay?: () => void;
+
+  /** Called when segment or A-B playback automatically jumps back. */
+  onLoopReplay?: (event: AudioLoopReplayEvent) => void;
+}
+
+export interface AudioLoopReplayEvent {
+  mode: "segment" | "ab";
+  segmentIndex?: number;
+  startTime: number;
+  endTime: number;
 }
 
 export interface AudioPlayerState {
@@ -362,6 +372,55 @@ export function findActiveSegmentIndex(
   return findActiveSegmentIndexFromIndex(time, lookup, tolerance);
 }
 
+export function resolveAudioLoopReplay(input: {
+  loopMode: AudioPlayerState["loopMode"];
+  loopSegmentIndex: number | null;
+  activeSegmentIndex: number;
+  segments: AudioSegment[];
+  currentTime: number;
+  loopStart: number | null;
+  loopEnd: number | null;
+}): AudioLoopReplayEvent | undefined {
+  if (input.loopMode === "segment") {
+    const targetIndex =
+      input.loopSegmentIndex != null && input.loopSegmentIndex >= 0
+        ? input.loopSegmentIndex
+        : input.activeSegmentIndex;
+    const segment = input.segments[targetIndex];
+    if (!segment || input.currentTime < segment.endTime - 0.03) {
+      return undefined;
+    }
+    return {
+      mode: "segment",
+      segmentIndex: segment.index,
+      startTime: segment.startTime,
+      endTime: segment.endTime,
+    };
+  }
+
+  if (
+    input.loopMode !== "ab" ||
+    input.loopStart == null ||
+    input.loopEnd == null ||
+    input.loopEnd <= input.loopStart ||
+    input.currentTime < input.loopEnd - 0.03
+  ) {
+    return undefined;
+  }
+
+  const segmentPosition = findActiveSegmentIndex(
+    input.loopStart,
+    buildActiveSegmentLookup(input.segments),
+    SEGMENT_SYNC_TOLERANCE_SECONDS,
+  );
+  return {
+    mode: "ab",
+    segmentIndex: input.segments[segmentPosition]?.index,
+    startTime: input.loopStart,
+    endTime: input.loopEnd,
+  };
+}
+
 // ============================================================
 // Hook Implementation
 // ============================================================
@@ -377,6 +436,7 @@ export function useAudioPlayer(
     autoPlay = false,
     sourcePending = false,
     onBeforePlay,
+    onLoopReplay,
   } = options;
 
   // Refs
@@ -692,32 +752,19 @@ export function useAudioPlayer(
       return;
     }
 
-    if (loopMode === "segment") {
-      const targetIndex =
-        loopSegmentIndex != null && loopSegmentIndex >= 0
-          ? loopSegmentIndex
-          : activeSegmentIndex;
-      if (targetIndex < 0) {
-        return;
-      }
-      const seg = segments[targetIndex];
-      if (seg && currentTime >= seg.endTime - 0.03) {
-        seekTo(seg.startTime);
-        lastLoopJumpRef.current = now;
-      }
-      return;
-    }
-
-    if (
-      loopMode === "ab" &&
-      loopStart != null &&
-      loopEnd != null &&
-      loopEnd > loopStart &&
-      currentTime >= loopEnd - 0.03
-    ) {
-      seekTo(loopStart);
-      lastLoopJumpRef.current = now;
-    }
+    const replay = resolveAudioLoopReplay({
+      loopMode,
+      loopSegmentIndex,
+      activeSegmentIndex,
+      segments,
+      currentTime,
+      loopStart,
+      loopEnd,
+    });
+    if (!replay) return;
+    seekTo(replay.startTime);
+    onLoopReplay?.(replay);
+    lastLoopJumpRef.current = now;
   }, [
     loopMode,
     loopSegmentIndex,
@@ -726,6 +773,7 @@ export function useAudioPlayer(
     currentTime,
     loopStart,
     loopEnd,
+    onLoopReplay,
     seekTo,
   ]);
 

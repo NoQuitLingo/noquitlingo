@@ -34,6 +34,7 @@ import type {
   LookupSelectionContext,
   ReviewActivityItem,
 } from "@lumoralingo/shared";
+import { readingContext } from "@lumoralingo/shared";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
@@ -1823,22 +1824,20 @@ const ReadingMode = () => {
           createdAt: new Date().toISOString(),
         };
         setLearningContextSelectedLookup(lookupContext);
-        emitLearningContextEvent({
-          signature: "reading.lookup.v1",
-          module: "reading",
-          sourceType: selectedArticle?.source_type || "epub",
-          contentId: sourceId,
-          contentTitle: selectedArticle?.title,
-          range: {
-            kind: "sentence",
-            start: sentenceIndex,
-          },
-          term: normalizedLookupText,
-          attributes: {
-            keyWord,
+        emitLearningContextEvent(
+          readingContext.events.lookup({
+            sourceId: "web:reading-mode",
+            resource: {
+              type: "article",
+              id: sourceId,
+              title: selectedArticle?.title,
+            },
+            term: normalizedLookupText,
+            sentenceIndex,
             sentence,
-          },
-        });
+            keyWord,
+          }),
+        );
       }
 
       if (effectiveMarkerModeEnabled) {

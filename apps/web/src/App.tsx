@@ -56,6 +56,9 @@ import { PodcastProvider } from "./context/PodcastContext";
 
 import PlayerBar from "./components/podcast/PlayerBar";
 import { buildRouteLearningContextSurface } from "./learningContext/buildRouteLearningContextSurface";
+import { resolveProductJourneyContext } from "./learningContext/productJourneyContext";
+import { resolveDesktopRuntimeContextInput } from "./learningContext/desktopRuntimeContext";
+import { useDetailedLearningContextSource } from "./learningContext/useDetailedLearningContextSource";
 import { useLearningContextSource } from "./utils/learningContext";
 const PodcastLibraryView = lazy(
   () => import("./views/podcast/PodcastLibraryView"),
@@ -268,7 +271,10 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-        <Route path="/review-queue" element={<Navigate to="/review/sentences" replace />} />
+        <Route
+          path="/review-queue"
+          element={<Navigate to="/review/sentences" replace />}
+        />
         <Route
           path="/debug"
           element={
@@ -494,6 +500,32 @@ function RouteLearningContextBridge() {
   return null;
 }
 
+function ProductJourneyContextBridge() {
+  const location = useLocation();
+  const context = useMemo(
+    () => resolveProductJourneyContext(location.pathname, location.search),
+    [location.pathname, location.search],
+  );
+
+  useLearningContextSource(
+    "web:product-journey",
+    context
+      ? {
+          surface: context.surface,
+          domain: context.domain,
+          // A journey source is the fallback for routes without a domain
+          // producer. When a detailed producer is expected it remains visible
+          // for coverage checks, but must never displace that producer.
+          role: context.definition.detailSourceId ? "ambient" : "primary",
+          attention: "visible",
+          signature: context.signature,
+        }
+      : null,
+  );
+
+  return null;
+}
+
 function RuntimeLoadingState() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
@@ -504,6 +536,22 @@ function RuntimeLoadingState() {
 
 function DesktopRuntimeGate({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
+  const runtimeContext = useMemo(
+    () =>
+      resolveDesktopRuntimeContextInput({
+        isDesktop: desktopRuntime.isDesktop,
+        loading: desktopRuntime.loading,
+        runtimeMode: desktopRuntime.desktopRuntimeMode,
+        cloudChoiceAvailable: desktopRuntime.cloudChoiceAvailable,
+      }),
+    [
+      desktopRuntime.cloudChoiceAvailable,
+      desktopRuntime.desktopRuntimeMode,
+      desktopRuntime.isDesktop,
+      desktopRuntime.loading,
+    ],
+  );
+  useDetailedLearningContextSource(runtimeContext);
 
   if (desktopRuntime.loading) {
     return <RuntimeLoadingState />;
@@ -524,6 +572,7 @@ function RuntimeScopedApp() {
   const routeContent = (
     <>
       <RouteLearningContextBridge />
+      <ProductJourneyContextBridge />
       <AppRoutes />
     </>
   );

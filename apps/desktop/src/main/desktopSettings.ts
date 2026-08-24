@@ -41,6 +41,7 @@ export const DEFAULT_DESKTOP_SETTINGS_SNAPSHOT: DesktopSettingsSnapshot = {
   localMergeRequired: false,
   dictionaryArtifactDir: "",
   providerSettings: {},
+  contextInspectorEnabled: false,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -125,6 +126,10 @@ export function normalizeDesktopSettingsSnapshot(
       source.dictionaryArtifactDir,
     ),
     providerSettings: normalizeProviderSettings(source.providerSettings),
+    contextInspectorEnabled:
+      typeof source.contextInspectorEnabled === "boolean"
+        ? source.contextInspectorEnabled
+        : DEFAULT_DESKTOP_SETTINGS_SNAPSHOT.contextInspectorEnabled,
   };
 }
 

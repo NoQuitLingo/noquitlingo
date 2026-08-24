@@ -44,6 +44,12 @@ importers:
 
   apps/desktop:
     dependencies:
+      "@lumoralingo/shared":
+        specifier: workspace:*
+        version: link:../../packages/shared
+      "@lumoralingo/ui-tokens":
+        specifier: workspace:*
+        version: link:../../packages/ui-tokens
       electron-updater:
         specifier: ^6.8.3
         version: 6.8.3

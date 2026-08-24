@@ -26,8 +26,16 @@ import {
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
-import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
-import type { LookupOrigin, LookupSelectionContext } from "@lumoralingo/shared";
+import {
+  mediaContext,
+  useAudioPlayer,
+  useCollocationLoader,
+} from "@lumoralingo/shared";
+import type {
+  AudioLoopReplayEvent,
+  LookupOrigin,
+  LookupSelectionContext,
+} from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
@@ -700,6 +708,57 @@ export default function UnifiedPlayerView() {
     });
   }, [segments, subtitleOffsetSeconds]);
 
+  const emitMediaSegmentReplay = useCallback(
+    (
+      segmentIndex: number,
+      trigger:
+        | "button"
+        | "keyboard"
+        | "touch"
+        | "seek"
+        | "loop"
+        | "programmatic",
+      triggerDetail?: string,
+    ) => {
+      const segment = subtitleSyncedSegments.find(
+        (entry) => entry.index === segmentIndex,
+      );
+      const resourceId = String(contentId || bundle?.id || "").trim();
+      if (!segment || !resourceId) return;
+      emitLearningContextEvent(
+        mediaContext.events.segmentReplayed({
+          sourceId: "web:unified-player",
+          resource: {
+            type:
+              sourceType === "podcast"
+                ? "podcast_episode"
+                : "audiobook_chapter",
+            id: resourceId,
+            title: bundle?.title,
+          },
+          segmentIndex,
+          startSec: segment.startTime,
+          endSec: segment.endTime,
+          trigger,
+          triggerDetail,
+        }),
+      );
+    },
+    [bundle?.id, bundle?.title, contentId, sourceType, subtitleSyncedSegments],
+  );
+
+  const handleAudioLoopReplay = useCallback(
+    (event: AudioLoopReplayEvent) => {
+      if (event.segmentIndex === undefined) return;
+      emitMediaSegmentReplay(
+        event.segmentIndex,
+        "loop",
+        event.mode === "segment" ? "segment_loop" : "ab_loop",
+      );
+    },
+    [emitMediaSegmentReplay],
+  );
+
   // Audio Player Hook
   const { state: audioState, actions: audioActions } = useAudioPlayer({
     audioUrl: resolveBackendResourceUrl(audioUrl, {
@@ -710,6 +769,7 @@ export default function UnifiedPlayerView() {
     autoPlay: shouldAutoPlay,
     sourcePending: audioSourcePending,
     onBeforePlay: sourceType === "podcast" ? pauseNormalPodcast : undefined,
+    onLoopReplay: handleAudioLoopReplay,
   });
 
   const { markPodcastInteraction, podcastSessionId } =
@@ -859,6 +919,36 @@ export default function UnifiedPlayerView() {
     ],
   );
 
+  const emitReplayForBackwardSeek = useCallback(
+    (
+      fromPositionSeconds: number,
+      toPositionSeconds: number,
+      trigger: "button" | "keyboard" | "seek",
+      triggerDetail: string,
+    ) => {
+      if (toPositionSeconds >= fromPositionSeconds - 0.001) return;
+      const findSegmentPosition = (positionSeconds: number) =>
+        subtitleSyncedSegments.findIndex(
+          (segment) =>
+            positionSeconds >= segment.startTime - 0.05 &&
+            positionSeconds <= segment.endTime + 0.05,
+        );
+      const fromSegmentPosition = findSegmentPosition(fromPositionSeconds);
+      const toSegmentPosition = findSegmentPosition(toPositionSeconds);
+      if (
+        fromSegmentPosition >= 0 &&
+        fromSegmentPosition === toSegmentPosition
+      ) {
+        emitMediaSegmentReplay(
+          subtitleSyncedSegments[toSegmentPosition]?.index ?? toSegmentPosition,
+          trigger,
+          triggerDetail,
+        );
+      }
+    },
+    [emitMediaSegmentReplay, subtitleSyncedSegments],
+  );
+
   const roundedLearningContextPositionSec = Math.floor(
     Math.max(0, Number(audioState.currentTime || 0)),
   );
@@ -927,6 +1017,9 @@ export default function UnifiedPlayerView() {
         roundedLearningContextPositionSec,
         audioState.isPlaying ? "playing" : "paused",
         audioState.playbackRate,
+        Math.floor(Math.max(0, Number(audioState.duration || 0))),
+        audioState.loopMode,
+        subtitleOffsetSeconds,
         transcriptVisibleRange?.start ?? "",
         transcriptVisibleRange?.end ?? "",
         learningContextSelectedLookup?.term || "",
@@ -936,7 +1029,9 @@ export default function UnifiedPlayerView() {
       ].join(":"),
     [
       audioState.activeSegmentIndex,
+      audioState.duration,
       audioState.isPlaying,
+      audioState.loopMode,
       audioState.playbackRate,
       bookmarkedSentences.length,
       contentId,
@@ -944,6 +1039,7 @@ export default function UnifiedPlayerView() {
       lookupItems.length,
       roundedLearningContextPositionSec,
       sourceType,
+      subtitleOffsetSeconds,
       transcriptVisibleRange,
       unclearMarks.length,
     ],
@@ -997,23 +1093,24 @@ export default function UnifiedPlayerView() {
           bookmark_action: existed ? "remove" : "add",
         },
       });
-      emitLearningContextEvent({
-        signature: "media.bookmark_sentence.v1",
-        module: "media",
-        sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
-        contentId: String(contentId || bundle?.id || ""),
-        contentTitle: bundle?.title,
-        range: {
-          kind: "timestamp",
-          start: Math.round(segment.startTime || 0),
-          end: Math.round(segment.endTime || segment.startTime || 0),
-        },
-        attributes: {
+      emitLearningContextEvent(
+        mediaContext.events.bookmarkSentence({
+          sourceId: "web:unified-player",
+          resource: {
+            type:
+              sourceType === "podcast"
+                ? "podcast_episode"
+                : "audiobook_chapter",
+            id: String(contentId || bundle?.id || ""),
+            title: bundle?.title,
+          },
           sentenceIndex: segment.index,
           sentence,
-          sourceId: buildSourceId(segment.index),
-        },
-      });
+          startSec: segment.startTime,
+          endSec: segment.endTime,
+          sourceRef: buildSourceId(segment.index),
+        }),
+      );
     },
     [
       bundle?.id,
@@ -1201,29 +1298,25 @@ export default function UnifiedPlayerView() {
 
       setExtraContext(adjacentContext);
       setLearningContextSelectedLookup(lookupContext);
-      emitLearningContextEvent({
-        signature: "media.lookup.v1",
-        module: "media",
-        sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
-        contentId: String(contentId || bundle?.id || ""),
-        contentTitle: bundle?.title,
-        range: {
-          kind: "timestamp",
-          start: Math.round(
-            activeSegment?.startTime || audioSnapshot.currentTime || 0,
-          ),
-          end: Math.round(
-            activeSegment?.endTime || audioSnapshot.currentTime || 0,
-          ),
-        },
-        term: cleanWord,
-        attributes: {
+      emitLearningContextEvent(
+        mediaContext.events.lookup({
+          sourceId: "web:unified-player",
+          resource: {
+            type:
+              sourceType === "podcast"
+                ? "podcast_episode"
+                : "audiobook_chapter",
+            id: String(contentId || bundle?.id || ""),
+            title: bundle?.title,
+          },
+          term: cleanWord,
           keyWord: normalizePlayerLookupKeyWord(keyWord),
           sentence,
           sentenceIndex,
-          sourceId,
-        },
-      });
+          startSec: activeSegment?.startTime ?? audioSnapshot.currentTime,
+          endSec: activeSegment?.endTime ?? audioSnapshot.currentTime,
+        }),
+      );
       trackLookup({
         word: cleanWord,
         sentence,
@@ -1471,6 +1564,12 @@ export default function UnifiedPlayerView() {
       const fromPositionSeconds = getCurrentTrackingPositionSeconds();
       const toPositionSeconds = Math.max(0, Number(timeSeconds || 0));
       const deltaSeconds = toPositionSeconds - fromPositionSeconds;
+      emitReplayForBackwardSeek(
+        fromPositionSeconds,
+        toPositionSeconds,
+        "seek",
+        "progress_bar",
+      );
       updateSentenceNavigationAnchorForTime(timeSeconds);
       audioActions.seekTo(timeSeconds);
       if (Math.abs(deltaSeconds) > 0.001) {
@@ -1489,6 +1588,7 @@ export default function UnifiedPlayerView() {
     },
     [
       audioActions.seekTo,
+      emitReplayForBackwardSeek,
       getCurrentTrackingPositionSeconds,
       trackPodcastControlNow,
       updateSentenceNavigationAnchorForTime,
@@ -1508,6 +1608,13 @@ export default function UnifiedPlayerView() {
       updateSentenceNavigationAnchorForSegment(segmentIndex);
       audioActions.seekToSegment(segmentIndex);
       if (subtitleSyncedSegments.length > 0) {
+        if (targetIndex === fromIndex) {
+          emitMediaSegmentReplay(
+            subtitleSyncedSegments[targetIndex]?.index ?? targetIndex,
+            "seek",
+            "segment_seek",
+          );
+        }
         trackPodcastSegmentNavigation({
           action:
             targetIndex === fromIndex
@@ -1524,6 +1631,7 @@ export default function UnifiedPlayerView() {
     },
     [
       audioActions.seekToSegment,
+      emitMediaSegmentReplay,
       subtitleSyncedSegments.length,
       trackPodcastSegmentNavigation,
       updateSentenceNavigationAnchorForSegment,
@@ -1662,6 +1770,12 @@ export default function UnifiedPlayerView() {
             ? Math.max(0, Math.min(rawToPositionSeconds, duration))
             : Math.max(0, rawToPositionSeconds);
         const deltaSeconds = toPositionSeconds - fromPositionSeconds;
+        emitReplayForBackwardSeek(
+          fromPositionSeconds,
+          toPositionSeconds,
+          "button",
+          "skip_button",
+        );
         if (Math.abs(deltaSeconds) > 0.001) {
           trackPodcastControlNow({
             action: classifyPodcastSeekAction(deltaSeconds),
@@ -1683,6 +1797,7 @@ export default function UnifiedPlayerView() {
     }),
     [
       audioActions,
+      emitReplayForBackwardSeek,
       getCurrentTrackingPositionSeconds,
       handleExternalSeekTo,
       handleExternalSeekToSegment,
@@ -1889,25 +2004,25 @@ export default function UnifiedPlayerView() {
           auto_replay_count: unclearAutoReplayCount,
         },
       });
-      emitLearningContextEvent({
-        signature: "media.unclear_mark.v1",
-        module: "media",
-        sourceType: "podcast",
-        contentId: String(contentId || bundle?.id || ""),
-        contentTitle: bundle?.title,
-        range: {
-          kind: "timestamp",
-          start: Math.round(replayWindow.startTime),
-          end: Math.round(replayWindow.endTime),
-        },
-        attributes: {
+      emitLearningContextEvent(
+        mediaContext.events.markUnclear({
+          sourceId: "web:unified-player",
+          resource: {
+            type: "podcast_episode",
+            id: String(contentId || bundle?.id || ""),
+            title: bundle?.title,
+          },
           sentenceIndex: segment.index,
           sentence,
-          sourceId: buildSourceId(segment.index),
-          markedAtTime: markAnchorTime,
-          autoReplayCountUsed: unclearAutoReplayCount,
-        },
-      });
+          startSec: replayWindow.startTime,
+          endSec: replayWindow.endTime,
+          sourceRef: buildSourceId(segment.index),
+          details: {
+            markedAtTime: markAnchorTime,
+            autoReplayCountUsed: unclearAutoReplayCount,
+          },
+        }),
+      );
 
       if (unclearAutoReplayCount <= 0) {
         cancelFocusReplayFlow();
@@ -1935,6 +2050,11 @@ export default function UnifiedPlayerView() {
         if (focusReplayStartTokenRef.current !== replayToken) return;
 
         audioActions.seekTo(nextTask.startTime);
+        emitMediaSegmentReplay(
+          segment.index,
+          "programmatic",
+          "unclear_mark_start",
+        );
 
         const leadInMs = getFocusReplayLeadInMs(
           0,
@@ -1971,6 +2091,7 @@ export default function UnifiedPlayerView() {
       cancelFocusReplayFlow,
       clearPendingFocusReplayStart,
       playFocusReplayCue,
+      emitMediaSegmentReplay,
       trackPodcastControlNow,
       settings.podcastKeymapMode,
     ],
@@ -2012,6 +2133,11 @@ export default function UnifiedPlayerView() {
     if (result.seekTo != null) {
       void playFocusReplayCue();
       audioActions.seekTo(result.seekTo);
+      emitMediaSegmentReplay(
+        Math.max(0, focusReplayTask.sentenceIndex),
+        "loop",
+        "unclear_mark_loop",
+      );
       void audioActions.play();
       setFocusReplayTask(result.task);
       return;
@@ -2028,6 +2154,7 @@ export default function UnifiedPlayerView() {
     audioState.isPlaying,
     cancelFocusReplayFlow,
     playFocusReplayCue,
+    emitMediaSegmentReplay,
   ]);
 
   useEffect(() => {
@@ -2327,6 +2454,12 @@ export default function UnifiedPlayerView() {
     onPlaybackRateChange: handlePlaybackRateChange,
     onToggleSegmentLoop: audioActions.toggleSegmentLoop,
     onKeyboardSeek: (event) => {
+      emitReplayForBackwardSeek(
+        event.fromPositionSeconds,
+        event.toPositionSeconds,
+        "keyboard",
+        event.key,
+      );
       trackKeyboardSeek({
         action: classifyPodcastSeekAction(event.deltaSeconds),
         key: event.key,

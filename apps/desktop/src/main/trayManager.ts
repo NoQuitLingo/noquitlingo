@@ -1,10 +1,15 @@
 import { Menu, Tray, nativeImage, screen, type NativeImage } from "electron";
 import type { DesktopTaskSummary } from "../shared/ipc";
+import {
+  buildTrayMenuTemplate,
+  type TrayContextInspectorControls,
+} from "./trayMenu";
 
 interface TrayManagerOptions {
   shouldEnableTray: () => boolean;
   loadDesktopIcon: (fileName: string) => NativeImage | null;
   getDesktopTaskSummary: () => DesktopTaskSummary;
+  contextInspector?: TrayContextInspectorControls;
   showMainWindow: () => void;
   openTaskCenter: () => void;
   retryLoad: () => void;
@@ -15,6 +20,7 @@ export function createTrayManager({
   shouldEnableTray,
   loadDesktopIcon,
   getDesktopTaskSummary,
+  contextInspector,
   showMainWindow,
   openTaskCenter,
   retryLoad,
@@ -28,7 +34,9 @@ export function createTrayManager({
     }
 
     try {
-      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const display = screen.getDisplayNearestPoint(
+        screen.getCursorScreenPoint(),
+      );
       const scaleFactor = display.scaleFactor;
       if (!Number.isFinite(scaleFactor) || scaleFactor <= 1) {
         return 1;
@@ -47,7 +55,10 @@ export function createTrayManager({
     );
   };
 
-  const normalizeTrayIcon = (icon: NativeImage, scaleFactor = 1): NativeImage => {
+  const normalizeTrayIcon = (
+    icon: NativeImage,
+    scaleFactor = 1,
+  ): NativeImage => {
     if (icon.isEmpty()) {
       return createFallbackTrayIcon();
     }
@@ -139,37 +150,16 @@ export function createTrayManager({
       `LumoraLingo (${summary.running} running, ${summary.failed} failed)`,
     );
 
-    const menu = Menu.buildFromTemplate([
-      {
-        label: `Tasks: ${summary.running} running, ${summary.failed} failed`,
-        enabled: false,
-      },
-      { type: "separator" },
-      {
-        label: "Show App",
-        click: () => {
-          showMainWindow();
-        },
-      },
-      {
-        label: "Open Task Center",
-        click: () => {
-          openTaskCenter();
-        },
-      },
-      {
-        label: "Retry Load",
-        click: () => {
-          retryLoad();
-        },
-      },
-      {
-        label: "Quit",
-        click: () => {
-          quitApp();
-        },
-      },
-    ]);
+    const menu = Menu.buildFromTemplate(
+      buildTrayMenuTemplate({
+        summary,
+        contextInspector,
+        showMainWindow,
+        openTaskCenter,
+        retryLoad,
+        quitApp,
+      }),
+    );
 
     tray.setContextMenu(menu);
   };

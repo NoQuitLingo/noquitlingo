@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildActiveSegmentLookup,
   findActiveSegmentIndex,
+  resolveAudioLoopReplay,
   type AudioSegment,
 } from "./useAudioPlayer";
 
@@ -72,5 +73,59 @@ describe("findActiveSegmentIndex", () => {
 
     expect(lookup.canUseIndexedLookup).toBe(false);
     expect(findActiveSegmentIndex(4, lookup, 0.35)).toBe(1);
+  });
+});
+
+describe("resolveAudioLoopReplay", () => {
+  const segments = [segment(8, 17, 21), segment(9, 21, 25)];
+
+  it("reports a canonical segment-loop replay only at the loop boundary", () => {
+    expect(
+      resolveAudioLoopReplay({
+        loopMode: "segment",
+        loopSegmentIndex: 0,
+        activeSegmentIndex: 0,
+        segments,
+        currentTime: 20.5,
+        loopStart: null,
+        loopEnd: null,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      resolveAudioLoopReplay({
+        loopMode: "segment",
+        loopSegmentIndex: 0,
+        activeSegmentIndex: 0,
+        segments,
+        currentTime: 20.98,
+        loopStart: null,
+        loopEnd: null,
+      }),
+    ).toEqual({
+      mode: "segment",
+      segmentIndex: 8,
+      startTime: 17,
+      endTime: 21,
+    });
+  });
+
+  it("maps an A-B loop back to the segment containing its start", () => {
+    expect(
+      resolveAudioLoopReplay({
+        loopMode: "ab",
+        loopSegmentIndex: null,
+        activeSegmentIndex: 0,
+        segments,
+        currentTime: 20.99,
+        loopStart: 18,
+        loopEnd: 21,
+      }),
+    ).toEqual({
+      mode: "ab",
+      segmentIndex: 8,
+      startTime: 18,
+      endTime: 21,
+    });
   });
 });

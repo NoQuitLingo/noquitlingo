@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReviewQueue from "./ReviewQueue";
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
     onAnswerAccepted?: (event: Record<string, unknown>) => void;
   }>,
   trackEvent: vi.fn(),
+  emitLearningContextEvent: vi.fn(),
+  openLookup: vi.fn(),
   activityOptions: [] as Array<Record<string, unknown>>,
 }));
 
@@ -86,7 +88,7 @@ vi.mock("../hooks/useWordExplainer", () => ({
     explainStyle: "default",
     contextualLookupSession: null,
     conversation: undefined,
-    openLookup: vi.fn(),
+    openLookup: mocks.openLookup,
     closeInspector: vi.fn(),
     changeExplainStyle: vi.fn(),
     generatedImage: null,
@@ -130,6 +132,7 @@ vi.mock("../utils/ttsAudio", () => ({
 }));
 
 vi.mock("../utils/learningContext", () => ({
+  emitLearningContextEvent: mocks.emitLearningContextEvent,
   useLearningContextSource: vi.fn(),
 }));
 
@@ -187,6 +190,19 @@ describe("ReviewQueue dictionary lookup", () => {
     expect(mocks.trackEvent.mock.calls[0]?.[0]).not.toHaveProperty(
       "duration_ms",
     );
+    expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "review.answer_submitted.v1",
+        domain: "review",
+        sourceId: "web:sentence-review",
+        payload: expect.objectContaining({
+          reviewItemId: "42",
+          action: "remembered",
+          kind: "answer",
+          durationMs: 4_200,
+        }),
+      }),
+    );
   });
 
   it("hides vocabulary mutation actions while reviewing", () => {
@@ -195,5 +211,35 @@ describe("ReviewQueue dictionary lookup", () => {
     expect(mocks.wordInspector).toHaveBeenCalled();
     const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
     expect(props?.showVocabularyActions).toBe(false);
+  });
+
+  it("publishes a Review lookup only when the lookup is accepted", async () => {
+    render(<ReviewQueue />);
+
+    const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
+    const onLookupTerm = props?.onLookupTerm as
+      | ((term: string) => void)
+      | undefined;
+    expect(onLookupTerm).toBeTypeOf("function");
+    onLookupTerm?.("opaque");
+
+    await waitFor(() => {
+      expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "review.lookup.v1",
+          domain: "review",
+          payload: expect.objectContaining({
+            reviewItemId: "42",
+            term: "opaque",
+          }),
+        }),
+      );
+    });
+    expect(mocks.openLookup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "opaque",
+        sceneKind: "review",
+      }),
+    );
   });
 });

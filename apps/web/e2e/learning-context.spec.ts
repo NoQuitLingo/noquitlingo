@@ -474,6 +474,7 @@ async function mockAuthenticatedPlayerApis(
   onFollowUp?: (body: Record<string, unknown>) => void,
 ) {
   await installAuth(page);
+  await installDeterministicAudio(page);
 
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -517,6 +518,19 @@ async function mockAuthenticatedPlayerApis(
             duration_seconds: 11,
             current_position: 0,
             track_index: 0,
+          },
+        });
+        return;
+      case `/api/content/audiobook/${audiobookId}`:
+        await fulfillJson(route, {
+          id: `audiobook:${audiobookId}:0`,
+          source_type: "audiobook",
+          title: "Context Audiobook",
+          audio_url: `/api/content/audiobook/${audiobookId}/audio`,
+          blocks: audiobookSegments,
+          metadata: {
+            tracks: [{ index: 0, title: "Chapter 1" }],
+            track_count: 1,
           },
         });
         return;
@@ -1051,6 +1065,60 @@ test("audiobook player publishes media context", async ({ page }) => {
     });
 });
 
+test("casual audiobook publishes live playback and replay context", async ({
+  page,
+}) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedPlayerApis(page);
+  await page.goto(`/audiobook/${audiobookId}?origin=remote`);
+
+  await expect(
+    page.getByRole("heading", { name: "Context Audiobook" }),
+  ).toBeVisible();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const surface = snapshot?.surfaces.find(
+          (candidate) => candidate.id === "web:audiobook-player",
+        );
+        const focus = surface?.focus;
+        return {
+          kind: surface?.kind,
+          activeSegment:
+            focus?.type === "media" ? focus.activeSegment?.text : undefined,
+          isPlaying:
+            focus?.type === "media" ? focus.playback.isPlaying : undefined,
+          playbackRate:
+            focus?.type === "media" ? focus.playback.playbackRate : undefined,
+        };
+      }),
+    )
+    .toMatchObject({
+      kind: "media",
+      activeSegment: "Audiobook context begins with a timeline sentence.",
+      isPlaying: false,
+      playbackRate: 1,
+    });
+
+  await page.getByTitle("Jump backward 30s").click();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__LL_LEARNING_CONTEXT__
+          ?.snapshot()
+          .recentEvents.map((event) => event.type),
+      ),
+    )
+    .toContain("media.segment_replayed.v1");
+});
+
 test("route changes clean up page-specific active learning context", async ({
   page,
 }) => {
@@ -1082,7 +1150,18 @@ test("route changes clean up page-specific active learning context", async ({
         const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
         return {
           activeKind: snapshot?.activeSurface?.kind,
-          surfaceIds: snapshot?.surfaces.map((surface) => surface.id),
+          hasNavDashboard: snapshot?.surfaces.some(
+            (surface) => surface.id === "web:nav-dashboard",
+          ),
+          hasProductJourney: snapshot?.surfaces.some(
+            (surface) => surface.id === "web:product-journey",
+          ),
+          hasRoute: snapshot?.surfaces.some(
+            (surface) => surface.id === "web:route",
+          ),
+          hasStalePlayer: snapshot?.surfaces.some(
+            (surface) => surface.id === "web:unified-media-player",
+          ),
           routePathname: snapshot?.route?.pathname,
         };
       }),
@@ -1090,11 +1169,14 @@ test("route changes clean up page-specific active learning context", async ({
     .toMatchObject({
       activeKind: "nav",
       routePathname: "/nav",
-      surfaceIds: ["web:nav-dashboard", "web:route"],
+      hasNavDashboard: true,
+      hasProductJourney: true,
+      hasRoute: true,
+      hasStalePlayer: false,
     });
 });
 
-test("normal podcast playback publishes global media context", async ({
+test("normal podcast playback publishes global media companion context", async ({
   page,
 }) => {
   test.skip(
@@ -1106,52 +1188,153 @@ test("normal podcast playback publishes global media context", async ({
   await page.goto("/podcast");
 
   await expect(page.getByText("Continue Listening")).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const surface = window.__LL_LEARNING_CONTEXT__
+          ?.snapshot()
+          .surfaces.find((entry) => entry.id === "web:podcast-library");
+        return surface?.focus && "data" in surface.focus
+          ? surface.focus.data?.continueListening
+          : undefined;
+      }),
+    )
+    .toMatchObject({
+      loading: false,
+      itemCount: 1,
+      items: [
+        {
+          episodeId: Number(globalPodcastEpisodeId),
+          episodeTitle: "Global Context Episode",
+          feedTitle: "Global Context Feed",
+          positionSec: 12,
+          durationSec: 120,
+          progressPercent: 10,
+        },
+      ],
+    });
   await page.getByText("Global Context Episode").click();
 
   await expect
     .poll(async () =>
       page.evaluate(() => {
         const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
-        const focus = snapshot?.activeSurface?.focus;
         const globalSurface = snapshot?.surfaces.find(
           (surface) => surface.id === "web:podcast-provider",
+        );
+        const globalFocus = globalSurface?.focus;
+        const librarySurface = snapshot?.surfaces.find(
+          (surface) => surface.id === "web:podcast-library",
         );
         return {
           routePathname: snapshot?.route?.pathname,
           activeKind: snapshot?.activeSurface?.kind,
           globalKind: globalSurface?.kind,
+          libraryKind: librarySurface?.kind,
           currentEpisode:
-            focus?.type === "global_media"
-              ? focus.currentEpisode?.title
+            globalFocus?.type === "global_media"
+              ? globalFocus.currentEpisode?.title
               : undefined,
           feedTitle:
-            focus?.type === "global_media"
-              ? focus.currentEpisode?.feedTitle
+            globalFocus?.type === "global_media"
+              ? globalFocus.currentEpisode?.feedTitle
               : undefined,
           isPlaying:
-            focus?.type === "global_media"
-              ? focus.playback.isPlaying
+            globalFocus?.type === "global_media"
+              ? globalFocus.playback.isPlaying
               : undefined,
           positionSec:
-            focus?.type === "global_media"
-              ? focus.playback.positionSec
+            globalFocus?.type === "global_media"
+              ? globalFocus.playback.positionSec
+              : undefined,
+          durationSec:
+            globalFocus?.type === "global_media"
+              ? globalFocus.playback.durationSec
+              : undefined,
+          playbackRate:
+            globalFocus?.type === "global_media"
+              ? globalFocus.playback.playbackRate
+              : undefined,
+          playbackSource:
+            globalFocus?.type === "global_media"
+              ? globalFocus.playbackSource
+              : undefined,
+          queue:
+            globalFocus?.type === "global_media"
+              ? globalFocus.queue
+              : undefined,
+          selectedContinueItem:
+            librarySurface?.focus && "data" in librarySurface.focus
+              ? librarySurface.focus.data?.selectedContinueItem
               : undefined,
         };
       }),
     )
     .toMatchObject({
       routePathname: "/podcast",
-      activeKind: "global_media",
+      activeKind: "podcast",
       globalKind: "global_media",
+      libraryKind: "podcast",
       currentEpisode: "Global Context Episode",
       feedTitle: "Global Context Feed",
       isPlaying: true,
       positionSec: 12,
+      durationSec: 120,
+      playbackRate: 1,
+      playbackSource: {
+        mode: "single",
+        title: "Continue Listening",
+        entryPoint: "continue_listening",
+        orderMode: "ordered",
+      },
+      queue: {
+        currentIndex: 0,
+        itemCount: 1,
+        items: [
+          {
+            index: 0,
+            episodeId: globalPodcastEpisodeId,
+            title: "Global Context Episode",
+            feedTitle: "Global Context Feed",
+          },
+        ],
+      },
+      selectedContinueItem: {
+        episodeId: Number(globalPodcastEpisodeId),
+        episodeTitle: "Global Context Episode",
+        positionSec: 12,
+      },
     });
+
+  const backButton = page
+    .getByTestId("desktop-podcast-playback-controls")
+    .getByRole("button", { name: /Back 5s/i });
+  const forwardButton = page
+    .getByTestId("desktop-podcast-playback-controls")
+    .getByRole("button", { name: /Forward 5s/i });
+  for (let index = 0; index < 3; index += 1) {
+    await backButton.click();
+    if (index < 2) await forwardButton.click();
+  }
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () =>
+          window.__LL_LEARNING_CONTEXT__
+            ?.snapshot()
+            .recentEvents.filter(
+              (event) => event.type === "media.playback_rewound.v1",
+            ).length,
+      ),
+    )
+    .toBe(3);
 
   const payload = await page.evaluate(() =>
     window.__LL_LEARNING_CONTEXT__?.aiPayload(),
   );
-  expect(payload?.active?.kind).toBe("global_media");
+  expect(payload?.active?.kind).toBe("podcast");
+  expect(
+    payload?.companions.some((surface) => surface.kind === "global_media"),
+  ).toBe(true);
   expect(JSON.stringify(payload).toLowerCase()).not.toContain("session-token");
 });

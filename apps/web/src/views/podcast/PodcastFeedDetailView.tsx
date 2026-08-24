@@ -71,6 +71,7 @@ import {
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
@@ -1341,6 +1342,50 @@ export default function PodcastFeedDetailView() {
       </button>
     );
   };
+
+  useDetailedLearningContextSource({
+    ownerId: "web:podcast-feed",
+    domain: "podcast",
+    kind: "podcast",
+    title: feed?.title || loadingFeedTitle,
+    resource: {
+      type: "podcast_feed",
+      id: String(feedIdParam || feedId),
+      title: feed?.title || loadingFeedTitle,
+    },
+    data: {
+      loading,
+      error: Boolean(error),
+      subscribed: isSubscribed,
+      query: episodeQuery.trim() || undefined,
+      progressFilter,
+      visibleEpisodeCount: visibleEpisodes.length,
+      loadedEpisodeCount: episodes.length,
+      totalEpisodeCount: totalEpisodes,
+      visibleEpisodes: visibleEpisodes.slice(0, 12).map((episode) => ({
+        id: episode.id,
+        title: episode.title,
+        positionSec: episode.position_seconds,
+        durationSec: episode.duration_seconds,
+        progressPercent: episode.progress_percent,
+        finished: episode.is_finished,
+        favorite: favoriteEpisodeIds.has(episode.id),
+        transcriptStatus: episode.transcript_status,
+      })),
+      currentEpisode:
+        currentEpisode &&
+        episodes.some((episode) => episode.id === currentEpisode.id)
+          ? {
+              id: currentEpisode.id,
+              title: currentEpisode.title,
+              playing: isPlaying,
+            }
+          : undefined,
+      selectedEpisode: playlistDialogEpisode
+        ? { id: playlistDialogEpisode.id, title: playlistDialogEpisode.title }
+        : undefined,
+    },
+  });
 
   if (loading) {
     return (

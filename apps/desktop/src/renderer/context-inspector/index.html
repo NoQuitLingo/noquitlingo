@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lumora Context Inspector</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="interactive" class="stage" data-state="disconnected">
+      <section id="panel" class="panel" hidden aria-label="Context diagnostics">
+        <header class="panel-header">
+          <div>
+            <p class="eyebrow">LUMORA · LOCAL ONLY</p>
+            <h1>Context Inspector</h1>
+          </div>
+          <button
+            id="close"
+            class="icon-button"
+            type="button"
+            aria-label="Close Context Inspector"
+          >
+            ×
+          </button>
+        </header>
+
+        <section class="active-card" data-testid="active-context">
+          <span class="section-label">CURRENT CONTEXT</span>
+          <strong id="active-title">等待 Context…</strong>
+          <span id="active-detail" class="muted">尚无活跃 Source</span>
+          <span id="active-focus" class="context-summary"
+            >尚无 resource / focus</span
+          >
+        </section>
+
+        <section class="diagnostic-grid">
+          <div>
+            <span>Producers</span><strong id="producer-count">0</strong>
+          </div>
+          <div><span>Sources</span><strong id="source-count">0</strong></div>
+          <div><span>Events</span><strong id="event-count">0</strong></div>
+          <div><span>Signals</span><strong id="signal-count">0</strong></div>
+        </section>
+
+        <section
+          id="coverage"
+          class="coverage"
+          hidden
+          data-testid="coverage-gap"
+        ></section>
+
+        <section class="timeline-section">
+          <div class="section-heading">
+            <span class="section-label">CONTEXT PRODUCERS</span>
+            <span id="freshness" class="status-pill">offline</span>
+          </div>
+          <div id="producers" class="timeline empty">暂无 Producer</div>
+        </section>
+
+        <section class="timeline-section">
+          <span class="section-label">REGISTERED SOURCES</span>
+          <div id="sources" class="timeline empty">暂无 Source</div>
+        </section>
+
+        <section class="timeline-section">
+          <span class="section-label">RECENT CONTEXT EVENTS</span>
+          <div id="events" class="timeline empty" data-testid="context-events">
+            暂无 Event
+          </div>
+        </section>
+
+        <section class="timeline-section">
+          <span class="section-label">DERIVED BEHAVIOR SIGNALS</span>
+          <div
+            id="signals"
+            class="timeline empty"
+            data-testid="derived-signals"
+          >
+            暂无 Signal
+          </div>
+        </section>
+
+        <section class="timeline-section diagnostics-section">
+          <span class="section-label">CAPTURE DIAGNOSTICS</span>
+          <div id="diagnostics" class="diagnostics-copy">无异常</div>
+        </section>
+      </section>
+
+      <div
+        id="bubble"
+        class="bubble"
+        hidden
+        role="status"
+        aria-live="polite"
+        data-testid="context-narration"
+      >
+        Context Inspector 等待连接
+      </div>
+
+      <button
+        id="lumen"
+        class="lumen"
+        type="button"
+        aria-label="Toggle Context diagnostics"
+        aria-expanded="false"
+      >
+        <svg
+          viewBox="0 0 64 64"
+          role="img"
+          aria-label="Lumen Aurora abstract light"
+        >
+          <g class="aura aura-back" shape-rendering="crispEdges">
+            <path
+              d="M12 28h4v-8h4v-4h8v-4h8v4h8v4h4v8h4v12h-4v4h-8v4H24v-4h-8v-4h-4z"
+            />
+          </g>
+          <g class="aura aura-mid" shape-rendering="crispEdges">
+            <path d="M20 24h4v-4h16v4h4v16h-4v4H24v-4h-4z" />
+          </g>
+          <g class="core" shape-rendering="crispEdges">
+            <path d="M28 24h8v4h4v8h-4v4h-8v-4h-4v-8h4z" />
+            <path class="core-light" d="M28 28h8v8h-8z" />
+          </g>
+          <g class="spark" shape-rendering="crispEdges">
+            <path d="M8 20h4v4H8zM48 12h4v4h-4zM52 44h4v4h-4zM12 48h4v4h-4z" />
+          </g>
+        </svg>
+        <span class="state-dot" aria-hidden="true"></span>
+      </button>
+    </main>
+    <script type="module" src="./index.ts"></script>
+  </body>
+</html>

@@ -25,6 +25,7 @@ import {
 
 import { apiGet } from "../../api/auth";
 import AppTopNav from "../layout/AppTopNav";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 interface StudyTimeSummary {
   total_minutes: number;
@@ -150,6 +151,27 @@ const PerformanceReport = () => {
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
+
+  useDetailedLearningContextSource({
+    ownerId: "web:performance-insights",
+    domain: "insights",
+    kind: "insights",
+    title: "Learning insights",
+    data: {
+      loading,
+      granularity,
+      windowDays: days,
+      summary: data
+        ? {
+            studyMinutes: study_time?.total_minutes,
+            totalWords: reading_stats?.total_words,
+            articles: reading_stats?.articles_count,
+            sentencesStudied: profile?.total_sentences_studied,
+            clearRate: profile?.clear_rate,
+          }
+        : undefined,
+    },
+  });
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">

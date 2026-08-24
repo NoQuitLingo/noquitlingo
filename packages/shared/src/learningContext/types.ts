@@ -182,6 +182,29 @@ export interface GlobalMediaLearningContextFocus {
     title?: string;
     feedTitle?: string;
   };
+  playbackSource?: {
+    mode: "single" | "channel" | "playlist" | string;
+    id?: string;
+    title?: string;
+    entryPoint?: string;
+    orderMode?: "ordered" | "shuffle";
+    filter?: {
+      progress?: string;
+      query?: string;
+    };
+  };
+  queue?: {
+    currentIndex?: number;
+    itemCount?: number;
+    complete: boolean;
+    items: Array<{
+      index: number;
+      episodeId: string;
+      title?: string;
+      feedId?: string;
+      feedTitle?: string;
+    }>;
+  };
   liveCaption?: {
     partialText?: string;
     recentText?: string[];
@@ -193,6 +216,18 @@ export interface FocusedSentenceLearningContextFocus {
   sentences: SentenceSnippetContext[];
   currentSentence?: SentenceSnippetContext;
   selectedLookup?: LookupSelectionContext;
+  session?: {
+    current: number;
+    total: number;
+    completed?: number;
+    mode?: string;
+  };
+  help?: {
+    active: boolean;
+    stage?: string | number;
+    kind?: string;
+    loading?: boolean;
+  };
 }
 
 export interface VisualTextRegionLearningContextFocus {
@@ -233,6 +268,7 @@ export interface LearningContextSurface {
 
 export interface RegisteredLearningContextSource {
   ownerId: string;
+  domain: string;
   surface: LearningContextSurface;
   role: LearningContextRole;
   attention: LearningContextAttention;
@@ -240,22 +276,21 @@ export interface RegisteredLearningContextSource {
   updatedAt: string;
 }
 
-export type LearningContextEventType =
-  | "reading.lookup.v1"
-  | "media.lookup.v1"
-  | "media.unclear_mark.v1"
-  | "media.bookmark_sentence.v1"
-  | string;
+export type ContextEventTypeV1 = `${string}.${string}.v${number}`;
 
-export interface LearningContextEvent {
+export interface ContextEventV1 {
   id: string;
-  type: LearningContextEventType;
-  createdAt: string;
+  type: ContextEventTypeV1;
+  domain: string;
+  observedAt: string;
+  sourceId: string;
   surfaceId?: string;
-  ownerId?: string;
   resource?: LearningContextResourceRef;
   payload?: Record<string, unknown>;
 }
+
+export type LearningContextEventType = ContextEventTypeV1;
+export type LearningContextEvent = ContextEventV1;
 
 export interface LearningContextSnapshot {
   version: 1;
@@ -277,10 +312,23 @@ export interface SerializedSurfaceForAI {
 
 export interface SerializedLearningContextEventForAI {
   type: LearningContextEventType;
-  createdAt: string;
+  domain: string;
+  observedAt: string;
+  sourceId: string;
   surfaceId?: string;
   resource?: LearningContextResourceRef;
   payload?: Record<string, unknown>;
+}
+
+export interface SerializedDerivedBehaviorSignalForAI {
+  type: ContextEventTypeV1;
+  domain: string;
+  classification: "derived";
+  startedAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  resource?: LearningContextResourceRef;
+  payload: Record<string, unknown>;
 }
 
 export interface LearningContextAIPayload {
@@ -290,10 +338,12 @@ export interface LearningContextAIPayload {
   active?: SerializedSurfaceForAI;
   companions: SerializedSurfaceForAI[];
   recentEvents: SerializedLearningContextEventForAI[];
+  derivedSignals: SerializedDerivedBehaviorSignalForAI[];
 }
 
 export interface LearningContextLimits {
   recentEvents: number;
+  derivedSignals: number;
   dashboardContinueItems: number;
   dashboardSourcePreviews: number;
   readingSentences: number;
@@ -319,4 +369,129 @@ export interface LearningContextDebugStats {
   lastUpdatedOwnerId?: string;
   lastDroppedFieldCount?: number;
   approximateSnapshotJsonSize?: number;
+}
+
+export interface LearningContextTransportSnapshot {
+  revision: number;
+  sources: RegisteredLearningContextSource[];
+  recentEvents: ContextEventV1[];
+  diagnostics: {
+    droppedFieldCount: number;
+    approximateJsonSize: number;
+    lastUpdateReason?: string;
+  };
+}
+
+export interface ContextProducerIdentityV1 {
+  id: "desktop-renderer" | string;
+  instanceId: string;
+  platform: "desktop" | "browser" | "os" | string;
+  version?: string;
+}
+
+export interface ContextProducerFrameBaseV1 {
+  protocolVersion: 1;
+  producer: ContextProducerIdentityV1;
+  seq: number;
+  sentAt: string;
+  diagnostics?: {
+    droppedFieldCount?: number;
+    approximateJsonSize?: number;
+  };
+}
+
+export type ContextProducerFrameV1 = ContextProducerFrameBaseV1 &
+  (
+    | {
+        kind: "snapshot";
+        sources: RegisteredLearningContextSource[];
+        recentEvents: ContextEventV1[];
+      }
+    | { kind: "heartbeat" }
+    | { kind: "disconnect" }
+  );
+
+export interface HubLearningContextSourceV1 extends RegisteredLearningContextSource {
+  producerId: string;
+  producerInstanceId: string;
+  receivedAt: string;
+}
+
+export interface HubContextEventV1 extends ContextEventV1 {
+  producerId: string;
+  producerInstanceId: string;
+  receivedAt: string;
+}
+
+export interface DerivedBehaviorSignalV1 {
+  id: string;
+  type: ContextEventTypeV1;
+  domain: string;
+  classification: "derived";
+  startedAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  sourceEventIds: string[];
+  resource?: LearningContextResourceRef;
+  payload: Record<string, unknown>;
+}
+
+export type ContextProducerHealthV1 = "active" | "stale" | "disconnected";
+
+export interface ContextHubProducerStateV1 {
+  id: string;
+  instanceId: string;
+  platform: string;
+  version?: string;
+  lastSeq: number;
+  lastSeenAt: string;
+  health: ContextProducerHealthV1;
+  sourceCount: number;
+  sequenceGapCount: number;
+  droppedFrameCount: number;
+  sanitizerDroppedFieldCount: number;
+}
+
+export interface ContextHubDiagnosticsV1 {
+  rejectedFrameCount: number;
+  sizeRejectionCount: number;
+  producerLimitFrameCount: number;
+  duplicateFrameCount: number;
+  retiredInstanceFrameCount: number;
+  sequenceGapCount: number;
+  droppedEventCount: number;
+  sanitizerDroppedFieldCount: number;
+  lastRejectionReason?: string;
+}
+
+export interface ContextCoverageGapV1 {
+  active: boolean;
+  kind?: "route_only" | "missing_detail_source";
+  detectedAt?: string;
+  routePathname?: string;
+  expectedSourceId?: string;
+  message?: string;
+}
+
+export interface ContextHubSnapshotV1 {
+  version: 1;
+  generatedAt: string;
+  activeSource?: HubLearningContextSourceV1;
+  route?: RouteLearningContextFocus;
+  sources: HubLearningContextSourceV1[];
+  recentEvents: HubContextEventV1[];
+  derivedSignals: DerivedBehaviorSignalV1[];
+  producers: ContextHubProducerStateV1[];
+  diagnostics: ContextHubDiagnosticsV1;
+  coverageGap: ContextCoverageGapV1;
+}
+
+export interface NarrationItemV1 {
+  id: string;
+  kind: "current_context" | "event" | "derived_signal" | "diagnostic";
+  text: string;
+  priority: number;
+  createdAt: string;
+  expiresAt: string;
+  sourceRefs: string[];
 }

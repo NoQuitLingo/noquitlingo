@@ -87,6 +87,7 @@ import {
   type PodcastFavoriteListRow,
   type PodcastFavoriteSortMode,
 } from "./podcastFavoritesRows";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 interface FavoriteItem {
   episode: {
@@ -1089,7 +1090,14 @@ export default function PodcastFavoritesView() {
                 isCurrent={isCurrent}
                 isPlaying={isCurrentAndPlaying}
                 isFinished={isFinished}
-                onClick={() => playEpisode(episode, item.feed, null)}
+                onClick={() =>
+                  playEpisode(episode, item.feed, null, null, {
+                    mode: "single",
+                    sourceName: "Favorites",
+                    entryPoint: "favorites",
+                    orderMode: "ordered",
+                  })
+                }
                 sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
                 iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
                 fallbackIconClassName={
@@ -1184,6 +1192,40 @@ export default function PodcastFavoritesView() {
       swipedEpisodeId,
     ],
   );
+
+  useDetailedLearningContextSource({
+    ownerId: "web:podcast-favorites",
+    domain: "podcast",
+    kind: "podcast",
+    title: "Podcast favorites",
+    data: {
+      loading,
+      favoriteCount: items.length,
+      sortMode: renderSortMode,
+      collapsedFeedCount: collapsedFeedIds.size,
+      visibleEpisodes: items.slice(0, 12).map((item) => ({
+        id: item.episode.id,
+        title: item.episode.title,
+        feedId: item.feed.id,
+        feedTitle: item.feed.title,
+        positionSec: item.episode.position_seconds,
+        durationSec: item.episode.duration_seconds,
+        progressPercent: item.episode.progress_percent,
+        finished: item.episode.is_finished,
+        transcriptStatus: item.episode.transcript_status,
+      })),
+      currentEpisode: currentEpisode
+        ? {
+            id: currentEpisode.id,
+            title: currentEpisode.title,
+            playing: isPlaying,
+          }
+        : undefined,
+      selectedEpisode: playlistDialogEpisode
+        ? { id: playlistDialogEpisode.id, title: playlistDialogEpisode.title }
+        : undefined,
+    },
+  });
 
   return (
     <PodcastLayout title="Favorites" scrollMode="contained">

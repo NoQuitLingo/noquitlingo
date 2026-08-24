@@ -6,6 +6,7 @@ import {
   type PlaybackContext,
   type StudyBasketItemContext,
 } from "@lumoralingo/shared";
+import { getLearningContextPlatform } from "./platform";
 
 interface MediaContentInput {
   id?: string | number;
@@ -73,7 +74,7 @@ export function buildMediaLearningContextSurface(
 
   return createMediaLearningContextSurface({
     id: "web:unified-player",
-    platform: "web",
+    platform: getLearningContextPlatform(),
     title,
     priority: 50,
     updatedAt: input.updatedAt,

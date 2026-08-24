@@ -16,6 +16,9 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
+import { voicePracticeContext } from "@lumoralingo/shared";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { emitLearningContextEvent } from "../../utils/learningContext";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 
@@ -105,6 +108,18 @@ interface ContentResponse {
 
 function createSessionId() {
   return `session-${Date.now()}`;
+}
+
+export function createVoicePracticeResponseContextEvent(
+  input: Omit<
+    Parameters<typeof voicePracticeContext.events.response>[0],
+    "sourceId"
+  >,
+) {
+  return voicePracticeContext.events.response({
+    sourceId: "web:voice-practice",
+    ...input,
+  });
 }
 
 /**
@@ -352,6 +367,23 @@ const VoicePracticeInterface = () => {
         "/api/voice-practice/interact",
         requestBody,
       )) as InteractionResponse;
+      emitLearningContextEvent(
+        createVoicePracticeResponseContextEvent({
+          resource: {
+            type: "voice_practice",
+            id: isEpubMode
+              ? "epub"
+              : isRssMode
+                ? "rss"
+                : selectedBook || "dictionary",
+            title: articleTitle || undefined,
+          },
+          intention,
+          step,
+          prompt: currentText,
+          sourceWord,
+        }),
+      );
       handleResponse(data);
     } catch (e) {
       console.error(e);
@@ -852,6 +884,49 @@ const VoicePracticeInterface = () => {
     setShowTranslation(!showTranslation);
     if (!showTranslation) setScaffoldUsed(true);
   };
+
+  useDetailedLearningContextSource({
+    ownerId: "web:voice-practice",
+    domain: "voice",
+    kind: "voice",
+    title: "Voice practice",
+    resource: {
+      type: "voice_practice",
+      id: isEpubMode
+        ? "epub"
+        : isRssMode
+          ? "rss"
+          : selectedBook || "dictionary",
+      title: articleTitle || undefined,
+    },
+    data: {
+      phase: !hasStarted
+        ? "ready"
+        : isLoading
+          ? "loading"
+          : isSpeaking
+            ? "speaking"
+            : "waiting_for_response",
+      sourceMode: isEpubMode ? "epub" : isRssMode ? "rss" : "dictionary",
+      step,
+      prompt: hasStarted ? currentText : undefined,
+      sourceWord: sourceWord || undefined,
+      textVisible: isTextVisible,
+      scaffold: {
+        used: scaffoldUsed,
+        definitionVisible: showDefinition,
+        translationVisible: showTranslation,
+      },
+      position:
+        isEpubMode || isRssMode
+          ? {
+              articleIndex: rssArticleIdx,
+              sentenceIndex: rssSentenceIdx,
+              sentenceCount: rssTotalSentences,
+            }
+          : undefined,
+    },
+  });
 
   // If not started, show start screen
   if (!hasStarted) {

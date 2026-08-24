@@ -83,6 +83,22 @@ async function runDesktopSmoke() {
     assert.equal(runtimeInfo.appUrl, TARGET_URL);
     assert.equal(runtimeInfo.backendMode, "off");
 
+    const contextCaptureEnabled = await window.evaluate(async () =>
+      window.lumoraDesktop?.getContextCaptureEnabled
+        ? window.lumoraDesktop.getContextCaptureEnabled()
+        : null,
+    );
+    assert.equal(
+      contextCaptureEnabled,
+      false,
+      "Context capture must remain disabled by default",
+    );
+    assert.equal(
+      electronApp.windows().length,
+      1,
+      "Context Inspector must not create a window while disabled",
+    );
+
     const localMediaResult = await window.evaluate(async (mediaPath) => {
       const mediaUrl =
         await window.lumoraDesktop?.createLocalMediaUrl?.(mediaPath);

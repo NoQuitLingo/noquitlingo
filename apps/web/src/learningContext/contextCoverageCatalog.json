@@ -1,0 +1,564 @@
+{
+  "schemaVersion": 2,
+  "globalSources": [
+    {
+      "id": "desktop.runtime_setup",
+      "ownerId": "web:desktop-runtime",
+      "domain": "desktop_runtime",
+      "journey": "start_or_configure_desktop_runtime",
+      "currentContext": ["startup phase", "runtime choice availability"],
+      "requiredFields": ["phase", "availableChoices"],
+      "verification": "behavior",
+      "testEvidence": [
+        "apps/web/src/learningContext/__tests__/desktopRuntimeContext.test.ts"
+      ]
+    },
+    {
+      "id": "podcast.global_playback",
+      "ownerId": "web:podcast-provider",
+      "domain": "podcast",
+      "journey": "continue_podcast_while_navigating",
+      "currentContext": [
+        "current episode and feed",
+        "playback position, duration, state, and rate",
+        "playback source",
+        "bounded queue"
+      ],
+      "requiredFields": [
+        "currentEpisode",
+        "playback",
+        "playbackSource",
+        "queue"
+      ],
+      "events": ["media.playback_rewound.v1"],
+      "verification": "behavior",
+      "testEvidence": ["apps/web/e2e/learning-context.spec.ts"]
+    }
+  ],
+  "routes": [
+    {
+      "id": "account.login",
+      "path": "/login",
+      "domain": "account",
+      "surfaceKind": "account",
+      "journey": "sign_in",
+      "title": "Sign in",
+      "priority": 20,
+      "currentContext": ["authentication stage"],
+      "events": []
+    },
+    {
+      "id": "account.register",
+      "path": "/register",
+      "domain": "account",
+      "surfaceKind": "account",
+      "journey": "register",
+      "title": "Create account",
+      "priority": 20,
+      "currentContext": ["authentication stage"],
+      "events": []
+    },
+    {
+      "id": "navigation.home",
+      "path": "/nav",
+      "domain": "navigation",
+      "surfaceKind": "nav",
+      "journey": "resume_or_choose_learning",
+      "title": "Home",
+      "priority": 20,
+      "currentContext": [
+        "active collection",
+        "continue items",
+        "source previews"
+      ],
+      "requiredFields": ["activeCollection", "continueItems", "sourcePreviews"],
+      "events": [],
+      "detailSourceId": "web:nav-dashboard",
+      "testEvidence": ["apps/web/e2e/learning-context.spec.ts"]
+    },
+    {
+      "id": "library.sources",
+      "path": "/sources",
+      "domain": "library",
+      "surfaceKind": "library",
+      "journey": "browse_and_open_sources",
+      "title": "Source library",
+      "priority": 25,
+      "currentContext": [
+        "search",
+        "collection filter",
+        "selected source",
+        "visible results"
+      ],
+      "requiredFields": ["sourceId", "sourceType", "visibleItems"],
+      "events": ["library.item_opened.v1"],
+      "detailSourceId": "web:source-library",
+      "verification": "behavior",
+      "testEvidence": ["apps/web/src/views/SourceLibraryView.behavior.test.tsx"]
+    },
+    {
+      "id": "voice.practice",
+      "path": "/voice",
+      "domain": "voice",
+      "surfaceKind": "voice",
+      "journey": "voice_practice",
+      "title": "Voice practice",
+      "priority": 25,
+      "currentContext": ["practice phase", "current prompt", "recent turn"],
+      "requiredFields": ["phase", "prompt", "scaffold", "position"],
+      "events": ["voice.practice_response.v1"],
+      "detailSourceId": "web:voice-practice",
+      "testEvidence": [
+        "apps/web/src/components/voice/VoicePracticeInterface.context.test.ts"
+      ]
+    },
+    {
+      "id": "reading.article",
+      "path": "/reading",
+      "domain": "reading",
+      "surfaceKind": "reading",
+      "journey": "read_and_lookup",
+      "title": "Reading",
+      "priority": 25,
+      "searchParams": ["source_id", "sentence", "review"],
+      "currentContext": [
+        "resource",
+        "visible range",
+        "current sentence",
+        "selected and recent lookups"
+      ],
+      "requiredFields": [
+        "visibleRange",
+        "currentSentence",
+        "selectedLookup",
+        "recentLookups"
+      ],
+      "events": ["reading.lookup.v1"],
+      "detailSourceId": "web:reading-mode",
+      "testEvidence": ["apps/web/e2e/learning-context.spec.ts"]
+    },
+    {
+      "id": "pdf.reader",
+      "path": "/pdf/:itemId",
+      "domain": "pdf",
+      "surfaceKind": "pdf",
+      "journey": "read_visual_document",
+      "title": "PDF reader",
+      "priority": 25,
+      "resourceParam": "itemId",
+      "resourceType": "pdf",
+      "currentContext": ["resource", "page", "selected region", "lookup"],
+      "requiredFields": ["pageIndex", "regionText", "selectedLookup"],
+      "events": ["pdf.lookup.v1"],
+      "detailSourceId": "web:pdf-reader",
+      "testEvidence": [
+        "apps/web/src/views/pdf/PdfReaderView.selectionAnnotations.behavior.test.tsx"
+      ]
+    },
+    {
+      "id": "pdf.mobile_reader",
+      "path": "/mobile-pdf/:itemId",
+      "domain": "pdf",
+      "surfaceKind": "pdf",
+      "journey": "read_visual_document_mobile_layout",
+      "title": "PDF reader",
+      "priority": 25,
+      "resourceParam": "itemId",
+      "resourceType": "pdf",
+      "currentContext": ["resource", "page", "selected region", "lookup"],
+      "requiredFields": ["pageIndex", "selection"],
+      "events": ["pdf.lookup.v1"],
+      "detailSourceId": "web:mobile-pdf-reader",
+      "testEvidence": [
+        "apps/web/src/views/pdf/MobilePdfReaderView.behavior.test.tsx"
+      ]
+    },
+    {
+      "id": "sentence_study.session",
+      "path": "/sentence-study",
+      "domain": "sentence_study",
+      "surfaceKind": "sentence_study",
+      "journey": "study_sentence",
+      "title": "Sentence study",
+      "priority": 25,
+      "searchParams": ["source_id", "sentence"],
+      "currentContext": [
+        "resource",
+        "current sentence",
+        "progress",
+        "selected lookup",
+        "help stage"
+      ],
+      "requiredFields": [
+        "currentSentence",
+        "session",
+        "selectedLookup",
+        "help"
+      ],
+      "events": ["sentence_study.lookup.v1", "sentence_study.response.v1"],
+      "detailSourceId": "web:sentence-study",
+      "testEvidence": [
+        "apps/web/src/components/sentence-study/SentenceStudy.context.test.ts"
+      ]
+    },
+    {
+      "id": "insights.performance",
+      "path": "/performance",
+      "domain": "insights",
+      "surfaceKind": "insights",
+      "journey": "inspect_learning_progress",
+      "title": "Learning insights",
+      "priority": 20,
+      "currentContext": ["time range", "active metric", "summary"],
+      "requiredFields": ["granularity", "windowDays", "summary"],
+      "events": [],
+      "detailSourceId": "web:performance-insights"
+    },
+    {
+      "id": "review.hub",
+      "path": "/review",
+      "domain": "review",
+      "surfaceKind": "review",
+      "journey": "choose_review_mode",
+      "title": "Review",
+      "priority": 25,
+      "searchParams": ["tab"],
+      "currentContext": ["active review mode", "due counts", "next item"],
+      "requiredFields": ["activeMode", "dueCounts", "nextItem"],
+      "events": [],
+      "detailSourceId": "web:review-hub"
+    },
+    {
+      "id": "review.sentences",
+      "path": "/review/sentences",
+      "domain": "review",
+      "surfaceKind": "review",
+      "journey": "review_sentence",
+      "title": "Sentence review",
+      "priority": 25,
+      "currentContext": [
+        "review item",
+        "current sentence",
+        "queue progress",
+        "selected lookup",
+        "help stage"
+      ],
+      "requiredFields": [
+        "currentSentence",
+        "session",
+        "selectedLookup",
+        "help"
+      ],
+      "events": ["review.answer_submitted.v1", "review.lookup.v1"],
+      "detailSourceId": "web:sentence-review",
+      "testEvidence": ["apps/web/src/views/ReviewQueue.behavior.test.tsx"]
+    },
+    {
+      "id": "settings.manage",
+      "path": "/settings",
+      "domain": "settings",
+      "surfaceKind": "settings",
+      "journey": "manage_preferences_and_runtime",
+      "title": "Settings",
+      "priority": 20,
+      "currentContext": ["active settings category"],
+      "requiredFields": ["layout", "activeCategory", "busy"],
+      "events": [],
+      "detailSourceId": "web:settings"
+    },
+    {
+      "id": "insights.weak_points",
+      "path": "/weak-points",
+      "domain": "insights",
+      "surfaceKind": "insights",
+      "journey": "inspect_weak_points",
+      "title": "Weak points",
+      "priority": 25,
+      "currentContext": [
+        "query",
+        "item type",
+        "sort",
+        "visible results",
+        "expanded item"
+      ],
+      "requiredFields": ["query", "itemType", "sort", "expandedItems"],
+      "events": [],
+      "detailSourceId": "web:weak-points"
+    },
+    {
+      "id": "podcast.library",
+      "path": "/podcast",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "browse_and_resume_podcasts",
+      "title": "Podcasts",
+      "priority": 20,
+      "currentContext": ["library section", "current episode", "playback"],
+      "requiredFields": ["continueListening", "selectedContinueItem"],
+      "events": [],
+      "detailSourceId": "web:podcast-library",
+      "verification": "behavior",
+      "testEvidence": ["apps/web/e2e/learning-context.spec.ts"]
+    },
+    {
+      "id": "podcast.search",
+      "path": "/podcast/search",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "search_podcasts",
+      "title": "Podcast search",
+      "priority": 25,
+      "searchParams": ["q"],
+      "currentContext": [
+        "query and category",
+        "bounded visible results",
+        "selected preview result"
+      ],
+      "requiredFields": ["query", "visibleResults", "selectedResult"],
+      "events": [],
+      "detailSourceId": "web:podcast-search"
+    },
+    {
+      "id": "podcast.feed",
+      "path": "/podcast/feed/:feedId",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "browse_podcast_feed",
+      "title": "Podcast feed",
+      "priority": 25,
+      "resourceParam": "feedId",
+      "resourceType": "podcast_feed",
+      "currentContext": [
+        "feed and filters",
+        "bounded episode list with progress",
+        "current and selected episode"
+      ],
+      "requiredFields": [
+        "visibleEpisodes",
+        "progressFilter",
+        "currentEpisode",
+        "selectedEpisode"
+      ],
+      "events": [],
+      "detailSourceId": "web:podcast-feed"
+    },
+    {
+      "id": "podcast.review",
+      "path": "/review/podcast/:itemId",
+      "domain": "review",
+      "surfaceKind": "review",
+      "journey": "review_podcast",
+      "title": "Podcast review",
+      "priority": 25,
+      "resourceParam": "itemId",
+      "resourceType": "review_set",
+      "currentContext": ["review item", "episode", "playback", "transcript"],
+      "requiredFields": [
+        "progress",
+        "playback",
+        "activeSignal",
+        "transcriptWindow"
+      ],
+      "events": ["review.answer_submitted.v1", "media.segment_replayed.v1"],
+      "detailSourceId": "web:podcast-review",
+      "testEvidence": [
+        "apps/web/src/views/podcast/PodcastEpisodeReviewView.context.test.tsx"
+      ]
+    },
+    {
+      "id": "podcast.downloads",
+      "path": "/podcast/downloads",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "manage_downloaded_podcasts",
+      "title": "Podcast downloads",
+      "priority": 25,
+      "currentContext": [
+        "bounded downloaded episode list with progress",
+        "download and transcript state",
+        "storage",
+        "current and selected episode"
+      ],
+      "requiredFields": [
+        "visibleEpisodes",
+        "downloadStatus",
+        "storage",
+        "currentEpisode",
+        "selectedEpisode"
+      ],
+      "events": [],
+      "detailSourceId": "web:podcast-downloads"
+    },
+    {
+      "id": "podcast.favorites",
+      "path": "/podcast/favorites",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "browse_favorite_podcasts",
+      "title": "Podcast favorites",
+      "priority": 25,
+      "currentContext": [
+        "bounded favorite episode list with progress",
+        "sort and collapsed feeds",
+        "current and selected episode"
+      ],
+      "requiredFields": [
+        "visibleEpisodes",
+        "sortMode",
+        "currentEpisode",
+        "selectedEpisode"
+      ],
+      "events": [],
+      "detailSourceId": "web:podcast-favorites"
+    },
+    {
+      "id": "podcast.playlists",
+      "path": "/podcast/playlists",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "manage_podcast_playlists",
+      "title": "Podcast playlists",
+      "priority": 25,
+      "currentContext": ["playlists", "selected playlist"],
+      "requiredFields": ["playlists", "createDialogOpen", "playingPlaylistId"],
+      "events": [],
+      "detailSourceId": "web:podcast-playlists"
+    },
+    {
+      "id": "podcast.playlist",
+      "path": "/podcast/playlist/:playlistId",
+      "domain": "podcast",
+      "surfaceKind": "podcast",
+      "journey": "browse_podcast_playlist",
+      "title": "Podcast playlist",
+      "priority": 25,
+      "resourceParam": "playlistId",
+      "resourceType": "podcast_playlist",
+      "currentContext": ["playlist", "episodes", "current episode"],
+      "requiredFields": ["visibleEpisodes", "currentEpisode", "isReordering"],
+      "events": [],
+      "detailSourceId": "web:podcast-playlist"
+    },
+    {
+      "id": "audiobook.library",
+      "path": "/audiobook",
+      "domain": "audiobook",
+      "surfaceKind": "audiobook",
+      "journey": "browse_audiobooks",
+      "title": "Audiobooks",
+      "priority": 25,
+      "currentContext": [
+        "bounded book list",
+        "favorite count",
+        "selected book"
+      ],
+      "requiredFields": ["books", "favoriteCount", "selectedBookId"],
+      "events": [],
+      "detailSourceId": "web:audiobook-library"
+    },
+    {
+      "id": "audiobook.player",
+      "path": "/audiobook/:bookId",
+      "domain": "audiobook",
+      "surfaceKind": "media",
+      "journey": "listen_to_audiobook",
+      "title": "Audiobook player",
+      "priority": 25,
+      "resourceParam": "bookId",
+      "resourceType": "audiobook_chapter",
+      "currentContext": [
+        "book",
+        "chapter",
+        "playback",
+        "active segment",
+        "reader mode"
+      ],
+      "requiredFields": [
+        "playback",
+        "durationSec",
+        "activeSegmentIndex",
+        "loopMode",
+        "trackIndex",
+        "selectedLookup"
+      ],
+      "events": ["media.lookup.v1", "media.segment_replayed.v1"],
+      "detailSourceId": "web:audiobook-player",
+      "testEvidence": [
+        "apps/web/src/views/audiobook/AudiobookPlayerView.context.test.ts",
+        "apps/web/e2e/learning-context.spec.ts"
+      ]
+    },
+    {
+      "id": "comic.library",
+      "path": "/comic",
+      "domain": "comic",
+      "surfaceKind": "comic",
+      "journey": "browse_comics",
+      "title": "Comics",
+      "priority": 25,
+      "currentContext": ["comics", "selected comic"],
+      "requiredFields": ["sections", "comics", "progressPercent"],
+      "events": ["library.item_opened.v1"],
+      "detailSourceId": "web:comic-library"
+    },
+    {
+      "id": "comic.reader",
+      "path": "/comic/:itemId",
+      "domain": "comic",
+      "surfaceKind": "comic",
+      "journey": "read_comic",
+      "title": "Comic reader",
+      "priority": 25,
+      "resourceParam": "itemId",
+      "resourceType": "comic",
+      "currentContext": ["resource", "page", "OCR region", "lookup"],
+      "requiredFields": ["pageIndex", "regionText", "selectedLookup"],
+      "events": ["comic.lookup.v1"],
+      "detailSourceId": "web:comic-reader",
+      "testEvidence": [
+        "apps/web/src/views/comic/ComicReaderView.context.test.ts",
+        "apps/web/src/views/comic/ComicReaderView.behavior.test.tsx"
+      ]
+    },
+    {
+      "id": "media.unified_player",
+      "path": "/player/:sourceType/:contentId",
+      "domain": "media",
+      "surfaceKind": "media",
+      "journey": "listen_and_study_media",
+      "title": "Media player",
+      "priority": 25,
+      "resourceParam": "contentId",
+      "resourceTypeParam": "sourceType",
+      "currentContext": [
+        "resource",
+        "mode",
+        "playback",
+        "active and surrounding segments",
+        "loop",
+        "study basket",
+        "lookup"
+      ],
+      "requiredFields": [
+        "playback",
+        "activeSegmentIndex",
+        "transcriptVisibleRange",
+        "subtitleOffsetSeconds",
+        "intensiveListening",
+        "selectedLookup",
+        "studyBasket"
+      ],
+      "events": [
+        "media.lookup.v1",
+        "media.bookmark_sentence.v1",
+        "media.unclear_mark.v1",
+        "media.segment_replayed.v1"
+      ],
+      "detailSourceId": "web:unified-player",
+      "testEvidence": [
+        "apps/web/e2e/learning-context.spec.ts",
+        "apps/desktop/scripts/context-inspector.e2e.mjs"
+      ]
+    }
+  ]
+}

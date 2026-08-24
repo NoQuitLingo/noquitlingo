@@ -3,6 +3,7 @@ import type {
   LearningContextSurface,
   SourcePreviewContext,
 } from "@lumoralingo/shared";
+import { getLearningContextPlatform } from "./platform";
 
 interface NavCollectionInput {
   id: string;
@@ -81,7 +82,7 @@ export function buildNavLearningContextSurface(
 
   return {
     id: "web:nav-dashboard",
-    platform: "web",
+    platform: getLearningContextPlatform(),
     kind: "nav",
     title: activeSource?.title || activeCollection?.title || "Home",
     priority: 20,

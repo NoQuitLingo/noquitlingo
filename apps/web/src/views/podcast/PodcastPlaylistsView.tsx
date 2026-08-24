@@ -22,6 +22,7 @@ import {
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 interface EpisodeBatchItem {
   episode: {
@@ -60,8 +61,12 @@ export default function PodcastPlaylistsView() {
   >({});
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
-  const [deletingPlaylistId, setDeletingPlaylistId] = useState<string | null>(null);
-  const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null);
+  const [deletingPlaylistId, setDeletingPlaylistId] = useState<string | null>(
+    null,
+  );
+  const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(
+    null,
+  );
   const showLoading = useDelayedLoading(loading);
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
@@ -144,10 +149,7 @@ export default function PodcastPlaylistsView() {
     }
   }
 
-  async function handleRenamePlaylist(
-    playlist: PodcastPlaylist,
-    name: string,
-  ) {
+  async function handleRenamePlaylist(playlist: PodcastPlaylist, name: string) {
     try {
       const renamedPlaylist = await renamePlaylist(playlist.id, name);
       setPlaylists((current) =>
@@ -201,6 +203,27 @@ export default function PodcastPlaylistsView() {
       setPlayingPlaylistId(null);
     }
   }
+
+  useDetailedLearningContextSource({
+    ownerId: "web:podcast-playlists",
+    domain: "podcast",
+    kind: "podcast",
+    title: "Podcast playlists",
+    data: {
+      loading,
+      playlistCount: playlists.length,
+      playlists: playlists.slice(0, 12).map((playlist) => ({
+        id: playlist.id,
+        name: playlist.name,
+        episodeCount: playlist.items.length,
+      })),
+      createDialogOpen: isCreateOpen,
+      createDraftLength: isCreateOpen ? newPlaylistName.length : undefined,
+      deletingPlaylistId: deletingPlaylistId || undefined,
+      playingPlaylistId: playingPlaylistId || undefined,
+      runtimeMode: localOnlyMode ? "local-only" : "connected",
+    },
+  });
 
   return (
     <PodcastLayout title="Playlists">

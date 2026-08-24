@@ -34,7 +34,11 @@ import {
 } from "./podcast/usePodcastDownloadManager";
 import { trackEvent } from "../utils/analyticsTracker";
 import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  emitLearningContextEvent,
+  mediaContext,
+  notifyContentProgressChanged,
+} from "@lumoralingo/shared";
 import {
   createPodcastPlaybackRecoveryController,
   shouldAttemptAutoResume,
@@ -106,22 +110,7 @@ function isRecoverablePodcastMediaError(code: number | null): boolean {
   return code === null || code === 2;
 }
 
-type PodcastPlaybackContext =
-  | { mode: "single"; sourceName?: string }
-  | {
-      mode: "channel";
-      feedId: number;
-      feedTitle?: string;
-      sourceName?: string;
-      sourceOrder?: podcastApi.PodcastPlaybackSourceOrder;
-    }
-  | {
-      mode: "playlist";
-      playlistId: string;
-      playlistName?: string;
-      sourceName?: string;
-      sourceOrder?: podcastApi.PodcastPlaybackSourceOrder;
-    };
+type PodcastPlaybackContext = podcastApi.PodcastPlaybackContext;
 
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
@@ -261,6 +250,9 @@ export function usePodcastPlaybackProgress(): PodcastPlaybackProgress {
 interface PodcastPlaybackSideEffectsProps {
   currentEpisode: PodcastEpisode | null;
   currentFeed: PodcastFeed | null;
+  currentPlaybackQueue: PlaybackQueueItem[] | null;
+  currentPlaybackQueueIndex: number;
+  currentPlaybackContext: PodcastPlaybackContext;
   isPlaying: boolean;
   playbackRate: number;
   liveCaptions: LiveCaptionState;
@@ -269,6 +261,9 @@ interface PodcastPlaybackSideEffectsProps {
 function PodcastPlaybackSideEffects({
   currentEpisode,
   currentFeed,
+  currentPlaybackQueue,
+  currentPlaybackQueueIndex,
+  currentPlaybackContext,
   isPlaying,
   playbackRate,
   liveCaptions,
@@ -288,11 +283,17 @@ function PodcastPlaybackSideEffects({
           durationSec: Math.max(0, Number(duration || 0)),
           playbackRate,
         },
+        playbackSource: currentPlaybackContext,
+        queue: currentPlaybackQueue,
+        queueIndex: currentPlaybackQueueIndex,
         liveCaptions,
       }),
     [
       currentEpisode,
       currentFeed,
+      currentPlaybackContext,
+      currentPlaybackQueue,
+      currentPlaybackQueueIndex,
       duration,
       isPlaying,
       liveCaptions,
@@ -301,23 +302,8 @@ function PodcastPlaybackSideEffects({
     ],
   );
   const globalMediaLearningContextSignature = useMemo(
-    () =>
-      [
-        currentEpisode?.id ?? "",
-        isPlaying ? "playing" : "paused",
-        roundedLearningContextPositionSec,
-        playbackRate,
-        liveCaptions.partialText,
-        liveCaptions.recentSegments.join("|"),
-      ].join(":"),
-    [
-      currentEpisode?.id,
-      isPlaying,
-      liveCaptions.partialText,
-      liveCaptions.recentSegments,
-      playbackRate,
-      roundedLearningContextPositionSec,
-    ],
+    () => JSON.stringify(globalMediaLearningContextSurface?.focus ?? null),
+    [globalMediaLearningContextSurface?.focus],
   );
 
   useLearningContextSource(
@@ -326,7 +312,7 @@ function PodcastPlaybackSideEffects({
       ? {
           surface: globalMediaLearningContextSurface,
           role: "companion",
-          attention: isPlaying ? "background" : "stale",
+          attention: "background",
           signature: globalMediaLearningContextSignature,
         }
       : null,
@@ -1937,27 +1923,49 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const seek = useCallback(
     (seconds: number) => {
       if (audioRef.current) {
-        audioRef.current.currentTime = seconds;
-        publishCurrentTimeImmediate(seconds);
+        const previousTime = Math.max(0, audioRef.current.currentTime || 0);
+        const nextTime = Math.max(0, seconds);
+        if (currentEpisode && nextTime + 0.5 < previousTime) {
+          emitLearningContextEvent(
+            mediaContext.events.playbackRewound({
+              sourceId: "web:podcast-provider",
+              surfaceId: "web:podcast-provider",
+              resource: {
+                type: "podcast_episode",
+                id: String(currentEpisode.id),
+                title: currentEpisode.title,
+                sourceId: currentFeed ? String(currentFeed.id) : undefined,
+                sourceTitle: currentFeed?.title,
+              },
+              fromSec: previousTime,
+              toSec: nextTime,
+              trigger: "seek",
+              triggerDetail: "podcast_progress_seek",
+            }),
+          );
+        }
+        audioRef.current.currentTime = nextTime;
+        publishCurrentTimeImmediate(nextTime);
         if (!audioRef.current.paused) {
           dispatchPlaybackRecovery({
             type: "progress",
-            positionSeconds: seconds,
+            positionSeconds: nextTime,
           });
         }
-        handleLiveCaptionSeek(seconds, audioRef.current.paused);
+        handleLiveCaptionSeek(nextTime, audioRef.current.paused);
         trackEvent({
           event_name: "podcast_seek",
           module: "podcast",
           action: "seek",
           source_type: "podcast",
           content_id: currentEpisode ? String(currentEpisode.id) : undefined,
-          position_seconds: seconds,
+          position_seconds: nextTime,
         });
       }
     },
     [
       currentEpisode,
+      currentFeed,
       handleLiveCaptionSeek,
       dispatchPlaybackRecovery,
       publishCurrentTimeImmediate,
@@ -1968,6 +1976,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const skip = useCallback(
     (seconds: number) => {
       if (audioRef.current) {
+        const previousTime = Math.max(0, audioRef.current.currentTime || 0);
         const nextTime = Math.max(
           0,
           Math.min(
@@ -1975,6 +1984,25 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             audioRef.current.currentTime + seconds,
           ),
         );
+        if (currentEpisode && nextTime + 0.5 < previousTime) {
+          emitLearningContextEvent(
+            mediaContext.events.playbackRewound({
+              sourceId: "web:podcast-provider",
+              surfaceId: "web:podcast-provider",
+              resource: {
+                type: "podcast_episode",
+                id: String(currentEpisode.id),
+                title: currentEpisode.title,
+                sourceId: currentFeed ? String(currentFeed.id) : undefined,
+                sourceTitle: currentFeed?.title,
+              },
+              fromSec: previousTime,
+              toSec: nextTime,
+              trigger: "skip",
+              triggerDetail: "podcast_skip_backward",
+            }),
+          );
+        }
         audioRef.current.currentTime = nextTime;
         publishCurrentTimeImmediate(nextTime);
         if (!audioRef.current.paused) {
@@ -1987,6 +2015,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
     },
     [
+      currentEpisode,
+      currentFeed,
       handleLiveCaptionSeek,
       dispatchPlaybackRecovery,
       publishCurrentTimeImmediate,
@@ -2145,6 +2175,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         <PodcastPlaybackSideEffects
           currentEpisode={currentEpisode}
           currentFeed={currentFeed}
+          currentPlaybackQueue={currentPlaybackQueue}
+          currentPlaybackQueueIndex={currentPlaybackQueueIndex}
+          currentPlaybackContext={currentPlaybackContext}
           isPlaying={isPlaying}
           playbackRate={playbackRate}
           liveCaptions={liveCaptions}

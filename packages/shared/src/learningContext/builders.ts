@@ -239,6 +239,8 @@ export interface BuildFocusedSentenceLearningContextFocusInput {
   sentences: ReadonlyArray<string | NormalizedSentenceInput>;
   currentSentenceIndex?: number;
   selectedLookup?: LookupSelectionContext;
+  session?: FocusedSentenceLearningContextFocus["session"];
+  help?: FocusedSentenceLearningContextFocus["help"];
 }
 
 export function buildFocusedSentenceLearningContextFocus(
@@ -254,6 +256,8 @@ export function buildFocusedSentenceLearningContextFocus(
     sentences: centeredWindow(sentences, currentPosition, windowSize),
     currentSentence: sentences[currentPosition],
     selectedLookup: input.selectedLookup,
+    session: input.session,
+    help: input.help,
   };
 }
 

@@ -1,14 +1,21 @@
 import { DEFAULT_LEARNING_CONTEXT_LIMITS } from "./limits";
 import { sanitizeLearningContextValueWithStats } from "./sanitize";
+import {
+  compareLearningContextSources,
+  getLearningContextDomainForSurface,
+  selectActiveLearningContextSurface,
+  selectRouteLearningContextFocus,
+} from "./selection";
 import type {
+  ContextEventV1,
   LearningContextAttention,
   LearningContextDebugStats,
   LearningContextEvent,
   LearningContextRole,
   LearningContextSnapshot,
   LearningContextSurface,
+  LearningContextTransportSnapshot,
   RegisteredLearningContextSource,
-  RouteLearningContextFocus,
 } from "./types";
 
 type StoreListener = () => void;
@@ -19,6 +26,7 @@ type UpsertLearningContextSourceInput =
       surface: LearningContextSurface;
       role?: LearningContextRole;
       attention?: LearningContextAttention;
+      domain?: string;
       signature?: string;
     };
 
@@ -75,7 +83,9 @@ const storeState: LearningContextStoreState = {
   },
 };
 
-function freezeSnapshot(snapshot: LearningContextSnapshot): LearningContextSnapshot {
+function freezeSnapshot(
+  snapshot: LearningContextSnapshot,
+): LearningContextSnapshot {
   snapshot.surfaces.forEach(Object.freeze);
   snapshot.recentEvents.forEach(Object.freeze);
   if (snapshot.route) Object.freeze(snapshot.route);
@@ -113,6 +123,7 @@ function normalizeUpsertInput(
 
   return {
     ownerId,
+    domain: raw.domain?.trim() || getLearningContextDomainForSurface(surface),
     surface,
     role: raw.role ?? getDefaultRole(surface.kind),
     attention: raw.attention ?? getDefaultAttention(surface.kind),
@@ -121,89 +132,20 @@ function normalizeUpsertInput(
   };
 }
 
-function getSourceTime(source: RegisteredLearningContextSource): number {
-  const time = Date.parse(source.surface.updatedAt || source.updatedAt);
-  return Number.isFinite(time) ? time : 0;
-}
-
-function compareSources(
-  a: RegisteredLearningContextSource,
-  b: RegisteredLearningContextSource,
-): number {
-  const priorityDelta = b.surface.priority - a.surface.priority;
-  if (priorityDelta !== 0) return priorityDelta;
-
-  const timeDelta = getSourceTime(b) - getSourceTime(a);
-  if (timeDelta !== 0) return timeDelta;
-
-  return a.ownerId.localeCompare(b.ownerId);
-}
-
-function findBest(
-  sources: RegisteredLearningContextSource[],
-  predicate: (source: RegisteredLearningContextSource) => boolean,
-): RegisteredLearningContextSource | undefined {
-  return sources.filter(predicate).sort(compareSources)[0];
-}
-
-function isGlobalMediaPlaying(source: RegisteredLearningContextSource): boolean {
-  const focus = source.surface.focus;
-  if (!focus || focus.type !== "global_media") return false;
-  return "playback" in focus && Boolean(focus.playback?.isPlaying);
-}
-
-function selectActiveSurface(
-  sources: RegisteredLearningContextSource[],
-): LearningContextSurface | undefined {
-  const eligible = sources
-    .filter((source) => source.surface.kind !== "route")
-    .filter((source) => source.attention !== "stale");
-  const foreground = eligible.filter(
-    (source) => source.surface.kind !== "global_media",
+function rebuildSnapshot(
+  reason: string,
+  ownerId?: string,
+  droppedFieldCount = 0,
+) {
+  const sources = Array.from(storeState.sources.values()).sort(
+    compareLearningContextSources,
   );
-
-  const selected =
-    findBest(
-      foreground,
-      (source) => source.role === "primary" && source.attention === "focused",
-    ) ??
-    findBest(
-      foreground,
-      (source) => source.role === "primary" && source.attention === "visible",
-    ) ??
-    findBest(foreground, (source) => source.role === "primary") ??
-    findBest(foreground, (source) => source.surface.kind === "nav") ??
-    findBest(
-      eligible,
-      (source) =>
-        source.surface.kind === "global_media" &&
-        source.role === "primary" &&
-        (source.attention === "focused" || source.attention === "visible"),
-    ) ??
-    findBest(eligible, isGlobalMediaPlaying);
-
-  return selected?.surface;
-}
-
-function getRouteFocus(
-  sources: RegisteredLearningContextSource[],
-): RouteLearningContextFocus | undefined {
-  const routeSource = findBest(
-    sources,
-    (source) =>
-      source.surface.kind === "route" && source.surface.focus?.type === "route",
-  );
-  return routeSource?.surface.focus as RouteLearningContextFocus | undefined;
-}
-
-function rebuildSnapshot(reason: string, ownerId?: string, droppedFieldCount = 0) {
-  const sources = Array.from(storeState.sources.values()).sort(compareSources);
   const surfaces = sources.map((source) => source.surface);
   const snapshot: LearningContextSnapshot = {
     version: 1,
     updatedAt: nowIso(),
-    route: getRouteFocus(sources),
-    activeSurface: selectActiveSurface(sources),
+    route: selectRouteLearningContextFocus(sources),
+    activeSurface: selectActiveLearningContextSurface(sources),
     surfaces,
     recentEvents: storeState.recentEvents,
   };
@@ -262,11 +204,16 @@ export function upsertLearningContextSource(
     return;
   }
 
-  const sanitized = sanitizeLearningContextValueWithStats<
-    RegisteredLearningContextSource
-  >(nextSource);
+  const sanitized =
+    sanitizeLearningContextValueWithStats<RegisteredLearningContextSource>(
+      nextSource,
+    );
   storeState.sources.set(normalizedOwnerId, sanitized.value);
-  rebuildSnapshot("source.upsert", normalizedOwnerId, sanitized.droppedFieldCount);
+  rebuildSnapshot(
+    "source.upsert",
+    normalizedOwnerId,
+    sanitized.droppedFieldCount,
+  );
   notifyListeners();
 }
 
@@ -292,31 +239,51 @@ export function subscribeLearningContext(listener: StoreListener): () => void {
 }
 
 export function emitLearningContextEvent(
-  event: Omit<LearningContextEvent, "id" | "createdAt"> & {
+  event: Omit<ContextEventV1, "id" | "observedAt"> & {
     id?: string;
-    createdAt?: string;
+    observedAt?: string;
   },
 ): void {
   const nextEvent: LearningContextEvent = {
     ...event,
     id: event.id || createEventId(),
-    createdAt: event.createdAt || nowIso(),
+    observedAt: event.observedAt || nowIso(),
   };
-  const sanitized = sanitizeLearningContextValueWithStats<LearningContextEvent>(
-    nextEvent,
-  );
+  const sanitized =
+    sanitizeLearningContextValueWithStats<LearningContextEvent>(nextEvent);
 
-  storeState.recentEvents = [
-    sanitized.value,
-    ...storeState.recentEvents,
-  ].slice(0, DEFAULT_LEARNING_CONTEXT_LIMITS.recentEvents);
+  storeState.recentEvents = [sanitized.value, ...storeState.recentEvents].slice(
+    0,
+    DEFAULT_LEARNING_CONTEXT_LIMITS.recentEvents,
+  );
 
   rebuildSnapshot(
     "event.emit",
-    event.ownerId || event.surfaceId,
+    event.sourceId || event.surfaceId,
     sanitized.droppedFieldCount,
   );
   notifyListeners();
+}
+
+export function getLearningContextTransportSnapshot(): LearningContextTransportSnapshot {
+  const sources = Array.from(storeState.sources.values()).sort(
+    compareLearningContextSources,
+  );
+  return Object.freeze({
+    revision: storeState.revision,
+    sources: Object.freeze([
+      ...sources,
+    ]) as unknown as RegisteredLearningContextSource[],
+    recentEvents: Object.freeze([
+      ...storeState.recentEvents,
+    ]) as unknown as ContextEventV1[],
+    diagnostics: Object.freeze({
+      droppedFieldCount: storeState.debugStats.lastDroppedFieldCount ?? 0,
+      approximateJsonSize:
+        storeState.debugStats.approximateSnapshotJsonSize ?? 0,
+      lastUpdateReason: storeState.debugStats.lastUpdateReason,
+    }),
+  });
 }
 
 export function clearLearningContextForTest(): void {

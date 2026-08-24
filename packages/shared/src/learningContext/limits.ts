@@ -7,6 +7,7 @@ export const MAX_READING_RECENT_LOOKUPS = 3;
 
 export const DEFAULT_LEARNING_CONTEXT_LIMITS: LearningContextLimits = {
   recentEvents: 30,
+  derivedSignals: 6,
   dashboardContinueItems: 5,
   dashboardSourcePreviews: 8,
   readingSentences: 10,

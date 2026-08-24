@@ -58,6 +58,10 @@ const clipboardMocks = vi.hoisted(() => ({
   writeText: vi.fn(),
 }));
 
+const learningContextMocks = vi.hoisted(() => ({
+  emitLearningContextEvent: vi.fn(),
+}));
+
 vi.mock("../../api/pdf", () => pdfApiMocks);
 
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
@@ -71,6 +75,10 @@ vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
 vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../utils/learningContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/learningContext")>()),
+  emitLearningContextEvent: learningContextMocks.emitLearningContextEvent,
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -157,6 +165,7 @@ describe("PdfReaderView selection and annotations", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
+    learningContextMocks.emitLearningContextEvent.mockClear();
     apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
@@ -267,6 +276,16 @@ describe("PdfReaderView selection and annotations", () => {
         location: { pageIndex: 0 },
         contextWindow: [{ text: "opaque" }],
         lookupOrigin: undefined,
+      }),
+    );
+    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "pdf.lookup.v1",
+        sourceId: "web:pdf-reader",
+        payload: expect.objectContaining({
+          pageIndex: 0,
+          term: "opaque",
+        }),
       }),
     );
   });

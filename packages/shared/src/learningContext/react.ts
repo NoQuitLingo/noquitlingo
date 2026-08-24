@@ -18,6 +18,7 @@ export type LearningContextSourceInput =
       surface: LearningContextSurface;
       role?: LearningContextRole;
       attention?: LearningContextAttention;
+      domain?: string;
       signature?: string;
     }
   | null

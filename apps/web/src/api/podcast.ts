@@ -2,10 +2,7 @@
  * Podcast API client.
  */
 
-import type {
-  PodcastCategory,
-  PodcastDiscoveryEntry,
-} from "@lumoralingo/api";
+import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
@@ -101,22 +98,29 @@ export interface PodcastPlaylistResponse {
   items: PodcastPlaylistItemResponse[];
 }
 
-export type PodcastPlaybackContext =
-  | { mode: "single"; sourceName?: string }
-  | {
-      mode: "channel";
-      feedId: number;
-      feedTitle?: string;
-      sourceName?: string;
-      sourceOrder?: PodcastPlaybackSourceOrder;
-    }
-  | {
-      mode: "playlist";
-      playlistId: string;
-      playlistName?: string;
-      sourceName?: string;
-      sourceOrder?: PodcastPlaybackSourceOrder;
-    };
+interface PodcastPlaybackContextMetadata {
+  entryPoint?: string;
+  orderMode?: "ordered" | "shuffle";
+}
+
+export type PodcastPlaybackContext = PodcastPlaybackContextMetadata &
+  (
+    | { mode: "single"; sourceName?: string }
+    | {
+        mode: "channel";
+        feedId: number;
+        feedTitle?: string;
+        sourceName?: string;
+        sourceOrder?: PodcastPlaybackSourceOrder;
+      }
+    | {
+        mode: "playlist";
+        playlistId: string;
+        playlistName?: string;
+        sourceName?: string;
+        sourceOrder?: PodcastPlaybackSourceOrder;
+      }
+  );
 
 export interface PodcastCurrentListItem {
   episode: {
@@ -218,8 +222,9 @@ function toSessionPlaybackPayload(
       playlist_id: playbackContext.playlistId,
       source_type: "playlist",
       source_id: playbackContext.playlistId,
-      source_name: playbackContext.sourceName ?? playbackContext.playlistName ?? null,
-      order_mode: "ordered",
+      source_name:
+        playbackContext.sourceName ?? playbackContext.playlistName ?? null,
+      order_mode: playbackContext.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -232,8 +237,9 @@ function toSessionPlaybackPayload(
       playlist_id: null,
       source_type: "channel",
       source_id: String(playbackContext.feedId),
-      source_name: playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
-      order_mode: "ordered",
+      source_name:
+        playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
+      order_mode: playbackContext.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -243,7 +249,7 @@ function toSessionPlaybackPayload(
     source_type: "single",
     source_id: String(episodeId),
     source_name: playbackContext.sourceName ?? null,
-    order_mode: "ordered",
+    order_mode: playbackContext.orderMode ?? "ordered",
   };
 }
 
@@ -529,7 +535,9 @@ export async function getPodcastTranscriptionJob(
 export async function getCurrentPodcastTranscriptionJob(
   episodeId: number,
 ): Promise<PodcastTranscriptionJob | null> {
-  return apiGet(`${BASE_URL}/transcription-jobs/current?episode_id=${episodeId}`);
+  return apiGet(
+    `${BASE_URL}/transcription-jobs/current?episode_id=${episodeId}`,
+  );
 }
 
 export async function getPodcastTranscriptionJobsBatch(

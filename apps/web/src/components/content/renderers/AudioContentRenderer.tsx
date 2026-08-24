@@ -45,6 +45,33 @@ import {
   stabilizeActiveSegmentCenter,
 } from "./audioContentRendererHelpers";
 
+export interface AudioRendererPlaybackContext {
+  isPlaying: boolean;
+  isLoading: boolean;
+  positionSec: number;
+  durationSec: number;
+  playbackRate: number;
+  activeSegmentIndex: number;
+  loopMode: "off" | "segment" | "ab";
+  loopStart: number | null;
+  loopEnd: number | null;
+}
+
+export interface AudioRendererReplayContext {
+  segmentIndex?: number;
+  startSec?: number;
+  endSec?: number;
+  trigger: "button" | "seek" | "loop";
+  triggerDetail: string;
+}
+
+interface AudioContextCallbacks {
+  onAudioPlaybackContextChange?: (
+    context: AudioRendererPlaybackContext,
+  ) => void;
+  onAudioSegmentReplay?: (context: AudioRendererReplayContext) => void;
+}
+
 // ============================================================
 // Audio Segment Block Component
 // ============================================================
@@ -650,6 +677,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   getSentenceKey?: (segment: AudioSegment) => string;
   onToggleSentenceBookmark?: (segment: AudioSegment) => void;
   onVisibleSegmentRangeChange?: (range: SegmentRange | null) => void;
+  onAudioSegmentReplay?: AudioContextCallbacks["onAudioSegmentReplay"];
 }
 
 export function AudioPlayerUI({
@@ -676,6 +704,7 @@ export function AudioPlayerUI({
   getSentenceKey,
   onToggleSentenceBookmark,
   onVisibleSegmentRangeChange,
+  onAudioSegmentReplay,
 }: AudioPlayerUIProps) {
   const initialVisibleRange = useMemo(() => {
     if (segments.length <= 0) return null;
@@ -801,10 +830,30 @@ export function AudioPlayerUI({
     activeSegmentSentenceKey != null &&
     Boolean(bookmarkedSentenceKeys?.has(activeSegmentSentenceKey));
 
+  const reportReplay = useCallback(
+    (
+      segmentIndex: number,
+      trigger: AudioRendererReplayContext["trigger"],
+      triggerDetail: string,
+    ) => {
+      const segment = segments[segmentIndex];
+      if (!segment || segmentIndex < 0) return;
+      onAudioSegmentReplay?.({
+        segmentIndex,
+        startSec: segment.startTime,
+        endSec: segment.endTime,
+        trigger,
+        triggerDetail,
+      });
+    },
+    [onAudioSegmentReplay, segments],
+  );
+
   // Handle segment click to seek
   const handleSegmentClick = useCallback(
     (index: number) => {
       if (index === state.activeSegmentIndex) {
+        reportReplay(index, "button", "active_segment");
         actions.seekToSegment(index);
         void actions.play();
         return;
@@ -815,12 +864,7 @@ export function AudioPlayerUI({
         actions.play();
       }
     },
-    [
-      actions.play,
-      actions.seekToSegment,
-      state.activeSegmentIndex,
-      state.isPlaying,
-    ],
+    [actions, reportReplay, state.activeSegmentIndex, state.isPlaying],
   );
 
   const handlePrevSegment = useCallback(() => {
@@ -841,10 +885,17 @@ export function AudioPlayerUI({
     }
 
     actions.seekToSegment(target);
+    reportReplay(target, "button", "previous_segment");
     if (!state.isPlaying) {
       actions.play();
     }
-  }, [actions, segments, state.activeSegmentIndex, state.isPlaying]);
+  }, [
+    actions,
+    reportReplay,
+    segments,
+    state.activeSegmentIndex,
+    state.isPlaying,
+  ]);
 
   const handleNextSegment = useCallback(() => {
     const currentIndex =
@@ -870,6 +921,57 @@ export function AudioPlayerUI({
       actions.play();
     }
   }, [actions, segments, state.activeSegmentIndex, state.isPlaying]);
+
+  const handleSeek = useCallback(
+    (time: number) => {
+      if (time + 0.5 < state.currentTime) {
+        const containingIndex = segments.findIndex(
+          (segment) => time >= segment.startTime && time <= segment.endTime,
+        );
+        const nextIndex = segments.reduce((bestIndex, segment, index) => {
+          if (segment.startTime < time) return bestIndex;
+          if (bestIndex < 0) return index;
+          return segment.startTime < segments[bestIndex]!.startTime
+            ? index
+            : bestIndex;
+        }, -1);
+        const targetIndex = containingIndex >= 0 ? containingIndex : nextIndex;
+        if (targetIndex >= 0) {
+          reportReplay(targetIndex, "seek", "progress_rewind");
+        }
+      }
+      actions.seekTo(time);
+    },
+    [actions, reportReplay, segments, state.currentTime],
+  );
+
+  const handleSkip = useCallback(
+    (seconds: number) => {
+      if (seconds < 0) {
+        const targetTime = Math.max(
+          0,
+          Math.min(state.duration, state.currentTime + seconds),
+        );
+        const containingIndex = segments.findIndex(
+          (segment) =>
+            targetTime >= segment.startTime && targetTime <= segment.endTime,
+        );
+        const nextIndex = segments.reduce((bestIndex, segment, index) => {
+          if (segment.startTime < targetTime) return bestIndex;
+          if (bestIndex < 0) return index;
+          return segment.startTime < segments[bestIndex]!.startTime
+            ? index
+            : bestIndex;
+        }, -1);
+        const targetIndex = containingIndex >= 0 ? containingIndex : nextIndex;
+        if (targetIndex >= 0) {
+          reportReplay(targetIndex, "seek", "rewind_30_seconds");
+        }
+      }
+      actions.skip(seconds);
+    },
+    [actions, reportReplay, segments, state.currentTime, state.duration],
+  );
 
   const handleVirtuosoRangeChange = useCallback((range: ListRange) => {
     const nextRange = {
@@ -1064,8 +1166,8 @@ export function AudioPlayerUI({
         loopStart={state.loopStart}
         loopEnd={state.loopEnd}
         onTogglePlay={actions.togglePlay}
-        onSeek={actions.seekTo}
-        onSkip={actions.skip}
+        onSeek={handleSeek}
+        onSkip={handleSkip}
         onPrevSegment={handlePrevSegment}
         onNextSegment={handleNextSegment}
         onRateChange={actions.setPlaybackRate}
@@ -1085,6 +1187,8 @@ export function AudioPlayerUI({
 
 function AudioContentRendererComponent(props: ContentRendererProps) {
   const { bundle } = props;
+  const { onAudioPlaybackContextChange, onAudioSegmentReplay } =
+    props as ContentRendererProps & AudioContextCallbacks;
 
   // Convert ContentBlocks to AudioSegments
   const segments: AudioSegment[] = useMemo(() => {
@@ -1099,13 +1203,59 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
       }));
   }, [bundle.blocks]);
 
+  const handleLoopReplay = useCallback(
+    (event: {
+      mode: "segment" | "ab";
+      segmentIndex?: number;
+      startTime: number;
+      endTime: number;
+    }) => {
+      onAudioSegmentReplay?.({
+        segmentIndex: event.segmentIndex,
+        startSec: event.startTime,
+        endSec: event.endTime,
+        trigger: "loop",
+        triggerDetail: `${event.mode}_loop_replay`,
+      });
+    },
+    [onAudioSegmentReplay],
+  );
+
   // Audio player hook
   const { state, actions } = useAudioPlayer({
     audioUrl: resolveBackendResourceUrl(bundle.audio_url || "", {
       accessTokenFallback: "never",
     }),
     segments,
+    onLoopReplay: handleLoopReplay,
   });
+
+  const contextPositionSec = Math.floor(Math.max(0, state.currentTime));
+  const contextDurationSec = Math.floor(Math.max(0, state.duration));
+  useEffect(() => {
+    onAudioPlaybackContextChange?.({
+      isPlaying: state.isPlaying,
+      isLoading: state.isLoading,
+      positionSec: contextPositionSec,
+      durationSec: contextDurationSec,
+      playbackRate: state.playbackRate,
+      activeSegmentIndex: state.activeSegmentIndex,
+      loopMode: state.loopMode,
+      loopStart: state.loopStart,
+      loopEnd: state.loopEnd,
+    });
+  }, [
+    contextDurationSec,
+    contextPositionSec,
+    onAudioPlaybackContextChange,
+    state.activeSegmentIndex,
+    state.isLoading,
+    state.isPlaying,
+    state.loopEnd,
+    state.loopMode,
+    state.loopStart,
+    state.playbackRate,
+  ]);
 
   return (
     <AudioPlayerUI
@@ -1113,6 +1263,7 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
       segments={segments}
       state={state}
       actions={actions}
+      onAudioSegmentReplay={onAudioSegmentReplay}
     />
   );
 }

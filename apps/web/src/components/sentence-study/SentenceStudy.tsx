@@ -26,6 +26,7 @@ import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
+  sentenceStudyContext,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -36,16 +37,18 @@ import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
-import {
-  TtsPlaybackSession,
-} from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   getLocalDateString,
   resolveSentenceStudyInitialIndex,
   type SentenceStudyContentProgress,
 } from "./progressSync";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
-import { useLearningContextSource } from "../../utils/learningContext";
+import {
+  emitLearningContextEvent,
+  useLearningContextSource,
+} from "../../utils/learningContext";
+import { getLearningContextPlatform } from "../../learningContext/platform";
 
 // View components
 import {
@@ -110,6 +113,30 @@ interface StudyHighlights {
   unclear_sentences: Array<{ sentence_index: number; unclear_choice?: string }>;
   studied_count?: number;
   clear_count?: number;
+}
+
+export function createSentenceStudyLookupContextEvent(
+  input: Omit<
+    Parameters<typeof sentenceStudyContext.events.lookup>[0],
+    "sourceId"
+  >,
+) {
+  return sentenceStudyContext.events.lookup({
+    sourceId: "web:sentence-study",
+    ...input,
+  });
+}
+
+export function createSentenceStudyResponseContextEvent(
+  input: Omit<
+    Parameters<typeof sentenceStudyContext.events.response>[0],
+    "sourceId"
+  >,
+) {
+  return sentenceStudyContext.events.response({
+    sourceId: "web:sentence-study",
+    ...input,
+  });
 }
 
 interface LastSession {
@@ -371,7 +398,7 @@ const SentenceStudy = () => {
       currentArticle?.id && flatSentences.length > 0
         ? createFocusedSentenceLearningContextSurface({
             id: "web:sentence-study",
-            platform: "web",
+            platform: getLearningContextPlatform(),
             kind: "sentence_study",
             title: currentArticle.title,
             priority: 50,
@@ -385,6 +412,20 @@ const SentenceStudy = () => {
               text: sentence.text,
             })),
             currentSentenceIndex: currentIndex,
+            session: {
+              current: currentIndex + 1,
+              total: flatSentences.length,
+              completed: progress.studied_count,
+              mode: view,
+            },
+            help: {
+              active: Boolean(
+                simplifyingType || simplifiedText || isSimplifying,
+              ),
+              stage: simplifyStage,
+              kind: simplifyingType || undefined,
+              loading: isSimplifying,
+            },
             selectedLookup: selectedWord
               ? {
                   term: selectedWord,
@@ -395,7 +436,18 @@ const SentenceStudy = () => {
               : undefined,
           })
         : null,
-    [currentArticle, currentIndex, flatSentences, selectedWord],
+    [
+      currentArticle,
+      currentIndex,
+      flatSentences,
+      isSimplifying,
+      progress.studied_count,
+      selectedWord,
+      simplifiedText,
+      simplifyStage,
+      simplifyingType,
+      view,
+    ],
   );
   const sentenceStudyLearningContextSignature = useMemo(
     () =>
@@ -404,8 +456,23 @@ const SentenceStudy = () => {
         currentIndex,
         selectedWord || "",
         flatSentences.length,
+        progress.studied_count,
+        view,
+        simplifyingType || "",
+        simplifyStage,
+        isSimplifying ? "loading-help" : "",
       ].join(":"),
-    [currentArticle?.id, currentIndex, flatSentences.length, selectedWord],
+    [
+      currentArticle?.id,
+      currentIndex,
+      flatSentences.length,
+      isSimplifying,
+      progress.studied_count,
+      selectedWord,
+      simplifyStage,
+      simplifyingType,
+      view,
+    ],
   );
 
   useLearningContextSource(
@@ -957,13 +1024,29 @@ const SentenceStudy = () => {
             "[SentenceStudy] Failed to persist lookup review evidence:",
             error,
           );
-          addToast("Could not save this review item. Please try again.", "error");
+          addToast(
+            "Could not save this review item. Please try again.",
+            "error",
+          );
           return;
         }
 
         if (settings.autoPronounce) {
           playAudio(cleanWord);
         }
+        emitLearningContextEvent(
+          createSentenceStudyLookupContextEvent({
+            resource: {
+              type: "article",
+              id: currentArticle.id,
+              title: currentArticle.title,
+            },
+            sentenceIndex: currentIndex,
+            sentence: sentenceText,
+            term: cleanWord,
+            keyWord,
+          }),
+        );
         const contextWindow = flatSentences
           .slice(Math.max(0, currentIndex - 1), currentIndex + 2)
           .map((item, offset) => ({
@@ -1020,6 +1103,20 @@ const SentenceStudy = () => {
       dwell_time_ms: dwellTime,
       word_count: wordCount,
     });
+
+    emitLearningContextEvent(
+      createSentenceStudyResponseContextEvent({
+        resource: {
+          type: "article",
+          id: currentArticle.id,
+          title: currentArticle.title,
+        },
+        sentenceIndex: currentIndex,
+        sentence: currentSentence?.text,
+        response: "clear",
+        advances: true,
+      }),
+    );
 
     await advanceToNextRef.current("clear");
   }, [
@@ -1169,6 +1266,21 @@ const SentenceStudy = () => {
         word_count: wordCount,
         max_simplify_stage: simplifyStage,
       });
+
+      emitLearningContextEvent(
+        createSentenceStudyResponseContextEvent({
+          resource: {
+            type: "article",
+            id: currentArticle.id,
+            title: currentArticle.title,
+          },
+          sentenceIndex: currentIndex,
+          sentence: currentSentence?.text,
+          response: gotIt ? "got_it" : "still_unclear",
+          helpStage: simplifyStage,
+          advances: gotIt || simplifyStage >= 4,
+        }),
+      );
 
       if (gotIt) {
         await advanceToNextRef.current("unclear");

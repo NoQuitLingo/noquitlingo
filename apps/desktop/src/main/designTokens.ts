@@ -27,4 +27,5 @@ export const desktopColorTokens = {
   textMuted: colorToken("color.text.muted"),
   textPrimary: colorToken("color.text.primary"),
   textPrimaryRgb: rgbChannels(colorToken("color.text.primary")),
+  transparent: colorToken("color.core.transparent"),
 };

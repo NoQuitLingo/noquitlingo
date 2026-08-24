@@ -25,6 +25,7 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 export default function AudiobookLibraryView() {
   const navigate = useNavigate();
@@ -61,6 +62,28 @@ export default function AudiobookLibraryView() {
 
     fetchAudiobooks();
   }, []);
+
+  useDetailedLearningContextSource({
+    ownerId: "web:audiobook-library",
+    domain: "audiobook",
+    kind: "audiobook",
+    title: "Audiobooks",
+    data: {
+      loading: isLoading,
+      error: Boolean(error),
+      bookCount: audiobooks.length,
+      favoriteCount: favoriteBookIds.size,
+      selectedBookId: swipedBookId === null ? undefined : String(swipedBookId),
+      books: audiobooks.slice(0, 12).map((book) => ({
+        id: book.id,
+        title: book.title,
+        author: book.author,
+        trackCount: book.track_count,
+        transcriptStatus: book.transcript_status,
+        availability: book.availability,
+      })),
+    },
+  });
 
   return (
     <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col">

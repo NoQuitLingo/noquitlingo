@@ -46,6 +46,7 @@ import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 interface EpisodeBatchItem {
   episode: {
@@ -430,6 +431,41 @@ export default function PodcastPlaylistDetailView() {
     },
     [playEpisode, playbackQueue, playlist],
   );
+
+  useDetailedLearningContextSource({
+    ownerId: "web:podcast-playlist",
+    domain: "podcast",
+    kind: "podcast",
+    title: playlist?.name || "Podcast playlist",
+    resource: {
+      type: "podcast_playlist",
+      id: playlistId,
+      title: playlist?.name,
+    },
+    data: {
+      loading: !playlistLoaded || loading,
+      found: playlistLoaded ? Boolean(playlist) : undefined,
+      episodeCount: items.length,
+      isReordering,
+      runtimeMode: localOnlyMode ? "local-only" : "connected",
+      currentEpisode: currentEpisode
+        ? {
+            id: currentEpisode.id,
+            title: currentEpisode.title,
+            playing: isPlaying,
+            belongsToPlaylist: items.some(
+              (item) => item.episode.id === currentEpisode.id,
+            ),
+          }
+        : undefined,
+      visibleEpisodes: items.slice(0, 12).map((item, index) => ({
+        id: item.episode.id,
+        title: item.episode.title,
+        position: index + 1,
+        feed: item.feed.title,
+      })),
+    },
+  });
 
   if (!playlistLoaded) {
     return (

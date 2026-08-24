@@ -12,6 +12,8 @@ export {
 import {
   clearLearningContextForTest,
   emitLearningContextEvent as emitStructuredLearningContextEvent,
+  type ContextEventV1,
+  type ContextEventTypeV1,
 } from "@lumoralingo/shared";
 
 export type LearningContextRangeKind = "sentence" | "page" | "timestamp";
@@ -23,7 +25,7 @@ export interface LearningContextRange {
 }
 
 export interface LearningContextEvent {
-  signature: string;
+  signature: ContextEventTypeV1;
   module: string;
   sourceType?: string;
   contentId?: string;
@@ -69,10 +71,15 @@ function formatRange(range?: LearningContextRange): string {
   if (!range || !Number.isFinite(range.start)) return "当前位置";
 
   const start = Math.max(0, Math.floor(range.start));
-  const end = Number.isFinite(range.end) ? Math.max(0, Math.floor(range.end!)) : start;
+  const end = Number.isFinite(range.end)
+    ? Math.max(0, Math.floor(range.end!))
+    : start;
   const orderedStart = Math.min(start, end);
   const orderedEnd = Math.max(start, end);
-  const suffix = orderedStart === orderedEnd ? String(orderedStart) : `${orderedStart}-${orderedEnd}`;
+  const suffix =
+    orderedStart === orderedEnd
+      ? String(orderedStart)
+      : `${orderedStart}-${orderedEnd}`;
 
   if (range.kind === "page") return `第 ${suffix} 页`;
   if (range.kind === "timestamp") return `${suffix} 秒附近`;
@@ -115,9 +122,18 @@ export function subscribeLearningContextEvents(
   };
 }
 
+export function emitLearningContextEvent(event: ContextEventV1): ContextEventV1;
 export function emitLearningContextEvent(
   event: LearningContextEvent,
-): LearningContextEntry {
+): LearningContextEntry;
+export function emitLearningContextEvent(
+  event: LearningContextEvent | ContextEventV1,
+): LearningContextEntry | ContextEventV1 {
+  if ("type" in event) {
+    emitStructuredLearningContextEvent(event);
+    return event;
+  }
+
   const occurredAt = event.occurredAt || new Date().toISOString();
   const normalizedEvent: LearningContextEvent = {
     ...event,
@@ -130,10 +146,17 @@ export function emitLearningContextEvent(
   };
 
   currentEntry = entry;
-  recentEntries = [entry, ...recentEntries].slice(0, MAX_RECENT_CONTEXT_ENTRIES);
+  recentEntries = [entry, ...recentEntries].slice(
+    0,
+    MAX_RECENT_CONTEXT_ENTRIES,
+  );
 
   emitStructuredLearningContextEvent({
     type: normalizedEvent.signature,
+    domain: normalizedEvent.module.trim().toLowerCase() || "unknown",
+    sourceId:
+      getStructuredSurfaceId(normalizedEvent) ||
+      `web:${normalizedEvent.module.trim().toLowerCase() || "unknown"}`,
     surfaceId: getStructuredSurfaceId(normalizedEvent),
     resource: getStructuredResource(normalizedEvent),
     payload: {
@@ -146,7 +169,7 @@ export function emitLearningContextEvent(
       term: normalizedEvent.term,
       attributes: normalizedEvent.attributes,
     },
-    createdAt: occurredAt,
+    observedAt: occurredAt,
   });
 
   console.info(entry.message, normalizedEvent);
@@ -171,7 +194,9 @@ export function clearLearningContext(): void {
   clearLearningContextForTest();
 }
 
-function getStructuredSurfaceId(event: LearningContextEvent): string | undefined {
+function getStructuredSurfaceId(
+  event: LearningContextEvent,
+): string | undefined {
   if (event.signature.startsWith("reading.")) return "web:reading-mode";
   if (event.signature.startsWith("media.")) return "web:unified-player";
   if (event.signature.startsWith("podcast.")) return "web:podcast-provider";

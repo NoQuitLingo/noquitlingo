@@ -1,9 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
+import { pdfContext } from "@lumoralingo/shared";
 
 import { applyMobilePdfAuthToken } from "../../api/auth";
-import { getPdfBundle, getPdfProgress, putPdfProgress, type PdfBundle, type PdfTextPage } from "../../api/pdf";
+import {
+  getPdfBundle,
+  getPdfProgress,
+  putPdfProgress,
+  type PdfBundle,
+  type PdfTextPage,
+} from "../../api/pdf";
 import {
   createContentAnnotation,
   deleteContentAnnotation,
@@ -16,8 +30,14 @@ import {
   installPdfJsCompatibilityPolyfills,
   loadPdfDocument,
 } from "./pdfDocumentLoader";
-import { PDF_HIGHLIGHT_COLORS, getPdfHighlightSwatch } from "./pdfHighlightColors";
-import { detectPdfRuntimeCapabilities, isMobilePdfDiagnosticsEnabled } from "./pdfRuntimeCapabilities";
+import {
+  PDF_HIGHLIGHT_COLORS,
+  getPdfHighlightSwatch,
+} from "./pdfHighlightColors";
+import {
+  detectPdfRuntimeCapabilities,
+  isMobilePdfDiagnosticsEnabled,
+} from "./pdfRuntimeCapabilities";
 import {
   PdfJsPage,
   type PdfDocumentProxyLike,
@@ -25,8 +45,14 @@ import {
   type PdfSavedHighlightClick,
   type PdfTextSelection,
 } from "./PdfJsPage";
-import { parseNativeToPdfReaderMessage, postPdfReaderMessage, type NativeToPdfReaderMessage } from "./mobilePdfBridge";
+import {
+  parseNativeToPdfReaderMessage,
+  postPdfReaderMessage,
+  type NativeToPdfReaderMessage,
+} from "./mobilePdfBridge";
 import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
+import { emitLearningContextEvent } from "../../utils/learningContext";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 const PAGE_RENDER_BUFFER = 1;
 const FALLBACK_PAGE_HEIGHT = 900;
@@ -45,7 +71,8 @@ const getPageSize = (
   const measured = pageSizes.get(pageIndex);
   if (measured) return measured;
   const page = pages.find((item) => item.index === pageIndex);
-  if (page?.width && page.height) return { width: page.width, height: page.height };
+  if (page?.width && page.height)
+    return { width: page.width, height: page.height };
   return null;
 };
 
@@ -53,7 +80,7 @@ const clearDomSelection = () => {
   if (typeof window.getSelection !== "function") return;
   const selection = window.getSelection();
   selection?.removeAllRanges();
-  (selection as Selection & { empty?: () => void } | null)?.empty?.();
+  (selection as (Selection & { empty?: () => void }) | null)?.empty?.();
 };
 
 export default function MobilePdfReaderView() {
@@ -68,20 +95,32 @@ export default function MobilePdfReaderView() {
   const sourceGenerationRef = useRef(0);
   const inFlightTextLayerWindowsRef = useRef<Set<string>>(new Set());
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
-  const [pdfDocument, setPdfDocument] = useState<(PdfDocumentProxyLike & { numPages?: number }) | null>(null);
+  const [pdfDocument, setPdfDocument] = useState<
+    (PdfDocumentProxyLike & { numPages?: number }) | null
+  >(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [annotations, setAnnotations] = useState<ContentAnnotation[]>([]);
   const [textLayerPages, setTextLayerPages] = useState<PdfTextPage[]>([]);
-  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(null);
-  const [highlightSelection, setHighlightSelection] = useState<PdfSavedHighlightClick | null>(null);
+  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(
+    null,
+  );
+  const [highlightSelection, setHighlightSelection] =
+    useState<PdfSavedHighlightClick | null>(null);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<number | null>(null);
+  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
+    number | null
+  >(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
-  const [renderedPageIndexes, setRenderedPageIndexes] = useState<Set<number>>(() => new Set());
+  const [renderedPageIndexes, setRenderedPageIndexes] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [viewportWidth, setViewportWidth] = useState(0);
-  const pageSizes = useMemo(() => new Map<number, { width: number; height: number }>(), []);
+  const pageSizes = useMemo(
+    () => new Map<number, { width: number; height: number }>(),
+    [],
+  );
   const emptyStudyWords = useMemo(() => new Set<string>(), []);
   const runtimeCapabilities = useMemo(() => {
     installPdfJsCompatibilityPolyfills();
@@ -92,17 +131,36 @@ export default function MobilePdfReaderView() {
 
   const activeBundle = bundle?.id === sourceId ? bundle : null;
   const hasStaleBundle = Boolean(bundle && !activeBundle);
-  const pages = useMemo(() => (activeBundle ? normalizePdfPages(activeBundle) : []), [activeBundle]);
-  const pageCount = activeBundle ? pages.length || pdfDocument?.numPages || activeBundle.metadata?.page_count || 0 : 0;
-  const scrollPageIndexes = useMemo(() => Array.from({ length: pageCount }, (_, index) => index), [pageCount]);
+  const pages = useMemo(
+    () => (activeBundle ? normalizePdfPages(activeBundle) : []),
+    [activeBundle],
+  );
+  const pageCount = activeBundle
+    ? pages.length ||
+      pdfDocument?.numPages ||
+      activeBundle.metadata?.page_count ||
+      0
+    : 0;
+  const scrollPageIndexes = useMemo(
+    () => Array.from({ length: pageCount }, (_, index) => index),
+    [pageCount],
+  );
   const mountedPageIndexes = useMemo(() => {
-    if (typeof IntersectionObserver === "undefined") return new Set(scrollPageIndexes);
+    if (typeof IntersectionObserver === "undefined")
+      return new Set(scrollPageIndexes);
     const current = clampPageIndex(pageIndex, pageCount);
     return new Set(
-      scrollPageIndexes.filter((index) => Math.abs(index - current) <= PAGE_RENDER_BUFFER),
+      scrollPageIndexes.filter(
+        (index) => Math.abs(index - current) <= PAGE_RENDER_BUFFER,
+      ),
     );
   }, [pageCount, pageIndex, scrollPageIndexes]);
-  const basePageWidth = getPageSize(clampPageIndex(pageIndex, pageCount), pageSizes, pages)?.width ?? pageSizes.values().next().value?.width ?? pages[0]?.width ?? null;
+  const basePageWidth =
+    getPageSize(clampPageIndex(pageIndex, pageCount), pageSizes, pages)
+      ?.width ??
+    pageSizes.values().next().value?.width ??
+    pages[0]?.width ??
+    null;
   const scale = useMemo(() => {
     if (!viewportWidth || !basePageWidth) return 1;
     return Math.min(Math.max((viewportWidth - 24) / basePageWidth, 0.35), 1.5);
@@ -129,9 +187,7 @@ export default function MobilePdfReaderView() {
     return Array.from(groups.entries()).sort(([a], [b]) => a - b);
   }, [savedHighlights]);
   const textPagesByIndex = useMemo(() => {
-    return new Map(
-      textLayerPages.map((page) => [page.page_index, page]),
-    );
+    return new Map(textLayerPages.map((page) => [page.page_index, page]));
   }, [textLayerPages]);
   const getRenderedPageHeight = useCallback(
     (index: number) => {
@@ -148,7 +204,8 @@ export default function MobilePdfReaderView() {
 
   useLayoutEffect(() => {
     const measure = () => {
-      const width = scrollRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+      const width =
+        scrollRef.current?.getBoundingClientRect().width ?? window.innerWidth;
       if (Number.isFinite(width) && width > 0) setViewportWidth(width);
     };
     measure();
@@ -192,8 +249,12 @@ export default function MobilePdfReaderView() {
       getPdfBundle(sourceId),
       getPdfProgress(sourceId).catch(() => null),
       getContentAnnotations("pdf", sourceId).catch((annotationError) => {
-        if (cancelled || sourceGenerationRef.current !== loadGeneration) return { items: [] };
-        const message = annotationError instanceof Error ? annotationError.message : "Failed to load highlights.";
+        if (cancelled || sourceGenerationRef.current !== loadGeneration)
+          return { items: [] };
+        const message =
+          annotationError instanceof Error
+            ? annotationError.message
+            : "Failed to load highlights.";
         postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
         return { items: [] };
       }),
@@ -201,9 +262,14 @@ export default function MobilePdfReaderView() {
       .then(([nextBundle, progress, nextAnnotations]) => {
         if (cancelled) return;
         const nextPages = normalizePdfPages(nextBundle);
-        const progressIndex = progress?.anchor?.kind === "page" ? progress.anchor.index : 0;
-        const clampedProgressIndex = clampPageIndex(progressIndex, nextPages.length || nextBundle.metadata?.page_count || 0);
-        initialRestoreIndexRef.current = clampedProgressIndex > 0 ? clampedProgressIndex : null;
+        const progressIndex =
+          progress?.anchor?.kind === "page" ? progress.anchor.index : 0;
+        const clampedProgressIndex = clampPageIndex(
+          progressIndex,
+          nextPages.length || nextBundle.metadata?.page_count || 0,
+        );
+        initialRestoreIndexRef.current =
+          clampedProgressIndex > 0 ? clampedProgressIndex : null;
         initialRestoreScrolledRef.current = clampedProgressIndex === 0;
         setBundle(nextBundle);
         setTextLayerPages(nextBundle.metadata?.text_layer?.pages || []);
@@ -212,7 +278,10 @@ export default function MobilePdfReaderView() {
       })
       .catch((nextError) => {
         if (cancelled) return;
-        const message = nextError instanceof Error ? nextError.message : "Failed to load PDF.";
+        const message =
+          nextError instanceof Error
+            ? nextError.message
+            : "Failed to load PDF.";
         setError(message);
         postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
       })
@@ -232,8 +301,10 @@ export default function MobilePdfReaderView() {
     const minPage = Math.max(0, current - PAGE_RENDER_BUFFER);
     const maxPage = Math.min(pageCount - 1, current + PAGE_RENDER_BUFFER);
     const loadedPages = new Set(textLayerPages.map((page) => page.page_index));
-    const hasWindow = Array.from({ length: maxPage - minPage + 1 }, (_, offset) => minPage + offset)
-      .every((index) => loadedPages.has(index));
+    const hasWindow = Array.from(
+      { length: maxPage - minPage + 1 },
+      (_, offset) => minPage + offset,
+    ).every((index) => loadedPages.has(index));
     if (hasWindow) return;
     const requestKey = `${sourceId}:${minPage}:${maxPage}`;
     if (inFlightTextLayerWindowsRef.current.has(requestKey)) return;
@@ -250,18 +321,29 @@ export default function MobilePdfReaderView() {
         const nextPages = nextBundle.metadata?.text_layer?.pages || [];
         if (nextPages.length === 0) return;
         setTextLayerPages((previous) => {
-          const merged = new Map(previous.map((page) => [page.page_index, page]));
+          const merged = new Map(
+            previous.map((page) => [page.page_index, page]),
+          );
           nextPages.forEach((page) => merged.set(page.page_index, page));
-          return Array.from(merged.values()).sort((a, b) => a.page_index - b.page_index);
+          return Array.from(merged.values()).sort(
+            (a, b) => a.page_index - b.page_index,
+          );
         });
       })
       .catch((loadError) => {
-        if (cancelled || sourceGenerationRef.current !== requestGeneration) return;
-        const message = loadError instanceof Error ? loadError.message : "PDF text layer load failed.";
+        if (cancelled || sourceGenerationRef.current !== requestGeneration)
+          return;
+        const message =
+          loadError instanceof Error
+            ? loadError.message
+            : "PDF text layer load failed.";
         postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
       })
       .finally(() => {
-        if (currentSourceIdRef.current === sourceId && sourceGenerationRef.current === requestGeneration) {
+        if (
+          currentSourceIdRef.current === sourceId &&
+          sourceGenerationRef.current === requestGeneration
+        ) {
           inFlightTextLayerWindowsRef.current.delete(requestKey);
         }
       });
@@ -295,7 +377,10 @@ export default function MobilePdfReaderView() {
       })
       .catch((loadError) => {
         if (cancelled || abortController.signal.aborted) return;
-        const message = loadError instanceof Error ? loadError.message : "PDF.js document load failed.";
+        const message =
+          loadError instanceof Error
+            ? loadError.message
+            : "PDF.js document load failed.";
         setPdfDocument(null);
         setError(message);
         postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
@@ -327,7 +412,14 @@ export default function MobilePdfReaderView() {
       mode: readerMode,
       readOnlyReason: runtimeCapabilities.readOnlyReason,
     });
-  }, [activeBundle, annotations.length, pageCount, readerMode, runtimeCapabilities.readOnlyReason, sourceId]);
+  }, [
+    activeBundle,
+    annotations.length,
+    pageCount,
+    readerMode,
+    runtimeCapabilities.readOnlyReason,
+    sourceId,
+  ]);
 
   useEffect(() => {
     if (!sourceId || !isMobilePdfDiagnosticsEnabled()) return;
@@ -345,7 +437,11 @@ export default function MobilePdfReaderView() {
     if (!root) return;
     if (typeof IntersectionObserver === "undefined") {
       const syncPageFromScroll = () => {
-        if (!initialRestoreScrolledRef.current && initialRestoreIndexRef.current !== null) return;
+        if (
+          !initialRestoreScrolledRef.current &&
+          initialRestoreIndexRef.current !== null
+        )
+          return;
         const rootRect = root.getBoundingClientRect();
         let bestIndex = pageIndex;
         let bestDistance = Number.POSITIVE_INFINITY;
@@ -368,9 +464,16 @@ export default function MobilePdfReaderView() {
         const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        const nextIndex = Number((visible?.target as HTMLElement | undefined)?.dataset.pageIndex);
-        if (!initialRestoreScrolledRef.current && initialRestoreIndexRef.current !== null) return;
-        if (Number.isFinite(nextIndex)) setPageIndex(clampPageIndex(nextIndex, pageCount));
+        const nextIndex = Number(
+          (visible?.target as HTMLElement | undefined)?.dataset.pageIndex,
+        );
+        if (
+          !initialRestoreScrolledRef.current &&
+          initialRestoreIndexRef.current !== null
+        )
+          return;
+        if (Number.isFinite(nextIndex))
+          setPageIndex(clampPageIndex(nextIndex, pageCount));
       },
       { root, threshold: [0.45, 0.65, 0.85] },
     );
@@ -379,14 +482,17 @@ export default function MobilePdfReaderView() {
   }, [pageCount, pageIndex, pdfDocument, sourceId]);
 
   useEffect(() => {
-    if (!pdfDocument || pageCount <= 0 || initialRestoreScrolledRef.current) return;
+    if (!pdfDocument || pageCount <= 0 || initialRestoreScrolledRef.current)
+      return;
     const restoreIndex = initialRestoreIndexRef.current;
     if (restoreIndex === null) {
       initialRestoreScrolledRef.current = true;
       return;
     }
     const frame = window.requestAnimationFrame(() => {
-      pageElementsRef.current.get(restoreIndex)?.scrollIntoView({ block: "start" });
+      pageElementsRef.current
+        .get(restoreIndex)
+        ?.scrollIntoView({ block: "start" });
       initialRestoreScrolledRef.current = true;
     });
     return () => window.cancelAnimationFrame(frame);
@@ -395,12 +501,14 @@ export default function MobilePdfReaderView() {
   useEffect(() => {
     if (!sourceId || pageCount <= 0) return;
     postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId, pageIndex });
-    if (progressSaveRef.current !== null) window.clearTimeout(progressSaveRef.current);
+    if (progressSaveRef.current !== null)
+      window.clearTimeout(progressSaveRef.current);
     progressSaveRef.current = window.setTimeout(() => {
       void putPdfProgress(sourceId, pageIndex).catch(() => undefined);
     }, 500);
     return () => {
-      if (progressSaveRef.current !== null) window.clearTimeout(progressSaveRef.current);
+      if (progressSaveRef.current !== null)
+        window.clearTimeout(progressSaveRef.current);
     };
   }, [pageCount, pageIndex, sourceId]);
 
@@ -409,13 +517,25 @@ export default function MobilePdfReaderView() {
     const requestGeneration = sourceGenerationRef.current;
     try {
       const nextAnnotations = await getContentAnnotations("pdf", sourceId);
-      if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
+      if (
+        currentSourceIdRef.current !== sourceId ||
+        sourceGenerationRef.current !== requestGeneration
+      )
+        return;
       setAnnotations(nextAnnotations.items || []);
       setSelectionError(null);
     } catch {
-      if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
+      if (
+        currentSourceIdRef.current !== sourceId ||
+        sourceGenerationRef.current !== requestGeneration
+      )
+        return;
       if (sourceId) {
-        postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message: "Refresh highlights failed." });
+        postPdfReaderMessage({
+          type: "PDF_ERROR",
+          sourceId,
+          message: "Refresh highlights failed.",
+        });
       }
       setSelectionError("Refresh highlights failed.");
     }
@@ -425,13 +545,17 @@ export default function MobilePdfReaderView() {
     (nextPageIndex: number) => {
       const clamped = clampPageIndex(nextPageIndex, pageCount);
       setPageIndex(clamped);
-      pageElementsRef.current.get(clamped)?.scrollIntoView({ block: "start", behavior: "smooth" });
+      pageElementsRef.current
+        .get(clamped)
+        ?.scrollIntoView({ block: "start", behavior: "smooth" });
     },
     [pageCount],
   );
 
   useEffect(() => {
-    const applyNativeAuth = async (message: Extract<NativeToPdfReaderMessage, { type: "SET_AUTH" }>) => {
+    const applyNativeAuth = async (
+      message: Extract<NativeToPdfReaderMessage, { type: "SET_AUTH" }>,
+    ) => {
       await applyMobilePdfAuthToken({
         accessToken: message.accessToken,
         baseUrl: message.baseUrl,
@@ -484,11 +608,17 @@ export default function MobilePdfReaderView() {
   useEffect(() => {
     if (!textSelection && !highlightSelection) return;
     const handlePointerOutside = (event: MouseEvent | TouchEvent) => {
-      if (event.target instanceof Element && event.target.closest("[data-pdf-selection-menu]")) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-pdf-selection-menu]")
+      )
+        return;
       clearSelection();
     };
     window.addEventListener("mousedown", handlePointerOutside);
-    window.addEventListener("touchstart", handlePointerOutside, { passive: true });
+    window.addEventListener("touchstart", handlePointerOutside, {
+      passive: true,
+    });
     return () => {
       window.removeEventListener("mousedown", handlePointerOutside);
       window.removeEventListener("touchstart", handlePointerOutside);
@@ -530,6 +660,19 @@ export default function MobilePdfReaderView() {
   const handleSelectionLookup = useCallback(() => {
     if (!sourceId || !textSelection || isReadOnlyMode) return;
     clearDomSelection();
+    emitLearningContextEvent(
+      pdfContext.events.lookup({
+        sourceId: "web:mobile-pdf-reader",
+        resource: {
+          type: "pdf",
+          id: sourceId,
+          title: activeBundle?.title,
+        },
+        pageIndex: textSelection.pageIndex,
+        term: textSelection.text,
+        sentence: textSelection.context,
+      }),
+    );
     postPdfReaderMessage({
       type: "WORD_TAPPED",
       sourceId,
@@ -537,13 +680,29 @@ export default function MobilePdfReaderView() {
       text: textSelection.text,
       context: textSelection.context,
     });
-  }, [isReadOnlyMode, sourceId, textSelection]);
+  }, [activeBundle?.title, isReadOnlyMode, sourceId, textSelection]);
 
   const handleHighlightLookup = useCallback(() => {
     if (!sourceId || !highlightSelection || isReadOnlyMode) return;
-    const annotation = annotations.find((item) => item.id === highlightSelection.highlightId);
+    const annotation = annotations.find(
+      (item) => item.id === highlightSelection.highlightId,
+    );
     const text = annotation?.text?.trim();
     if (!text) return;
+    emitLearningContextEvent(
+      pdfContext.events.lookup({
+        sourceId: "web:mobile-pdf-reader",
+        resource: {
+          type: "pdf",
+          id: sourceId,
+          title: activeBundle?.title,
+        },
+        pageIndex: highlightSelection.pageIndex,
+        term: text,
+        sentence: text,
+        regionId: String(highlightSelection.highlightId),
+      }),
+    );
     postPdfReaderMessage({
       type: "WORD_TAPPED",
       sourceId,
@@ -551,7 +710,13 @@ export default function MobilePdfReaderView() {
       text,
       context: text,
     });
-  }, [annotations, highlightSelection, isReadOnlyMode, sourceId]);
+  }, [
+    activeBundle?.title,
+    annotations,
+    highlightSelection,
+    isReadOnlyMode,
+    sourceId,
+  ]);
 
   const handleCreateHighlight = useCallback(
     async (color: ContentAnnotationColor) => {
@@ -577,57 +742,155 @@ export default function MobilePdfReaderView() {
             exact: textSelection.text,
           },
         });
-        if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
+        if (
+          currentSourceIdRef.current !== sourceId ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return;
         clearDomSelection();
         setAnnotations((previous) => [...previous, created]);
-        postPdfReaderMessage({ type: "HIGHLIGHT_CREATED", annotation: created });
+        postPdfReaderMessage({
+          type: "HIGHLIGHT_CREATED",
+          annotation: created,
+        });
         clearSelection();
       } catch {
-        if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
+        if (
+          currentSourceIdRef.current !== sourceId ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return;
         setSelectionError("Highlight failed.");
       }
     },
-    [clearSelection, isReadOnlyMode, normalizeSelectionRects, pageSizes, pages, sourceId, textSelection],
+    [
+      clearSelection,
+      isReadOnlyMode,
+      normalizeSelectionRects,
+      pageSizes,
+      pages,
+      sourceId,
+      textSelection,
+    ],
   );
 
-  const deleteHighlightById = useCallback(async (annotationId: number, options: { clearActiveSelection?: boolean } = {}) => {
-    if (isReadOnlyMode) return;
-    const deletedAnnotation = annotations.find((item) => item.id === annotationId);
-    if (!deletedAnnotation) return;
-    const requestGeneration = sourceGenerationRef.current;
-    setAnnotations((items) => items.filter((item) => item.id !== annotationId));
-    try {
-      await deleteContentAnnotation(annotationId);
-      if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
-      postPdfReaderMessage({ type: "HIGHLIGHT_DELETED", annotationId });
-      setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
-      if (options.clearActiveSelection) clearSelection();
-    } catch {
-      if (currentSourceIdRef.current !== sourceId || sourceGenerationRef.current !== requestGeneration) return;
-      setAnnotations((items) =>
-        items.some((item) => item.id === annotationId)
-          ? items
-          : [...items, deletedAnnotation].sort((a, b) => a.page_index - b.page_index || a.id - b.id),
+  const deleteHighlightById = useCallback(
+    async (
+      annotationId: number,
+      options: { clearActiveSelection?: boolean } = {},
+    ) => {
+      if (isReadOnlyMode) return;
+      const deletedAnnotation = annotations.find(
+        (item) => item.id === annotationId,
       );
-      setPendingDeleteHighlightId((current) => (current === annotationId ? null : current));
-      setSelectionError("Remove highlight failed.");
-    }
-  }, [annotations, clearSelection, isReadOnlyMode, sourceId]);
+      if (!deletedAnnotation) return;
+      const requestGeneration = sourceGenerationRef.current;
+      setAnnotations((items) =>
+        items.filter((item) => item.id !== annotationId),
+      );
+      try {
+        await deleteContentAnnotation(annotationId);
+        if (
+          currentSourceIdRef.current !== sourceId ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return;
+        postPdfReaderMessage({ type: "HIGHLIGHT_DELETED", annotationId });
+        setPendingDeleteHighlightId((current) =>
+          current === annotationId ? null : current,
+        );
+        if (options.clearActiveSelection) clearSelection();
+      } catch {
+        if (
+          currentSourceIdRef.current !== sourceId ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return;
+        setAnnotations((items) =>
+          items.some((item) => item.id === annotationId)
+            ? items
+            : [...items, deletedAnnotation].sort(
+                (a, b) => a.page_index - b.page_index || a.id - b.id,
+              ),
+        );
+        setPendingDeleteHighlightId((current) =>
+          current === annotationId ? null : current,
+        );
+        setSelectionError("Remove highlight failed.");
+      }
+    },
+    [annotations, clearSelection, isReadOnlyMode, sourceId],
+  );
 
   const handleDeleteHighlight = useCallback(async () => {
     if (!highlightSelection) return;
-    await deleteHighlightById(highlightSelection.highlightId, { clearActiveSelection: true });
+    await deleteHighlightById(highlightSelection.highlightId, {
+      clearActiveSelection: true,
+    });
   }, [deleteHighlightById, highlightSelection]);
 
-  const selectionMenuAnchor = textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
+  const selectionMenuAnchor =
+    textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
+
+  useDetailedLearningContextSource(
+    sourceId
+      ? {
+          ownerId: "web:mobile-pdf-reader",
+          domain: "pdf",
+          kind: "pdf",
+          title: activeBundle?.title || "PDF reader",
+          resource: {
+            type: "pdf",
+            id: sourceId,
+            title: activeBundle?.title,
+          },
+          data: {
+            loading,
+            error: Boolean(error),
+            readerMode,
+            pageIndex: clampPageIndex(pageIndex, pageCount),
+            pageNumber:
+              pageCount > 0 ? clampPageIndex(pageIndex, pageCount) + 1 : 0,
+            pageCount,
+            zoomPercent: Math.round(scale * 100),
+            renderedPages: Array.from(renderedPageIndexes)
+              .sort((a, b) => a - b)
+              .slice(0, 8)
+              .map((index) => index + 1),
+            highlightCount: savedHighlights.length,
+            highlightsOpen,
+            selection: textSelection
+              ? {
+                  type: "text",
+                  pageNumber: textSelection.pageIndex + 1,
+                  text: textSelection.text,
+                  context: textSelection.context,
+                }
+              : highlightSelection
+                ? {
+                    type: "highlight",
+                    pageNumber: highlightSelection.pageIndex + 1,
+                    text: annotations.find(
+                      (item) => item.id === highlightSelection.highlightId,
+                    )?.text,
+                  }
+                : undefined,
+          },
+        }
+      : null,
+  );
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-surface-canvas text-text-primary">
       <header className="grid shrink-0 grid-cols-[1fr_auto] items-center gap-3 border-b border-border-default bg-surface-card px-3 py-2">
         <div className="min-w-0">
-          <h1 className="truncate text-sm font-bold">{activeBundle?.title || "PDF Reader"}</h1>
+          <h1 className="truncate text-sm font-bold">
+            {activeBundle?.title || "PDF Reader"}
+          </h1>
           <p className="text-xs font-semibold text-text-muted">
-            {pageCount > 0 ? `Page ${clampPageIndex(pageIndex, pageCount) + 1} of ${pageCount}` : "Loading PDF"}
+            {pageCount > 0
+              ? `Page ${clampPageIndex(pageIndex, pageCount) + 1} of ${pageCount}`
+              : "Loading PDF"}
           </p>
         </div>
         <span className="rounded bg-surface-canvas px-2 py-1 text-xs font-semibold text-text-muted">
@@ -644,8 +907,12 @@ export default function MobilePdfReaderView() {
         >
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-default px-4 py-3">
             <div className="min-w-0">
-              <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">Highlights</h2>
-              <p className="mt-1 text-xs font-semibold text-text-secondary">{savedHighlights.length} saved</p>
+              <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">
+                Highlights
+              </h2>
+              <p className="mt-1 text-xs font-semibold text-text-secondary">
+                {savedHighlights.length} saved
+              </p>
             </div>
             <button
               type="button"
@@ -662,67 +929,90 @@ export default function MobilePdfReaderView() {
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {savedHighlightsByPage.length > 0 ? (
               <div className="space-y-3">
-                {savedHighlightsByPage.map(([highlightPageIndex, pageHighlights]) => (
-                  <section key={highlightPageIndex} className="space-y-1.5">
-                    <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
-                      Page {highlightPageIndex + 1}
-                    </h3>
-                    {pageHighlights.map((highlight) => (
-                      <div key={highlight.id} className="group relative rounded border border-border-default bg-surface-canvas/70 pr-11 transition-colors hover:bg-surface-raised">
-                        <button
-                          type="button"
-                          aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
-                          onClick={() => {
-                            setPendingDeleteHighlightId(null);
-                            scrollToPage(highlight.pageIndex);
-                          }}
-                          className="flex w-full items-start gap-2 px-2 py-2 text-left text-xs font-semibold text-text-secondary"
+                {savedHighlightsByPage.map(
+                  ([highlightPageIndex, pageHighlights]) => (
+                    <section key={highlightPageIndex} className="space-y-1.5">
+                      <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
+                        Page {highlightPageIndex + 1}
+                      </h3>
+                      {pageHighlights.map((highlight) => (
+                        <div
+                          key={highlight.id}
+                          className="group relative rounded border border-border-default bg-surface-canvas/70 pr-11 transition-colors hover:bg-surface-raised"
                         >
-                          <span
-                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
-                            style={{ backgroundColor: getPdfHighlightSwatch(highlight.color) }}
-                          />
-                          <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">{highlight.text}</span>
-                        </button>
-                        {!isReadOnlyMode ? (
                           <button
                             type="button"
-                            aria-label={pendingDeleteHighlightId === highlight.id ? `Confirm delete highlight ${highlight.id}` : `Delete highlight ${highlight.id}`}
-                            title={pendingDeleteHighlightId === highlight.id ? "Confirm delete" : "Delete highlight"}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              if (pendingDeleteHighlightId === highlight.id) {
-                                void deleteHighlightById(highlight.id, {
-                                  clearActiveSelection: highlightSelection?.highlightId === highlight.id,
-                                });
-                                return;
-                              }
-                              setPendingDeleteHighlightId(highlight.id);
+                            aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
+                            onClick={() => {
+                              setPendingDeleteHighlightId(null);
+                              scrollToPage(highlight.pageIndex);
                             }}
-                            className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                            className="flex w-full items-start gap-2 px-2 py-2 text-left text-xs font-semibold text-text-secondary"
                           >
                             <span
-                              className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                                pendingDeleteHighlightId === highlight.id
-                                  ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
-                                  : "border-transparent"
-                              }`}
-                            >
-                              {pendingDeleteHighlightId === highlight.id ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <X className="h-3.5 w-3.5" />
-                              )}
+                              className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
+                              style={{
+                                backgroundColor: getPdfHighlightSwatch(
+                                  highlight.color,
+                                ),
+                              }}
+                            />
+                            <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">
+                              {highlight.text}
                             </span>
                           </button>
-                        ) : null}
-                      </div>
-                    ))}
-                  </section>
-                ))}
+                          {!isReadOnlyMode ? (
+                            <button
+                              type="button"
+                              aria-label={
+                                pendingDeleteHighlightId === highlight.id
+                                  ? `Confirm delete highlight ${highlight.id}`
+                                  : `Delete highlight ${highlight.id}`
+                              }
+                              title={
+                                pendingDeleteHighlightId === highlight.id
+                                  ? "Confirm delete"
+                                  : "Delete highlight"
+                              }
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (pendingDeleteHighlightId === highlight.id) {
+                                  void deleteHighlightById(highlight.id, {
+                                    clearActiveSelection:
+                                      highlightSelection?.highlightId ===
+                                      highlight.id,
+                                  });
+                                  return;
+                                }
+                                setPendingDeleteHighlightId(highlight.id);
+                              }}
+                              className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                            >
+                              <span
+                                className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                                  pendingDeleteHighlightId === highlight.id
+                                    ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
+                                    : "border-transparent"
+                                }`}
+                              >
+                                {pendingDeleteHighlightId === highlight.id ? (
+                                  <Check className="h-3.5 w-3.5" />
+                                ) : (
+                                  <X className="h-3.5 w-3.5" />
+                                )}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                    </section>
+                  ),
+                )}
               </div>
             ) : (
-              <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">No highlights yet.</p>
+              <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">
+                No highlights yet.
+              </p>
             )}
           </div>
         </aside>
@@ -785,8 +1075,14 @@ export default function MobilePdfReaderView() {
                       pageNumber={index + 1}
                       scale={scale}
                       studyWords={emptyStudyWords}
-                      savedHighlights={renderedPageIndexes.has(index) ? savedHighlights : []}
-                      activeSelection={!isReadOnlyMode && textSelection?.pageIndex === index ? textSelection : null}
+                      savedHighlights={
+                        renderedPageIndexes.has(index) ? savedHighlights : []
+                      }
+                      activeSelection={
+                        !isReadOnlyMode && textSelection?.pageIndex === index
+                          ? textSelection
+                          : null
+                      }
                       fallbackTextPage={textPagesByIndex.get(index) ?? null}
                       onTextSelection={handleTextSelection}
                       onRenderSuccess={() => {
@@ -804,12 +1100,22 @@ export default function MobilePdfReaderView() {
                         setSelectionError(null);
                       }}
                       onRenderError={(renderError) => {
-                        const message = renderError instanceof Error ? renderError.message : "PDF page render failed.";
-                        if (sourceId) postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
+                        const message =
+                          renderError instanceof Error
+                            ? renderError.message
+                            : "PDF page render failed.";
+                        if (sourceId)
+                          postPdfReaderMessage({
+                            type: "PDF_ERROR",
+                            sourceId,
+                            message,
+                          });
                       }}
                     />
                   ) : null}
-                  {selectionMenuAnchor && (textSelection?.pageIndex === index || highlightSelection?.pageIndex === index) ? (
+                  {selectionMenuAnchor &&
+                  (textSelection?.pageIndex === index ||
+                    highlightSelection?.pageIndex === index) ? (
                     <div
                       data-pdf-selection-menu="true"
                       className="absolute z-30 flex w-max flex-nowrap items-center justify-center gap-1 rounded-md border border-border-default bg-surface-card p-1.5 shadow-card"
@@ -846,7 +1152,9 @@ export default function MobilePdfReaderView() {
                               type="button"
                               aria-label={`Highlight ${color.label}`}
                               title={`Highlight ${color.label}`}
-                              onClick={() => void handleCreateHighlight(color.id)}
+                              onClick={() =>
+                                void handleCreateHighlight(color.id)
+                              }
                               className="h-7 w-7 rounded border border-border-default"
                               style={{ backgroundColor: color.swatch }}
                             />
@@ -876,7 +1184,7 @@ export default function MobilePdfReaderView() {
                       )}
                     </div>
                   ) : null}
-                  </div>
+                </div>
               </div>
             ))}
           </div>

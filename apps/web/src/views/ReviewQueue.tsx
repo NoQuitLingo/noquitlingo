@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import {
   buildReviewAnswerAnalyticsEvent,
   createFocusedSentenceLearningContextSurface,
+  reviewContext,
   resolveReviewSourceType,
   useCollocationLoader,
   useReviewQueue,
@@ -23,7 +24,11 @@ import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
-import { useLearningContextSource } from "../utils/learningContext";
+import {
+  emitLearningContextEvent,
+  useLearningContextSource,
+} from "../utils/learningContext";
+import { getLearningContextPlatform } from "../learningContext/platform";
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
@@ -40,8 +45,29 @@ const ReviewQueue = () => {
   };
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
 
+  const currentReviewContextRef = useRef<{
+    id: string | number;
+    sentenceText?: string;
+    sourceId?: string;
+  } | null>(null);
   const onAnswerAccepted = useCallback((event: ReviewAnswerAcceptedEvent) => {
     trackEvent(buildReviewAnswerAnalyticsEvent(event));
+    const item = currentReviewContextRef.current;
+    if (!item) return;
+    emitLearningContextEvent(
+      reviewContext.events.answerSubmitted({
+        sourceId: "web:sentence-review",
+        resource: {
+          type: "review_set",
+          id: item.sourceId || String(item.id),
+        },
+        reviewItemId: item.id,
+        sentence: item.sentenceText,
+        action: event.action,
+        kind: event.kind,
+        durationMs: event.durationMs,
+      }),
+    );
   }, []);
 
   const {
@@ -71,6 +97,15 @@ const ReviewQueue = () => {
     handleSkipHelp,
     retryHelp,
   } = useReviewQueue({ onAnswerAccepted });
+  useEffect(() => {
+    currentReviewContextRef.current = currentItem
+      ? {
+          id: currentItem.id,
+          sentenceText: currentItem.sentence_text,
+          sourceId: currentItem.source_id,
+        }
+      : null;
+  }, [currentItem]);
   const reviewActivityItem = useMemo(
     () =>
       currentItem
@@ -197,6 +232,18 @@ const ReviewQueue = () => {
       if (!persisted) return;
       if (settings.autoPronounce) playAudio(word);
       const resourceId = currentItem.source_id || String(currentItem.id);
+      emitLearningContextEvent(
+        reviewContext.events.lookup({
+          sourceId: "web:sentence-review",
+          resource: {
+            type: "review_set",
+            id: resourceId,
+          },
+          reviewItemId: currentItem.id,
+          sentence,
+          term: word,
+        }),
+      );
       openLookup({
         text: word,
         sentence,
@@ -227,7 +274,7 @@ const ReviewQueue = () => {
       currentItem?.sentence_text
         ? createFocusedSentenceLearningContextSurface({
             id: "web:sentence-review",
-            platform: "web",
+            platform: getLearningContextPlatform(),
             kind: "review",
             title: "Sentence Review",
             priority: 50,
@@ -238,6 +285,16 @@ const ReviewQueue = () => {
             },
             sentences: [{ index: 0, text: currentItem.sentence_text }],
             currentSentenceIndex: 0,
+            session: {
+              current: currentIndex + 1,
+              total: queue.length,
+              mode: isRandomMode ? "random" : "due",
+            },
+            help: {
+              active: showHelpPanel,
+              stage: helpStage || undefined,
+              loading: isLoadingHelp,
+            },
             selectedLookup: inspectedWord
               ? {
                   term: inspectedWord,
@@ -248,7 +305,16 @@ const ReviewQueue = () => {
               : undefined,
           })
         : null,
-    [currentItem, inspectedWord],
+    [
+      currentIndex,
+      currentItem,
+      helpStage,
+      inspectedWord,
+      isLoadingHelp,
+      isRandomMode,
+      queue.length,
+      showHelpPanel,
+    ],
   );
 
   useLearningContextSource(
@@ -258,7 +324,7 @@ const ReviewQueue = () => {
           surface: reviewLearningContextSurface,
           role: "primary",
           attention: "focused",
-          signature: `${currentItem?.id || ""}:${inspectedWord || ""}`,
+          signature: `${currentItem?.id || ""}:${currentIndex}:${queue.length}:${isRandomMode ? "random" : "due"}:${inspectedWord || ""}:${showHelpPanel}:${helpStage || ""}:${isLoadingHelp}:${showContext}:${isSubmitting}:${selectedAction || ""}`,
         }
       : null,
   );

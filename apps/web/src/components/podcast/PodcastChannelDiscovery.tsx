@@ -13,6 +13,7 @@ import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
@@ -98,6 +99,8 @@ export default function PodcastChannelDiscovery({
   const [selectedCategory, setSelectedCategory] =
     useState<PodcastCategory | null>(null);
   const [trending, setTrending] = useState<PodcastSearchItem[]>([]);
+  const [selectedPodcast, setSelectedPodcast] =
+    useState<PodcastSearchItem | null>(null);
   const [networkUnavailable, setNetworkUnavailable] =
     useState(isNetworkUnavailable);
   const networkNoticeShownRef = useRef(false);
@@ -138,6 +141,10 @@ export default function PodcastChannelDiscovery({
   useEffect(() => {
     setQuery(initialQuery);
   }, [initialQuery]);
+
+  useEffect(() => {
+    setSelectedPodcast(null);
+  }, [query, selectedCategory?.slug]);
 
   useEffect(() => {
     if (!ensureNetworkAvailable()) {
@@ -250,6 +257,7 @@ export default function PodcastChannelDiscovery({
   }
 
   async function handlePreview(podcast: PodcastSearchItem) {
+    setSelectedPodcast(podcast);
     if (!onPreview) return;
     if (!podcast.rss_url) {
       onNotify?.("Cannot preview this podcast (missing RSS)", "error");
@@ -266,6 +274,40 @@ export default function PodcastChannelDiscovery({
 
   const displayList = query.trim() ? results : trending;
   const isTrending = !query.trim();
+
+  useDetailedLearningContextSource({
+    ownerId: "web:podcast-search",
+    domain: "podcast",
+    kind: "podcast",
+    title: "Podcast search",
+    data: {
+      query: query.trim() || undefined,
+      mode: isTrending ? "trending" : "search",
+      category: selectedCategory
+        ? { id: selectedCategory.slug, title: selectedCategory.name }
+        : undefined,
+      loading,
+      resultCount: displayList.length,
+      visibleResults: displayList.slice(0, 12).map((podcast, index) => ({
+        id: `result-${index}`,
+        title: podcast.title,
+        author: podcast.author,
+        episodeCount: podcast.episode_count,
+        subscribed: Boolean(
+          podcast.is_subscribed ||
+          (podcast.rss_url && subscribed[podcast.rss_url]),
+        ),
+      })),
+      selectedResult: selectedPodcast
+        ? {
+            title: selectedPodcast.title,
+            author: selectedPodcast.author,
+            episodeCount: selectedPodcast.episode_count,
+          }
+        : undefined,
+      subscribingCount: Object.values(subscribing).filter(Boolean).length,
+    },
+  });
 
   return (
     <div

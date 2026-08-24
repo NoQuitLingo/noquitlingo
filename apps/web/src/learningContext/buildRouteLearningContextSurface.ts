@@ -1,4 +1,5 @@
 import type { LearningContextSurface } from "@lumoralingo/shared";
+import { getLearningContextPlatform } from "./platform";
 
 const SENSITIVE_QUERY_KEY_PATTERN =
   /authorization|access[_-]?token|refresh[_-]?token|token|cookie|password|secret/i;
@@ -49,7 +50,7 @@ export function buildRouteLearningContextSurface(input: {
   const routeKind = getRouteKind(pathname);
   return {
     id: "web:route",
-    platform: "web",
+    platform: getLearningContextPlatform(),
     kind: "route",
     title: getRouteName(pathname),
     priority: 0,

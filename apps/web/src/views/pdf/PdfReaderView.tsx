@@ -23,6 +23,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import {
   createVisualTextRegionLearningContextSurface,
+  pdfContext,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 
@@ -43,7 +44,11 @@ import {
   PDF_HIGHLIGHT_COLORS,
   getPdfHighlightSwatch,
 } from "./pdfHighlightColors";
-import { useLearningContextSource } from "../../utils/learningContext";
+import {
+  emitLearningContextEvent,
+  useLearningContextSource,
+} from "../../utils/learningContext";
+import { getLearningContextPlatform } from "../../learningContext/platform";
 import { PdfJsPage } from "./PdfJsPage";
 import { normalizePdfPages } from "./pdfReaderState";
 import { usePdfAnnotations } from "./usePdfAnnotations";
@@ -246,7 +251,7 @@ export default function PdfReaderView() {
       sourceId
         ? createVisualTextRegionLearningContextSurface({
             id: "web:pdf-reader",
-            platform: "web",
+            platform: getLearningContextPlatform(),
             kind: "pdf",
             title: bundle?.title || "PDF",
             priority: 50,
@@ -287,7 +292,7 @@ export default function PdfReaderView() {
           surface: pdfLearningContextSurface,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId || ""}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext}`,
+          signature: `${sourceId || ""}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext}:${textSelection?.text || ""}:${textSelection?.context || ""}`,
         }
       : null,
   );
@@ -440,6 +445,19 @@ export default function PdfReaderView() {
     ) => {
       if (!sourceId) return;
       const normalized = normalizeLookupText(keyWord || text);
+      emitLearningContextEvent(
+        pdfContext.events.lookup({
+          sourceId: "web:pdf-reader",
+          resource: {
+            type: "pdf",
+            id: sourceId,
+            title: bundle?.title,
+          },
+          pageIndex,
+          term: normalized || text,
+          sentence: context,
+        }),
+      );
       openLookup({
         text,
         sentence: context,

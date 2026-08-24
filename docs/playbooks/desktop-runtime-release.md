@@ -147,6 +147,12 @@ cross-platform desktop runtime contracts.
 
 ## Windows UI Pitfalls
 
+- On Windows, Electron GUI/E2E commands launched by Codex must run outside the
+  Codex outer sandbox while retaining Electron's own sandbox. A nested launch
+  can crash GPU/renderer children with `0xC0000135` / `launch-failed 49` and
+  surface a misleading `0x80000003` application-error dialog. Never work around
+  this with `--no-sandbox` or `sandbox: false`; follow
+  `docs/playbooks/local-environment-troubleshooting.md`.
 - Tray SVG may render transparent in some environments; prefer rasterized tray image (`nativeImage.toPNG()` round-trip) with multi-step fallback.
 - Frameless rounded corners are reliable with native shaping (`BrowserWindow.setShape`), not CSS-only clip/radius.
 - Avoid `overflow: hidden` / `clip-path` on `html`/`body`/`#root` for shell effects; this can break embedded app route scroll.

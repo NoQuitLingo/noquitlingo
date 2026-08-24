@@ -383,6 +383,7 @@ function buildPlaybackContextFromCurrentList(
       playlistName: list.source_name ?? undefined,
       sourceName: list.source_name ?? undefined,
       sourceOrder,
+      orderMode: list.order_mode,
     };
   }
 
@@ -393,12 +394,14 @@ function buildPlaybackContextFromCurrentList(
       feedTitle: list.source_name ?? undefined,
       sourceName: list.source_name ?? undefined,
       sourceOrder,
+      orderMode: list.order_mode,
     };
   }
 
   return {
     mode: "single",
     sourceName: list.source_name ?? undefined,
+    orderMode: list.order_mode,
   };
 }
 

@@ -3,6 +3,7 @@ import {
   type LearningContextSurface,
   type LookupSelectionContext,
 } from "@lumoralingo/shared";
+import { getLearningContextPlatform } from "./platform";
 
 interface ReadingBlockInput {
   type?: string;
@@ -88,7 +89,7 @@ export function buildReadingLearningContextSurface(
 
   return createReadingLearningContextSurface({
     id: "web:reading-mode",
-    platform: "web",
+    platform: getLearningContextPlatform(),
     title: article.title,
     priority: 40,
     updatedAt: input.updatedAt,
