@@ -229,6 +229,326 @@ def test_build_repair_plan_reports_missing_aliases_as_skipped():
     ]
 
 
+def test_build_repair_plan_can_use_exact_created_at_and_state_identity_fallback():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    original_activity = datetime(2026, 6, 11, 10, 45, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+
+    plan = build_repair_plan(
+        backup_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u2:3",
+                "anchor_index": 9,
+                "is_completed": False,
+                "created_at": created_at,
+                "updated_at": original_activity,
+            }
+        ],
+        backup_cursor_rows=[
+            {
+                "user_id": "u1",
+                "content_id": "epub:book@u2:3",
+                "position_seconds": 15.0,
+                "duration_seconds": 142.0,
+                "is_finished": False,
+                "locator": {"sentence_index": 14},
+                "created_at": created_at,
+                "updated_at": original_activity,
+            }
+        ],
+        current_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u8:3",
+                "anchor_index": 9,
+                "is_completed": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        current_cursor_rows=[
+            {
+                "user_id": "u1",
+                "content_id": "epub:book@u8:3",
+                "position_seconds": 15.0,
+                "duration_seconds": 140.0,
+                "is_finished": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        alias_payloads=[],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["summary"] == {
+        "content_progress": 1,
+        "content_progress_cursors": 1,
+        "skipped": 0,
+    }
+    assert {operation["mapping_method"] for operation in plan["operations"]} == {
+        "created_at_state_identity"
+    }
+    assert plan["operations"][1]["expected_duration_seconds"] == 140.0
+
+
+def test_created_at_identity_fallback_rejects_changed_progress_state():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    original_activity = datetime(2026, 6, 11, 10, 45, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+
+    plan = build_repair_plan(
+        backup_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u2:3",
+                "anchor_index": 9,
+                "is_completed": False,
+                "created_at": created_at,
+                "updated_at": original_activity,
+            }
+        ],
+        backup_cursor_rows=[],
+        current_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u8:3",
+                "anchor_index": 10,
+                "is_completed": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        current_cursor_rows=[],
+        alias_payloads=[],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["operations"] == []
+    assert plan["skipped"][0]["reason"] == "alias_payload_missing"
+
+
+def test_created_at_identity_fallback_does_not_override_unresolved_alias():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    original_activity = datetime(2026, 6, 11, 10, 45, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+    aliases = _aliases()
+    aliases["aliases"]["epub:book@u7:0"]["segments"][0]["old_end"] = 2
+
+    plan = build_repair_plan(
+        backup_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u7:0",
+                "anchor_index": 3,
+                "is_completed": False,
+                "created_at": created_at,
+                "updated_at": original_activity,
+            }
+        ],
+        backup_cursor_rows=[],
+        current_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u8:0",
+                "anchor_index": 3,
+                "is_completed": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        current_cursor_rows=[],
+        alias_payloads=[aliases],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["operations"] == []
+    assert plan["skipped"][0]["reason"] == "alias_unresolved"
+
+
+def test_created_at_identity_fallback_does_not_override_explicitly_unmapped_id():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    original_activity = datetime(2026, 6, 11, 10, 45, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+    aliases = _aliases()
+    aliases["unmapped_source_ids"] = ["epub:book@u2:3"]
+
+    plan = build_repair_plan(
+        backup_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u2:3",
+                "anchor_index": 9,
+                "is_completed": False,
+                "created_at": created_at,
+                "updated_at": original_activity,
+            }
+        ],
+        backup_cursor_rows=[],
+        current_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u8:3",
+                "anchor_index": 9,
+                "is_completed": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        current_cursor_rows=[],
+        alias_payloads=[aliases],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["operations"] == []
+    assert plan["skipped"][0]["reason"] == "alias_unresolved"
+
+
+def test_created_at_identity_fallback_requires_unique_backup_identity():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+    backup_row = {
+        "user_id": "u1",
+        "anchor_index": 9,
+        "is_completed": False,
+        "created_at": created_at,
+        "updated_at": datetime(2026, 6, 11, 10, 45, tzinfo=UTC),
+    }
+
+    plan = build_repair_plan(
+        backup_progress_rows=[
+            {**backup_row, "source_id": "epub:book:3"},
+            {**backup_row, "source_id": "epub:book@u2:3"},
+        ],
+        backup_cursor_rows=[],
+        current_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u8:3",
+                "anchor_index": 9,
+                "is_completed": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        current_cursor_rows=[],
+        alias_payloads=[],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["operations"] == []
+    assert plan["summary"]["skipped"] == 2
+    assert {item["reason"] for item in plan["skipped"]} == {"alias_payload_missing"}
+
+
+def test_cursor_created_at_identity_fallback_requires_unique_backup_identity():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+    backup_row = {
+        "user_id": "u1",
+        "position_seconds": 15.0,
+        "duration_seconds": 142.0,
+        "is_finished": False,
+        "locator": {"sentence_index": 14},
+        "created_at": created_at,
+        "updated_at": datetime(2026, 6, 11, 10, 45, tzinfo=UTC),
+    }
+
+    plan = build_repair_plan(
+        backup_progress_rows=[],
+        backup_cursor_rows=[
+            {**backup_row, "content_id": "epub:book:3"},
+            {**backup_row, "content_id": "epub:book@u2:3"},
+        ],
+        current_progress_rows=[],
+        current_cursor_rows=[
+            {
+                "user_id": "u1",
+                "content_id": "epub:book@u8:3",
+                "position_seconds": 15.0,
+                "duration_seconds": 140.0,
+                "is_finished": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        alias_payloads=[],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["operations"] == []
+    assert plan["summary"]["skipped"] == 2
+    assert {item["reason"] for item in plan["skipped"]} == {"alias_payload_missing"}
+
+
+def test_identity_fallback_rejects_a_target_also_reached_by_an_alias():
+    created_at = datetime(2026, 5, 31, 3, 40, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+
+    plan = build_repair_plan(
+        backup_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u7:0",
+                "anchor_index": 3,
+                "is_completed": False,
+                "updated_at": datetime(2026, 5, 7, 8, 30, tzinfo=UTC),
+            },
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u2:0",
+                "anchor_index": 3,
+                "is_completed": False,
+                "created_at": created_at,
+                "updated_at": datetime(2026, 5, 8, 8, 30, tzinfo=UTC),
+            },
+        ],
+        backup_cursor_rows=[],
+        current_progress_rows=[
+            {
+                "user_id": "u1",
+                "source_id": "epub:book@u8:0",
+                "anchor_index": 3,
+                "is_completed": False,
+                "created_at": created_at,
+                "last_activity_at": maintenance_at,
+                "updated_at": maintenance_at,
+            }
+        ],
+        current_cursor_rows=[],
+        alias_payloads=[_aliases()],
+        pollution_start=datetime(2026, 8, 24, 7, 45, tzinfo=UTC),
+        pollution_end=datetime(2026, 8, 24, 8, 10, tzinfo=UTC),
+        allow_created_at_state_fallback=True,
+    )
+
+    assert plan["operations"] == []
+    assert plan["summary"]["skipped"] == 2
+    assert {item["reason"] for item in plan["skipped"]} == {
+        "ambiguous_created_at_state_identity"
+    }
+
+
 def test_build_repair_plan_accepts_log_confirmed_standalone_progress_marker():
     original_activity = datetime(2026, 5, 7, 8, 30, tzinfo=UTC)
     maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)

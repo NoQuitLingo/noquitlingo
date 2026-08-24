@@ -17,7 +17,7 @@ import asyncio
 import json
 import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -31,11 +31,14 @@ from app.services.content.reading.epub_unit_migration import (  # noqa: E402
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
 )
+from app.services.core.source_id import parse_source_id  # noqa: E402
 
 
 PLAN_SCHEMA_VERSION = 1
 PROGRESS_TABLE = "content_progress"
 CURSOR_TABLE = "content_progress_cursors"
+ProgressIdentityKey = tuple[str, str, datetime, int, bool]
+CursorIdentityKey = tuple[str, str, datetime, float, bool]
 
 
 def _datetime(value: Any) -> datetime | None:
@@ -73,9 +76,10 @@ def _alias_lookup(
     lookup: dict[str, Mapping[str, Any]] = {}
     for payload in alias_payloads:
         aliases = payload.get("aliases")
-        if not isinstance(aliases, Mapping):
-            continue
-        for old_source_id in aliases:
+        if isinstance(aliases, Mapping):
+            for old_source_id in aliases:
+                lookup[str(old_source_id)] = payload
+        for old_source_id in payload.get("unmapped_source_ids") or []:
             lookup[str(old_source_id)] = payload
     return lookup
 
@@ -114,10 +118,146 @@ def _skip(
     )
 
 
+def _epub_item_id(source_id: str) -> str | None:
+    parsed = parse_source_id(source_id)
+    if parsed is None or parsed.source_type != "epub":
+        return None
+    return parsed.item_id
+
+
+def _progress_identity_key(row: Mapping[str, Any]) -> ProgressIdentityKey | None:
+    source_id = str(row.get("source_id") or "")
+    item_id = _epub_item_id(source_id)
+    created_at = _datetime(row.get("created_at"))
+    if item_id is None or created_at is None:
+        return None
+    return (
+        str(row.get("user_id") or ""),
+        item_id,
+        created_at,
+        max(int(row.get("anchor_index") or 0), 0),
+        bool(row.get("is_completed")),
+    )
+
+
+def _cursor_identity_key(row: Mapping[str, Any]) -> CursorIdentityKey | None:
+    source_id = str(row.get("content_id") or "")
+    item_id = _epub_item_id(source_id)
+    created_at = _datetime(row.get("created_at"))
+    if item_id is None or created_at is None:
+        return None
+    return (
+        str(row.get("user_id") or ""),
+        item_id,
+        created_at,
+        float(row.get("position_seconds") or 0),
+        bool(row.get("is_finished")),
+    )
+
+
+def _progress_identity_lookup(
+    rows: Iterable[Mapping[str, Any]],
+) -> dict[ProgressIdentityKey, list[Mapping[str, Any]]]:
+    lookup: dict[ProgressIdentityKey, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in rows:
+        key = _progress_identity_key(row)
+        if key is None:
+            continue
+        lookup[key].append(row)
+    return lookup
+
+
+def _cursor_identity_lookup(
+    rows: Iterable[Mapping[str, Any]],
+) -> dict[CursorIdentityKey, list[Mapping[str, Any]]]:
+    lookup: dict[CursorIdentityKey, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in rows:
+        key = _cursor_identity_key(row)
+        if key is None:
+            continue
+        lookup[key].append(row)
+    return lookup
+
+
+def _progress_identity_counts(
+    rows: Iterable[Mapping[str, Any]],
+) -> Counter[ProgressIdentityKey]:
+    return Counter(
+        key for row in rows if (key := _progress_identity_key(row)) is not None
+    )
+
+
+def _cursor_identity_counts(
+    rows: Iterable[Mapping[str, Any]],
+) -> Counter[CursorIdentityKey]:
+    return Counter(
+        key for row in rows if (key := _cursor_identity_key(row)) is not None
+    )
+
+
+def _progress_identity_candidate(
+    row: Mapping[str, Any],
+    lookup: Mapping[ProgressIdentityKey, list[Mapping[str, Any]]],
+    backup_counts: Mapping[ProgressIdentityKey, int],
+) -> dict[str, Any] | None:
+    old_source_id = str(row.get("source_id") or "")
+    key = _progress_identity_key(row)
+    if key is None or backup_counts.get(key, 0) != 1:
+        return None
+    matches = lookup.get(key, [])
+    if len(matches) != 1:
+        return None
+    current = matches[0]
+    current_anchor = max(int(current.get("anchor_index") or 0), 0)
+    return {
+        "activity_at": row.get("updated_at"),
+        "anchor_index": current_anchor,
+        "expected_anchor_index": current_anchor,
+        "is_completed": bool(current.get("is_completed")),
+        "total": current_anchor + 1,
+        "old_source_id": old_source_id,
+        "target_source_id": str(current.get("source_id") or ""),
+        "mapping_method": "created_at_state_identity",
+    }
+
+
+def _cursor_identity_candidate(
+    row: Mapping[str, Any],
+    lookup: Mapping[CursorIdentityKey, list[Mapping[str, Any]]],
+    backup_counts: Mapping[CursorIdentityKey, int],
+) -> dict[str, Any] | None:
+    old_source_id = str(row.get("content_id") or "")
+    key = _cursor_identity_key(row)
+    if key is None or backup_counts.get(key, 0) != 1:
+        return None
+    matches = lookup.get(key, [])
+    if len(matches) != 1:
+        return None
+    current = matches[0]
+    position = float(current.get("position_seconds") or 0)
+    duration = float(current.get("duration_seconds") or 0)
+    is_finished = bool(current.get("is_finished"))
+    return {
+        "activity_at": row.get("updated_at"),
+        "anchor_index": max(int(round(position)) - 1, 0),
+        "expected_position_seconds": position,
+        "expected_duration_seconds": duration,
+        "is_finished": is_finished,
+        "total": max(int(round(duration)), 1),
+        "old_source_id": old_source_id,
+        "target_source_id": str(current.get("content_id") or ""),
+        "mapping_method": "created_at_state_identity",
+    }
+
+
 def _mapped_progress_groups(
     rows: Iterable[Mapping[str, Any]],
     alias_by_source_id: Mapping[str, Mapping[str, Any]],
     skipped: list[dict[str, Any]],
+    *,
+    identity_lookup: Mapping[ProgressIdentityKey, list[Mapping[str, Any]]]
+    | None = None,
+    identity_counts: Mapping[ProgressIdentityKey, int] | None = None,
 ) -> dict[tuple[str, str], list[dict[str, Any]]]:
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -125,6 +265,16 @@ def _mapped_progress_groups(
         old_source_id = str(row.get("source_id") or "")
         payload = alias_by_source_id.get(old_source_id)
         if payload is None:
+            identity_candidate = (
+                _progress_identity_candidate(row, identity_lookup, identity_counts)
+                if identity_lookup is not None and identity_counts is not None
+                else None
+            )
+            if identity_candidate is not None:
+                groups[(user_id, identity_candidate["target_source_id"])].append(
+                    identity_candidate
+                )
+                continue
             _skip(
                 skipped,
                 table=PROGRESS_TABLE,
@@ -158,6 +308,7 @@ def _mapped_progress_groups(
                 "is_completed": is_completed,
                 "total": resolved.total,
                 "old_source_id": old_source_id,
+                "mapping_method": "unit_alias",
             }
         )
     return groups
@@ -182,6 +333,9 @@ def _mapped_cursor_groups(
     rows: Iterable[Mapping[str, Any]],
     alias_by_source_id: Mapping[str, Mapping[str, Any]],
     skipped: list[dict[str, Any]],
+    *,
+    identity_lookup: Mapping[CursorIdentityKey, list[Mapping[str, Any]]] | None = None,
+    identity_counts: Mapping[CursorIdentityKey, int] | None = None,
 ) -> dict[tuple[str, str], list[dict[str, Any]]]:
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -189,6 +343,16 @@ def _mapped_cursor_groups(
         old_source_id = str(row.get("content_id") or "")
         payload = alias_by_source_id.get(old_source_id)
         if payload is None:
+            identity_candidate = (
+                _cursor_identity_candidate(row, identity_lookup, identity_counts)
+                if identity_lookup is not None and identity_counts is not None
+                else None
+            )
+            if identity_candidate is not None:
+                groups[(user_id, identity_candidate["target_source_id"])].append(
+                    identity_candidate
+                )
+                continue
             _skip(
                 skipped,
                 table=CURSOR_TABLE,
@@ -221,9 +385,37 @@ def _mapped_cursor_groups(
                 "is_finished": is_finished,
                 "total": resolved.total,
                 "old_source_id": old_source_id,
+                "mapping_method": "unit_alias",
             }
         )
     return groups
+
+
+def _reject_identity_collisions(
+    groups: dict[tuple[str, str], list[dict[str, Any]]],
+    skipped: list[dict[str, Any]],
+    *,
+    table: str,
+) -> None:
+    """Fail closed when an identity fallback shares a target with another row."""
+
+    for key, candidates in tuple(groups.items()):
+        uses_identity_fallback = any(
+            candidate.get("mapping_method") == "created_at_state_identity"
+            for candidate in candidates
+        )
+        if not uses_identity_fallback or len(candidates) == 1:
+            continue
+        user_id, _target_source_id = key
+        for candidate in candidates:
+            _skip(
+                skipped,
+                table=table,
+                user_id=user_id,
+                source_id=str(candidate.get("old_source_id") or ""),
+                reason="ambiguous_created_at_state_identity",
+            )
+        del groups[key]
 
 
 def _corroborated_maintenance_rows(
@@ -282,7 +474,12 @@ def build_repair_plan(
     pollution_start: datetime,
     pollution_end: datetime,
     pollution_markers: Iterable[datetime] = (),
+    allow_created_at_state_fallback: bool = False,
 ) -> dict[str, Any]:
+    backup_progress_rows = list(backup_progress_rows)
+    backup_cursor_rows = list(backup_cursor_rows)
+    current_progress_rows = list(current_progress_rows)
+    current_cursor_rows = list(current_cursor_rows)
     pollution_start = _datetime(pollution_start) or pollution_start
     pollution_end = _datetime(pollution_end) or pollution_end
     if pollution_start > pollution_end:
@@ -316,7 +513,18 @@ def build_repair_plan(
         backup_progress_rows,
         aliases,
         skipped,
+        identity_lookup=(
+            _progress_identity_lookup(current_progress_rows)
+            if allow_created_at_state_fallback
+            else None
+        ),
+        identity_counts=(
+            _progress_identity_counts(backup_progress_rows)
+            if allow_created_at_state_fallback
+            else None
+        ),
     )
+    _reject_identity_collisions(progress_groups, skipped, table=PROGRESS_TABLE)
     for (user_id, source_id), candidates in progress_groups.items():
         candidate = max(candidates, key=_activity_key)
         desired_activity = _datetime(candidate.get("activity_at"))
@@ -344,10 +552,13 @@ def build_repair_plan(
             )
             continue
         is_completed = any(bool(item["is_completed"]) for item in candidates)
-        expected_anchor = (
-            int(candidate["total"]) - 1
-            if is_completed
-            else int(candidate["anchor_index"])
+        expected_anchor = int(
+            candidate.get(
+                "expected_anchor_index",
+                int(candidate["total"]) - 1
+                if is_completed
+                else int(candidate["anchor_index"]),
+            )
         )
         if (
             int(current.get("anchor_index") or 0) != expected_anchor
@@ -395,6 +606,7 @@ def build_repair_plan(
                 "mapped_from": sorted(
                     {str(item["old_source_id"]) for item in candidates}
                 ),
+                "mapping_method": str(candidate.get("mapping_method") or "unit_alias"),
             }
         )
 
@@ -402,7 +614,18 @@ def build_repair_plan(
         backup_cursor_rows,
         aliases,
         skipped,
+        identity_lookup=(
+            _cursor_identity_lookup(current_cursor_rows)
+            if allow_created_at_state_fallback
+            else None
+        ),
+        identity_counts=(
+            _cursor_identity_counts(backup_cursor_rows)
+            if allow_created_at_state_fallback
+            else None
+        ),
     )
+    _reject_identity_collisions(cursor_groups, skipped, table=CURSOR_TABLE)
     for (user_id, source_id), candidates in cursor_groups.items():
         candidate = max(candidates, key=_activity_key)
         desired_activity = _datetime(candidate.get("activity_at"))
@@ -431,9 +654,16 @@ def build_repair_plan(
             continue
         is_finished = any(bool(item["is_finished"]) for item in candidates)
         expected_position = float(
-            candidate["total"] if is_finished else int(candidate["anchor_index"]) + 1
+            candidate.get(
+                "expected_position_seconds",
+                candidate["total"]
+                if is_finished
+                else int(candidate["anchor_index"]) + 1,
+            )
         )
-        expected_duration = float(candidate["total"])
+        expected_duration = float(
+            candidate.get("expected_duration_seconds", candidate["total"])
+        )
         if (
             abs(float(current.get("position_seconds") or 0) - expected_position) > 1e-6
             or abs(float(current.get("duration_seconds") or 0) - expected_duration)
@@ -483,6 +713,7 @@ def build_repair_plan(
                 "mapped_from": sorted(
                     {str(item["old_source_id"]) for item in candidates}
                 ),
+                "mapping_method": str(candidate.get("mapping_method") or "unit_alias"),
             }
         )
 
@@ -511,6 +742,7 @@ def build_repair_plan(
                 marker.isoformat() for marker in normalized_pollution_markers
             ),
         },
+        "created_at_state_fallback_enabled": allow_created_at_state_fallback,
         "summary": {
             PROGRESS_TABLE: sum(
                 operation["table"] == PROGRESS_TABLE for operation in operations
@@ -570,11 +802,13 @@ async def create_plan_from_databases(
     pollution_start: datetime,
     pollution_end: datetime,
     pollution_markers: Iterable[datetime] = (),
+    allow_created_at_state_fallback: bool = False,
 ) -> dict[str, Any]:
     backup_progress_rows = await _fetch_mappings(
         backup_engine,
         """
-        SELECT user_id, source_id, anchor_index, is_completed, updated_at
+        SELECT user_id, source_id, anchor_index, is_completed,
+               created_at, updated_at
         FROM content_progress
         WHERE source_type = 'epub'
         """,
@@ -583,7 +817,7 @@ async def create_plan_from_databases(
         backup_engine,
         """
         SELECT user_id, content_id, position_seconds, duration_seconds,
-               is_finished, locator, updated_at
+               is_finished, locator, created_at, updated_at
         FROM content_progress_cursors
         WHERE source_type = 'epub'
         """,
@@ -592,7 +826,7 @@ async def create_plan_from_databases(
         target_engine,
         """
         SELECT user_id, source_id, anchor_index, is_completed,
-               last_activity_at, updated_at
+               created_at, last_activity_at, updated_at
         FROM content_progress
         WHERE source_type = 'epub'
         """,
@@ -601,7 +835,7 @@ async def create_plan_from_databases(
         target_engine,
         """
         SELECT user_id, content_id, position_seconds, duration_seconds,
-               is_finished, last_activity_at, updated_at
+               is_finished, created_at, last_activity_at, updated_at
         FROM content_progress_cursors
         WHERE source_type = 'epub'
         """,
@@ -619,6 +853,7 @@ async def create_plan_from_databases(
         pollution_start=pollution_start,
         pollution_end=pollution_end,
         pollution_markers=pollution_markers,
+        allow_created_at_state_fallback=allow_created_at_state_fallback,
     )
 
 
@@ -768,6 +1003,15 @@ def parse_args() -> argparse.Namespace:
             "repeat for multiple migrations"
         ),
     )
+    plan_parser.add_argument(
+        "--allow-created-at-state-fallback",
+        action="store_true",
+        help=(
+            "When an alias is unavailable, allow a unique match only when the "
+            "stable EPUB item ID, created_at, position, and completion state all "
+            "match exactly"
+        ),
+    )
     plan_parser.add_argument("--output", required=True, type=Path)
 
     apply_parser = subparsers.add_parser(
@@ -799,6 +1043,9 @@ async def _main() -> int:
                 pollution_start=args.pollution_start,
                 pollution_end=args.pollution_end,
                 pollution_markers=args.pollution_marker,
+                allow_created_at_state_fallback=bool(
+                    args.allow_created_at_state_fallback
+                ),
             )
         finally:
             await backup_engine.dispose()
