@@ -2,7 +2,10 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import { colorTokens } from "../../../styles/tokens";
-import { NativeSentence } from "./NativeSentence";
+import {
+  NativeSentence,
+  type NativeInteractiveLookupScope,
+} from "./NativeSentence";
 import type {
   NativeParagraphNode,
   NativeReadingBenchmarkEvent,
@@ -63,6 +66,7 @@ interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
   itemIndex?: number;
   showHighlights?: boolean;
+  interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
   lightweight?: boolean;
@@ -110,6 +114,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
   itemIndex,
   showHighlights = true,
+  interactiveLookupScope = "all",
   emphasizedStudyWordSet,
   emphasizedStudyPhraseSet,
   lightweight = false,
@@ -271,6 +276,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         sentenceIndex={sentenceIndex}
         compactSpacing={Boolean(node.listKind)}
         showHighlights={decorationsFrozen ? false : showHighlights}
+        interactiveLookupScope={interactiveLookupScope}
         emphasizedStudyWordSet={emphasizedStudyWordSet}
         emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
         lightweight={lightweight}

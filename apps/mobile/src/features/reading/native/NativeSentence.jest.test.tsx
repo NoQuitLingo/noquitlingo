@@ -76,6 +76,45 @@ describe("NativeSentence", () => {
     expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
   });
 
+  it("queries only visible highlights in highlighted lookup scope", () => {
+    const text = "This opaque rule was a big deal.";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        interactiveLookupScope="highlighted"
+        studyWordSet={new Set(["opaque"])}
+        collocations={[
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    expect(screen.queryByTestId("token-0-this")).toBeNull();
+    fireEvent.press(screen.getByText("This"));
+    expect(onWordPress).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId("token-0-opaque"));
+    fireEvent.press(screen.getAllByTestId("token-0-big deal")[0]);
+
+    expect(onWordPress).toHaveBeenNthCalledWith(
+      1,
+      "opaque",
+      text,
+      0,
+      undefined,
+    );
+    expect(onWordPress).toHaveBeenNthCalledWith(2, "big deal", text, 0, "deal");
+  });
+
   it("queries the Latin word inside a decorated mixed-script phrase", () => {
     const text = "使用 ChatGPT 生成";
     const onWordPress = jest.fn();

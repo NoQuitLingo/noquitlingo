@@ -1,8 +1,9 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import {
+  NativeHighlightedSentence,
   SentenceReviewHelpPanel,
   sentenceReviewStyles,
 } from "./SentenceReviewParts";
@@ -54,5 +55,42 @@ describe("SentenceReviewParts", () => {
       minHeight: 260,
     });
     expect(targetSentenceFrame).not.toHaveProperty("flex");
+  });
+
+  it("allows review targets and detected collocations without making ordinary words queryable", () => {
+    const onWordClick = jest.fn();
+
+    render(
+      <NativeHighlightedSentence
+        text="Opaque plans take shape slowly."
+        highlights={["opaque"]}
+        collocations={[
+          {
+            text: "take shape",
+            key_word: "shape",
+            start_word_idx: 2,
+            end_word_idx: 3,
+            difficulty: 2,
+          },
+        ]}
+        clickable
+        onWordClick={onWordClick}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("plans"));
+    expect(onWordClick).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText("Opaque"));
+    expect(onWordClick).toHaveBeenLastCalledWith(
+      "opaque",
+      "Opaque plans take shape slowly.",
+    );
+
+    fireEvent.press(screen.getByText("take shape"));
+    expect(onWordClick).toHaveBeenLastCalledWith(
+      "take shape",
+      "Opaque plans take shape slowly.",
+    );
   });
 });

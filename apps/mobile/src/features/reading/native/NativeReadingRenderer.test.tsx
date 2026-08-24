@@ -663,6 +663,57 @@ describe("NativeReadingRenderer", () => {
     expect(latestFlatListProps().removeClippedSubviews).toBe(false);
   });
 
+  it("limits article-review lookup to visible highlights", () => {
+    const text = "This opaque rule was a big deal.";
+    const onWordPress = vi.fn();
+    const paragraphNodes: NativeReadingNode[] = [
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:review",
+        blockIndex: 0,
+        sentenceStartIndex: 0,
+        sentenceEndIndex: 0,
+        sentences: [text],
+      },
+    ];
+
+    renderTree(
+      <NativeReadingRenderer
+        nodes={paragraphNodes}
+        sentenceToNodeIndex={{ 0: 0 }}
+        richSentenceWindow={{ centerIndex: 0, before: 0, after: 0 }}
+        interactiveSentenceIndex={0}
+        interactiveLookupScope="highlighted"
+        studyWordSet={new Set(["opaque"])}
+        getCollocations={() => [
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    expect(screen.queryByTestId("token-0-this")).toBeNull();
+    fireEvent.press(screen.getByText("This"));
+    expect(onWordPress).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId("token-0-opaque"));
+    fireEvent.press(screen.getAllByTestId("token-0-big deal")[0]);
+
+    expect(onWordPress).toHaveBeenNthCalledWith(
+      1,
+      "opaque",
+      text,
+      0,
+      undefined,
+    );
+    expect(onWordPress).toHaveBeenNthCalledWith(2, "big deal", text, 0, "deal");
+  });
+
   it("keeps every mounted paragraph tokenized and tappable", async () => {
     vi.useFakeTimers();
     const onWordPress = vi.fn();

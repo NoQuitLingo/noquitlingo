@@ -19,7 +19,10 @@ import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
-import { getNativeInlineSemanticStyle } from "./NativeSentence";
+import {
+  getNativeInlineSemanticStyle,
+  type NativeInteractiveLookupScope,
+} from "./NativeSentence";
 import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import {
   ReadingContinuationFooter,
@@ -53,6 +56,7 @@ interface NativePinnedReadingRendererProps {
   baseUrl?: string;
   accessToken?: string;
   showHighlights?: boolean;
+  interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
   highlightSet?: Set<string>;
@@ -270,6 +274,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     baseUrl = "",
     accessToken,
     showHighlights = true,
+    interactiveLookupScope = "all",
     emphasizedStudyWordSet,
     emphasizedStudyPhraseSet,
     highlightSet,
@@ -1216,6 +1221,7 @@ export const NativePinnedReadingRenderer = forwardRef<
           node={node}
           itemIndex={itemIndex}
           showHighlights={showHighlights}
+          interactiveLookupScope={interactiveLookupScope}
           emphasizedStudyWordSet={emphasizedStudyWordSet}
           emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
           lightweight={false}

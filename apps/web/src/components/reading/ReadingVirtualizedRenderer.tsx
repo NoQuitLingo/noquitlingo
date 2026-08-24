@@ -57,6 +57,7 @@ interface ReadingVirtualizedRendererProps {
   knownWords?: Set<string>;
   selectedWord?: string | null;
   showHighlights?: boolean;
+  interactiveLookupScope?: "all" | "highlighted";
   getCollocations?: (sentence: string) => Collocation[];
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
   initialSentenceIndex?: number;
@@ -212,6 +213,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     knownWords,
     selectedWord,
     showHighlights = true,
+    interactiveLookupScope = "all",
     getCollocations,
     unclearSentenceMap = {},
     initialSentenceIndex,
@@ -535,6 +537,7 @@ const ReadingVirtualizedRenderer = forwardRef<
               knownWords={knownWords}
               showHighlights={showHighlights}
               collocations={collocations}
+              interactiveLookupScope={interactiveLookupScope}
               unclearInfo={unclearSentenceMap[sentenceIndex]}
               compactSpacing={Boolean(node.listKind)}
               inlineSpans={node.sentenceInlineSpans[sentenceOffset]}
@@ -586,6 +589,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       getCollocations,
       handleClick,
       highlightSet,
+      interactiveLookupScope,
       knownWords,
       onImageClick,
       showHighlights,

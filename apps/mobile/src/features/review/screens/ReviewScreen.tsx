@@ -12,6 +12,8 @@ import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import {
   createFocusedSentenceLearningContextSurface,
+  filterCollocationsByLevel,
+  useCollocationLoader,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../../hooks/useWordExplainer";
@@ -122,7 +124,23 @@ export default function ReviewScreen() {
   );
 
   // Settings
-  const { autoPronounce } = useSettingsStore();
+  const { autoPronounce, collocationDisplayLevel } = useSettingsStore();
+  const { getCollocations, loadCollocations } = useCollocationLoader({
+    prefetchAhead: 1,
+  });
+  const currentCollocations = useMemo(
+    () =>
+      filterCollocationsByLevel(
+        getCollocations(currentItem?.sentence_text || "") || [],
+        collocationDisplayLevel || "core",
+      ),
+    [collocationDisplayLevel, currentItem?.sentence_text, getCollocations],
+  );
+
+  useEffect(() => {
+    if (!currentItem?.sentence_text) return;
+    void loadCollocations([currentItem.sentence_text]);
+  }, [currentItem?.sentence_text, loadCollocations]);
 
   const backToReviewHub = useCallback(() => {
     if (router.canGoBack()) {
@@ -267,6 +285,7 @@ export default function ReviewScreen() {
         helpStage={helpStage}
         isLoadingHelp={isLoadingHelp}
         loadingContext={loadingContext}
+        collocations={currentCollocations}
         onWordClick={openReviewLookup}
         onPlayAudio={playAudio}
         onToggleContext={toggleContext}

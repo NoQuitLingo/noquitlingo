@@ -19,7 +19,10 @@ import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
-import { getNativeInlineSemanticStyle } from "./NativeSentence";
+import {
+  getNativeInlineSemanticStyle,
+  type NativeInteractiveLookupScope,
+} from "./NativeSentence";
 import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import {
   ReadingContinuationFooter,
@@ -60,6 +63,7 @@ interface NativeReadingRendererProps {
   baseUrl?: string;
   accessToken?: string;
   showHighlights?: boolean;
+  interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
   highlightSet?: Set<string>;
@@ -258,6 +262,7 @@ export const NativeReadingRenderer = forwardRef<
     baseUrl = "",
     accessToken,
     showHighlights = true,
+    interactiveLookupScope = "all",
     emphasizedStudyWordSet,
     emphasizedStudyPhraseSet,
     highlightSet,
@@ -677,6 +682,7 @@ export const NativeReadingRenderer = forwardRef<
       restoreLayoutLockRange,
       legacyCollocationVersion,
       legacyGetCollocations,
+      interactiveLookupScope,
       knownWords,
       scrollRenderEpoch,
       showHighlights,
@@ -686,6 +692,7 @@ export const NativeReadingRenderer = forwardRef<
     [
       collocationStore,
       criticalSentenceRange,
+      interactiveLookupScope,
       knownWords,
       legacyCollocationVersion,
       legacyGetCollocations,
@@ -1687,6 +1694,7 @@ export const NativeReadingRenderer = forwardRef<
               node={item}
               itemIndex={index}
               showHighlights={showHighlights}
+              interactiveLookupScope={interactiveLookupScope}
               emphasizedStudyWordSet={emphasizedStudyWordSet}
               emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
               lightweight={lightweight}
@@ -1838,6 +1846,7 @@ export const NativeReadingRenderer = forwardRef<
       beginLookupPriorityWindow,
       getScrollTouchState,
       legacyGetCollocations,
+      interactiveLookupScope,
       knownWords,
       onImagePress,
       onSentencePress,

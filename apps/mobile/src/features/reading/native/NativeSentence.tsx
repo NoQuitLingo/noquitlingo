@@ -32,6 +32,8 @@ type NativeReadingTapBenchmarkEvent = Extract<
   { type: "tap" }
 >;
 
+export type NativeInteractiveLookupScope = "all" | "highlighted";
+
 interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
@@ -50,6 +52,7 @@ interface NativeSentenceProps {
     charEnd?: number;
   }) => string | null | undefined;
   showHighlights?: boolean;
+  interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
   lightweight?: boolean;
@@ -520,6 +523,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   sentenceIndex,
   compactSpacing = false,
   showHighlights = true,
+  interactiveLookupScope = "all",
   emphasizedStudyWordSet,
   emphasizedStudyPhraseSet,
   lightweight = false,
@@ -1058,9 +1062,16 @@ export const NativeSentence = React.memo(function NativeSentence({
     // Whitespace spacers inside a collocation/phrase carry the phrase's
     // lookupText; keeping them pressable removes dead zones between the
     // words of a long phrase.
+    const isHighlightedLookup =
+      span.variant === "study-word" ||
+      span.variant === "study-phrase" ||
+      span.variant === "wordbook-phrase" ||
+      span.variant === "vocab" ||
+      span.variant === "collocation";
     const canPress =
       Boolean(span.lookupText) &&
-      isReadingLookupEligible(span.lookupText || "");
+      isReadingLookupEligible(span.lookupText || "") &&
+      (interactiveLookupScope === "all" || isHighlightedLookup);
     const shouldUseTokenBox =
       canPress || (span.variant !== "plain" && span.variant !== "word");
     const tokenBoxStyle = shouldUseTokenBox

@@ -163,6 +163,42 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
   });
 
+  it("queries only visible highlights in highlighted lookup scope", () => {
+    const text = "This opaque rule was a big deal.";
+    const onWordClick = vi.fn();
+
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:review"
+        title="Review Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: [text] }]}
+        studyWordSet={new Set(["opaque"])}
+        getCollocations={() => [
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+        interactiveLookupScope="highlighted"
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("This"));
+    expect(onWordClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("opaque"));
+    fireEvent.click(screen.getByText("big deal"));
+
+    expect(onWordClick).toHaveBeenNthCalledWith(1, "opaque", text, undefined);
+    expect(onWordClick).toHaveBeenNthCalledWith(2, "big deal", text, "deal");
+  });
+
   it("queries only the Latin word inside a studied mixed-script phrase", () => {
     const text = "使用 ChatGPT 生成";
     const onWordClick = vi.fn();

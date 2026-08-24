@@ -2,11 +2,13 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { SentenceReviewAction } from "@lumoralingo/api";
+import { normalizeStudyHighlights } from "@lumoralingo/shared";
 import {
   ArrowLeft,
   BookOpen,
@@ -198,6 +200,10 @@ export function ReviewQueueSurface({
   const [isSentenceOverflowing, setIsSentenceOverflowing] = useState(false);
   const sentenceViewportRef = useRef<HTMLDivElement | null>(null);
   const sentenceContentRef = useRef<HTMLDivElement | null>(null);
+  const reviewTargetSets = useMemo(
+    () => normalizeStudyHighlights(currentItem?.highlighted_items || []),
+    [currentItem?.highlighted_items],
+  );
 
   const resetSentenceViewportScroll = useCallback(() => {
     const viewport = sentenceViewportRef.current;
@@ -445,20 +451,19 @@ export function ReviewQueueSurface({
                   const word = target.dataset?.word;
                   const sentence = target.dataset?.sentence;
                   if (!word) return;
-                  onWordClick(word.toLowerCase(), sentence || currentItem.sentence_text);
+                  onWordClick(
+                    word.toLowerCase(),
+                    sentence || currentItem.sentence_text,
+                  );
                 }}
               >
                 <SentenceBlock
                   text={currentItem.sentence_text}
                   showHighlights={true}
-                  highlightSet={
-                    new Set(
-                      (currentItem.highlighted_items || []).map((item) =>
-                        item.toLowerCase(),
-                      ),
-                    )
-                  }
+                  studyWordSet={reviewTargetSets.studyWordSet}
+                  studyPhraseSet={reviewTargetSets.studyPhraseSet}
                   collocations={collocations}
+                  interactiveLookupScope="highlighted"
                 />
               </div>
             </div>

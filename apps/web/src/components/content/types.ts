@@ -182,6 +182,9 @@ export interface ContentRendererProps {
   /** 是否显示高亮 */
   showHighlights?: boolean;
 
+  /** Limit lookup interaction to rendered highlights/collocations when requested. */
+  interactiveLookupScope?: "all" | "highlighted";
+
   /** 获取句子的搭配词组回调 */
   getCollocations?: (sentence: string) => Collocation[];
 
@@ -371,6 +374,9 @@ export interface SentenceBlockProps {
 
   /** 单词/搭配是否显示可点击交互态 */
   interactiveWords?: boolean;
+
+  /** Limit lookup interaction to rendered highlights/collocations when requested. */
+  interactiveLookupScope?: "all" | "highlighted";
 
   /** Use tighter vertical rhythm inside list items. */
   compactSpacing?: boolean;

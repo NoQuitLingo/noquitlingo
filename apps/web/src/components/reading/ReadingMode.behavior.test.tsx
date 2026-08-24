@@ -81,6 +81,7 @@ interface MockReaderViewProps {
   resumeSentenceIndexOverride?: number | null;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
+  interactiveLookupScope?: "all" | "highlighted";
   onVisibleSentenceRangeChange?: (
     range: { start: number; end: number } | null,
   ) => void;
@@ -196,7 +197,10 @@ vi.mock("./ReaderView", async () => {
       }, [article.id, onInitialPositionReady]);
 
       return (
-        <div data-testid="reader-view">
+        <div
+          data-testid="reader-view"
+          data-interactive-lookup-scope={props.interactiveLookupScope}
+        >
           <div>{props.reviewWorkspaceHeader}</div>
           {props.customWordbookBanner ? (
             <div>
@@ -796,6 +800,10 @@ describe("ReadingMode behavior", () => {
     );
 
     await screen.findByText("Chapter One");
+    expect(screen.getByTestId("reader-view")).toHaveAttribute(
+      "data-interactive-lookup-scope",
+      "all",
+    );
     expect(
       screen.getByTestId("reader-view").closest(".review-study-highlights"),
     ).toBeNull();
@@ -2028,6 +2036,10 @@ describe("ReadingMode behavior", () => {
     );
 
     await screen.findByText(/Review session #42 is active/i);
+    expect(screen.getByTestId("reader-view")).toHaveAttribute(
+      "data-interactive-lookup-scope",
+      "highlighted",
+    );
     await waitFor(() => {
       expect(screen.getByTestId("study-words")).toHaveTextContent(
         "legacy, opaque",

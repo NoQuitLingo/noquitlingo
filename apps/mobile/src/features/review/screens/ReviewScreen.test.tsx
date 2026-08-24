@@ -25,6 +25,19 @@ const reviewScreenMocks = vi.hoisted(() => ({
   handleHelpResponse: vi.fn(),
   handleSkipHelp: vi.fn(),
   recordReviewInteraction: vi.fn(),
+  getCollocations: vi.fn(),
+  loadCollocations: vi.fn(async () => undefined),
+  reviewItem: {
+    current: {
+      id: 42,
+      sentence_text: "This is a big deal.",
+      highlighted_items: ["big deal"],
+      is_first_review: false,
+      source_title: "It Doesn't Have to Be Crazy at Work",
+      chapter_title: "It's Crazy at Work",
+      cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
+    },
+  },
   DictionaryModal: vi.fn((_props: any) => null),
 }));
 
@@ -61,11 +74,19 @@ vi.mock("lucide-react-native", () => {
 });
 
 vi.mock("@lumoralingo/store", () => ({
-  useSettingsStore: () => ({ autoPronounce: false }),
+  useSettingsStore: () => ({
+    autoPronounce: false,
+    collocationDisplayLevel: "core",
+  }),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   createFocusedSentenceLearningContextSurface: vi.fn((surface) => surface),
+  useCollocationLoader: () => ({
+    getCollocations: reviewScreenMocks.getCollocations,
+    loadCollocations: reviewScreenMocks.loadCollocations,
+  }),
 }));
 
 vi.mock("../../../hooks/useWordExplainer", () => ({
@@ -108,27 +129,9 @@ vi.mock("../../../utils/ttsAudio", () => ({
 
 vi.mock("../hooks/useMobileReviewQueue", () => ({
   useMobileReviewQueue: () => ({
-    queue: [
-      {
-        id: 42,
-        sentence_text: "This is a big deal.",
-        highlighted_items: ["big deal"],
-        is_first_review: false,
-        source_title: "It Doesn't Have to Be Crazy at Work",
-        chapter_title: "It's Crazy at Work",
-        cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
-      },
-    ],
+    queue: [reviewScreenMocks.reviewItem.current],
     loading: false,
-    currentItem: {
-      id: 42,
-      sentence_text: "This is a big deal.",
-      highlighted_items: ["big deal"],
-      is_first_review: false,
-      source_title: "It Doesn't Have to Be Crazy at Work",
-      chapter_title: "It's Crazy at Work",
-      cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
-    },
+    currentItem: reviewScreenMocks.reviewItem.current,
     currentIndex: 0,
     stats: { due_items: 1 },
     handleAction: reviewScreenMocks.handleAction,
@@ -157,10 +160,24 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
 
 describe("ReviewScreen highlight lookup", () => {
   beforeEach(() => {
-    Object.values(reviewScreenMocks).forEach((mock) => mock.mockClear());
+    Object.values(reviewScreenMocks).forEach((mock) => {
+      if (typeof (mock as { mockClear?: unknown }).mockClear === "function") {
+        (mock as { mockClear: () => void }).mockClear();
+      }
+    });
     reviewScreenMocks.canGoBack.mockReturnValue(false);
     reviewScreenMocks.selectedAction.mockReturnValue(null);
     reviewScreenMocks.submissionError.mockReturnValue(null);
+    reviewScreenMocks.getCollocations.mockReturnValue([]);
+    reviewScreenMocks.reviewItem.current = {
+      id: 42,
+      sentence_text: "This is a big deal.",
+      highlighted_items: ["big deal"],
+      is_first_review: false,
+      source_title: "It Doesn't Have to Be Crazy at Work",
+      chapter_title: "It's Crazy at Work",
+      cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
+    };
   });
 
   it("persists Forgot before opening a selected phrase lookup", async () => {
@@ -208,6 +225,59 @@ describe("ReviewScreen highlight lookup", () => {
         );
       }),
     ).toBe(true);
+  });
+
+  it("loads current-level collocations and makes the rendered phrase queryable", async () => {
+    reviewScreenMocks.reviewItem.current = {
+      ...reviewScreenMocks.reviewItem.current,
+      sentence_text: "This is a big deal in plain sight.",
+    };
+    reviewScreenMocks.getCollocations.mockReturnValue([
+      {
+        text: "This is",
+        key_word: "this",
+        start_word_idx: 0,
+        end_word_idx: 1,
+        difficulty: 1,
+      },
+      {
+        text: "in plain sight",
+        key_word: "sight",
+        start_word_idx: 5,
+        end_word_idx: 7,
+        difficulty: 2,
+      },
+    ]);
+
+    renderWithProviders(<ReviewScreen />);
+
+    await waitFor(() => {
+      expect(reviewScreenMocks.loadCollocations).toHaveBeenCalledWith([
+        "This is a big deal in plain sight.",
+      ]);
+    });
+
+    expect(screen.queryByText("This is")).toBeNull();
+    fireEvent.press(screen.getByText("in plain sight"));
+
+    await waitFor(() => {
+      expect(reviewScreenMocks.openLookup).toHaveBeenCalledWith({
+        text: "in plain sight",
+        sentence: "This is a big deal in plain sight.",
+        sceneKind: "review",
+        source: {
+          sourceType: "review",
+          resourceId: "42",
+          sourceId: "review:42",
+          sourceTitle: "It Doesn't Have to Be Crazy at Work",
+          chapterTitle: "It's Crazy at Work",
+        },
+        location: { sentenceIndex: 0 },
+        contextWindow: [
+          { text: "This is a big deal in plain sight.", index: 0 },
+        ],
+      });
+    });
   });
 
   it("rechecks the Forgot gate when lookup follows an accepted success", async () => {

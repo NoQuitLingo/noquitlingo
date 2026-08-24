@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TextContentRenderer } from "./TextContentRenderer";
@@ -50,5 +50,44 @@ describe("TextContentRenderer lists", () => {
     expect(item.querySelector("[data-sentence-idx='0']")).not.toBeNull();
     expect(item).toHaveClass("mb-1");
     expect(item.querySelector("[data-sentence-idx='0'] p")).toHaveClass("mb-1");
+  });
+
+  it("queries only visible highlights in highlighted lookup scope", () => {
+    const text = "This opaque rule was a big deal.";
+    const onWordClick = vi.fn();
+    const bundle: ContentBundle = {
+      id: "epub:review-demo:1",
+      source_type: "epub",
+      title: "Review demo",
+      blocks: [{ type: "paragraph", sentences: [text] }],
+    };
+
+    render(
+      <>
+        {new TextContentRenderer().render({
+          bundle,
+          interactiveLookupScope: "highlighted",
+          studyWordSet: new Set(["opaque"]),
+          getCollocations: () => [
+            {
+              text: "big deal",
+              key_word: "deal",
+              start_word_idx: 5,
+              end_word_idx: 6,
+            },
+          ],
+          onWordClick,
+        })}
+      </>,
+    );
+
+    fireEvent.click(screen.getByText("This"));
+    expect(onWordClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("opaque"));
+    fireEvent.click(screen.getByText("big deal"));
+
+    expect(onWordClick).toHaveBeenNthCalledWith(1, "opaque", text, undefined);
+    expect(onWordClick).toHaveBeenNthCalledWith(2, "big deal", text, "deal");
   });
 });

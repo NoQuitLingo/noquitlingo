@@ -2531,6 +2531,7 @@ const ReadingMode = () => {
           }
           emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
           emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
+          interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
         />
       </div>
 

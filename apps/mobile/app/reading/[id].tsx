@@ -2800,6 +2800,7 @@ function ReadingScreen() {
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
             showHighlights={showHighlights}
+            interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
             emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
             emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
             highlightSet={visibleHighlightSet}
@@ -2835,6 +2836,7 @@ function ReadingScreen() {
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
             showHighlights={showHighlights}
+            interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
             emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
             emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
             highlightSet={visibleHighlightSet}

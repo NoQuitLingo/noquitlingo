@@ -63,6 +63,7 @@ function TextContentRendererComponent({
   wordbookPhraseSet,
   knownWords,
   showHighlights = true,
+  interactiveLookupScope = "all",
   getCollocations,
   unclearSentenceMap = {},
   onWordClick,
@@ -301,6 +302,7 @@ function TextContentRendererComponent({
                       knownWords={knownWords}
                       showHighlights={showHighlights}
                       collocations={collocations}
+                      interactiveLookupScope={interactiveLookupScope}
                       unclearInfo={unclearSentenceMap[globalIdx]}
                       compactSpacing={Boolean(block.list_kind)}
                       inlineSpans={getSentenceInlineSpans(block, sentIdx)}
@@ -389,6 +391,7 @@ function TextContentRendererComponent({
                   knownWords={knownWords}
                   showHighlights={showHighlights}
                   collocations={collocations}
+                  interactiveLookupScope={interactiveLookupScope}
                   unclearInfo={unclearSentenceMap[sentIdx]}
                 />{" "}
               </span>

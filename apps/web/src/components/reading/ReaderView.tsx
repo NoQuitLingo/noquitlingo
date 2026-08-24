@@ -132,6 +132,7 @@ interface ReaderViewProps {
   resumeSentenceIndexOverride?: number | null;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
+  interactiveLookupScope?: "all" | "highlighted";
 }
 
 /**
@@ -171,6 +172,7 @@ const ReaderView = ({
   resumeSentenceIndexOverride,
   emphasizedStudyWordSet,
   emphasizedStudyPhraseSet,
+  interactiveLookupScope = "all",
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -996,6 +998,7 @@ const ReaderView = ({
                         showHighlights={true}
                         unclearInfo={article.unclearSentenceMap?.[globalIdx]}
                         collocations={collocations}
+                        interactiveLookupScope={interactiveLookupScope}
                       />{" "}
                     </span>
                   );
@@ -1263,6 +1266,7 @@ const ReaderView = ({
               showHighlights={true}
               getCollocations={getCollocations}
               unclearSentenceMap={article.unclearSentenceMap}
+              interactiveLookupScope={interactiveLookupScope}
               initialSentenceIndex={resumeSentenceIndex ?? undefined}
               trackerRef={trackerRef}
               onInitialPositionReady={notifyInitialPositionReady}
@@ -1312,6 +1316,7 @@ const ReaderView = ({
                     emphasizedStudyPhraseSet,
                     knownWords: article.knownWords,
                     showHighlights: true,
+                    interactiveLookupScope,
                     getCollocations,
                     unclearSentenceMap: article.unclearSentenceMap,
                     onWordClick,
