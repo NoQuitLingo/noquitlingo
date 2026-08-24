@@ -115,6 +115,66 @@ describe("NativeSentence", () => {
     expect(onWordPress).toHaveBeenNthCalledWith(2, "big deal", text, 0, "deal");
   });
 
+  it("uses plain text for highlighted-only sentences without visible lookups", () => {
+    const text = "Ordinary review prose stays non-interactive.";
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={4}
+        interactiveLookupScope="highlighted"
+      />,
+    );
+
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByTestId("native-review-plain-flow-4")).toBeTruthy();
+    expect(screen.queryByTestId("native-token-row-4")).toBeNull();
+  });
+
+  it("hydrates highlighted-only plain text when a collocation appears", () => {
+    const text = "An ordinary sentence becomes a big deal.";
+    const { rerender } = render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={5}
+        interactiveLookupScope="highlighted"
+      />,
+    );
+
+    expect(screen.getByTestId("native-review-plain-flow-5")).toBeTruthy();
+
+    rerender(
+      <NativeSentence
+        text={text}
+        sentenceIndex={5}
+        interactiveLookupScope="highlighted"
+        collocations={[
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByTestId("native-review-plain-flow-5")).toBeNull();
+    expect(screen.getByTestId("native-token-row-5")).toBeTruthy();
+    expect(screen.getAllByTestId("token-5-big deal")).toHaveLength(3);
+
+    rerender(
+      <NativeSentence
+        text={text}
+        sentenceIndex={5}
+        interactiveLookupScope="highlighted"
+      />,
+    );
+
+    expect(screen.queryByTestId("native-review-plain-flow-5")).toBeNull();
+    expect(screen.getByTestId("native-token-row-5")).toBeTruthy();
+  });
+
   it("queries the Latin word inside a decorated mixed-script phrase", () => {
     const text = "使用 ChatGPT 生成";
     const onWordPress = jest.fn();

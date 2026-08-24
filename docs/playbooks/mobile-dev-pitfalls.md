@@ -729,7 +729,9 @@ import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 新增或修改高风险页面时，给裸边框加静态回归测试，确保 `border` / `border-b` / `border-l` 不会只停留在 className 中：
 
 ```tsx
-expect(source).not.toMatch(/className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*style=)/);
+expect(source).not.toMatch(
+  /className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*style=)/,
+);
 ```
 
 现有参考测试：
@@ -821,9 +823,9 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 2. **真实 cell layout 是定位基础**：`NativeReadingRenderer` 用 `CellRendererComponent` 记录真实 cell `y/height`，同时必须把 `onLayout` 转发给 `VirtualizedList`；不要把 estimated offset fallback 当成 collocation 加载或恢复定位的主方案。
 3. **批量挂载极小化**：真机验证当前正文路径应保持 `initialNumToRender={1}`、`maxToRenderPerBatch={1}`、`updateCellsBatchingPeriod={100}`、`windowSize={5}`。这会让新内容加载更分散，代价是极快 fling 时可能更依赖轻量占位和后续 hydrate；不要凭直觉调大批量参数。
 4. **滚动中新挂载非 critical 段落可 lightweight**：active scroll 中、尚未 viewable 且不在 restore/critical range 的 paragraph 可以先渲染普通 `Text`，不订阅 collocation snapshot，不构建 token spans；停滚后用 `scrollRenderEpoch` hydrate 成完整 semantic token tree。这个优化只用于摊平加载边界峰值，不是恢复长期 rich/plain 点击 gate。
-5. **交互态 paragraph 使用 semantic token tree**：稳定/可交互的 mounted paragraph 按 word/space/punctuation token spans 渲染，word token 挂 lookup `onPress`。
-6. **删除 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定 token 是否可点；它们最多影响预加载或视觉刷新策略。
-7. **collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。
+5. **普通 Reading 的交互态 paragraph 使用 semantic token tree**：稳定/可交互的 mounted paragraph 按 word/space/punctuation token spans 渲染，word token 挂 lookup `onPress`。Article Review 的 `highlighted` lookup scope 是窄例外：没有可见 review target/collocation 的句子复用 inline plain renderer，只有实际可查高亮的句子挂 token tree。
+6. **删除滚动状态拥有的 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定普通 Reading token 是否可点；它们最多影响预加载或视觉刷新策略。Article Review 的 highlighted-only 规则是产品 scope，不是滚动窗口。
+7. **普通 Reading collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。Article Review 允许无高亮句子从 plain inline renderer 一次 hydrate 为 stable token renderer，但高亮短语本身仍必须保持 word/space/word 边界。
 8. **点击时有条件读取最新 collocation store**：只有当前渲染目标仍是 base `word` / `vocab` 时，token press 才用 sentence word index 查询当前 store 中覆盖该词的 collocation，以覆盖“数据已到但 decoration 通知尚未提交”的窗口。已经明确渲染成 study word、study phrase、wordbook phrase 或 collocation 时，屏幕上的 lookup target 必须优先，不能被另一个重叠 collocation 覆盖。
 9. **collocation 加载和句子可见性解耦**：article/focus/bootstrap ready 后由 item range + lookahead + restore critical range 确定性加载，不依赖句子级 visible tracking；正文先到时 word lookup 也必须立即可用。
 10. **前台近处优先，远处后台预取**：current-screen / near-window collocation 用 foreground load，远处 lookahead 只走 `prefetchCollocations`，避免远处 pending 队列拖慢即将看到的句子。
@@ -843,8 +845,8 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - 不要恢复“全局 scroll idle 后才加载 collocation”的 gate；请求可以在滚动中继续，视觉通知可以局部延迟，但点击 lookup 不能延迟。
 - 不要用最新 collocation store 覆盖已渲染的显式 study/collocation target；重叠短语场景中，弹窗词条必须和用户实际看到并点击的高亮一致。
 - 不要让远处预取结果通过 `FlatList extraData` 触发全列表刷新；collocation 通知必须尽量局部化。
-- 不要把滚动中新挂载的 lightweight rows 变成长期状态；停滚后必须 hydrate，且 critical/current rows 不能为了性能长期失去 token lookup。
-- 不要恢复 mounted row 内 rich/plain 点击 gate；如果 semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。
+- 不要把滚动中新挂载的 lightweight rows 变成长期状态；停滚后必须 hydrate，且普通 Reading 的 critical/current rows 不能为了性能长期失去 token lookup。Article Review 无可见 lookup 高亮的 sentence-level plain path 不属于该滚动 gate。
+- 不要恢复由滚动、可见窗口或 hydration 状态决定的 mounted-row 点击 gate；如果普通 Reading semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。Article Review 仅可按 `interactiveLookupScope="highlighted"` 和实际可见 lookup 高亮选择 sentence-level plain renderer。
 - 不要只在模拟器或截图上判断 Reading 性能；快速上下滚动、恢复阅读、collocation level 切换和点击查询都要手动过一遍。
 - 新增 native text rendering 前，必须先证明它在虚拟列表 recycling、动态高度测量、prop 批量更新、快速滚动和恢复定位下稳定。
 - 把 memoized renderer 的引用稳定视为性能契约：底层数据没有变化时，传给 paragraph/sentence 的数组、Set、对象和 callback 不应只因为父组件重渲染而换引用。
@@ -1085,17 +1087,17 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 
 ## Quick Reference: NativeWind vs Tailwind Web
 
-| 功能            | Tailwind Web | NativeWind v4                                          |
-| --------------- | ------------ | ------------------------------------------------------ |
-| `bg-black/50`   | ✅           | ❌ 用 `style={{ backgroundColor: "rgba(0,0,0,0.5)" }}` |
-| `bg-opacity-50` | ✅           | ❌ 用 `style={{ opacity: 0.5 }}`                       |
-| `bg-inherit`    | ✅           | ❌ 用具体颜色                                          |
-| `bg-current`    | ✅           | ❌ 用具体颜色                                          |
-| 条件 className  | ✅           | ⚠️ 警告，用显式样式                                    |
-| 模板动态类名    | ✅           | ❌ 用内联样式                                          |
-| `border-white/10` | ✅         | ⚠️ 需显式 `style={{ borderColor: "rgba(...)" }}`      |
-| flex-direction  | row (默认)   | column (默认)                                          |
-| 低透明度背景    | ✅ (有 blur) | ❌ (无 blur，需用实色或 Expo Blur)                     |
+| 功能              | Tailwind Web | NativeWind v4                                          |
+| ----------------- | ------------ | ------------------------------------------------------ |
+| `bg-black/50`     | ✅           | ❌ 用 `style={{ backgroundColor: "rgba(0,0,0,0.5)" }}` |
+| `bg-opacity-50`   | ✅           | ❌ 用 `style={{ opacity: 0.5 }}`                       |
+| `bg-inherit`      | ✅           | ❌ 用具体颜色                                          |
+| `bg-current`      | ✅           | ❌ 用具体颜色                                          |
+| 条件 className    | ✅           | ⚠️ 警告，用显式样式                                    |
+| 模板动态类名      | ✅           | ❌ 用内联样式                                          |
+| `border-white/10` | ✅           | ⚠️ 需显式 `style={{ borderColor: "rgba(...)" }}`       |
+| flex-direction    | row (默认)   | column (默认)                                          |
+| 低透明度背景      | ✅ (有 blur) | ❌ (无 blur，需用实色或 Expo Blur)                     |
 
 ---
 

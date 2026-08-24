@@ -714,6 +714,33 @@ describe("NativeReadingRenderer", () => {
     expect(onWordPress).toHaveBeenNthCalledWith(2, "big deal", text, 0, "deal");
   });
 
+  it("uses plain text for article-review sentences without lookup highlights", () => {
+    const text = "Ordinary review prose stays non-interactive.";
+    const paragraphNodes: NativeReadingNode[] = [
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:review-plain",
+        blockIndex: 0,
+        sentenceStartIndex: 0,
+        sentenceEndIndex: 0,
+        sentences: [text],
+      },
+    ];
+
+    renderTree(
+      <NativeReadingRenderer
+        nodes={paragraphNodes}
+        sentenceToNodeIndex={{ 0: 0 }}
+        interactiveLookupScope="highlighted"
+        getCollocations={() => []}
+      />,
+    );
+
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByTestId("native-review-plain-flow-0")).toBeTruthy();
+    expect(screen.queryByTestId("native-token-row-0")).toBeNull();
+  });
+
   it("keeps every mounted paragraph tokenized and tappable", async () => {
     vi.useFakeTimers();
     const onWordPress = vi.fn();

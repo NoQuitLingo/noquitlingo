@@ -375,6 +375,15 @@ export const broadcastReadingMarkerHighlightRemoval = (lookupText: string) => {
   scheduleMarkerHighlightBroadcast({ kind: "remove", lookupText });
 };
 
+const isVisibleLookupHighlightVariant = (
+  variant: NativeSentenceTokenVariant,
+): boolean =>
+  variant === "study-word" ||
+  variant === "study-phrase" ||
+  variant === "wordbook-phrase" ||
+  variant === "vocab" ||
+  variant === "collocation";
+
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
   emphasizeStudyHighlight = false,
@@ -557,6 +566,21 @@ export const NativeSentence = React.memo(function NativeSentence({
     spanKey: string;
     committedAt: number;
   } | null>(null);
+  const reviewTokenTreeStateRef = React.useRef({
+    text,
+    sentenceIndex,
+    hydrated: false,
+  });
+  if (
+    reviewTokenTreeStateRef.current.text !== text ||
+    reviewTokenTreeStateRef.current.sentenceIndex !== sentenceIndex
+  ) {
+    reviewTokenTreeStateRef.current = {
+      text,
+      sentenceIndex,
+      hydrated: false,
+    };
+  }
 
   const cancelPendingFallbackCommit = React.useCallback(() => {
     const pending = pendingFallbackCommitRef.current;
@@ -1043,9 +1067,27 @@ export const NativeSentence = React.memo(function NativeSentence({
     [inlineSpans, sentenceIndex, text],
   );
 
+  // Article Review only exposes visible reinforcement highlights to lookup.
+  // Sentences without one do not need the expensive word/space/punctuation
+  // host tree; reuse the proven lightweight inline renderer until a target or
+  // filtered collocation becomes visible. Once hydrated, keep the stable
+  // per-token flex renderer so phrase wrapping, borders, and layout do not
+  // oscillate when decoration snapshots or display levels change.
+  const hasVisibleLookupHighlight = spans.some((span) =>
+    isVisibleLookupHighlightVariant(span.variant),
+  );
+  if (interactiveLookupScope === "highlighted" && hasVisibleLookupHighlight) {
+    reviewTokenTreeStateRef.current.hydrated = true;
+  }
+  const useLookupScopedPlainText =
+    !lightweight &&
+    interactiveLookupScope === "highlighted" &&
+    !reviewTokenTreeStateRef.current.hydrated;
+
   const layoutUnits = React.useMemo(
-    () => buildNativeCjkFlexLayoutUnits(spans),
-    [spans],
+    () =>
+      useLookupScopedPlainText ? [] : buildNativeCjkFlexLayoutUnits(spans),
+    [spans, useLookupScopedPlainText],
   );
 
   const renderSpan = (span: NativeSentenceTokenSpan) => {
@@ -1062,12 +1104,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     // Whitespace spacers inside a collocation/phrase carry the phrase's
     // lookupText; keeping them pressable removes dead zones between the
     // words of a long phrase.
-    const isHighlightedLookup =
-      span.variant === "study-word" ||
-      span.variant === "study-phrase" ||
-      span.variant === "wordbook-phrase" ||
-      span.variant === "vocab" ||
-      span.variant === "collocation";
+    const isHighlightedLookup = isVisibleLookupHighlightVariant(span.variant);
     const canPress =
       Boolean(span.lookupText) &&
       isReadingLookupEligible(span.lookupText || "") &&
@@ -1150,32 +1187,41 @@ export const NativeSentence = React.memo(function NativeSentence({
     );
   });
 
-  const sentenceBody = lightweight ? (
-    <Text {...disableCssInteropProps} style={sentenceTextStyle}>
-      {lightweightRuns.map((run) => (
-        <React.Fragment key={run.key}>
-          {run.hardBreak ? (
-            "\n"
-          ) : (
-            <Text
-              {...disableCssInteropProps}
-              style={getNativeInlineSemanticStyle(run.inlineSemantics)}
-            >
-              {run.text}
-            </Text>
-          )}
-        </React.Fragment>
-      ))}
-    </Text>
-  ) : (
-    <View
-      {...disableCssInteropProps}
-      testID={`native-token-row-${sentenceIndex}`}
-      style={sentenceTokenRowStyle}
-    >
-      {renderedUnits}
-    </View>
-  );
+  const sentenceBody =
+    lightweight || useLookupScopedPlainText ? (
+      <Text
+        {...disableCssInteropProps}
+        testID={
+          useLookupScopedPlainText
+            ? `native-review-plain-flow-${sentenceIndex}`
+            : undefined
+        }
+        style={sentenceTextStyle}
+      >
+        {lightweightRuns.map((run) => (
+          <React.Fragment key={run.key}>
+            {run.hardBreak ? (
+              "\n"
+            ) : (
+              <Text
+                {...disableCssInteropProps}
+                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+              >
+                {run.text}
+              </Text>
+            )}
+          </React.Fragment>
+        ))}
+      </Text>
+    ) : (
+      <View
+        {...disableCssInteropProps}
+        testID={`native-token-row-${sentenceIndex}`}
+        style={sentenceTokenRowStyle}
+      >
+        {renderedUnits}
+      </View>
+    );
 
   const handleContainerLayout = (event: {
     nativeEvent: { layout: { y: number; height: number } };
