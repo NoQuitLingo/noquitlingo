@@ -1029,11 +1029,14 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
+  const hadHydratedReviewTokenTree =
+    interactiveLookupScope === "highlighted" &&
+    reviewTokenTreeStateRef.current.hydrated;
+  const shouldBuildTokenSpans = !lightweight || hadHydratedReviewTokenTree;
   const spans = React.useMemo(
     () =>
-      lightweight
-        ? []
-        : applyInlineSemanticsToNativeTokens(
+      shouldBuildTokenSpans
+        ? applyInlineSemanticsToNativeTokens(
             buildNativeSentenceTokenSpans({
               text,
               showHighlights,
@@ -1046,7 +1049,8 @@ export const NativeSentence = React.memo(function NativeSentence({
               preserveWordBoundaries: true,
             }),
             inlineSpans,
-          ),
+          )
+        : [],
     [
       collocations,
       effectiveStudyPhraseSet,
@@ -1054,7 +1058,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       highlightSet,
       inlineSpans,
       knownWords,
-      lightweight,
+      shouldBuildTokenSpans,
       showHighlights,
       text,
       wordbookPhraseSet,
@@ -1071,18 +1075,22 @@ export const NativeSentence = React.memo(function NativeSentence({
   // Sentences without one do not need the expensive word/space/punctuation
   // host tree; reuse the proven lightweight inline renderer until a target or
   // filtered collocation becomes visible. Once hydrated, keep the stable
-  // per-token flex renderer so phrase wrapping, borders, and layout do not
-  // oscillate when decoration snapshots or display levels change.
+  // per-token flex renderer even during a paragraph-level lightweight pass so
+  // phrase wrapping and FlatList geometry cannot oscillate between layouts.
   const hasVisibleLookupHighlight = spans.some((span) =>
     isVisibleLookupHighlightVariant(span.variant),
   );
   if (interactiveLookupScope === "highlighted" && hasVisibleLookupHighlight) {
     reviewTokenTreeStateRef.current.hydrated = true;
   }
-  const useLookupScopedPlainText =
-    !lightweight &&
+  const preserveHydratedReviewTokenTree =
     interactiveLookupScope === "highlighted" &&
-    !reviewTokenTreeStateRef.current.hydrated;
+    reviewTokenTreeStateRef.current.hydrated;
+  const useLookupScopedPlainText =
+    interactiveLookupScope === "highlighted" &&
+    !preserveHydratedReviewTokenTree;
+  const useLightweightPlainText =
+    lightweight && !preserveHydratedReviewTokenTree;
 
   const layoutUnits = React.useMemo(
     () =>
@@ -1188,7 +1196,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   });
 
   const sentenceBody =
-    lightweight || useLookupScopedPlainText ? (
+    useLightweightPlainText || useLookupScopedPlainText ? (
       <Text
         {...disableCssInteropProps}
         testID={

@@ -131,7 +131,7 @@ describe("NativeSentence", () => {
     expect(screen.queryByTestId("native-token-row-4")).toBeNull();
   });
 
-  it("hydrates highlighted-only plain text when a collocation appears", () => {
+  it("keeps a hydrated review token tree through lightweight passes", () => {
     const text = "An ordinary sentence becomes a big deal.";
     const { rerender } = render(
       <NativeSentence
@@ -168,11 +168,13 @@ describe("NativeSentence", () => {
         text={text}
         sentenceIndex={5}
         interactiveLookupScope="highlighted"
+        lightweight
       />,
     );
 
     expect(screen.queryByTestId("native-review-plain-flow-5")).toBeNull();
     expect(screen.getByTestId("native-token-row-5")).toBeTruthy();
+    expect(screen.getByText("An")).toBeTruthy();
   });
 
   it("queries the Latin word inside a decorated mixed-script phrase", () => {
