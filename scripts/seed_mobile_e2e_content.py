@@ -21,6 +21,7 @@ if str(REPO_ROOT) not in sys.path:
 EPUB_TITLE = "Mobile E2E Reading Fixture"
 COMIC_TITLE = "Mobile E2E Comic"
 AUDIOBOOK_TITLE = "Mobile E2E Audiobook"
+EPUB_CSS_HIDDEN_MARKER = "CSS HIDDEN LEAK MARKER"
 
 _PNG_1X1_RED = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
@@ -38,7 +39,9 @@ class MobileE2ESeedResult:
     audiobook_dir: Path
 
 
-def seed_mobile_e2e_content(content_root: Path | str, *, force: bool = False) -> MobileE2ESeedResult:
+def seed_mobile_e2e_content(
+    content_root: Path | str, *, force: bool = False
+) -> MobileE2ESeedResult:
     root = Path(content_root).expanduser().resolve()
     epub_path = root / "library" / "books" / "mobile-e2e-reading.epub"
     comic_path = root / "library" / "comics" / "mobile-e2e-comic.cbz"
@@ -66,6 +69,25 @@ def _write_epub(path: Path, *, force: bool) -> None:
 <p>The seeded reader opens a real EPUB chapter.</p>
 <p>This deterministic chapter lets Maestro verify native reading content.</p>
 <p>A third sentence keeps the chapter eligible for the Reading catalog.</p>
+<p>CSS semantics show <span class="css-emphasis">italic proof</span>,
+<span class="css-strong">bold proof</span>,
+<span class="css-underline">underline proof</span>, and
+<span class="css-strike">strike proof</span>.</p>
+<p>CSS vertical alignment shows x<span class="css-super">2</span> and
+H<span class="css-sub">2</span>O.</p>
+<p class="css-hidden">CSS HIDDEN LEAK MARKER</p>
+<p class="css-invisible">CSS INVISIBLE LEAK MARKER</p>
+""".strip()
+
+    stylesheet = """
+.css-emphasis { font-style: italic; }
+.css-strong { font-weight: 700; }
+.css-underline { text-decoration: underline; }
+.css-strike { text-decoration: line-through; }
+.css-super { vertical-align: super; }
+.css-sub { vertical-align: sub; }
+.css-hidden { display: none; }
+.css-invisible { visibility: hidden; }
 """.strip()
 
     with ZipFile(path, "w") as epub:
@@ -85,10 +107,18 @@ def _write_epub(path: Path, *, force: bool) -> None:
             "OEBPS/chapter-1.xhtml",
             f"""<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
-  <head><title>{_xml(EPUB_TITLE)}</title></head>
+  <head>
+    <title>{_xml(EPUB_TITLE)}</title>
+    <link rel="stylesheet" type="text/css" href="fixture.css"/>
+  </head>
   <body>{chapter_body}</body>
 </html>
 """,
+            compress_type=ZIP_DEFLATED,
+        )
+        epub.writestr(
+            "OEBPS/fixture.css",
+            stylesheet,
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
@@ -101,6 +131,7 @@ def _write_epub(path: Path, *, force: bool) -> None:
   </metadata>
   <manifest>
     <item id="chapter-1" href="chapter-1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="fixture-css" href="fixture.css" media-type="text/css"/>
   </manifest>
   <spine>
     <itemref idref="chapter-1"/>
@@ -160,7 +191,10 @@ def _write_tone_wav(path: Path) -> None:
         audio.setsampwidth(2)
         audio.setframerate(sample_rate)
         for frame_index in range(frame_count):
-            sample = int(amplitude * math.sin(2 * math.pi * frequency * frame_index / sample_rate))
+            sample = int(
+                amplitude
+                * math.sin(2 * math.pi * frequency * frame_index / sample_rate)
+            )
             audio.writeframes(struct.pack("<h", sample))
 
 
@@ -175,14 +209,18 @@ def _default_content_root() -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seed deterministic mobile Maestro E2E content.")
+    parser = argparse.ArgumentParser(
+        description="Seed deterministic mobile Maestro E2E content."
+    )
     parser.add_argument(
         "--content-root",
         type=Path,
         default=None,
         help="Backend CONTENT_ROOT to populate. Defaults to app.config settings.content_root.",
     )
-    parser.add_argument("--force", action="store_true", help="Overwrite existing fixture files.")
+    parser.add_argument(
+        "--force", action="store_true", help="Overwrite existing fixture files."
+    )
     args = parser.parse_args()
 
     content_root = args.content_root or _default_content_root()

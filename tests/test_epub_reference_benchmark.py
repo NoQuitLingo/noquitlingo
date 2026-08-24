@@ -147,6 +147,245 @@ def test_strict_diff_passes_identical_normalized_ledgers(
     assert not any(comparison["gates"].values())
 
 
+def test_css_oracle_compares_visible_character_coverage_not_dom_segmentation(
+    ledger_module,
+) -> None:
+    candidate = {
+        "text": "alpha beta, gamma",
+        "inline_spans": [{"kind": "strong", "start": 0, "end": 10}],
+    }
+    oracle = {
+        "text": "alpha beta, gamma",
+        "ranges": [
+            {"kind": "strong", "start": 0, "end": 5},
+            {"kind": "strong", "start": 6, "end": 10},
+        ],
+    }
+
+    assert ledger_module._candidate_css_ranges(
+        candidate
+    ) == ledger_module._oracle_css_ranges(oracle)
+
+    oracle["ranges"][1]["end"] = 11
+    assert ledger_module._candidate_css_ranges(
+        candidate
+    ) != ledger_module._oracle_css_ranges(oracle)
+
+    footnote = {
+        "text": "note1",
+        "inline_spans": [{"kind": "footnote_reference", "start": 4, "end": 5}],
+    }
+    superscript = {
+        "text": "note1",
+        "ranges": [{"kind": "superscript", "start": 4, "end": 5}],
+    }
+    assert ledger_module._candidate_css_ranges(
+        footnote
+    ) == ledger_module._oracle_css_ranges(superscript)
+
+
+def test_css_oracle_classifies_browser_vendor_expansions(ledger_module) -> None:
+    assert ledger_module._oracle_property_is_classified(
+        "-webkit-border-horizontal-spacing",
+        {"border-spacing"},
+    )
+    assert ledger_module._oracle_property_is_classified(
+        "-webkit-text-decoration-line",
+        {"text-decoration"},
+    )
+    assert ledger_module._oracle_property_is_classified(
+        "border-bottom-left-radius",
+        {"border-radius"},
+    )
+    assert ledger_module._oracle_property_is_classified(
+        "white-space-collapse",
+        {"white-space"},
+    )
+    assert ledger_module._oracle_property_is_classified(
+        "overflow-x",
+        {"overflow"},
+    )
+    assert ledger_module._oracle_property_is_classified(
+        "background-position-x",
+        {"background-position"},
+    )
+
+
+def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
+    ledger_module, tmp_path: Path
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "css-oracle.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body=(
+                        "<style>.meaning { font-style: italic; }"
+                        ".weight { font-weight: 700; }"
+                        ".under { text-decoration: underline; }"
+                        ".strike { text-decoration: line-through; }"
+                        ".super { vertical-align: super; }"
+                        ".sub { vertical-align: sub; }"
+                        ".hidden { display: none; }</style>"
+                        '<p><span class="meaning">emphasis</span> '
+                        '<span class="weight">strong</span> '
+                        '<span class="under">underline</span> '
+                        '<span class="strike">strike</span> x'
+                        '<span class="super">2</span> H'
+                        '<span class="sub">2</span>O remains. '
+                        '<span class="hidden">hidden leak marker</span></p>'
+                    ),
+                )
+            ]
+        ),
+    )
+    source = ledger_module.build_source_ledger(epub)
+    calibre = copy.deepcopy(source)
+    calibre["kind"] = "calibre"
+    lumora = ledger_module.build_lumora_ledger(epub)
+    projection = lumora["metadata"]["production_projection"]
+    projection["index_entry_count"] = projection["article_count"]
+    oracle_documents = []
+    oracle_blocks = []
+    for document in lumora["documents"]:
+        blocks = []
+        for block in document["blocks"]:
+            ranges = [
+                {
+                    "kind": span["kind"],
+                    "start": span["start"],
+                    "end": span["end"],
+                    "text": block["text"][span["start"] : span["end"]],
+                }
+                for span in block.get("inline_spans") or []
+                if span["kind"]
+                in {
+                    "emphasis",
+                    "strong",
+                    "underline",
+                    "strikethrough",
+                    "superscript",
+                    "subscript",
+                }
+            ]
+            oracle_block = {
+                "document": document["document"],
+                "order": len(blocks),
+                "tag": block["tag"],
+                "text": block["text"],
+                "text_length": len(block["text"]),
+                "ranges": ranges,
+            }
+            blocks.append(oracle_block)
+            oracle_blocks.append({**oracle_block, "order": len(oracle_blocks)})
+        oracle_documents.append(
+            {
+                "document": document["document"],
+                "blocks": blocks,
+                "hidden_texts": ["hidden leak marker"],
+                "matched_declarations": {
+                    "font-style": 1,
+                    "font-weight": 1,
+                    "text-decoration": 2,
+                    "vertical-align": 2,
+                    "display": 1,
+                },
+                "stylesheet_failures": [],
+            }
+        )
+    css_oracle = {
+        "schema_version": 1,
+        "documents": oracle_documents,
+        "blocks": oracle_blocks,
+    }
+
+    baseline = ledger_module.compare_ledgers(
+        source, calibre, lumora, css_oracle=css_oracle
+    )
+    assert baseline["fidelity_status"] == "pass", {
+        key: value for key, value in baseline["gates"].items() if value
+    }
+
+    duplicate_hidden_text = copy.deepcopy(css_oracle)
+    duplicate_hidden_text["documents"][0]["hidden_texts"].append("emphasis")
+    assert not ledger_module.compare_ledgers(
+        source,
+        calibre,
+        lumora,
+        css_oracle=duplicate_hidden_text,
+    )["gates"]["hidden_calibre_text_leaks"]
+
+    for semantic_kind in {
+        "emphasis",
+        "strong",
+        "underline",
+        "strikethrough",
+        "superscript",
+        "subscript",
+    }:
+        missing = copy.deepcopy(lumora)
+        for block in missing["documents"][0]["blocks"]:
+            block["inline_spans"] = [
+                span
+                for span in block.get("inline_spans") or []
+                if span["kind"] != semantic_kind
+            ]
+        comparison = ledger_module.compare_ledgers(
+            source, calibre, missing, css_oracle=css_oracle
+        )
+        assert comparison["gates"]["missing_calibre_css_semantic_ranges"] == 1
+
+    unexpected = copy.deepcopy(lumora)
+    unexpected["documents"][0]["blocks"][0]["inline_spans"].append(
+        {"kind": "strong", "start": 2, "end": 16, "attributes": {}}
+    )
+    assert (
+        ledger_module.compare_ledgers(
+            source, calibre, unexpected, css_oracle=css_oracle
+        )["gates"]["unexpected_css_semantic_ranges"]
+        == 1
+    )
+
+    leaked = copy.deepcopy(lumora)
+    leaked["documents"][0]["text"] += " hidden leak marker"
+    assert (
+        ledger_module.compare_ledgers(source, calibre, leaked, css_oracle=css_oracle)[
+            "gates"
+        ]["hidden_calibre_text_leaks"]
+        == 1
+    )
+
+    unclassified_oracle = copy.deepcopy(css_oracle)
+    unclassified_oracle["documents"][0]["matched_declarations"]["future-property"] = 1
+    assert (
+        ledger_module.compare_ledgers(
+            source, calibre, lumora, css_oracle=unclassified_oracle
+        )["gates"]["unclassified_matched_css_declarations"]
+        == 1
+    )
+
+    broken_stylesheet_oracle = copy.deepcopy(css_oracle)
+    broken_stylesheet_oracle["documents"][0]["stylesheet_failures"] = ["missing.css"]
+    assert (
+        ledger_module.compare_ledgers(
+            source, calibre, lumora, css_oracle=broken_stylesheet_oracle
+        )["gates"]["css_oracle_stylesheet_failures"]
+        == 1
+    )
+
+    missing_document = copy.deepcopy(lumora)
+    missing_document["documents"] = []
+    assert (
+        ledger_module.compare_ledgers(
+            source, calibre, missing_document, css_oracle=css_oracle
+        )["gates"]["css_oracle_missing_documents"]
+        == 1
+    )
+
+
 def test_strict_diff_explains_only_transformations_proven_by_calibre(
     ledger_module, tmp_path: Path
 ) -> None:

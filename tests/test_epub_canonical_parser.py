@@ -80,6 +80,305 @@ def test_parser_preserves_inline_semantics_hard_breaks_and_sentence_ownership():
     ]
 
 
+def test_parser_uses_css_declarations_not_class_names_for_strikethrough():
+    document = _parse(
+        "<style>"
+        ".crossed { text-decoration: line-through; }"
+        "span { text-decoration: none; }"
+        "@media print { .print-only { text-decoration: line-through; } }"
+        "</style>"
+        '<p><span class="strike">A literal class.</span> '
+        '<span class="crossed">A cascaded thought.</span> '
+        '<span class="print-only">A print thought.</span> '
+        '<span style="text-decoration: line-through">A styled thought.</span> '
+        "<span>~~literal tildes stay text~~</span></p>"
+    )
+
+    block = document.blocks[0]
+    strike_texts = {
+        block.text[span.start : span.end]
+        for span in block.inline_spans
+        if span.kind == "strikethrough"
+    }
+
+    assert strike_texts == {"A cascaded thought.", "A styled thought."}
+    assert "~~literal tildes stay text~~" in block.text
+    assert document.semantic_counts["strikethrough"] == 2
+
+
+def test_parser_ignores_inactive_or_non_css_stylesheets():
+    document = _parse(
+        '<style type="text/x-oeb1-css">.legacy { font-weight: bold; }</style>'
+        '<link rel="stylesheet" href="disabled.css" disabled="disabled"/>'
+        '<style type="text/css">.standard { font-style: italic; }</style>'
+        '<p><span class="legacy">legacy styling</span> '
+        '<span class="disabled">disabled styling</span> '
+        '<span class="standard">standard styling</span></p>'
+    )
+
+    block = document.blocks[0]
+    assert [
+        (span.kind, block.text[span.start : span.end]) for span in block.inline_spans
+    ] == [("emphasis", "standard styling")]
+    assert [
+        (
+            disposition.category,
+            disposition.property_name,
+            disposition.declaration_count,
+        )
+        for disposition in document.css_property_dispositions
+        if disposition.property_name.startswith("@stylesheet-mime:")
+    ] == [
+        (
+            "unsupported_reported",
+            "@stylesheet-mime:text/x-oeb1-css",
+            1,
+        )
+    ]
+    assert any(
+        disposition.category == "non_screen"
+        and disposition.property_name == "@stylesheet-disabled"
+        and disposition.declaration_count == 1
+        for disposition in document.css_property_dispositions
+    )
+
+
+def test_parser_evaluates_screen_media_against_the_canonical_viewport():
+    document = _parse(
+        "<style>"
+        "@media screen and (device-height: 800px) and (device-width: 600px) {"
+        ".device-only { font-weight: bold !important; }"
+        "}"
+        "@media screen and (min-width: 1200px) and (orientation: landscape) {"
+        ".wide { font-style: italic; }"
+        "}"
+        "@media screen and (max-width: 600px) {"
+        ".narrow { text-decoration: underline; }"
+        "}"
+        "@media screen and (min-aspect-ratio: 16/10) "
+        "and (max-aspect-ratio: 2/1) {"
+        ".ratio { font-weight: bold; }"
+        "}"
+        "</style>"
+        '<p><span class="device-only">not device bold</span> '
+        '<span class="wide">wide emphasis</span> '
+        '<span class="narrow">not narrow underlined</span> '
+        '<span class="ratio">ratio strong</span></p>'
+    )
+
+    block = document.blocks[0]
+    semantic_texts = {
+        (span.kind, block.text[span.start : span.end]) for span in block.inline_spans
+    }
+    assert semantic_texts == {
+        ("emphasis", "wide emphasis"),
+        ("strong", "ratio strong"),
+    }
+    dispositions = {
+        (item.category, item.property_name): item.declaration_count
+        for item in document.css_property_dispositions
+    }
+    assert dispositions[("supported", "font-style")] == 1
+    assert dispositions[("non_screen", "font-weight")] == 1
+    assert dispositions[("non_screen", "text-decoration")] == 1
+
+
+def test_parser_resolves_inherited_css_emphasis_with_local_reset():
+    document = _parse(
+        "<style>"
+        ".thought { font-style: italic; }"
+        ".plain { font-style: normal; }"
+        "</style>"
+        '<p class="thought">A quiet <span class="plain">plain fact</span> '
+        "remains.</p>"
+    )
+
+    block = document.blocks[0]
+    emphasis_texts = [
+        block.text[span.start : span.end]
+        for span in block.inline_spans
+        if span.kind == "emphasis"
+    ]
+
+    assert emphasis_texts == ["A quiet ", " remains."]
+
+
+def test_parser_inherits_green_css_from_the_html_element():
+    document = _parse(
+        "<style>html { font-style: italic; }</style>"
+        "<p>Root inheritance remains visible.</p>"
+    )
+
+    block = document.blocks[0]
+    assert [
+        block.text[span.start : span.end]
+        for span in block.inline_spans
+        if span.kind == "emphasis"
+    ] == [block.text]
+
+
+def test_parser_honors_css_specificity_important_and_semantic_resets():
+    document = _parse(
+        "<style>"
+        ".semantic { font: italic 700 1em serif; text-decoration: underline; }"
+        "#target { font-style: normal; }"
+        ".semantic .light { font-weight: 400 !important; "
+        "text-decoration: none !important; }"
+        "</style>"
+        '<p id="target" class="semantic">strong outer '
+        '<span class="light">plain inner</span> strong tail</p>'
+    )
+
+    block = document.blocks[0]
+    ranges = {
+        span.kind: [
+            block.text[item.start : item.end]
+            for item in block.inline_spans
+            if item.kind == span.kind
+        ]
+        for span in block.inline_spans
+    }
+
+    assert "emphasis" not in ranges
+    assert ranges["strong"] == ["strong outer ", " strong tail"]
+    assert ranges["underline"] == [block.text]
+
+
+def test_parser_resolves_relative_weights_and_system_font_resets():
+    document = _parse(
+        "<style>"
+        ".light { font-weight: 100; }"
+        ".light .bolder { font-weight: bolder; }"
+        ".regular { font-weight: 400; }"
+        ".regular .bolder { font-weight: bolder; }"
+        ".semantic { font: italic 700 1em serif; }"
+        ".semantic .system { font: caption; }"
+        "</style>"
+        '<p><span class="light"><span class="bolder">not bold</span></span> '
+        '<span class="regular"><span class="bolder">bold</span></span> '
+        '<span class="semantic">semantic <span class="system">reset</span> tail</span>'
+        "</p>"
+    )
+
+    block = document.blocks[0]
+    semantic_texts = {
+        (span.kind, block.text[span.start : span.end]) for span in block.inline_spans
+    }
+    assert ("strong", "bold") in semantic_texts
+    assert ("strong", "not bold") not in semantic_texts
+    assert ("strong", "semantic ") in semantic_texts
+    assert ("emphasis", "semantic ") in semantic_texts
+    assert ("strong", " tail") in semantic_texts
+    assert ("emphasis", " tail") in semantic_texts
+    assert not any(
+        block.text[span.start : span.end] == "reset" for span in block.inline_spans
+    )
+
+
+def test_parser_deduplicates_native_and_css_semantics():
+    document = _parse(
+        "<style>em { font-style: italic; }</style><p><em>one emphasis</em></p>"
+    )
+
+    assert [span.kind for span in document.blocks[0].inline_spans] == ["emphasis"]
+
+
+def test_parser_maps_green_css_to_existing_cross_platform_semantics():
+    document = _parse(
+        "<style>"
+        ".strong { font-weight: 700; }"
+        ".under { text-decoration: underline; }"
+        ".deleted { text-decoration: line-through; }"
+        ".super { vertical-align: super; }"
+        ".sub { vertical-align: sub; }"
+        "</style>"
+        '<p><span class="strong">bold evidence</span>, '
+        '<span class="under">underlined clue</span>, '
+        '<span class="deleted">discarded draft</span>, '
+        'x<span class="super">2<em>nd</em></span>, and H'
+        '<span class="sub">2</span>O.</p>'
+    )
+
+    block = document.blocks[0]
+    semantic_texts = {
+        (span.kind, block.text[span.start : span.end]) for span in block.inline_spans
+    }
+
+    assert ("strong", "bold evidence") in semantic_texts
+    assert ("underline", "underlined clue") in semantic_texts
+    assert ("strikethrough", "discarded draft") in semantic_texts
+    assert ("superscript", "2nd") in semantic_texts
+    assert ("emphasis", "nd") in semantic_texts
+    assert ("subscript", "2") in semantic_texts
+
+
+def test_parser_excludes_css_hidden_text_but_keeps_visible_descendants():
+    document = _parse(
+        "<style>"
+        ".gone { display: none; }"
+        ".invisible { visibility: hidden; }"
+        ".collapsed { visibility: collapse; }"
+        ".shown { visibility: visible; }"
+        "</style>"
+        '<p>Visible before <span class="gone">display secret</span> middle '
+        '<span class="invisible">visibility secret '
+        '<span class="shown">restored text</span> hidden tail</span> '
+        '<span class="collapsed">collapsed secret</span> after.</p>'
+        '<section class="gone"><p>hidden nested block.</p>'
+        '<img src="hidden-display.png"/><hr/></section>'
+        '<div class="invisible"><img src="hidden-visibility.png"/><hr/>'
+        '<img class="shown" src="restored-image.png"/></div>'
+    )
+
+    assert document.blocks[0].text == "Visible before middle restored text after."
+    assert "display secret" not in document.text
+    assert "visibility secret" not in document.text
+    assert "collapsed secret" not in document.text
+    assert "hidden nested block" not in document.text
+    assert [block.resource for block in document.blocks if block.kind == "image"] == [
+        "Text/restored-image.png"
+    ]
+    assert not any(block.kind == "horizontal_rule" for block in document.blocks)
+    assert document.resources == ("Text/restored-image.png",)
+    assert document.semantic_counts["image"] == 1
+    assert document.semantic_counts.get("horizontal_rule", 0) == 0
+    assert {item.reason for item in document.dispositions if item.reason} >= {
+        "css_display_none",
+        "css_visibility_hidden",
+    }
+
+
+def test_parser_reports_non_green_css_without_applying_it():
+    document = _parse(
+        "<style>"
+        ".sample { font-variant: small-caps; color: red; speak-as: spell-out; }"
+        ".unused { font-weight: bold; }"
+        ".broken:unsupported-pseudo { font-style: italic; }"
+        "@media print { .print { font-style: italic; color: black; } }"
+        "@supports (display: grid) { .sample { hyphenate-limit-chars: 5; } }"
+        ".invalid { broken declaration; }"
+        "</style>"
+        '<p class="sample">Reported but unchanged.</p>'
+    )
+
+    dispositions = {
+        (item.category, item.property_name): item.declaration_count
+        for item in document.css_property_dispositions
+    }
+
+    assert dispositions[("deferred", "font-variant")] == 1
+    assert dispositions[("reader_owned", "color")] == 1
+    assert dispositions[("unsupported_reported", "speak-as")] == 1
+    assert dispositions[("non_screen", "font-style")] == 1
+    assert dispositions[("non_screen", "color")] == 1
+    assert dispositions[("unmatched", "font-weight")] == 1
+    assert dispositions[("invalid", "font-style")] == 1
+    assert dispositions[("deferred", "hyphenate-limit-chars")] == 1
+    assert dispositions[("invalid", "<declaration>")] == 1
+    assert document.blocks[0].text == "Reported but unchanged."
+    assert document.blocks[0].inline_spans == ()
+
+
 def test_parser_keeps_preformatted_content_and_block_roles():
     document = _parse(
         "<blockquote><p>Quoted text stays a paragraph.</p></blockquote>"
@@ -376,10 +675,10 @@ def test_parser_compacts_per_character_and_data_wrappers_into_one_text_event():
         "p",
         "#text",
     ]
-    # The legacy extractor deliberately sees the original per-character DOM.
+    # The v7 migration projection runs before compaction but retains exact text.
     assert document.previous_sentence_count == 2
-    assert document.previous_sentence_anchor_pairs == ()
-    assert "v5_sentence_map_not_exact" in document.warnings
+    assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
+    assert "v7_sentence_map_partial" not in document.warnings
 
 
 @pytest.mark.parametrize(
@@ -444,33 +743,42 @@ def test_parser_retains_fragment_spans_in_structural_semantic_contexts():
     assert _block(document, "first\n  second").white_space == "pre"
 
 
-def test_parser_captures_v5_evidence_before_compacting(monkeypatch):
+def test_parser_captures_v7_evidence_before_compacting(monkeypatch):
     calls: list[str] = []
-    original_extract = parser_module._extract_v5_sentence_stream
+    original_extract = parser_module._extract_v7_sentence_stream
     original_compact = parser_module._compact_neutral_spans
 
-    def tracked_extract(root, *, document_path):
+    def tracked_extract(root, *, document_path, legacy_css=None):
         calls.append("legacy")
         assert root.find("span") is not None
-        return original_extract(root, document_path=document_path)
+        return original_extract(
+            root,
+            document_path=document_path,
+            legacy_css=legacy_css,
+        )
 
-    def tracked_compact(root):
+    def tracked_compact(root, *, protected_tag_ids=frozenset()):
         calls.append("compact")
         assert root.find("span") is not None
-        return original_compact(root)
+        return original_compact(root, protected_tag_ids=protected_tag_ids)
 
-    monkeypatch.setattr(parser_module, "_extract_v5_sentence_stream", tracked_extract)
+    monkeypatch.setattr(parser_module, "_extract_v7_sentence_stream", tracked_extract)
     monkeypatch.setattr(parser_module, "_compact_neutral_spans", tracked_compact)
 
-    document = _parse("<p><span>First sentence.</span> Second sentence.</p>")
+    document = _parse(
+        "<style>.gone { display: none; }</style>"
+        "<p><span>First sentence.</span> Second sentence.</p>"
+        '<p class="gone">Removed sentence.</p>'
+    )
 
     assert calls == ["legacy", "compact"]
-    assert document.previous_sentence_count == 2
+    assert document.previous_sentence_count == 3
     assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
 
 
 def test_parser_fails_closed_when_compaction_changes_visible_content(monkeypatch):
-    def corrupt_content(root):
+    def corrupt_content(root, *, protected_tag_ids=frozenset()):
+        del protected_tag_ids
         paragraph = root.find("p")
         assert paragraph is not None
         paragraph.clear()

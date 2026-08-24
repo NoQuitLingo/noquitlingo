@@ -20,8 +20,8 @@ from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 
 
-LEDGER_SCHEMA_VERSION = 2
-NORMALIZATION_SCHEMA_VERSION = 4
+LEDGER_SCHEMA_VERSION = 3
+NORMALIZATION_SCHEMA_VERSION = 5
 
 _IGNORED_TAGS = {"head", "script", "style", "template", "noscript"}
 _NON_BODY_TEXT_NODES = (Comment, Declaration, Doctype, ProcessingInstruction)
@@ -1256,6 +1256,15 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
             "semantic_counts": dict(document.semantic_counts),
             "resources": list(document.resources),
             "dispositions": dispositions,
+            "css_property_dispositions": [
+                {
+                    "category": item.category,
+                    "property_name": item.property_name,
+                    "declaration_count": item.declaration_count,
+                    "matched_element_count": item.matched_element_count,
+                }
+                for item in document.css_property_dispositions
+            ],
         }
         document_payload["digest"] = stable_sha256(
             {
@@ -1731,11 +1740,342 @@ def _protected_boundary_failures(
     return failures
 
 
-def compare_ledgers(
-    source: dict[str, Any], calibre: dict[str, Any], lumora: dict[str, Any]
+_CSS_SEMANTIC_KINDS = frozenset(
+    {
+        "emphasis",
+        "strong",
+        "underline",
+        "strikethrough",
+        "superscript",
+        "subscript",
+    }
+)
+
+
+def _semantic_coverage_ranges(
+    block: Mapping[str, Any],
+    *,
+    spans_key: str,
+) -> Counter[tuple[str, int, int, str]]:
+    """Compare visible character coverage, independent of DOM span segmentation."""
+
+    text = str(block.get("text") or "")
+    covered_by_kind = {kind: bytearray(len(text)) for kind in _CSS_SEMANTIC_KINDS}
+    for span in block.get(spans_key) or []:
+        if not isinstance(span, Mapping):
+            continue
+        kind = str(span.get("kind") or "")
+        if kind == "footnote_reference":
+            kind = "superscript"
+        if kind not in _CSS_SEMANTIC_KINDS:
+            continue
+        start = max(0, min(int(span.get("start") or 0), len(text)))
+        end = max(start, min(int(span.get("end") or 0), len(text)))
+        covered_by_kind[kind][start:end] = b"\x01" * (end - start)
+
+    result: Counter[tuple[str, int, int, str]] = Counter()
+    for kind, coverage in covered_by_kind.items():
+        visible_indexes = [
+            index
+            for index, covered in enumerate(coverage)
+            if covered and not text[index].isspace()
+        ]
+        if not visible_indexes:
+            continue
+        range_start = visible_indexes[0]
+        previous = range_start
+        for index in visible_indexes[1:]:
+            if any(not character.isspace() for character in text[previous + 1 : index]):
+                result[
+                    (kind, range_start, previous + 1, text[range_start : previous + 1])
+                ] += 1
+                range_start = index
+            previous = index
+        result[(kind, range_start, previous + 1, text[range_start : previous + 1])] += 1
+    return result
+
+
+def _candidate_css_ranges(
+    block: Mapping[str, Any],
+) -> Counter[tuple[str, int, int, str]]:
+    return _semantic_coverage_ranges(block, spans_key="inline_spans")
+
+
+def _oracle_css_ranges(block: Mapping[str, Any]) -> Counter[tuple[str, int, int, str]]:
+    return _semantic_coverage_ranges(block, spans_key="ranges")
+
+
+def _oracle_property_is_classified(property_name: str, known: set[str]) -> bool:
+    vendor_prefix = r"^-(?:webkit|moz|ms|o)-"
+    candidates = {property_name, re.sub(vendor_prefix, "", property_name)}
+    normalized_known = known | {re.sub(vendor_prefix, "", value) for value in known}
+    if candidates & normalized_known:
+        return True
+
+    aliases: set[str] = set()
+    browser_expansion_aliases = {
+        "-webkit-border-horizontal-spacing": "border-spacing",
+        "-webkit-border-vertical-spacing": "border-spacing",
+        "background-position-x": "background-position",
+        "background-position-y": "background-position",
+        "overflow-x": "overflow",
+        "overflow-y": "overflow",
+        "overflow-wrap": "word-wrap",
+        "text-wrap-mode": "white-space",
+        "white-space-collapse": "white-space",
+    }
+    direct_alias = browser_expansion_aliases.get(property_name)
+    if direct_alias:
+        aliases.add(direct_alias)
+    if re.fullmatch(
+        r"border-(?:top|right|bottom|left)-(?:color|style|width)", property_name
+    ):
+        suffix = property_name.rsplit("-", 1)[-1]
+        aliases.update({"border", f"border-{suffix}"})
+    if re.fullmatch(
+        r"border-(?:top|bottom)-(?:left|right)-radius",
+        property_name,
+    ):
+        aliases.add("border-radius")
+    if aliases & normalized_known:
+        return True
+    legacy_break_aliases = {
+        "break-after": "page-break-after",
+        "break-before": "page-break-before",
+        "break-inside": "page-break-inside",
+    }
+    if any(
+        legacy_break_aliases.get(candidate) in normalized_known
+        for candidate in candidates
+    ):
+        return True
+    shorthand_prefixes = (
+        "animation",
+        "background",
+        "border",
+        "border-top",
+        "border-right",
+        "border-bottom",
+        "border-left",
+        "border-spacing",
+        "column-rule",
+        "columns",
+        "flex",
+        "font",
+        "font-variant",
+        "grid",
+        "list-style",
+        "margin",
+        "outline",
+        "padding",
+        "text-decoration",
+        "transition",
+    )
+    return any(
+        shorthand in normalized_known
+        and any(candidate.startswith(f"{shorthand}-") for candidate in candidates)
+        for shorthand in shorthand_prefixes
+    )
+
+
+def _compare_css_oracle(
+    css_oracle: Mapping[str, Any], lumora: Mapping[str, Any]
 ) -> dict[str, Any]:
+    candidate_documents = {
+        str(document.get("document") or ""): document
+        for document in lumora.get("documents") or []
+        if isinstance(document, Mapping) and document.get("document")
+    }
+    missing_ranges: list[dict[str, Any]] = []
+    unexpected_ranges: list[dict[str, Any]] = []
+    hidden_text_leaks: list[dict[str, Any]] = []
+    unclassified: list[dict[str, Any]] = []
+    calibre_generated_declaration_exemptions: list[dict[str, Any]] = []
+    stylesheet_failures: list[dict[str, Any]] = []
+    missing_documents: list[str] = []
+    hidden_resources: set[str] = set()
+
+    for oracle_document in css_oracle.get("documents") or []:
+        if not isinstance(oracle_document, Mapping):
+            continue
+        document_path = str(oracle_document.get("document") or "")
+        candidate_document = candidate_documents.get(document_path)
+        if candidate_document is None:
+            missing_documents.append(document_path)
+            continue
+        oracle_blocks = list(oracle_document.get("blocks") or [])
+        candidate_blocks = list(candidate_document.get("blocks") or [])
+        block_matches = _block_matches(oracle_blocks, candidate_blocks)
+        matched_oracle = {
+            int(item["reference"]) for item in block_matches.get("matches") or []
+        }
+        matched_candidate = {
+            int(item["candidate"]) for item in block_matches.get("matches") or []
+        }
+        for match in block_matches.get("matches") or []:
+            oracle_index = int(match["reference"])
+            candidate_index = int(match["candidate"])
+            reference_ranges = _oracle_css_ranges(oracle_blocks[oracle_index])
+            candidate_ranges = _candidate_css_ranges(candidate_blocks[candidate_index])
+            for key, count in (reference_ranges - candidate_ranges).items():
+                missing_ranges.extend(
+                    {
+                        "document": document_path,
+                        "oracle_block_order": oracle_index,
+                        "candidate_block_order": candidate_index,
+                        "kind": key[0],
+                        "start": key[1],
+                        "end": key[2],
+                        "text": key[3][:160],
+                    }
+                    for _ in range(count)
+                )
+            for key, count in (candidate_ranges - reference_ranges).items():
+                unexpected_ranges.extend(
+                    {
+                        "document": document_path,
+                        "oracle_block_order": oracle_index,
+                        "candidate_block_order": candidate_index,
+                        "kind": key[0],
+                        "start": key[1],
+                        "end": key[2],
+                        "text": key[3][:160],
+                    }
+                    for _ in range(count)
+                )
+        for oracle_index, block in enumerate(oracle_blocks):
+            if oracle_index in matched_oracle:
+                continue
+            for key, count in _oracle_css_ranges(block).items():
+                missing_ranges.extend(
+                    {
+                        "document": document_path,
+                        "oracle_block_order": oracle_index,
+                        "candidate_block_order": None,
+                        "kind": key[0],
+                        "start": key[1],
+                        "end": key[2],
+                        "text": key[3][:160],
+                    }
+                    for _ in range(count)
+                )
+        for candidate_index, block in enumerate(candidate_blocks):
+            if candidate_index in matched_candidate:
+                continue
+            for key, count in _candidate_css_ranges(block).items():
+                unexpected_ranges.extend(
+                    {
+                        "document": document_path,
+                        "oracle_block_order": None,
+                        "candidate_block_order": candidate_index,
+                        "kind": key[0],
+                        "start": key[1],
+                        "end": key[2],
+                        "text": key[3][:160],
+                    }
+                    for _ in range(count)
+                )
+
+        candidate_text = normalize_text(candidate_document.get("text") or "")
+        oracle_visible_text = normalize_text(
+            " ".join(str(block.get("text") or "") for block in oracle_blocks)
+        )
+        hidden_counts = Counter(
+            normalized
+            for hidden_text in oracle_document.get("hidden_texts") or []
+            if (normalized := normalize_text(hidden_text))
+        )
+        for normalized, hidden_count in hidden_counts.items():
+            leaked_count = max(
+                0,
+                candidate_text.count(normalized)
+                - oracle_visible_text.count(normalized),
+            )
+            hidden_text_leaks.extend(
+                {"document": document_path, "text": normalized[:160]}
+                for _ in range(min(hidden_count, leaked_count))
+            )
+
+        known_properties = {
+            str(item.get("property_name") or "").lower()
+            for item in candidate_document.get("css_property_dispositions") or []
+            if isinstance(item, Mapping) and item.get("property_name")
+        }
+        for property_name, count in sorted(
+            (oracle_document.get("matched_declarations") or {}).items()
+        ):
+            normalized_property = str(property_name).lower()
+            if not _oracle_property_is_classified(
+                normalized_property, known_properties
+            ):
+                item = {
+                    "document": document_path,
+                    "property_name": normalized_property,
+                    "declaration_count": int(count or 0),
+                }
+                if oracle_document.get("calibre_generated_style_context"):
+                    calibre_generated_declaration_exemptions.append(item)
+                else:
+                    unclassified.append(item)
+        stylesheet_failures.extend(
+            {"document": document_path, "stylesheet": str(value)}
+            for value in oracle_document.get("stylesheet_failures") or []
+        )
+        hidden_resources.update(
+            str(value)
+            for value in oracle_document.get("hidden_resources") or []
+            if value
+        )
+
+    return {
+        "missing_ranges": missing_ranges,
+        "unexpected_ranges": unexpected_ranges,
+        "hidden_text_leaks": hidden_text_leaks,
+        "unclassified_matched_declarations": unclassified,
+        "calibre_generated_declaration_exemptions": (
+            calibre_generated_declaration_exemptions
+        ),
+        "stylesheet_failures": stylesheet_failures,
+        "missing_documents": missing_documents,
+        "hidden_resources": sorted(hidden_resources),
+    }
+
+
+def _css_adjusted_calibre_ledger(
+    calibre: Mapping[str, Any], css_oracle: Mapping[str, Any]
+) -> dict[str, Any]:
+    blocks: list[dict[str, Any]] = []
+    for block in css_oracle.get("blocks") or []:
+        if not isinstance(block, Mapping):
+            continue
+        copied = dict(block)
+        text = str(copied.get("text") or "")
+        copied["text_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        copied["text_length"] = len(text)
+        copied["order"] = len(blocks)
+        blocks.append(copied)
+    adjusted = dict(calibre)
+    adjusted["blocks"] = blocks
+    adjusted["text"] = normalize_text(
+        " ".join(str(block.get("text") or "") for block in blocks)
+    )
+    return adjusted
+
+
+def compare_ledgers(
+    source: dict[str, Any],
+    calibre: dict[str, Any],
+    lumora: dict[str, Any],
+    *,
+    css_oracle: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    calibre_reference = (
+        _css_adjusted_calibre_ledger(calibre, css_oracle)
+        if css_oracle is not None
+        else calibre
+    )
     source_blocks = source.get("blocks") or []
-    calibre_blocks = calibre.get("blocks") or []
+    calibre_blocks = calibre_reference.get("blocks") or []
     lumora_blocks = lumora.get("blocks") or []
     source_matches = _block_matches(source_blocks, lumora_blocks)
     calibre_matches = _block_matches(calibre_blocks, lumora_blocks)
@@ -1835,12 +2175,36 @@ def compare_ledgers(
         if item not in explained_calibre_reordered
     ]
 
+    css_comparison = (
+        _compare_css_oracle(css_oracle, lumora)
+        if css_oracle is not None
+        else {
+            "missing_ranges": [],
+            "unexpected_ranges": [],
+            "hidden_text_leaks": [],
+            "unclassified_matched_declarations": [],
+            "calibre_generated_declaration_exemptions": [],
+            "stylesheet_failures": [],
+            "missing_documents": [],
+            "hidden_resources": [],
+        }
+    )
     source_semantics = source.get("semantic_counts") or {}
     calibre_semantics = calibre.get("semantic_counts") or {}
     lumora_semantics = lumora.get("semantic_counts") or {}
-    reference_semantics = {
-        semantic: int(count) for semantic, count in calibre_semantics.items()
-    }
+    oracle_structural_semantics = (
+        css_oracle.get("structural_semantic_counts") if css_oracle else None
+    )
+    if isinstance(oracle_structural_semantics, Mapping):
+        reference_semantics = {
+            semantic: int(count)
+            for semantic, count in oracle_structural_semantics.items()
+            if semantic not in _CSS_SEMANTIC_KINDS
+        }
+    else:
+        reference_semantics = {
+            semantic: int(count) for semantic, count in calibre_semantics.items()
+        }
     lost_semantics = {
         semantic: max(0, count - int(lumora_semantics.get(semantic, 0)))
         for semantic, count in reference_semantics.items()
@@ -1854,7 +2218,7 @@ def compare_ledgers(
         != int(source_semantics.get(semantic, 0))
     }
     protected_boundaries = _protected_boundary_failures(
-        calibre, lumora, calibre_matches
+        calibre_reference, lumora, calibre_matches
     )
     range_anomalies = _source_range_anomalies(lumora)
     unit_span_anomalies = _logical_unit_span_anomalies(lumora)
@@ -1886,10 +2250,11 @@ def compare_ledgers(
     source_resources = set(source.get("resources") or [])
     calibre_resources = set(calibre.get("resources") or [])
     lumora_resources = set(lumora.get("resources") or [])
+    css_hidden_resources = set(css_comparison["hidden_resources"])
     missing_resources = sorted(
         resource
         for resource in source_resources - lumora_resources
-        if resource in calibre_resources
+        if resource in calibre_resources and resource not in css_hidden_resources
     )
     added_resources = sorted(
         resource
@@ -1902,7 +2267,9 @@ def compare_ledgers(
     explained_added_resources = sorted(
         (lumora_resources - source_resources) - set(added_resources)
     )
-    missing_calibre_resources = sorted(calibre_resources - lumora_resources)
+    missing_calibre_resources = sorted(
+        (calibre_resources - lumora_resources) - css_hidden_resources
+    )
     added_calibre_resources = sorted(lumora_resources - calibre_resources)
     production_projection = metadata.get("production_projection") or {}
 
@@ -1955,6 +2322,14 @@ def compare_ledgers(
         "image_dominant_content_without_image_profile": evidence_count(
             "image_only_non_image_profile_articles"
         ),
+        "missing_calibre_css_semantic_ranges": len(css_comparison["missing_ranges"]),
+        "unexpected_css_semantic_ranges": len(css_comparison["unexpected_ranges"]),
+        "hidden_calibre_text_leaks": len(css_comparison["hidden_text_leaks"]),
+        "unclassified_matched_css_declarations": len(
+            css_comparison["unclassified_matched_declarations"]
+        ),
+        "css_oracle_stylesheet_failures": len(css_comparison["stylesheet_failures"]),
+        "css_oracle_missing_documents": len(css_comparison["missing_documents"]),
     }
     fidelity_status = "pass" if not any(gates.values()) else "fail"
     return {
@@ -1983,7 +2358,7 @@ def compare_ledgers(
             source, lumora, source_matches
         ),
         "calibre_text_similarity": _block_text_similarity(
-            calibre, lumora, calibre_matches
+            calibre_reference, lumora, calibre_matches
         ),
         "semantic_reference_counts": dict(sorted(reference_semantics.items())),
         "lost_semantics": dict(sorted(lost_semantics.items())),
@@ -1998,6 +2373,7 @@ def compare_ledgers(
         "missing_calibre_resources": missing_calibre_resources,
         "added_calibre_resources": added_calibre_resources,
         "production_projection": production_projection,
+        "css_oracle": css_comparison,
     }
 
 

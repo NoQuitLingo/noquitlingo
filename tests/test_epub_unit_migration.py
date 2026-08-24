@@ -125,9 +125,9 @@ def test_retained_alias_chain_resolves_across_split_then_merge():
     assert resolved.anchor_index == 70
 
 
-def test_v6_to_v7_image_page_identity_uses_stable_locator_mapping():
+def test_v7_to_v8_image_page_identity_uses_stable_locator_mapping():
     old = {
-        "source_id": "epub:book@u6:0",
+        "source_id": "epub:book@u7:0",
         "source_type": "epub",
         "unit_index": 0,
         "title": "Page 1",
@@ -140,13 +140,13 @@ def test_v6_to_v7_image_page_identity_uses_stable_locator_mapping():
     }
     current = {
         **old,
-        "source_id": "epub:book@u7:0",
+        "source_id": "epub:book@u8:0",
     }
 
     payload = build_epub_unit_alias_payload([old], [current])
 
     alias = payload["aliases"][old["source_id"]]
-    assert payload["target_unit_model_version"] == 7
+    assert payload["target_unit_model_version"] == 8
     assert alias["default_source_id"] == current["source_id"]
     assert alias["segments"] == [
         {
@@ -184,6 +184,58 @@ def test_v6_to_v7_cjk_sentence_change_is_explicitly_approximate():
     assert alias["default_source_id"] == current["source_id"]
     assert alias["segments"][0]["reason"] == "approximate_sentence_position"
     assert alias["segments"][0]["mapping_mode"] == "proportional"
+    assert payload["stats"]["approximate_sentence_anchors"] == 1
+
+
+def test_v7_to_v8_css_hidden_sentence_migration_keeps_exact_visible_anchors():
+    document = parse_epub_document(
+        (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><style>'
+            ".hidden { display: none; }"
+            "</style></head><body>"
+            "<p>First retained sentence.</p>"
+            '<p class="hidden">Removed hidden sentence.</p>'
+            "<p>Last retained sentence.</p>"
+            "</body></html>"
+        ).encode(),
+        document_path="Text/a.xhtml",
+        spine_index=0,
+    )
+    old = _unit(
+        "epub:book@u7:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=3,
+    )
+    current = _unit(
+        "epub:book@u8:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=2,
+    )
+    current["detail_json"]["previous_unit_model_version"] = (
+        document.previous_unit_model_version
+    )
+    current["detail_json"]["previous_sentence_anchor_pairs"] = [
+        list(pair) for pair in document.previous_sentence_anchor_pairs
+    ]
+
+    payload = build_epub_unit_alias_payload([old], [current])
+    first = resolve_epub_unit_alias(payload, old["source_id"], 0, strict_anchor=True)
+    removed = resolve_epub_unit_alias(payload, old["source_id"], 1, strict_anchor=True)
+    last = resolve_epub_unit_alias(payload, old["source_id"], 2, strict_anchor=True)
+
+    assert document.previous_unit_model_version == 7
+    assert document.previous_sentence_count == 3
+    assert document.previous_sentence_anchor_pairs == ((0, 0), (2, 1))
+    assert document.text == "First retained sentence. Last retained sentence."
+    assert first is not None and first.anchor_index == 0
+    assert removed is not None and removed.anchor_index in {0, 1}
+    assert last is not None and last.anchor_index == 1
+    assert payload["stats"]["mapped_sentence_anchors"] == 3
     assert payload["stats"]["approximate_sentence_anchors"] == 1
 
 
@@ -458,7 +510,7 @@ def test_aliases_use_explicit_previous_model_map_for_changed_document():
     assert payload["stats"]["mapped_sentence_anchors"] == 73
 
 
-def test_compacted_wrappers_keep_parser_v5_evidence_usable_for_aliases():
+def test_compacted_wrappers_keep_parser_v7_evidence_usable_for_aliases():
     document = parse_epub_document(
         (
             '<?xml version="1.0" encoding="utf-8"?>'
@@ -471,20 +523,20 @@ def test_compacted_wrappers_keep_parser_v5_evidence_usable_for_aliases():
         spine_index=0,
     )
     old = _unit(
-        "epub:book@u5:0",
+        "epub:book@u7:0",
         0,
         document_path="Text/a.xhtml",
         start=0,
         end=2,
     )
     current = _unit(
-        "epub:book@u6:0",
+        "epub:book@u8:0",
         0,
         document_path="Text/a.xhtml",
         start=0,
         end=2,
     )
-    current["detail_json"]["previous_unit_model_version"] = 5
+    current["detail_json"]["previous_unit_model_version"] = 7
     current["detail_json"]["previous_sentence_anchor_pairs"] = [
         list(pair) for pair in document.previous_sentence_anchor_pairs
     ]

@@ -117,14 +117,46 @@ After parser or logical-unit changes, run the complete checksum-deduplicated
 local corpus in addition to parse-quality validation:
 
 ```powershell
-uv run python scripts/benchmarks/run_ab.py epub-reference --force --jobs 2 --retain-ledgers failures --assert-gates
+uv run python scripts/benchmarks/run_ab.py epub-reference --force --jobs 4 --retain-ledgers failures --assert-gates
 ```
 
 A strict candidate passes only when every selected EPUB completes and has zero structural or production-projection gate totals. Exploratory runs omit `--assert-gates`; they still archive reports but are marked `completed_with_failures` when red.
 Keep `invalid_input`, Calibre extraction failures, and timeouts as explicit
 execution outcomes; never count them as fidelity passes. Inspect
 `comparison.md`, then use retained failure ledgers for targeted reruns by
-`--sha256` before repeating the full corpus.
+`--sha256` before repeating the full corpus. Use `--jobs 4` for ordinary corpus
+runs and reduce it only when local memory pressure requires it.
+
+CSS semantics are compared as character ranges, not event counts. The reference
+side renders Calibre's prepared DOM in Chromium and reads computed styles; it
+must remain independent of `app/services/content_providers/epub/css_semantics.py`.
+Strict runs also reject missing or unexpected semantic ranges, hidden-text leaks,
+stylesheet failures, missing documents, and matched declarations that have no
+explicit disposition. Keep the mutation tests in
+`tests/test_epub_reference_benchmark.py` red-capable whenever those gates change.
+
+## Local Web And Mobile Acceptance
+
+Seed and index `scripts/seed_mobile_e2e_content.py` in an isolated backend
+`CONTENT_ROOT`. With that backend and the Web dev server running, execute the
+real Playwright gate:
+
+```powershell
+$env:LUMORALINGO_EPUB_CSS_E2E_BACKEND_URL = "http://127.0.0.1:8000"
+pnpm --filter @lumoralingo/web exec playwright test e2e/epub-css-semantics.real.spec.ts --project=chromium --workers=1
+```
+
+For Android, keep the development client attached to Metro and run:
+
+```powershell
+pnpm --filter @lumoralingo/mobile test:e2e:epub-css-semantics
+```
+
+The Maestro flow proves the canonical fixture text reaches the native reader and
+that hidden markers do not. The follow-up runtime verifier independently reads
+resolved React Native styles from the mounted DevTools fiber tree and checks all
+six supported semantic styles. Evidence is written below
+`.local/e2e-css-evidence/`.
 
 ## Regression Gate
 

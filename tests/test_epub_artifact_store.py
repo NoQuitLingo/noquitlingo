@@ -108,6 +108,68 @@ def test_filesystem_artifact_round_trip_is_content_addressed_and_path_independen
     )
 
 
+def test_artifact_preserves_linked_css_strikethrough_as_inline_semantics(
+    tmp_path: Path,
+) -> None:
+    source = write_epub_fixture(
+        tmp_path / "css-strikethrough.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="Text/chapter.xhtml",
+                    title="Chapter Five",
+                    head=(
+                        '<link rel="stylesheet" type="text/css" '
+                        'href="../Styles/book.css"/>'
+                    ),
+                    body=(
+                        "<h1>Chapter Five</h1>"
+                        '<p><span class="strike">I do not think I want to know '
+                        "if they believe I <i>am</i> dangerous.</span></p>"
+                    ),
+                )
+            ],
+            resources=[
+                EpubResource(
+                    item_id="styles",
+                    href="Styles/book.css",
+                    data=b"span.strike { text-decoration: line-through; }",
+                    media_type="text/css",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    artifact = _build(source)
+    paragraph = next(
+        block
+        for article in artifact.articles
+        for block in article["blocks"]
+        if "believe" in (block.text or "")
+    )
+    spans = {
+        (span.kind, paragraph.text[span.start : span.end])
+        for span in paragraph.inline_spans
+    }
+
+    assert (
+        "strikethrough",
+        "I do not think I want to know if they believe I am dangerous.",
+    ) in spans
+    assert ("emphasis", "am") in spans
+    assert artifact.documents[0].semantic_counts["strikethrough"] == 1
+    text_decoration = next(
+        disposition
+        for disposition in artifact.documents[0].css_property_dispositions
+        if disposition.category == "supported"
+        and disposition.property_name == "text-decoration"
+    )
+    assert text_decoration.declaration_count == 1
+    assert text_decoration.matched_element_count == 1
+
+
 def test_streamed_artifact_codec_matches_existing_canonical_bytes(
     tmp_path: Path,
 ) -> None:
@@ -194,6 +256,52 @@ def test_artifact_round_trip_persists_compacted_wrappers_and_legacy_evidence(
     assert loaded.documents[0].previous_sentence_anchor_pairs == (
         document.previous_sentence_anchor_pairs
     )
+
+
+def test_artifact_round_trip_persists_css_property_dispositions(
+    tmp_path: Path,
+) -> None:
+    source = write_epub_fixture(
+        tmp_path / "css-diagnostics.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="Text/chapter.xhtml",
+                    title="Chapter",
+                    body=(
+                        "<style>.sample { font-variant: small-caps; color: red; }"
+                        '</style><p class="sample">Chapter text.</p>'
+                    ),
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+    artifact = _build(source)
+    store = InMemoryEpubArtifactStore()
+
+    store.save(artifact)
+    loaded = store.load(artifact.artifact_key, source_path=source)
+
+    assert loaded is not None
+    assert loaded.documents[0].css_property_dispositions == (
+        artifact.documents[0].css_property_dispositions
+    )
+    assert loaded.parse_report["css_property_dispositions"] == [
+        {
+            "category": "deferred",
+            "property_name": "font-variant",
+            "declaration_count": 1,
+            "matched_element_count": 0,
+        },
+        {
+            "category": "reader_owned",
+            "property_name": "color",
+            "declaration_count": 1,
+            "matched_element_count": 0,
+        },
+    ]
 
 
 def test_index_and_bundle_are_consistent_projections_of_one_artifact(

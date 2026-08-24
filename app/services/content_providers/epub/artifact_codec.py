@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from app.models.content.content_schemas import ContentBlock
 from app.services.content_providers.epub.rich_content import (
+    CssPropertyDisposition,
     ParsedEpubArtifact,
     RichBlock,
     RichDocument,
@@ -709,6 +710,15 @@ def _document_payload(document: RichDocument) -> dict[str, Any]:
         ],
         "semantic_counts": dict(document.semantic_counts),
         "resources": list(document.resources),
+        "css_property_dispositions": [
+            {
+                "category": disposition.category,
+                "property_name": disposition.property_name,
+                "declaration_count": disposition.declaration_count,
+                "matched_element_count": disposition.matched_element_count,
+            }
+            for disposition in document.css_property_dispositions
+        ],
         "warnings": list(document.warnings),
         "error": document.error,
         "previous_unit_model_version": document.previous_unit_model_version,
@@ -726,6 +736,7 @@ def _document_from_payload(payload: Any) -> RichDocument:
     raw_blocks = payload.get("blocks")
     raw_events = payload.get("events")
     raw_dispositions = payload.get("dispositions")
+    raw_css_dispositions = payload.get("css_property_dispositions")
     semantic_counts = payload.get("semantic_counts")
     if not isinstance(raw_blocks, list):
         raise EpubArtifactCodecError("artifact document blocks must be a list")
@@ -733,6 +744,10 @@ def _document_from_payload(payload: Any) -> RichDocument:
         raise EpubArtifactCodecError("artifact document events must be a list")
     if not isinstance(raw_dispositions, list):
         raise EpubArtifactCodecError("artifact document dispositions must be a list")
+    if not isinstance(raw_css_dispositions, list):
+        raise EpubArtifactCodecError(
+            "artifact document CSS dispositions must be a list"
+        )
     if not isinstance(semantic_counts, Mapping):
         raise EpubArtifactCodecError("artifact semantic counts must be an object")
 
@@ -756,6 +771,10 @@ def _document_from_payload(payload: Any) -> RichDocument:
             str(key): int(value) for key, value in semantic_counts.items()
         },
         resources=tuple(_string_list(payload.get("resources"))),
+        css_property_dispositions=tuple(
+            _css_property_disposition_from_payload(item)
+            for item in raw_css_dispositions
+        ),
         warnings=tuple(_string_list(payload.get("warnings"))),
         error=_optional_string(payload.get("error")),
         previous_unit_model_version=_optional_int(
@@ -887,6 +906,21 @@ def _disposition_from_payload(payload: Any) -> SourceDisposition:
         disposition=_required_string(payload, "disposition"),
         reason=_optional_string(payload.get("reason")),
         text_length=int(payload.get("text_length") or 0),
+    )
+
+
+def _css_property_disposition_from_payload(
+    payload: Any,
+) -> CssPropertyDisposition:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError(
+            "artifact CSS property disposition must be an object"
+        )
+    return CssPropertyDisposition(
+        category=_required_string(payload, "category"),
+        property_name=_required_string(payload, "property_name"),
+        declaration_count=_required_int(payload, "declaration_count"),
+        matched_element_count=_required_int(payload, "matched_element_count"),
     )
 
 

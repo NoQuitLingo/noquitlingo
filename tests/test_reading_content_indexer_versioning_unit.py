@@ -25,20 +25,20 @@ def _skip_builtin_reading_refresh(monkeypatch):
     skip_builtin_reading_refresh(monkeypatch)
 
 
-def test_epub_semantic_versions_cover_cjk_and_image_projection_change():
-    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 7
-    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 3
-    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 4
-    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 4
+def test_epub_semantic_versions_cover_green_css_semantics_change():
+    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 8
+    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 4
+    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 6
+    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 5
     assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION == 5
 
 
 def test_stale_epub_projection_schema_allows_local_rebuild():
     item = SimpleNamespace(
         detail_json={
-            "epub_parser_schema_version": 3,
-            "epub_document_schema_version": 3,
-            "epub_index_schema_version": 4,
+            "epub_parser_schema_version": 5,
+            "epub_document_schema_version": 4,
+            "epub_index_schema_version": 5,
         }
     )
 
@@ -48,8 +48,8 @@ def test_stale_epub_projection_schema_allows_local_rebuild():
 def test_non_stale_epub_projection_keeps_identity_guard():
     current = SimpleNamespace(
         detail_json={
-            "epub_parser_schema_version": 4,
-            "epub_document_schema_version": 4,
+            "epub_parser_schema_version": 6,
+            "epub_document_schema_version": 5,
             "epub_index_schema_version": 5,
         }
     )

@@ -112,7 +112,7 @@ async def test_index_reading_content_creates_units_for_instance_library_book(
     assert unit.source_id == build_epub_source_id("stable-book", 0)
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-book"
-    assert item.detail_json["epub_unit_model_version"] == 7
+    assert item.detail_json["epub_unit_model_version"] == 8
     assert item.detail_json["epub_index_schema_version"] == 5
     assert item.active_epub_artifact_key == "a" * 64
     assert unit.detail_json["artifact_key"] == item.active_epub_artifact_key
@@ -366,7 +366,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     assert reading_review_item_row.unit_source_id == current_second_source_id
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
-    assert aliases["target_unit_model_version"] == 7
+    assert aliases["target_unit_model_version"] == 8
     assert (
         aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
         == current_second_source_id
@@ -389,6 +389,116 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         "conflicted_notes": 0,
         "unmapped_notes": 0,
     }
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_migrates_v7_progress_across_css_hidden_text(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": "v7",
+        "epub_unit_model_version": 7,
+        "epub_index_schema_version": 5,
+    }
+    mark_instance_library_book(db_session, source, item)
+    old_source_id = "epub:stable-remote-book.epub@u7:0"
+    current_source_id = build_epub_source_id("stable-remote-book.epub", 0)
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=old_source_id,
+            source_type="epub",
+            unit_index=0,
+            title="Chapter",
+            progress_unit="sentence",
+            progress_total=3,
+            detail_json={
+                "document_path": "Text/a.xhtml",
+                "href": "Text/a.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 3,
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    db_session.add(
+        ContentProgress(
+            user_id="u1",
+            source_type="epub",
+            source_id=old_source_id,
+            anchor_kind="sentence",
+            anchor_index=1,
+            word_counted_total=0,
+            is_completed=False,
+        )
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id="u1",
+            source_type="epub",
+            content_id=old_source_id,
+            track_index=0,
+            position_seconds=1,
+            duration_seconds=3,
+            is_finished=False,
+            locator={"kind": "sentence", "sentence_index": 1},
+        )
+    )
+    await db_session.flush()
+    calls = []
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": current_source_id,
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter",
+                    "progress_unit": "sentence",
+                    "progress_total": 2,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 2,
+                        "previous_unit_model_version": 7,
+                        "previous_sentence_anchor_pairs": [[0, 0], [2, 1]],
+                    },
+                }
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=1)
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    await db_session.refresh(item)
+    assert progress is not None
+    assert progress.source_id == current_source_id
+    assert progress.anchor_index in {0, 1}
+    assert cursor is not None
+    assert cursor.content_id == current_source_id
+    assert cursor.locator["sentence_index"] in {0, 1}
+    assert cursor.locator["physical_sentence_index"] in {0, 1}
+    alias_stats = item.detail_json["epub_unit_aliases"]["stats"]
+    assert alias_stats["old_units"] == 1
+    assert alias_stats["mapped_units"] == 1
+    assert alias_stats["unmapped_units"] == 0
+    assert alias_stats["total_sentence_anchors"] == 3
+    assert alias_stats["mapped_sentence_anchors"] == 3
+    assert alias_stats["approximate_sentence_anchors"] == 1
+    reference_migration = item.detail_json["epub_unit_reference_migration"]
+    assert reference_migration["migrated_progress"] == 1
+    assert reference_migration["migrated_cursors"] == 1
+    assert item.detail_json["epub_unit_model_version"] == 8
 
 
 @pytest.mark.asyncio

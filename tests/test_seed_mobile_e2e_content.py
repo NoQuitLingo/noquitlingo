@@ -36,6 +36,22 @@ def test_seed_mobile_e2e_content_writes_deterministic_fixtures(tmp_path: Path):
     articles = provider.get_articles("mobile-e2e-reading.epub")
     assert len(articles) == 1
     assert provider.get_block_sentence_count(articles[0]) >= 3
+    article_text = " ".join(block.text or "" for block in articles[0]["blocks"])
+    semantic_kinds = {
+        span.kind
+        for block in articles[0]["blocks"]
+        for span in block.inline_spans or []
+    }
+    assert semantic_kinds >= {
+        "emphasis",
+        "strong",
+        "underline",
+        "strikethrough",
+        "superscript",
+        "subscript",
+    }
+    assert "CSS HIDDEN LEAK MARKER" not in article_text
+    assert "CSS INVISIBLE LEAK MARKER" not in article_text
 
     assert comic_path.exists()
     with ZipFile(comic_path) as comic:

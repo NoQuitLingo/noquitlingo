@@ -86,6 +86,7 @@ def _run_directory(path: Path) -> Path:
 def _compact_archived_book(book: Mapping[str, Any]) -> dict[str, Any]:
     source = book.get("source")
     calibre = book.get("calibre")
+    css_oracle = book.get("css_oracle")
     return {
         "sha256": str(book.get("sha256") or ""),
         "aliases": list(book.get("aliases") or []),
@@ -95,6 +96,9 @@ def _compact_archived_book(book: Mapping[str, Any]) -> dict[str, Any]:
         "source_digest": source.get("digest") if isinstance(source, Mapping) else None,
         "calibre_digest": (
             calibre.get("digest") if isinstance(calibre, Mapping) else None
+        ),
+        "css_oracle_digest": (
+            css_oracle.get("digest") if isinstance(css_oracle, Mapping) else None
         ),
         "compatibility": dict(book.get("compatibility") or {}),
         "candidate_resources": dict(book.get("candidate_resources") or {}),
@@ -257,7 +261,7 @@ def compare_archived_reference_runs(
         if baseline_outcome != candidate_outcome:
             reasons.append("outcome_changed")
 
-        for field in ("source_digest", "calibre_digest"):
+        for field in ("source_digest", "calibre_digest", "css_oracle_digest"):
             if baseline.get(field) != candidate.get(field):
                 reasons.append(field)
                 component_change_counts[field] += 1
@@ -652,6 +656,31 @@ def _calibre_command(
     ]
 
 
+def _css_oracle_command(
+    *,
+    prepared: Path,
+    source_documents: Path,
+    output: Path,
+) -> list[str]:
+    node = shutil.which("node")
+    if node is None:
+        raise BenchmarkConfigurationError(
+            "The EPUB CSS oracle requires Node.js and the repository Playwright "
+            "Chromium installation."
+        )
+    worker = Path(__file__).with_name("_css_semantics_browser_worker.mjs")
+    return [
+        node,
+        str(worker),
+        "--prepared-root",
+        str(prepared),
+        "--source-documents",
+        str(source_documents),
+        "--output",
+        str(output),
+    ]
+
+
 def _run_candidate_resource_probe(
     epub_path: Path,
     *,
@@ -751,15 +780,76 @@ def _run_book(
                 }
             )
             return result
+        source_documents = {
+            str(document.get("document") or "")
+            for document in source.get("documents") or []
+            if document.get("document")
+        }
         calibre = build_calibre_ledger(
             prepared,
             calibre_version=calibre_version,
-            source_documents={
-                str(document.get("document") or "")
-                for document in source.get("documents") or []
-                if document.get("document")
-            },
+            source_documents=source_documents,
         )
+        css_source_documents_path = work_root / "css-source-documents.json"
+        css_oracle_path = work_root / "calibre-css-oracle.json"
+        css_source_documents_path.write_text(
+            json.dumps(sorted(source_documents), ensure_ascii=False),
+            encoding="utf-8",
+            newline="\n",
+        )
+        try:
+            css_oracle_run = run_command(
+                _css_oracle_command(
+                    prepared=prepared,
+                    source_documents=css_source_documents_path,
+                    output=css_oracle_path,
+                ),
+                timeout_seconds=timeout_seconds,
+            )
+        except Exception as exc:
+            result.update(
+                {
+                    "execution_status": "css_oracle_failed",
+                    "fidelity_status": "not_run",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:2000],
+                    "source": source["summary"],
+                    "calibre": calibre["summary"],
+                }
+            )
+            return result
+        result["css_oracle_seconds"] = css_oracle_run.elapsed_seconds
+        if css_oracle_run.timed_out or css_oracle_run.returncode != 0:
+            result.update(
+                {
+                    "execution_status": "css_oracle_failed",
+                    "fidelity_status": "not_run",
+                    "error_type": (
+                        "TimeoutError" if css_oracle_run.timed_out else "CssOracleError"
+                    ),
+                    "error": (
+                        "Chromium CSS oracle exceeded the benchmark timeout"
+                        if css_oracle_run.timed_out
+                        else (css_oracle_run.stderr or css_oracle_run.stdout)[-2000:]
+                    ),
+                    "source": source["summary"],
+                    "calibre": calibre["summary"],
+                }
+            )
+            return result
+        css_oracle = json.loads(css_oracle_path.read_text(encoding="utf-8"))
+        if int(css_oracle.get("schema_version") or 0) != 1:
+            result.update(
+                {
+                    "execution_status": "css_oracle_failed",
+                    "fidelity_status": "not_run",
+                    "error_type": "CssOracleSchemaError",
+                    "error": "Chromium CSS oracle returned an unsupported schema",
+                    "source": source["summary"],
+                    "calibre": calibre["summary"],
+                }
+            )
+            return result
         candidate_resources: dict[str, Any] | None = None
         if measure_candidate_resources:
             try:
@@ -795,7 +885,12 @@ def _run_book(
                 }
             )
             return result
-        comparison = compare_ledgers(source, calibre, lumora)
+        comparison = compare_ledgers(
+            source,
+            calibre,
+            lumora,
+            css_oracle=css_oracle,
+        )
         result.update(
             {
                 "execution_status": "completed",
@@ -815,6 +910,14 @@ def _run_book(
                     "digest": lumora["digest"],
                     "elapsed_seconds": lumora.get("elapsed_seconds"),
                 },
+                "css_oracle": {
+                    "schema_version": css_oracle.get("schema_version"),
+                    "browser_engine": css_oracle.get("browser_engine"),
+                    "browser_version": css_oracle.get("browser_version"),
+                    "document_count": len(css_oracle.get("documents") or []),
+                    "semantic_counts": css_oracle.get("semantic_counts") or {},
+                    "digest": stable_sha256(css_oracle),
+                },
                 "comparison": comparison,
                 "parse_quality": (lumora.get("metadata") or {}).get("parse_report"),
                 "unit_count": int(
@@ -833,6 +936,7 @@ def _run_book(
             write_gzip_json(ledger_dir / "source.json.gz", source)
             write_gzip_json(ledger_dir / "calibre.json.gz", calibre)
             write_gzip_json(ledger_dir / "lumora.json.gz", lumora)
+            write_gzip_json(ledger_dir / "calibre-css-oracle.json.gz", css_oracle)
             result["ledger_directory"] = f"ledgers/{checksum}"
         return result
     finally:
@@ -966,8 +1070,11 @@ def _summary(
     source_tokens = 0
     calibre_matching = 0
     calibre_tokens = 0
+    css_browser_versions: Counter[str] = Counter()
     for book in completed:
         comparison = book["comparison"]
+        css_oracle = book.get("css_oracle") or {}
+        css_browser_versions[str(css_oracle.get("browser_version") or "unknown")] += 1
         gate_totals.update(
             {key: int(value) for key, value in comparison["gates"].items()}
         )
@@ -1026,6 +1133,10 @@ def _summary(
         "calibre_prepare_seconds": sum(
             float(book.get("calibre_prepare_seconds") or 0) for book in books
         ),
+        "css_oracle_seconds": sum(
+            float(book.get("css_oracle_seconds") or 0) for book in books
+        ),
+        "css_browser_versions": dict(sorted(css_browser_versions.items())),
     }
 
 
@@ -1036,6 +1147,9 @@ def _markdown(
         "# EPUB Calibre Reference Comparison",
         "",
         f"- Calibre: `{calibre_version}`",
+        "- CSS oracle: Chromium `"
+        + ", ".join(summary.get("css_browser_versions") or {"unknown": 0})
+        + "`",
         f"- Worker model / jobs: `{summary.get('worker_model', 'unknown')}` / {summary.get('jobs', 'unknown')}",
         f"- Input paths / unique checksums / duplicates: {summary['input_path_count']} / {summary['unique_checksum_count']} / {summary['duplicate_path_count']}",
         f"- Selected / completed: {summary['selected_checksum_count']} / {summary['completed_count']}",

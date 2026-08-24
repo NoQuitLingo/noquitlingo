@@ -42,8 +42,8 @@ from app.services.core.source_id import (
 # The format controls persisted envelope/codec compatibility. The parser schema
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
-EPUB_ARTIFACT_SCHEMA_VERSION = 3
-EPUB_PARSER_SCHEMA_VERSION = 4
+EPUB_ARTIFACT_SCHEMA_VERSION = 4
+EPUB_PARSER_SCHEMA_VERSION = 6
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -140,8 +140,14 @@ def build_parsed_epub_artifact(
     # physical article wrappers before artifact hashing and publication.
     del physical_articles
     semantic_counts: Counter[str] = Counter()
+    css_declaration_counts: Counter[tuple[str, str]] = Counter()
+    css_matched_element_counts: Counter[tuple[str, str]] = Counter()
     for document in documents:
         semantic_counts.update(document.semantic_counts)
+        for disposition in document.css_property_dispositions:
+            key = (disposition.category, disposition.property_name)
+            css_declaration_counts[key] += disposition.declaration_count
+            css_matched_element_counts[key] += disposition.matched_element_count
 
     failed_documents = [document for document in documents if not document.retained]
     selected_documents = {
@@ -199,6 +205,19 @@ def build_parsed_epub_artifact(
             "unselected_document_count": len(parsed_paths - selected_documents),
             "document_dispositions": document_dispositions,
             "semantic_counts": dict(sorted(semantic_counts.items())),
+            "css_property_dispositions": [
+                {
+                    "category": category,
+                    "property_name": property_name,
+                    "declaration_count": css_declaration_counts[
+                        (category, property_name)
+                    ],
+                    "matched_element_count": css_matched_element_counts[
+                        (category, property_name)
+                    ],
+                }
+                for category, property_name in sorted(css_declaration_counts)
+            ],
         }
     )
     if failed_documents:
@@ -301,6 +320,31 @@ def _parse_documents(
 ) -> list[RichDocument]:
     documents: list[RichDocument] = []
     seen_paths: set[str] = set()
+    stylesheet_cache: dict[str, bytes | None] = {}
+
+    def load_stylesheet(resource_path: str) -> bytes | None:
+        package_path = (
+            posixpath.normpath(posixpath.join(package.opf_dir, resource_path))
+            if package.opf_dir
+            else resource_path
+        )
+        if package_path in stylesheet_cache:
+            return stylesheet_cache[package_path]
+        resource = package.resources_by_path.get(package_path)
+        media_type = str(resource.media_type or "").lower() if resource else ""
+        if resource is None or (
+            media_type.split(";", 1)[0].strip() != "text/css"
+            and not resource.normalized_path.lower().endswith(".css")
+        ):
+            stylesheet_cache[package_path] = None
+            return None
+        try:
+            content = read_resource(package.epub_path, resource.normalized_path)
+        except (FileNotFoundError, KeyError, OSError, ValueError):
+            content = None
+        stylesheet_cache[package_path] = content
+        return content
+
     for spine_index, spine_item in enumerate(package.spine):
         if not spine_item.linear or spine_item.normalized_path in seen_paths:
             continue
@@ -329,6 +373,7 @@ def _parse_documents(
                     document_path=document_path,
                     spine_index=spine_index,
                     linear=True,
+                    stylesheet_loader=load_stylesheet,
                 )
             )
         except Exception as exc:

@@ -683,10 +683,10 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         db_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book@u7:0",
+        source_id="epub:huge-book@u8:0",
     )
 
-    assert metadata.canonical_source_id == "epub:huge-book@u7:0"
+    assert metadata.canonical_source_id == "epub:huge-book@u8:0"
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 3
     assert metadata.title == "Huge Chapter"

@@ -123,9 +123,14 @@ def test_mobile_maestro_regression_bundles_keep_dependency_boundaries():
         "authenticated-real-content-smoke.yaml",
         "authenticated-real-learning-smoke.yaml",
         "authenticated-real-sources-smoke.yaml",
+        "authenticated-epub-css-semantics.yaml",
     ]
     assert "tcp:8000" in seeded_command
-    assert all("-real-" in flow for flow in seeded_flows)
+    assert "verify_mobile_epub_css_semantics.mjs" in seeded_command
+    assert all(
+        "-real-" in flow or flow == "authenticated-epub-css-semantics.yaml"
+        for flow in seeded_flows
+    )
 
 
 def test_every_maestro_flow_belongs_to_a_regression_bundle():

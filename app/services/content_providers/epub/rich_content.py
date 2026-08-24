@@ -5,7 +5,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 
-EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 4
+EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 5
 
 
 @dataclass(frozen=True)
@@ -104,6 +104,16 @@ class SourceDisposition:
 
 
 @dataclass(frozen=True)
+class CssPropertyDisposition:
+    """Bounded evidence for one author-CSS property disposition."""
+
+    category: str
+    property_name: str
+    declaration_count: int
+    matched_element_count: int = 0
+
+
+@dataclass(frozen=True)
 class RichDocument:
     """Immutable result of parsing one physical EPUB spine document."""
 
@@ -119,6 +129,7 @@ class RichDocument:
     dispositions: tuple[SourceDisposition, ...]
     semantic_counts: Mapping[str, int]
     resources: tuple[str, ...]
+    css_property_dispositions: tuple[CssPropertyDisposition, ...] = ()
     warnings: tuple[str, ...] = ()
     error: str | None = None
     previous_unit_model_version: int | None = None

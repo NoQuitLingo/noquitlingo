@@ -94,6 +94,9 @@ Callers should not access private EPUB internals outside the provider:
 - Image `alt` is accessibility metadata. It must not turn an image-only wrapper into prose, contribute to `document.text`, or create sentence anchors.
 - XML/HTML comments, declarations, doctypes, and processing instructions are non-rendered metadata. Their payload must not contribute to document text, block text, sentence anchors, or source ranges.
 - Sentence spans recognize `.?!。！？`, repeated terminal punctuation, and common closing punctuation. CJK terminals may end a sentence without following whitespace; English abbreviation, domain, and decimal protections remain stricter. Spans must stay ordered, non-overlapping, and reconstructable.
+- Resolve author CSS once per physical document into the bounded canonical contract: emphasis, strong, underline, strikethrough, superscript, subscript, `display:none`, and inherited/restorable `visibility`. Standard linked, embedded, and inline `text/css` participate; non-CSS stylesheet MIME types are reported but do not execute.
+- Project supported CSS as existing semantic spans and never pass arbitrary declarations to clients. Reader-owned presentation, deferred structural behavior, unsupported properties, non-screen rules, unmatched selectors, and invalid CSS remain explicit artifact/parse-report dispositions for later refinement.
+- Native semantic elements remain semantic; literal source text such as `~~text~~` is plain text unless the EPUB itself supplies a supported semantic element or CSS declaration.
 
 ## EPUB Profile And Progress Contract
 
@@ -108,10 +111,10 @@ Callers should not access private EPUB internals outside the provider:
 
 ### EPUB Unit Identity And Migration
 
-- The current logical-unit identity is v7 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u7:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy.
+- The current logical-unit identity is v8 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u8:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy. The v7-to-v8 transition removes author-CSS-hidden text; retain sparse exact sentence-anchor pairs for visible sentences and proportionally migrate anchors that pointed into removed text.
 - When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
 - Changing persisted unit ids, boundaries, order, or sentence-anchor semantics is a data migration, not merely a parser refactor. Increment `EPUB_UNIT_MODEL_VERSION` before a parser-driven identity change.
-- Bump `EPUB_INDEX_SCHEMA_VERSION` for any parser or index projection change that requires persisted units to rebuild. If sentence-anchor semantics also change, bump both the index schema and `EPUB_UNIT_MODEL_VERSION`.
+- Bump `EPUB_INDEX_SCHEMA_VERSION` when the persisted index projection contract changes. Parser/artifact/document schema bumps already invalidate parser-derived projections; do not bump the index schema solely for a parser implementation change when the index shape is unchanged. If sentence-anchor identity changes, bump `EPUB_UNIT_MODEL_VERSION` and retain migration evidence.
 - Never resolve a legacy id to a current unit by ordinal alone. Snapshot old physical ranges and stable locators, persist `epub_unit_aliases`, and perform reindex mutation only through `migrate_epub_unit_references_or_raise` in the same transaction as unit replacement.
 - Reference migration is exact-first. Use stable physical ranges and explicit previous-anchor pairs wherever available. The current policy may fill unmatched anchors proportionally only inside one uniquely matched logical unit; ambiguous unit correspondence remains unmapped and fails closed. Within the resolved target unit, a Sentence Review may prefer one unique normalized sentence-text match over its proportional position.
 - Every persisted learning reference is an activation gate. Unmapped or conflicting Sentence Reviews, content-review rows, progress rows, or cursors abort activation without deleting the legacy units or references. Progress/cursor merges preserve the newer position, and completed/finished state is monotonic and maps to the end of the target unit.

@@ -220,6 +220,44 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).not.toContain("</sup> then");
   });
 
+  it("renders every approved EPUB CSS inline semantic", () => {
+    const text = "italic bold under strike x2 H2O";
+    const html = renderToString(
+      <SentenceBlock
+        text={text}
+        inlineSpans={[
+          { kind: "emphasis", start: 0, end: 6 },
+          { kind: "strong", start: 7, end: 11 },
+          { kind: "underline", start: 12, end: 17 },
+          { kind: "strikethrough", start: 18, end: 24 },
+          { kind: "superscript", start: 26, end: 27 },
+          { kind: "subscript", start: 29, end: 30 },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("<em>italic</em>");
+    expect(html).toContain("<strong>bold</strong>");
+    expect(html).toContain("<u>under</u>");
+    expect(html).toContain("<s>strike</s>");
+    expect(html).toContain("<sup>2</sup>");
+    expect(html).toContain("<sub>2</sub>");
+  });
+
+  it("renders source strikethrough while retaining word interaction", () => {
+    const text = "A crossed-out thought remains readable.";
+    const html = renderToString(
+      <SentenceBlock
+        text={text}
+        inlineSpans={[{ kind: "strikethrough", start: 2, end: 21 }]}
+      />,
+    );
+
+    expect(html).toContain("<s>");
+    expect(html).toContain("crossed-out thought");
+    expect(html).toContain('data-word="thought"');
+  });
+
   it("removes word hover affordance when words are not interactive", () => {
     const html = renderToString(
       <SentenceBlock text="Jump here instead." interactiveWords={false} />,

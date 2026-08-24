@@ -19,11 +19,37 @@ vi.mock("react-native", async () => {
 });
 
 import {
+  getNativeInlineSemanticStyle,
   getNativeSentenceTokenJoinStyle,
   getNativeSentenceTokenStyle,
   isNativeSentenceStudyHighlightEmphasized,
 } from "./NativeSentence";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+
+describe("getNativeInlineSemanticStyle", () => {
+  it("renders every approved EPUB CSS semantic with native styles", () => {
+    expect(
+      getNativeInlineSemanticStyle([
+        "emphasis",
+        "strong",
+        "underline",
+        "strikethrough",
+      ]),
+    ).toMatchObject({
+      fontStyle: "italic",
+      fontWeight: "700",
+      textDecorationLine: "underline line-through",
+    });
+    expect(getNativeInlineSemanticStyle(["superscript"])).toMatchObject({
+      fontSize: 12,
+      transform: [{ translateY: -5 }],
+    });
+    expect(getNativeInlineSemanticStyle(["subscript"])).toMatchObject({
+      fontSize: 12,
+      transform: [{ translateY: 4 }],
+    });
+  });
+});
 
 describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried study-word highlights visible with an orange native border", () => {
