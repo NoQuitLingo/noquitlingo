@@ -79,11 +79,10 @@ class StubInteractiveModule:
 
 
 def test_interactive_websocket_requires_access_token(app, monkeypatch):
-    monkeypatch.setattr(
-        websocket_auth,
-        "verify_token",
-        lambda token, expected_type="access": SimpleNamespace(user_id=1),
-    )
+    async def authenticate_token(*_args, **_kwargs):
+        return SimpleNamespace(id=1)
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
 
     with TestClient(app) as client:
         with pytest.raises(WebSocketDisconnect) as exc_info:
@@ -96,11 +95,11 @@ def test_interactive_websocket_requires_access_token(app, monkeypatch):
 def test_interactive_websocket_authenticates_before_running_module(app, monkeypatch):
     stub = StubInteractiveModule()
     monkeypatch.setattr(router_module, "get_interactive_tts_module", lambda: stub)
-    monkeypatch.setattr(
-        websocket_auth,
-        "verify_token",
-        lambda token, expected_type="access": SimpleNamespace(user_id=42),
-    )
+
+    async def authenticate_token(*_args, **_kwargs):
+        return SimpleNamespace(id=42)
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
 
     with TestClient(app) as client:
         with client.websocket_connect(
@@ -115,11 +114,10 @@ def test_interactive_websocket_authenticates_before_running_module(app, monkeypa
 
 
 def test_interactive_websocket_rejects_disallowed_browser_origin(app, monkeypatch):
-    monkeypatch.setattr(
-        websocket_auth,
-        "verify_token",
-        lambda token, expected_type="access": SimpleNamespace(user_id=42),
-    )
+    async def authenticate_token(*_args, **_kwargs):
+        return SimpleNamespace(id=42)
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
     monkeypatch.setattr(
         websocket_auth.settings,
         "WS_ALLOWED_ORIGINS",

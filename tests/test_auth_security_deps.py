@@ -41,7 +41,9 @@ async def test_get_current_user_optional_paths(monkeypatch):
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda token, expected_type=None: type("TokenData", (), {"user_id": 1})(),
+        lambda token, expected_type=None: type(
+            "TokenData", (), {"user_id": 1, "token_version": 0}
+        )(),
     )
 
     assert (
@@ -54,7 +56,7 @@ async def test_get_current_user_optional_paths(monkeypatch):
     principal = await auth_deps.get_current_user(
         token="ok",
         session_factory=_session_factory(
-            type("Row", (), {"id": 1, "is_active": True})()
+            type("Row", (), {"id": 1, "is_active": True, "token_version": 0})()
         ),
     )
     assert principal == auth_deps.AuthenticatedPrincipal(user_id=1)
@@ -75,13 +77,15 @@ async def test_get_current_user_invalid_or_inactive(monkeypatch):
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda *_args, **_kwargs: type("TokenData", (), {"user_id": 2})(),
+        lambda *_args, **_kwargs: type(
+            "TokenData", (), {"user_id": 2, "token_version": 0}
+        )(),
     )
     assert (
         await auth_deps.get_current_user(
             token="inactive",
             session_factory=_session_factory(
-                type("Row", (), {"id": 2, "is_active": False})()
+                type("Row", (), {"id": 2, "is_active": False, "token_version": 0})()
             ),
         )
         is None
@@ -203,13 +207,15 @@ async def test_asset_auth_uses_short_session_for_cloud_user(monkeypatch):
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda *_args, **_kwargs: type("TokenData", (), {"user_id": 7})(),
+        lambda *_args, **_kwargs: type(
+            "TokenData", (), {"user_id": 7, "token_version": 3}
+        )(),
     )
 
     user_id = await auth_deps.get_current_user_id_with_access_or_refresh(
         token="access-token",
         session_factory=_session_factory(
-            type("Row", (), {"id": 7, "is_active": True})()
+            type("Row", (), {"id": 7, "is_active": True, "token_version": 3})()
         ),
     )
 

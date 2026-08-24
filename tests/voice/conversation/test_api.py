@@ -28,11 +28,11 @@ def client(monkeypatch):
         "conversation_module_factory",
         lambda: module,
     )
-    monkeypatch.setattr(
-        websocket_auth,
-        "verify_token",
-        lambda token, expected_type="access": SimpleNamespace(user_id="user-1"),
-    )
+
+    async def authenticate_token(*_args, **_kwargs):
+        return SimpleNamespace(id="user-1")
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
     monkeypatch.setattr(websocket_auth.settings, "WS_ALLOWED_ORIGINS", [])
     monkeypatch.setattr(websocket_auth.settings, "CORS_ALLOWED_ORIGINS", [])
     monkeypatch.setattr(websocket_auth.settings, "WS_ALLOW_MISSING_ORIGIN", True)

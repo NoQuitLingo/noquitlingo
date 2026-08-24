@@ -10,12 +10,22 @@ from app.models.orm import User
 
 
 class _ExecResult:
-    def __init__(self, *, scalar_one_or_none=None, rowcount=None):
+    def __init__(
+        self,
+        *,
+        scalar_one_or_none=None,
+        one_or_none=None,
+        rowcount=None,
+    ):
         self._scalar_one_or_none = scalar_one_or_none
+        self._one_or_none = one_or_none
         self.rowcount = rowcount
 
     def scalar_one_or_none(self):
         return self._scalar_one_or_none
+
+    def one_or_none(self):
+        return self._one_or_none
 
 
 class _FakeDB:
@@ -203,7 +213,7 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
     async def no_user(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(router, "get_user_by_id", no_user)
+    monkeypatch.setattr(router, "get_active_user_for_token", no_user)
     with pytest.raises(HTTPException):
         await router.refresh_token(
             response=Response(),
@@ -215,7 +225,7 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
     async def active_user(*_args, **_kwargs):
         return SimpleNamespace(id="u1", is_active=True)
 
-    monkeypatch.setattr(router, "get_user_by_id", active_user)
+    monkeypatch.setattr(router, "get_active_user_for_token", active_user)
     monkeypatch.setattr(
         router,
         "create_token_pair",
@@ -273,6 +283,7 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
     with pytest.raises(HTTPException) as exc2:
         await router.change_password(
             router.PasswordChange(current_password="bad", new_password="newpass1"),
+            response=Response(),
             principal=principal,
             session_factory=object(),
         )
@@ -283,13 +294,26 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
     active_db = _FakeDB(
         [
             _ExecResult(scalar_one_or_none="h"),
-            _ExecResult(rowcount=1),
+            _ExecResult(
+                one_or_none=SimpleNamespace(
+                    id=9,
+                    email="profile@example.com",
+                    role="user",
+                    is_active=True,
+                    locked_until=None,
+                    token_version=1,
+                )
+            ),
         ]
     )
+    password_response = Response()
     changed = await router.change_password(
         router.PasswordChange(current_password="ok", new_password="newpass1"),
+        response=password_response,
         principal=principal,
         session_factory=object(),
     )
     assert changed["message"] == "Password changed successfully"
+    assert changed["access_token"] == "new-a"
+    assert "refresh_token=new-r" in password_response.headers.get("set-cookie", "")
     assert active_db.commits == 1

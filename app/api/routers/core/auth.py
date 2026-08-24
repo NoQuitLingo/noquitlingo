@@ -33,13 +33,15 @@ from app.models.auth.auth_schemas import (
     TokenResponse,
     RefreshTokenRequest,
     PasswordChange,
+    PasswordChangeResponse,
     UserProfileUpdate,
 )
 from app.models.orm import User
 from app.services.core.auth import (
+    AuthenticatedUser,
     authenticate_user,
     create_user,
-    get_user_by_id,
+    get_active_user_for_token,
     verify_token,
     create_token_pair,
     get_password_hash,
@@ -268,8 +270,8 @@ async def refresh_token(
             detail="Invalid or expired refresh token",
         )
 
-    user = await get_user_by_id(db, token_data.user_id)
-    if not user or not user.is_active:
+    user = await get_active_user_for_token(db, token_data)
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
@@ -387,9 +389,10 @@ async def get_avatar(avatar_key: str) -> FileResponse:
     )
 
 
-@router.post("/change-password")
+@router.post("/change-password", response_model=PasswordChangeResponse)
 async def change_password(
     password_data: PasswordChange,
+    response: Response,
     principal: AuthenticatedPrincipal = Depends(require_current_user),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> dict:
@@ -426,9 +429,21 @@ async def change_password(
                 User.is_active.is_(True),
                 User.hashed_password == stored_hash,
             )
-            .values(hashed_password=new_hash)
+            .values(
+                hashed_password=new_hash,
+                token_version=User.token_version + 1,
+            )
+            .returning(
+                User.id,
+                User.email,
+                User.role,
+                User.is_active,
+                User.locked_until,
+                User.token_version,
+            )
         )
-        if result.rowcount != 1:
+        row = result.one_or_none()
+        if row is None:
             await db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -436,7 +451,25 @@ async def change_password(
             )
         await db.commit()
 
-    return {"message": "Password changed successfully"}
+    current_user = AuthenticatedUser(
+        id=row.id,
+        email=row.email,
+        role=row.role,
+        is_active=bool(row.is_active),
+        locked_until=row.locked_until,
+        token_version=int(row.token_version),
+    )
+    tokens = create_token_pair(current_user)
+    response.set_cookie(
+        key="refresh_token",
+        value=tokens["refresh_token"],
+        httponly=True,
+        secure=settings.USE_HTTPS,
+        samesite="lax",
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+    )
+
+    return {"message": "Password changed successfully", **tokens}
 
 
 # Export dependencies for use in other routers

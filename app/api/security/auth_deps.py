@@ -76,11 +76,17 @@ async def get_current_user(
 
     async with open_async_session(session_factory) as db:
         result = await db.execute(
-            select(User.id, User.is_active).where(User.id == cast(int, token_user_id))
+            select(User.id, User.is_active, User.token_version).where(
+                User.id == cast(int, token_user_id)
+            )
         )
         row = result.one_or_none()
 
-    if row is None or not row.is_active:
+    if (
+        row is None
+        or not row.is_active
+        or int(row.token_version or 0) != token_data.token_version
+    ):
         return None
 
     return AuthenticatedPrincipal(user_id=row.id)
@@ -184,11 +190,17 @@ async def get_current_user_id_with_access_or_refresh(
 
     async with open_async_session(session_factory) as db:
         result = await db.execute(
-            select(User.id, User.is_active).where(User.id == cast(int, token_user_id))
+            select(User.id, User.is_active, User.token_version).where(
+                User.id == cast(int, token_user_id)
+            )
         )
         row = result.one_or_none()
 
-    if row is None or not row.is_active:
+    if (
+        row is None
+        or not row.is_active
+        or int(row.token_version or 0) != token_data.token_version
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",

@@ -27,7 +27,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.db import AsyncSessionFactory, open_async_session
+from app.core.db import (
+    AsyncSessionFactory,
+    get_async_session_factory,
+    open_async_session,
+)
 from app.core.datetime_utils import utc_now
 from app.models.orm import User
 from app.models.auth.auth_schemas import TokenData
@@ -45,6 +49,7 @@ class AuthenticatedUser:
     role: str
     is_active: bool
     locked_until: datetime | None
+    token_version: int
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -116,12 +121,19 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
         email = payload.get("email")
         role = payload.get("role", "user")
         token_type = payload.get("type", "access")
+        token_version = payload.get("token_version", 0)
 
         if user_id is None or token_type != expected_type:
             return None
+        if type(token_version) is not int or token_version < 0:
+            return None
 
         return TokenData(
-            user_id=int(user_id), email=email, role=role, token_type=token_type
+            user_id=int(user_id),
+            email=email,
+            role=role,
+            token_type=token_type,
+            token_version=token_version,
         )
     except (jwt.InvalidTokenError, ValueError, KeyError) as e:
         # Log for debugging in tests
@@ -143,6 +155,54 @@ async def get_user_by_id(db: AsyncSession, user_id: int) -> Optional[User]:
     return result.scalar_one_or_none()
 
 
+async def get_active_user_for_token(
+    db: AsyncSession,
+    token_data: TokenData,
+) -> Optional[AuthenticatedUser]:
+    """Resolve a token only when its account and security generation are current."""
+    if token_data.user_id is None:
+        return None
+
+    result = await db.execute(
+        select(
+            User.id,
+            User.email,
+            User.role,
+            User.is_active,
+            User.locked_until,
+            User.token_version,
+        ).where(User.id == token_data.user_id, User.is_active.is_(True))
+    )
+    row = result.one_or_none()
+    if row is None or int(row.token_version or 0) != token_data.token_version:
+        return None
+
+    return AuthenticatedUser(
+        id=row.id,
+        email=row.email,
+        role=row.role,
+        is_active=bool(row.is_active),
+        locked_until=row.locked_until,
+        token_version=int(row.token_version or 0),
+    )
+
+
+async def authenticate_token(
+    token: str,
+    *,
+    expected_type: str = "access",
+    session_factory: AsyncSessionFactory | None = None,
+) -> Optional[AuthenticatedUser]:
+    """Verify a JWT and resolve it against the account's current token version."""
+    token_data = verify_token(token, expected_type=expected_type)
+    if token_data is None:
+        return None
+
+    factory = session_factory or get_async_session_factory()
+    async with open_async_session(factory) as db:
+        return await get_active_user_for_token(db, token_data)
+
+
 async def authenticate_user(
     session_factory: AsyncSessionFactory,
     email: str,
@@ -161,6 +221,7 @@ async def authenticate_user(
                 User.role,
                 User.is_active,
                 User.locked_until,
+                User.token_version,
                 User.failed_login_attempts,
             ).where(User.email == email)
         )
@@ -174,6 +235,7 @@ async def authenticate_user(
         role=row.role,
         is_active=bool(row.is_active),
         locked_until=row.locked_until,
+        token_version=int(row.token_version or 0),
     )
     stored_hash = row.hashed_password
     failed_login_attempts = int(row.failed_login_attempts or 0)
@@ -302,6 +364,7 @@ def create_token_pair(user: User | AuthenticatedUser) -> dict:
         "sub": str(user.id),  # JWT sub claim must be a string
         "email": user.email,
         "role": user.role,
+        "token_version": int(getattr(user, "token_version", 0) or 0),
     }
 
     access_token, access_exp = create_access_token(token_data)

@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from fastapi import WebSocket
 
 from app.config import settings
-from app.services.core.auth import verify_token
+from app.services.core.auth import authenticate_token
 
 
 logger = logging.getLogger(__name__)
@@ -129,11 +129,11 @@ async def require_websocket_auth(websocket: WebSocket) -> str | None:
         if not token:
             raise WebSocketAuthError(code=4401, reason="Missing WebSocket token")
 
-        token_data = verify_token(token, expected_type="access")
-        if not token_data or token_data.user_id is None:
+        user = await authenticate_token(token, expected_type="access")
+        if user is None:
             raise WebSocketAuthError(code=4401, reason="Invalid WebSocket token")
 
-        return str(token_data.user_id)
+        return str(user.id)
     except WebSocketAuthError as exc:
         logger.warning(
             "WebSocket rejected: path=%s code=%s reason=%s origin=%s backend_origin=%s",

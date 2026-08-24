@@ -10,12 +10,21 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.routers.aui import aui_websocket
+from app.api.security import websocket_auth
 from app.services.core.auth import create_access_token
 
 pytestmark = pytest.mark.usefixtures("fast_aui_streaming")
 
 app = FastAPI()
 app.include_router(aui_websocket.router)
+
+
+@pytest.fixture(autouse=True)
+def authenticated_websocket_user(monkeypatch):
+    async def authenticate_token(*_args, **_kwargs):
+        return type("AuthenticatedUser", (), {"id": 1})()
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
 
 
 def _ws_token() -> str:

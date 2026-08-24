@@ -36,8 +36,7 @@ describe("AuthService API errors", () => {
 
     await expect(
       service.get("/api/content/units/epub?item_id=book&include_status=true"),
-    )
-      .rejects.toMatchObject({
+    ).rejects.toMatchObject({
       name: "ApiError",
       status: 422,
       message: "Local book conversion failed",
@@ -72,11 +71,60 @@ describe("AuthService access token subscriptions", () => {
       throw new Error("render listener failed");
     });
 
-    await expect(service.setAccessToken("fresh-token", 900)).resolves.toBeUndefined();
+    await expect(
+      service.setAccessToken("fresh-token", 900),
+    ).resolves.toBeUndefined();
     expect(memoryStorage.setItem).toHaveBeenCalledWith(
       "access_token",
       "fresh-token",
     );
+  });
+});
+
+describe("AuthService password changes", () => {
+  it("persists the rotated session returned after a password change", async () => {
+    const values = new Map<string, string>([
+      ["access_token", "old-access"],
+      ["refresh_token", "old-refresh"],
+      ["token_expiry", String(Date.now() + 300_000)],
+    ]);
+    const storage = {
+      getItem: vi.fn((key: string) => values.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => {
+        values.set(key, value);
+      }),
+      removeItem: vi.fn((key: string) => {
+        values.delete(key);
+      }),
+    };
+    const service = new AuthService(storage);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          message: "Password changed successfully",
+          access_token: "rotated-access",
+          refresh_token: "rotated-refresh",
+          token_type: "bearer",
+          expires_in: 900,
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await service.changePassword("old-password", "new-password");
+
+    expect(values.get("access_token")).toBe("rotated-access");
+    expect(values.get("refresh_token")).toBe("rotated-refresh");
+    expect(Number(values.get("token_expiry"))).toBeGreaterThan(Date.now());
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer old-access",
+    );
+    expect(init.credentials).toBe("include");
   });
 });
 
@@ -115,7 +163,9 @@ describe("AuthService headers", () => {
 
   it("preserves custom headers passed as a Headers instance", async () => {
     const service = new AuthService(memoryStorage);
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await service.authFetch("/api/content/continue", {
@@ -183,7 +233,9 @@ describe("AuthService headers", () => {
     service.setRequestHeadersProvider(() => ({
       "X-Lumora-Local-Profile-Id": "provider-profile",
     }));
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await service.authFetch("/api/content/continue", {

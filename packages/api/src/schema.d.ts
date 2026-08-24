@@ -7327,6 +7327,25 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /**
+         * PasswordChangeResponse
+         * @description Successful password change with a rotated current session.
+         */
+        PasswordChangeResponse: {
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            /** Expires In */
+            expires_in: number;
+            /** Message */
+            message: string;
+        };
         /** PerformancePodcastChannel */
         PerformancePodcastChannel: {
             /** Feed Id */
@@ -9995,9 +10014,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PasswordChangeResponse"];
                 };
             };
             /** @description Validation Error */

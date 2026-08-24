@@ -113,6 +113,12 @@ class TokenResponse(BaseModel):
     expires_in: int  # Seconds until access_token expires
 
 
+class PasswordChangeResponse(TokenResponse):
+    """Successful password change with a rotated current session."""
+
+    message: str
+
+
 class RefreshTokenRequest(BaseModel):
     """Request new access token using refresh token."""
 
@@ -126,6 +132,7 @@ class TokenData(BaseModel):
     email: Optional[str] = None
     role: str = "user"
     token_type: str = "access"  # "access" or "refresh"
+    token_version: int = 0
 
 
 # --- Profile Update ---

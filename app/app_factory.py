@@ -25,7 +25,7 @@ from app.api.router import api_router
 from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.core.access_log_filter import redact_sensitive_validation_errors
-from app.services.core.auth import verify_token
+from app.services.core.auth import authenticate_token
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.dictionary.managed_service import (
     create_managed_dictionary_service_controller,
@@ -921,7 +921,7 @@ def register_remote_log_route(app: FastAPI) -> None:
         }
         return request_origin in allowed_origins
 
-    def _request_has_valid_access_token(request: Request) -> bool:
+    async def _request_has_valid_access_token(request: Request) -> bool:
         authorization = request.headers.get("authorization", "")
         if not authorization.lower().startswith("bearer "):
             return False
@@ -930,15 +930,14 @@ def register_remote_log_route(app: FastAPI) -> None:
         if not token:
             return False
 
-        token_data = verify_token(token, expected_type="access")
-        return token_data is not None and token_data.user_id is not None
+        return await authenticate_token(token, expected_type="access") is not None
 
     @app.post("/api/logs")
     async def receive_remote_log(
         log: RemoteLog,
         request: Request,
     ):
-        is_authenticated = _request_has_valid_access_token(request)
+        is_authenticated = await _request_has_valid_access_token(request)
         if not _can_accept_remote_log(request, is_authenticated=is_authenticated):
             request_origin = request.headers.get("origin", "")
             request_base_origin = str(request.base_url)

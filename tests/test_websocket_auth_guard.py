@@ -27,19 +27,17 @@ def client(monkeypatch) -> TestClient:
 
 
 def _mock_valid_token(monkeypatch):
-    monkeypatch.setattr(
-        websocket_auth,
-        "verify_token",
-        lambda token, expected_type="access": SimpleNamespace(user_id=1),
-    )
+    async def authenticate_token(*_args, **_kwargs):
+        return SimpleNamespace(id=1)
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
 
 
 def _mock_invalid_token(monkeypatch):
-    monkeypatch.setattr(
-        websocket_auth,
-        "verify_token",
-        lambda token, expected_type="access": None,
-    )
+    async def authenticate_token(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
 
 
 @pytest.mark.parametrize(
