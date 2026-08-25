@@ -41,6 +41,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-expo-audio-playback",
+      "./plugins/with-windows-cxx-staging",
       "expo-audio",
       [
         "react-native-audio-api",
