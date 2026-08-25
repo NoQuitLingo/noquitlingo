@@ -1433,6 +1433,59 @@ describe("NativeReadingRenderer", () => {
     expect(latestFlatListProps().maxToRenderPerBatch).toBe(4);
   });
 
+  it("keeps restored FlatList geometry after a transient initial anchor clears", () => {
+    const restoredNodes: NativeReadingNode[] = [
+      {
+        kind: "heading",
+        nodeId: "heading:leading-0",
+        blockIndex: -4,
+        text: "Leading zero",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-1",
+        blockIndex: -3,
+        text: "Leading one",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-2",
+        blockIndex: -2,
+        text: "Leading two",
+        level: 2,
+      },
+      {
+        kind: "heading",
+        nodeId: "heading:leading-3",
+        blockIndex: -1,
+        text: "Leading three",
+        level: 2,
+      },
+      ...nodes,
+    ];
+    const renderReader = (initialSentenceIndex?: number) => (
+      <NativeReadingRenderer
+        nodes={restoredNodes}
+        sentenceToNodeIndex={{ 0: 5, 1: 5 }}
+        getCollocations={() => []}
+        initialSentenceIndex={initialSentenceIndex}
+      />
+    );
+    const tree = renderTree(renderReader(1));
+    const restoredGetItemLayout = latestFlatListProps().getItemLayout;
+
+    act(() => {
+      tree.rerender(renderReader());
+    });
+
+    expect(latestFlatListProps().initialScrollIndex).toBe(2);
+    expect(latestFlatListProps().getItemLayout).toBe(restoredGetItemLayout);
+    expect(latestFlatListProps().initialNumToRender).toBe(7);
+    expect(latestFlatListProps().maxToRenderPerBatch).toBe(4);
+  });
+
   it("reuses measured geometry when restored rows leave the render window", () => {
     const restoredNodes: NativeReadingNode[] = [
       {
@@ -1607,43 +1660,107 @@ describe("NativeReadingRenderer", () => {
     expect(legendListApi.scrollToOffset).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies restored jumps only after a measured fine adjustment", () => {
-    legendListApi.scrollToIndex.mockClear();
-    legendListApi.scrollToOffset.mockClear();
-    const onSettled = vi.fn();
+  it("notifies restored jumps only after measured geometry stays quiet", () => {
+    vi.useFakeTimers();
+    try {
+      legendListApi.scrollToIndex.mockClear();
+      legendListApi.scrollToOffset.mockClear();
+      const onSettled = vi.fn();
 
-    const rendererRef = React.createRef<NativeReadingRendererHandle>();
-    renderTree(
-      <NativeReadingRenderer
-        ref={rendererRef}
-        nodes={nodes}
-        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
-        getCollocations={() => []}
-      />,
-    );
+      const rendererRef = React.createRef<NativeReadingRendererHandle>();
+      renderTree(
+        <NativeReadingRenderer
+          ref={rendererRef}
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          getCollocations={() => []}
+        />,
+      );
 
-    act(() => {
-      rendererRef.current?.jumpToSentence(1, {
-        animated: false,
-        align: "center",
-        preferItemIndex: true,
-        onSettled,
+      act(() => {
+        rendererRef.current?.jumpToSentence(1, {
+          animated: false,
+          align: "center",
+          preferItemIndex: true,
+          onSettled,
+        });
       });
-    });
 
-    expect(onSettled).not.toHaveBeenCalled();
+      expect(onSettled).not.toHaveBeenCalled();
 
-    act(() => {
-      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
-    });
+      act(() => {
+        fireSentenceLayout("sentence-1", { y: 88, height: 34 });
+        vi.advanceTimersByTime(400);
+      });
+      expect(onSettled).not.toHaveBeenCalled();
 
-    expect(onSettled).toHaveBeenCalledTimes(1);
+      act(() => {
+        latestFlatListProps().onContentSizeChange?.(360, 1400);
+        vi.advanceTimersByTime(499);
+      });
+      expect(onSettled).not.toHaveBeenCalled();
 
-    act(() => {
-      latestFlatListProps().onContentSizeChange?.(360, 1400);
-    });
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(onSettled).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    expect(onSettled).toHaveBeenCalledTimes(1);
+  it("defers publishing a pending restore target until positioning settles", () => {
+    vi.useFakeTimers();
+    try {
+      const onSettled = vi.fn();
+      const onVisibleSentenceChange = vi.fn();
+      const rendererRef = React.createRef<NativeReadingRendererHandle>();
+      renderTree(
+        <NativeReadingRenderer
+          ref={rendererRef}
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          getCollocations={() => []}
+          onVisibleSentenceChange={onVisibleSentenceChange}
+        />,
+      );
+
+      act(() => {
+        latestFlatListProps().onLayout?.({
+          nativeEvent: { layout: { height: 100 } },
+        });
+        const CellRenderer = latestFlatListProps().CellRendererComponent;
+        CellRenderer({ index: 1, children: null }).props.onLayout({
+          nativeEvent: { layout: { y: 0, height: 176 } },
+        });
+        fireSentenceLayout("sentence-1", { y: 10, height: 34 });
+        latestFlatListProps().onContentSizeChange?.(360, 1400);
+      });
+      onVisibleSentenceChange.mockClear();
+
+      act(() => {
+        rendererRef.current?.jumpToSentence(1, {
+          animated: false,
+          align: "center",
+          onSettled,
+        });
+        latestFlatListProps().onViewableItemsChanged?.({
+          viewableItems: [{ index: 1, item: nodes[1] }],
+        });
+      });
+
+      expect(onVisibleSentenceChange).not.toHaveBeenCalledWith(1);
+      expect(onSettled).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+
+      expect(onSettled).toHaveBeenCalledTimes(1);
+      expect(onVisibleSentenceChange).toHaveBeenCalledWith(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("retries coarse sentence jumps as dynamic content size grows before target layout mounts", () => {
@@ -1786,6 +1903,58 @@ describe("NativeReadingRenderer", () => {
     expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(2, {
       animated: false,
       offset: 215,
+    });
+  });
+
+  it("keeps measured target cell geometry authoritative during corrections", () => {
+    legendListApi.scrollToOffset.mockClear();
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      latestFlatListProps().onLayout?.({
+        nativeEvent: { layout: { height: 300 } },
+      });
+      const CellRenderer = latestFlatListProps().CellRendererComponent;
+      CellRenderer({ index: 1, children: null }).props.onLayout({
+        nativeEvent: { layout: { y: 500, height: 176 } },
+      });
+      fireSentenceLayout("sentence-1", { y: 88, height: 34 });
+      rendererRef.current?.jumpToSentence(1, {
+        animated: false,
+        align: "center",
+      });
+    });
+
+    positionAtIndex.mockReturnValue(260);
+    act(() => {
+      latestFlatListProps().onContentSizeChange?.(360, 1400);
+    });
+    act(() => {
+      const CellRenderer = latestFlatListProps().CellRendererComponent;
+      CellRenderer({ index: 1, children: null }).props.onLayout({
+        nativeEvent: { layout: { y: 520, height: 176 } },
+      });
+    });
+
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(1, {
+      animated: false,
+      offset: 455,
+    });
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(2, {
+      animated: false,
+      offset: 455,
+    });
+    expect(legendListApi.scrollToOffset).toHaveBeenNthCalledWith(3, {
+      animated: false,
+      offset: 475,
     });
   });
 

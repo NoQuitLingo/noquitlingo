@@ -131,6 +131,7 @@ type PendingJump = {
 type ItemLayout = {
   y: number;
   height: number;
+  measured: boolean;
 };
 
 type NativeReadingItemRange = {
@@ -139,6 +140,8 @@ type NativeReadingItemRange = {
 };
 
 const PENDING_JUMP_EXPIRE_MS = 5000;
+const PENDING_JUMP_SETTLE_QUIET_MS = 500;
+const PENDING_JUMP_SETTLE_RETRY_MS = 100;
 const SCROLL_IDLE_MS = 500;
 const SCROLL_ACTIVE_REPORT_INTERVAL_MS = 96;
 const BENCHMARK_SCROLL_REPORT_INTERVAL_MS = 120;
@@ -781,11 +784,27 @@ export const NativeReadingRenderer = forwardRef<
     resumeItemIndex === undefined
       ? undefined
       : Math.max(resumeItemIndex - RESTORED_INITIAL_RENDER_LEADING_ITEMS, 0);
+  // Article Review receives its session anchor after this component first
+  // mounts, then clears that transient value as soon as positioning begins.
+  // Keep the restored FlatList geometry contract stable for this renderer's
+  // lifetime; toggling getItemLayout off mid-jump forces the entire virtual
+  // extent to be recomputed while the target is still settling.
+  const restoredInitialItemIndexRef = useRef<number | undefined>(undefined);
+  if (
+    restoredInitialItemIndexRef.current === undefined &&
+    initialItemIndex !== undefined
+  ) {
+    restoredInitialItemIndexRef.current = initialItemIndex;
+  }
+  const restoredInitialItemIndex = restoredInitialItemIndexRef.current;
 
   const getItemOffset = useCallback(
     (itemIndex: number, refresh = false) => {
       const measuredLayout = itemLayoutsRef.current.get(itemIndex);
-      if (typeof measuredLayout?.y === "number" && !refresh) {
+      if (
+        typeof measuredLayout?.y === "number" &&
+        (!refresh || measuredLayout.measured)
+      ) {
         return measuredLayout.y;
       }
 
@@ -800,6 +819,7 @@ export const NativeReadingRenderer = forwardRef<
             (nodes[itemIndex]
               ? getEstimatedReadingItemSize(itemIndex, nodes[itemIndex])
               : 0),
+          measured: false,
           y: offset,
         });
         return offset;
@@ -869,6 +889,19 @@ export const NativeReadingRenderer = forwardRef<
         scrollOffsetRef.current,
         viewportAnchorOffset,
       );
+
+      const pendingJump = pendingJumpRef.current;
+      const shouldDeferPendingTarget =
+        activeSentenceIndex !== null &&
+        typeof pendingJump?.onSettled === "function" &&
+        !pendingJump.settledNotified &&
+        activeSentenceIndex === pendingJump.sentenceIndex;
+      if (shouldDeferPendingTarget) {
+        // Article Review treats this callback as a positioning fallback. Do not
+        // publish the target merely because it crossed the viewport while
+        // measured rows and deferred decorations are still settling.
+        return true;
+      }
 
       if (
         activeSentenceIndex !== null &&
@@ -963,26 +996,80 @@ export const NativeReadingRenderer = forwardRef<
     }
   }, [sentenceOwnerRevision]);
 
-  const notifyPendingJumpSettled = useCallback((sentenceIndex: number) => {
-    const pendingJump = pendingJumpRef.current;
-    if (
-      !pendingJump ||
-      pendingJump.sentenceIndex !== sentenceIndex ||
-      pendingJump.settledNotified
-    ) {
-      return;
-    }
+  const notifyPendingJumpSettled = useCallback(
+    (sentenceIndex: number) => {
+      const pendingJump = pendingJumpRef.current;
+      if (
+        !pendingJump ||
+        pendingJump.sentenceIndex !== sentenceIndex ||
+        pendingJump.settledNotified
+      ) {
+        return;
+      }
 
-    pendingJumpRef.current = {
-      ...pendingJump,
-      settledNotified: true,
-    };
-    if (pendingJumpSettleTimerRef.current !== null) {
-      clearTimeout(pendingJumpSettleTimerRef.current);
-      pendingJumpSettleTimerRef.current = null;
-    }
-    pendingJump.onSettled?.();
-  }, []);
+      pendingJumpRef.current = {
+        ...pendingJump,
+        settledNotified: true,
+      };
+      if (pendingJumpSettleTimerRef.current !== null) {
+        clearTimeout(pendingJumpSettleTimerRef.current);
+        pendingJumpSettleTimerRef.current = null;
+      }
+      pendingJump.onSettled?.();
+      reportActiveSentence(true);
+    },
+    [reportActiveSentence],
+  );
+
+  const schedulePendingJumpSettled = useCallback(
+    (sentenceIndex: number) => {
+      const pendingJump = pendingJumpRef.current;
+      if (
+        !pendingJump ||
+        pendingJump.sentenceIndex !== sentenceIndex ||
+        pendingJump.settledNotified
+      ) {
+        return;
+      }
+      if (!pendingJump.onSettled) {
+        notifyPendingJumpSettled(sentenceIndex);
+        return;
+      }
+      if (pendingJumpSettleTimerRef.current !== null) {
+        clearTimeout(pendingJumpSettleTimerRef.current);
+      }
+
+      const settleWhenIdle = () => {
+        pendingJumpSettleTimerRef.current = null;
+        const latestPendingJump = pendingJumpRef.current;
+        if (
+          !latestPendingJump ||
+          latestPendingJump.sentenceIndex !== sentenceIndex ||
+          latestPendingJump.settledNotified
+        ) {
+          return;
+        }
+        if (
+          Date.now() <= latestPendingJump.expiresAt &&
+          (isScrollActiveRef.current ||
+            pendingCollocationListenersRef.current.size > 0)
+        ) {
+          pendingJumpSettleTimerRef.current = setTimeout(
+            settleWhenIdle,
+            PENDING_JUMP_SETTLE_RETRY_MS,
+          );
+          return;
+        }
+        notifyPendingJumpSettled(sentenceIndex);
+      };
+
+      pendingJumpSettleTimerRef.current = setTimeout(
+        settleWhenIdle,
+        PENDING_JUMP_SETTLE_QUIET_MS,
+      );
+    },
+    [notifyPendingJumpSettled],
+  );
 
   const performFineAdjustment = useCallback(
     (
@@ -1021,13 +1108,13 @@ export const NativeReadingRenderer = forwardRef<
         animated,
         align: options.align ?? "start",
       });
-      notifyPendingJumpSettled(sentenceIndex);
+      schedulePendingJumpSettled(sentenceIndex);
       if (!options.keepPending) {
         pendingJumpRef.current = null;
       }
       return true;
     },
-    [getSentenceAbsoluteOffset, notifyPendingJumpSettled],
+    [getSentenceAbsoluteOffset, schedulePendingJumpSettled],
   );
 
   const performCoarseAdjustment = useCallback(
@@ -1424,6 +1511,7 @@ export const NativeReadingRenderer = forwardRef<
           typeof height === "number" && Number.isFinite(height) ? height : 0;
         itemLayoutsRef.current.set(itemIndex, {
           height: itemHeight,
+          measured: true,
           y,
         });
         const node = nodes[itemIndex];
@@ -1871,14 +1959,20 @@ export const NativeReadingRenderer = forwardRef<
         keyExtractor={(item: NativeReadingNode) => item.nodeId}
         renderItem={renderItem}
         getItemLayout={
-          initialItemIndex === undefined ? undefined : getAdaptiveItemLayout
+          restoredInitialItemIndex === undefined
+            ? undefined
+            : getAdaptiveItemLayout
         }
-        initialScrollIndex={initialItemIndex}
+        initialScrollIndex={restoredInitialItemIndex}
         initialNumToRender={
-          initialItemIndex === undefined ? 1 : RESTORED_INITIAL_RENDER_COUNT
+          restoredInitialItemIndex === undefined
+            ? 1
+            : RESTORED_INITIAL_RENDER_COUNT
         }
         maxToRenderPerBatch={
-          initialItemIndex === undefined ? 1 : RESTORED_MAX_RENDER_PER_BATCH
+          restoredInitialItemIndex === undefined
+            ? 1
+            : RESTORED_MAX_RENDER_PER_BATCH
         }
         removeClippedSubviews={false}
         scrollEventThrottle={16}
