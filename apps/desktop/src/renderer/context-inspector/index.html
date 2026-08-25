@@ -7,87 +7,104 @@
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Lumora Context Inspector</title>
+    <title>Lumora Current Activity Inspector</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main id="interactive" class="stage" data-state="disconnected">
-      <section id="panel" class="panel" hidden aria-label="Context diagnostics">
+      <section id="panel" class="panel" hidden aria-label="学习动态与诊断">
         <header class="panel-header">
           <div>
             <p class="eyebrow">LUMORA · LOCAL ONLY</p>
-            <h1>Context Inspector</h1>
+            <h1>学习动态</h1>
           </div>
           <button
             id="close"
             class="icon-button"
             type="button"
-            aria-label="Close Context Inspector"
+            aria-label="Close Current Activity Inspector"
           >
             ×
           </button>
         </header>
 
-        <section class="active-card" data-testid="active-context">
-          <span class="section-label">CURRENT CONTEXT</span>
-          <strong id="active-title">等待 Context…</strong>
-          <span id="active-detail" class="muted">尚无活跃 Source</span>
-          <span id="active-focus" class="context-summary"
-            >尚无 resource / focus</span
-          >
-        </section>
-
-        <section class="diagnostic-grid">
-          <div>
-            <span>Producers</span><strong id="producer-count">0</strong>
-          </div>
-          <div><span>Sources</span><strong id="source-count">0</strong></div>
-          <div><span>Events</span><strong id="event-count">0</strong></div>
-          <div><span>Signals</span><strong id="signal-count">0</strong></div>
-        </section>
-
-        <section
-          id="coverage"
-          class="coverage"
-          hidden
-          data-testid="coverage-gap"
-        ></section>
-
         <section class="timeline-section">
-          <div class="section-heading">
-            <span class="section-label">CONTEXT PRODUCERS</span>
-            <span id="freshness" class="status-pill">offline</span>
-          </div>
-          <div id="producers" class="timeline empty">暂无 Producer</div>
-        </section>
-
-        <section class="timeline-section">
-          <span class="section-label">REGISTERED SOURCES</span>
-          <div id="sources" class="timeline empty">暂无 Source</div>
-        </section>
-
-        <section class="timeline-section">
-          <span class="section-label">RECENT CONTEXT EVENTS</span>
-          <div id="events" class="timeline empty" data-testid="context-events">
-            暂无 Event
-          </div>
-        </section>
-
-        <section class="timeline-section">
-          <span class="section-label">DERIVED BEHAVIOR SIGNALS</span>
+          <span class="section-label">正在进行</span>
           <div
-            id="signals"
+            id="ongoing"
             class="timeline empty"
-            data-testid="derived-signals"
+            data-testid="ongoing-activity"
           >
-            暂无 Signal
+            暂时没有正在进行的学习活动
           </div>
         </section>
 
-        <section class="timeline-section diagnostics-section">
-          <span class="section-label">CAPTURE DIAGNOSTICS</span>
-          <div id="diagnostics" class="diagnostics-copy">无异常</div>
+        <section class="timeline-section">
+          <span class="section-label">刚刚发生</span>
+          <div id="recent" class="timeline empty" data-testid="recent-activity">
+            最近没有新的学习活动
+          </div>
         </section>
+
+        <details class="advanced" data-testid="advanced-diagnostics">
+          <summary>Advanced diagnostics</summary>
+
+          <section
+            id="coverage"
+            class="coverage"
+            hidden
+            data-testid="coverage-gap"
+          ></section>
+
+          <section class="diagnostic-grid" aria-label="Activity summary">
+            <div><span>Sources</span><strong id="source-count">0</strong></div>
+            <div>
+              <span>Background</span><strong id="background-count">0</strong>
+            </div>
+            <div><span>Recent</span><strong id="recent-count">0</strong></div>
+            <div><span>Facts</span><strong id="fact-count">0</strong></div>
+          </section>
+
+          <section class="timeline-section">
+            <div class="section-heading">
+              <span class="section-label">ACTIVITY PRODUCERS</span>
+              <span id="freshness" class="status-pill">offline</span>
+            </div>
+            <div id="producers" class="timeline empty">暂无 Producer</div>
+          </section>
+
+          <section class="timeline-section">
+            <span class="section-label">REGISTERED SOURCES</span>
+            <div id="sources" class="timeline empty">暂无 Source</div>
+          </section>
+
+          <section class="timeline-section">
+            <span class="section-label">RECENT ACTIVITY ITEMS</span>
+            <div
+              id="recent-details"
+              class="timeline empty"
+              data-testid="raw-recent-activity"
+            >
+              暂无 Recent Activity Item
+            </div>
+          </section>
+
+          <section class="timeline-section">
+            <span class="section-label">INTERNAL CONFIRMED FACTS</span>
+            <div
+              id="facts"
+              class="timeline empty"
+              data-testid="raw-activity-facts"
+            >
+              暂无 Fact
+            </div>
+          </section>
+
+          <section class="timeline-section diagnostics-section">
+            <span class="section-label">RUNTIME DIAGNOSTICS</span>
+            <div id="diagnostics" class="diagnostics-copy">无异常</div>
+          </section>
+        </details>
       </section>
 
       <div
@@ -96,16 +113,16 @@
         hidden
         role="status"
         aria-live="polite"
-        data-testid="context-narration"
+        data-testid="activity-narration"
       >
-        Context Inspector 等待连接
+        Current Activity Inspector 等待连接
       </div>
 
       <button
         id="lumen"
         class="lumen"
         type="button"
-        aria-label="Toggle Context diagnostics"
+        aria-label="Toggle learning activity inspector"
         aria-expanded="false"
       >
         <svg

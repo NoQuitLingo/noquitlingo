@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  mediaContext,
-  reviewContext,
-  type LearningContextResourceRef,
-} from "@lumoralingo/shared";
+  mediaActivity,
+  reviewActivity,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -32,8 +32,7 @@ import { bindPodcastReviewLoop } from "./podcastReviewLoop";
 import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 import { useGlobalState } from "../../context/GlobalContext";
 import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
-import { emitLearningContextEvent } from "../../utils/learningContext";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface PodcastReviewItem {
   id: number;
@@ -370,7 +369,7 @@ export default function PodcastEpisodeReviewView({
     () => getPodcastReviewEpisodeId(effectiveItem),
     [effectiveItem],
   );
-  const reviewResource = useMemo<LearningContextResourceRef | null>(() => {
+  const reviewResource = useMemo<ActivityResourceRef | null>(() => {
     if (!effectiveItem) return null;
     return {
       type: "review_set",
@@ -565,15 +564,13 @@ export default function PodcastEpisodeReviewView({
         });
         reviewContextSequenceRef.current = 0;
         terminalReviewSessionRef.current = null;
-        emitLearningContextEvent(
-          reviewContext.events.sessionStarted({
-            sourceId: "web:podcast-review",
-            reviewSessionId: String(nextSessionId),
-            reviewMode: "podcast",
-            sequence: ++reviewContextSequenceRef.current,
-            initialItemCount: effectiveSignals.length,
-          }),
-        );
+        reviewActivity.sessionStarted({
+          sourceId: "web:podcast-review",
+          reviewSessionId: String(nextSessionId),
+          reviewMode: "podcast",
+          sequence: ++reviewContextSequenceRef.current,
+          initialItemCount: effectiveSignals.length,
+        });
         setSessionId(nextSessionId);
         setCurrentIndex(resumeState.currentIndex);
         setCompletedSignalKeys(resumeState.completedSignalKeys);
@@ -649,7 +646,7 @@ export default function PodcastEpisodeReviewView({
         audio?.duration,
       );
       if (!audio || !loopWindow) {
-        return;
+        return false;
       }
 
       segmentStartAtRef.current = loopWindow.startTime;
@@ -658,8 +655,10 @@ export default function PodcastEpisodeReviewView({
       audio.currentTime = loopWindow.startTime;
       try {
         await audio.play();
+        return true;
       } catch (error) {
         console.warn("[PodcastEpisodeReviewView] Playback failed:", error);
+        return false;
       }
     },
     [],
@@ -675,41 +674,38 @@ export default function PodcastEpisodeReviewView({
       ) {
         return;
       }
-      emitLearningContextEvent(
-        reviewContext.events.answerSubmitted({
-          sourceId: "web:podcast-review",
-          resource: reviewResource,
-          reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
-          action,
-          kind,
-          reviewMode: "podcast",
-          trigger: "explicit",
-          outcomeAuthority: "session_state",
-          reviewSessionId: contextReviewSessionId,
-          sequence: ++reviewContextSequenceRef.current,
-          sentence: activeSignal.sentence_text,
-        }),
-      );
+      reviewActivity.responseRecorded({
+        sourceId: "web:podcast-review",
+        resource: reviewResource,
+        reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+        action,
+        kind,
+        reviewMode: "podcast",
+        trigger: "explicit",
+        outcomeAuthority: "session_state",
+        reviewSessionId: contextReviewSessionId,
+        sequence: ++reviewContextSequenceRef.current,
+        sentence: activeSignal.sentence_text,
+      });
     },
     [activeSignal, contextReviewSessionId, effectiveItem, reviewResource],
   );
 
   const handleReplay = useCallback(
     (playbackRate: number, triggerDetail: string) => {
-      if (activeSignal && reviewResource) {
-        emitLearningContextEvent(
-          mediaContext.events.segmentReplayed({
-            sourceId: "web:podcast-review",
-            resource: reviewResource,
-            segmentIndex: activeSignal.sentence_index,
-            startSec: activeSignal.start_time_seconds ?? undefined,
-            endSec: activeSignal.end_time_seconds ?? undefined,
-            trigger: "button",
-            triggerDetail,
-          }),
-        );
-      }
-      void playSignal(activeSignal, playbackRate);
+      void (async () => {
+        const played = await playSignal(activeSignal, playbackRate);
+        if (!played || !activeSignal || !reviewResource) return;
+        mediaActivity.segmentReplayed({
+          sourceId: "web:podcast-review",
+          resource: reviewResource,
+          segmentIndex: activeSignal.sentence_index,
+          startSec: activeSignal.start_time_seconds ?? undefined,
+          endSec: activeSignal.end_time_seconds ?? undefined,
+          trigger: "button",
+          triggerDetail,
+        });
+      })();
     },
     [activeSignal, playSignal, reviewResource],
   );
@@ -726,19 +722,17 @@ export default function PodcastEpisodeReviewView({
     const key = getSignalKey(activeSignal);
     if (revealedKeys.has(key)) return;
 
-    emitLearningContextEvent(
-      reviewContext.events.contextRevealed({
-        sourceId: "web:podcast-review",
-        resource: reviewResource,
-        reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
-        reviewMode: "podcast",
-        reviewSessionId: contextReviewSessionId,
-        sequence: ++reviewContextSequenceRef.current,
-        trigger: "sentence_reveal",
-        sentence: activeSignal.sentence_text,
-      }),
-    );
     setRevealedKeys((prev) => new Set(prev).add(key));
+    reviewActivity.contextRevealed({
+      sourceId: "web:podcast-review",
+      resource: reviewResource,
+      reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+      reviewMode: "podcast",
+      reviewSessionId: contextReviewSessionId,
+      sequence: ++reviewContextSequenceRef.current,
+      trigger: "sentence_reveal",
+      sentence: activeSignal.sentence_text,
+    });
   }, [
     activeSignal,
     contextReviewSessionId,
@@ -779,18 +773,16 @@ export default function PodcastEpisodeReviewView({
       reviewResource &&
       contextReviewSessionId
     ) {
-      emitLearningContextEvent(
-        reviewContext.events.contextRevealed({
-          sourceId: "web:podcast-review",
-          resource: reviewResource,
-          reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
-          reviewMode: "podcast",
-          reviewSessionId: contextReviewSessionId,
-          sequence: ++reviewContextSequenceRef.current,
-          trigger: "still_unclear",
-          sentence: activeSignal.sentence_text,
-        }),
-      );
+      reviewActivity.contextRevealed({
+        sourceId: "web:podcast-review",
+        resource: reviewResource,
+        reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+        reviewMode: "podcast",
+        reviewSessionId: contextReviewSessionId,
+        sequence: ++reviewContextSequenceRef.current,
+        trigger: "still_unclear",
+        sentence: activeSignal.sentence_text,
+      });
     }
     setSessionFailCounts((prev) => ({
       ...prev,
@@ -842,22 +834,20 @@ export default function PodcastEpisodeReviewView({
     if (effectiveItem && reviewResource && contextReviewSessionId) {
       const nextSignal =
         nextIndex >= 0 ? effectiveSignals[nextIndex] : undefined;
-      emitLearningContextEvent(
-        reviewContext.events.itemAdvanced({
-          sourceId: "web:podcast-review",
-          resource: reviewResource,
-          reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
-          toItemId: nextSignal
-            ? `${effectiveItem.id}:${nextSignal.sentence_index}`
-            : undefined,
-          reviewMode: "podcast",
-          reviewSessionId: contextReviewSessionId,
-          sequence: ++reviewContextSequenceRef.current,
-          reason: "got_it_next",
-          queueCompleted: nextIndex < 0,
-          sentence: activeSignal.sentence_text,
-        }),
-      );
+      reviewActivity.itemAdvanced({
+        sourceId: "web:podcast-review",
+        resource: reviewResource,
+        reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+        toItemId: nextSignal
+          ? `${effectiveItem.id}:${nextSignal.sentence_index}`
+          : undefined,
+        reviewMode: "podcast",
+        reviewSessionId: contextReviewSessionId,
+        sequence: ++reviewContextSequenceRef.current,
+        reason: "got_it_next",
+        queueCompleted: nextIndex < 0,
+        sentence: activeSignal.sentence_text,
+      });
     }
     setCompletedSignalKeys(nextCompletedSignalKeys);
     if (nextIndex < 0) {
@@ -913,15 +903,13 @@ export default function PodcastEpisodeReviewView({
         },
       });
       terminalReviewSessionRef.current = String(sessionId);
-      emitLearningContextEvent(
-        reviewContext.events.sessionCompleted({
-          sourceId: "web:podcast-review",
-          reviewSessionId: String(sessionId),
-          reviewMode: "podcast",
-          sequence: ++reviewContextSequenceRef.current,
-          reviewedItemCount: effectiveSignals.length,
-        }),
-      );
+      reviewActivity.sessionCompleted({
+        sourceId: "web:podcast-review",
+        reviewSessionId: String(sessionId),
+        reviewMode: "podcast",
+        sequence: ++reviewContextSequenceRef.current,
+        reviewedItemCount: effectiveSignals.length,
+      });
       addToast("Podcast review scheduled", "success");
       navigate("/review?tab=podcast");
     } catch (error) {
@@ -957,16 +945,14 @@ export default function PodcastEpisodeReviewView({
         },
       });
       terminalReviewSessionRef.current = String(sessionId);
-      emitLearningContextEvent(
-        reviewContext.events.sessionExited({
-          sourceId: "web:podcast-review",
-          reviewSessionId: String(sessionId),
-          reviewMode: "podcast",
-          sequence: ++reviewContextSequenceRef.current,
-          reviewedItemCount: completedSignalKeys.length,
-          reason: "abandoned",
-        }),
-      );
+      reviewActivity.sessionExited({
+        sourceId: "web:podcast-review",
+        reviewSessionId: String(sessionId),
+        reviewMode: "podcast",
+        sequence: ++reviewContextSequenceRef.current,
+        reviewedItemCount: completedSignalKeys.length,
+        reason: "abandoned",
+      });
       addToast("Podcast review reset to stage 0", "warning");
       navigate("/review?tab=podcast");
     } catch (error) {
@@ -993,16 +979,14 @@ export default function PodcastEpisodeReviewView({
       terminalReviewSessionRef.current !== currentSessionId
     ) {
       terminalReviewSessionRef.current = currentSessionId;
-      emitLearningContextEvent(
-        reviewContext.events.sessionExited({
-          sourceId: "web:podcast-review",
-          reviewSessionId: currentSessionId,
-          reviewMode: "podcast",
-          sequence: ++reviewContextSequenceRef.current,
-          reviewedItemCount: completedSignalKeys.length,
-          reason: "route_exit",
-        }),
-      );
+      reviewActivity.sessionExited({
+        sourceId: "web:podcast-review",
+        reviewSessionId: currentSessionId,
+        reviewMode: "podcast",
+        sequence: ++reviewContextSequenceRef.current,
+        reviewedItemCount: completedSignalKeys.length,
+        reason: "route_exit",
+      });
     }
     navigate("/review?tab=podcast");
   }, [completedSignalKeys.length, navigate, sessionId]);
@@ -1024,10 +1008,10 @@ export default function PodcastEpisodeReviewView({
     isContextVisible,
   });
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-review",
     domain: "review",
-    kind: "review",
+    activity: "reviewing_podcast",
     title: effectiveItem?.title || "Podcast review",
     resource: reviewResource || undefined,
     data: {

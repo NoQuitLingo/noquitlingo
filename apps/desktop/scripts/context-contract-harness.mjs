@@ -5,24 +5,45 @@ const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_POLL_MS = 50;
 const MAX_CAPTURED_UPDATES = 100;
 
-function withoutVolatileCurrentFields(source) {
+function withoutVolatileActivity(activity) {
+  if (!activity) return null;
+  return {
+    domain: activity.domain,
+    activity: activity.activity,
+    title: activity.title,
+    source: {
+      producerId: activity.source?.producerId,
+      producerInstanceId: activity.source?.producerInstanceId,
+      sourceId: activity.source?.sourceId,
+      platform: activity.source?.platform,
+      role: activity.source?.role,
+      attention: activity.source?.attention,
+    },
+    resource: activity.resource,
+    state: activity.state,
+  };
+}
+
+function withoutVolatileSource(source) {
   if (!source) return null;
   return {
     ownerId: source.ownerId,
-    domain: source.domain,
     role: source.role,
     attention: source.attention,
+    signature: source.signature,
     producerId: source.producerId,
     producerInstanceId: source.producerInstanceId,
-    surface: source.surface
+    contribution: source.contribution
       ? {
-          id: source.surface.id,
-          kind: source.surface.kind,
-          title: source.surface.title,
-          priority: source.surface.priority,
-          resource: source.surface.resource,
-          focus: source.surface.focus,
-          metadata: source.surface.metadata,
+          id: source.contribution.id,
+          platform: source.contribution.platform,
+          domain: source.contribution.domain,
+          activity: source.contribution.activity,
+          title: source.contribution.title,
+          priority: source.contribution.priority,
+          resource: source.contribution.resource,
+          state: source.contribution.state,
+          metadata: source.contribution.metadata,
         }
       : undefined,
   };
@@ -34,7 +55,7 @@ function fingerprint(value) {
 
 function withoutVolatileSources(sources) {
   return [...(sources ?? [])]
-    .map(withoutVolatileCurrentFields)
+    .map(withoutVolatileSource)
     .sort((left, right) =>
       `${left?.producerId}:${left?.producerInstanceId}:${left?.ownerId}`.localeCompare(
         `${right?.producerId}:${right?.producerInstanceId}:${right?.ownerId}`,
@@ -42,71 +63,85 @@ function withoutVolatileSources(sources) {
     );
 }
 
-export function diffContextStates(before, after) {
-  const beforeEventIds = new Set(
-    (before?.recentEvents ?? []).map((event) => event.id),
+function withoutVolatileCompanions(companions) {
+  return [...(companions ?? [])]
+    .map(withoutVolatileActivity)
+    .sort((left, right) =>
+      `${left?.source?.producerId}:${left?.source?.sourceId}`.localeCompare(
+        `${right?.source?.producerId}:${right?.source?.sourceId}`,
+      ),
+    );
+}
+
+export function diffActivityStates(before, after) {
+  const beforeFactIds = new Set(
+    (before?.recentFacts ?? []).map((fact) => fact.id),
   );
-  const beforeSignalIds = new Set(
-    (before?.derivedSignals ?? []).map((signal) => signal.id),
+  const beforeRecentItemIds = new Set(
+    (before?.context?.recent ?? []).map((item) => item.id),
   );
-  const newEvents = (after?.recentEvents ?? []).filter(
-    (event) => !beforeEventIds.has(event.id),
+  const newFacts = (after?.recentFacts ?? []).filter(
+    (fact) => !beforeFactIds.has(fact.id),
   );
-  const newSignals = (after?.derivedSignals ?? []).filter(
-    (signal) => !beforeSignalIds.has(signal.id),
+  const newRecentItems = (after?.context?.recent ?? []).filter(
+    (item) => !beforeRecentItemIds.has(item.id),
   );
-  const currentChanged =
-    fingerprint(withoutVolatileCurrentFields(before?.activeSource)) !==
-    fingerprint(withoutVolatileCurrentFields(after?.activeSource));
+  const primaryChanged =
+    fingerprint(withoutVolatileActivity(before?.context?.ongoing?.primary)) !==
+    fingerprint(withoutVolatileActivity(after?.context?.ongoing?.primary));
+  const companionsChanged =
+    fingerprint(
+      withoutVolatileCompanions(before?.context?.ongoing?.companions),
+    ) !==
+    fingerprint(withoutVolatileCompanions(after?.context?.ongoing?.companions));
   const sourcesChanged =
     fingerprint(withoutVolatileSources(before?.sources)) !==
     fingerprint(withoutVolatileSources(after?.sources));
-  const routeChanged = fingerprint(before?.route) !== fingerprint(after?.route);
   const coverageGapChanged =
     fingerprint(before?.coverageGap) !== fingerprint(after?.coverageGap);
 
   return {
-    currentChanged,
+    primaryChanged,
+    companionsChanged,
     sourcesChanged,
-    routeChanged,
     coverageGapChanged,
-    newEvents,
-    newSignals,
+    newFacts,
+    newRecentItems,
     meaningful:
-      currentChanged ||
+      primaryChanged ||
+      companionsChanged ||
       sourcesChanged ||
-      routeChanged ||
       coverageGapChanged ||
-      newEvents.length > 0 ||
-      newSignals.length > 0,
+      newFacts.length > 0 ||
+      newRecentItems.length > 0,
   };
 }
 
 function matchesExpectation(after, delta, expectation = {}) {
-  const active = after?.activeSource;
-  const expectedActive = expectation.activeSource;
-  if (expectedActive) {
+  const primary = after?.context?.ongoing?.primary;
+  const expectedPrimary = expectation.primary;
+  if (expectedPrimary) {
     if (
-      expectedActive.ownerId !== undefined &&
-      active?.ownerId !== expectedActive.ownerId
+      expectedPrimary.sourceId !== undefined &&
+      primary?.source?.sourceId !== expectedPrimary.sourceId
     ) {
       return false;
     }
     if (
-      expectedActive.domain !== undefined &&
-      active?.domain !== expectedActive.domain
+      expectedPrimary.domain !== undefined &&
+      primary?.domain !== expectedPrimary.domain
     ) {
       return false;
     }
     if (
-      expectedActive.surfaceKind !== undefined &&
-      active?.surface?.kind !== expectedActive.surfaceKind
+      expectedPrimary.activity !== undefined &&
+      primary?.activity !== expectedPrimary.activity
     ) {
       return false;
     }
     if (
-      expectedActive.resourceId !== undefined &&
-      active?.surface?.resource?.id !== expectedActive.resourceId
+      expectedPrimary.resourceId !== undefined &&
+      primary?.resource?.id !== expectedPrimary.resourceId
     ) {
       return false;
     }
@@ -119,26 +154,24 @@ function matchesExpectation(after, delta, expectation = {}) {
         (expectedSource.ownerId === undefined ||
           source.ownerId === expectedSource.ownerId) &&
         (expectedSource.domain === undefined ||
-          source.domain === expectedSource.domain) &&
-        (expectedSource.surfaceKind === undefined ||
-          source.surface?.kind === expectedSource.surfaceKind) &&
+          source.contribution?.domain === expectedSource.domain) &&
+        (expectedSource.activity === undefined ||
+          source.contribution?.activity === expectedSource.activity) &&
         (expectedSource.resourceId === undefined ||
-          source.surface?.resource?.id === expectedSource.resourceId),
+          source.contribution?.resource?.id === expectedSource.resourceId),
     );
     if (!matches) return false;
   }
 
-  const newEventTypes = new Set(delta.newEvents.map((event) => event.type));
-  if (
-    expectation.eventTypes?.some((eventType) => !newEventTypes.has(eventType))
-  ) {
+  const newFactTypes = new Set(delta.newFacts.map((fact) => fact.type));
+  if (expectation.factTypes?.some((type) => !newFactTypes.has(type))) {
     return false;
   }
-  const newSignalTypes = new Set(delta.newSignals.map((signal) => signal.type));
+  const availableRecentTypes = new Set(
+    (after?.context?.recent ?? []).map((item) => item.type),
+  );
   if (
-    expectation.signalTypes?.some(
-      (signalType) => !newSignalTypes.has(signalType),
-    )
+    expectation.recentItemTypes?.some((type) => !availableRecentTypes.has(type))
   ) {
     return false;
   }
@@ -160,7 +193,7 @@ function safeArtifactName(label) {
     .slice(0, 80);
 }
 
-export function createContextContractHarness({
+export function createActivityContractHarness({
   inspector,
   artifactDir,
   timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -172,12 +205,12 @@ export function createContextContractHarness({
     inspector.evaluate(() => window.lumoraContextInspector.getState());
 
   const readUpdates = () =>
-    inspector.evaluate(() => window.__lumoraContextContractUpdates ?? []);
+    inspector.evaluate(() => window.__lumoraActivityContractUpdates ?? []);
 
   const writeFailureArtifacts = async (label, payload) => {
     if (!artifactDir) return;
     mkdirSync(artifactDir, { recursive: true });
-    const name = safeArtifactName(label) || "context-contract";
+    const name = safeArtifactName(label) || "activity-contract";
     writeFileSync(
       join(artifactDir, `${name}.json`),
       `${JSON.stringify(payload, null, 2)}\n`,
@@ -195,16 +228,16 @@ export function createContextContractHarness({
     async start() {
       if (started) return;
       await inspector.evaluate((maxUpdates) => {
-        window.__lumoraContextContractUnsubscribe?.();
-        window.__lumoraContextContractUpdates = [];
-        window.__lumoraContextContractUnsubscribe =
+        window.__lumoraActivityContractUnsubscribe?.();
+        window.__lumoraActivityContractUpdates = [];
+        window.__lumoraActivityContractUnsubscribe =
           window.lumoraContextInspector.subscribe((state) => {
-            const updates = window.__lumoraContextContractUpdates ?? [];
+            const updates = window.__lumoraActivityContractUpdates ?? [];
             updates.push(state);
             if (updates.length > maxUpdates) {
               updates.splice(0, updates.length - maxUpdates);
             }
-            window.__lumoraContextContractUpdates = updates;
+            window.__lumoraActivityContractUpdates = updates;
           });
       }, MAX_CAPTURED_UPDATES);
       started = true;
@@ -213,22 +246,22 @@ export function createContextContractHarness({
     async act(label, action, expectation = {}) {
       if (!started) {
         throw new Error(
-          "Context contract harness must be started before act().",
+          "Activity contract harness must be started before act().",
         );
       }
       const before = await read();
       await inspector.evaluate(() => {
-        window.__lumoraContextContractUpdates = [];
+        window.__lumoraActivityContractUpdates = [];
       });
       await action();
 
       const deadline = Date.now() + (expectation.timeoutMs ?? timeoutMs);
       let after = before;
-      let delta = diffContextStates(before, after);
+      let delta = diffActivityStates(before, after);
       let updates = [];
       while (Date.now() <= deadline) {
         after = await read();
-        delta = diffContextStates(before, after);
+        delta = diffActivityStates(before, after);
         updates = await readUpdates();
         const customMatch = expectation.assert
           ? await expectation.assert({ before, after, delta, updates })
@@ -253,15 +286,15 @@ export function createContextContractHarness({
       };
       await writeFailureArtifacts(label, failure);
       throw new Error(
-        `Context contract failed for "${label}": the action did not produce the required meaningful Context change.\n${JSON.stringify(
+        `Activity contract failed for "${label}": the action did not produce the required meaningful Current Activity change.\n${JSON.stringify(
           {
             expected: expectation,
-            currentChanged: delta.currentChanged,
+            primaryChanged: delta.primaryChanged,
+            companionsChanged: delta.companionsChanged,
             sourcesChanged: delta.sourcesChanged,
-            routeChanged: delta.routeChanged,
             coverageGapChanged: delta.coverageGapChanged,
-            newEventTypes: delta.newEvents.map((event) => event.type),
-            newSignalTypes: delta.newSignals.map((signal) => signal.type),
+            newFactTypes: delta.newFacts.map((fact) => fact.type),
+            newRecentItemTypes: delta.newRecentItems.map((item) => item.type),
           },
           null,
           2,
@@ -272,9 +305,9 @@ export function createContextContractHarness({
       if (!started) return;
       await inspector
         .evaluate(() => {
-          window.__lumoraContextContractUnsubscribe?.();
-          delete window.__lumoraContextContractUnsubscribe;
-          delete window.__lumoraContextContractUpdates;
+          window.__lumoraActivityContractUnsubscribe?.();
+          delete window.__lumoraActivityContractUnsubscribe;
+          delete window.__lumoraActivityContractUpdates;
         })
         .catch(() => undefined);
       started = false;

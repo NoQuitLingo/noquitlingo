@@ -2,17 +2,20 @@
 
 **Date:** 2026-07-07
 
+> [!NOTE]
+> References to Learning Context/events below describe the removed pre-migration implementation. Running V1 follows `docs/plans/2026-08-24-current-activity-context-architecture.md`: Podcast Domain Capabilities and authoritative external facts project into the single Current Activity Context Consumer model. Persistent behavior Analytics in this document remains a separate concern.
+
 ## Context
 
 Podcast Intensive Listening already has the core ingredients needed to identify
 segments that a learner struggled to understand:
 
-| Layer | Existing capability | Current limitation |
-| --- | --- | --- |
-| Podcast session v2 | Stores intensive listening sessions, ordered snapshots, playback position, and interaction-active windows. | Good for study-time accounting and coarse interaction windows, but not a durable action timeline. |
-| Analytics events | `user_action_events` stores structured user actions with `content_id`, `session_id`, `position_seconds`, and JSON attributes. | Web Intensive Listening does not yet emit normalized playback and keyboard control events. |
-| Learning context | Web emits recent media lookup, bookmark, and unclear events for AI context. | Short-lived context only; not the right source of truth for later analysis. |
-| Mobile unified player | Already emits several intensive player analytics events. | Event names are not fully aligned with the proposed inference taxonomy. |
+| Layer                 | Existing capability                                                                                                           | Current limitation                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Podcast session v2    | Stores intensive listening sessions, ordered snapshots, playback position, and interaction-active windows.                    | Good for study-time accounting and coarse interaction windows, but not a durable action timeline. |
+| Analytics events      | `user_action_events` stores structured user actions with `content_id`, `session_id`, `position_seconds`, and JSON attributes. | Web Intensive Listening does not yet emit normalized playback and keyboard control events.        |
+| Learning context      | Web emits recent media lookup, bookmark, and unclear events for AI context.                                                   | Short-lived context only; not the right source of truth for later analysis.                       |
+| Mobile unified player | Already emits several intensive player analytics events.                                                                      | Event names are not fully aligned with the proposed inference taxonomy.                           |
 
 The product goal is to capture enough behavior to later infer difficult podcast
 time ranges. Examples include a learner pausing, replaying, rewinding, jumping
@@ -44,20 +47,20 @@ audio timestamp.
 The current web Podcast Intensive Listening hotkeys are handled in
 `apps/web/src/views/player/usePlayerHotkeys.ts`.
 
-| Input | Current behavior | Difficulty signal |
-| --- | --- | --- |
-| `ArrowLeft` | Seek backward 2 seconds. | Strong when repeated or followed by lookup/pause. |
-| `ArrowRight` | Seek forward 2 seconds. | Usually weak or skip signal. |
-| `ArrowUp` / `k` | Jump to previous transcript sentence. | Strong, especially repeated. |
-| `ArrowDown` / `j` | Jump to next transcript sentence. | Medium; may be review navigation or skip. |
-| `Space` | Toggle play/pause. | Weak alone, stronger with nearby rewind/lookup. |
-| `m` | Mark current sentence unclear in Focus Listening. | Very strong. |
-| `s` | Save current sentence in Focus Listening. | Medium. |
-| `Ctrl+Enter` | Enter Quick Jump. | Weak until a lookup is committed. |
-| Quick Jump letters | Select a highlighted word/phrase target. | Weak as navigation. |
-| Quick Jump `Enter` / `K` | Lookup selected target. | Strong. |
-| Quick Jump `;` / `,` | Move next/previous target. | Weak/medium if repeated. |
-| `[` / `]` / `\` | Adjust or reset subtitle offset. | Operational; should not imply difficulty. |
+| Input                    | Current behavior                                  | Difficulty signal                                 |
+| ------------------------ | ------------------------------------------------- | ------------------------------------------------- |
+| `ArrowLeft`              | Seek backward 2 seconds.                          | Strong when repeated or followed by lookup/pause. |
+| `ArrowRight`             | Seek forward 2 seconds.                           | Usually weak or skip signal.                      |
+| `ArrowUp` / `k`          | Jump to previous transcript sentence.             | Strong, especially repeated.                      |
+| `ArrowDown` / `j`        | Jump to next transcript sentence.                 | Medium; may be review navigation or skip.         |
+| `Space`                  | Toggle play/pause.                                | Weak alone, stronger with nearby rewind/lookup.   |
+| `m`                      | Mark current sentence unclear in Focus Listening. | Very strong.                                      |
+| `s`                      | Save current sentence in Focus Listening.         | Medium.                                           |
+| `Ctrl+Enter`             | Enter Quick Jump.                                 | Weak until a lookup is committed.                 |
+| Quick Jump letters       | Select a highlighted word/phrase target.          | Weak as navigation.                               |
+| Quick Jump `Enter` / `K` | Lookup selected target.                           | Strong.                                           |
+| Quick Jump `;` / `,`     | Move next/previous target.                        | Weak/medium if repeated.                          |
+| `[` / `]` / `\`          | Adjust or reset subtitle offset.                  | Operational; should not imply difficulty.         |
 
 Settings expose `podcastKeymapMode` (`standard` or `vim`), but the current
 hotkey implementation accepts both arrow keys and `j`/`k`. Tracking should
@@ -90,28 +93,28 @@ Analytics events become responsible for:
 Emit one normalized event name for inference-friendly actions:
 
 ```ts
-event_name: "podcast_intensive_control"
-event_version: 1
-module: "podcast"
-source_type: "podcast"
+event_name: "podcast_intensive_control";
+event_version: 1;
+module: "podcast";
+source_type: "podcast";
 ```
 
 Use `action` to distinguish behavior:
 
-| Action | Meaning |
-| --- | --- |
-| `pause` | User paused playback. |
-| `resume` | User resumed playback. |
-| `seek_backward` | User moved playback earlier by time. |
-| `seek_forward` | User moved playback later by time. |
-| `sentence_prev` | User jumped to the previous transcript sentence. |
-| `sentence_next` | User jumped to the next transcript sentence. |
-| `replay_start` | User started replaying a segment or unclear mark. |
-| `quick_jump_lookup` | User committed a lookup through Quick Jump. |
-| `lookup` | User committed a normal word/phrase lookup. |
-| `mark_unclear` | User marked the current sentence as unclear. |
-| `save_sentence` | User saved or bookmarked the current sentence. |
-| `subtitle_offset` | User adjusted subtitle offset. |
+| Action              | Meaning                                           |
+| ------------------- | ------------------------------------------------- |
+| `pause`             | User paused playback.                             |
+| `resume`            | User resumed playback.                            |
+| `seek_backward`     | User moved playback earlier by time.              |
+| `seek_forward`      | User moved playback later by time.                |
+| `sentence_prev`     | User jumped to the previous transcript sentence.  |
+| `sentence_next`     | User jumped to the next transcript sentence.      |
+| `replay_start`      | User started replaying a segment or unclear mark. |
+| `quick_jump_lookup` | User committed a lookup through Quick Jump.       |
+| `lookup`            | User committed a normal word/phrase lookup.       |
+| `mark_unclear`      | User marked the current sentence as unclear.      |
+| `save_sentence`     | User saved or bookmarked the current sentence.    |
+| `subtitle_offset`   | User adjusted subtitle offset.                    |
 
 Existing events such as `study_lookup_add`, `study_unclear_mark`, and mobile
 `unified_player_*` events can remain during rollout. The normalized event is the
@@ -342,18 +345,18 @@ Fallback when transcript segments are unavailable:
 
 ### Initial Scoring Heuristic
 
-| Evidence | Suggested score |
-| --- | ---: |
-| `mark_unclear` | 10 |
-| `replay_start` | 6 |
-| `quick_jump_lookup` | 5 |
-| `lookup` | 4 |
-| `sentence_prev` | 4 |
-| `seek_backward` | 3, capped by repeat count |
-| `pause` followed by rewind or lookup within 10 seconds | +2 |
-| `sentence_next` | 1 |
-| `seek_forward` | 0 or negative skip signal |
-| `subtitle_offset` | 0 |
+| Evidence                                               |           Suggested score |
+| ------------------------------------------------------ | ------------------------: |
+| `mark_unclear`                                         |                        10 |
+| `replay_start`                                         |                         6 |
+| `quick_jump_lookup`                                    |                         5 |
+| `lookup`                                               |                         4 |
+| `sentence_prev`                                        |                         4 |
+| `seek_backward`                                        | 3, capped by repeat count |
+| `pause` followed by rewind or lookup within 10 seconds |                        +2 |
+| `sentence_next`                                        |                         1 |
+| `seek_forward`                                         | 0 or negative skip signal |
+| `subtitle_offset`                                      |                         0 |
 
 The scoring output should preserve evidence counts, not just a final score:
 
@@ -481,14 +484,14 @@ user control -> normalized event -> analytics queue -> backend ingest
 
 ### Verification Levels
 
-| Level | What it proves | Suggested location |
-| --- | --- | --- |
-| Pure unit tests | Event builders, text truncation, seek-direction classification, and burst aggregation are deterministic. | `apps/web/src/views/player/*.test.ts` |
-| Hook/component tests | Hotkeys invoke the right tracking callbacks and ignore editable targets. | `usePlayerHotkeys.test.ts` plus focused player tests |
-| Web route behavior test | A synthetic Podcast Intensive page interaction produces the expected analytics batch payloads. | `apps/web/e2e/learning-context.spec.ts` or a new podcast-intensive spec |
-| Backend ingestion test | `podcast_intensive_control` survives validation and stores `position_seconds`, `session_id`, and attributes. | `tests/test_analytics_router_unit.py` or a new analytics service test |
-| Readback test | Stored events can be queried by module/event name/time range and still contain inference fields. | Backend analytics query test |
-| Aggregation test | A fixed event sequence becomes the expected difficulty-window candidates. | Future difficulty-window service tests |
+| Level                   | What it proves                                                                                               | Suggested location                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Pure unit tests         | Event builders, text truncation, seek-direction classification, and burst aggregation are deterministic.     | `apps/web/src/views/player/*.test.ts`                                   |
+| Hook/component tests    | Hotkeys invoke the right tracking callbacks and ignore editable targets.                                     | `usePlayerHotkeys.test.ts` plus focused player tests                    |
+| Web route behavior test | A synthetic Podcast Intensive page interaction produces the expected analytics batch payloads.               | `apps/web/e2e/learning-context.spec.ts` or a new podcast-intensive spec |
+| Backend ingestion test  | `podcast_intensive_control` survives validation and stores `position_seconds`, `session_id`, and attributes. | `tests/test_analytics_router_unit.py` or a new analytics service test   |
+| Readback test           | Stored events can be queried by module/event name/time range and still contain inference fields.             | Backend analytics query test                                            |
+| Aggregation test        | A fixed event sequence becomes the expected difficulty-window candidates.                                    | Future difficulty-window service tests                                  |
 
 ### Golden Interaction Script
 
@@ -559,8 +562,8 @@ test before exposing difficulty windows in the UI:
   { action: "seek_backward", position_seconds: 118, repeat_count: 3 },
   { action: "pause", position_seconds: 119 },
   { action: "lookup", position_seconds: 121, term: "inflation" },
-  { action: "mark_unclear", position_seconds: 120 }
-]
+  { action: "mark_unclear", position_seconds: 120 },
+];
 ```
 
 Expected output:
@@ -600,12 +603,13 @@ health checks that show whether the tracking loop is producing usable data.
 
 ## Privacy And Data Volume
 
+> Historical note: the original proposal to persist truncated `sentence_text` and committed lookup `term` has been superseded. Running Analytics is content-free at the persistence boundary.
+
 - Do not record events from editable inputs.
 - Do not record every raw quick-jump letter.
 - Aggregate repeated arrow seeks.
-- Truncate `sentence_text`.
-- Store `term` only for committed lookup actions.
-- Keep event attributes compact and structured.
+- Do not persist full terms, words, sentences, questions, answers, prompts, transcripts, or provider/backend error text.
+- Keep event attributes compact and structured around identifiers, counters, timing, enums, and controlled error codes.
 - Do not use these events for study-time totals; Podcast session v2 remains the
   authority for that.
 
@@ -628,7 +632,7 @@ health checks that show whether the tracking loop is producing usable data.
 - Expose `podcastSessionId` from `usePodcastSessionLifecycle`.
 - Track keyboard seek, sentence navigation, Space pause/resume, Quick Jump
   lookup, lookup, unclear mark, and saved sentence.
-- Keep existing analytics and learning-context events.
+- Historical rollout constraint: keep the then-current Analytics and Learning Context events stable until the clean-cut migration. That migration has since landed; the old events were removed rather than extended or retained for compatibility.
 
 ### Phase 2: Mobile Normalization
 

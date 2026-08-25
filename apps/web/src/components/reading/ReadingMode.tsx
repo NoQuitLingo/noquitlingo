@@ -29,12 +29,12 @@ import type {
   UnclearSentenceInfo,
   SourceType,
 } from "../content/types";
-import type {
-  LookupOrigin,
-  LookupSelectionContext,
-  ReviewActivityItem,
-} from "@lumoralingo/shared";
-import { readingContext, reviewContext } from "@lumoralingo/shared";
+import type { LookupOrigin, ReviewActivityItem } from "@lumoralingo/shared";
+import {
+  readingActivity,
+  reviewActivity,
+  type LookupSelectionActivityState,
+} from "@lumoralingo/shared/current-activity";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
@@ -88,11 +88,11 @@ import {
   getReadingReviewResumeSentenceIndex,
   getReadingReviewTargetAgenda,
   getReadingReviewTargetStudySets,
-  selectLatestReadingLookupHistory,
   subscribeContentProgressChanged,
   useCollocationLoader,
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
+import { selectLatestReadingLookupHistory } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
@@ -107,11 +107,8 @@ import {
   replaceReadingReviewSignal,
   type ReadingReviewSignalMap,
 } from "./readingReviewSignals";
-import { buildReadingLearningContextSurface } from "../../learningContext/buildReadingLearningContextSurface";
-import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../../utils/learningContext";
+import { buildReadingActivityContribution } from "../../currentActivity/buildReadingActivityContribution";
+import { useActivitySource } from "../../utils/currentActivity";
 
 import { useToast } from "../ui";
 
@@ -468,7 +465,7 @@ const ReadingMode = () => {
       return safeBTs - safeATs;
     });
   }, [lookupItems]);
-  const learningContextRecentLookups = useMemo(
+  const activityRecentLookups = useMemo(
     () =>
       selectLatestReadingLookupHistory(
         orderedLookupItems.map((item) => ({
@@ -604,13 +601,15 @@ const ReadingMode = () => {
 
   // Progressive loading
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
-  const [learningContextVisibleRange, setLearningContextVisibleRange] =
-    useState<{ start: number; end: number } | null>(null);
-  const learningContextVisibleSentenceIndexRef = useRef<number | null>(null);
-  learningContextVisibleSentenceIndexRef.current =
-    learningContextVisibleRange?.start ?? null;
-  const [learningContextSelectedLookup, setLearningContextSelectedLookup] =
-    useState<LookupSelectionContext | undefined>(undefined);
+  const [activityVisibleRange, setActivityVisibleRange] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const activityVisibleSentenceIndexRef = useRef<number | null>(null);
+  activityVisibleSentenceIndexRef.current = activityVisibleRange?.start ?? null;
+  const [activitySelectedLookup, setActivitySelectedLookup] = useState<
+    LookupSelectionActivityState | undefined
+  >(undefined);
 
   // Audio
   const ttsSessionRef = useRef(new TtsPlaybackSession());
@@ -682,50 +681,50 @@ const ReadingMode = () => {
     () => ({
       previous: getReadingReviewHighlightNavigationTarget({
         sentenceIndexes: reviewHighlightSentenceIndexes,
-        currentSentenceIndex: learningContextVisibleRange?.start ?? null,
+        currentSentenceIndex: activityVisibleRange?.start ?? null,
         navigatedSentenceIndex: reviewHighlightCursor,
         direction: "up",
       }),
       next: getReadingReviewHighlightNavigationTarget({
         sentenceIndexes: reviewHighlightSentenceIndexes,
-        currentSentenceIndex: learningContextVisibleRange?.start ?? null,
+        currentSentenceIndex: activityVisibleRange?.start ?? null,
         navigatedSentenceIndex: reviewHighlightCursor,
         direction: "down",
       }),
     }),
     [
-      learningContextVisibleRange?.start,
+      activityVisibleRange?.start,
       reviewHighlightCursor,
       reviewHighlightSentenceIndexes,
     ],
   );
   const selectedArticleId = getReadingReviewSessionArticleId(selectedArticle);
-  const readingLearningContextSurface = useMemo(
+  const readingActivityContribution = useMemo(
     () =>
-      buildReadingLearningContextSurface({
+      buildReadingActivityContribution({
         article: selectedArticle,
-        visibleRange: learningContextVisibleRange,
-        selectedLookup: learningContextSelectedLookup,
-        recentLookups: learningContextRecentLookups,
+        visibleRange: activityVisibleRange,
+        selectedLookup: activitySelectedLookup,
+        recentLookups: activityRecentLookups,
         mode: isContentReviewMode ? "review" : "article",
       }),
     [
       isContentReviewMode,
-      learningContextRecentLookups,
-      learningContextSelectedLookup,
-      learningContextVisibleRange,
+      activityRecentLookups,
+      activitySelectedLookup,
+      activityVisibleRange,
       selectedArticle,
     ],
   );
-  const readingLearningContextSignature = useMemo(
+  const readingActivitySignature = useMemo(
     () =>
       [
         selectedArticle?.id || "",
-        learningContextVisibleRange?.start ?? "",
-        learningContextVisibleRange?.end ?? "",
-        learningContextSelectedLookup?.term || "",
-        learningContextSelectedLookup?.sentenceIndex ?? "",
-        learningContextRecentLookups
+        activityVisibleRange?.start ?? "",
+        activityVisibleRange?.end ?? "",
+        activitySelectedLookup?.term || "",
+        activitySelectedLookup?.sentenceIndex ?? "",
+        activityRecentLookups
           .map(
             (lookup) =>
               `${lookup.term}:${lookup.sentenceIndex ?? ""}:${lookup.createdAt || ""}`,
@@ -735,28 +734,28 @@ const ReadingMode = () => {
       ].join(":"),
     [
       isContentReviewMode,
-      learningContextRecentLookups,
-      learningContextSelectedLookup,
-      learningContextVisibleRange,
+      activityRecentLookups,
+      activitySelectedLookup,
+      activityVisibleRange,
       selectedArticle?.id,
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:reading-mode",
-    readingLearningContextSurface
+    readingActivityContribution
       ? {
-          surface: readingLearningContextSurface,
+          contribution: readingActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: readingLearningContextSignature,
+          signature: readingActivitySignature,
         }
       : null,
   );
 
   useEffect(() => {
-    setLearningContextVisibleRange(null);
-    setLearningContextSelectedLookup(undefined);
+    setActivityVisibleRange(null);
+    setActivitySelectedLookup(undefined);
   }, [selectedArticle?.id]);
 
   const customWordbookBanner =
@@ -781,19 +780,17 @@ const ReadingMode = () => {
     ) => {
       const resourceId = selectedArticle?.id?.trim();
       if (!resourceId) return;
-      emitLearningContextEvent(
-        readingContext.events.assistanceRequested({
-          sourceId: "web:reading-mode",
-          resource: {
-            type: "article",
-            id: resourceId,
-            title: selectedArticle?.title,
-          },
-          sentenceIndex: selectedSentenceInfo?.sentence_index,
-          stage,
-          trigger,
-        }),
-      );
+      readingActivity.assistanceRequested({
+        sourceId: "web:reading-mode",
+        resource: {
+          type: "article",
+          id: resourceId,
+          title: selectedArticle?.title,
+        },
+        sentenceIndex: selectedSentenceInfo?.sentence_index,
+        stage,
+        trigger,
+      });
       trackEvent({
         event_name: "reading_assistance_requested",
         module: "reading",
@@ -1513,15 +1510,13 @@ const ReadingMode = () => {
         const contextSessionId = String(nextSessionId);
         readingReviewContextSequenceRef.current = 0;
         readingReviewExitedSessionRef.current = null;
-        emitLearningContextEvent(
-          reviewContext.events.sessionStarted({
-            sourceId: "web:reading-review",
-            reviewSessionId: contextSessionId,
-            reviewMode: "reading",
-            sequence: ++readingReviewContextSequenceRef.current,
-            initialItemCount: 1,
-          }),
-        );
+        reviewActivity.sessionStarted({
+          sourceId: "web:reading-review",
+          reviewSessionId: contextSessionId,
+          reviewMode: "reading",
+          sequence: ++readingReviewContextSequenceRef.current,
+          initialItemCount: 1,
+        });
         setReviewSessionId(nextSessionId);
         setReviewActivityItem({
           reviewKind: "article",
@@ -1616,7 +1611,7 @@ const ReadingMode = () => {
     ) {
       return;
     }
-    const visibleRange = learningContextVisibleRange;
+    const visibleRange = activityVisibleRange;
     const sentenceIndex =
       reviewHighlightCursor !== null &&
       visibleRange !== null &&
@@ -1636,7 +1631,7 @@ const ReadingMode = () => {
     return () => window.clearTimeout(timeoutId);
   }, [
     isContentReviewMode,
-    learningContextVisibleRange,
+    activityVisibleRange,
     reviewHighlightCursor,
     reviewResumeSentenceIndex,
     reviewSessionId,
@@ -1662,23 +1657,21 @@ const ReadingMode = () => {
           reviewSessionId !== null &&
           selectedArticle?.id
         ) {
-          emitLearningContextEvent(
-            reviewContext.events.audioPlayed({
-              sourceId: "web:reading-review",
-              resource: {
-                type: "article",
-                id: selectedArticle.id,
-                title: selectedArticle.title,
-              },
-              reviewItemId: String(activeReviewItemId),
-              reviewMode: "reading",
-              reviewSessionId: String(reviewSessionId),
-              sequence: ++readingReviewContextSequenceRef.current,
-              target,
-              trigger,
-              sentence: text,
-            }),
-          );
+          reviewActivity.audioPlayed({
+            sourceId: "web:reading-review",
+            resource: {
+              type: "article",
+              id: selectedArticle.id,
+              title: selectedArticle.title,
+            },
+            reviewItemId: String(activeReviewItemId),
+            reviewMode: "reading",
+            reviewSessionId: String(reviewSessionId),
+            sequence: ++readingReviewContextSequenceRef.current,
+            target,
+            trigger,
+            sentence: text,
+          });
         }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
@@ -1815,11 +1808,11 @@ const ReadingMode = () => {
   useEffect(() => {
     if (
       reviewResumeSentenceIndex !== null &&
-      learningContextVisibleRange?.start === reviewResumeSentenceIndex
+      activityVisibleRange?.start === reviewResumeSentenceIndex
     ) {
       setReviewResumeSentenceIndex(null);
     }
-  }, [learningContextVisibleRange?.start, reviewResumeSentenceIndex]);
+  }, [activityVisibleRange?.start, reviewResumeSentenceIndex]);
 
   const removeLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
@@ -1898,7 +1891,7 @@ const ReadingMode = () => {
       const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
 
       if (normalizedLookupText && sourceId) {
-        const lookupContext: LookupSelectionContext = {
+        const lookupContext: LookupSelectionActivityState = {
           term: normalizedLookupText,
           keyWord,
           sentenceIndex,
@@ -1906,21 +1899,19 @@ const ReadingMode = () => {
           sourceId,
           createdAt: new Date().toISOString(),
         };
-        setLearningContextSelectedLookup(lookupContext);
-        emitLearningContextEvent(
-          readingContext.events.lookup({
-            sourceId: "web:reading-mode",
-            resource: {
-              type: "article",
-              id: sourceId,
-              title: selectedArticle?.title,
-            },
-            term: normalizedLookupText,
-            sentenceIndex,
-            sentence,
-            keyWord,
-          }),
-        );
+        setActivitySelectedLookup(lookupContext);
+        readingActivity.lookupOpened({
+          sourceId: "web:reading-mode",
+          resource: {
+            type: "article",
+            id: sourceId,
+            title: selectedArticle?.title,
+          },
+          term: normalizedLookupText,
+          sentenceIndex,
+          sentence,
+          keyWord,
+        });
       }
 
       if (effectiveMarkerModeEnabled) {
@@ -2223,16 +2214,14 @@ const ReadingMode = () => {
         readingReviewExitedSessionRef.current !== contextSessionId
       ) {
         readingReviewExitedSessionRef.current = contextSessionId;
-        emitLearningContextEvent(
-          reviewContext.events.sessionExited({
-            sourceId: "web:reading-review",
-            reviewSessionId: contextSessionId,
-            reviewMode: "reading",
-            sequence: ++readingReviewContextSequenceRef.current,
-            reviewedItemCount: 0,
-            reason: "route_exit",
-          }),
-        );
+        reviewActivity.sessionExited({
+          sourceId: "web:reading-review",
+          reviewSessionId: contextSessionId,
+          reviewMode: "reading",
+          sequence: ++readingReviewContextSequenceRef.current,
+          reviewedItemCount: 0,
+          reason: "route_exit",
+        });
       }
       setReviewActivityItem(null);
       await shutdownTracker();
@@ -2314,15 +2303,13 @@ const ReadingMode = () => {
       await completeReadingReviewSession(reviewSessionId, runtimeSettings);
       const contextSessionId = String(reviewSessionId);
       readingReviewExitedSessionRef.current = contextSessionId;
-      emitLearningContextEvent(
-        reviewContext.events.sessionCompleted({
-          sourceId: "web:reading-review",
-          reviewSessionId: contextSessionId,
-          reviewMode: "reading",
-          sequence: ++readingReviewContextSequenceRef.current,
-          reviewedItemCount: 1,
-        }),
-      );
+      reviewActivity.sessionCompleted({
+        sourceId: "web:reading-review",
+        reviewSessionId: contextSessionId,
+        reviewMode: "reading",
+        sequence: ++readingReviewContextSequenceRef.current,
+        reviewedItemCount: 1,
+      });
       await stopReviewActivity("route_exit");
       setReviewActivityItem(null);
       addToast("Reading review scheduled", "success");
@@ -2614,7 +2601,7 @@ const ReadingMode = () => {
           wordbookSize={highlightState.wordbookWordSet.size}
           selectedWord={selectedWord}
           onWordClick={handleWordClick}
-          onVisibleSentenceRangeChange={setLearningContextVisibleRange}
+          onVisibleSentenceRangeChange={setActivityVisibleRange}
           markerModeEnabled={effectiveMarkerModeEnabled}
           setMarkerModeEnabled={
             isContentReviewMode ? () => {} : setMarkerModeEnabled

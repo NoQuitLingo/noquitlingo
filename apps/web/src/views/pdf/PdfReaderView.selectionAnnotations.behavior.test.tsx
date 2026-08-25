@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),
@@ -58,10 +61,6 @@ const clipboardMocks = vi.hoisted(() => ({
   writeText: vi.fn(),
 }));
 
-const learningContextMocks = vi.hoisted(() => ({
-  emitLearningContextEvent: vi.fn(),
-}));
-
 vi.mock("../../api/pdf", () => pdfApiMocks);
 
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
@@ -75,10 +74,6 @@ vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
 vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
-vi.mock("../../utils/learningContext", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../utils/learningContext")>()),
-  emitLearningContextEvent: learningContextMocks.emitLearningContextEvent,
-}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -165,7 +160,7 @@ describe("PdfReaderView selection and annotations", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
-    learningContextMocks.emitLearningContextEvent.mockClear();
+    activityProbe.clear();
     apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
@@ -278,10 +273,10 @@ describe("PdfReaderView selection and annotations", () => {
         lookupOrigin: undefined,
       }),
     );
-    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
+    expect(activityProbe.getContext().recent).toContainEqual(
       expect.objectContaining({
-        type: "pdf.lookup.v1",
-        sourceId: "web:pdf-reader",
+        type: "pdf.lookup_opened.v1",
+        domain: "pdf",
         payload: expect.objectContaining({
           pageIndex: 0,
           term: "opaque",

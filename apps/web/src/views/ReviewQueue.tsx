@@ -3,9 +3,6 @@ import { useNavigate } from "react-router-dom";
 
 import {
   buildReviewObservationAnalyticsEvent,
-  createFocusedSentenceLearningContextSurface,
-  projectReviewObservationToContextEvent,
-  reviewContext,
   resolveReviewSourceType,
   useCollocationLoader,
   useReviewQueue,
@@ -25,11 +22,13 @@ import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
+import { useActivitySource } from "../utils/currentActivity";
 import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../utils/learningContext";
-import { getLearningContextPlatform } from "../learningContext/platform";
+  createFocusedSentenceActivityContribution,
+  recordReviewObservationActivity,
+  reviewActivity,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../currentActivity/platform";
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
@@ -48,11 +47,7 @@ const ReviewQueue = () => {
 
   const onReviewObservation = useCallback(
     (observation: ReviewQueueObservation) => {
-      const contextEvent = projectReviewObservationToContextEvent({
-        observation,
-        sourceId: "web:sentence-review",
-      });
-      if (contextEvent) emitLearningContextEvent(contextEvent);
+      recordReviewObservationActivity(observation, "web:sentence-review");
 
       const analyticsEvent = buildReviewObservationAnalyticsEvent(
         observation,
@@ -236,18 +231,16 @@ const ReviewQueue = () => {
       if (!persisted) return;
       if (settings.autoPronounce) playAudio(word, "lookup_term", "auto");
       const resourceId = currentItem.source_id || String(currentItem.id);
-      emitLearningContextEvent(
-        reviewContext.events.lookup({
-          sourceId: "web:sentence-review",
-          resource: {
-            type: "review_set",
-            id: resourceId,
-          },
-          reviewItemId: currentItem.id,
-          sentence,
-          term: word,
-        }),
-      );
+      reviewActivity.lookupOpened({
+        sourceId: "web:sentence-review",
+        resource: {
+          type: "review_set",
+          id: resourceId,
+        },
+        reviewItemId: currentItem.id,
+        sentence,
+        term: word,
+      });
       openLookup({
         text: word,
         sentence,
@@ -273,12 +266,12 @@ const ReviewQueue = () => {
     ],
   );
 
-  const reviewLearningContextSurface = useMemo(
+  const reviewActivityContribution = useMemo(
     () =>
       currentItem?.sentence_text
-        ? createFocusedSentenceLearningContextSurface({
+        ? createFocusedSentenceActivityContribution({
             id: "web:sentence-review",
-            platform: getLearningContextPlatform(),
+            platform: getActivityPlatform(),
             kind: "review",
             title: "Sentence Review",
             priority: 50,
@@ -334,11 +327,11 @@ const ReviewQueue = () => {
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:sentence-review",
-    reviewLearningContextSurface
+    reviewActivityContribution
       ? {
-          surface: reviewLearningContextSurface,
+          contribution: reviewActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${currentItem?.id || ""}:${currentIndex}:${queue.length}:${isRandomMode ? "random" : "due"}:${inspectedWord || ""}:${showHelpPanel}:${helpStage || ""}:${isLoadingHelp}:${showContext}:${isSubmitting}:${selectedAction || ""}`,

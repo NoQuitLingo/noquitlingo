@@ -24,9 +24,8 @@ import {
   elevatedCardClass,
   withTone,
 } from "../navDashboard/coverCard";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
-import { libraryContext } from "@lumoralingo/shared";
-import { emitLearningContextEvent } from "../../utils/learningContext";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { libraryActivity } from "@lumoralingo/shared/current-activity";
 
 const getComicItemId = (item: ComicCatalogItem, index: number) =>
   String(item.id || item.filename || `comic-${index}`).trim();
@@ -171,31 +170,29 @@ export default function ComicLibraryView() {
         content_id: id,
         attributes: { card_state: state },
       });
-      emitLearningContextEvent(
-        libraryContext.events.itemOpened({
-          sourceId: "web:comic-library",
-          resource: {
-            type: "comic",
-            id,
-            title: item.title || item.filename,
-          },
-          librarySource: {
-            id: "visual-reading",
-            title: "Comics",
-            type: "comic",
-          },
-          mode: state === "continue" ? "resume" : "read",
-        }),
-      );
+      libraryActivity.itemOpened({
+        sourceId: "web:comic-library",
+        resource: {
+          type: "comic",
+          id,
+          title: item.title || item.filename,
+        },
+        librarySource: {
+          id: "visual-reading",
+          title: "Comics",
+          type: "comic",
+        },
+        mode: state === "continue" ? "resume" : "read",
+      });
       navigate(`/comic/${encodeURIComponent(id)}`);
     },
     [navigate],
   );
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:comic-library",
     domain: "comic",
-    kind: "comic",
+    activity: "browsing",
     title: "Comics",
     data: {
       loading,

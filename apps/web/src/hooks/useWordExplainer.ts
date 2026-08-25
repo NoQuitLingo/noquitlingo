@@ -1,10 +1,8 @@
 import { useCallback, useMemo } from "react";
 import {
   buildLookupObservationAnalyticsEvent,
-  projectLookupObservationToContextEvent,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
-  type LearningContextSurface,
   type LookupObservation,
   type DictionaryLookupClient,
   type LookupLoggedPayload,
@@ -22,11 +20,12 @@ import {
 } from "../contextualLookup/webWordExplanationStream";
 import { trackEvent } from "../utils/analyticsTracker";
 import { setLexicalMastery } from "../api/client";
+import { useActivitySource } from "../utils/currentActivity";
 import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../utils/learningContext";
-import { getLearningContextPlatform } from "../learningContext/platform";
+  recordLookupObservationActivity,
+  type ActivityContributionV1,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../currentActivity/platform";
 import { recordDesktopLocalLookupEvent } from "../utils/localLearningEvents";
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
@@ -72,12 +71,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const onLookupObservation = useMemo(
     () => (observation: LookupObservation) => {
-      emitLearningContextEvent(
-        projectLookupObservationToContextEvent({
-          observation,
-          sourceId: "web:lookup-inspector",
-        }),
-      );
+      recordLookupObservationActivity(observation, "web:lookup-inspector");
       const analyticsEvent = buildLookupObservationAnalyticsEvent(
         observation,
         desktopRuntime?.isDesktop ? "desktop" : "web",
@@ -138,7 +132,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [explainer.recordLookupInteraction],
   );
 
-  const lookupSurface = useMemo<LearningContextSurface | null>(() => {
+  const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {
     const context = explainer.lookupObservationContext;
     if (!context || !explainer.selectedWord) return null;
     const turnCount = explainer.conversation.data.messages.filter(
@@ -146,8 +140,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     ).length;
     return {
       id: "web:lookup-inspector",
-      platform: getLearningContextPlatform(),
-      kind: "lookup",
+      platform: getActivityPlatform(),
+      domain: "lookup",
+      activity: "inspecting_term",
       title: "Lookup Inspector",
       priority: 60,
       updatedAt: new Date().toISOString(),
@@ -155,8 +150,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         type: context.sourceType || context.sceneKind || "lookup",
         id: context.resourceId || context.inspectorSessionId,
       },
-      focus: {
-        type: "lookup",
+      state: {
+        type: "generic",
+        kind: "lookup",
         data: {
           inspectorSessionId: context.inspectorSessionId,
           sceneKind: context.sceneKind,
@@ -188,18 +184,20 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const lookupSourceInput = useMemo(
     () =>
-      lookupSurface
+      lookupContribution
         ? {
-            surface: lookupSurface,
+            contribution: lookupContribution,
             role: "companion" as const,
             attention: "focused" as const,
-            domain: "lookup",
-            signature: `${explainer.lookupObservationContext?.inspectorSessionId || ""}:${lookupSurface.updatedAt}`,
+            signature: `${explainer.lookupObservationContext?.inspectorSessionId || ""}:${lookupContribution.updatedAt}`,
           }
         : null,
-    [explainer.lookupObservationContext?.inspectorSessionId, lookupSurface],
+    [
+      explainer.lookupObservationContext?.inspectorSessionId,
+      lookupContribution,
+    ],
   );
-  useLearningContextSource("web:lookup-inspector", lookupSourceInput);
+  useActivitySource("web:lookup-inspector", lookupSourceInput);
 
   return { ...explainer, addToReview };
 }

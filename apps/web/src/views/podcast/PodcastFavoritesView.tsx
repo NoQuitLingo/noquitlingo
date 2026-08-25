@@ -87,7 +87,7 @@ import {
   type PodcastFavoriteListRow,
   type PodcastFavoriteSortMode,
 } from "./podcastFavoritesRows";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface FavoriteItem {
   episode: {
@@ -1193,12 +1193,13 @@ export default function PodcastFavoritesView() {
     ],
   );
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-favorites",
     domain: "podcast",
-    kind: "podcast",
+    activity: "browsing",
     title: "Podcast favorites",
     data: {
+      view: "Favorites",
       loading,
       favoriteCount: items.length,
       sortMode: renderSortMode,

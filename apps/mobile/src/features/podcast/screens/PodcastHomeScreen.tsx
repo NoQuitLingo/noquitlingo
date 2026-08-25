@@ -862,9 +862,25 @@ export function PodcastHomeScreen() {
   );
 
   const handlePlay = (episodeId: number) => {
+    const sourceType =
+      activeTab === "favorites" ||
+      activeTab === "downloads" ||
+      activeTab === "library" ||
+      activeTab === "search"
+        ? activeTab
+        : undefined;
     router.push({
       pathname: "/podcast/player",
-      params: { episodeId: episodeId.toString() },
+      params: {
+        episodeId: episodeId.toString(),
+        ...(sourceType
+          ? {
+              sourceType,
+              sourceName:
+                sourceType.charAt(0).toUpperCase() + sourceType.slice(1),
+            }
+          : {}),
+      },
     });
   };
 

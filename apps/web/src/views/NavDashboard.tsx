@@ -53,8 +53,8 @@ import {
 } from "./navDashboard/NavDashboardSkeleton";
 import { groupContinueItems } from "./navDashboard/continueItems";
 import { buildSourceSummaryPreviewSources } from "./navDashboard/sourceCards";
-import { buildNavLearningContextSurface } from "../learningContext/buildNavLearningContextSurface";
-import { useLearningContextSource } from "../utils/learningContext";
+import { buildNavActivityContribution } from "../currentActivity/buildNavActivityContribution";
+import { useActivitySource } from "../utils/currentActivity";
 import type {
   CollectionId,
   ContinueApiItem,
@@ -449,7 +449,7 @@ export default function NavDashboard() {
       : Object.values(sourceSummaryPreviewSources).flat();
     return sources.find((source) => source.id === activeSourceId) || null;
   }, [activeCollectionId, activeSourceId, sourceSummaryPreviewSources]);
-  const learningContextSourcePreviews = useMemo(() => {
+  const activitySourcePreviews = useMemo(() => {
     if (view === "source" && activeSourceCard) {
       return [activeSourceCard];
     }
@@ -464,15 +464,15 @@ export default function NavDashboard() {
     sourceSummaryPreviewSources,
     view,
   ]);
-  const navLearningContextSurface = useMemo(
+  const navActivityContribution = useMemo(
     () =>
-      buildNavLearningContextSurface({
+      buildNavActivityContribution({
         view,
         activeCollection,
         activeSource: activeSourceCard,
         collections: visibleCollections,
         continueItems,
-        sourcePreviews: learningContextSourcePreviews,
+        sourcePreviews: activitySourcePreviews,
         loading: loading || sourceSummaryLoading,
         error: error || sourcesError,
       }),
@@ -481,7 +481,7 @@ export default function NavDashboard() {
       activeSourceCard,
       continueItems,
       error,
-      learningContextSourcePreviews,
+      activitySourcePreviews,
       loading,
       sourceSummaryLoading,
       sourcesError,
@@ -489,12 +489,12 @@ export default function NavDashboard() {
       view,
     ],
   );
-  const navLearningContextSignature = useMemo(() => {
+  const navActivitySignature = useMemo(() => {
     const continueSignature = continueItems
       .slice(0, 5)
       .map((item) => `${item.id}:${Math.round(item.progress || 0)}`)
       .join("|");
-    const previewSignature = learningContextSourcePreviews
+    const previewSignature = activitySourcePreviews
       .slice(0, 8)
       .map((source) => source.id)
       .join("|");
@@ -513,18 +513,18 @@ export default function NavDashboard() {
     activeSourceId,
     continueItems,
     error,
-    learningContextSourcePreviews,
+    activitySourcePreviews,
     loading,
     sourceSummaryLoading,
     sourcesError,
     view,
   ]);
 
-  useLearningContextSource("web:nav-dashboard", {
-    surface: navLearningContextSurface,
+  useActivitySource("web:nav-dashboard", {
+    contribution: navActivityContribution,
     role: "primary",
     attention: "visible",
-    signature: navLearningContextSignature,
+    signature: navActivitySignature,
   });
 
   const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary);

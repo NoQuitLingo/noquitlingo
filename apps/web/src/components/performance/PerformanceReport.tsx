@@ -25,7 +25,7 @@ import {
 
 import { apiGet } from "../../api/auth";
 import AppTopNav from "../layout/AppTopNav";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface StudyTimeSummary {
   total_minutes: number;
@@ -152,10 +152,10 @@ const PerformanceReport = () => {
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:performance-insights",
     domain: "insights",
-    kind: "insights",
+    activity: "inspecting",
     title: "Learning insights",
     data: {
       loading,

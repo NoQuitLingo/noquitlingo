@@ -12,8 +12,8 @@ import {
   initializeAuthBaseUrlFromStorage,
   initializeMobilePdfAuthFromStorage,
 } from "./api/auth";
-import { installLearningContextProbeForE2E } from "./test/installLearningContextProbe";
-import { initializeDesktopContextPublisher } from "./learningContext/desktopContextPublisher";
+import { installCurrentActivityProbeForE2E } from "./test/installCurrentActivityProbe";
+import { initializeDesktopActivityPublisher } from "./currentActivity/desktopActivityPublisher";
 
 // Initialize logging bridge for development
 if (import.meta.env.DEV) {
@@ -37,8 +37,8 @@ if (isMobilePdfRoute) {
 // Initialize analytics tracker
 initAnalyticsTracker();
 
-installLearningContextProbeForE2E();
-initializeDesktopContextPublisher();
+installCurrentActivityProbeForE2E();
+initializeDesktopActivityPublisher();
 
 const rootElement = document.getElementById("root");
 

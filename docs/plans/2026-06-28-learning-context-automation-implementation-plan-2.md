@@ -1,5 +1,8 @@
 # LearningContext Runtime Layer & Automation Verification Plan
 
+> [!IMPORTANT]
+> **Status: Superseded historical design; its runtime has been removed.** The clean-cut Current Activity Context V1 in `docs/plans/2026-08-24-current-activity-context-architecture.md` is now implemented. Paths, commands, Event/Signal contracts, probes, and verification steps below describe the pre-migration baseline only; they must not be treated as current APIs or restored as compatibility paths.
+
 > Version: v1.0
 > Date: 2026-06-28
 > Scope: LumoraLingo Web Phase 1 + Mobile-ready shared core
@@ -69,8 +72,8 @@ Context write failures, listener errors, or serializer failures must never affec
 Recommended approach:
 
 ```ts
-const snapshot = getLearningContextSnapshot()
-const aiPayload = serializeLearningContextForAI(snapshot)
+const snapshot = getLearningContextSnapshot();
+const aiPayload = serializeLearningContextForAI(snapshot);
 ```
 
 Rationale:
@@ -200,7 +203,7 @@ export {
   getCurrentLearningContext,
   subscribeLearningContextEvents,
   mapLearningContextToText,
-} from './compat-or-shared-adapter'
+} from "./compat-or-shared-adapter";
 ```
 
 ### 5.4 Web Test Helpers
@@ -231,12 +234,12 @@ apps/web/e2e/
 
 ```ts
 export interface LearningContextSnapshot {
-  version: 1
-  updatedAt: string
-  route?: LearningContextRoute
-  activeSurface?: LearningContextSurface
-  surfaces: LearningContextSurface[]
-  recentEvents: LearningContextEvent[]
+  version: 1;
+  updatedAt: string;
+  route?: LearningContextRoute;
+  activeSurface?: LearningContextSurface;
+  surfaces: LearningContextSurface[];
+  recentEvents: LearningContextEvent[];
 }
 ```
 
@@ -254,24 +257,21 @@ Notes:
 
 ```ts
 export interface RegisteredLearningContextSource {
-  ownerId: string
-  surface: LearningContextSurface
-  role: LearningContextRole
-  attention: LearningContextAttention
-  signature?: string
-  updatedAt: string
+  ownerId: string;
+  surface: LearningContextSurface;
+  role: LearningContextRole;
+  attention: LearningContextAttention;
+  signature?: string;
+  updatedAt: string;
 }
 
-export type LearningContextRole =
-  | 'primary'
-  | 'companion'
-  | 'ambient'
+export type LearningContextRole = "primary" | "companion" | "ambient";
 
 export type LearningContextAttention =
-  | 'focused'
-  | 'visible'
-  | 'background'
-  | 'stale'
+  | "focused"
+  | "visible"
+  | "background"
+  | "stale";
 ```
 
 Recommendations:
@@ -284,35 +284,32 @@ Recommendations:
 
 ```ts
 export interface LearningContextSurface {
-  id: string
-  platform: LearningContextPlatform
-  kind: LearningContextSurfaceKind
-  title?: string
-  priority: number
-  updatedAt: string
-  resource?: LearningContextResourceRef
-  focus?: LearningContextFocus
-  metadata?: Record<string, unknown>
+  id: string;
+  platform: LearningContextPlatform;
+  kind: LearningContextSurfaceKind;
+  title?: string;
+  priority: number;
+  updatedAt: string;
+  resource?: LearningContextResourceRef;
+  focus?: LearningContextFocus;
+  metadata?: Record<string, unknown>;
 }
 
-export type LearningContextPlatform =
-  | 'web'
-  | 'mobile'
-  | 'desktop'
+export type LearningContextPlatform = "web" | "mobile" | "desktop";
 
 export type LearningContextSurfaceKind =
-  | 'route'
-  | 'nav'
-  | 'reading'
-  | 'media'
-  | 'global_media'
-  | 'sentence_study'
-  | 'pdf'
-  | 'comic'
-  | 'voice'
-  | 'review'
-  | 'scenario'
-  | string
+  | "route"
+  | "nav"
+  | "reading"
+  | "media"
+  | "global_media"
+  | "sentence_study"
+  | "pdf"
+  | "comic"
+  | "voice"
+  | "review"
+  | "scenario"
+  | string;
 ```
 
 ### 6.4 Resource Ref
@@ -320,22 +317,22 @@ export type LearningContextSurfaceKind =
 ```ts
 export interface LearningContextResourceRef {
   type:
-    | 'article'
-    | 'source'
-    | 'collection'
-    | 'podcast_episode'
-    | 'audiobook_chapter'
-    | 'pdf'
-    | 'comic'
-    | 'review_set'
-    | string
-  id?: string
-  title?: string
-  sourceId?: string
-  sourceTitle?: string
-  collectionId?: string
-  collectionTitle?: string
-  url?: string
+    | "article"
+    | "source"
+    | "collection"
+    | "podcast_episode"
+    | "audiobook_chapter"
+    | "pdf"
+    | "comic"
+    | "review_set"
+    | string;
+  id?: string;
+  title?: string;
+  sourceId?: string;
+  sourceTitle?: string;
+  collectionId?: string;
+  collectionTitle?: string;
+  url?: string;
 }
 ```
 
@@ -356,18 +353,18 @@ export type LearningContextFocus =
   | ReadingLearningContextFocus
   | MediaLearningContextFocus
   | GlobalMediaLearningContextFocus
-  | GenericLearningContextFocus
+  | GenericLearningContextFocus;
 ```
 
 #### Route Focus
 
 ```ts
 export interface RouteLearningContextFocus {
-  type: 'route'
-  pathname: string
-  search?: Record<string, string>
-  routeKind?: string
-  routeName?: string
+  type: "route";
+  pathname: string;
+  search?: Record<string, string>;
+  routeKind?: string;
+  routeName?: string;
 }
 ```
 
@@ -375,44 +372,44 @@ export interface RouteLearningContextFocus {
 
 ```ts
 export interface NavLearningContextFocus {
-  type: 'nav'
-  view: 'home' | 'collection' | 'source' | 'search' | string
+  type: "nav";
+  view: "home" | "collection" | "source" | "search" | string;
   activeCollection?: {
-    id: string
-    title?: string
-  }
+    id: string;
+    title?: string;
+  };
   activeSource?: {
-    id: string
-    title?: string
-    type?: string
-  }
+    id: string;
+    title?: string;
+    type?: string;
+  };
   collectionCounts?: {
-    total?: number
-    active?: number
-    completed?: number
-    inProgress?: number
-  }
-  continueItems: ContinueItemContext[]
-  sourcePreviews: SourcePreviewContext[]
-  loading?: boolean
-  error?: string
+    total?: number;
+    active?: number;
+    completed?: number;
+    inProgress?: number;
+  };
+  continueItems: ContinueItemContext[];
+  sourcePreviews: SourcePreviewContext[];
+  loading?: boolean;
+  error?: string;
 }
 
 export interface ContinueItemContext {
-  id: string
-  title?: string
-  resourceType?: string
-  progress?: number
-  lastPositionLabel?: string
+  id: string;
+  title?: string;
+  resourceType?: string;
+  progress?: number;
+  lastPositionLabel?: string;
 }
 
 export interface SourcePreviewContext {
-  id: string
-  title?: string
-  type?: string
-  shortDescription?: string
-  itemCount?: number
-  progressLabel?: string
+  id: string;
+  title?: string;
+  type?: string;
+  shortDescription?: string;
+  itemCount?: number;
+  progressLabel?: string;
 }
 ```
 
@@ -431,33 +428,33 @@ Forbidden:
 
 ```ts
 export interface ReadingLearningContextFocus {
-  type: 'reading'
-  mode?: 'article' | 'source' | 'review' | string
-  sentenceCount?: number
+  type: "reading";
+  mode?: "article" | "source" | "review" | string;
+  sentenceCount?: number;
   visibleRange?: {
-    start: number
-    end: number
-  }
-  sentences: SentenceSnippetContext[]
-  selectedLookup?: LookupSelectionContext
-  currentSentence?: SentenceSnippetContext
-  recentLookups?: LookupSelectionContext[]
+    start: number;
+    end: number;
+  };
+  sentences: SentenceSnippetContext[];
+  selectedLookup?: LookupSelectionContext;
+  currentSentence?: SentenceSnippetContext;
+  recentLookups?: LookupSelectionContext[];
 }
 
 export interface SentenceSnippetContext {
-  index: number
-  text: string
-  startOffset?: number
-  endOffset?: number
+  index: number;
+  text: string;
+  startOffset?: number;
+  endOffset?: number;
 }
 
 export interface LookupSelectionContext {
-  term: string
-  keyWord?: string
-  sentenceIndex?: number
-  sentenceText?: string
-  sourceId?: string
-  createdAt?: string
+  term: string;
+  keyWord?: string;
+  sentenceIndex?: number;
+  sentenceText?: string;
+  sourceId?: string;
+  createdAt?: string;
 }
 ```
 
@@ -476,47 +473,47 @@ Forbidden:
 
 ```ts
 export interface MediaLearningContextFocus {
-  type: 'media'
-  sourceType?: 'podcast' | 'audiobook' | 'video' | string
-  playback: PlaybackContext
-  activeSegment?: TranscriptSegmentSnippetContext
-  surroundingSegments: TranscriptSegmentSnippetContext[]
+  type: "media";
+  sourceType?: "podcast" | "audiobook" | "video" | string;
+  playback: PlaybackContext;
+  activeSegment?: TranscriptSegmentSnippetContext;
+  surroundingSegments: TranscriptSegmentSnippetContext[];
   transcriptVisibleRange?: {
-    start: number
-    end: number
-  }
-  subtitleOffsetMs?: number
+    start: number;
+    end: number;
+  };
+  subtitleOffsetMs?: number;
   intensiveListening?: {
-    enabled?: boolean
-    focusedSegmentIndex?: number
-    loopMode?: boolean
-  }
-  selectedLookup?: LookupSelectionContext
+    enabled?: boolean;
+    focusedSegmentIndex?: number;
+    loopMode?: boolean;
+  };
+  selectedLookup?: LookupSelectionContext;
   studyBasket?: {
-    count: number
-    recentItems: StudyBasketItemContext[]
-  }
+    count: number;
+    recentItems: StudyBasketItemContext[];
+  };
 }
 
 export interface PlaybackContext {
-  isPlaying: boolean
-  positionSec?: number
-  durationSec?: number
-  playbackRate?: number
+  isPlaying: boolean;
+  positionSec?: number;
+  durationSec?: number;
+  playbackRate?: number;
 }
 
 export interface TranscriptSegmentSnippetContext {
-  index: number
-  startSec?: number
-  endSec?: number
-  text: string
+  index: number;
+  startSec?: number;
+  endSec?: number;
+  text: string;
 }
 
 export interface StudyBasketItemContext {
-  id: string
-  term?: string
-  sentenceIndex?: number
-  createdAt?: string
+  id: string;
+  term?: string;
+  sentenceIndex?: number;
+  createdAt?: string;
 }
 ```
 
@@ -535,17 +532,17 @@ Forbidden:
 
 ```ts
 export interface GlobalMediaLearningContextFocus {
-  type: 'global_media'
-  playback: PlaybackContext
+  type: "global_media";
+  playback: PlaybackContext;
   currentEpisode?: {
-    id: string
-    title?: string
-    feedTitle?: string
-  }
+    id: string;
+    title?: string;
+    feedTitle?: string;
+  };
   liveCaption?: {
-    partialText?: string
-    recentText?: string[]
-  }
+    partialText?: string;
+    recentText?: string[];
+  };
 }
 ```
 
@@ -559,8 +556,8 @@ Rules:
 
 ```ts
 export interface GenericLearningContextFocus {
-  type: string
-  data?: Record<string, unknown>
+  type: string;
+  data?: Record<string, unknown>;
 }
 ```
 
@@ -570,21 +567,21 @@ For future surface initial integration; upgrade to typed focus once stable.
 
 ```ts
 export interface LearningContextEvent {
-  id: string
-  type: LearningContextEventType
-  createdAt: string
-  surfaceId?: string
-  ownerId?: string
-  resource?: LearningContextResourceRef
-  payload?: Record<string, unknown>
+  id: string;
+  type: LearningContextEventType;
+  createdAt: string;
+  surfaceId?: string;
+  ownerId?: string;
+  resource?: LearningContextResourceRef;
+  payload?: Record<string, unknown>;
 }
 
 export type LearningContextEventType =
-  | 'reading.lookup.v1'
-  | 'media.lookup.v1'
-  | 'media.unclear_mark.v1'
-  | 'media.bookmark_sentence.v1'
-  | string
+  | "reading.lookup.v1"
+  | "media.lookup.v1"
+  | "media.unclear_mark.v1"
+  | "media.bookmark_sentence.v1"
+  | string;
 ```
 
 Event rules:
@@ -614,11 +611,11 @@ Not recommended:
 
 ```ts
 interface LearningContextStoreState {
-  sources: Map<string, RegisteredLearningContextSource>
-  recentEvents: LearningContextEvent[]
-  cachedSnapshot: LearningContextSnapshot
-  revision: number
-  listeners: Set<() => void>
+  sources: Map<string, RegisteredLearningContextSource>;
+  recentEvents: LearningContextEvent[];
+  cachedSnapshot: LearningContextSnapshot;
+  revision: number;
+  listeners: Set<() => void>;
 }
 ```
 
@@ -630,42 +627,44 @@ export function upsertLearningContextSource(
   input:
     | LearningContextSurface
     | {
-        surface: LearningContextSurface
-        role?: LearningContextRole
-        attention?: LearningContextAttention
-        signature?: string
+        surface: LearningContextSurface;
+        role?: LearningContextRole;
+        attention?: LearningContextAttention;
+        signature?: string;
       },
-): void
+): void;
 
-export function removeLearningContextSource(ownerId: string): void
+export function removeLearningContextSource(ownerId: string): void;
 
-export function getLearningContextSnapshot(): LearningContextSnapshot
+export function getLearningContextSnapshot(): LearningContextSnapshot;
 
-export function subscribeLearningContext(listener: () => void): () => void
+export function subscribeLearningContext(listener: () => void): () => void;
 
-export function emitLearningContextEvent(event: Omit<LearningContextEvent, 'id' | 'createdAt'> & {
-  id?: string
-  createdAt?: string
-}): void
+export function emitLearningContextEvent(
+  event: Omit<LearningContextEvent, "id" | "createdAt"> & {
+    id?: string;
+    createdAt?: string;
+  },
+): void;
 
-export function clearLearningContextForTest(): void
+export function clearLearningContextForTest(): void;
 ```
 
 Simplified call:
 
 ```ts
-upsertLearningContextSource('web:reading-mode', surface)
+upsertLearningContextSource("web:reading-mode", surface);
 ```
 
 Full call:
 
 ```ts
-upsertLearningContextSource('web:reading-mode', {
+upsertLearningContextSource("web:reading-mode", {
   surface,
-  role: 'primary',
-  attention: 'focused',
+  role: "primary",
+  attention: "focused",
   signature,
-})
+});
 ```
 
 ### 7.4 `getSnapshot` Caching Requirement
@@ -675,7 +674,7 @@ upsertLearningContextSource('web:reading-mode', {
 When the store has no meaningful change:
 
 ```ts
-getLearningContextSnapshot() === previousSnapshot
+getLearningContextSnapshot() === previousSnapshot;
 ```
 
 Rationale:
@@ -691,16 +690,13 @@ Recommended signatures:
 
 ```ts
 // reading
-`${articleId}:${visibleStart}:${visibleEnd}:${selectedTerm ?? ''}`
-
+`${articleId}:${visibleStart}:${visibleEnd}:${selectedTerm ?? ""}`
 // media
-`${contentId}:${activeSegmentIndex}:${Math.floor(positionSec)}:${isPlaying}:${selectedTerm ?? ''}`
-
+`${contentId}:${activeSegmentIndex}:${Math.floor(positionSec)}:${isPlaying}:${selectedTerm ?? ""}`
 // global_media
 `${episodeId}:${Math.floor(positionSec)}:${isPlaying}:${captionRevision}`
-
 // nav
-`${view}:${activeCollectionId}:${activeSourceId}:${continueItemsSignature}:${sourcePreviewsSignature}`
+`${view}:${activeCollectionId}:${activeSourceId}:${continueItemsSignature}:${sourcePreviewsSignature}`;
 ```
 
 ### 7.6 Listener Isolation
@@ -710,10 +706,10 @@ A single listener error must not affect other listeners.
 ```ts
 for (const listener of listeners) {
   try {
-    listener()
+    listener();
   } catch (error) {
     if (__DEV__) {
-      console.warn('[LearningContext] listener failed', error)
+      console.warn("[LearningContext] listener failed", error);
     }
   }
 }
@@ -722,8 +718,8 @@ for (const listener of listeners) {
 ### 7.7 Remove Idempotency
 
 ```ts
-removeLearningContextSource('web:reading-mode')
-removeLearningContextSource('web:reading-mode')
+removeLearningContextSource("web:reading-mode");
+removeLearningContextSource("web:reading-mode");
 ```
 
 The second call must not throw and must not trigger an unnecessary notify.
@@ -753,17 +749,17 @@ Simple sorting has problems:
 ```ts
 function selectActiveSurface(sources: RegisteredLearningContextSource[]) {
   const surfaces = sources
-    .filter((source) => source.surface.kind !== 'route')
-    .filter((source) => source.attention !== 'stale')
+    .filter((source) => source.surface.kind !== "route")
+    .filter((source) => source.attention !== "stale");
 
   return (
-    findBest(surfaces, { role: 'primary', attention: 'focused' }) ??
-    findBest(surfaces, { role: 'primary', attention: 'visible' }) ??
+    findBest(surfaces, { role: "primary", attention: "focused" }) ??
+    findBest(surfaces, { role: "primary", attention: "visible" }) ??
     findRecentPrimaryWithInteraction(surfaces) ??
     findDedicatedMediaIfCurrentRouteIsMedia(surfaces) ??
-    findBest(surfaces, { kind: 'nav' }) ??
+    findBest(surfaces, { kind: "nav" }) ??
     undefined
-  )
+  );
 }
 ```
 
@@ -777,20 +773,20 @@ Tie-breaker:
 
 ```ts
 const DEFAULT_ROLE_BY_KIND = {
-  route: 'ambient',
-  nav: 'primary',
-  reading: 'primary',
-  media: 'primary',
-  global_media: 'companion',
-}
+  route: "ambient",
+  nav: "primary",
+  reading: "primary",
+  media: "primary",
+  global_media: "companion",
+};
 
 const DEFAULT_ATTENTION_BY_KIND = {
-  route: 'visible',
-  nav: 'visible',
-  reading: 'focused',
-  media: 'focused',
-  global_media: 'background',
-}
+  route: "visible",
+  nav: "visible",
+  reading: "focused",
+  media: "focused",
+  global_media: "background",
+};
 ```
 
 ### 8.4 Global Media Rules
@@ -822,7 +818,7 @@ export const DEFAULT_LEARNING_CONTEXT_LIMITS = {
   mediaSegments: 7,
   textFieldChars: 600,
   aiPayloadTextChars: 4000,
-} as const
+} as const;
 ```
 
 These limits are part of the API contract, not just performance optimizations.
@@ -836,7 +832,7 @@ export const DEFAULT_AI_PAYLOAD_BUDGET = {
   companionSurfaceChars: 800,
   routeAndNavChars: 500,
   recentEventsChars: 500,
-} as const
+} as const;
 ```
 
 ### 9.3 Forbidden Fields
@@ -870,7 +866,7 @@ ocrRaw
 
 ```ts
 const UNSAFE_KEY_PATTERN =
-  /authorization|access[_-]?token|refresh[_-]?token|token|cookie|password|secret|raw[_-]?html|raw[_-]?api|full[_-]?text|full[_-]?transcript|base64|binary|blob|image[_-]?data|ocr[_-]?raw/i
+  /authorization|access[_-]?token|refresh[_-]?token|token|cookie|password|secret|raw[_-]?html|raw[_-]?api|full[_-]?text|full[_-]?transcript|base64|binary|blob|image[_-]?data|ocr[_-]?raw/i;
 
 export function sanitizeLearningContextValue(value: unknown): unknown {
   // Rules:
@@ -895,19 +891,19 @@ The adapter layer should avoid passing dangerous fields; the serializer/sanitize
 export function serializeLearningContextForAI(
   snapshot: LearningContextSnapshot,
   limits: Partial<LearningContextLimits> = {},
-): LearningContextAIPayload
+): LearningContextAIPayload;
 ```
 
 ### 10.2 Payload Structure
 
 ```ts
 export interface LearningContextAIPayload {
-  version: 1
-  generatedAt: string
-  route?: LearningContextRoute
-  active?: SerializedSurfaceForAI
-  companions: SerializedSurfaceForAI[]
-  recentEvents: SerializedLearningContextEventForAI[]
+  version: 1;
+  generatedAt: string;
+  route?: LearningContextRoute;
+  active?: SerializedSurfaceForAI;
+  companions: SerializedSurfaceForAI[];
+  recentEvents: SerializedLearningContextEventForAI[];
 }
 ```
 
@@ -936,9 +932,7 @@ Example:
         "term": "stumbled",
         "sentenceIndex": 14
       },
-      "sentences": [
-        { "index": 14, "text": "..." }
-      ]
+      "sentences": [{ "index": 14, "text": "..." }]
     }
   },
   "companions": [],
@@ -979,7 +973,7 @@ const surface = buildReadingLearningContextSurface({
   visibleRange,
   selectedLookup,
   recentLookups,
-})
+});
 ```
 
 Builder rules:
@@ -998,15 +992,17 @@ Builder rules:
 ```ts
 const surface = useMemo(
   () => buildReadingLearningContextSurface(input),
-  [/* meaningful deps */],
-)
+  [
+    /* meaningful deps */
+  ],
+);
 
-useLearningContextSource('web:reading-mode', {
+useLearningContextSource("web:reading-mode", {
   surface,
-  role: 'primary',
-  attention: isFocused ? 'focused' : 'background',
+  role: "primary",
+  attention: isFocused ? "focused" : "background",
   signature,
-})
+});
 ```
 
 Rules:
@@ -1124,7 +1120,9 @@ onVisibleSentenceRangeChange?: (range: { start: number; end: number }) => void
 2. `ReadingMode` keeps visible range:
 
 ```ts
-const [visibleRange, setVisibleRange] = useState<VisibleSentenceRange | undefined>()
+const [visibleRange, setVisibleRange] = useState<
+  VisibleSentenceRange | undefined
+>();
 ```
 
 3. Update context only when range changes.
@@ -1133,8 +1131,8 @@ const [visibleRange, setVisibleRange] = useState<VisibleSentenceRange | undefine
 
 ```ts
 emitLearningContextEvent({
-  type: 'reading.lookup.v1',
-  surfaceId: 'web:reading-mode',
+  type: "reading.lookup.v1",
+  surfaceId: "web:reading-mode",
   resource: articleRef,
   payload: {
     term,
@@ -1142,7 +1140,7 @@ emitLearningContextEvent({
     sentenceIndex,
     contextSentence,
   },
-})
+});
 ```
 
 5. Do not change existing `useWordExplainer`, dictionary logging, or lookup persistence.
@@ -1247,17 +1245,17 @@ useFocusEffect(
   useCallback(() => {
     upsertLearningContextSource(ownerId, {
       surface,
-      role: 'primary',
-      attention: 'focused',
+      role: "primary",
+      attention: "focused",
       signature,
-    })
+    });
 
     return () => {
-      removeLearningContextSource(ownerId)
+      removeLearningContextSource(ownerId);
       // or downgrade to background/stale depending on scenario
-    }
+    };
   }, [ownerId, signature]),
-)
+);
 ```
 
 ### 13.2 Mobile Rollout Order
@@ -1295,13 +1293,13 @@ Context adapter must not:
 
 ### 14.2 High-Frequency Source Mitigation
 
-| High-Frequency Source | Risk | Strategy |
-|---|---|---|
-| playback position | multiple ticks per second | round position to integer seconds; max 1s update interval |
-| live caption partial | token-by-token updates | 250-500ms throttle; only keep partial + recent bounded text |
-| reading visible range | scroll/IntersectionObserver high-frequency | no update if `{start,end}` unchanged; window max 10 |
-| transcript window | large array map/slice | slice active ± 3 only when active segment changes |
-| serializer | repeated work on update | run only on AI invocation or test probe call |
+| High-Frequency Source | Risk                                       | Strategy                                                    |
+| --------------------- | ------------------------------------------ | ----------------------------------------------------------- |
+| playback position     | multiple ticks per second                  | round position to integer seconds; max 1s update interval   |
+| live caption partial  | token-by-token updates                     | 250-500ms throttle; only keep partial + recent bounded text |
+| reading visible range | scroll/IntersectionObserver high-frequency | no update if `{start,end}` unchanged; window max 10         |
+| transcript window     | large array map/slice                      | slice active ± 3 only when active segment changes           |
+| serializer            | repeated work on update                    | run only on AI invocation or test probe call                |
 
 ### 14.3 Signature + Throttle Helper
 
@@ -1313,8 +1311,8 @@ export function shouldPublishLearningContextUpdate(
   lastPublishedAtMs: number,
   minIntervalMs: number,
 ) {
-  if (previousSignature !== nextSignature) return true
-  return nowMs - lastPublishedAtMs >= minIntervalMs
+  if (previousSignature !== nextSignature) return true;
+  return nowMs - lastPublishedAtMs >= minIntervalMs;
 }
 ```
 
@@ -1331,7 +1329,7 @@ Automated verification must answer three types of questions:
 For example:
 
 ```ts
-expect(snapshot.activeSurface?.kind).toBe('reading')
+expect(snapshot.activeSurface?.kind).toBe("reading");
 ```
 
 #### B. Is it correct?
@@ -1339,8 +1337,10 @@ expect(snapshot.activeSurface?.kind).toBe('reading')
 For example:
 
 ```ts
-expect(snapshot.activeSurface?.focus?.selectedLookup?.term).toBe('stumbled')
-expect(snapshot.activeSurface?.focus?.currentSentence?.text).toContain('stumbled')
+expect(snapshot.activeSurface?.focus?.selectedLookup?.term).toBe("stumbled");
+expect(snapshot.activeSurface?.focus?.currentSentence?.text).toContain(
+  "stumbled",
+);
 ```
 
 #### C. Are we getting too much / the wrong thing?
@@ -1348,8 +1348,8 @@ expect(snapshot.activeSurface?.focus?.currentSentence?.text).toContain('stumbled
 For example:
 
 ```ts
-expectNoForbiddenLearningContextFields(snapshot)
-expectLearningContextWithinLimits(snapshot)
+expectNoForbiddenLearningContextFields(snapshot);
+expectLearningContextWithinLimits(snapshot);
 ```
 
 ### 15.2 Four-Layer Test Structure
@@ -1377,7 +1377,7 @@ export function createLearningContextTestProbe() {
     aiPayload: () =>
       serializeLearningContextForAI(getLearningContextSnapshot()),
     clear: () => clearLearningContextForTest(),
-  }
+  };
 }
 ```
 
@@ -1385,21 +1385,21 @@ export function createLearningContextTestProbe() {
 
 ```ts
 // apps/web/src/test/installLearningContextProbe.ts
-import { createLearningContextTestProbe } from '@lumoralingo/shared/learningContext/testProbe'
+import { createLearningContextTestProbe } from "@lumoralingo/shared/learningContext/testProbe";
 
 declare global {
   interface Window {
-    __LL_LEARNING_CONTEXT__?: ReturnType<typeof createLearningContextTestProbe>
+    __LL_LEARNING_CONTEXT__?: ReturnType<typeof createLearningContextTestProbe>;
   }
 }
 
 export function installLearningContextProbeForE2E() {
-  if (!import.meta.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE) return
+  if (!import.meta.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE) return;
 
-  Object.defineProperty(window, '__LL_LEARNING_CONTEXT__', {
+  Object.defineProperty(window, "__LL_LEARNING_CONTEXT__", {
     value: createLearningContextTestProbe(),
     configurable: true,
-  })
+  });
 }
 ```
 
@@ -1407,7 +1407,7 @@ App root:
 
 ```ts
 if (import.meta.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE) {
-  installLearningContextProbeForE2E()
+  installLearningContextProbeForE2E();
 }
 ```
 
@@ -1418,15 +1418,17 @@ if (import.meta.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE) {
 - Add a production build verification test.
 
 ```ts
-test('does not expose learning context probe in production', async ({ page }) => {
-  await page.goto('/nav')
+test("does not expose learning context probe in production", async ({
+  page,
+}) => {
+  await page.goto("/nav");
 
   const hasProbe = await page.evaluate(() => {
-    return '__LL_LEARNING_CONTEXT__' in window
-  })
+    return "__LL_LEARNING_CONTEXT__" in window;
+  });
 
-  expect(hasProbe).toBe(false)
-})
+  expect(hasProbe).toBe(false);
+});
 ```
 
 ---
@@ -1438,54 +1440,56 @@ Centralize common assertions in one file for reuse across unit/integration/E2E.
 ```ts
 // apps/web/src/test/learningContextContracts.ts
 export function expectNoForbiddenLearningContextFields(value: unknown) {
-  const json = JSON.stringify(value).toLowerCase()
+  const json = JSON.stringify(value).toLowerCase();
 
-  expect(json).not.toContain('authorization')
-  expect(json).not.toContain('access_token')
-  expect(json).not.toContain('refresh_token')
-  expect(json).not.toContain('cookie')
-  expect(json).not.toContain('password')
-  expect(json).not.toContain('secret')
-  expect(json).not.toContain('full_text')
-  expect(json).not.toContain('fulltext')
-  expect(json).not.toContain('full_transcript')
-  expect(json).not.toContain('fulltranscript')
-  expect(json).not.toContain('rawhtml')
-  expect(json).not.toContain('raw_html')
-  expect(json).not.toContain('rawapiresponse')
-  expect(json).not.toContain('base64')
-  expect(json).not.toContain('binary')
-  expect(json).not.toContain('blob')
+  expect(json).not.toContain("authorization");
+  expect(json).not.toContain("access_token");
+  expect(json).not.toContain("refresh_token");
+  expect(json).not.toContain("cookie");
+  expect(json).not.toContain("password");
+  expect(json).not.toContain("secret");
+  expect(json).not.toContain("full_text");
+  expect(json).not.toContain("fulltext");
+  expect(json).not.toContain("full_transcript");
+  expect(json).not.toContain("fulltranscript");
+  expect(json).not.toContain("rawhtml");
+  expect(json).not.toContain("raw_html");
+  expect(json).not.toContain("rawapiresponse");
+  expect(json).not.toContain("base64");
+  expect(json).not.toContain("binary");
+  expect(json).not.toContain("blob");
 }
 
-export function expectLearningContextWithinLimits(snapshot: LearningContextSnapshot) {
-  expect(snapshot.recentEvents.length).toBeLessThanOrEqual(30)
+export function expectLearningContextWithinLimits(
+  snapshot: LearningContextSnapshot,
+) {
+  expect(snapshot.recentEvents.length).toBeLessThanOrEqual(30);
 
   for (const surface of snapshot.surfaces) {
-    if (surface.kind === 'reading') {
-      const focus = surface.focus as ReadingLearningContextFocus | undefined
-      expect(focus?.sentences?.length ?? 0).toBeLessThanOrEqual(10)
+    if (surface.kind === "reading") {
+      const focus = surface.focus as ReadingLearningContextFocus | undefined;
+      expect(focus?.sentences?.length ?? 0).toBeLessThanOrEqual(10);
     }
 
-    if (surface.kind === 'media') {
-      const focus = surface.focus as MediaLearningContextFocus | undefined
-      expect(focus?.surroundingSegments?.length ?? 0).toBeLessThanOrEqual(7)
+    if (surface.kind === "media") {
+      const focus = surface.focus as MediaLearningContextFocus | undefined;
+      expect(focus?.surroundingSegments?.length ?? 0).toBeLessThanOrEqual(7);
     }
 
-    if (surface.kind === 'nav') {
-      const focus = surface.focus as NavLearningContextFocus | undefined
-      expect(focus?.continueItems?.length ?? 0).toBeLessThanOrEqual(5)
-      expect(focus?.sourcePreviews?.length ?? 0).toBeLessThanOrEqual(8)
+    if (surface.kind === "nav") {
+      const focus = surface.focus as NavLearningContextFocus | undefined;
+      expect(focus?.continueItems?.length ?? 0).toBeLessThanOrEqual(5);
+      expect(focus?.sourcePreviews?.length ?? 0).toBeLessThanOrEqual(8);
     }
   }
 }
 
 export function expectSerializableForAI(payload: unknown) {
-  expect(() => JSON.stringify(payload)).not.toThrow()
-  expectNoForbiddenLearningContextFields(payload)
+  expect(() => JSON.stringify(payload)).not.toThrow();
+  expectNoForbiddenLearningContextFields(payload);
 
-  const json = JSON.stringify(payload)
-  expect(json.length).toBeLessThanOrEqual(6000)
+  const json = JSON.stringify(payload);
+  expect(json.length).toBeLessThanOrEqual(6000);
 }
 ```
 
@@ -1519,37 +1523,37 @@ Must cover:
 Example:
 
 ```ts
-it('keeps snapshot identity when signature does not change', () => {
-  clearLearningContextForTest()
+it("keeps snapshot identity when signature does not change", () => {
+  clearLearningContextForTest();
 
-  const listener = vi.fn()
-  const unsubscribe = subscribeLearningContext(listener)
+  const listener = vi.fn();
+  const unsubscribe = subscribeLearningContext(listener);
 
-  const surface = makeReadingSurface()
+  const surface = makeReadingSurface();
 
-  upsertLearningContextSource('web:reading-mode', {
+  upsertLearningContextSource("web:reading-mode", {
     surface,
-    role: 'primary',
-    attention: 'focused',
-    signature: 'article-1:1:5:none',
-  })
+    role: "primary",
+    attention: "focused",
+    signature: "article-1:1:5:none",
+  });
 
-  const first = getLearningContextSnapshot()
+  const first = getLearningContextSnapshot();
 
-  upsertLearningContextSource('web:reading-mode', {
+  upsertLearningContextSource("web:reading-mode", {
     surface: { ...surface, updatedAt: new Date().toISOString() },
-    role: 'primary',
-    attention: 'focused',
-    signature: 'article-1:1:5:none',
-  })
+    role: "primary",
+    attention: "focused",
+    signature: "article-1:1:5:none",
+  });
 
-  const second = getLearningContextSnapshot()
+  const second = getLearningContextSnapshot();
 
-  expect(second).toBe(first)
-  expect(listener).toHaveBeenCalledTimes(1)
+  expect(second).toBe(first);
+  expect(listener).toHaveBeenCalledTimes(1);
 
-  unsubscribe()
-})
+  unsubscribe();
+});
 ```
 
 ### 18.2 `serialize.test.ts`
@@ -1588,46 +1592,46 @@ Builder unit tests do not render full pages; they use fixture input to test outp
 ### 19.1 Dashboard Builder Test
 
 ```ts
-it('builds bounded nav context', () => {
-  const surface = buildNavLearningContextSurface(dashboardFixtureWithManyItems)
+it("builds bounded nav context", () => {
+  const surface = buildNavLearningContextSurface(dashboardFixtureWithManyItems);
 
-  expect(surface.kind).toBe('nav')
-  expect(surface.focus?.type).toBe('nav')
-  expect(surface.focus?.continueItems).toHaveLength(5)
-  expect(surface.focus?.sourcePreviews.length).toBeLessThanOrEqual(8)
-  expect(JSON.stringify(surface)).not.toContain('rawApiResponse')
-  expect(JSON.stringify(surface)).not.toContain('coverBlob')
-})
+  expect(surface.kind).toBe("nav");
+  expect(surface.focus?.type).toBe("nav");
+  expect(surface.focus?.continueItems).toHaveLength(5);
+  expect(surface.focus?.sourcePreviews.length).toBeLessThanOrEqual(8);
+  expect(JSON.stringify(surface)).not.toContain("rawApiResponse");
+  expect(JSON.stringify(surface)).not.toContain("coverBlob");
+});
 ```
 
 ### 19.2 Reading Builder Test
 
 ```ts
-it('builds reading context around visible range and selected lookup', () => {
+it("builds reading context around visible range and selected lookup", () => {
   const surface = buildReadingLearningContextSurface({
     article: articleFixture,
     visibleRange: { start: 12, end: 18 },
     selectedLookup: {
-      term: 'stumbled',
+      term: "stumbled",
       sentenceIndex: 14,
     },
     recentLookups: [],
-  })
+  });
 
-  expect(surface.kind).toBe('reading')
-  expect(surface.resource?.id).toBe(articleFixture.id)
-  expect(surface.focus?.type).toBe('reading')
-  expect(surface.focus?.visibleRange).toEqual({ start: 12, end: 18 })
-  expect(surface.focus?.sentences.length).toBeLessThanOrEqual(10)
-  expect(surface.focus?.selectedLookup?.term).toBe('stumbled')
-  expect(JSON.stringify(surface)).not.toContain('full_text')
-})
+  expect(surface.kind).toBe("reading");
+  expect(surface.resource?.id).toBe(articleFixture.id);
+  expect(surface.focus?.type).toBe("reading");
+  expect(surface.focus?.visibleRange).toEqual({ start: 12, end: 18 });
+  expect(surface.focus?.sentences.length).toBeLessThanOrEqual(10);
+  expect(surface.focus?.selectedLookup?.term).toBe("stumbled");
+  expect(JSON.stringify(surface)).not.toContain("full_text");
+});
 ```
 
 ### 19.3 Media Builder Test
 
 ```ts
-it('builds media context around active segment', () => {
+it("builds media context around active segment", () => {
   const surface = buildMediaLearningContextSurface({
     content: podcastFixture,
     playback: {
@@ -1640,29 +1644,29 @@ it('builds media context around active segment', () => {
     segments: transcriptFixture,
     selectedLookup: undefined,
     studyBasket: { count: 2, recentItems: [] },
-  })
+  });
 
-  expect(surface.kind).toBe('media')
-  expect(surface.focus?.type).toBe('media')
-  expect(surface.focus?.activeSegment?.index).toBe(20)
-  expect(surface.focus?.surroundingSegments.length).toBeLessThanOrEqual(7)
-  expect(surface.focus?.playback.isPlaying).toBe(true)
-  expect(JSON.stringify(surface)).not.toContain('fullTranscript')
-})
+  expect(surface.kind).toBe("media");
+  expect(surface.focus?.type).toBe("media");
+  expect(surface.focus?.activeSegment?.index).toBe(20);
+  expect(surface.focus?.surroundingSegments.length).toBeLessThanOrEqual(7);
+  expect(surface.focus?.playback.isPlaying).toBe(true);
+  expect(JSON.stringify(surface)).not.toContain("fullTranscript");
+});
 ```
 
 ### 19.4 Global Media Builder Test
 
 ```ts
-it('builds throttled global media context without full caption stream', () => {
-  const surface = buildGlobalMediaLearningContextSurface(globalPodcastFixture)
+it("builds throttled global media context without full caption stream", () => {
+  const surface = buildGlobalMediaLearningContextSurface(globalPodcastFixture);
 
-  expect(surface.kind).toBe('global_media')
-  expect(surface.focus?.type).toBe('global_media')
-  expect(surface.focus?.playback.isPlaying).toBe(true)
-  expect(JSON.stringify(surface)).not.toContain('captionStream')
-  expect(JSON.stringify(surface)).not.toContain('fullTranscript')
-})
+  expect(surface.kind).toBe("global_media");
+  expect(surface.focus?.type).toBe("global_media");
+  expect(surface.focus?.playback.isPlaying).toBe(true);
+  expect(JSON.stringify(surface)).not.toContain("captionStream");
+  expect(JSON.stringify(surface)).not.toContain("fullTranscript");
+});
 ```
 
 ---
@@ -1723,27 +1727,27 @@ it('registers media context for active transcript segment', async () => {
 ### 20.3 High-Frequency Update Test
 
 ```ts
-it('does not notify subscribers more than once per second for playback position', () => {
-  vi.useFakeTimers()
-  clearLearningContextForTest()
+it("does not notify subscribers more than once per second for playback position", () => {
+  vi.useFakeTimers();
+  clearLearningContextForTest();
 
-  const listener = vi.fn()
-  const unsubscribe = subscribeLearningContext(listener)
+  const listener = vi.fn();
+  const unsubscribe = subscribeLearningContext(listener);
 
-  publishPlaybackPosition(10.1)
-  publishPlaybackPosition(10.2)
-  publishPlaybackPosition(10.3)
+  publishPlaybackPosition(10.1);
+  publishPlaybackPosition(10.2);
+  publishPlaybackPosition(10.3);
 
-  expect(listener).toHaveBeenCalledTimes(1)
+  expect(listener).toHaveBeenCalledTimes(1);
 
-  vi.advanceTimersByTime(1000)
-  publishPlaybackPosition(11.1)
+  vi.advanceTimersByTime(1000);
+  publishPlaybackPosition(11.1);
 
-  expect(listener).toHaveBeenCalledTimes(2)
+  expect(listener).toHaveBeenCalledTimes(2);
 
-  unsubscribe()
-  vi.useRealTimers()
-})
+  unsubscribe();
+  vi.useRealTimers();
+});
 ```
 
 ---
@@ -1755,14 +1759,14 @@ it('does not notify subscribers more than once per second for playback position'
 ```ts
 async function getLearningContextSnapshot(page: Page) {
   return await page.evaluate(() => {
-    return window.__LL_LEARNING_CONTEXT__?.snapshot()
-  })
+    return window.__LL_LEARNING_CONTEXT__?.snapshot();
+  });
 }
 
 async function getLearningContextAIPayload(page: Page) {
   return await page.evaluate(() => {
-    return window.__LL_LEARNING_CONTEXT__?.aiPayload()
-  })
+    return window.__LL_LEARNING_CONTEXT__?.aiPayload();
+  });
 }
 ```
 
@@ -1777,10 +1781,10 @@ async function expectLearningContext(
     .poll(async () => {
       const snapshot = await page.evaluate(() =>
         window.__LL_LEARNING_CONTEXT__?.snapshot(),
-      )
-      return predicate(snapshot)
+      );
+      return predicate(snapshot);
     })
-    .toBe(true)
+    .toBe(true);
 }
 ```
 
@@ -1789,97 +1793,99 @@ async function expectLearningContext(
 E2E does not depend on real backend data. Use Playwright route mock to return fixed responses:
 
 ```ts
-await page.route('**/api/articles/article-1', async (route) => {
+await page.route("**/api/articles/article-1", async (route) => {
   await route.fulfill({
     status: 200,
-    contentType: 'application/json',
+    contentType: "application/json",
     body: JSON.stringify(articleFixture),
-  })
-})
+  });
+});
 ```
 
 ### 21.4 E2E Scenario Matrix
 
-| Scenario | User Action | Assertion |
-|---|---|---|
-| route | Open `/nav` | snapshot.route.pathname exists; routeKind is correct |
-| dashboard | Mock dashboard API, then navigate to `/nav` | active/nav surface exists; view, collection/source, continue items, source previews are correct and bounded |
-| reading lookup | Navigate to article page, simulate visible range, click a word | activeSurface.kind = reading; article id/title; selected term; visible sentence window; `reading.lookup.v1` event |
-| media intensive | Enter player, play to a segment, click transcript word | activeSurface.kind = media; active segment; surrounding segments; playback state; `media.lookup.v1` event |
-| global media background | Start podcast playback, then go back to dashboard | activeSurface.kind = nav; surfaces includes global_media companion; global_media does not steal active |
-| serializer | Call aiPayload in any scenario | JSON-safe; bounded; no forbidden fields |
-| production safety | Open `/nav` with production build | `__LL_LEARNING_CONTEXT__` is not on window |
+| Scenario                | User Action                                                    | Assertion                                                                                                         |
+| ----------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| route                   | Open `/nav`                                                    | snapshot.route.pathname exists; routeKind is correct                                                              |
+| dashboard               | Mock dashboard API, then navigate to `/nav`                    | active/nav surface exists; view, collection/source, continue items, source previews are correct and bounded       |
+| reading lookup          | Navigate to article page, simulate visible range, click a word | activeSurface.kind = reading; article id/title; selected term; visible sentence window; `reading.lookup.v1` event |
+| media intensive         | Enter player, play to a segment, click transcript word         | activeSurface.kind = media; active segment; surrounding segments; playback state; `media.lookup.v1` event         |
+| global media background | Start podcast playback, then go back to dashboard              | activeSurface.kind = nav; surfaces includes global_media companion; global_media does not steal active            |
+| serializer              | Call aiPayload in any scenario                                 | JSON-safe; bounded; no forbidden fields                                                                           |
+| production safety       | Open `/nav` with production build                              | `__LL_LEARNING_CONTEXT__` is not on window                                                                        |
 
 ### 21.5 Reading E2E Example
 
 ```ts
-test('reading lookup publishes AI-readable context', async ({ page }) => {
-  await mockArticleApi(page, articleFixture)
+test("reading lookup publishes AI-readable context", async ({ page }) => {
+  await mockArticleApi(page, articleFixture);
 
-  await page.goto('/reading/articles/article-1')
+  await page.goto("/reading/articles/article-1");
 
-  await page.getByTestId('sentence-3').scrollIntoViewIfNeeded()
-  await page.getByText('stumbled').click()
+  await page.getByTestId("sentence-3").scrollIntoViewIfNeeded();
+  await page.getByText("stumbled").click();
 
   await expect
     .poll(async () => {
       const snapshot = await page.evaluate(() =>
         window.__LL_LEARNING_CONTEXT__?.snapshot(),
-      )
+      );
 
       return {
         activeKind: snapshot?.activeSurface?.kind,
         articleId: snapshot?.activeSurface?.resource?.id,
         selectedTerm: snapshot?.activeSurface?.focus?.selectedLookup?.term,
         eventType: snapshot?.recentEvents?.at(-1)?.type,
-      }
+      };
     })
     .toMatchObject({
-      activeKind: 'reading',
-      articleId: 'article-1',
-      selectedTerm: 'stumbled',
-      eventType: 'reading.lookup.v1',
-    })
+      activeKind: "reading",
+      articleId: "article-1",
+      selectedTerm: "stumbled",
+      eventType: "reading.lookup.v1",
+    });
 
-  const snapshot = await getLearningContextSnapshot(page)
-  expectNoForbiddenLearningContextFields(snapshot)
-  expectLearningContextWithinLimits(snapshot)
+  const snapshot = await getLearningContextSnapshot(page);
+  expectNoForbiddenLearningContextFields(snapshot);
+  expectLearningContextWithinLimits(snapshot);
 
-  const aiPayload = await getLearningContextAIPayload(page)
-  expectSerializableForAI(aiPayload)
-})
+  const aiPayload = await getLearningContextAIPayload(page);
+  expectSerializableForAI(aiPayload);
+});
 ```
 
 ### 21.6 Global Media Background E2E Example
 
 ```ts
-test('global media remains companion while dashboard is active', async ({ page }) => {
-  await mockPodcastApi(page, podcastFixture)
-  await mockDashboardApi(page, dashboardFixture)
+test("global media remains companion while dashboard is active", async ({
+  page,
+}) => {
+  await mockPodcastApi(page, podcastFixture);
+  await mockDashboardApi(page, dashboardFixture);
 
-  await page.goto('/podcasts/episode-1')
-  await page.getByRole('button', { name: /play/i }).click()
+  await page.goto("/podcasts/episode-1");
+  await page.getByRole("button", { name: /play/i }).click();
 
-  await page.goto('/nav')
+  await page.goto("/nav");
 
   await expect
     .poll(async () => {
       const snapshot = await page.evaluate(() =>
         window.__LL_LEARNING_CONTEXT__?.snapshot(),
-      )
+      );
 
       return {
         activeKind: snapshot?.activeSurface?.kind,
         hasGlobalMedia: snapshot?.surfaces?.some(
-          (surface: any) => surface.kind === 'global_media',
+          (surface: any) => surface.kind === "global_media",
         ),
-      }
+      };
     })
     .toMatchObject({
-      activeKind: 'nav',
+      activeKind: "nav",
       hasGlobalMedia: true,
-    })
-})
+    });
+});
 ```
 
 ---
@@ -1947,20 +1953,20 @@ Phase 1 only includes dev-only observability, not analytics.
 
 ```ts
 interface LearningContextDebugStats {
-  revision: number
-  sourceCount: number
-  recentEventCount: number
-  lastUpdateReason?: string
-  lastUpdatedOwnerId?: string
-  lastDroppedFieldCount?: number
-  approximateSnapshotJsonSize?: number
+  revision: number;
+  sourceCount: number;
+  recentEventCount: number;
+  lastUpdateReason?: string;
+  lastUpdatedOwnerId?: string;
+  lastDroppedFieldCount?: number;
+  approximateSnapshotJsonSize?: number;
 }
 ```
 
 ### 23.2 Dev Helper
 
 ```ts
-export function getLearningContextDebugStatsForTestOrDev(): LearningContextDebugStats
+export function getLearningContextDebugStatsForTestOrDev(): LearningContextDebugStats;
 ```
 
 ### 23.3 Debug Logging Rules
@@ -2204,17 +2210,17 @@ This minimum version already answers the core acceptance questions: whether cont
 
 ## 27. Risks & Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| High-frequency playback/caption update causes re-render | Playback stutter, UI jitter | signature dedupe; 1s position throttle; caption 250-500ms throttle |
-| activeSurface stolen by global_media | AI misreads the context | role/attention priority; global_media defaults to companion/background |
-| Adapter accidentally passes full text/transcript | Privacy/copyright/performance risk | builder limits + sanitizer + contract tests + E2E forbidden fields |
-| E2E flake | Unstable CI | mock API fixtures; poll snapshot; smoke only; avoid real network dependencies |
-| Production exposes test probe | Security risk | env gate + production no-probe test |
-| Store listener error affects business flow | Page exception | listener isolation; dev-only warning |
-| Mobile mounted but unfocused | Stale context | focus/blur registration/cleanup; attention downgrade |
-| Serializer payload too large | AI cost/latency | section budgets; text bounds; array bounds |
-| Context mistaken as source of truth | Inconsistent business state | docs/types naming: runtime/best-effort/non-authoritative |
+| Risk                                                    | Impact                             | Mitigation                                                                    |
+| ------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------- |
+| High-frequency playback/caption update causes re-render | Playback stutter, UI jitter        | signature dedupe; 1s position throttle; caption 250-500ms throttle            |
+| activeSurface stolen by global_media                    | AI misreads the context            | role/attention priority; global_media defaults to companion/background        |
+| Adapter accidentally passes full text/transcript        | Privacy/copyright/performance risk | builder limits + sanitizer + contract tests + E2E forbidden fields            |
+| E2E flake                                               | Unstable CI                        | mock API fixtures; poll snapshot; smoke only; avoid real network dependencies |
+| Production exposes test probe                           | Security risk                      | env gate + production no-probe test                                           |
+| Store listener error affects business flow              | Page exception                     | listener isolation; dev-only warning                                          |
+| Mobile mounted but unfocused                            | Stale context                      | focus/blur registration/cleanup; attention downgrade                          |
+| Serializer payload too large                            | AI cost/latency                    | section budgets; text bounds; array bounds                                    |
+| Context mistaken as source of truth                     | Inconsistent business state        | docs/types naming: runtime/best-effort/non-authoritative                      |
 
 ---
 

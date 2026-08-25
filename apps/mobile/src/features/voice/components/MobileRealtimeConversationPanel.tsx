@@ -58,6 +58,7 @@ interface MobileRealtimeConversationPanelProps {
     state: RealtimeConversationConnectionState,
   ) => void;
   onSessionStarted?: (profileId: string) => void;
+  onTranscript?: (event: ConversationTranscriptEvent) => void;
   showAudioEngineSelector?: boolean;
   showInstruction?: boolean;
   startLabel?: string;
@@ -70,6 +71,7 @@ export default function MobileRealtimeConversationPanel({
   initialInstruction = DEFAULT_INSTRUCTION,
   onConnectionStateChange,
   onSessionStarted,
+  onTranscript,
   showAudioEngineSelector = false,
   showInstruction = true,
   startLabel = "Start session",
@@ -305,6 +307,7 @@ export default function MobileRealtimeConversationPanel({
       onTranscript: (event) => {
         if (mountedRef.current) {
           setTranscripts((current) => updateTranscripts(current, event));
+          onTranscript?.(event);
         }
       },
       onDisconnect: () => {

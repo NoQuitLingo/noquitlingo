@@ -1,16 +1,17 @@
 import React from "react";
 import { render } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const sharedMocks = vi.hoisted(() => ({
   buildLookupAnalytics: vi.fn(() => null as Record<string, unknown> | null),
-  projectLookupEvent: vi.fn(() => ({ type: "lookup.test.v1" })),
   useWordExplainer: vi.fn(),
 }));
 
-const learningContextMocks = vi.hoisted(() => ({
-  emitLearningContextEvent: vi.fn(),
-  useLearningContextSource: vi.fn(),
+const activityMocks = vi.hoisted(() => ({
+  useActivitySource: vi.fn(),
 }));
 
 const apiClientMocks = vi.hoisted(() => ({
@@ -46,11 +47,10 @@ const analyticsMocks = vi.hoisted(() => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   buildLookupObservationAnalyticsEvent: sharedMocks.buildLookupAnalytics,
-  projectLookupObservationToContextEvent: sharedMocks.projectLookupEvent,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
 
-vi.mock("../utils/learningContext", () => learningContextMocks);
+vi.mock("../utils/currentActivity", () => activityMocks);
 vi.mock("../api/client", () => apiClientMocks);
 
 vi.mock("../api/dictionary", () => ({
@@ -107,9 +107,8 @@ describe("web useWordExplainer", () => {
     });
     sharedMocks.buildLookupAnalytics.mockReset();
     sharedMocks.buildLookupAnalytics.mockReturnValue(null);
-    sharedMocks.projectLookupEvent.mockClear();
-    learningContextMocks.emitLearningContextEvent.mockClear();
-    learningContextMocks.useLearningContextSource.mockClear();
+    activityMocks.useActivitySource.mockClear();
+    activityProbe.clear();
     apiClientMocks.setLexicalMastery.mockReset();
     latestExplainer = null;
     globalStateMocks.settings = {
@@ -205,7 +204,7 @@ describe("web useWordExplainer", () => {
     expect(observer).toHaveBeenCalledWith(event);
   });
 
-  it("projects lookup observations to context and platform analytics", () => {
+  it("projects lookup observations to Current Activity and platform analytics", () => {
     const observer = vi.fn();
     const analyticsEvent = { event_name: "lookup_section_viewed" };
     sharedMocks.buildLookupAnalytics.mockReturnValueOnce(analyticsEvent);
@@ -219,7 +218,7 @@ describe("web useWordExplainer", () => {
       type: "section_viewed",
       inspectorSessionId: "lookup-session-1",
       sequence: 1,
-      observedAt: "2026-08-24T12:00:00.000Z",
+      observedAt: new Date().toISOString(),
       sceneKind: "reading",
       term: "private term",
       section: "usages",
@@ -227,13 +226,13 @@ describe("web useWordExplainer", () => {
 
     passedOptions.onLookupObservation(observation);
 
-    expect(sharedMocks.projectLookupEvent).toHaveBeenCalledWith({
-      observation,
-      sourceId: "web:lookup-inspector",
-    });
-    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith({
-      type: "lookup.test.v1",
-    });
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "lookup.section_viewed.v1",
+        domain: "lookup",
+        payload: expect.objectContaining({ section: "usages" }),
+      }),
+    );
     expect(sharedMocks.buildLookupAnalytics).toHaveBeenCalledWith(
       observation,
       "web",

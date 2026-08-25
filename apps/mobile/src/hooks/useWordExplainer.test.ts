@@ -1,9 +1,10 @@
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const lookupCaptureMocks = vi.hoisted(() => ({
   buildAnalytics: vi.fn(() => null as Record<string, unknown> | null),
-  emitEvent: vi.fn(),
-  projectEvent: vi.fn(() => ({ type: "lookup.test.v1" })),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -22,13 +23,11 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("@lumoralingo/shared", () => ({
   buildLookupObservationAnalyticsEvent: lookupCaptureMocks.buildAnalytics,
-  emitLearningContextEvent: lookupCaptureMocks.emitEvent,
-  projectLookupObservationToContextEvent: lookupCaptureMocks.projectEvent,
   useWordExplainer: vi.fn(),
 }));
 
-vi.mock("../learningContext/useFocusedLearningContextSource", () => ({
-  useFocusedLearningContextSource: vi.fn(),
+vi.mock("../currentActivity/useFocusedActivitySource", () => ({
+  useFocusedActivitySource: vi.fn(),
 }));
 
 const storeMockState = vi.hoisted(() => ({
@@ -101,6 +100,7 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  activityProbe.clear();
   vi.mocked(useSharedWordExplainer).mockReturnValue({
     selectedWord: null,
     lookupObservationContext: null,
@@ -220,7 +220,7 @@ describe("mobile useWordExplainer wrapper", () => {
     });
   });
 
-  it("projects lookup observations to local context and content-free analytics", () => {
+  it("projects lookup observations to Current Activity and content-free analytics", () => {
     const observer = vi.fn();
     const analyticsEvent = { event_name: "lookup_section_viewed" };
     lookupCaptureMocks.buildAnalytics.mockReturnValueOnce(analyticsEvent);
@@ -232,7 +232,7 @@ describe("mobile useWordExplainer wrapper", () => {
       type: "section_viewed" as const,
       inspectorSessionId: "lookup-session-1",
       sequence: 1,
-      observedAt: "2026-08-24T12:00:00.000Z",
+      observedAt: new Date().toISOString(),
       sceneKind: "pdf" as const,
       term: "private term",
       section: "history" as const,
@@ -240,13 +240,13 @@ describe("mobile useWordExplainer wrapper", () => {
 
     passedOptions?.onLookupObservation?.(observation);
 
-    expect(lookupCaptureMocks.projectEvent).toHaveBeenCalledWith({
-      observation,
-      sourceId: "mobile:lookup-inspector",
-    });
-    expect(lookupCaptureMocks.emitEvent).toHaveBeenCalledWith({
-      type: "lookup.test.v1",
-    });
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "lookup.section_viewed.v1",
+        domain: "lookup",
+        payload: expect.objectContaining({ section: "history" }),
+      }),
+    );
     expect(lookupCaptureMocks.buildAnalytics).toHaveBeenCalledWith(
       observation,
       "mobile",

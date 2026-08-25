@@ -11,14 +11,14 @@ import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import {
-  createFocusedSentenceLearningContextSurface,
   filterCollocationsByLevel,
   useCollocationLoader,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../../hooks/useWordExplainer";
 import { useMobileReviewQueue } from "../hooks/useMobileReviewQueue";
-import { useFocusedLearningContextSource } from "../../../learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import {
   SentenceReviewActions,
   SentenceReviewCard,
@@ -87,10 +87,10 @@ export default function ReviewScreen() {
     generateImage,
     recordLookupInteraction,
   } = useWordExplainer();
-  const reviewLearningContextSurface = useMemo(
+  const reviewActivityContribution = useMemo(
     () =>
       currentItem?.sentence_text
-        ? createFocusedSentenceLearningContextSurface({
+        ? createFocusedSentenceActivityContribution({
             id: "mobile:sentence-review",
             platform: "mobile",
             kind: "review",
@@ -148,11 +148,11 @@ export default function ReviewScreen() {
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:sentence-review",
-    reviewLearningContextSurface
+    reviewActivityContribution
       ? {
-          surface: reviewLearningContextSurface,
+          contribution: reviewActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${currentItem?.id || ""}:${currentIndex}:${queue.length}:${isRandomMode ? "random" : "due"}:${selectedWord || ""}:${showHelpPanel}:${helpStage}:${isLoadingHelp}:${showContext}:${selectedAction || ""}`,

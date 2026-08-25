@@ -1,6 +1,7 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import {
   act,
   fireEvent,
@@ -31,6 +32,7 @@ vi.mock("lucide-react-native", () => {
 
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push: harness.push, back: harness.back }),
+  useFocusEffect: (callback: () => void | (() => void)) => callback(),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -72,6 +74,8 @@ vi.mock("../components/MobileRealtimeConversationPanel", async () => {
   };
 });
 
+const activityProbe = createCurrentActivityTestProbe();
+
 function renderVoiceScreen() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -86,6 +90,7 @@ function renderVoiceScreen() {
 describe("VoiceScreen Conversation V1 migration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    activityProbe.clear();
     harness.panelProps = null;
   });
 
@@ -109,6 +114,39 @@ describe("VoiceScreen Conversation V1 migration", () => {
     expect(harness.panelProps?.initialInstruction).toContain("The Test Book");
     expect(harness.panelProps?.initialInstruction).toContain("epub:test-book");
     expect(screen.getByText("Start reading practice")).toBeTruthy();
+  });
+
+  it("records one confirmed user response for duplicate final callbacks", () => {
+    renderVoiceScreen();
+
+    act(() =>
+      harness.panelProps?.onTranscript?.({
+        type: "transcript.done",
+        transcript_id: "transcript-1",
+        role: "user",
+        text: "A private learner response",
+      }),
+    );
+    act(() =>
+      harness.panelProps?.onTranscript?.({
+        type: "transcript.done",
+        transcript_id: "transcript-1",
+        role: "user",
+        text: "A private learner response",
+      }),
+    );
+
+    expect(
+      activityProbe
+        .getContext()
+        .recent.filter(
+          (entry) => entry.type === "voice.practice_response_recorded.v1",
+        ),
+    ).toHaveLength(1);
+    expect(activityProbe.getContext().ongoing.primary).toMatchObject({
+      domain: "voice",
+      activity: "preparing_voice_practice",
+    });
   });
 
   it("tracks a V1 session and locks the active practice context", () => {

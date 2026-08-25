@@ -21,11 +21,11 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { type LookupOrigin } from "@lumoralingo/shared";
 import {
-  createVisualTextRegionLearningContextSurface,
-  pdfContext,
-  type LookupOrigin,
-} from "@lumoralingo/shared";
+  createVisualTextRegionActivityContribution,
+  pdfActivity,
+} from "@lumoralingo/shared/current-activity";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import {
@@ -44,11 +44,8 @@ import {
   PDF_HIGHLIGHT_COLORS,
   getPdfHighlightSwatch,
 } from "./pdfHighlightColors";
-import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../../utils/learningContext";
-import { getLearningContextPlatform } from "../../learningContext/platform";
+import { useActivitySource } from "../../utils/currentActivity";
+import { getActivityPlatform } from "../../currentActivity/platform";
 import { PdfJsPage } from "./PdfJsPage";
 import { normalizePdfPages } from "./pdfReaderState";
 import { usePdfAnnotations } from "./usePdfAnnotations";
@@ -248,12 +245,12 @@ export default function PdfReaderView() {
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer({ logLookups: true });
-  const pdfLearningContextSurface = useMemo(
+  const pdfActivityContribution = useMemo(
     () =>
       sourceId
-        ? createVisualTextRegionLearningContextSurface({
+        ? createVisualTextRegionActivityContribution({
             id: "web:pdf-reader",
-            platform: getLearningContextPlatform(),
+            platform: getActivityPlatform(),
             kind: "pdf",
             title: bundle?.title || "PDF",
             priority: 50,
@@ -287,11 +284,11 @@ export default function PdfReaderView() {
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:pdf-reader",
-    pdfLearningContextSurface
+    pdfActivityContribution
       ? {
-          surface: pdfLearningContextSurface,
+          contribution: pdfActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId || ""}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext}:${textSelection?.text || ""}:${textSelection?.context || ""}`,
@@ -447,19 +444,17 @@ export default function PdfReaderView() {
     ) => {
       if (!sourceId) return;
       const normalized = normalizeLookupText(keyWord || text);
-      emitLearningContextEvent(
-        pdfContext.events.lookup({
-          sourceId: "web:pdf-reader",
-          resource: {
-            type: "pdf",
-            id: sourceId,
-            title: bundle?.title,
-          },
-          pageIndex,
-          term: normalized || text,
-          sentence: context,
-        }),
-      );
+      pdfActivity.lookupOpened({
+        sourceId: "web:pdf-reader",
+        resource: {
+          type: "pdf",
+          id: sourceId,
+          title: bundle?.title,
+        },
+        pageIndex,
+        term: normalized || text,
+        sentence: context,
+      });
       openLookup({
         text,
         sentence: context,

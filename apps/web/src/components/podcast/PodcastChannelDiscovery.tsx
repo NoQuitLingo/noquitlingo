@@ -13,7 +13,7 @@ import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
@@ -275,12 +275,13 @@ export default function PodcastChannelDiscovery({
   const displayList = query.trim() ? results : trending;
   const isTrending = !query.trim();
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-search",
     domain: "podcast",
-    kind: "podcast",
+    activity: "searching",
     title: "Podcast search",
     data: {
+      view: "Search",
       query: query.trim() || undefined,
       mode: isTrending ? "trending" : "search",
       category: selectedCategory

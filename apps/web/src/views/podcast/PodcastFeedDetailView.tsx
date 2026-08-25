@@ -71,7 +71,7 @@ import {
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
@@ -1343,10 +1343,10 @@ export default function PodcastFeedDetailView() {
     );
   };
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-feed",
     domain: "podcast",
-    kind: "podcast",
+    activity: "browsing",
     title: feed?.title || loadingFeedTitle,
     resource: {
       type: "podcast_feed",
@@ -1354,6 +1354,7 @@ export default function PodcastFeedDetailView() {
       title: feed?.title || loadingFeedTitle,
     },
     data: {
+      view: "Feed",
       loading,
       error: Boolean(error),
       subscribed: isSubscribed,

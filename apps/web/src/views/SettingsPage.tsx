@@ -99,7 +99,7 @@ import {
   Toggle,
 } from "./settings/SettingsControls";
 import { resolveBackendResourceUrl } from "../utils/mediaUrl";
-import { useDetailedLearningContextSource } from "../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 
 // --- Reusable Components for Scalability ---
 
@@ -1678,10 +1678,10 @@ const SettingsPage = () => {
         ? Database
         : ListChecks;
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:settings",
     domain: "settings",
-    kind: "settings",
+    activity: "configuring",
     title: "Settings",
     data: {
       layout: isDesktopSettingsLayout ? "desktop" : "mobile",

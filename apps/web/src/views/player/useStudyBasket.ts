@@ -332,7 +332,6 @@ export const useStudyBasket = ({
         position_seconds: params.positionSeconds,
         attributes: {
           kind,
-          text: cleanWord,
           sentence_index: params.sentenceIndex,
           source_id: params.sourceId,
         },

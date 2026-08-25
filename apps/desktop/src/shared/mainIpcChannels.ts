@@ -38,7 +38,7 @@ export const MAIN_IPC_CHANNELS = {
   windowMinimize: "desktop:window-minimize",
   windowToggleMaximize: "desktop:window-toggle-maximize",
   windowClose: "desktop:window-close",
-  contextCaptureGetEnabled: "desktop:context-capture:get-enabled",
-  contextCaptureEnabledChanged: "desktop:context-capture:enabled-changed",
-  contextPublishFrame: "desktop:context-capture:publish-frame",
+  activityCaptureGetEnabled: "desktop:activity-capture:get-enabled",
+  activityCaptureEnabledChanged: "desktop:activity-capture:enabled-changed",
+  activityPublishFrame: "desktop:activity-capture:publish-frame",
 } as const;

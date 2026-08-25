@@ -42,10 +42,14 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contentProgressApi, lexicalMasteryApi } from "@lumoralingo/api";
 import {
-  createVisualTextRegionLearningContextSurface,
   notifyContentProgressChanged,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  comicActivity,
+  createVisualTextRegionActivityContribution,
+  pdfActivity,
+} from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -105,7 +109,7 @@ import {
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
-import { useFocusedLearningContextSource } from "../../learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
@@ -787,10 +791,10 @@ function VisualPageReaderScreen({
     !imageError &&
     !currentPageImageReady,
   );
-  const visualLearningContextSurface = useMemo(
+  const visualActivityContribution = useMemo(
     () =>
       sourceId
-        ? createVisualTextRegionLearningContextSurface({
+        ? createVisualTextRegionActivityContribution({
             id: `mobile:visual-${config.sourceType}-reader`,
             platform: "mobile",
             kind: config.sourceType,
@@ -831,11 +835,11 @@ function VisualPageReaderScreen({
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     `mobile:visual-${config.sourceType}-reader`,
-    visualLearningContextSurface
+    visualActivityContribution
       ? {
-          surface: visualLearningContextSurface,
+          contribution: visualActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId}:${currentPage}:${activeOcrRegion?.id || ""}:${selectedWord || ""}`,
@@ -1145,7 +1149,7 @@ function VisualPageReaderScreen({
         content_id: config.contentId,
         attributes: { page_index: pageIndex, status: response.status },
       });
-    } catch (err) {
+    } catch {
       setOcrResponses((previous) => ({
         ...previous,
         [pageIndex]: {
@@ -1153,7 +1157,7 @@ function VisualPageReaderScreen({
           source_id: sourceId,
           target: { kind: "page", id: String(pageIndex), index: pageIndex },
           result: null,
-          error_code: err instanceof Error ? err.message : "scan_failed",
+          error_code: "scan_failed",
           retry_eligible: true,
         },
       }));
@@ -1201,6 +1205,20 @@ function VisualPageReaderScreen({
         location: { pageIndex: currentPage },
         contextWindow: [{ text: context }],
         lookupOrigin,
+      });
+      const capability =
+        config.sourceType === "pdf" ? pdfActivity : comicActivity;
+      capability.lookupOpened({
+        sourceId: `mobile:visual-${config.sourceType}-reader`,
+        resource: {
+          type: config.sourceType,
+          id: sourceId,
+          title: bundle?.title || config.fallbackTitle,
+        },
+        pageIndex: currentPage,
+        term: keyWord || text,
+        sentence: context,
+        regionId,
       });
     },
     [

@@ -1,7 +1,14 @@
 import { render, waitFor } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReviewQueue from "./ReviewQueue";
+
+const activityProbe = createCurrentActivityTestProbe();
+
+function findRecentItem(type: string) {
+  return activityProbe.getContext().recent.find((item) => item.type === type);
+}
 
 const mocks = vi.hoisted(() => ({
   wordInspector: vi.fn((_props: Record<string, unknown>) => null),
@@ -9,7 +16,6 @@ const mocks = vi.hoisted(() => ({
     onObservation?: (event: Record<string, unknown>) => void;
   }>,
   trackEvent: vi.fn(),
-  emitLearningContextEvent: vi.fn(),
   openLookup: vi.fn(),
   ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
   recordAudioPlayed: vi.fn(),
@@ -22,7 +28,6 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  createFocusedSentenceLearningContextSurface: vi.fn(() => null),
   useCollocationLoader: () => ({
     getCollocations: vi.fn(() => []),
     loadCollocations: vi.fn(),
@@ -136,9 +141,8 @@ vi.mock("../utils/ttsAudio", () => ({
   },
 }));
 
-vi.mock("../utils/learningContext", () => ({
-  emitLearningContextEvent: mocks.emitLearningContextEvent,
-  useLearningContextSource: vi.fn(),
+vi.mock("../utils/currentActivity", () => ({
+  useActivitySource: vi.fn(),
 }));
 
 vi.mock("../utils/analyticsTracker", () => ({
@@ -148,11 +152,12 @@ vi.mock("../utils/analyticsTracker", () => ({
 describe("ReviewQueue dictionary lookup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    activityProbe.clear();
     mocks.reviewQueueOptions.length = 0;
     mocks.activityOptions.length = 0;
   });
 
-  it("projects accepted responses to Context and privacy-safe Analytics", () => {
+  it("projects accepted responses to Current Activity and privacy-safe Analytics", () => {
     render(<ReviewQueue />);
 
     expect(mocks.activityOptions.at(-1)).toEqual({
@@ -173,7 +178,7 @@ describe("ReviewQueue dictionary lookup", () => {
       reviewSessionId: "review-session-1",
       reviewMode: "due",
       sequence: 2,
-      observedAt: "2026-08-23T00:00:05.000Z",
+      observedAt: new Date().toISOString(),
       item: {
         id: "42",
         sourceId: "epub:book:4",
@@ -215,19 +220,15 @@ describe("ReviewQueue dictionary lookup", () => {
     expect(mocks.trackEvent.mock.calls[0]?.[0]).not.toHaveProperty(
       "duration_ms",
     );
-    expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "review.answer_submitted.v1",
-        domain: "review",
-        sourceId: "web:sentence-review",
-        payload: expect.objectContaining({
-          reviewItemId: "42",
-          action: "remembered",
-          kind: "answer",
-          durationMs: 4_200,
-        }),
+    expect(findRecentItem("review.response_recorded.v1")).toMatchObject({
+      domain: "review",
+      payload: expect.objectContaining({
+        reviewItemId: "42",
+        action: "remembered",
+        kind: "answer",
+        durationMs: 4_200,
       }),
-    );
+    });
   });
 
   it("keeps Still unclear and Next as separate semantic facts", () => {
@@ -237,7 +238,7 @@ describe("ReviewQueue dictionary lookup", () => {
     const base = {
       reviewSessionId: "review-session-1",
       reviewMode: "due",
-      observedAt: "2026-08-23T00:00:05.000Z",
+      observedAt: new Date().toISOString(),
       item: {
         id: "42",
         sourceId: "epub:book:4",
@@ -262,21 +263,19 @@ describe("ReviewQueue dictionary lookup", () => {
       queueCompleted: false,
     });
 
-    expect(
-      mocks.emitLearningContextEvent.mock.calls.map(([event]) => event.type),
-    ).toEqual(["review.help_response.v1", "review.item_advanced.v1"]);
-    expect(mocks.emitLearningContextEvent.mock.calls[0]?.[0]).toMatchObject({
-      payload: {
+    expect(findRecentItem("review.help_response.v1")).toMatchObject({
+      payload: expect.objectContaining({
         response: "still_unclear",
         helpStage: 2,
         advances: false,
-      },
+        initialResponse: "unclear",
+      }),
     });
-    expect(mocks.emitLearningContextEvent.mock.calls[1]?.[0]).toMatchObject({
-      payload: {
+    expect(findRecentItem("review.item_advanced.v1")).toMatchObject({
+      payload: expect.objectContaining({
         toItemId: "43",
         reason: "next_after_answer",
-      },
+      }),
     });
     expect(
       mocks.trackEvent.mock.calls.map(([event]) => event.event_name),
@@ -289,7 +288,7 @@ describe("ReviewQueue dictionary lookup", () => {
     const base = {
       reviewSessionId: "review-session-1",
       reviewMode: "due",
-      observedAt: "2026-08-23T00:00:05.000Z",
+      observedAt: new Date().toISOString(),
       item: {
         id: "42",
         sourceId: "epub:book:4",
@@ -322,18 +321,18 @@ describe("ReviewQueue dictionary lookup", () => {
       reviewSessionId: "review-session-1",
       reviewMode: "due",
       sequence: 7,
-      observedAt: "2026-08-23T00:00:06.000Z",
+      observedAt: new Date().toISOString(),
       reviewedItemCount: 1,
     });
 
-    expect(
-      mocks.emitLearningContextEvent.mock.calls.map(([event]) => event.type),
-    ).toEqual([
-      "review.help_skipped.v1",
-      "review.context_revealed.v1",
-      "review.audio_played.v1",
-      "review.session_completed.v1",
-    ]);
+    expect(activityProbe.getContext().recent.map((item) => item.type)).toEqual(
+      expect.arrayContaining([
+        "review.help_skipped.v1",
+        "review.context_revealed.v1",
+        "review.audio_played.v1",
+        "review.session_completed.v1",
+      ]),
+    );
     expect(
       mocks.trackEvent.mock.calls.map(([event]) => event.event_name),
     ).toEqual([
@@ -381,16 +380,13 @@ describe("ReviewQueue dictionary lookup", () => {
 
     await waitFor(() => {
       expect(mocks.ensureForgotBeforeAnswerHelp).toHaveBeenCalledWith("lookup");
-      expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: "review.lookup.v1",
-          domain: "review",
-          payload: expect.objectContaining({
-            reviewItemId: "42",
-            term: "opaque",
-          }),
+      expect(findRecentItem("review.lookup_opened.v1")).toMatchObject({
+        domain: "review",
+        payload: expect.objectContaining({
+          reviewItemId: "42",
+          term: "opaque",
         }),
-      );
+      });
     });
     expect(mocks.openLookup).toHaveBeenCalledWith(
       expect.objectContaining({

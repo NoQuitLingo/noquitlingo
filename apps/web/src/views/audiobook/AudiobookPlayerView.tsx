@@ -19,12 +19,12 @@ import {
 } from "../../components/content";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { type LookupOrigin } from "@lumoralingo/shared";
 import {
-  createMediaLearningContextSurface,
-  mediaContext,
-  type LearningContextResourceRef,
-  type LookupOrigin,
-} from "@lumoralingo/shared";
+  createMediaActivityContribution,
+  mediaActivity,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
 import { useToast } from "../../components/ui/Toast";
 import {
   buildAudiobookSourceId,
@@ -40,11 +40,8 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
-import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../../utils/learningContext";
-import { getLearningContextPlatform } from "../../learningContext/platform";
+import { useActivitySource } from "../../utils/currentActivity";
+import { getActivityPlatform } from "../../currentActivity/platform";
 import type {
   AudioRendererPlaybackContext,
   AudioRendererReplayContext,
@@ -72,14 +69,14 @@ export interface AudiobookBundle {
   };
 }
 
-export function createAudiobookReplayContextEvent(input: {
-  resource: LearningContextResourceRef;
+export function recordAudiobookReplayActivity(input: {
+  resource: ActivityResourceRef;
   replay: AudioRendererReplayContext;
   fallbackSegmentIndex: number;
 }) {
   const segmentIndex = input.replay.segmentIndex ?? input.fallbackSegmentIndex;
   if (segmentIndex < 0) return null;
-  return mediaContext.events.segmentReplayed({
+  return mediaActivity.segmentReplayed({
     sourceId: "web:audiobook-player",
     resource: input.resource,
     segmentIndex,
@@ -90,8 +87,8 @@ export function createAudiobookReplayContextEvent(input: {
   });
 }
 
-export function createAudiobookLookupContextEvent(input: {
-  resource: LearningContextResourceRef;
+export function recordAudiobookLookupActivity(input: {
+  resource: ActivityResourceRef;
   term: string;
   keyWord?: string;
   sentence: string;
@@ -99,7 +96,7 @@ export function createAudiobookLookupContextEvent(input: {
   startSec?: number;
   endSec?: number;
 }) {
-  return mediaContext.events.lookup({
+  return mediaActivity.lookupOpened({
     sourceId: "web:audiobook-player",
     resource: input.resource,
     term: input.term,
@@ -209,8 +206,7 @@ export default function AudiobookPlayerView() {
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
-  const [learningContextSegmentIndex, setLearningContextSegmentIndex] =
-    useState(0);
+  const [activitySegmentIndex, setActivitySegmentIndex] = useState(0);
   const [audioPlaybackContext, setAudioPlaybackContext] =
     useState<AudioRendererPlaybackContext>({
       isPlaying: false,
@@ -230,7 +226,7 @@ export default function AudiobookPlayerView() {
         : null,
     [bookId, contentOrigin, currentTrack],
   );
-  const audiobookResource = useMemo<LearningContextResourceRef | null>(
+  const audiobookResource = useMemo<ActivityResourceRef | null>(
     () =>
       audiobookSourceId
         ? {
@@ -258,12 +254,12 @@ export default function AudiobookPlayerView() {
   const activeContextSegmentIndex =
     audioPlaybackContext.activeSegmentIndex >= 0
       ? audioPlaybackContext.activeSegmentIndex
-      : learningContextSegmentIndex;
-  const audiobookLearningContextSurface = useMemo(() => {
+      : activitySegmentIndex;
+  const audiobookActivityContribution = useMemo(() => {
     if (!audiobookSourceId || !audiobookResource) return null;
-    const surface = createMediaLearningContextSurface({
+    const contribution = createMediaActivityContribution({
       id: "web:audiobook-player",
-      platform: getLearningContextPlatform(),
+      platform: getActivityPlatform(),
       title: bundle?.title || "Audiobook",
       priority: 50,
       resource: audiobookResource,
@@ -279,15 +275,15 @@ export default function AudiobookPlayerView() {
       selectedLookup: selectedWord
         ? {
             term: selectedWord,
-            sentenceIndex: learningContextSegmentIndex,
+            sentenceIndex: activitySegmentIndex,
             sentenceText: currentSentenceContext,
             sourceId: audiobookSourceId,
           }
         : undefined,
     });
-    return surface
+    return contribution
       ? {
-          ...surface,
+          ...contribution,
           metadata: {
             trackIndex: currentTrack,
             trackListVisible: showTrackList,
@@ -312,16 +308,16 @@ export default function AudiobookPlayerView() {
     bundle?.title,
     currentSentenceContext,
     currentTrack,
-    learningContextSegmentIndex,
+    activitySegmentIndex,
     selectedWord,
     showTrackList,
   ]);
 
-  useLearningContextSource(
+  useActivitySource(
     "web:audiobook-player",
-    audiobookLearningContextSurface
+    audiobookActivityContribution
       ? {
-          surface: audiobookLearningContextSurface,
+          contribution: audiobookActivityContribution,
           role: "primary",
           attention: "focused",
           signature: JSON.stringify({
@@ -375,7 +371,7 @@ export default function AudiobookPlayerView() {
 
   useEffect(() => {
     setSessionKnownWords(new Set());
-    setLearningContextSegmentIndex(0);
+    setActivitySegmentIndex(0);
     setAudioPlaybackContext({
       isPlaying: false,
       isLoading: true,
@@ -392,7 +388,7 @@ export default function AudiobookPlayerView() {
   const handleAudioPlaybackContextChange = useCallback(
     (next: AudioRendererPlaybackContext) => {
       if (next.activeSegmentIndex >= 0) {
-        setLearningContextSegmentIndex(next.activeSegmentIndex);
+        setActivitySegmentIndex(next.activeSegmentIndex);
       }
       setAudioPlaybackContext((previous) =>
         previous.isPlaying === next.isPlaying &&
@@ -414,12 +410,11 @@ export default function AudiobookPlayerView() {
   const handleAudioSegmentReplay = useCallback(
     (replay: AudioRendererReplayContext) => {
       if (!audiobookResource) return;
-      const event = createAudiobookReplayContextEvent({
+      recordAudiobookReplayActivity({
         resource: audiobookResource,
         replay,
         fallbackSegmentIndex: audioPlaybackContext.activeSegmentIndex,
       });
-      if (event) emitLearningContextEvent(event);
     },
     [audioPlaybackContext.activeSegmentIndex, audiobookResource],
   );
@@ -438,8 +433,8 @@ export default function AudiobookPlayerView() {
       const resolvedSegmentIndex =
         typeof segmentIndex === "number" && Number.isFinite(segmentIndex)
           ? Math.max(0, Math.floor(segmentIndex))
-          : learningContextSegmentIndex;
-      setLearningContextSegmentIndex(resolvedSegmentIndex);
+          : activitySegmentIndex;
+      setActivitySegmentIndex(resolvedSegmentIndex);
       const activeSegment =
         audiobookLearningSegments.find(
           (segment) => segment.index === resolvedSegmentIndex,
@@ -451,17 +446,15 @@ export default function AudiobookPlayerView() {
         ),
       );
       if (audiobookResource) {
-        emitLearningContextEvent(
-          createAudiobookLookupContextEvent({
-            resource: audiobookResource,
-            term: cleanWord,
-            keyWord,
-            segmentIndex: resolvedSegmentIndex,
-            sentence,
-            startSec: activeSegment?.startSeconds,
-            endSec: activeSegment?.endSeconds,
-          }),
-        );
+        recordAudiobookLookupActivity({
+          resource: audiobookResource,
+          term: cleanWord,
+          keyWord,
+          segmentIndex: resolvedSegmentIndex,
+          sentence,
+          startSec: activeSegment?.startSeconds,
+          endSec: activeSegment?.endSeconds,
+        });
       }
       hookOpenLookup({
         text: cleanWord,
@@ -498,7 +491,7 @@ export default function AudiobookPlayerView() {
       audiobookSourceId,
       bundle?.title,
       hookOpenLookup,
-      learningContextSegmentIndex,
+      activitySegmentIndex,
     ],
   );
 
@@ -689,7 +682,7 @@ export default function AudiobookPlayerView() {
           term,
           currentSentenceContext || "",
           term,
-          learningContextSegmentIndex,
+          activitySegmentIndex,
           origin,
         )
       }

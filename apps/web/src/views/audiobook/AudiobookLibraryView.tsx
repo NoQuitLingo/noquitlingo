@@ -25,7 +25,7 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 export default function AudiobookLibraryView() {
   const navigate = useNavigate();
@@ -63,10 +63,10 @@ export default function AudiobookLibraryView() {
     fetchAudiobooks();
   }, []);
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:audiobook-library",
     domain: "audiobook",
-    kind: "audiobook",
+    activity: "browsing",
     title: "Audiobooks",
     data: {
       loading: isLoading,

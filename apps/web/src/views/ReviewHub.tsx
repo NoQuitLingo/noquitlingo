@@ -26,7 +26,7 @@ import {
   type ReadingReviewWorkspaceItem,
   type SentencePreviewItem,
 } from "./reviewWorkspace/workspaceData";
-import { useDetailedLearningContextSource } from "../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 
 interface ReviewHubProps {
   initialData?: Partial<ReviewWorkspaceData>;
@@ -391,10 +391,10 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   );
   const nextReviewItem = activeMode ? data[activeMode].items[0] : undefined;
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:review-hub",
     domain: "review",
-    kind: "review",
+    activity: "choosing_review",
     title: "Review",
     data: {
       loading,

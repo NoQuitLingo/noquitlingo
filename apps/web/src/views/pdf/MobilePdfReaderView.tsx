@@ -8,7 +8,6 @@ import {
 } from "react";
 import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
-import { pdfContext } from "@lumoralingo/shared";
 
 import { applyMobilePdfAuthToken } from "../../api/auth";
 import {
@@ -51,8 +50,8 @@ import {
   type NativeToPdfReaderMessage,
 } from "./mobilePdfBridge";
 import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
-import { emitLearningContextEvent } from "../../utils/learningContext";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { pdfActivity } from "@lumoralingo/shared/current-activity";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 const PAGE_RENDER_BUFFER = 1;
 const FALLBACK_PAGE_HEIGHT = 900;
@@ -660,19 +659,17 @@ export default function MobilePdfReaderView() {
   const handleSelectionLookup = useCallback(() => {
     if (!sourceId || !textSelection || isReadOnlyMode) return;
     clearDomSelection();
-    emitLearningContextEvent(
-      pdfContext.events.lookup({
-        sourceId: "web:mobile-pdf-reader",
-        resource: {
-          type: "pdf",
-          id: sourceId,
-          title: activeBundle?.title,
-        },
-        pageIndex: textSelection.pageIndex,
-        term: textSelection.text,
-        sentence: textSelection.context,
-      }),
-    );
+    pdfActivity.lookupOpened({
+      sourceId: "web:mobile-pdf-reader",
+      resource: {
+        type: "pdf",
+        id: sourceId,
+        title: activeBundle?.title,
+      },
+      pageIndex: textSelection.pageIndex,
+      term: textSelection.text,
+      sentence: textSelection.context,
+    });
     postPdfReaderMessage({
       type: "WORD_TAPPED",
       sourceId,
@@ -689,20 +686,18 @@ export default function MobilePdfReaderView() {
     );
     const text = annotation?.text?.trim();
     if (!text) return;
-    emitLearningContextEvent(
-      pdfContext.events.lookup({
-        sourceId: "web:mobile-pdf-reader",
-        resource: {
-          type: "pdf",
-          id: sourceId,
-          title: activeBundle?.title,
-        },
-        pageIndex: highlightSelection.pageIndex,
-        term: text,
-        sentence: text,
-        regionId: String(highlightSelection.highlightId),
-      }),
-    );
+    pdfActivity.lookupOpened({
+      sourceId: "web:mobile-pdf-reader",
+      resource: {
+        type: "pdf",
+        id: sourceId,
+        title: activeBundle?.title,
+      },
+      pageIndex: highlightSelection.pageIndex,
+      term: text,
+      sentence: text,
+      regionId: String(highlightSelection.highlightId),
+    });
     postPdfReaderMessage({
       type: "WORD_TAPPED",
       sourceId,
@@ -832,12 +827,12 @@ export default function MobilePdfReaderView() {
   const selectionMenuAnchor =
     textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
 
-  useDetailedLearningContextSource(
+  useDetailedActivitySource(
     sourceId
       ? {
           ownerId: "web:mobile-pdf-reader",
           domain: "pdf",
-          kind: "pdf",
+          activity: "reading_pdf",
           title: activeBundle?.title || "PDF reader",
           resource: {
             type: "pdf",

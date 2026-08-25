@@ -1,7 +1,7 @@
 import { BrowserWindow, screen, type Display } from "electron";
 import type {
   ContextInspectorPointerMode,
-  ContextInspectorStateV1,
+  CurrentActivityInspectorStateV1,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 import { desktopColorTokens } from "./designTokens";
@@ -16,9 +16,9 @@ const INSPECTOR_MARGIN_DIP = 16;
 
 export interface ContextInspectorWindowControllerOptions {
   getMainWindow: () => BrowserWindow | null;
-  getState: () => ContextInspectorStateV1;
+  getState: () => CurrentActivityInspectorStateV1;
   subscribeState: (
-    listener: (state: ContextInspectorStateV1) => void,
+    listener: (state: CurrentActivityInspectorStateV1) => void,
   ) => () => void;
   logDesktop: (message: string) => void;
 }

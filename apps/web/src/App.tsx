@@ -55,11 +55,11 @@ const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 import { PodcastProvider } from "./context/PodcastContext";
 
 import PlayerBar from "./components/podcast/PlayerBar";
-import { buildRouteLearningContextSurface } from "./learningContext/buildRouteLearningContextSurface";
-import { resolveProductJourneyContext } from "./learningContext/productJourneyContext";
-import { resolveDesktopRuntimeContextInput } from "./learningContext/desktopRuntimeContext";
-import { useDetailedLearningContextSource } from "./learningContext/useDetailedLearningContextSource";
-import { useLearningContextSource } from "./utils/learningContext";
+import { buildRouteActivityContribution } from "./currentActivity/buildRouteActivityContribution";
+import { resolveProductActivityJourney } from "./currentActivity/productActivityJourney";
+import { resolveDesktopRuntimeActivity } from "./currentActivity/desktopRuntimeActivity";
+import { useDetailedActivitySource } from "./currentActivity/useDetailedActivitySource";
+import { useActivitySource } from "./utils/currentActivity";
 const PodcastLibraryView = lazy(
   () => import("./views/podcast/PodcastLibraryView"),
 );
@@ -475,11 +475,11 @@ function AppRoutes() {
   );
 }
 
-function RouteLearningContextBridge() {
+function RouteActivityBridge() {
   const location = useLocation();
-  const surface = useMemo(
+  const contribution = useMemo(
     () =>
-      buildRouteLearningContextSurface({
+      buildRouteActivityContribution({
         pathname: location.pathname,
         search: location.search,
       }),
@@ -490,8 +490,8 @@ function RouteLearningContextBridge() {
     [location.pathname, location.search],
   );
 
-  useLearningContextSource("web:route", {
-    surface,
+  useActivitySource("web:route", {
+    contribution,
     role: "ambient",
     attention: "visible",
     signature,
@@ -500,25 +500,24 @@ function RouteLearningContextBridge() {
   return null;
 }
 
-function ProductJourneyContextBridge() {
+function ProductActivityJourneyBridge() {
   const location = useLocation();
-  const context = useMemo(
-    () => resolveProductJourneyContext(location.pathname, location.search),
+  const journey = useMemo(
+    () => resolveProductActivityJourney(location.pathname, location.search),
     [location.pathname, location.search],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:product-journey",
-    context
+    journey
       ? {
-          surface: context.surface,
-          domain: context.domain,
+          contribution: journey.contribution,
           // A journey source is the fallback for routes without a domain
           // producer. When a detailed producer is expected it remains visible
           // for coverage checks, but must never displace that producer.
-          role: context.definition.detailSourceId ? "ambient" : "primary",
+          role: journey.definition.detailSourceId ? "ambient" : "primary",
           attention: "visible",
-          signature: context.signature,
+          signature: journey.signature,
         }
       : null,
   );
@@ -538,7 +537,7 @@ function DesktopRuntimeGate({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
   const runtimeContext = useMemo(
     () =>
-      resolveDesktopRuntimeContextInput({
+      resolveDesktopRuntimeActivity({
         isDesktop: desktopRuntime.isDesktop,
         loading: desktopRuntime.loading,
         runtimeMode: desktopRuntime.desktopRuntimeMode,
@@ -551,7 +550,7 @@ function DesktopRuntimeGate({ children }: { children: ReactNode }) {
       desktopRuntime.loading,
     ],
   );
-  useDetailedLearningContextSource(runtimeContext);
+  useDetailedActivitySource(runtimeContext);
 
   if (desktopRuntime.loading) {
     return <RuntimeLoadingState />;
@@ -571,8 +570,8 @@ function RuntimeScopedApp() {
   const desktopRuntime = useDesktopRuntime();
   const routeContent = (
     <>
-      <RouteLearningContextBridge />
-      <ProductJourneyContextBridge />
+      <RouteActivityBridge />
+      <ProductActivityJourneyBridge />
       <AppRoutes />
     </>
   );

@@ -83,15 +83,15 @@ async function runDesktopSmoke() {
     assert.equal(runtimeInfo.appUrl, TARGET_URL);
     assert.equal(runtimeInfo.backendMode, "off");
 
-    const contextCaptureEnabled = await window.evaluate(async () =>
-      window.lumoraDesktop?.getContextCaptureEnabled
-        ? window.lumoraDesktop.getContextCaptureEnabled()
+    const activityCaptureEnabled = await window.evaluate(async () =>
+      window.lumoraDesktop?.getActivityCaptureEnabled
+        ? window.lumoraDesktop.getActivityCaptureEnabled()
         : null,
     );
     assert.equal(
-      contextCaptureEnabled,
+      activityCaptureEnabled,
       false,
-      "Context capture must remain disabled by default",
+      "Activity capture must remain disabled by default",
     );
     assert.equal(
       electronApp.windows().length,

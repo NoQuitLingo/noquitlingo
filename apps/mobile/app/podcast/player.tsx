@@ -45,6 +45,7 @@ import {
   useFavoriteEpisodeIds,
   usePodcastMutations,
 } from "@lumoralingo/shared";
+import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -121,6 +122,11 @@ import {
   getPlaylists,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
+import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
+import {
+  clearMobilePodcastLiveCaptionMetadata,
+  setMobilePodcastActivityMetadata,
+} from "../../src/currentActivity/mobilePodcastActivityMetadata";
 
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
@@ -366,6 +372,7 @@ export default function PodcastPlayerScreen() {
         playlistId: sourceId,
         playlistName: typeof sourceName === "string" ? sourceName : undefined,
         sourceName: typeof sourceName === "string" ? sourceName : undefined,
+        entryPoint: "playlist",
       };
     }
     if (normalizedSourceType === "channel" && typeof sourceId === "string") {
@@ -376,8 +383,25 @@ export default function PodcastPlayerScreen() {
           feedId,
           feedTitle: typeof sourceName === "string" ? sourceName : undefined,
           sourceName: typeof sourceName === "string" ? sourceName : undefined,
+          entryPoint: "channel",
         };
       }
+    }
+    if (
+      normalizedSourceType === "favorites" ||
+      normalizedSourceType === "downloads" ||
+      normalizedSourceType === "library" ||
+      normalizedSourceType === "search"
+    ) {
+      return {
+        mode: "single" as const,
+        sourceName:
+          typeof sourceName === "string"
+            ? sourceName
+            : normalizedSourceType.charAt(0).toUpperCase() +
+              normalizedSourceType.slice(1),
+        entryPoint: normalizedSourceType,
+      };
     }
     return undefined;
   }, [sourceId, sourceName, sourceType]);
@@ -643,6 +667,113 @@ export default function PodcastPlayerScreen() {
     liveCaptions.status === "listening" ||
     liveCaptions.status === "paused";
   const liveCaptionsOpen = liveCaptionsActive || liveCaptions.stageVisible;
+  const activityCaptionStatus =
+    liveCaptions.status === "unavailable" ? "error" : liveCaptions.status;
+  const activityPlaybackSource = useMemo(
+    () =>
+      routePlaybackContext ??
+      (download
+        ? {
+            mode: "single" as const,
+            sourceName: "Downloads",
+            entryPoint: "downloads",
+          }
+        : {
+            mode: "single" as const,
+            sourceName: "Podcast player",
+            entryPoint: "player",
+          }),
+    [download, routePlaybackContext],
+  );
+  const foregroundActivityContribution = useMemo<ActivityContributionV1 | null>(
+    () =>
+      displayEpisode
+        ? {
+            id: "mobile:podcast-player",
+            platform: "mobile",
+            domain: "podcast",
+            activity: download
+              ? "browsing_downloads"
+              : "viewing_podcast_player",
+            title: download ? "Downloads" : "Podcast player",
+            priority: 50,
+            updatedAt: new Date().toISOString(),
+            resource: {
+              type: "podcast_episode",
+              id: String(displayEpisode.id),
+              title: displayEpisode.title,
+              sourceTitle: displayEpisode.feed_title,
+            },
+            state: {
+              type: "generic",
+              kind: "podcast_player",
+              data: {
+                sourceMode: activityPlaybackSource.mode,
+                entryPoint: activityPlaybackSource.entryPoint,
+                offline: Boolean(download),
+                liveCaptionStatus: activityCaptionStatus,
+                activeAdjustment: activeAdjustment ?? undefined,
+              },
+            },
+          }
+        : null,
+    [
+      activeAdjustment,
+      activityCaptionStatus,
+      activityPlaybackSource.entryPoint,
+      activityPlaybackSource.mode,
+      displayEpisode,
+      download,
+    ],
+  );
+
+  useFocusedActivitySource(
+    "mobile:podcast-player",
+    foregroundActivityContribution
+      ? {
+          contribution: foregroundActivityContribution,
+          role: "primary",
+          attention: "focused",
+          signature: JSON.stringify(foregroundActivityContribution.state),
+        }
+      : null,
+  );
+
+  useEffect(() => {
+    setMobilePodcastActivityMetadata({
+      currentFeed: displayEpisode?.feed_title
+        ? {
+            id:
+              routePlaybackContext?.mode === "channel"
+                ? routePlaybackContext.feedId
+                : undefined,
+            title: displayEpisode.feed_title,
+          }
+        : undefined,
+      playbackSource: activityPlaybackSource,
+      liveCaptions: {
+        enabled:
+          liveCaptions.status === "listening" ||
+          liveCaptions.status === "paused",
+        status: activityCaptionStatus,
+        source: "realtime",
+        partialText: liveCaptions.partialText,
+        recentSegments: liveCaptions.recentSegments,
+      },
+    });
+  }, [
+    activityCaptionStatus,
+    activityPlaybackSource,
+    displayEpisode?.feed_title,
+    liveCaptions.partialText,
+    liveCaptions.recentSegments,
+    liveCaptions.status,
+    routePlaybackContext,
+  ]);
+
+  useEffect(() => () => {
+    clearMobilePodcastLiveCaptionMetadata();
+  });
 
   const cancelPendingLiveCaptionReanchor = useCallback(() => {
     liveCaptionReanchorGenerationRef.current += 1;

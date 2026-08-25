@@ -1,10 +1,12 @@
 import { act, render, screen } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const activityProbe = createCurrentActivityTestProbe();
+
 const mocks = vi.hoisted(() => ({
   notifyContentProgressChanged: vi.fn(),
-  emitLearningContextEvent: vi.fn(),
   resolvePodcastAudioSource: vi.fn(),
   savePositionLocal: vi.fn(),
   getLocalPosition: vi.fn(),
@@ -39,9 +41,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  emitLearningContextEvent: mocks.emitLearningContextEvent,
   notifyContentProgressChanged: mocks.notifyContentProgressChanged,
-  useLearningContextSource: vi.fn(),
 }));
 
 vi.mock("./GlobalContext", () => ({
@@ -338,6 +338,7 @@ describe("PodcastProvider playlist completion", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    activityProbe.clear();
     mocks.trackerInstances.length = 0;
     mocks.notifyContentProgressChanged.mockClear();
     mocks.savePositionLocal.mockResolvedValue(undefined);
@@ -389,6 +390,7 @@ describe("PodcastProvider playlist completion", () => {
   });
 
   afterEach(() => {
+    activityProbe.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     if (originalRevokeObjectUrlDescriptor) {
@@ -561,6 +563,14 @@ describe("PodcastProvider playlist completion", () => {
     });
     await finishMetadataLoad();
 
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "podcast.playback_started.v1",
+        domain: "podcast",
+        payload: expect.objectContaining({ trigger: "native" }),
+      }),
+    );
+
     await act(async () => {
       await latestPodcast?.startLiveCaptions();
       await flushPromises();
@@ -608,10 +618,10 @@ describe("PodcastProvider playlist completion", () => {
     act(() => {
       latestPodcast?.seek(1);
     });
-    expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
+    expect(activityProbe.getContext().recent).toContainEqual(
       expect.objectContaining({
         type: "media.playback_rewound.v1",
-        sourceId: "web:podcast-provider",
+        domain: "media",
         payload: expect.objectContaining({ fromSec: 9, toSec: 1 }),
       }),
     );

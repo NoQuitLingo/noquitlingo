@@ -1,8 +1,8 @@
 import type {
-  ContextHubSnapshotV1,
-  ContextProducerFrameV1,
-  NarrationItemV1,
-} from "@lumoralingo/shared/learning-context";
+  ActivityHubSnapshotV1,
+  ActivityNarrationItemV1,
+  ActivityProducerFrameV1,
+} from "@lumoralingo/shared/current-activity";
 import { CONTEXT_INSPECTOR_IPC_CHANNELS } from "./contextInspectorIpcChannels";
 import { MAIN_IPC_CHANNELS } from "./mainIpcChannels";
 
@@ -11,15 +11,17 @@ export const IPC_CHANNELS = {
   ...CONTEXT_INSPECTOR_IPC_CHANNELS,
 } as const;
 
-export type ContextInspectorStateV1 = ContextHubSnapshotV1 & {
-  narration?: NarrationItemV1;
+export type CurrentActivityInspectorStateV1 = ActivityHubSnapshotV1 & {
+  narration?: ActivityNarrationItemV1;
 };
 
 export type ContextInspectorPointerMode = "interactive" | "passthrough";
 
 export type LumoraContextInspectorApi = {
-  getState: () => Promise<ContextInspectorStateV1>;
-  subscribe: (listener: (state: ContextInspectorStateV1) => void) => () => void;
+  getState: () => Promise<CurrentActivityInspectorStateV1>;
+  subscribe: (
+    listener: (state: CurrentActivityInspectorStateV1) => void,
+  ) => () => void;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
   close: () => void;
 };
@@ -337,9 +339,9 @@ export type LumoraDesktopApi = {
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;
-  getContextCaptureEnabled: () => Promise<boolean>;
-  publishContextFrame: (frame: ContextProducerFrameV1) => void;
-  subscribeContextCaptureEnabled: (
+  getActivityCaptureEnabled: () => Promise<boolean>;
+  publishActivityFrame: (frame: ActivityProducerFrameV1) => void;
+  subscribeActivityCaptureEnabled: (
     listener: (enabled: boolean) => void,
   ) => () => void;
 };

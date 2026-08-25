@@ -1,8 +1,6 @@
 import { useCallback, useMemo } from "react";
 import {
   buildReviewObservationAnalyticsEvent,
-  emitLearningContextEvent,
-  projectReviewObservationToContextEvent,
   resolveReviewSourceType,
   useReviewQueue,
   type ReviewAnswerAcceptedEvent,
@@ -10,6 +8,7 @@ import {
   type ReviewExplanationStreamer,
   type ReviewQueueOptions,
 } from "@lumoralingo/shared";
+import { recordReviewObservationActivity } from "@lumoralingo/shared/current-activity";
 import EventSource from "react-native-sse";
 import { buildAuthenticatedSseOptions } from "../../../lib/authenticatedSse";
 import { getApiBaseUrl } from "../../../lib/platform-init";
@@ -95,11 +94,7 @@ interface MobileReviewQueueOptions extends ReviewQueueOptions {
 export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
   const onObservation = useCallback(
     (observation: ReviewQueueObservation) => {
-      const contextEvent = projectReviewObservationToContextEvent({
-        observation,
-        sourceId: "mobile:sentence-review",
-      });
-      if (contextEvent) emitLearningContextEvent(contextEvent);
+      recordReviewObservationActivity(observation, "mobile:sentence-review");
 
       const analyticsEvent = buildReviewObservationAnalyticsEvent(
         observation,

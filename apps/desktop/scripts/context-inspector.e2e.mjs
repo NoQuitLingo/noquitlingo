@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
-import { createContextContractHarness } from "./context-contract-harness.mjs";
+import { createActivityContractHarness } from "./context-contract-harness.mjs";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
@@ -46,17 +46,17 @@ function iso(offsetMs) {
 function routeSource() {
   return {
     ownerId: "web:route",
-    domain: "route",
     role: "ambient",
     attention: "visible",
     updatedAt: iso(0),
-    surface: {
+    contribution: {
       id: "web:route",
       platform: "desktop",
-      kind: "route",
+      domain: "route",
+      activity: "navigating",
       priority: 10,
       updatedAt: iso(0),
-      focus: {
+      state: {
         type: "route",
         pathname: "/player/podcast/episode-1",
         routeKind: "podcast",
@@ -68,14 +68,14 @@ function routeSource() {
 function mediaSource() {
   return {
     ownerId: "web:unified-player",
-    domain: "media",
     role: "primary",
     attention: "focused",
     updatedAt: iso(20_000),
-    surface: {
+    contribution: {
       id: "web:unified-player",
       platform: "desktop",
-      kind: "media",
+      domain: "media",
+      activity: "listening",
       title: "First Light",
       priority: 80,
       updatedAt: iso(20_000),
@@ -84,7 +84,7 @@ function mediaSource() {
         id: "episode-1",
         title: "First Light",
       },
-      focus: {
+      state: {
         type: "media",
         playback: { isPlaying: true, positionSec: 18.5 },
         activeSegment: {
@@ -99,14 +99,14 @@ function mediaSource() {
   };
 }
 
-function replayEvent(id, offsetMs, trigger) {
+function replayFact(id, offsetMs, trigger) {
   return {
     id,
     type: "media.segment_replayed.v1",
     domain: "media",
-    observedAt: iso(offsetMs),
+    occurredAt: iso(offsetMs),
     sourceId: "web:unified-player",
-    surfaceId: "web:unified-player",
+    projection: "recent_action_and_pattern",
     resource: {
       type: "podcast_episode",
       id: "episode-1",
@@ -127,7 +127,7 @@ function frame({
   producerPlatform = "desktop",
   instanceId = "renderer-1",
   sources,
-  events,
+  facts,
 }) {
   return {
     protocolVersion: 1,
@@ -141,7 +141,7 @@ function frame({
     sentAt: iso(seq * 1_000),
     kind: "snapshot",
     sources,
-    recentEvents: events,
+    recentFacts: facts,
   };
 }
 
@@ -170,7 +170,7 @@ async function run() {
     join(tmpdir(), "lumoralingo-context-inspector-e2e-"),
   );
   let electronApp;
-  let contextContract;
+  let activityContract;
   let runError;
 
   try {
@@ -209,12 +209,12 @@ async function run() {
       undefined,
       { timeout: 30_000 },
     );
-    contextContract = createContextContractHarness({ inspector });
-    await contextContract.start();
+    activityContract = createActivityContractHarness({ inspector });
+    await activityContract.start();
 
     assert.equal(
       await main.evaluate(() =>
-        window.lumoraDesktop.getContextCaptureEnabled(),
+        window.lumoraDesktop.getActivityCaptureEnabled(),
       ),
       true,
       "environment opt-in should enable Context capture",
@@ -317,13 +317,13 @@ async function run() {
 
     const publish = (payload) =>
       main.evaluate((nextFrame) => {
-        window.lumoraDesktop.publishContextFrame(nextFrame);
+        window.lumoraDesktop.publishActivityFrame(nextFrame);
       }, payload);
     const route = routeSource();
     const media = mediaSource();
-    const first = replayEvent("replay-1", 0, "button");
-    const second = replayEvent("replay-2", 10_000, "keyboard");
-    const third = replayEvent("replay-3", 20_000, "seek");
+    const first = replayFact("replay-1", 0, "button");
+    const second = replayFact("replay-2", 10_000, "keyboard");
+    const third = replayFact("replay-3", 20_000, "seek");
 
     await publish(
       frame({
@@ -331,7 +331,7 @@ async function run() {
         producerId: "spoofed-renderer",
         producerPlatform: "browser",
         sources: [route, media],
-        events: [first],
+        facts: [first],
       }),
     );
     await inspector.waitForFunction(
@@ -340,44 +340,49 @@ async function run() {
           .lastRejectionReason === "producer_identity_mismatch",
     );
 
-    const replayContract = await contextContract.act(
+    const replayContract = await activityContract.act(
       "replaying one media segment three times",
       async () => {
         await publish(
-          frame({ seq: 1, sources: [route, media], events: [first] }),
+          frame({ seq: 1, sources: [route, media], facts: [first] }),
         );
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 900));
         await publish(
-          frame({ seq: 2, sources: [route, media], events: [second, first] }),
+          frame({ seq: 2, sources: [route, media], facts: [second, first] }),
         );
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 900));
         await publish(
           frame({
             seq: 3,
             sources: [route, media],
-            events: [third, second, first],
+            facts: [third, second, first],
           }),
         );
       },
       {
-        activeSource: {
-          ownerId: "web:unified-player",
+        primary: {
+          sourceId: "web:unified-player",
           domain: "media",
-          surfaceKind: "media",
+          activity: "listening",
           resourceId: "episode-1",
         },
-        eventTypes: ["media.segment_replayed.v1"],
-        signalTypes: ["media.segment_repeated.v1"],
+        factTypes: ["media.segment_replayed.v1"],
+        recentItemTypes: ["media.segment_repeated.v1"],
       },
     );
-    assert.equal(replayContract.delta.newEvents.length, 3);
+    assert.equal(replayContract.delta.newFacts.length, 3);
 
     await inspector.waitForFunction(
       async () => {
         const state = await window.lumoraContextInspector.getState();
         return (
-          state.activeSource?.ownerId === "web:unified-player" &&
-          state.recentEvents.length === 3 &&
-          state.derivedSignals[0]?.payload?.count === 3 &&
-          state.narration?.text === "40 秒内回放第 9 句 3 次"
+          state.context.ongoing.primary?.source.sourceId ===
+            "web:unified-player" &&
+          state.recentFacts.length === 3 &&
+          state.context.recent.find(
+            (item) => item.type === "media.segment_repeated.v1",
+          )?.payload?.count === 3 &&
+          state.narration?.text === "40 秒内重复回听同一片段 3 次"
         );
       },
       undefined,
@@ -387,25 +392,51 @@ async function run() {
     const derivedState = await inspector.evaluate(() =>
       window.lumoraContextInspector.getState(),
     );
+    assert.equal(
+      Object.hasOwn(derivedState, "narrationHistory"),
+      false,
+      "Inspector state must not retain a duplicate narration history",
+    );
+    assert.equal(
+      Object.hasOwn(derivedState.context, "recentBehaviors"),
+      false,
+      "Consumer state must expose recent items through the clean-cut contract",
+    );
     assert(
       derivedState.diagnostics.sanitizerDroppedFieldCount >= 3,
       "sanitizer diagnostics should expose removed unsafe fields",
     );
     assert.equal(
-      Object.hasOwn(derivedState.recentEvents[0].payload, "accessToken"),
+      Object.hasOwn(derivedState.recentFacts[0].payload, "accessToken"),
       false,
-      "unsafe Context fields must be removed before Hub storage",
+      "unsafe Activity fields must be removed before Hub storage",
     );
 
     await inspector.evaluate(() => document.querySelector("#lumen")?.click());
     await inspector.waitForFunction(
       () =>
         document.querySelector("#panel")?.hidden === false &&
-        document.querySelector("#active-title")?.textContent ===
-          "First Light" &&
         document
-          .querySelector("#active-focus")
-          ?.textContent?.includes("activeSegment") &&
+          .querySelector("#ongoing")
+          ?.textContent?.includes("正在收听《First Light》") &&
+        Number(document.querySelector("#recent-count")?.textContent) >= 4 &&
+        document
+          .querySelector("#recent")
+          ?.textContent?.includes("重复回听同一片段 3 次") &&
+        !document.querySelector("#recent")?.textContent?.includes(".v1") &&
+        !document
+          .querySelector("#recent")
+          ?.textContent?.includes("回听了第 9 个片段") &&
+        document.querySelector("#bubble")?.textContent ===
+          "40 秒内重复回听同一片段 3 次" &&
+        document.querySelector("#bubble")?.hidden === false,
+    );
+    await inspector.evaluate(() => {
+      const advanced = document.querySelector("details.advanced");
+      if (advanced instanceof HTMLDetailsElement) advanced.open = true;
+    });
+    await inspector.waitForFunction(
+      () =>
         document.querySelector("#sources")?.textContent?.includes("pathname") &&
         document
           .querySelector("#sources")
@@ -413,10 +444,12 @@ async function run() {
         document
           .querySelector("#producers")
           ?.textContent?.includes("instance=renderer-1") &&
-        document.querySelector("#signal-count")?.textContent === "1" &&
-        document.querySelector("#bubble")?.textContent ===
-          "40 秒内回放第 9 句 3 次" &&
-        document.querySelector("#bubble")?.hidden === false,
+        document
+          .querySelector("#recent-details")
+          ?.textContent?.includes("media.segment_repeated.v1") &&
+        document
+          .querySelector("#facts")
+          ?.textContent?.includes("media.segment_replayed.v1"),
     );
     const panelMetrics = await inspector.evaluate(() => {
       const panel = document.querySelector("#panel");
@@ -492,8 +525,10 @@ async function run() {
     await inspector.waitForFunction(async () => {
       const state = await window.lumoraContextInspector.getState();
       return (
-        state.recentEvents.length === 3 &&
-        state.derivedSignals[0]?.payload?.count === 3
+        state.recentFacts.length === 3 &&
+        state.context.recent.find(
+          (item) => item.type === "media.segment_repeated.v1",
+        )?.payload?.count === 3
       );
     });
     assert.equal(
@@ -510,7 +545,7 @@ async function run() {
       frame({
         seq: 3,
         sources: [route, media],
-        events: [third, second, first],
+        facts: [third, second, first],
       }),
     );
     await inspector.waitForFunction(
@@ -519,21 +554,23 @@ async function run() {
           .duplicateFrameCount === 1,
     );
     assert.equal(
-      (await inspector.evaluate(() => window.lumoraContextInspector.getState()))
-        .derivedSignals[0].payload.count,
+      (
+        await inspector.evaluate(() => window.lumoraContextInspector.getState())
+      ).context.recent.find((item) => item.type === "media.segment_repeated.v1")
+        ?.payload?.count,
       3,
       "re-sent frames must not increment the derived replay count",
     );
 
-    await contextContract.act(
-      "replacing the renderer with route-only Context",
+    await activityContract.act(
+      "replacing the renderer with route-only Activity",
       async () => {
         await publish(
           frame({
             seq: 1,
             instanceId: "renderer-2",
             sources: [route],
-            events: [],
+            facts: [],
           }),
         );
         await publish(
@@ -541,7 +578,7 @@ async function run() {
             seq: 4,
             instanceId: "renderer-1",
             sources: [route, media],
-            events: [],
+            facts: [],
           }),
         );
       },
@@ -585,7 +622,7 @@ async function run() {
         process.stderr.write("--- end desktop-main.log ---\n");
       }
     }
-    await contextContract?.stop();
+    await activityContract?.stop();
     if (electronApp) await electronApp.close();
     await new Promise((resolveClose) => server.close(resolveClose));
     rmSync(userDataDir, { force: true, recursive: true });

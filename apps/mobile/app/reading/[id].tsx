@@ -19,17 +19,21 @@ import {
   buildEnrichedEpubToc,
   buildReadingTocProgressBySourceId,
   countNavigableEpubTocItems,
-  createReadingLearningContextSurface,
-  emitLearningContextEvent,
   getAdjacentNavigableEpubTocItems,
-  readingContext,
-  reviewContext,
-  selectLatestReadingLookupHistory,
   type Collocation,
   type EpubTocItem,
   type LookupOrigin,
   type ReviewActivityItem,
 } from "@lumoralingo/shared";
+import {
+  createReadingActivityContribution,
+  reviewActivity,
+  selectLatestReadingLookupHistory,
+} from "@lumoralingo/shared/current-activity";
+import {
+  recordMobileReadingAssistanceActivity,
+  recordMobileReadingLookupActivity,
+} from "../../src/currentActivity/mobileReadingActivity";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
@@ -162,7 +166,7 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
-import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import { useMobileReviewActivityTracker } from "../../src/features/review/hooks/useMobileReviewActivityTracker";
 import { buildArticleReviewActivityItem } from "../../src/features/reading/articleReviewActivity";
 
@@ -478,16 +482,14 @@ function ReadingScreen() {
         readingReviewExitedSessionRef.current !== contextSessionId
       ) {
         readingReviewExitedSessionRef.current = contextSessionId;
-        emitLearningContextEvent(
-          reviewContext.events.sessionExited({
-            sourceId: "mobile:reading-review",
-            reviewSessionId: contextSessionId,
-            reviewMode: "reading",
-            sequence: ++readingReviewContextSequenceRef.current,
-            reviewedItemCount: 0,
-            reason: "route_exit",
-          }),
-        );
+        reviewActivity.sessionExited({
+          sourceId: "mobile:reading-review",
+          reviewSessionId: contextSessionId,
+          reviewMode: "reading",
+          sequence: ++readingReviewContextSequenceRef.current,
+          reviewedItemCount: 0,
+          reason: "route_exit",
+        });
       }
       setReviewActivityItem(null);
       router.replace(mobileRoutes.tabReview({ tab: "reading" }) as never);
@@ -554,15 +556,13 @@ function ReadingScreen() {
         const contextSessionId = String(nextSessionId);
         readingReviewContextSequenceRef.current = 0;
         readingReviewExitedSessionRef.current = null;
-        emitLearningContextEvent(
-          reviewContext.events.sessionStarted({
-            sourceId: "mobile:reading-review",
-            reviewSessionId: contextSessionId,
-            reviewMode: "reading",
-            sequence: ++readingReviewContextSequenceRef.current,
-            initialItemCount: 1,
-          }),
-        );
+        reviewActivity.sessionStarted({
+          sourceId: "mobile:reading-review",
+          reviewSessionId: contextSessionId,
+          reviewMode: "reading",
+          sequence: ++readingReviewContextSequenceRef.current,
+          initialItemCount: 1,
+        });
         setReviewSessionId(nextSessionId);
         setReviewActivityItem(nextActivityItem);
         setReviewSignals(
@@ -640,15 +640,13 @@ function ReadingScreen() {
       await readingReviewApi.completeSession(reviewSessionId);
       const contextSessionId = String(reviewSessionId);
       readingReviewExitedSessionRef.current = contextSessionId;
-      emitLearningContextEvent(
-        reviewContext.events.sessionCompleted({
-          sourceId: "mobile:reading-review",
-          reviewSessionId: contextSessionId,
-          reviewMode: "reading",
-          sequence: ++readingReviewContextSequenceRef.current,
-          reviewedItemCount: 1,
-        }),
-      );
+      reviewActivity.sessionCompleted({
+        sourceId: "mobile:reading-review",
+        reviewSessionId: contextSessionId,
+        reviewMode: "reading",
+        sequence: ++readingReviewContextSequenceRef.current,
+        reviewedItemCount: 1,
+      });
       await stopArticleReviewActivity("route_exit");
       setReviewActivityItem(null);
       const fallbackRoute = mobileRoutes.tabReview({ tab: "reading" });
@@ -1022,7 +1020,7 @@ function ReadingScreen() {
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
   });
-  const learningContextRecentLookups = useMemo(
+  const activityRecentLookups = useMemo(
     () =>
       selectLatestReadingLookupHistory(
         lookupItems.map((item) => ({
@@ -1035,10 +1033,10 @@ function ReadingScreen() {
       ) || [],
     [lookupItems],
   );
-  const readingLearningContextSurface = useMemo(
+  const readingActivityContribution = useMemo(
     () =>
       articleSourceId && allSentences.length > 0
-        ? createReadingLearningContextSurface({
+        ? createReadingActivityContribution({
             id: "mobile:reading",
             platform: "mobile",
             title: article?.title || "Reading",
@@ -1070,7 +1068,7 @@ function ReadingScreen() {
                   sourceId: articleSourceId,
                 }
               : undefined,
-            recentLookups: learningContextRecentLookups,
+            recentLookups: activityRecentLookups,
             mode: isContentReviewMode ? "review" : "article",
           })
         : null,
@@ -1082,20 +1080,20 @@ function ReadingScreen() {
       explainer.currentSentenceContext,
       explainer.selectedWord,
       isContentReviewMode,
-      learningContextRecentLookups,
+      activityRecentLookups,
       lookupSourceTitle,
       visibleSentenceIndex,
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:reading",
-    readingLearningContextSurface
+    readingActivityContribution
       ? {
-          surface: readingLearningContextSurface,
+          contribution: readingActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}:${learningContextRecentLookups
+          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}:${activityRecentLookups
             .map(
               (lookup) =>
                 `${lookup.term}:${lookup.sentenceIndex ?? ""}:${lookup.createdAt || ""}`,
@@ -2147,23 +2145,21 @@ function ReadingScreen() {
           reviewSessionId !== null &&
           articleSourceId
         ) {
-          emitLearningContextEvent(
-            reviewContext.events.audioPlayed({
-              sourceId: "mobile:reading-review",
-              resource: {
-                type: "article",
-                id: articleSourceId,
-                title: article?.title,
-              },
-              reviewItemId: String(reviewItemId),
-              reviewMode: "reading",
-              reviewSessionId: String(reviewSessionId),
-              sequence: ++readingReviewContextSequenceRef.current,
-              target,
-              trigger,
-              sentence: text,
-            }),
-          );
+          reviewActivity.audioPlayed({
+            sourceId: "mobile:reading-review",
+            resource: {
+              type: "article",
+              id: articleSourceId,
+              title: article?.title,
+            },
+            reviewItemId: String(reviewItemId),
+            reviewMode: "reading",
+            reviewSessionId: String(reviewSessionId),
+            sequence: ++readingReviewContextSequenceRef.current,
+            target,
+            trigger,
+            sentence: text,
+          });
         }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
@@ -2230,6 +2226,20 @@ function ReadingScreen() {
             lookupOrigin,
           },
         });
+        if (normalizedSourceId) {
+          recordMobileReadingLookupActivity({
+            sourceId: "mobile:reading",
+            resource: {
+              type: "article",
+              id: normalizedSourceId,
+              title: article?.title,
+            },
+            term: normalizedText || word,
+            sentenceIndex,
+            sentence,
+            keyWord,
+          });
+        }
       }
 
       trackEvent({
@@ -2401,21 +2411,19 @@ function ReadingScreen() {
       const resourceId = articleSourceId.trim() || String(id || "").trim();
       if (!resourceId) return;
       const sentenceIndex = Number(selectedUnclearInfo?.sentence_index);
-      emitLearningContextEvent(
-        readingContext.events.assistanceRequested({
-          sourceId: "mobile:reading",
-          resource: {
-            type: "article",
-            id: resourceId,
-            title: article?.title,
-          },
-          sentenceIndex: Number.isFinite(sentenceIndex)
-            ? sentenceIndex
-            : undefined,
-          stage,
-          trigger,
-        }),
-      );
+      recordMobileReadingAssistanceActivity({
+        sourceId: "mobile:reading",
+        resource: {
+          type: "article",
+          id: resourceId,
+          title: article?.title,
+        },
+        sentenceIndex: Number.isFinite(sentenceIndex)
+          ? sentenceIndex
+          : undefined,
+        stage,
+        trigger,
+      });
       trackEvent({
         event_name: "reading_assistance_requested",
         module: "reading",

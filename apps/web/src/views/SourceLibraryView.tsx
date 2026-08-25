@@ -22,7 +22,7 @@ import {
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
-import { libraryContext, useSourceShelfSearch } from "@lumoralingo/shared";
+import { useSourceShelfSearch } from "@lumoralingo/shared";
 
 import AppTopNav from "../components/layout/AppTopNav";
 import { BackIconButton } from "../components/ui";
@@ -31,8 +31,8 @@ import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import { CoverCard } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
-import { useDetailedLearningContextSource } from "../learningContext/useDetailedLearningContextSource";
-import { emitLearningContextEvent } from "../utils/learningContext";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
+import { libraryActivity } from "@lumoralingo/shared/current-activity";
 
 const formatItemCount = (count: number) =>
   `${count} ${count === 1 ? "item" : "items"}`;
@@ -961,10 +961,10 @@ export default function SourceLibraryView() {
           null),
     [filteredItems, selectedItemId],
   );
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:source-library",
     domain: "library",
-    kind: "library",
+    activity: "browsing",
     title: "Source library",
     data: {
       loading,
@@ -1309,22 +1309,20 @@ export default function SourceLibraryView() {
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
       if (activeSource?.source_type === "visual-reading") {
-        emitLearningContextEvent(
-          libraryContext.events.itemOpened({
-            sourceId: "web:source-library",
-            resource: {
-              type: "comic",
-              id: item.item_id,
-              title: item.title,
-            },
-            librarySource: {
-              id: activeSource.source_id,
-              title: activeSource.title,
-              type: activeSource.source_type,
-            },
-            mode: "comic",
-          }),
-        );
+        libraryActivity.itemOpened({
+          sourceId: "web:source-library",
+          resource: {
+            type: "comic",
+            id: item.item_id,
+            title: item.title,
+          },
+          librarySource: {
+            id: activeSource.source_id,
+            title: activeSource.title,
+            type: activeSource.source_type,
+          },
+          mode: "comic",
+        });
         navigate(`/comic/${encodeURIComponent(item.item_id)}`);
         return;
       }
@@ -1336,40 +1334,36 @@ export default function SourceLibraryView() {
   const handleOpen = useCallback(
     async (item: SourceShelfItem, mode: string) => {
       if (mode === "reading" && isPdfShelfItem(item)) {
-        emitLearningContextEvent(
-          libraryContext.events.itemOpened({
-            sourceId: "web:source-library",
-            resource: { type: "pdf", id: item.item_id, title: item.title },
-            librarySource: {
-              id: activeSource?.source_id,
-              title: activeSource?.title,
-              type: activeSource?.source_type,
-            },
-            mode,
-          }),
-        );
+        libraryActivity.itemOpened({
+          sourceId: "web:source-library",
+          resource: { type: "pdf", id: item.item_id, title: item.title },
+          librarySource: {
+            id: activeSource?.source_id,
+            title: activeSource?.title,
+            type: activeSource?.source_type,
+          },
+          mode,
+        });
         navigate(`/pdf/${encodeURIComponent(item.item_id)}`);
         return;
       }
       try {
         const data = await sourceLibraryAdapter.openItem(item.item_db_id, mode);
         const query = new URLSearchParams(data.query ?? {}).toString();
-        emitLearningContextEvent(
-          libraryContext.events.itemOpened({
-            sourceId: "web:source-library",
-            resource: {
-              type: item.item_type || "library_item",
-              id: item.item_id,
-              title: item.title,
-            },
-            librarySource: {
-              id: activeSource?.source_id,
-              title: activeSource?.title,
-              type: activeSource?.source_type,
-            },
-            mode,
-          }),
-        );
+        libraryActivity.itemOpened({
+          sourceId: "web:source-library",
+          resource: {
+            type: item.item_type || "library_item",
+            id: item.item_id,
+            title: item.title,
+          },
+          librarySource: {
+            id: activeSource?.source_id,
+            title: activeSource?.title,
+            type: activeSource?.source_type,
+          },
+          mode,
+        });
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {
         setMessage(

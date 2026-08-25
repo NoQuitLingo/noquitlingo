@@ -13,11 +13,13 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import {
-  createVisualTextRegionLearningContextSurface,
-  comicContext,
   notifyContentProgressChanged,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  comicActivity,
+  createVisualTextRegionActivityContribution,
+} from "@lumoralingo/shared/current-activity";
 
 import { ApiError } from "../../api/auth";
 import { BackIconButton } from "../../components/ui";
@@ -40,11 +42,8 @@ import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
-import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../../utils/learningContext";
-import { getLearningContextPlatform } from "../../learningContext/platform";
+import { useActivitySource } from "../../utils/currentActivity";
+import { getActivityPlatform } from "../../currentActivity/platform";
 import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
@@ -126,15 +125,6 @@ export interface ComicOcrLookupPayload {
   contextSentence: string;
   regionId: string;
   sourceMeta: { sourceType: "comic"; sourceId: string };
-}
-
-export function createComicLookupContextEvent(
-  input: Omit<Parameters<typeof comicContext.events.lookup>[0], "sourceId">,
-) {
-  return comicContext.events.lookup({
-    sourceId: "web:comic-reader",
-    ...input,
-  });
 }
 
 type ComicPageImageUrlResolver = (page: ComicPage) => string;
@@ -723,12 +713,12 @@ export default function ComicReaderView() {
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
-  const comicLearningContextSurface = useMemo(
+  const comicActivityContribution = useMemo(
     () =>
       sourceId
-        ? createVisualTextRegionLearningContextSurface({
+        ? createVisualTextRegionActivityContribution({
             id: "web:comic-reader",
-            platform: getLearningContextPlatform(),
+            platform: getActivityPlatform(),
             kind: "comic",
             title: bundle?.title || "Comic",
             priority: 50,
@@ -757,11 +747,11 @@ export default function ComicReaderView() {
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:comic-reader",
-    comicLearningContextSurface
+    comicActivityContribution
       ? {
-          surface: comicLearningContextSurface,
+          contribution: comicActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId}:${currentPage}:${selectedWord || ""}:${currentSentenceContext}`,
@@ -1450,19 +1440,18 @@ export default function ComicReaderView() {
       regionId?: string,
       lookupOrigin?: LookupOrigin,
     ) => {
-      emitLearningContextEvent(
-        createComicLookupContextEvent({
-          resource: {
-            type: "comic",
-            id: sourceId,
-            title: bundle?.title,
-          },
-          pageIndex: currentPage,
-          term: keyWord || text,
-          sentence,
-          regionId,
-        }),
-      );
+      comicActivity.lookupOpened({
+        sourceId: "web:comic-reader",
+        resource: {
+          type: "comic",
+          id: sourceId,
+          title: bundle?.title,
+        },
+        pageIndex: currentPage,
+        term: keyWord || text,
+        sentence,
+        regionId,
+      });
       openLookup({
         text,
         sentence,

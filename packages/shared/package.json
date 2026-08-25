@@ -10,9 +10,9 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./learning-context": {
-      "types": "./src/learningContext/index.ts",
-      "default": "./src/learningContext/index.ts"
+    "./current-activity": {
+      "types": "./src/currentActivity/index.ts",
+      "default": "./src/currentActivity/index.ts"
     }
   },
   "scripts": {

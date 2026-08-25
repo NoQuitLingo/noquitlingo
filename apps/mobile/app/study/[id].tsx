@@ -13,16 +13,15 @@ import {
   Stack,
 } from "expo-router";
 import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
+import { useSentenceStudy, type LookupOrigin } from "@lumoralingo/shared";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
-  createFocusedSentenceLearningContextSurface,
-  emitLearningContextEvent,
-  projectSentenceStudyObservationToContextEvent,
-  useSentenceStudy,
-  type LookupOrigin,
+  createFocusedSentenceActivityContribution,
+  recordSentenceStudyObservationActivity,
+  sentenceStudyActivity,
   type SentenceStudyObservation,
   type SentenceStudyObservationDetail,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/current-activity";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import {
@@ -49,7 +48,7 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
-import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 
 const createSentenceStudySessionId = () => {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -675,11 +674,9 @@ export default function StudyScreen() {
         totalSentences,
         ...detail,
       } as SentenceStudyObservation;
-      emitLearningContextEvent(
-        projectSentenceStudyObservationToContextEvent(
-          observation,
-          "mobile:sentence-study",
-        ),
+      recordSentenceStudyObservationActivity(
+        observation,
+        "mobile:sentence-study",
       );
       trackEvent(
         buildSentenceStudyObservationAnalyticsEvent(observation, "mobile"),
@@ -687,10 +684,10 @@ export default function StudyScreen() {
     },
     [article?.title, currentIndex, sourceId, totalSentences],
   );
-  const sentenceStudyLearningContextSurface = useMemo(
+  const sentenceStudyActivityContribution = useMemo(
     () =>
       sourceId && sentenceStudySentences.length > 0
-        ? createFocusedSentenceLearningContextSurface({
+        ? createFocusedSentenceActivityContribution({
             id: "mobile:sentence-study",
             platform: "mobile",
             kind: "sentence_study",
@@ -739,11 +736,11 @@ export default function StudyScreen() {
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:sentence-study",
-    sentenceStudyLearningContextSurface
+    sentenceStudyActivityContribution
       ? {
-          surface: sentenceStudyLearningContextSurface,
+          contribution: sentenceStudyActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}:${simplifyStage}:${isSimplifying}`,
@@ -833,6 +830,18 @@ export default function StudyScreen() {
             index: contextStart + offset,
           })),
         lookupOrigin,
+      });
+      sentenceStudyActivity.lookupOpened({
+        sourceId: "mobile:sentence-study",
+        resource: {
+          type: "article",
+          id: sourceId,
+          title: article?.title,
+        },
+        sentenceIndex: currentIndex,
+        term: word,
+        keyWord,
+        sentence,
       });
       setModalVisible(true);
     },

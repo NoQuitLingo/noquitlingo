@@ -22,16 +22,10 @@ import sentenceStudyApi, {
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import {
-  createFocusedSentenceLearningContextSurface,
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
-  buildSentenceStudyObservationAnalyticsEvent,
-  projectSentenceStudyObservationToContextEvent,
-  sentenceStudyContext,
   type LookupOrigin,
-  type SentenceStudyObservation,
-  type SentenceStudyObservationDetail,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -48,11 +42,16 @@ import {
   type SentenceStudyContentProgress,
 } from "./progressSync";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
+import { useActivitySource } from "../../utils/currentActivity";
 import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../../utils/learningContext";
-import { getLearningContextPlatform } from "../../learningContext/platform";
+  buildSentenceStudyObservationAnalyticsEvent,
+  createFocusedSentenceActivityContribution,
+  recordSentenceStudyObservationActivity,
+  sentenceStudyActivity,
+  type SentenceStudyObservation,
+  type SentenceStudyObservationDetail,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../../currentActivity/platform";
 import { trackEvent } from "../../utils/analyticsTracker";
 
 // View components
@@ -118,30 +117,6 @@ interface StudyHighlights {
   unclear_sentences: Array<{ sentence_index: number; unclear_choice?: string }>;
   studied_count?: number;
   clear_count?: number;
-}
-
-export function createSentenceStudyLookupContextEvent(
-  input: Omit<
-    Parameters<typeof sentenceStudyContext.events.lookup>[0],
-    "sourceId"
-  >,
-) {
-  return sentenceStudyContext.events.lookup({
-    sourceId: "web:sentence-study",
-    ...input,
-  });
-}
-
-export function createSentenceStudyResponseContextEvent(
-  input: Omit<
-    Parameters<typeof sentenceStudyContext.events.response>[0],
-    "sourceId"
-  >,
-) {
-  return sentenceStudyContext.events.response({
-    sourceId: "web:sentence-study",
-    ...input,
-  });
 }
 
 interface LastSession {
@@ -430,27 +405,22 @@ const SentenceStudy = () => {
         totalSentences: flatSentences.length,
         ...detail,
       } as SentenceStudyObservation;
-      emitLearningContextEvent(
-        projectSentenceStudyObservationToContextEvent(
-          observation,
-          "web:sentence-study",
-        ),
-      );
+      recordSentenceStudyObservationActivity(observation, "web:sentence-study");
       trackEvent(
         buildSentenceStudyObservationAnalyticsEvent(
           observation,
-          getLearningContextPlatform(),
+          getActivityPlatform(),
         ),
       );
     },
     [currentArticle, currentIndex, flatSentences.length],
   );
-  const sentenceStudyLearningContextSurface = useMemo(
+  const sentenceStudyActivityContribution = useMemo(
     () =>
       currentArticle?.id && flatSentences.length > 0
-        ? createFocusedSentenceLearningContextSurface({
+        ? createFocusedSentenceActivityContribution({
             id: "web:sentence-study",
-            platform: getLearningContextPlatform(),
+            platform: getActivityPlatform(),
             kind: "sentence_study",
             title: currentArticle.title,
             priority: 50,
@@ -504,7 +474,7 @@ const SentenceStudy = () => {
       view,
     ],
   );
-  const sentenceStudyLearningContextSignature = useMemo(
+  const sentenceStudyActivitySignature = useMemo(
     () =>
       [
         currentArticle?.id || "",
@@ -532,14 +502,14 @@ const SentenceStudy = () => {
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:sentence-study",
-    sentenceStudyLearningContextSurface
+    sentenceStudyActivityContribution
       ? {
-          surface: sentenceStudyLearningContextSurface,
+          contribution: sentenceStudyActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: sentenceStudyLearningContextSignature,
+          signature: sentenceStudyActivitySignature,
         }
       : null,
   );
@@ -1112,19 +1082,18 @@ const SentenceStudy = () => {
         if (settings.autoPronounce) {
           playAudio(cleanWord);
         }
-        emitLearningContextEvent(
-          createSentenceStudyLookupContextEvent({
-            resource: {
-              type: "article",
-              id: currentArticle.id,
-              title: currentArticle.title,
-            },
-            sentenceIndex: currentIndex,
-            sentence: sentenceText,
-            term: cleanWord,
-            keyWord,
-          }),
-        );
+        sentenceStudyActivity.lookupOpened({
+          sourceId: "web:sentence-study",
+          resource: {
+            type: "article",
+            id: currentArticle.id,
+            title: currentArticle.title,
+          },
+          sentenceIndex: currentIndex,
+          sentence: sentenceText,
+          term: cleanWord,
+          keyWord,
+        });
         const contextWindow = flatSentences
           .slice(Math.max(0, currentIndex - 1), currentIndex + 2)
           .map((item, offset) => ({

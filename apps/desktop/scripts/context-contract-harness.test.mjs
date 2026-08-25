@@ -1,29 +1,67 @@
 import assert from "node:assert/strict";
 
-import { diffContextStates } from "./context-contract-harness.mjs";
+import { diffActivityStates } from "./context-contract-harness.mjs";
 
-function state(overrides = {}) {
+function primaryActivity(overrides = {}) {
   return {
-    activeSource: {
-      ownerId: "web:reading-mode",
-      domain: "reading",
-      role: "primary",
-      attention: "focused",
+    domain: "reading",
+    activity: "reading",
+    source: {
       producerId: "desktop-renderer",
       producerInstanceId: "renderer-1",
-      receivedAt: "2026-08-24T00:00:00.000Z",
-      surface: {
-        id: "web:reading-mode",
-        kind: "reading",
-        priority: 50,
-        updatedAt: "2026-08-24T00:00:00.000Z",
-        resource: { type: "article", id: "article-1" },
-        focus: { type: "reading", currentSentence: { index: 0, text: "A" } },
+      sourceId: "web:reading-mode",
+      platform: "desktop",
+      role: "primary",
+      attention: "focused",
+    },
+    resource: { type: "article", id: "article-1" },
+    state: {
+      type: "reading",
+      currentSentence: { index: 0, text: "A" },
+      sentences: [],
+    },
+    updatedAt: "2026-08-24T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function source(overrides = {}) {
+  return {
+    ownerId: "web:reading-mode",
+    role: "primary",
+    attention: "focused",
+    updatedAt: "2026-08-24T00:00:00.000Z",
+    receivedAt: "2026-08-24T00:00:00.000Z",
+    producerId: "desktop-renderer",
+    producerInstanceId: "renderer-1",
+    contribution: {
+      id: "web:reading-mode",
+      platform: "desktop",
+      domain: "reading",
+      activity: "reading",
+      priority: 50,
+      updatedAt: "2026-08-24T00:00:00.000Z",
+      resource: { type: "article", id: "article-1" },
+      state: {
+        type: "reading",
+        currentSentence: { index: 0, text: "A" },
+        sentences: [],
       },
     },
-    route: { type: "route", pathname: "/reading" },
-    recentEvents: [],
-    derivedSignals: [],
+    ...overrides,
+  };
+}
+
+function state(overrides = {}) {
+  const primary = primaryActivity();
+  return {
+    context: {
+      ongoing: { primary, companions: [] },
+      recent: [],
+      freshness: { stale: false, staleSourceIds: [] },
+    },
+    sources: [source()],
+    recentFacts: [],
     coverageGap: { active: false },
     ...overrides,
   };
@@ -31,103 +69,124 @@ function state(overrides = {}) {
 
 const before = state();
 const onlyVolatileFieldsChanged = state({
-  activeSource: {
-    ...before.activeSource,
-    receivedAt: "2026-08-24T00:00:05.000Z",
-    surface: {
-      ...before.activeSource.surface,
-      updatedAt: "2026-08-24T00:00:05.000Z",
-    },
-  },
-});
-assert.equal(
-  diffContextStates(before, onlyVolatileFieldsChanged).meaningful,
-  false,
-  "timestamps alone must not satisfy a Context contract",
-);
-
-const afterLookup = state({
-  activeSource: {
-    ...before.activeSource,
-    surface: {
-      ...before.activeSource.surface,
-      focus: {
-        type: "reading",
-        currentSentence: { index: 0, text: "A" },
-        selectedLookup: { term: "aurora" },
+  context: {
+    ...before.context,
+    ongoing: {
+      ...before.context.ongoing,
+      primary: {
+        ...before.context.ongoing.primary,
+        updatedAt: "2026-08-24T00:00:05.000Z",
       },
     },
   },
-  recentEvents: [
+  sources: [
+    {
+      ...before.sources[0],
+      receivedAt: "2026-08-24T00:00:05.000Z",
+      updatedAt: "2026-08-24T00:00:05.000Z",
+      contribution: {
+        ...before.sources[0].contribution,
+        updatedAt: "2026-08-24T00:00:05.000Z",
+      },
+    },
+  ],
+});
+assert.equal(
+  diffActivityStates(before, onlyVolatileFieldsChanged).meaningful,
+  false,
+  "timestamps alone must not satisfy a Current Activity contract",
+);
+
+const afterLookup = state({
+  context: {
+    ...before.context,
+    ongoing: {
+      ...before.context.ongoing,
+      primary: primaryActivity({
+        state: {
+          type: "reading",
+          currentSentence: { index: 0, text: "A" },
+          sentences: [],
+          selectedLookup: { term: "aurora" },
+        },
+      }),
+    },
+  },
+  recentFacts: [
     {
       id: "lookup-1",
-      type: "reading.lookup.v1",
+      type: "reading.lookup_opened.v1",
       domain: "reading",
     },
   ],
 });
-const lookupDelta = diffContextStates(before, afterLookup);
+const lookupDelta = diffActivityStates(before, afterLookup);
 assert.equal(lookupDelta.meaningful, true);
-assert.equal(lookupDelta.currentChanged, true);
+assert.equal(lookupDelta.primaryChanged, true);
 assert.deepEqual(
-  lookupDelta.newEvents.map((event) => event.type),
-  ["reading.lookup.v1"],
+  lookupDelta.newFacts.map((fact) => fact.type),
+  ["reading.lookup_opened.v1"],
 );
 
-const afterSignal = state({
-  derivedSignals: [
-    {
-      id: "replay-signal-1",
-      type: "media.segment_repeated.v1",
-      domain: "media",
-    },
-  ],
+const afterPattern = state({
+  context: {
+    ...before.context,
+    recent: [
+      {
+        id: "replay-pattern-1",
+        kind: "pattern",
+        type: "media.segment_repeated.v1",
+        domain: "media",
+      },
+    ],
+  },
 });
 assert.deepEqual(
-  diffContextStates(before, afterSignal).newSignals.map(
-    (signal) => signal.type,
+  diffActivityStates(before, afterPattern).newRecentItems.map(
+    (item) => item.type,
   ),
   ["media.segment_repeated.v1"],
 );
 
-const companionBefore = {
-  ...before.activeSource,
+const companionBefore = source({
   ownerId: "web:podcast-provider",
-  domain: "podcast",
   role: "companion",
   attention: "background",
-  surface: {
-    ...before.activeSource.surface,
+  contribution: {
     id: "web:podcast-provider",
-    kind: "global_media",
-    focus: {
-      type: "global_media",
+    platform: "desktop",
+    domain: "podcast",
+    activity: "listening",
+    priority: 60,
+    updatedAt: "2026-08-24T00:00:00.000Z",
+    state: {
+      type: "podcast_playback",
       playback: { isPlaying: true, positionSec: 12, playbackRate: 1 },
     },
   },
-};
+});
 const companionAfter = {
   ...companionBefore,
   receivedAt: "2026-08-24T00:00:05.000Z",
-  surface: {
-    ...companionBefore.surface,
+  contribution: {
+    ...companionBefore.contribution,
     updatedAt: "2026-08-24T00:00:05.000Z",
-    focus: {
-      type: "global_media",
+    state: {
+      type: "podcast_playback",
       playback: { isPlaying: true, positionSec: 12, playbackRate: 1.5 },
     },
   },
 };
-const companionDelta = diffContextStates(
-  state({ sources: [before.activeSource, companionBefore] }),
-  state({ sources: [before.activeSource, companionAfter] }),
+const companionDelta = diffActivityStates(
+  state({ sources: [before.sources[0], companionBefore] }),
+  state({ sources: [before.sources[0], companionAfter] }),
 );
-assert.equal(companionDelta.currentChanged, false);
+assert.equal(companionDelta.primaryChanged, false);
 assert.equal(companionDelta.sourcesChanged, true);
 assert.equal(
   companionDelta.meaningful,
   true,
-  "a semantic change in a non-active companion Source must satisfy the contract",
+  "a semantic change in a companion Activity must satisfy the contract",
 );
 
-process.stdout.write("Context contract harness tests passed.\n");
+process.stdout.write("Current Activity contract harness tests passed.\n");

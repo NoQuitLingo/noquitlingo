@@ -22,7 +22,7 @@ import {
   type UnfamiliarSortType,
 } from "../api/client";
 import { navigateBackOr } from "../utils/navigation";
-import { useDetailedLearningContextSource } from "../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 
 export type WeakPointsOpenMenu = "type" | "sort" | null;
 
@@ -182,10 +182,10 @@ const WeakPointsView = () => {
     setExpandedItems(new Set(items.map((item) => getItemKey(item))));
   };
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:weak-points",
     domain: "insights",
-    kind: "insights",
+    activity: "inspecting",
     title: "Weak points",
     data: {
       loading,

@@ -53,9 +53,9 @@ import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import { createDesktopAutoUpdater } from "./autoUpdater";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
-import { createDesktopContextHub } from "./contextHub";
+import { createDesktopActivityHub } from "./activityHub";
 import { createContextInspectorWindowController } from "./contextInspectorWindow";
-import { registerContextIpcHandlers } from "./ipcContextHandlers";
+import { registerActivityIpcHandlers } from "./activityIpcHandlers";
 import { createDesktopTaskStore } from "./desktopTaskStore";
 import {
   DESKTOP_PROTOCOL,
@@ -101,8 +101,8 @@ let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
 let desktopProfileStore: DesktopProfileStore | null = null;
 let desktopSettingsStore: DesktopSettingsStore | null = null;
-let contextHubTickTimer: ReturnType<typeof setInterval> | null = null;
-let contextCaptureEnabled = false;
+let activityHubTickTimer: ReturnType<typeof setInterval> | null = null;
+let activityCaptureEnabled = false;
 let refreshTrayMenu = (): void => {};
 
 const LINUX_SANDBOX_RUNTIME_REPORT_FILE = "linux-sandbox-runtime-report.json";
@@ -163,11 +163,11 @@ const managedDictionaryServiceController =
     getManagedDictionaryEnv,
   });
 
-const desktopContextHub = createDesktopContextHub();
+const desktopActivityHub = createDesktopActivityHub();
 const contextInspectorController = createContextInspectorWindowController({
   getMainWindow: () => mainWindow,
-  getState: () => desktopContextHub.getState(),
-  subscribeState: desktopContextHub.subscribe,
+  getState: () => desktopActivityHub.getState(),
+  subscribeState: desktopActivityHub.subscribe,
   logDesktop,
 });
 
@@ -391,31 +391,34 @@ function resolveContextInspectorEnabled(): boolean {
   return readDesktopSettingsSnapshot().contextInspectorEnabled === true;
 }
 
-function notifyContextCaptureEnabled(): void {
+function notifyActivityCaptureEnabled(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send(
-    IPC_CHANNELS.contextCaptureEnabledChanged,
-    contextCaptureEnabled,
+    IPC_CHANNELS.activityCaptureEnabledChanged,
+    activityCaptureEnabled,
   );
 }
 
 function syncContextInspectorRuntime(): void {
   const enabled = resolveContextInspectorEnabled();
-  contextCaptureEnabled = enabled;
+  activityCaptureEnabled = enabled;
   if (enabled && mainWindow && !mainWindow.isDestroyed()) {
     contextInspectorController.create();
-    if (!contextHubTickTimer) {
-      contextHubTickTimer = setInterval(() => desktopContextHub.tick(), 1_000);
+    if (!activityHubTickTimer) {
+      activityHubTickTimer = setInterval(
+        () => desktopActivityHub.tick(),
+        1_000,
+      );
     }
   } else {
     contextInspectorController.destroy();
-    desktopContextHub.reset();
-    if (contextHubTickTimer) {
-      clearInterval(contextHubTickTimer);
-      contextHubTickTimer = null;
+    desktopActivityHub.reset();
+    if (activityHubTickTimer) {
+      clearInterval(activityHubTickTimer);
+      activityHubTickTimer = null;
     }
   }
-  notifyContextCaptureEnabled();
+  notifyActivityCaptureEnabled();
 }
 
 async function setContextInspectorEnabled(enabled: boolean): Promise<void> {
@@ -1289,10 +1292,10 @@ function createMainWindow() {
   mainWindow = win;
   syncContextInspectorRuntime();
   win.webContents.on("render-process-gone", () => {
-    desktopContextHub.disconnectDesktopRenderer();
+    desktopActivityHub.disconnectDesktopRenderer();
   });
   win.on("closed", () => {
-    desktopContextHub.disconnectDesktopRenderer();
+    desktopActivityHub.disconnectDesktopRenderer();
     mainWindow = null;
     syncContextInspectorRuntime();
   });
@@ -1390,11 +1393,11 @@ const trayManager = createTrayManager({
 });
 refreshTrayMenu = trayManager.rebuildTrayMenu;
 
-registerContextIpcHandlers({
+registerActivityIpcHandlers({
   getMainWindow: () => mainWindow,
-  getContextCaptureEnabled: () => contextCaptureEnabled,
+  getActivityCaptureEnabled: () => activityCaptureEnabled,
   isTrustedMainWindowSender: isTrustedIpcSender,
-  hub: desktopContextHub,
+  hub: desktopActivityHub,
   inspector: contextInspectorController,
   closeInspector: closeContextInspector,
   logDesktop,
@@ -1812,13 +1815,13 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
-  contextCaptureEnabled = false;
-  if (contextHubTickTimer) {
-    clearInterval(contextHubTickTimer);
-    contextHubTickTimer = null;
+  activityCaptureEnabled = false;
+  if (activityHubTickTimer) {
+    clearInterval(activityHubTickTimer);
+    activityHubTickTimer = null;
   }
   contextInspectorController.dispose();
-  desktopContextHub.reset();
+  desktopActivityHub.reset();
   desktopProfileStore?.close();
   desktopProfileStore = null;
   void managedBackendController.stop();

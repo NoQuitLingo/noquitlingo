@@ -1,0 +1,93 @@
+import {
+  createReadingActivityContribution,
+  type ActivityContributionV1,
+  type LookupSelectionActivityState,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "./platform";
+
+interface ReadingBlockInput {
+  type?: string;
+  text?: string;
+  sentences?: string[];
+}
+interface ReadingArticleInput {
+  id: string;
+  title: string;
+  source_type?: string;
+  sentence_count?: number;
+  sentences?: Array<string | { text?: string }>;
+  blocks?: ReadingBlockInput[];
+  metadata?: { filename?: string; source_item_id?: string } & Record<
+    string,
+    unknown
+  >;
+}
+export interface BuildReadingActivityContributionInput {
+  article: ReadingArticleInput | null | undefined;
+  visibleRange?: { start: number; end: number } | null;
+  selectedLookup?: LookupSelectionActivityState;
+  recentLookups?: LookupSelectionActivityState[];
+  mode?: "article" | "source" | "review" | string;
+  updatedAt?: string;
+}
+function normalizeText(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+export function collectReadingSentences(
+  article: ReadingArticleInput | null | undefined,
+): string[] {
+  if (!article) return [];
+  const blockSentences = (article.blocks || [])
+    .flatMap((block) =>
+      Array.isArray(block.sentences) ? block.sentences.map(normalizeText) : [],
+    )
+    .filter(Boolean);
+  if (blockSentences.length > 0) return blockSentences;
+  return (article.sentences || [])
+    .map((sentence) =>
+      normalizeText(typeof sentence === "string" ? sentence : sentence.text),
+    )
+    .filter(Boolean);
+}
+function clampRange(
+  range: { start: number; end: number } | null | undefined,
+  count: number,
+): { start: number; end: number } | undefined {
+  if (!range || count <= 0) return undefined;
+  const start = Math.max(0, Math.min(count - 1, Math.floor(range.start)));
+  return {
+    start,
+    end: Math.max(start, Math.min(count - 1, Math.floor(range.end))),
+  };
+}
+export function buildReadingActivityContribution(
+  input: BuildReadingActivityContributionInput,
+): ActivityContributionV1 | null {
+  const article = input.article;
+  if (!article?.id) return null;
+  const sentences = collectReadingSentences(article);
+  const sentenceCount = Math.max(
+    Number(article.sentence_count || 0),
+    sentences.length,
+  );
+  return createReadingActivityContribution({
+    id: "web:reading-mode",
+    platform: getActivityPlatform(),
+    title: article.title,
+    priority: 40,
+    updatedAt: input.updatedAt,
+    resource: {
+      type: "article",
+      id: article.id,
+      title: article.title,
+      sourceId: article.metadata?.source_item_id || article.metadata?.filename,
+      sourceTitle: article.metadata?.filename,
+    },
+    sentences,
+    sentenceCount,
+    visibleRange: clampRange(input.visibleRange, sentenceCount),
+    selectedLookup: input.selectedLookup,
+    recentLookups: input.recentLookups,
+    mode: input.mode,
+  });
+}

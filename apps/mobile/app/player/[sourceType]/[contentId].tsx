@@ -28,7 +28,6 @@ import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   type CollocationDisplayLevel,
   type CollocationStore,
-  createMediaLearningContextSurface,
   filterCollocationsByLevel,
   buildEffectiveHighlightSets,
   mergeLookupItemsIntoStudyHighlights,
@@ -36,6 +35,12 @@ import {
   WordbookMatcher,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  createMediaActivityContribution,
+  mediaActivity,
+  type ActivityResourceRef,
+  type MediaReplayTrigger,
+} from "@lumoralingo/shared/current-activity";
 import {
   trackEvent,
   trackScreenView,
@@ -119,7 +124,7 @@ import {
 } from "../../../src/lib/activeWordbookSnapshot";
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
-import { useFocusedLearningContextSource } from "../../../src/learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
@@ -644,13 +649,27 @@ export default function UnifiedPlayerRoute() {
     selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
   const activeTranscriptSegmentIndex =
     visualActiveSegment?.segmentIndex ?? null;
-  const roundedLearningContextPositionSeconds = Math.floor(
+  const roundedActivityPositionSeconds = Math.floor(
     Math.max(0, currentAudioSeconds),
   );
-  const playerLearningContextSurface = useMemo(
+  const mediaActivityResource = useMemo<ActivityResourceRef | null>(
     () =>
       normalizedSourceType && contentId
-        ? createMediaLearningContextSurface({
+        ? {
+            type:
+              normalizedSourceType === "podcast"
+                ? "podcast_episode"
+                : "audiobook_chapter",
+            id: contentId,
+            title: title || undefined,
+          }
+        : null,
+    [contentId, normalizedSourceType, title],
+  );
+  const playerActivityContribution = useMemo(
+    () =>
+      normalizedSourceType && contentId
+        ? createMediaActivityContribution({
             id: "mobile:unified-player",
             platform: "mobile",
             title: title || "Player",
@@ -666,7 +685,7 @@ export default function UnifiedPlayerRoute() {
             sourceType: normalizedSourceType,
             playback: {
               isPlaying: isAudioPlaying,
-              positionSec: roundedLearningContextPositionSeconds,
+              positionSec: roundedActivityPositionSeconds,
               durationSec: totalAudioSeconds,
             },
             activeSegmentIndex:
@@ -700,7 +719,7 @@ export default function UnifiedPlayerRoute() {
       currentSentenceContext,
       isAudioPlaying,
       normalizedSourceType,
-      roundedLearningContextPositionSeconds,
+      roundedActivityPositionSeconds,
       selectedSegment?.segmentIndex,
       selectedWord,
       title,
@@ -709,14 +728,14 @@ export default function UnifiedPlayerRoute() {
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:unified-player",
-    playerLearningContextSurface
+    playerActivityContribution
       ? {
-          surface: playerLearningContextSurface,
+          contribution: playerActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${normalizedSourceType || ""}:${contentId || ""}:${selectedSegment?.segmentIndex ?? activeSegment?.segmentIndex ?? ""}:${roundedLearningContextPositionSeconds}:${isAudioPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
+          signature: `${normalizedSourceType || ""}:${contentId || ""}:${selectedSegment?.segmentIndex ?? activeSegment?.segmentIndex ?? ""}:${roundedActivityPositionSeconds}:${isAudioPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
         }
       : null,
   );
@@ -1166,12 +1185,25 @@ export default function UnifiedPlayerRoute() {
           })),
         lookupOrigin,
       });
+      if (mediaActivityResource) {
+        mediaActivity.lookupOpened({
+          sourceId: "mobile:unified-player",
+          resource: mediaActivityResource,
+          term: word,
+          keyWord,
+          sentence,
+          sentenceIndex: segmentIndex,
+          startSec: segment?.startTime,
+          endSec: segment?.endTime,
+        });
+      }
     },
     [
       activeSegment,
       adjustedSegments,
       contentId,
       currentAudioSeconds,
+      mediaActivityResource,
       normalizedSourceType,
       openLookup,
       selectedSegment,
@@ -1368,17 +1400,16 @@ export default function UnifiedPlayerRoute() {
       return;
     }
 
+    const duplicate = unclearMarks.some(
+      (mark) =>
+        mark.text === targetSegment.text &&
+        Math.abs(mark.markTime - targetSegment.startTime) < 0.1,
+    );
+    if (duplicate) return;
+
     const markId = `${targetSegment.id}-${Date.now()}`;
-    setUnclearMarks((prev) => {
-      const duplicate = prev.some(
-        (mark) =>
-          mark.text === targetSegment.text &&
-          Math.abs(mark.markTime - targetSegment.startTime) < 0.1,
-      );
-      if (duplicate) {
-        return prev;
-      }
-      return [
+    setUnclearMarks((prev) =>
+      [
         ...prev,
         {
           id: markId,
@@ -1393,8 +1424,18 @@ export default function UnifiedPlayerRoute() {
           lastMarkedAt: new Date().toISOString(),
           autoReplayCountUsed: Math.max(0, unclearMarkAutoReplayCount),
         },
-      ].sort((a, b) => a.markTime - b.markTime);
-    });
+      ].sort((a, b) => a.markTime - b.markTime),
+    );
+    if (mediaActivityResource) {
+      mediaActivity.unclearMarked({
+        sourceId: "mobile:unified-player",
+        resource: mediaActivityResource,
+        sentenceIndex: targetSegment.segmentIndex,
+        sentence: targetSegment.text,
+        startSec: targetSegment.startTime,
+        endSec: targetSegment.endTime,
+      });
+    }
     trackEvent({
       event_name: "unified_player_mark_unclear",
       module: "player",
@@ -1404,7 +1445,12 @@ export default function UnifiedPlayerRoute() {
       position_seconds: targetSegment.startTime,
     });
     if (unclearMarkAutoReplayCount > 0) {
-      void startSegmentReplay(targetSegment, targetSegment.id);
+      void startSegmentReplay(
+        targetSegment,
+        targetSegment.id,
+        "programmatic",
+        "unclear_auto_replay",
+      );
     }
   };
 
@@ -1424,7 +1470,13 @@ export default function UnifiedPlayerRoute() {
   );
 
   const startSegmentReplay = useCallback(
-    async (segment: SegmentItem, targetId: string, offsetStart = true) => {
+    async (
+      segment: SegmentItem,
+      targetId: string,
+      trigger: MediaReplayTrigger,
+      triggerDetail?: string,
+      offsetStart = true,
+    ) => {
       const replayStart = offsetStart
         ? Math.max(0, segment.startTime - DEFAULT_UNCLEAR_REWIND_SECONDS)
         : Math.max(0, segment.startTime);
@@ -1455,8 +1507,28 @@ export default function UnifiedPlayerRoute() {
         endSeconds: replayEnd,
       });
 
-      await seekAudio(replayStart, "replay");
-      await resumeAudio();
+      const seekApplied = await seekAudio(replayStart, "replay");
+      if (!seekApplied) {
+        setActiveReplayInfo(null);
+        return;
+      }
+      const playbackResumed = await resumeAudio();
+      if (!playbackResumed) {
+        setActiveReplayInfo(null);
+        return;
+      }
+
+      if (mediaActivityResource) {
+        mediaActivity.segmentReplayed({
+          sourceId: "mobile:unified-player",
+          resource: mediaActivityResource,
+          segmentIndex: segment.segmentIndex,
+          startSec: replayStart,
+          endSec: replayEnd,
+          trigger,
+          triggerDetail,
+        });
+      }
 
       trackEvent({
         event_name: "unified_player_replay_start",
@@ -1476,6 +1548,7 @@ export default function UnifiedPlayerRoute() {
       contentId,
       normalizedSourceType,
       hasAudioPlayer,
+      mediaActivityResource,
       openAudiobookPlayer,
       resumeAudio,
       seekAudio,
@@ -1542,6 +1615,35 @@ export default function UnifiedPlayerRoute() {
     replayTransitionActive,
     seekAudio,
   ]);
+
+  const seekWithActivity = useCallback(
+    async (
+      targetSeconds: number,
+      trigger: "seek" | "skip" | "keyboard" | "touch" | "programmatic",
+      triggerDetail?: string,
+    ) => {
+      const fromSec = Math.max(0, currentAudioSeconds);
+      const boundedTarget = Math.max(
+        0,
+        totalAudioSeconds > 0
+          ? Math.min(targetSeconds, totalAudioSeconds)
+          : targetSeconds,
+      );
+      const applied = await seekAudio(boundedTarget);
+      if (applied && mediaActivityResource && boundedTarget < fromSec - 0.05) {
+        mediaActivity.playbackRewound({
+          sourceId: "mobile:unified-player",
+          resource: mediaActivityResource,
+          fromSec,
+          toSec: boundedTarget,
+          trigger,
+          triggerDetail,
+        });
+      }
+      return applied;
+    },
+    [currentAudioSeconds, mediaActivityResource, seekAudio, totalAudioSeconds],
+  );
 
   const removeUnclearMark = (markId: string) => {
     setUnclearMarks((prev) => prev.filter((mark) => mark.id !== markId));
@@ -1618,6 +1720,16 @@ export default function UnifiedPlayerRoute() {
         ...prev,
       ];
     });
+    if (!exists && mediaActivityResource) {
+      mediaActivity.sentenceBookmarked({
+        sourceId: "mobile:unified-player",
+        resource: mediaActivityResource,
+        sentenceIndex: targetSegment.segmentIndex,
+        sentence: targetSegment.text,
+        startSec: targetSegment.startTime,
+        endSec: targetSegment.endTime,
+      });
+    }
 
     trackEvent({
       event_name: "unified_player_bookmark_toggle",
@@ -1654,6 +1766,16 @@ export default function UnifiedPlayerRoute() {
           ...prev,
         ];
       });
+      if (!exists && mediaActivityResource) {
+        mediaActivity.sentenceBookmarked({
+          sourceId: "mobile:unified-player",
+          resource: mediaActivityResource,
+          sentenceIndex: targetSegment.segmentIndex,
+          sentence: targetSegment.text,
+          startSec: targetSegment.startTime,
+          endSec: targetSegment.endTime,
+        });
+      }
 
       trackEvent({
         event_name: "unified_player_bookmark_toggle",
@@ -1671,6 +1793,7 @@ export default function UnifiedPlayerRoute() {
     [
       bookmarkedSentences,
       contentId,
+      mediaActivityResource,
       normalizedSourceType,
       setBookmarkedSentences,
     ],
@@ -1802,13 +1925,13 @@ export default function UnifiedPlayerRoute() {
       }
       transcriptManualSeekFrameRef.current = requestAnimationFrame(() => {
         transcriptManualSeekFrameRef.current = null;
-        void seekAudio(segment.startTime);
+        void seekWithActivity(segment.startTime, "touch", "transcript_segment");
       });
     },
     [
       clearPendingTranscriptAutoScroll,
       clearPendingTranscriptCollocationWindow,
-      seekAudio,
+      seekWithActivity,
     ],
   );
   const handleTranscriptViewableItemsChanged = useCallback(
@@ -2376,7 +2499,13 @@ export default function UnifiedPlayerRoute() {
                 className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 disabled={audioControlsState.seekDisabled}
-                onPress={() => void seekAudio(currentAudioSeconds - 15)}
+                onPress={() =>
+                  void seekWithActivity(
+                    currentAudioSeconds - 15,
+                    "skip",
+                    "skip_back_15",
+                  )
+                }
               >
                 <SkipBack
                   size={18}
@@ -2407,7 +2536,13 @@ export default function UnifiedPlayerRoute() {
                 className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 disabled={audioControlsState.seekDisabled}
-                onPress={() => void seekAudio(currentAudioSeconds + 15)}
+                onPress={() =>
+                  void seekWithActivity(
+                    currentAudioSeconds + 15,
+                    "skip",
+                    "skip_forward_15",
+                  )
+                }
               >
                 <SkipForward
                   size={18}
@@ -2664,7 +2799,11 @@ export default function UnifiedPlayerRoute() {
                 );
                 if (!target) return;
                 setSelectedSegmentId(target.id);
-                void seekAudio(target.startTime);
+                void seekWithActivity(
+                  target.startTime,
+                  "touch",
+                  "study_basket_lookup",
+                );
               }}
               onRemoveLookup={(key) =>
                 setLookupItems((prev) =>
@@ -2673,7 +2812,11 @@ export default function UnifiedPlayerRoute() {
               }
               onFocusBookmark={(item) => {
                 setSelectedSegmentId(item.id);
-                void seekAudio(item.startTime);
+                void seekWithActivity(
+                  item.startTime,
+                  "touch",
+                  "study_basket_bookmark",
+                );
               }}
               onRemoveBookmark={(id) =>
                 setBookmarkedSentences((prev) =>
@@ -2689,7 +2832,12 @@ export default function UnifiedPlayerRoute() {
                   });
                   return;
                 }
-                void startSegmentReplay(target, target.id);
+                void startSegmentReplay(
+                  target,
+                  target.id,
+                  "button",
+                  "unclear_mark_replay",
+                );
               }}
               onRemoveUnclearMark={removeUnclearMark}
             />

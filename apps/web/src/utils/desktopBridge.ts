@@ -1,4 +1,4 @@
-import type { ContextProducerFrameV1 } from "@lumoralingo/shared";
+import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 
 type DialogFilter = {
   name: string;
@@ -281,9 +281,9 @@ export type DesktopApi = {
   minimizeWindow?: () => Promise<boolean>;
   toggleMaximizeWindow?: () => Promise<boolean>;
   closeWindow?: () => Promise<boolean>;
-  getContextCaptureEnabled?: () => Promise<boolean>;
-  publishContextFrame?: (frame: ContextProducerFrameV1) => void;
-  subscribeContextCaptureEnabled?: (
+  getActivityCaptureEnabled?: () => Promise<boolean>;
+  publishActivityFrame?: (frame: ActivityProducerFrameV1) => void;
+  subscribeActivityCaptureEnabled?: (
     listener: (enabled: boolean) => void,
   ) => () => void;
 };

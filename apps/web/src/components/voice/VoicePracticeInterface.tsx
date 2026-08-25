@@ -16,9 +16,8 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
-import { voicePracticeContext } from "@lumoralingo/shared";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
-import { emitLearningContextEvent } from "../../utils/learningContext";
+import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 
@@ -108,18 +107,6 @@ interface ContentResponse {
 
 function createSessionId() {
   return `session-${Date.now()}`;
-}
-
-export function createVoicePracticeResponseContextEvent(
-  input: Omit<
-    Parameters<typeof voicePracticeContext.events.response>[0],
-    "sourceId"
-  >,
-) {
-  return voicePracticeContext.events.response({
-    sourceId: "web:voice-practice",
-    ...input,
-  });
 }
 
 /**
@@ -367,23 +354,22 @@ const VoicePracticeInterface = () => {
         "/api/voice-practice/interact",
         requestBody,
       )) as InteractionResponse;
-      emitLearningContextEvent(
-        createVoicePracticeResponseContextEvent({
-          resource: {
-            type: "voice_practice",
-            id: isEpubMode
-              ? "epub"
-              : isRssMode
-                ? "rss"
-                : selectedBook || "dictionary",
-            title: articleTitle || undefined,
-          },
-          intention,
-          step,
-          prompt: currentText,
-          sourceWord,
-        }),
-      );
+      voicePracticeActivity.responseRecorded({
+        sourceId: "web:voice-practice",
+        resource: {
+          type: "voice_practice",
+          id: isEpubMode
+            ? "epub"
+            : isRssMode
+              ? "rss"
+              : selectedBook || "dictionary",
+          title: articleTitle || undefined,
+        },
+        intention,
+        step,
+        prompt: currentText,
+        sourceWord,
+      });
       handleResponse(data);
     } catch (e) {
       console.error(e);
@@ -885,10 +871,10 @@ const VoicePracticeInterface = () => {
     if (!showTranslation) setScaffoldUsed(true);
   };
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:voice-practice",
     domain: "voice",
-    kind: "voice",
+    activity: "practicing",
     title: "Voice practice",
     resource: {
       type: "voice_practice",

@@ -29,14 +29,19 @@ Router:
 - Voice-agent factual timeline queries live in `app/services/learning/user_activity_query_service.py`.
 - Agent exposure is through `get_user_activity_timeline` in `app/services/ai_tools/agent_functions.py`.
 
-## Web SDK
+## Client SDKs
 
-- `apps/web/src/utils/analyticsTracker.ts`
-- Uses batched flush and page-hide flush behavior.
-- Key reading, sentence-study, podcast, and review flows emit structured events.
+- Web: `apps/web/src/utils/analyticsTracker.ts`
+- Mobile: `apps/mobile/src/utils/analyticsTracker.ts`
+- Shared persistence-boundary sanitizer: `packages/shared/src/utils/analyticsPrivacy.ts`
+- Web uses batched flush and page-hide flush behavior; Mobile also sanitizes restored offline queue entries before sending them.
+- Key reading, sentence-study, podcast, lookup, and review flows emit structured events.
 
-## Boundary Rule
+## Privacy Boundary
 
+- Persistent Analytics stores identifiers, counters, timings, bounded enums, and controlled error codes—not full terms, words, sentences, questions, answers, prompts, transcripts, provider/backend messages, or secrets.
+- Both client trackers run `sanitizeAnalyticsAttributes` and `sanitizeAnalyticsErrorCode` immediately before an event enters the queue. Feature-specific builders must still use explicit allowlists; the tracker sanitizer is defense in depth, not permission to spread source objects.
+- Content-bearing facts may remain in bounded local Current Activity state when the product needs them, but must not be copied into `user_action_events`.
 - Keep analytics separate from the debug log bridge at `/api/logs`.
 - Do not mix user behavior analytics with console or debug logs.
 

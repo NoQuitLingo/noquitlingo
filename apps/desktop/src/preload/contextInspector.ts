@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
   type ContextInspectorPointerMode,
-  type ContextInspectorStateV1,
+  type CurrentActivityInspectorStateV1,
   type LumoraContextInspectorApi,
 } from "../shared/ipc";
 import { CONTEXT_INSPECTOR_IPC_CHANNELS as IPC_CHANNELS } from "../shared/contextInspectorIpcChannels";
@@ -10,12 +10,12 @@ contextBridge.exposeInMainWorld("lumoraContextInspector", {
   getState: async () => {
     return (await ipcRenderer.invoke(
       IPC_CHANNELS.contextInspectorGetState,
-    )) as ContextInspectorStateV1;
+    )) as CurrentActivityInspectorStateV1;
   },
-  subscribe: (listener: (state: ContextInspectorStateV1) => void) => {
+  subscribe: (listener: (state: CurrentActivityInspectorStateV1) => void) => {
     const handler = (
       _event: Electron.IpcRendererEvent,
-      state: ContextInspectorStateV1,
+      state: CurrentActivityInspectorStateV1,
     ) => listener(state);
     ipcRenderer.on(IPC_CHANNELS.contextInspectorStateChanged, handler);
     return () => {

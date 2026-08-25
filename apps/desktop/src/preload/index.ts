@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ContextProducerFrameV1 } from "@lumoralingo/shared/learning-context";
+import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
@@ -305,23 +305,23 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
     return Boolean(result);
   },
-  getContextCaptureEnabled: async () => {
+  getActivityCaptureEnabled: async () => {
     const result = await ipcRenderer.invoke(
-      IPC_CHANNELS.contextCaptureGetEnabled,
+      IPC_CHANNELS.activityCaptureGetEnabled,
     );
     return result === true;
   },
-  publishContextFrame: (frame: ContextProducerFrameV1) => {
-    ipcRenderer.send(IPC_CHANNELS.contextPublishFrame, frame);
+  publishActivityFrame: (frame: ActivityProducerFrameV1) => {
+    ipcRenderer.send(IPC_CHANNELS.activityPublishFrame, frame);
   },
-  subscribeContextCaptureEnabled: (listener: (enabled: boolean) => void) => {
+  subscribeActivityCaptureEnabled: (listener: (enabled: boolean) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, enabled: unknown) => {
       listener(enabled === true);
     };
-    ipcRenderer.on(IPC_CHANNELS.contextCaptureEnabledChanged, handler);
+    ipcRenderer.on(IPC_CHANNELS.activityCaptureEnabledChanged, handler);
     return () => {
       ipcRenderer.removeListener(
-        IPC_CHANNELS.contextCaptureEnabledChanged,
+        IPC_CHANNELS.activityCaptureEnabledChanged,
         handler,
       );
     };

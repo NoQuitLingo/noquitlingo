@@ -97,7 +97,7 @@ import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface PodcastFeed {
   id: number;
@@ -985,12 +985,13 @@ export default function PodcastDownloadsView() {
     );
   };
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-downloads",
     domain: "podcast",
-    kind: "podcast",
+    activity: "browsing",
     title: "Podcast downloads",
     data: {
+      view: "Downloads",
       loading,
       episodeCount: episodes.length,
       offlineCount: offlineEpisodes.size,

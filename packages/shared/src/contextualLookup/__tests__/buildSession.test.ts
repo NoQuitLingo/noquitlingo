@@ -1,49 +1,61 @@
 import { describe, expect, it } from "vitest";
 
 import type {
-  LearningContextFocus,
-  LearningContextSnapshot,
-  LearningContextSurface,
-} from "../../learningContext";
+  ActivitySnapshotV1,
+  ActivityState,
+  CurrentActivityContextV1,
+} from "../../currentActivity";
 import { freezeContextualLookupSession } from "../buildSession";
 import type { ContextualLookupSceneKind, OpenLookupInput } from "../contracts";
 
 const NOW = "2026-07-27T00:00:00.000Z";
 
-function surface(
-  kind: string,
-  focus: LearningContextFocus,
+function activity(
+  domain: string,
+  state: ActivityState,
   resourceId = "resource-1",
-): LearningContextSurface {
+): ActivitySnapshotV1 {
   return {
-    id: `test:${kind}`,
-    platform: "web",
-    kind,
-    priority: 50,
+    domain,
+    activity: domain === "media" ? "listening" : "studying",
+    source: {
+      producerId: "test-runtime",
+      sourceId: `test:${domain}`,
+      platform: "web",
+      role: "primary",
+      attention: "focused",
+    },
     updatedAt: NOW,
-    resource: { type: kind, id: resourceId, title: "Current resource" },
-    focus,
-    metadata: { rawHtml: "<p>unsafe</p>", accessToken: "secret" },
+    resource: { type: domain, id: resourceId, title: "Current resource" },
+    state,
   };
 }
 
-function snapshot(
-  activeSurface?: LearningContextSurface,
-  companions: LearningContextSurface[] = [],
-): LearningContextSnapshot {
+function context(
+  primary?: ActivitySnapshotV1,
+  companions: ActivitySnapshotV1[] = [],
+): CurrentActivityContextV1 {
   return {
     version: 1,
-    updatedAt: NOW,
-    activeSurface,
-    surfaces: activeSurface ? [activeSurface, ...companions] : companions,
-    recentEvents: [
+    revision: 1,
+    generatedAt: NOW,
+    ongoing: { primary, companions },
+    recent: [
       {
-        id: "event-1",
-        type: "reading.lookup.v1",
-        createdAt: NOW,
-        payload: { sentence: "unrelated recent event" },
+        id: "action-1",
+        kind: "action",
+        type: "reading.lookup_opened.v1",
+        domain: "reading",
+        startedAt: NOW,
+        updatedAt: NOW,
+        payload: {
+          sentence: "unrelated recent action",
+          rawHtml: "<p>unsafe</p>",
+          accessToken: "secret",
+        },
       },
     ],
+    freshness: { updatedAt: NOW, stale: false, staleSourceIds: [] },
   };
 }
 
@@ -67,7 +79,7 @@ function baseInput(
   };
 }
 
-function readingFocus(count = 20): LearningContextFocus {
+function readingState(count = 20): ActivityState {
   return {
     type: "reading",
     mode: "article",
@@ -88,7 +100,7 @@ describe("freezeContextualLookupSession", () => {
   it("lets direct click data override a stale active selected lookup", () => {
     const session = freezeContextualLookupSession(
       baseInput(),
-      snapshot(surface("reading", readingFocus())),
+      context(activity("reading", readingState())),
     );
 
     expect(session?.context.target.text).toBe("opaque");
@@ -103,8 +115,8 @@ describe("freezeContextualLookupSession", () => {
     expect(JSON.stringify(session)).not.toContain("Stale selected lookup");
   });
 
-  it("uses only the matching active surface, never companions or events", () => {
-    const companion = surface(
+  it("uses only the matching primary Activity, never companions or behaviors", () => {
+    const companion = activity(
       "reading",
       {
         type: "reading",
@@ -114,12 +126,12 @@ describe("freezeContextualLookupSession", () => {
     );
     const session = freezeContextualLookupSession(
       baseInput(),
-      snapshot(surface("reading", readingFocus()), [companion]),
+      context(activity("reading", readingState()), [companion]),
     );
     const json = JSON.stringify(session);
 
     expect(json).not.toContain("Companion secret sentence");
-    expect(json).not.toContain("unrelated recent event");
+    expect(json).not.toContain("unrelated recent behavior");
     expect(json.toLowerCase()).not.toContain("rawhtml");
     expect(json.toLowerCase()).not.toContain("accesstoken");
   });
@@ -127,7 +139,7 @@ describe("freezeContextualLookupSession", () => {
   it("falls back to the direct minimum when active resource does not match", () => {
     const session = freezeContextualLookupSession(
       baseInput(),
-      snapshot(surface("reading", readingFocus(), "another-resource")),
+      context(activity("reading", readingState(), "another-resource")),
     );
 
     expect(session?.context.scene.snippets).toHaveLength(1);
@@ -137,7 +149,7 @@ describe("freezeContextualLookupSession", () => {
   });
 
   it.each([
-    ["reading", "reading", readingFocus(30), 10],
+    ["reading", "reading", readingState(30), 10],
     [
       "podcast",
       "media",
@@ -206,7 +218,7 @@ describe("freezeContextualLookupSession", () => {
     ],
   ] as const)(
     "bounds %s scene windows",
-    (sceneKind, surfaceKind, focus, expectedCount) => {
+    (sceneKind, activityDomain, state, expectedCount) => {
       const input = baseInput(sceneKind);
       input.contextWindow = Array.from({ length: 20 }, (_, index) => ({
         index,
@@ -222,7 +234,7 @@ describe("freezeContextualLookupSession", () => {
 
       const session = freezeContextualLookupSession(
         input,
-        snapshot(surface(surfaceKind, focus as LearningContextFocus)),
+        context(activity(activityDomain, state as ActivityState)),
       );
 
       expect(session?.context.scene.snippets).toHaveLength(expectedCount);
@@ -235,7 +247,7 @@ describe("freezeContextualLookupSession", () => {
   );
 
   it("creates a different key for the same term at another sentence, page, or time", () => {
-    const active = snapshot(surface("reading", readingFocus()));
+    const active = context(activity("reading", readingState()));
     const first = freezeContextualLookupSession(baseInput(), active);
     const secondInput = baseInput();
     secondInput.sentence = "Another sentence.";
@@ -252,7 +264,7 @@ describe("freezeContextualLookupSession", () => {
   it("deep-freezes the complete session", () => {
     const session = freezeContextualLookupSession(
       baseInput(),
-      snapshot(surface("reading", readingFocus())),
+      context(activity("reading", readingState())),
     );
 
     expect(Object.isFrozen(session)).toBe(true);
@@ -280,7 +292,7 @@ describe("freezeContextualLookupSession", () => {
     } as OpenLookupInput;
     const session = freezeContextualLookupSession(
       input,
-      snapshot(surface("reading", readingFocus(30))),
+      context(activity("reading", readingState(30))),
     );
     const sceneChars =
       session?.context.scene.snippets.reduce(
@@ -307,9 +319,9 @@ describe("freezeContextualLookupSession", () => {
     expect(
       freezeContextualLookupSession(
         { text: "opaque" },
-        snapshot(
-          surface("nav", {
-            type: "nav",
+        context(
+          activity("navigation", {
+            type: "navigation",
             view: "home",
             continueItems: [],
             sourcePreviews: [],

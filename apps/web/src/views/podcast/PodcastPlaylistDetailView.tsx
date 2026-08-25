@@ -46,7 +46,7 @@ import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface EpisodeBatchItem {
   episode: {
@@ -432,10 +432,10 @@ export default function PodcastPlaylistDetailView() {
     [playEpisode, playbackQueue, playlist],
   );
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-playlist",
     domain: "podcast",
-    kind: "podcast",
+    activity: "browsing",
     title: playlist?.name || "Podcast playlist",
     resource: {
       type: "podcast_playlist",
@@ -443,6 +443,7 @@ export default function PodcastPlaylistDetailView() {
       title: playlist?.name,
     },
     data: {
+      view: "Playlist",
       loading: !playlistLoaded || loading,
       found: playlistLoaded ? Boolean(playlist) : undefined,
       episodeCount: items.length,

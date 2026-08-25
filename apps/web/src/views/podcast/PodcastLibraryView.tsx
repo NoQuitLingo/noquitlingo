@@ -42,7 +42,7 @@ import {
   type PodcastOpmlImportProgress,
   type PodcastOpmlImportReport,
 } from "../../utils/podcastLibraryAdapter";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 type PodcastFeed = PodcastLibraryFeed;
 
@@ -101,12 +101,13 @@ export default function PodcastLibraryView() {
 
   const { addToast } = useToast();
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-library",
     domain: "podcast",
-    kind: "podcast",
+    activity: "browsing",
     title: "Podcasts",
     data: {
+      view: "Library",
       loading,
       error: Boolean(error),
       subscriptionCount: feeds.length,

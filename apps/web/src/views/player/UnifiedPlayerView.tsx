@@ -26,16 +26,12 @@ import {
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
+import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
+import type { AudioLoopReplayEvent, LookupOrigin } from "@lumoralingo/shared";
 import {
-  mediaContext,
-  useAudioPlayer,
-  useCollocationLoader,
-} from "@lumoralingo/shared";
-import type {
-  AudioLoopReplayEvent,
-  LookupOrigin,
-  LookupSelectionContext,
-} from "@lumoralingo/shared";
+  mediaActivity,
+  type LookupSelectionActivityState,
+} from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
@@ -107,11 +103,8 @@ import {
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
-import { buildMediaLearningContextSurface } from "../../learningContext/buildMediaLearningContextSurface";
-import {
-  emitLearningContextEvent,
-  useLearningContextSource,
-} from "../../utils/learningContext";
+import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
+import { useActivitySource } from "../../utils/currentActivity";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 
 interface AudioSegment {
@@ -300,8 +293,9 @@ export default function UnifiedPlayerView() {
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
-  const [learningContextSelectedLookup, setLearningContextSelectedLookup] =
-    useState<LookupSelectionContext | undefined>(undefined);
+  const [activitySelectedLookup, setActivitySelectedLookup] = useState<
+    LookupSelectionActivityState | undefined
+  >(undefined);
   const {
     state: { settings },
     actions: { updateSetting },
@@ -727,24 +721,20 @@ export default function UnifiedPlayerView() {
       );
       const resourceId = String(contentId || bundle?.id || "").trim();
       if (!segment || !resourceId) return;
-      emitLearningContextEvent(
-        mediaContext.events.segmentReplayed({
-          sourceId: "web:unified-player",
-          resource: {
-            type:
-              sourceType === "podcast"
-                ? "podcast_episode"
-                : "audiobook_chapter",
-            id: resourceId,
-            title: bundle?.title,
-          },
-          segmentIndex,
-          startSec: segment.startTime,
-          endSec: segment.endTime,
-          trigger,
-          triggerDetail,
-        }),
-      );
+      mediaActivity.segmentReplayed({
+        sourceId: "web:unified-player",
+        resource: {
+          type:
+            sourceType === "podcast" ? "podcast_episode" : "audiobook_chapter",
+          id: resourceId,
+          title: bundle?.title,
+        },
+        segmentIndex,
+        startSec: segment.startTime,
+        endSec: segment.endTime,
+        trigger,
+        triggerDetail,
+      });
     },
     [bundle?.id, bundle?.title, contentId, sourceType, subtitleSyncedSegments],
   );
@@ -951,18 +941,18 @@ export default function UnifiedPlayerView() {
     [emitMediaSegmentReplay, subtitleSyncedSegments],
   );
 
-  const roundedLearningContextPositionSec = Math.floor(
+  const roundedActivityPositionSec = Math.floor(
     Math.max(0, Number(audioState.currentTime || 0)),
   );
-  const mediaLearningContextSurface = useMemo(
+  const mediaActivityContribution = useMemo(
     () =>
-      buildMediaLearningContextSurface({
+      buildMediaActivityContribution({
         sourceType,
         contentId,
         content: bundle,
         playback: {
           isPlaying: audioState.isPlaying,
-          positionSec: roundedLearningContextPositionSec,
+          positionSec: roundedActivityPositionSec,
           durationSec: Math.max(0, Number(audioState.duration || 0)),
           playbackRate: audioState.playbackRate,
         },
@@ -978,7 +968,7 @@ export default function UnifiedPlayerView() {
               : undefined,
           loopMode: audioState.loopMode !== "off",
         },
-        selectedLookup: learningContextSelectedLookup,
+        selectedLookup: activitySelectedLookup,
         studyBasket: {
           count:
             lookupItems.length +
@@ -1000,9 +990,9 @@ export default function UnifiedPlayerView() {
       bookmarkedSentences.length,
       bundle,
       contentId,
-      learningContextSelectedLookup,
+      activitySelectedLookup,
       lookupItems,
-      roundedLearningContextPositionSec,
+      roundedActivityPositionSec,
       sourceType,
       subtitleOffsetSeconds,
       subtitleSyncedSegments,
@@ -1010,13 +1000,13 @@ export default function UnifiedPlayerView() {
       unclearMarks.length,
     ],
   );
-  const mediaLearningContextSignature = useMemo(
+  const mediaActivitySignature = useMemo(
     () =>
       [
         sourceType || "",
         contentId || "",
         audioState.activeSegmentIndex,
-        roundedLearningContextPositionSec,
+        roundedActivityPositionSec,
         audioState.isPlaying ? "playing" : "paused",
         audioState.playbackRate,
         Math.floor(Math.max(0, Number(audioState.duration || 0))),
@@ -1024,7 +1014,7 @@ export default function UnifiedPlayerView() {
         subtitleOffsetSeconds,
         transcriptVisibleRange?.start ?? "",
         transcriptVisibleRange?.end ?? "",
-        learningContextSelectedLookup?.term || "",
+        activitySelectedLookup?.term || "",
         lookupItems.length,
         bookmarkedSentences.length,
         unclearMarks.length,
@@ -1037,9 +1027,9 @@ export default function UnifiedPlayerView() {
       audioState.playbackRate,
       bookmarkedSentences.length,
       contentId,
-      learningContextSelectedLookup?.term,
+      activitySelectedLookup?.term,
       lookupItems.length,
-      roundedLearningContextPositionSec,
+      roundedActivityPositionSec,
       sourceType,
       subtitleOffsetSeconds,
       transcriptVisibleRange,
@@ -1047,20 +1037,20 @@ export default function UnifiedPlayerView() {
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:unified-player",
-    mediaLearningContextSurface
+    mediaActivityContribution
       ? {
-          surface: mediaLearningContextSurface,
+          contribution: mediaActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: mediaLearningContextSignature,
+          signature: mediaActivitySignature,
         }
       : null,
   );
 
   useEffect(() => {
-    setLearningContextSelectedLookup(undefined);
+    setActivitySelectedLookup(undefined);
   }, [sourceType, contentId]);
 
   const handleToggleSentenceBookmark = useCallback(
@@ -1095,24 +1085,20 @@ export default function UnifiedPlayerView() {
           bookmark_action: existed ? "remove" : "add",
         },
       });
-      emitLearningContextEvent(
-        mediaContext.events.bookmarkSentence({
-          sourceId: "web:unified-player",
-          resource: {
-            type:
-              sourceType === "podcast"
-                ? "podcast_episode"
-                : "audiobook_chapter",
-            id: String(contentId || bundle?.id || ""),
-            title: bundle?.title,
-          },
-          sentenceIndex: segment.index,
-          sentence,
-          startSec: segment.startTime,
-          endSec: segment.endTime,
-          sourceRef: buildSourceId(segment.index),
-        }),
-      );
+      mediaActivity.sentenceBookmarked({
+        sourceId: "web:unified-player",
+        resource: {
+          type:
+            sourceType === "podcast" ? "podcast_episode" : "audiobook_chapter",
+          id: String(contentId || bundle?.id || ""),
+          title: bundle?.title,
+        },
+        sentenceIndex: segment.index,
+        sentence,
+        startSec: segment.startTime,
+        endSec: segment.endTime,
+        sourceRef: buildSourceId(segment.index),
+      });
     },
     [
       bundle?.id,
@@ -1289,7 +1275,7 @@ export default function UnifiedPlayerView() {
         sentenceIndex,
         sentence,
       );
-      const lookupContext: LookupSelectionContext = {
+      const lookupContext: LookupSelectionActivityState = {
         term: cleanWord,
         keyWord: normalizePlayerLookupKeyWord(keyWord),
         sentenceIndex,
@@ -1299,26 +1285,22 @@ export default function UnifiedPlayerView() {
       };
 
       setExtraContext(adjacentContext);
-      setLearningContextSelectedLookup(lookupContext);
-      emitLearningContextEvent(
-        mediaContext.events.lookup({
-          sourceId: "web:unified-player",
-          resource: {
-            type:
-              sourceType === "podcast"
-                ? "podcast_episode"
-                : "audiobook_chapter",
-            id: String(contentId || bundle?.id || ""),
-            title: bundle?.title,
-          },
-          term: cleanWord,
-          keyWord: normalizePlayerLookupKeyWord(keyWord),
-          sentence,
-          sentenceIndex,
-          startSec: activeSegment?.startTime ?? audioSnapshot.currentTime,
-          endSec: activeSegment?.endTime ?? audioSnapshot.currentTime,
-        }),
-      );
+      setActivitySelectedLookup(lookupContext);
+      mediaActivity.lookupOpened({
+        sourceId: "web:unified-player",
+        resource: {
+          type:
+            sourceType === "podcast" ? "podcast_episode" : "audiobook_chapter",
+          id: String(contentId || bundle?.id || ""),
+          title: bundle?.title,
+        },
+        term: cleanWord,
+        keyWord: normalizePlayerLookupKeyWord(keyWord),
+        sentence,
+        sentenceIndex,
+        startSec: activeSegment?.startTime ?? audioSnapshot.currentTime,
+        endSec: activeSegment?.endTime ?? audioSnapshot.currentTime,
+      });
       trackLookup({
         word: cleanWord,
         sentence,
@@ -2011,25 +1993,23 @@ export default function UnifiedPlayerView() {
           auto_replay_count: unclearAutoReplayCount,
         },
       });
-      emitLearningContextEvent(
-        mediaContext.events.markUnclear({
-          sourceId: "web:unified-player",
-          resource: {
-            type: "podcast_episode",
-            id: String(contentId || bundle?.id || ""),
-            title: bundle?.title,
-          },
-          sentenceIndex: segment.index,
-          sentence,
-          startSec: replayWindow.startTime,
-          endSec: replayWindow.endTime,
-          sourceRef: buildSourceId(segment.index),
-          details: {
-            markedAtTime: markAnchorTime,
-            autoReplayCountUsed: unclearAutoReplayCount,
-          },
-        }),
-      );
+      mediaActivity.unclearMarked({
+        sourceId: "web:unified-player",
+        resource: {
+          type: "podcast_episode",
+          id: String(contentId || bundle?.id || ""),
+          title: bundle?.title,
+        },
+        sentenceIndex: segment.index,
+        sentence,
+        startSec: replayWindow.startTime,
+        endSec: replayWindow.endTime,
+        sourceRef: buildSourceId(segment.index),
+        details: {
+          markedAtTime: markAnchorTime,
+          autoReplayCountUsed: unclearAutoReplayCount,
+        },
+      });
 
       if (unclearAutoReplayCount <= 0) {
         cancelFocusReplayFlow();
@@ -2665,7 +2645,7 @@ export default function UnifiedPlayerView() {
                 term,
                 currentSentenceContext || "",
                 term,
-                learningContextSelectedLookup?.sentenceIndex,
+                activitySelectedLookup?.sentenceIndex,
                 origin,
               )
             }

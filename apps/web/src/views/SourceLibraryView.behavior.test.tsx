@@ -8,10 +8,9 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  clearLearningContextForTest,
-  getLearningContextSnapshot,
-} from "@lumoralingo/shared";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 import SourceLibraryView from "./SourceLibraryView";
 
@@ -121,7 +120,7 @@ function LocationProbe() {
 
 describe("SourceLibraryView", () => {
   beforeEach(() => {
-    clearLearningContextForTest();
+    activityProbe.clear();
     sourcesApiMocks.getLocalSourceLibrary.mockReset();
     sourcesApiMocks.getContentIndexStatus.mockReset();
     sourcesApiMocks.openItem.mockReset();
@@ -255,29 +254,33 @@ describe("SourceLibraryView", () => {
     );
     expect(screen.queryByText("Local Book")).not.toBeInTheDocument();
     await waitFor(() => {
-      const surface = getLearningContextSnapshot().surfaces.find(
-        (entry) => entry.id === "web:source-library",
-      );
-      expect(surface?.focus).toMatchObject({
-        type: "library",
-        data: {
-          sourceId: "builtin:visual-reading:local",
-          sourceTitle: "Local Comic Library",
-          sourceType: "visual-reading",
-          visibleItems: [
-            { id: "comic-one", title: "Comic One", type: "comic_book" },
-          ],
+      expect(activityProbe.getContext().ongoing.primary).toMatchObject({
+        activity: "browsing",
+        source: { sourceId: "web:source-library" },
+        state: {
+          type: "generic",
+          kind: "browsing",
+          data: {
+            sourceId: "builtin:visual-reading:local",
+            sourceTitle: "Local Comic Library",
+            sourceType: "visual-reading",
+            visibleItems: [
+              { id: "comic-one", title: "Comic One", type: "comic_book" },
+            ],
+          },
         },
       });
     });
 
     await user.click(screen.getAllByText("Comic One")[0]!);
     expect(
-      getLearningContextSnapshot().recentEvents.some(
-        (event) =>
-          event.type === "library.item_opened.v1" &&
-          event.resource?.id === "comic-one",
-      ),
+      activityProbe
+        .getContext()
+        .recent.some(
+          (item) =>
+            item.type === "library.item_opened.v1" &&
+            item.resource?.id === "comic-one",
+        ),
     ).toBe(true);
 
     await user.click(screen.getByRole("button", { name: /audio/i }));

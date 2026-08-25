@@ -1,6 +1,9 @@
 import React from "react";
 import { act, cleanup, render } from "@testing-library/react-native/pure";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 import { useMobileReviewQueue } from "./useMobileReviewQueue";
 
@@ -12,12 +15,10 @@ const mocks = vi.hoisted(() => ({
   activityOptions: [] as Array<Record<string, unknown>>,
   recordInteraction: vi.fn(),
   trackEvent: vi.fn(),
-  emitLearningContextEvent: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  emitLearningContextEvent: mocks.emitLearningContextEvent,
   useReviewQueue: (options: {
     onAnswerAccepted?: (event: Record<string, unknown>) => void;
     onObservation?: (event: Record<string, unknown>) => void;
@@ -50,6 +51,7 @@ vi.mock("../../../utils/analyticsTracker", () => ({
 describe("useMobileReviewQueue active-time cutover", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    activityProbe.clear();
     mocks.reviewOptions.length = 0;
     mocks.activityOptions.length = 0;
   });
@@ -69,7 +71,7 @@ describe("useMobileReviewQueue active-time cutover", () => {
     const base = {
       reviewSessionId: "review-session-1",
       reviewMode: "due",
-      observedAt: "2026-08-23T00:00:05.000Z",
+      observedAt: new Date().toISOString(),
       item: {
         id: "101",
         sourceId: "epub:book:4",
@@ -120,21 +122,21 @@ describe("useMobileReviewQueue active-time cutover", () => {
         reviewSessionId: "review-session-1",
         reviewMode: "due",
         sequence: 8,
-        observedAt: "2026-08-23T00:00:06.000Z",
+        observedAt: new Date().toISOString(),
         reviewedItemCount: 1,
       });
     });
 
-    expect(
-      mocks.emitLearningContextEvent.mock.calls.map(([event]) => event.type),
-    ).toEqual([
-      "review.help_response.v1",
-      "review.help_skipped.v1",
-      "review.item_advanced.v1",
-      "review.context_revealed.v1",
-      "review.audio_played.v1",
-      "review.session_completed.v1",
-    ]);
+    expect(activityProbe.getContext().recent.map((item) => item.type)).toEqual(
+      expect.arrayContaining([
+        "review.help_response.v1",
+        "review.help_skipped.v1",
+        "review.item_advanced.v1",
+        "review.context_revealed.v1",
+        "review.audio_played.v1",
+        "review.session_completed.v1",
+      ]),
+    );
     expect(
       mocks.trackEvent.mock.calls.map(([event]) => event.event_name),
     ).toEqual([
@@ -177,7 +179,7 @@ describe("useMobileReviewQueue active-time cutover", () => {
         reviewSessionId: "review-session-1",
         reviewMode: "due",
         sequence: 2,
-        observedAt: "2026-08-23T00:00:05.000Z",
+        observedAt: new Date().toISOString(),
         item: {
           id: "101",
           sourceId: "epub:book:4",
@@ -213,12 +215,13 @@ describe("useMobileReviewQueue active-time cutover", () => {
     expect(mocks.trackEvent.mock.calls[0]?.[0]).not.toHaveProperty(
       "duration_ms",
     );
-    expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
+    expect(activityProbe.getContext().recent).toContainEqual(
       expect.objectContaining({
-        type: "review.answer_submitted.v1",
+        type: "review.response_recorded.v1",
+        domain: "review",
         payload: expect.objectContaining({
           trigger: "explicit",
-          reviewSessionId: "review-session-1",
+          action: "remembered",
         }),
       }),
     );

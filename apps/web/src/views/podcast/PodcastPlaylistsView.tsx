@@ -22,7 +22,7 @@ import {
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
-import { useDetailedLearningContextSource } from "../../learningContext/useDetailedLearningContextSource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface EpisodeBatchItem {
   episode: {
@@ -204,12 +204,13 @@ export default function PodcastPlaylistsView() {
     }
   }
 
-  useDetailedLearningContextSource({
+  useDetailedActivitySource({
     ownerId: "web:podcast-playlists",
     domain: "podcast",
-    kind: "podcast",
+    activity: "browsing",
     title: "Podcast playlists",
     data: {
+      view: "Playlists",
       loading,
       playlistCount: playlists.length,
       playlists: playlists.slice(0, 12).map((playlist) => ({

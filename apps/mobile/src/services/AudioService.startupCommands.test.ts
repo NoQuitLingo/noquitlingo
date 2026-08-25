@@ -318,6 +318,24 @@ describe("AudioService startup and commands", () => {
     (audioService as any).resumeProbe = null;
   });
 
+  it("publishes playback rate state only after the active player accepts it", async () => {
+    player.setPlaybackRate.mockImplementationOnce(() => {
+      throw new Error("native rate rejected");
+    });
+
+    await expect(audioService.setRate(1.5)).rejects.toThrow(
+      "native rate rejected",
+    );
+    expect(usePodcastStore.getState().playbackRate).toBe(1);
+
+    await audioService.setRate(1.5);
+    expect(usePodcastStore.getState().playbackRate).toBe(1.5);
+    expect(player.setPlaybackRate).toHaveBeenLastCalledWith(
+      1.5,
+      expect.anything(),
+    );
+  });
+
   it("marks playback as paused immediately after pausing", async () => {
     usePodcastStore.getState().setIsPlaying(true);
 

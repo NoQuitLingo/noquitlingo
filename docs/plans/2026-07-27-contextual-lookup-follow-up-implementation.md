@@ -1,10 +1,10 @@
 # 上下文查词追问双端实施方案
 
-> 状态：待按本方案实施
+> 状态：功能已实施；本文保留为实现历史与迁移前基线
 > 日期：2026-07-27
 > 基线提交：`717bc200`
 > 范围：Web、Mobile，以及继承 Web UI 的 Electron
-> 本文性质：实施计划，不包含功能代码
+> 本文性质：历史实施计划。文中的 LearningContext adapters/surfaces 已被删除，不再描述当前运行代码。当前 V1 使用 `docs/plans/2026-08-24-current-activity-context-architecture.md` 定义的 Current Activity Context；不得恢复旧 Event/Signal Consumer 合同或 compatibility path。
 
 ---
 

@@ -84,7 +84,7 @@ vi.mock("@lumoralingo/store", () => ({
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  createFocusedSentenceLearningContextSurface: vi.fn((surface) => surface),
+  createFocusedSentenceActivityContribution: vi.fn((surface) => surface),
   useCollocationLoader: () => ({
     getCollocations: reviewScreenMocks.getCollocations,
     loadCollocations: reviewScreenMocks.loadCollocations,

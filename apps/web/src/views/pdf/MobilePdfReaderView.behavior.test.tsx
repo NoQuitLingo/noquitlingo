@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),
@@ -30,10 +33,6 @@ const authMocks = vi.hoisted(() => ({
   applyMobilePdfAuthToken: vi.fn(),
 }));
 
-const learningContextMocks = vi.hoisted(() => ({
-  emitLearningContextEvent: vi.fn(),
-}));
-
 const runtimeMocks = vi.hoisted(() => ({
   detectPdfRuntimeCapabilities: vi.fn<() => unknown>(() => ({
     userAgent: "test-agent",
@@ -61,10 +60,6 @@ vi.mock("./mobilePdfBridge", () => bridgeMocks);
 vi.mock("./pdfRuntimeCapabilities", () => runtimeMocks);
 vi.mock("../../api/auth", () => ({
   ...authMocks,
-}));
-vi.mock("../../utils/learningContext", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../utils/learningContext")>()),
-  emitLearningContextEvent: learningContextMocks.emitLearningContextEvent,
 }));
 vi.mock("./PdfJsPage", () => ({
   PdfJsPage: ({
@@ -200,7 +195,7 @@ describe("MobilePdfReaderView", () => {
     });
     bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValue(null);
     bridgeMocks.postPdfReaderMessage.mockClear();
-    learningContextMocks.emitLearningContextEvent.mockClear();
+    activityProbe.clear();
     authMocks.applyMobilePdfAuthToken.mockResolvedValue("");
     runtimeMocks.detectPdfRuntimeCapabilities.mockReturnValue({
       userAgent: "test-agent",
@@ -439,10 +434,10 @@ describe("MobilePdfReaderView", () => {
         context: "opaque context",
       }),
     );
-    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
+    expect(activityProbe.getContext().recent).toContainEqual(
       expect.objectContaining({
-        type: "pdf.lookup.v1",
-        sourceId: "web:mobile-pdf-reader",
+        type: "pdf.lookup_opened.v1",
+        domain: "pdf",
         payload: expect.objectContaining({
           pageIndex: 0,
           term: "opaque",

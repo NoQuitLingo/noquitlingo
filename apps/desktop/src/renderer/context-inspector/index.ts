@@ -1,14 +1,23 @@
-import type { ContextInspectorStateV1 } from "../../shared/ipc";
+import {
+  formatCompanionActivityText,
+  formatOngoingActivityText,
+  formatRecentActivityItemText,
+  type ActivitySnapshotV1,
+  type RecentActivityItemV1,
+} from "@lumoralingo/shared/current-activity";
+import type { CurrentActivityInspectorStateV1 } from "../../shared/ipc";
 
 const BUBBLE_VISIBLE_MS = 4_000;
 const MAX_INSPECTOR_JSON_CHARS = 1_200;
 
 const api = window.lumoraContextInspector;
-if (!api) throw new Error("Context Inspector preload is unavailable.");
+if (!api) throw new Error("Current Activity Inspector preload is unavailable.");
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
-  if (!element) throw new Error(`Missing Context Inspector element: ${id}`);
+  if (!element) {
+    throw new Error(`Missing Current Activity Inspector element: ${id}`);
+  }
   return element as T;
 };
 
@@ -18,12 +27,14 @@ const lumen = byId<HTMLButtonElement>("lumen");
 const bubble = byId<HTMLElement>("bubble");
 const coverage = byId<HTMLElement>("coverage");
 const freshness = byId<HTMLElement>("freshness");
+const ongoing = byId<HTMLElement>("ongoing");
+const recent = byId<HTMLElement>("recent");
+const recentDetails = byId<HTMLElement>("recent-details");
 const producers = byId<HTMLElement>("producers");
 const sources = byId<HTMLElement>("sources");
-const events = byId<HTMLElement>("events");
-const signals = byId<HTMLElement>("signals");
+const facts = byId<HTMLElement>("facts");
 let expanded = false;
-let lastContextKey: string | undefined;
+let lastActivityKey: string | undefined;
 let lastNarrationKey: string | undefined;
 let bubbleHideTimer: number | undefined;
 
@@ -43,9 +54,20 @@ function shortJson(value: unknown): string {
   }
 }
 
+function timeLabel(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "刚刚";
+  return date.toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
 function setTimeline(
   container: HTMLElement,
-  rows: Array<{ title: string; detail: string; signal?: boolean }>,
+  rows: Array<{ title: string; detail: string; emphasis?: boolean }>,
   emptyLabel: string,
 ): void {
   container.replaceChildren();
@@ -56,7 +78,7 @@ function setTimeline(
   }
   for (const row of rows) {
     const item = document.createElement("div");
-    item.className = `timeline-item${row.signal ? " signal" : ""}`;
+    item.className = `timeline-item${row.emphasis ? " emphasis" : ""}`;
     const title = document.createElement("strong");
     title.textContent = row.title;
     const detail = document.createElement("span");
@@ -77,39 +99,102 @@ function hideBubble(): void {
 function showBubble(text: string): void {
   bubble.textContent = text;
   bubble.hidden = false;
-  if (bubbleHideTimer === undefined) {
-    bubbleHideTimer = window.setTimeout(() => {
-      bubble.hidden = true;
-      bubbleHideTimer = undefined;
-    }, BUBBLE_VISIBLE_MS);
+  if (bubbleHideTimer !== undefined) {
+    window.clearTimeout(bubbleHideTimer);
   }
+  bubbleHideTimer = window.setTimeout(() => {
+    bubble.hidden = true;
+    bubbleHideTimer = undefined;
+  }, BUBBLE_VISIBLE_MS);
 }
 
-function render(state: ContextInspectorStateV1): void {
-  const active = state.activeSource;
-  const activeTitle =
-    active?.surface.resource?.title || active?.surface.title || active?.domain;
-  setText("active-title", activeTitle || "等待 Context…");
-  setText(
-    "active-detail",
-    active
-      ? `${active.surface.kind} · ${active.producerId} · ${active.ownerId} · ${active.domain} · ${active.attention}`
-      : "尚无活跃 Source",
+function resourceKey(item: RecentActivityItemV1): string | undefined {
+  const type = item.resource?.type?.trim();
+  const id = item.resource?.id?.trim();
+  return type && id ? `${type}:${id}` : undefined;
+}
+
+/** Hide raw replay actions when their aggregate pattern already explains them. */
+function recentItemsForDefaultView(
+  items: RecentActivityItemV1[],
+): RecentActivityItemV1[] {
+  const coveredActions = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== "pattern") continue;
+    const key = resourceKey(item);
+    if (!key) continue;
+    if (item.type === "media.segment_repeated.v1") {
+      coveredActions.add(`media.segment_replayed.v1:${key}`);
+    }
+    if (item.type === "media.range_repeated.v1") {
+      coveredActions.add(`media.playback_rewound.v1:${key}`);
+    }
+  }
+  return items.filter((item) => {
+    const key = resourceKey(item);
+    return !key || !coveredActions.has(`${item.type}:${key}`);
+  });
+}
+
+function ongoingRows(
+  primary: ActivitySnapshotV1 | undefined,
+  companions: ActivitySnapshotV1[],
+) {
+  return [
+    ...(primary
+      ? [
+          {
+            title: formatOngoingActivityText(primary),
+            detail: "当前",
+          },
+        ]
+      : []),
+    ...companions.map((activity) => ({
+      title: formatCompanionActivityText(activity),
+      detail: "后台",
+      emphasis: activity.state?.type === "podcast_playback",
+    })),
+  ];
+}
+
+function render(state: CurrentActivityInspectorStateV1): void {
+  const primary = state.context.ongoing.primary;
+  const companions = state.context.ongoing.companions;
+  const visibleRecent = recentItemsForDefaultView(state.context.recent);
+
+  setTimeline(
+    ongoing,
+    ongoingRows(primary, companions),
+    "暂时没有正在进行的学习活动",
   );
-  setText(
-    "active-focus",
-    active
-      ? `resource ${shortJson(active.surface.resource)} · focus ${shortJson(active.surface.focus)}`
-      : "尚无 resource / focus",
+  setTimeline(
+    recent,
+    visibleRecent.map((item) => ({
+      title: formatRecentActivityItemText(item),
+      detail: timeLabel(item.updatedAt),
+      emphasis: item.kind === "pattern",
+    })),
+    "最近没有新的学习活动",
   );
-  setText("producer-count", state.producers.length);
+
   setText("source-count", state.sources.length);
-  setText("event-count", state.recentEvents.length);
-  setText("signal-count", state.derivedSignals.length);
+  setText("background-count", companions.length);
+  setText("recent-count", state.context.recent.length);
+  setText("fact-count", state.recentFacts.length);
+
+  setTimeline(
+    recentDetails,
+    state.context.recent.map((item) => ({
+      title: `${item.kind} · ${item.type}`,
+      detail: `${item.updatedAt} · resource ${shortJson(item.resource)} · payload ${shortJson(item.payload || {})}`,
+      emphasis: item.kind === "pattern",
+    })),
+    "暂无 Recent Activity Item",
+  );
 
   coverage.hidden = !state.coverageGap.active;
   coverage.textContent = state.coverageGap.active
-    ? state.coverageGap.message || "当前 route 尚无领域 Context"
+    ? state.coverageGap.message || "当前 route 尚无领域 Activity"
     : "";
 
   const activeProducers = state.producers.filter(
@@ -136,27 +221,18 @@ function render(state: ContextInspectorStateV1): void {
   setTimeline(
     sources,
     state.sources.map((source) => ({
-      title: `${source.domain} · ${source.ownerId}`,
-      detail: `${source.producerId}/${source.producerInstanceId} · ${source.role}/${source.attention} · priority ${source.surface.priority} · resource ${shortJson(source.surface.resource)} · focus ${shortJson(source.surface.focus)} · ${source.surface.updatedAt}`,
+      title: `${source.contribution.domain} · ${source.ownerId}`,
+      detail: `${source.producerId}/${source.producerInstanceId} · ${source.role}/${source.attention} · priority ${source.contribution.priority} · resource ${shortJson(source.contribution.resource)} · state ${shortJson(source.contribution.state)} · ${source.contribution.updatedAt}`,
     })),
     "暂无 Source",
   );
   setTimeline(
-    events,
-    state.recentEvents.slice(0, 12).map((event) => ({
-      title: event.type,
-      detail: `${event.domain} · ${event.sourceId} · ${event.observedAt} · ${shortJson(event.payload || {})}`,
+    facts,
+    state.recentFacts.slice(0, 12).map((fact) => ({
+      title: fact.type,
+      detail: `${fact.domain} · ${fact.sourceId} · ${fact.occurredAt} · ${fact.projection} · ${shortJson(fact.payload || {})}`,
     })),
-    "暂无 Event",
-  );
-  setTimeline(
-    signals,
-    state.derivedSignals.map((signal) => ({
-      title: `${signal.type} · derived`,
-      detail: `${signal.updatedAt} → ${signal.expiresAt} · ${shortJson(signal.payload)}`,
-      signal: true,
-    })),
-    "暂无 Signal",
+    "暂无 Fact",
   );
 
   const diagnostics = state.diagnostics;
@@ -169,7 +245,8 @@ function render(state: ContextInspectorStateV1): void {
       `duplicate=${diagnostics.duplicateFrameCount}`,
       `retired=${diagnostics.retiredInstanceFrameCount}`,
       `gaps=${diagnostics.sequenceGapCount}`,
-      `eventDrops=${diagnostics.droppedEventCount}`,
+      `factDrops=${diagnostics.droppedFactCount}`,
+      `invalidFacts=${diagnostics.invalidFactCount}`,
       `sanitized=${diagnostics.sanitizerDroppedFieldCount}`,
       diagnostics.lastRejectionReason
         ? `last=${diagnostics.lastRejectionReason}`
@@ -182,34 +259,35 @@ function render(state: ContextInspectorStateV1): void {
   const producerDisconnected =
     state.producers.length === 0 ||
     state.producers.every((producer) => producer.health !== "active");
-  const visualState = producerDisconnected
+  stage.dataset.state = producerDisconnected
     ? "disconnected"
-    : state.derivedSignals.length > 0
+    : state.context.recent.some((item) => item.kind === "pattern")
       ? "insight"
       : state.narration
         ? "narrating"
         : "observing";
-  stage.dataset.state = visualState;
-  const contextKey =
-    active && activeTitle
-      ? `${active.producerId}:${active.ownerId}:${activeTitle}`
-      : undefined;
-  const contextChanged = contextKey !== lastContextKey;
-  lastContextKey = contextKey;
 
-  if (state.narration) {
-    const narrationKey = `${state.narration.kind}:${state.narration.sourceRefs.join("|")}:${state.narration.text}`;
+  const activityKey = primary
+    ? `${primary.source.producerId}:${primary.source.sourceId}:${primary.domain}:${primary.activity}:${primary.resource?.id || ""}`
+    : undefined;
+  const activityChanged = activityKey !== lastActivityKey;
+  lastActivityKey = activityKey;
+
+  const friendlyNarration =
+    state.narration?.kind === "diagnostic" ? undefined : state.narration;
+  if (friendlyNarration) {
+    const narrationKey = `${friendlyNarration.kind}:${friendlyNarration.sourceRefs.join("|")}:${friendlyNarration.text}`;
     if (narrationKey !== lastNarrationKey) {
       lastNarrationKey = narrationKey;
-      showBubble(state.narration.text);
+      showBubble(friendlyNarration.text);
     }
     return;
   }
 
   lastNarrationKey = undefined;
-  if (contextKey && activeTitle && contextChanged) {
-    showBubble(`当前 Context：${activeTitle}`);
-  } else if (!contextKey) {
+  if (activityKey && primary && activityChanged) {
+    showBubble(formatOngoingActivityText(primary));
+  } else if (!activityKey) {
     hideBubble();
   }
 }
