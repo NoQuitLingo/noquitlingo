@@ -31,8 +31,9 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalConsoleError = console.error;
 const consoleErrorSpy = vi
@@ -320,5 +321,377 @@ describe("useReviewQueue assistance streaming", () => {
     });
     expect(accepted).toBe(false);
     expect(apiPost).toHaveBeenCalledTimes(acceptedRequestCount);
+  });
+
+  it("reports the accepted response with its semantic trigger", async () => {
+    apiPost.mockResolvedValueOnce({
+      item_id: 101,
+      transition_id: 305,
+      action: "forgot",
+      rating: "Again",
+      answered_at: "2026-08-10T00:00:00Z",
+      next_due_at: "2026-08-11T00:00:00Z",
+      corrected_at: null,
+    });
+    const onObservation = vi.fn();
+    const onAnswerAccepted = vi.fn();
+    const createSessionId = vi.fn(() => "review-session-1");
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({
+        createSessionId,
+        onAnswerAccepted,
+        onObservation,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.ensureForgotBeforeAnswerHelp("lookup");
+    });
+
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "response_recorded",
+        action: "forgot",
+        trigger: "lookup",
+        reviewMode: "due",
+        reviewSessionId: "review-session-1",
+        outcomeAuthority: "schedule_transition",
+        item: expect.objectContaining({
+          id: "101",
+          sourceId: "epub:book:1",
+          sentenceText: "The quick fox jumps.",
+        }),
+      }),
+    );
+    expect(onAnswerAccepted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "forgot",
+        trigger: "lookup",
+        reviewMode: "due",
+        reviewSessionId: "review-session-1",
+      }),
+    );
+  });
+
+  it("reports help responses and the resulting item advance in order", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/review/queue")) {
+        return {
+          items: [
+            {
+              id: 101,
+              sentence_index: 0,
+              sentence_text: "The quick fox jumps.",
+              highlighted_items: ["quick"],
+              source_id: "epub:book:1",
+              difficulty_type: "word",
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              is_first_review: true,
+            },
+            {
+              id: 102,
+              sentence_index: 1,
+              sentence_text: "The fox rests.",
+              highlighted_items: [],
+              source_id: "epub:book:1",
+              difficulty_type: "meaning",
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              is_first_review: true,
+            },
+          ],
+        };
+      }
+      if (url === "/api/review/stats") {
+        return { total_items: 2, due_items: 2, total_reviews: 0 };
+      }
+      throw new Error(`Unexpected apiGet ${url}`);
+    });
+    apiPost.mockResolvedValueOnce({
+      item_id: 101,
+      transition_id: 306,
+      action: "forgot",
+      rating: "Again",
+      answered_at: "2026-08-10T00:00:00Z",
+      next_due_at: "2026-08-11T00:00:00Z",
+      corrected_at: null,
+    });
+    const onObservation = vi.fn();
+    const streamExplanation = vi.fn((_request, handlers) => {
+      handlers.onDone();
+    });
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({ onObservation, streamExplanation });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.handleForgot();
+    });
+    await act(async () => {
+      await review.handleHelpResponse(false);
+    });
+    await act(async () => {
+      await review.handleHelpResponse(true);
+    });
+
+    const observations = onObservation.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.type !== "session_started");
+    expect(observations.map((event) => event.type)).toEqual([
+      "response_recorded",
+      "help_requested",
+      "help_responded",
+      "help_responded",
+      "item_advanced",
+    ]);
+    expect(observations[2]).toMatchObject({
+      response: "still_unclear",
+      helpStage: 1,
+      advances: false,
+    });
+    expect(observations[3]).toMatchObject({
+      response: "got_it",
+      helpStage: 2,
+      advances: true,
+    });
+    expect(observations[4]).toMatchObject({
+      item: { id: "101" },
+      toItemId: "102",
+      reason: "help_got_it",
+      queueCompleted: false,
+    });
+
+    await act(async () => {
+      await review.handleForgot();
+    });
+    await act(async () => {
+      await review.handleSkipHelp();
+    });
+    expect(onObservation.mock.calls.map(([event]) => event).slice(-2)).toEqual([
+      expect.objectContaining({
+        type: "help_skipped",
+        helpStage: 1,
+        reason: "continue",
+      }),
+      expect.objectContaining({
+        type: "item_advanced",
+        reason: "help_skipped",
+      }),
+    ]);
+  });
+
+  it("reports context visibility only after the state changes", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/review/queue")) {
+        return {
+          items: [
+            {
+              id: 101,
+              sentence_index: 0,
+              sentence_text: "The quick fox jumps.",
+              highlighted_items: ["quick"],
+              source_id: "epub:book:1",
+              difficulty_type: "word",
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              is_first_review: true,
+            },
+          ],
+        };
+      }
+      if (url === "/api/review/stats") {
+        return { total_items: 1, due_items: 1, total_reviews: 0 };
+      }
+      if (url === "/api/review/context/101") {
+        return {
+          previous_sentence: "Before.",
+          target_sentence: "The quick fox jumps.",
+          next_sentence: "After.",
+        };
+      }
+      throw new Error(`Unexpected apiGet ${url}`);
+    });
+    const onObservation = vi.fn();
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({ onObservation });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.toggleContext();
+    });
+    await act(async () => {
+      await review.toggleContext();
+    });
+
+    act(() => {
+      review.recordAudioPlayed("sentence", "explicit");
+    });
+
+    const visibility = onObservation.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.type === "context_visibility_changed");
+    expect(visibility).toEqual([
+      expect.objectContaining({
+        visible: true,
+        item: expect.objectContaining({ id: "101" }),
+      }),
+      expect.objectContaining({
+        visible: false,
+        item: expect.objectContaining({ id: "101" }),
+      }),
+    ]);
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "audio_played",
+        target: "sentence",
+        trigger: "explicit",
+      }),
+    );
+  });
+
+  it("records a route exit once", async () => {
+    const onObservation = vi.fn();
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({ onObservation });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    onObservation.mockClear();
+
+    act(() => {
+      review.recordSessionExit();
+      review.recordSessionExit();
+    });
+
+    expect(onObservation).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session_exited",
+        reviewMode: "due",
+        reviewedItemCount: 0,
+        reason: "route_exit",
+      }),
+    );
+  });
+
+  it("records a route exit when the review surface unmounts", async () => {
+    const onObservation = vi.fn();
+    let renderer!: ReturnType<typeof create>;
+
+    function Harness() {
+      useReviewQueue({ onObservation });
+      return null;
+    }
+
+    await act(async () => {
+      renderer = create(<Harness />);
+      await flushPromises();
+    });
+    onObservation.mockClear();
+
+    act(() => renderer.unmount());
+
+    expect(onObservation).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session_exited",
+        reason: "route_exit",
+      }),
+    );
+  });
+
+  it("records random responses without claiming a schedule transition", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/review/random")) {
+        return {
+          items: [
+            {
+              id: 201,
+              sentence_index: 0,
+              sentence_text: "A random review sentence.",
+              highlighted_items: [],
+              source_id: "epub:book:2",
+              difficulty_type: "meaning",
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              is_first_review: false,
+            },
+          ],
+        };
+      }
+      if (url === "/api/review/stats") {
+        return { total_items: 1, due_items: 0, total_reviews: 10 };
+      }
+      throw new Error(`Unexpected apiGet ${url}`);
+    });
+    const onObservation = vi.fn();
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({ randomMode: true, onObservation });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.handleAction("remembered");
+    });
+    await act(async () => {
+      await review.handleNext();
+    });
+
+    expect(apiPost).not.toHaveBeenCalled();
+    const responseObservation = onObservation.mock.calls
+      .map(([event]) => event)
+      .find((event) => event.type === "response_recorded");
+    expect(responseObservation).toMatchObject({
+      reviewMode: "random",
+      action: "remembered",
+      outcomeAuthority: "session_state",
+    });
+    expect(responseObservation).not.toHaveProperty("result");
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "item_advanced",
+        queueCompleted: true,
+      }),
+    );
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session_completed",
+        reviewedItemCount: 1,
+      }),
+    );
   });
 });

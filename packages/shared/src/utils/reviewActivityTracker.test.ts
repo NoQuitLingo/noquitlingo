@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ReviewQueueObservation } from "../hooks/useReviewQueue";
 import {
   buildReviewActiveAnalyticsEvent,
   buildReviewAnswerAnalyticsEvent,
+  buildReviewObservationAnalyticsEvent,
   ReviewActivityTracker,
   type ReviewActiveDelta,
   type ReviewActivityItem,
@@ -90,6 +92,87 @@ describe("buildReviewAnswerAnalyticsEvent", () => {
       },
     });
     expect(event).not.toHaveProperty("duration_ms");
+  });
+});
+
+describe("buildReviewObservationAnalyticsEvent", () => {
+  it("preserves response provenance without persisting learning content", () => {
+    const observation = {
+      type: "response_recorded",
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      sequence: 2,
+      observedAt: "2026-08-23T00:00:05.000Z",
+      item: {
+        id: "101",
+        sourceId: "epub:book:1",
+        sourceType: "epub",
+        sourceTitle: "Secret title",
+        chapterTitle: "Secret chapter",
+        sentenceText: "Secret sentence",
+      },
+      responseKind: "answer",
+      action: "forgot",
+      trigger: "lookup",
+      durationMs: 4_200,
+      outcomeAuthority: "schedule_transition",
+      result: {
+        item_id: 101,
+        rating: "Again",
+        transition_id: 9,
+      },
+    } satisfies ReviewQueueObservation;
+
+    const event = buildReviewObservationAnalyticsEvent(observation, "web");
+
+    expect(event).toMatchObject({
+      event_name: "review_submit",
+      module: "review",
+      action: "forgot",
+      source: "web",
+      source_type: "review",
+      source_id: "epub:book:1",
+      content_id: "101",
+      session_id: "review-session-1",
+      event_version: 2,
+      client_event_id:
+        "review-observation-v1:review-session-1:2:response_recorded",
+      attributes: {
+        sequence: 2,
+        review_mode: "due",
+        review_item_id: "101",
+        trigger: "lookup",
+        outcome_authority: "schedule_transition",
+        answer_latency_ms: 4_200,
+        rating: "Again",
+        transition_id: 9,
+      },
+    });
+    expect(event).not.toHaveProperty("duration_ms");
+    const serialized = JSON.stringify(event);
+    expect(serialized).not.toContain("Secret title");
+    expect(serialized).not.toContain("Secret chapter");
+    expect(serialized).not.toContain("Secret sentence");
+  });
+
+  it("drops context-hide transitions instead of creating recommendation noise", () => {
+    const observation = {
+      type: "context_visibility_changed",
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      sequence: 3,
+      observedAt: "2026-08-23T00:00:06.000Z",
+      item: {
+        id: "101",
+        sourceId: "epub:book:1",
+        sentenceText: "Secret sentence",
+      },
+      visible: false,
+    } satisfies ReviewQueueObservation;
+
+    expect(
+      buildReviewObservationAnalyticsEvent(observation, "mobile"),
+    ).toBeNull();
   });
 });
 

@@ -14,11 +14,20 @@ interface UnclearInfo {
   max_simplify_stage?: number;
 }
 
+type SentenceAssistanceTrigger =
+  | "inspector_opened"
+  | "stage_selected"
+  | "go_deeper";
+
 interface SentenceInspectorProps {
   sentence: string | null;
   unclearInfo?: UnclearInfo | null;
   onClose: () => void;
   isOpen?: boolean;
+  onAssistanceRequested?: (
+    stage: number,
+    trigger: SentenceAssistanceTrigger,
+  ) => void;
 }
 
 interface SimplifyStreamChunk {
@@ -72,26 +81,54 @@ const SentenceInspector = ({
   unclearInfo,
   onClose,
   isOpen = false,
+  onAssistanceRequested,
 }: SentenceInspectorProps) => {
   const [currentStage, setCurrentStage] = useState(1);
   const [explanations, setExplanations] = useState<Record<number, string>>({});
+  const explanationsRef = useRef<Record<number, string>>({});
+  const completedStagesRef = useRef<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const openedSentenceRef = useRef<string | null>(null);
+  const onAssistanceRequestedRef = useRef(onAssistanceRequested);
+
+  useEffect(() => {
+    onAssistanceRequestedRef.current = onAssistanceRequested;
+  }, [onAssistanceRequested]);
+
+  const selectStage = useCallback(
+    (
+      stage: number,
+      trigger: Exclude<SentenceAssistanceTrigger, "inspector_opened">,
+    ) => {
+      const normalizedStage = Math.max(1, Math.min(3, Math.floor(stage)));
+      if (normalizedStage === currentStage) return;
+      setCurrentStage(normalizedStage);
+      onAssistanceRequestedRef.current?.(normalizedStage, trigger);
+    },
+    [currentStage],
+  );
 
   // Fetch explanation for current stage
   const fetchExplanation = useCallback(
     async (stage: number) => {
-      if (explanations[stage]) return;
+      if (completedStagesRef.current.has(stage)) return;
 
       setIsLoading(true);
       setError(null);
 
       // Abort previous request if any
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      if (explanationsRef.current[stage]) {
+        const nextExplanations = { ...explanationsRef.current };
+        delete nextExplanations[stage];
+        explanationsRef.current = nextExplanations;
+        setExplanations(nextExplanations);
       }
-      abortControllerRef.current = new AbortController();
 
       try {
         const response = await authFetch("/api/sentence-study/simplify", {
@@ -102,7 +139,7 @@ const SentenceInspector = ({
             simplify_type: unclearInfo?.unclear_choice || "both",
             stage,
           }),
-          signal: abortControllerRef.current.signal,
+          signal: controller.signal,
         });
 
         if (!response.ok) throw new Error("Failed to fetch explanation");
@@ -111,14 +148,20 @@ const SentenceInspector = ({
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let accumulated = "";
+        let buffered = "";
 
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          if (controller.signal.aborted) {
+            await reader.cancel();
+            break;
+          }
           if (!value) continue;
 
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
+          buffered += decoder.decode(value, { stream: true });
+          const lines = buffered.split("\n");
+          buffered = lines.pop() || "";
 
           for (const line of lines) {
             if (line.startsWith("data: ")) {
@@ -126,23 +169,33 @@ const SentenceInspector = ({
                 const data = JSON.parse(line.slice(6)) as SimplifyStreamChunk;
                 if (data.type === "chunk") {
                   accumulated += data.content || "";
-                  setExplanations((prev) => ({
-                    ...prev,
+                  explanationsRef.current = {
+                    ...explanationsRef.current,
                     [stage]: accumulated,
-                  }));
+                  };
+                  setExplanations(explanationsRef.current);
                 } else if (data.type === "error") {
-                  setError(data.message || "Failed to generate explanation");
+                  throw new Error(
+                    data.message || "Failed to generate explanation",
+                  );
                 }
-              } catch {
-                // Ignore parse errors for incomplete chunks
+              } catch (streamError) {
+                if (streamError instanceof SyntaxError) {
+                  // Ignore parse errors for incomplete chunks.
+                  continue;
+                }
+                throw streamError;
               }
             }
           }
         }
+        if (!controller.signal.aborted) {
+          completedStagesRef.current.add(stage);
+        }
       } catch (errorValue: unknown) {
         if (
-          !(errorValue instanceof Error) ||
-          errorValue.name !== "AbortError"
+          !controller.signal.aborted &&
+          (!(errorValue instanceof Error) || errorValue.name !== "AbortError")
         ) {
           setError(
             errorValue instanceof Error
@@ -151,30 +204,42 @@ const SentenceInspector = ({
           );
         }
       } finally {
-        setIsLoading(false);
+        if (abortControllerRef.current === controller) {
+          setIsLoading(false);
+        }
       }
     },
-    [explanations, sentence, unclearInfo?.unclear_choice],
+    [sentence, unclearInfo?.unclear_choice],
   );
 
-  // Fetch explanation when opened or stage changes
+  // Clear stage caches before the fetch effect handles a new sentence.
   useEffect(() => {
-    if (isOpen && sentence) {
-      void fetchExplanation(currentStage);
-    }
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-    };
-  }, [isOpen, sentence, currentStage, fetchExplanation]);
-
-  // Reset when sentence changes
-  useEffect(() => {
+    completedStagesRef.current.clear();
+    explanationsRef.current = {};
     setExplanations({});
     setCurrentStage(1);
     setError(null);
   }, [sentence]);
+
+  // Fetch explanation when opened or stage changes.
+  useEffect(() => {
+    if (!isOpen || !sentence) {
+      openedSentenceRef.current = null;
+      if (currentStage !== 1) setCurrentStage(1);
+    } else {
+      const sentenceChanged = openedSentenceRef.current !== sentence;
+      if (sentenceChanged) {
+        openedSentenceRef.current = sentence;
+        onAssistanceRequestedRef.current?.(1, "inspector_opened");
+      }
+      if (!sentenceChanged || currentStage === 1) {
+        void fetchExplanation(currentStage);
+      }
+    }
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, [isOpen, sentence, currentStage, fetchExplanation]);
 
   if (!isOpen || !sentence) return null;
 
@@ -226,7 +291,7 @@ const SentenceInspector = ({
           {[1, 2, 3].map((stage) => (
             <button
               key={stage}
-              onClick={() => setCurrentStage(stage)}
+              onClick={() => selectStage(stage, "stage_selected")}
               className={`flex-1 py-3 text-xs font-mono uppercase tracking-wider transition-colors ${
                 currentStage === stage
                   ? "text-action-primary-bg border-b-2 border-action-primary-bg bg-action-primary-bg/5"
@@ -280,7 +345,7 @@ const SentenceInspector = ({
         <div className="p-4 border-t border-border bg-surface-raised shrink-0">
           {currentStage < 3 && (
             <button
-              onClick={() => setCurrentStage((prev) => Math.min(prev + 1, 3))}
+              onClick={() => selectStage(currentStage + 1, "go_deeper")}
               className="w-full py-3 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg transition-colors"
             >
               <span>Still unclear? Go deeper</span>

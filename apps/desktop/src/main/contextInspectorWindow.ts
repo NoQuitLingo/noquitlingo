@@ -4,6 +4,7 @@ import type {
   ContextInspectorStateV1,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
+import { desktopColorTokens } from "./designTokens";
 import {
   resolveContextInspectorHtmlPath,
   resolveContextInspectorPreloadPath,
@@ -12,8 +13,6 @@ import {
 const INSPECTOR_WIDTH = 420;
 const INSPECTOR_HEIGHT = 1_240;
 const INSPECTOR_MARGIN_DIP = 16;
-// BrowserWindow treats the CSS keyword "transparent" as white; use explicit alpha.
-const TRANSPARENT_WINDOW_BACKGROUND = "#00000000";
 
 export interface ContextInspectorWindowControllerOptions {
   getMainWindow: () => BrowserWindow | null;
@@ -146,7 +145,7 @@ export function createContextInspectorWindowController({
       height: INSPECTOR_HEIGHT,
       frame: false,
       transparent: true,
-      backgroundColor: TRANSPARENT_WINDOW_BACKGROUND,
+      backgroundColor: desktopColorTokens.transparentWindowBackground,
       resizable: false,
       movable: false,
       minimizable: false,

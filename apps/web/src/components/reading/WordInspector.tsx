@@ -21,6 +21,7 @@ import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
   type ContextualLookupConversationViewModel,
+  type LookupObservationDetail,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
@@ -119,6 +120,13 @@ interface WordInspectorProps {
   onClose: () => void;
   onPlayAudio: (word: string) => void;
   onMarkAsKnown: (word: string) => void | Promise<void>;
+  onAddToReview?: (word: string) => void | Promise<void>;
+  onLookupInteraction?: (
+    detail: Extract<
+      LookupObservationDetail,
+      { type: "pronunciation_requested" } | { type: "section_viewed" }
+    >,
+  ) => void;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   currentSentenceContext: string | null;
   contextExplanation?: string;
@@ -196,6 +204,8 @@ const WordInspector = ({
   onClose,
   onPlayAudio,
   onMarkAsKnown,
+  onAddToReview,
+  onLookupInteraction,
   onLookupTerm,
   // Context for history updates
   currentSentenceContext,
@@ -262,6 +272,22 @@ const WordInspector = ({
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(
     defaultTab as ActiveTab,
+  );
+  const selectTab = useCallback(
+    (tab: ActiveTab) => {
+      if (tab === activeTab) return;
+      setActiveTab(tab);
+      onLookupInteraction?.({
+        type: "section_viewed",
+        section:
+          tab === "USAGES"
+            ? "usages"
+            : tab === "HISTORY"
+              ? "history"
+              : "dictionary",
+      });
+    },
+    [activeTab, onLookupInteraction],
   );
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [usages, setUsages] = useState<HistoryItem[]>([]);
@@ -624,7 +650,10 @@ const WordInspector = ({
               {selectedWord}
             </span>
             <button
-              onClick={() => onPlayAudio(selectedWord)}
+              onClick={() => {
+                onLookupInteraction?.({ type: "pronunciation_requested" });
+                onPlayAudio(selectedWord);
+              }}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
               title="Play pronunciation"
             >
@@ -777,7 +806,7 @@ const WordInspector = ({
                         {orderedDictionaryTabs.map((tab) => (
                           <button
                             key={tab.key}
-                            onClick={() => setActiveTab(tab.key)}
+                            onClick={() => selectTab(tab.key)}
                             className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
                               effectiveTab === tab.key
                                 ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
@@ -796,7 +825,7 @@ const WordInspector = ({
                       className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
                     >
                       <button
-                        onClick={() => setActiveTab("USAGES")}
+                        onClick={() => selectTab("USAGES")}
                         className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "USAGES"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
@@ -806,7 +835,7 @@ const WordInspector = ({
                         Usages ({usages.length})
                       </button>
                       <button
-                        onClick={() => setActiveTab("HISTORY")}
+                        onClick={() => selectTab("HISTORY")}
                         className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "HISTORY"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
@@ -1103,7 +1132,12 @@ const WordInspector = ({
               <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
               {isWordKnown ? "Unmark Known" : "Mark Known"}
             </button>
-            <button className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95">
+            <button
+              type="button"
+              onClick={() => onAddToReview?.(selectedWord)}
+              disabled={!onAddToReview}
+              className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            >
               <Bookmark className="w-4 h-4 fill-current" />
               Add to Review
             </button>

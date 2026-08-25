@@ -1,0 +1,1411 @@
+{
+  "schemaVersion": 1,
+  "groups": {
+    "review": {
+      "requiredPlatforms": ["web", "mobile"],
+      "projectionEvidence": [
+        "packages/shared/src/learningContext/domains/review.ts",
+        "packages/shared/src/utils/reviewActivityTracker.ts"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/ReviewQueue.tsx",
+            "apps/web/src/views/ReviewQueueSurface.tsx",
+            "packages/shared/src/hooks/useReviewQueue.ts"
+          ],
+          "runtimeTokens": [
+            "projectReviewObservationToContextEvent",
+            "buildReviewObservationAnalyticsEvent"
+          ],
+          "testEvidence": [
+            "packages/shared/src/hooks/useReviewQueue.test.tsx",
+            "apps/web/src/views/ReviewQueue.behavior.test.tsx",
+            "apps/web/src/views/ReviewQueueSurface.behavior.test.tsx",
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": [
+            "apps/mobile/src/features/review/hooks/useMobileReviewQueue.ts",
+            "apps/mobile/src/features/review/screens/ReviewScreen.tsx",
+            "packages/shared/src/hooks/useReviewQueue.ts"
+          ],
+          "runtimeTokens": [
+            "projectReviewObservationToContextEvent",
+            "buildReviewObservationAnalyticsEvent"
+          ],
+          "testEvidence": [
+            "packages/shared/src/hooks/useReviewQueue.test.tsx",
+            "apps/mobile/src/features/review/hooks/useMobileReviewQueue.test.tsx",
+            "apps/mobile/src/features/review/screens/ReviewScreen.test.tsx",
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ]
+        }
+      }
+    },
+    "lookup": {
+      "requiredPlatforms": ["web", "mobile"],
+      "projectionEvidence": [
+        "packages/shared/src/learningContext/domains/lookup.ts",
+        "packages/shared/src/utils/lookupObservation.ts"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/hooks/useWordExplainer.ts",
+            "apps/web/src/components/reading/WordInspector.tsx",
+            "packages/shared/src/hooks/useWordExplainer.ts"
+          ],
+          "runtimeTokens": [
+            "projectLookupObservationToContextEvent",
+            "buildLookupObservationAnalyticsEvent"
+          ],
+          "testEvidence": [
+            "packages/shared/src/hooks/useWordExplainer.test.tsx",
+            "packages/shared/src/utils/lookupObservation.test.ts",
+            "apps/web/src/hooks/useWordExplainer.behavior.test.tsx",
+            "apps/web/src/components/reading/WordInspector.behavior.test.tsx",
+            "packages/shared/src/learningContext/__tests__/domains.test.ts",
+            "apps/web/src/contextualLookup/contextualLookupAnalytics.test.ts"
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": [
+            "apps/mobile/src/hooks/useWordExplainer.ts",
+            "apps/mobile/src/components/DictionaryModal.tsx",
+            "packages/shared/src/hooks/useWordExplainer.ts"
+          ],
+          "runtimeTokens": [
+            "projectLookupObservationToContextEvent",
+            "buildLookupObservationAnalyticsEvent"
+          ],
+          "testEvidence": [
+            "packages/shared/src/hooks/useWordExplainer.test.tsx",
+            "packages/shared/src/utils/lookupObservation.test.ts",
+            "apps/mobile/src/hooks/useWordExplainer.test.ts",
+            "apps/mobile/src/components/DictionaryModal.jest.test.tsx",
+            "packages/shared/src/learningContext/__tests__/domains.test.ts",
+            "apps/mobile/src/contextualLookup/contextualLookupAnalytics.test.ts"
+          ]
+        }
+      }
+    },
+    "sentenceStudy": {
+      "requiredPlatforms": ["web", "mobile"],
+      "projectionEvidence": [
+        "packages/shared/src/learningContext/domains/sentenceStudy.ts"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/components/sentence-study/SentenceStudy.tsx",
+            "apps/web/src/components/sentence-study/views/StudyingView.tsx"
+          ],
+          "runtimeTokens": ["publishSentenceStudyObservation"],
+          "testEvidence": [
+            "packages/shared/src/hooks/useSentenceStudy.test.tsx",
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": ["apps/mobile/app/study/[id].tsx"],
+          "runtimeTokens": ["publishSentenceStudyObservation"],
+          "testEvidence": [
+            "packages/shared/src/hooks/useSentenceStudy.test.tsx",
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ]
+        }
+      }
+    },
+    "directReview": {
+      "projectionEvidence": [
+        "packages/shared/src/learningContext/domains/review.ts"
+      ]
+    }
+  },
+  "interactions": [
+    {
+      "id": "review.response.accepted",
+      "group": "review",
+      "observation": "response_recorded",
+      "contextEvent": "review.answer_submitted.v1",
+      "analyticsEvent": "review_submit",
+      "requiredPayload": [
+        "reviewSessionId",
+        "sequence",
+        "trigger",
+        "outcomeAuthority"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onReviewObservation"],
+          "assertionTokens": [
+            "trigger: \"explicit\"",
+            "review.answer_submitted.v1",
+            "review_submit"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["onObservation"],
+          "assertionTokens": [
+            "trigger: \"explicit\"",
+            "review.answer_submitted.v1",
+            "review_submit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.response.random",
+      "group": "review",
+      "observation": "response_recorded",
+      "contextEvent": "review.answer_submitted.v1",
+      "analyticsEvent": "review_response_recorded",
+      "requiredPayload": ["reviewMode", "outcomeAuthority", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["isRandomMode"],
+          "assertionTokens": [
+            "reviewMode: \"random\"",
+            "outcomeAuthority: \"session_state\""
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["reviewQueue.isRandomMode"],
+          "assertionTokens": [
+            "reviewMode: \"random\"",
+            "outcomeAuthority: \"session_state\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.help.responded",
+      "group": "review",
+      "observation": "help_responded",
+      "contextEvent": "review.help_response.v1",
+      "analyticsEvent": "review_help_response",
+      "requiredPayload": ["response", "helpStage", "advances", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onHelpResponse"],
+          "assertionTokens": [
+            "response: \"still_unclear\"",
+            "response: \"got_it\"",
+            "review.help_response.v1"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["handleHelpResponse"],
+          "assertionTokens": [
+            "response: \"still_unclear\"",
+            "response: \"got_it\"",
+            "review.help_response.v1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.help.skipped",
+      "group": "review",
+      "observation": "help_skipped",
+      "contextEvent": "review.help_skipped.v1",
+      "analyticsEvent": "review_help_skipped",
+      "requiredPayload": ["helpStage", "reason", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onSkipHelp"],
+          "assertionTokens": [
+            "type: \"help_skipped\"",
+            "reason: \"continue\"",
+            "review.help_skipped.v1"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["handleSkipHelp"],
+          "assertionTokens": [
+            "type: \"help_skipped\"",
+            "reason: \"continue\"",
+            "review.help_skipped.v1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.item.advanced",
+      "group": "review",
+      "observation": "item_advanced",
+      "contextEvent": "review.item_advanced.v1",
+      "analyticsEvent": "review_item_advanced",
+      "requiredPayload": ["toItemId", "reason", "queueCompleted", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onNext"],
+          "assertionTokens": [
+            "type: \"item_advanced\"",
+            "reason: \"next_after_answer\"",
+            "review.item_advanced.v1"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["handleNext"],
+          "assertionTokens": [
+            "type: \"item_advanced\"",
+            "reason: \"help_skipped\"",
+            "review.item_advanced.v1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.context.revealed",
+      "group": "review",
+      "observation": "context_visibility_changed",
+      "contextEvent": "review.context_revealed.v1",
+      "analyticsEvent": "review_context_revealed",
+      "requiredPayload": ["visible", "reviewSessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onToggleContext"],
+          "assertionTokens": [
+            "visible: true",
+            "review.context_revealed.v1",
+            "review_context_revealed"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["toggleContext"],
+          "assertionTokens": [
+            "visible: true",
+            "review.context_revealed.v1",
+            "review_context_revealed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.audio.played",
+      "group": "review",
+      "observation": "audio_played",
+      "contextEvent": "review.audio_played.v1",
+      "analyticsEvent": "review_audio_played",
+      "requiredPayload": ["target", "trigger", "reviewSessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["recordAudioPlayed", "onPlayAudio"],
+          "assertionTokens": [
+            "type: \"audio_played\"",
+            "target: \"sentence\"",
+            "review.audio_played.v1"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["recordAudioPlayed", "playAudio"],
+          "assertionTokens": [
+            "type: \"audio_played\"",
+            "target: \"sentence\"",
+            "review.audio_played.v1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.session.exited",
+      "group": "review",
+      "observation": "session_exited",
+      "contextEvent": "review.session_exited.v1",
+      "analyticsEvent": "review_session_exited",
+      "requiredPayload": [
+        "reviewedItemCount",
+        "reason",
+        "reviewSessionId",
+        "sequence"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["recordSessionExit", "handleBack"],
+          "assertionTokens": [
+            "type: \"session_exited\"",
+            "reason: \"route_exit\""
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["recordSessionExit", "backToReviewHub"],
+          "assertionTokens": [
+            "type: \"session_exited\"",
+            "reason: \"route_exit\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.pronunciation.requested",
+      "group": "lookup",
+      "observation": "pronunciation_requested",
+      "contextEvent": "lookup.pronunciation_requested.v1",
+      "analyticsEvent": "lookup_pronunciation_requested",
+      "requiredPayload": ["inspectorSessionId", "sequence", "sceneKind"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onLookupInteraction"],
+          "assertionTokens": ["pronunciation_requested", "play pronunciation"]
+        },
+        "mobile": {
+          "runtimeTokens": ["onLookupInteraction"],
+          "assertionTokens": [
+            "pronunciation_requested",
+            "reports pronunciation"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.section.viewed",
+      "group": "lookup",
+      "observation": "section_viewed",
+      "contextEvent": "lookup.section_viewed.v1",
+      "analyticsEvent": "lookup_section_viewed",
+      "requiredPayload": ["section", "inspectorSessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onLookupInteraction"],
+          "assertionTokens": [
+            "section_viewed",
+            "section: \"usages\"",
+            "lookup_section_viewed"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["onLookupInteraction"],
+          "assertionTokens": [
+            "section_viewed",
+            "section: \"history\"",
+            "lookup_section_viewed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.explanation.style",
+      "group": "lookup",
+      "observation": "explanation_style_selected",
+      "contextEvent": "lookup.explanation_style_selected.v1",
+      "analyticsEvent": "lookup_explanation_style_selected",
+      "requiredPayload": ["style", "inspectorSessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["changeExplainStyle"],
+          "assertionTokens": [
+            "explanation_style_selected",
+            "changeExplainStyle(\"simple\")"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["changeExplainStyle"],
+          "assertionTokens": [
+            "explanation_style_selected",
+            "changeExplainStyle(\"simple\")"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.visualization.completed",
+      "group": "lookup",
+      "observation": "visualization_completed",
+      "contextEvent": "lookup.visualization_completed.v1",
+      "analyticsEvent": "lookup_visualization_completed",
+      "requiredPayload": ["inspectorSessionId", "sequence", "sceneKind"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["generateImage"],
+          "assertionTokens": [
+            "visualization_requested",
+            "visualization_completed",
+            "visualization_failed"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["generateImage"],
+          "assertionTokens": [
+            "visualization_requested",
+            "visualization_completed",
+            "visualization_failed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.follow_up.completed",
+      "group": "lookup",
+      "observation": "follow_up_completed",
+      "contextEvent": "contextual_lookup.follow_up_completed.v1",
+      "analyticsEvent": "contextual_lookup_follow_up_completed",
+      "requiredPayload": [
+        "turnIndex",
+        "isRetry",
+        "durationMs",
+        "responseChars"
+      ],
+      "projectionEvidence": ["packages/shared/src/hooks/useWordExplainer.ts"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onContextualLookupTelemetry"],
+          "assertionTokens": [
+            "contextual_lookup_follow_up_completed",
+            "follow_up_completed",
+            "response_chars"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["onContextualLookupTelemetry"],
+          "assertionTokens": [
+            "contextual_lookup_follow_up_completed",
+            "follow_up_completed",
+            "response_chars"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.mastery.changed",
+      "group": "lookup",
+      "observation": "vocabulary_mastery_changed",
+      "contextEvent": "vocabulary.mastery_changed.v1",
+      "analyticsEvent": "vocabulary_mastery_changed",
+      "requiredPayload": ["mastered", "inspectorSessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["setLexicalMastery", "vocabulary_mastery_changed"],
+          "assertionTokens": ["vocabulary_mastery_changed", "mastered: true"],
+          "runtimeEvidence": ["apps/web/src/components/reading/ReadingMode.tsx"]
+        },
+        "mobile": {
+          "runtimeTokens": [
+            "lexicalMasteryApi.set",
+            "vocabulary_mastery_changed"
+          ],
+          "assertionTokens": ["vocabulary_mastery_changed", "mastered: true"],
+          "runtimeEvidence": ["apps/mobile/app/reading/[id].tsx"]
+        }
+      }
+    },
+    {
+      "id": "lookup.review.enrolled",
+      "group": "lookup",
+      "observation": "vocabulary_review_enrolled",
+      "contextEvent": "vocabulary.review_enrolled.v1",
+      "analyticsEvent": "vocabulary_review_enrolled",
+      "requiredPayload": ["inspectorSessionId", "sequence", "sceneKind"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["addToReview", "vocabulary_review_enrolled"],
+          "assertionTokens": ["vocabulary_review_enrolled", "add to review"]
+        },
+        "mobile": {
+          "runtimeTokens": ["onAddToReview", "vocabulary_review_enrolled"],
+          "assertionTokens": [
+            "vocabulary_review_enrolled",
+            "never falls back from Add to Review to Mark Known"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.assistance.requested",
+      "group": "sentenceStudy",
+      "observation": "assistance_requested",
+      "contextEvent": "sentence_study.assistance_requested.v1",
+      "analyticsEvent": "sentence_study_assistance_requested",
+      "requiredPayload": [
+        "studySessionId",
+        "sequence",
+        "sentenceIndex",
+        "stage",
+        "reason"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["assistance_requested"],
+          "assertionTokens": ["assistance_requested", "reason: \"go_deeper\""]
+        },
+        "mobile": {
+          "runtimeTokens": ["assistance_requested"],
+          "assertionTokens": ["assistance_requested", "reason: \"go_deeper\""]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.response.recorded",
+      "group": "sentenceStudy",
+      "observation": "response_recorded",
+      "contextEvent": "sentence_study.response.v1",
+      "analyticsEvent": "sentence_study_response_recorded",
+      "requiredPayload": [
+        "studySessionId",
+        "sequence",
+        "response",
+        "helpStage",
+        "advances"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["response_recorded"],
+          "assertionTokens": [
+            "simplified_response: \"got_it\"",
+            "simplified_response: \"still_unclear\""
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["recordAssistedResponse", "response_recorded"],
+          "assertionTokens": [
+            "simplified_response: \"got_it\"",
+            "simplified_response: \"still_unclear\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.item.advanced",
+      "group": "sentenceStudy",
+      "observation": "item_advanced",
+      "contextEvent": "sentence_study.item_advanced.v1",
+      "analyticsEvent": "sentence_study_item_advanced",
+      "requiredPayload": ["toSentenceIndex", "reason", "completed", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["type: \"item_advanced\"", "advanceToNext"],
+          "assertionTokens": ["item_advanced", "reason: \"got_it\""]
+        },
+        "mobile": {
+          "runtimeTokens": ["type: \"item_advanced\"", "totalSentences"],
+          "assertionTokens": ["item_advanced", "reason: \"got_it\""]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.item.revisited",
+      "group": "sentenceStudy",
+      "requiredPlatforms": ["web"],
+      "observation": "item_revisited",
+      "contextEvent": "sentence_study.item_revisited.v1",
+      "analyticsEvent": "sentence_study_item_revisited",
+      "requiredPayload": ["toSentenceIndex", "reason", "sequence"],
+      "platforms": {
+        "mobile": null,
+        "web": {
+          "runtimeTokens": ["type: \"item_revisited\"", "handleUndo"],
+          "assertionTokens": ["item_revisited", "reason: \"undo\""]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.context.revealed",
+      "group": "sentenceStudy",
+      "requiredPlatforms": ["web"],
+      "observation": "context_revealed",
+      "contextEvent": "sentence_study.context_revealed.v1",
+      "analyticsEvent": "sentence_study_context_revealed",
+      "requiredPayload": ["studySessionId", "sentenceIndex", "sequence"],
+      "platforms": {
+        "mobile": null,
+        "web": {
+          "runtimeTokens": ["contextVisible", "context_revealed"],
+          "assertionTokens": ["context_revealed"]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.session.exited",
+      "group": "sentenceStudy",
+      "observation": "session_exited",
+      "contextEvent": "sentence_study.session_exited.v1",
+      "analyticsEvent": "sentence_study_session_exited",
+      "requiredPayload": [
+        "studySessionId",
+        "studiedCount",
+        "reason",
+        "sequence"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["session_exited", "manual_exit"],
+          "assertionTokens": ["session_exited", "manual_exit"]
+        },
+        "mobile": {
+          "runtimeTokens": ["session_exited", "manual_exit"],
+          "assertionTokens": ["session_exited", "manual_exit"]
+        }
+      }
+    },
+    {
+      "id": "sentence_inspector.go_deeper",
+      "observation": "assistanceRequested",
+      "contextEvent": "reading.assistance_requested.v1",
+      "analyticsEvent": "reading_assistance_requested",
+      "requiredPayload": ["sentenceIndex", "stage", "trigger"],
+      "requiredPlatforms": ["web", "mobile"],
+      "projectionEvidence": [
+        "packages/shared/src/learningContext/domains/reading.ts",
+        "apps/web/src/components/reading/ReadingMode.tsx",
+        "apps/mobile/app/reading/[id].tsx"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/components/reading/SentenceInspector.tsx",
+            "apps/web/src/components/reading/ReadingMode.tsx"
+          ],
+          "runtimeTokens": [
+            "onAssistanceRequested",
+            "go_deeper",
+            "readingContext.events.assistanceRequested",
+            "inspector_opened"
+          ],
+          "testEvidence": [
+            "apps/web/src/components/reading/SentenceInspector.test.tsx"
+          ],
+          "assertionTokens": [
+            "go_deeper",
+            "stage_selected",
+            "onAssistanceRequested",
+            "inspector_opened"
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": [
+            "apps/mobile/src/components/SentenceInspectorModal.tsx",
+            "apps/mobile/app/reading/[id].tsx"
+          ],
+          "runtimeTokens": [
+            "onAssistanceRequested",
+            "go_deeper",
+            "readingContext.events.assistanceRequested",
+            "inspector_opened"
+          ],
+          "testEvidence": [
+            "apps/mobile/src/components/SentenceInspectorModal.jest.test.tsx"
+          ],
+          "assertionTokens": [
+            "go_deeper",
+            "stage_selected",
+            "onSelectStage",
+            "inspector_opened"
+          ]
+        }
+      }
+    },
+    {
+      "id": "podcast_review.context.revealed",
+      "group": "directReview",
+      "observation": "contextRevealed",
+      "contextEvent": "review.context_revealed.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "sequence", "trigger"],
+      "requiredPlatforms": ["web"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.contextRevealed",
+            "still_unclear",
+            "contextReviewSessionId",
+            "sentence_reveal"
+          ],
+          "testEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.context.test.tsx"
+          ],
+          "assertionTokens": [
+            "review.context_revealed.v1",
+            "trigger: \"still_unclear\"",
+            "reviewSessionId: \"preview-17\"",
+            "trigger: \"sentence_reveal\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "podcast_review.item.advanced",
+      "group": "directReview",
+      "observation": "itemAdvanced",
+      "contextEvent": "review.item_advanced.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": [
+        "reviewSessionId",
+        "toItemId",
+        "reason",
+        "queueCompleted"
+      ],
+      "requiredPlatforms": ["web"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.itemAdvanced",
+            "got_it_next",
+            "queueCompleted"
+          ],
+          "testEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.context.test.tsx"
+          ],
+          "assertionTokens": [
+            "review.item_advanced.v1",
+            "queueCompleted: true",
+            "reviewSessionId: \"preview-17\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "podcast_review.session.exited",
+      "group": "directReview",
+      "observation": "sessionExited",
+      "contextEvent": "review.session_exited.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "reviewedItemCount", "reason"],
+      "requiredPlatforms": ["web"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.sessionExited",
+            "route_exit",
+            "abandoned"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_exited.v1",
+            "reviewMode: \"podcast\"",
+            "reason: \"route_exit\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "reading_review.session.exited",
+      "group": "directReview",
+      "observation": "sessionExited",
+      "contextEvent": "review.session_exited.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "reviewedItemCount", "reason"],
+      "requiredPlatforms": ["web", "mobile"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/components/reading/ReadingMode.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.sessionExited",
+            "web:reading-review",
+            "route_exit"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_exited.v1",
+            "reason: \"route_exit\""
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": ["apps/mobile/app/reading/[id].tsx"],
+          "runtimeTokens": [
+            "reviewContext.events.sessionExited",
+            "mobile:reading-review",
+            "route_exit"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_exited.v1",
+            "reason: \"route_exit\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "reading_review.audio.played",
+      "group": "directReview",
+      "observation": "audioPlayed",
+      "contextEvent": "review.audio_played.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "target", "trigger"],
+      "requiredPlatforms": ["web", "mobile"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/components/reading/ReadingMode.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.audioPlayed",
+            "playTtsAudio(text, \"lookup_term\", \"explicit\")",
+            "playTtsAudio(word, \"lookup_term\", \"auto\")"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.audio_played.v1",
+            "target: \"lookup_term\"",
+            "trigger: \"explicit\"",
+            "trigger: \"auto\""
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": ["apps/mobile/app/reading/[id].tsx"],
+          "runtimeTokens": [
+            "reviewContext.events.audioPlayed",
+            "playTtsAudio(text, \"lookup_term\", \"explicit\")",
+            "playTtsAudio(word, \"lookup_term\", \"auto\")"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.audio_played.v1",
+            "target: \"lookup_term\"",
+            "trigger: \"explicit\"",
+            "trigger: \"auto\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.help.requested",
+      "group": "review",
+      "observation": "help_requested",
+      "contextEvent": "review.help_requested.v1",
+      "analyticsEvent": "review_help_requested",
+      "requiredPayload": [
+        "helpStage",
+        "trigger",
+        "reviewSessionId",
+        "sequence"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["handleForgot", "onForgot"],
+          "assertionTokens": [
+            "type: \"help_requested\"",
+            "review.help_requested.v1",
+            "trigger: \"explicit\""
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["handleForgot"],
+          "assertionTokens": [
+            "type: \"help_requested\"",
+            "review.help_requested.v1",
+            "trigger: \"explicit\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.session.started",
+      "group": "review",
+      "observation": "session_started",
+      "contextEvent": "review.session_started.v1",
+      "analyticsEvent": "review_session_started",
+      "requiredPayload": [
+        "initialItemCount",
+        "reviewMode",
+        "reviewSessionId",
+        "sequence"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["type: \"session_started\""],
+          "assertionTokens": [
+            "type: \"session_started\"",
+            "review.session_started.v1",
+            "initialItemCount"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["type: \"session_started\""],
+          "assertionTokens": [
+            "type: \"session_started\"",
+            "review.session_started.v1",
+            "initialItemCount"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review.session.completed",
+      "group": "review",
+      "observation": "session_completed",
+      "contextEvent": "review.session_completed.v1",
+      "analyticsEvent": "review_session_completed",
+      "requiredPayload": [
+        "reviewedItemCount",
+        "reviewMode",
+        "reviewSessionId",
+        "sequence"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["type: \"session_completed\""],
+          "assertionTokens": [
+            "type: \"session_completed\"",
+            "review.session_completed.v1",
+            "reviewedItemCount: 1"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["type: \"session_completed\""],
+          "assertionTokens": [
+            "type: \"session_completed\"",
+            "review.session_completed.v1",
+            "reviewedItemCount: 1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.related_term.selected",
+      "group": "lookup",
+      "observation": "related_term_selected",
+      "contextEvent": "lookup.related_term_selected.v1",
+      "analyticsEvent": "lookup_related_term_selected",
+      "requiredPayload": [
+        "selectedTerm",
+        "relation",
+        "inspectorSessionId",
+        "sequence"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["related_term_selected"],
+          "assertionTokens": [
+            "related_term_selected",
+            "lookup.related_term_selected.v1",
+            "relation: \"synonym\""
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["related_term_selected"],
+          "assertionTokens": [
+            "related_term_selected",
+            "lookup.related_term_selected.v1",
+            "relation: \"synonym\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.visualization.requested",
+      "group": "lookup",
+      "observation": "visualization_requested",
+      "contextEvent": "lookup.visualization_requested.v1",
+      "analyticsEvent": "lookup_visualization_requested",
+      "requiredPayload": ["inspectorSessionId", "sequence", "sceneKind"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["generateImage", "visualization_requested"],
+          "assertionTokens": [
+            "visualization_requested",
+            "lookup.visualization_requested.v1"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["generateImage", "visualization_requested"],
+          "assertionTokens": [
+            "visualization_requested",
+            "lookup.visualization_requested.v1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.visualization.failed",
+      "group": "lookup",
+      "observation": "visualization_failed",
+      "contextEvent": "lookup.visualization_failed.v1",
+      "analyticsEvent": "lookup_visualization_failed",
+      "requiredPayload": ["errorCode", "inspectorSessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["visualization_failed"],
+          "assertionTokens": [
+            "visualization_failed",
+            "lookup.visualization_failed.v1",
+            "errorCode: \"request_failed\""
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["visualization_failed"],
+          "assertionTokens": [
+            "visualization_failed",
+            "lookup.visualization_failed.v1",
+            "errorCode: \"request_failed\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.follow_up.submitted",
+      "group": "lookup",
+      "observation": "follow_up_submitted",
+      "contextEvent": "contextual_lookup.follow_up_submitted.v1",
+      "analyticsEvent": "contextual_lookup_follow_up_submit",
+      "requiredPayload": [
+        "turnIndex",
+        "isRetry",
+        "inspectorSessionId",
+        "sequence"
+      ],
+      "projectionEvidence": [
+        "packages/shared/src/hooks/useWordExplainer.ts",
+        "packages/shared/src/contextualLookup/useContextualLookupConversation.ts"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onContextualLookupTelemetry"],
+          "assertionTokens": [
+            "follow_up_submitted",
+            "contextual_lookup.follow_up_submitted.v1",
+            "contextual_lookup_follow_up_submit"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["onContextualLookupTelemetry"],
+          "assertionTokens": [
+            "follow_up_submitted",
+            "contextual_lookup.follow_up_submitted.v1",
+            "contextual_lookup_follow_up_submit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "lookup.follow_up.failed",
+      "group": "lookup",
+      "observation": "follow_up_failed",
+      "contextEvent": "contextual_lookup.follow_up_failed.v1",
+      "analyticsEvent": "contextual_lookup_follow_up_failed",
+      "requiredPayload": ["turnIndex", "isRetry", "durationMs", "errorCode"],
+      "projectionEvidence": [
+        "packages/shared/src/hooks/useWordExplainer.ts",
+        "packages/shared/src/contextualLookup/useContextualLookupConversation.ts"
+      ],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["onContextualLookupTelemetry"],
+          "assertionTokens": [
+            "follow_up_failed",
+            "contextual_lookup.follow_up_failed.v1",
+            "contextual_lookup_follow_up_failed"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["onContextualLookupTelemetry"],
+          "assertionTokens": [
+            "follow_up_failed",
+            "contextual_lookup.follow_up_failed.v1",
+            "contextual_lookup_follow_up_failed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.response.clear",
+      "group": "sentenceStudy",
+      "observation": "response_recorded",
+      "contextEvent": "sentence_study.response.v1",
+      "analyticsEvent": "sentence_study_response_recorded",
+      "requiredPayload": ["response", "advances", "studySessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["response: \"clear\""],
+          "assertionTokens": [
+            "response: \"clear\"",
+            "sentence_study.response.v1",
+            "advances: true"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["response: \"clear\""],
+          "assertionTokens": [
+            "response: \"clear\"",
+            "sentence_study.response.v1",
+            "advances: true"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.item.max_stage",
+      "group": "sentenceStudy",
+      "observation": "item_advanced",
+      "contextEvent": "sentence_study.item_advanced.v1",
+      "analyticsEvent": "sentence_study_item_advanced",
+      "requiredPayload": ["reason", "completed", "studySessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["max_stage"],
+          "assertionTokens": [
+            "reason: \"max_stage\"",
+            "sentence_study.item_advanced.v1",
+            "completed: false"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["max_stage"],
+          "assertionTokens": [
+            "reason: \"max_stage\"",
+            "sentence_study.item_advanced.v1",
+            "completed: false"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.session.started",
+      "group": "sentenceStudy",
+      "observation": "session_started",
+      "contextEvent": "sentence_study.session_started.v1",
+      "analyticsEvent": "sentence_study_session_started",
+      "requiredPayload": ["resume", "studySessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["session_started"],
+          "assertionTokens": [
+            "sentence_study.session_started.v1",
+            "type: \"session_started\"",
+            "resume: true"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["session_started"],
+          "assertionTokens": [
+            "sentence_study.session_started.v1",
+            "type: \"session_started\"",
+            "resume: true"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sentence_study.session.completed",
+      "group": "sentenceStudy",
+      "observation": "session_completed",
+      "contextEvent": "sentence_study.session_completed.v1",
+      "analyticsEvent": "sentence_study_session_completed",
+      "requiredPayload": ["studiedCount", "studySessionId", "sequence"],
+      "platforms": {
+        "web": {
+          "runtimeTokens": ["session_completed"],
+          "assertionTokens": [
+            "sentence_study.session_completed.v1",
+            "type: \"session_completed\"",
+            "studiedCount: 12"
+          ]
+        },
+        "mobile": {
+          "runtimeTokens": ["session_completed"],
+          "assertionTokens": [
+            "sentence_study.session_completed.v1",
+            "type: \"session_completed\"",
+            "studiedCount: 12"
+          ]
+        }
+      }
+    },
+    {
+      "id": "podcast_review.response.recorded",
+      "group": "directReview",
+      "observation": "answerSubmitted",
+      "contextEvent": "review.answer_submitted.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": [
+        "reviewSessionId",
+        "sequence",
+        "action",
+        "outcomeAuthority"
+      ],
+      "requiredPlatforms": ["web"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.answerSubmitted",
+            "outcomeAuthority: \"session_state\"",
+            "contextReviewSessionId"
+          ],
+          "testEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.context.test.tsx"
+          ],
+          "assertionTokens": [
+            "review.answer_submitted.v1",
+            "action: \"still_unclear\"",
+            "reviewSessionId: \"preview-17\"",
+            "kind: \"answer\"",
+            "kind: \"correction\""
+          ]
+        }
+      }
+    },
+    {
+      "id": "podcast_review.session.started",
+      "group": "directReview",
+      "observation": "sessionStarted",
+      "contextEvent": "review.session_started.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "sequence", "initialItemCount"],
+      "requiredPlatforms": ["web"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.sessionStarted",
+            "reviewMode: \"podcast\"",
+            "initialItemCount"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_started.v1",
+            "reviewMode: \"podcast\"",
+            "initialItemCount: 3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "podcast_review.session.completed",
+      "group": "directReview",
+      "observation": "sessionCompleted",
+      "contextEvent": "review.session_completed.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "sequence", "reviewedItemCount"],
+      "requiredPlatforms": ["web"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/views/podcast/PodcastEpisodeReviewView.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.sessionCompleted",
+            "reviewMode: \"podcast\"",
+            "reviewedItemCount"
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_completed.v1",
+            "reviewMode: \"podcast\"",
+            "reviewedItemCount"
+          ]
+        }
+      }
+    },
+    {
+      "id": "reading_review.session.started",
+      "group": "directReview",
+      "observation": "sessionStarted",
+      "contextEvent": "review.session_started.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "sequence", "initialItemCount"],
+      "requiredPlatforms": ["web", "mobile"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/components/reading/ReadingMode.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.sessionStarted",
+            "web:reading-review",
+            "reviewMode: \"reading\""
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_started.v1",
+            "reviewMode: \"reading\"",
+            "initialItemCount"
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": ["apps/mobile/app/reading/[id].tsx"],
+          "runtimeTokens": [
+            "reviewContext.events.sessionStarted",
+            "mobile:reading-review",
+            "reviewMode: \"reading\""
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_started.v1",
+            "reviewMode: \"reading\"",
+            "initialItemCount"
+          ]
+        }
+      }
+    },
+    {
+      "id": "reading_review.session.completed",
+      "group": "directReview",
+      "observation": "sessionCompleted",
+      "contextEvent": "review.session_completed.v1",
+      "persistence": "domain_evidence",
+      "requiredPayload": ["reviewSessionId", "sequence", "reviewedItemCount"],
+      "requiredPlatforms": ["web", "mobile"],
+      "platforms": {
+        "web": {
+          "runtimeEvidence": [
+            "apps/web/src/components/reading/ReadingMode.tsx"
+          ],
+          "runtimeTokens": [
+            "reviewContext.events.sessionCompleted",
+            "web:reading-review",
+            "reviewMode: \"reading\""
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_completed.v1",
+            "reviewMode: \"reading\"",
+            "reviewedItemCount"
+          ]
+        },
+        "mobile": {
+          "runtimeEvidence": ["apps/mobile/app/reading/[id].tsx"],
+          "runtimeTokens": [
+            "reviewContext.events.sessionCompleted",
+            "mobile:reading-review",
+            "reviewMode: \"reading\""
+          ],
+          "testEvidence": [
+            "packages/shared/src/learningContext/__tests__/domains.test.ts"
+          ],
+          "assertionTokens": [
+            "review.session_completed.v1",
+            "reviewMode: \"reading\"",
+            "reviewedItemCount"
+          ]
+        }
+      }
+    }
+  ]
+}

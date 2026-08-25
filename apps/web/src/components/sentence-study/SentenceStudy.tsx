@@ -26,8 +26,12 @@ import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
+  buildSentenceStudyObservationAnalyticsEvent,
+  projectSentenceStudyObservationToContextEvent,
   sentenceStudyContext,
   type LookupOrigin,
+  type SentenceStudyObservation,
+  type SentenceStudyObservationDetail,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -49,6 +53,7 @@ import {
   useLearningContextSource,
 } from "../../utils/learningContext";
 import { getLearningContextPlatform } from "../../learningContext/platform";
+import { trackEvent } from "../../utils/analyticsTracker";
 
 // View components
 import {
@@ -153,6 +158,13 @@ interface FlatSentence {
   sentenceIndex: number;
 }
 
+const createSentenceStudySessionId = () => {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return `sentence-study-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
 const SentenceStudy = () => {
   const navigate = useNavigate();
 
@@ -184,6 +196,7 @@ const SentenceStudy = () => {
   const [simplifyingType, setSimplifyingType] = useState<string | null>(null);
   const [simplifyStage, setSimplifyStage] = useState(1);
   const [isSimplifying, setIsSimplifying] = useState(false);
+  const [isStudyContextVisible, setIsStudyContextVisible] = useState(false);
 
   // Global difficult words (for highlighting)
   const [sessionDifficultItems, setSessionDifficultItems] = useState<
@@ -219,6 +232,8 @@ const SentenceStudy = () => {
     closeInspector,
     changeExplainStyle,
     setExtraContext,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
 
   // Collocations
@@ -264,6 +279,11 @@ const SentenceStudy = () => {
 
   // Refs
   const ttsSessionRef = useRef(new TtsPlaybackSession());
+  const studySessionIdRef = useRef(createSentenceStudySessionId());
+  const studyObservationSequenceRef = useRef(0);
+  const startedStudySessionRef = useRef<string | null>(null);
+  const completedStudySessionRef = useRef<string | null>(null);
+  const exitedStudySessionRef = useRef<string | null>(null);
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
   const contentProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -285,7 +305,10 @@ const SentenceStudy = () => {
     async () => {},
   );
   const advanceToNextRef = useRef<
-    (result: "clear" | "unclear") => Promise<void>
+    (
+      result: "clear" | "unclear",
+      reason: "clear" | "got_it" | "max_stage",
+    ) => Promise<void>
   >(async () => {});
 
   const cancelSimplifyRequest = useCallback(() => {
@@ -393,6 +416,35 @@ const SentenceStudy = () => {
     if (!currentArticle?.blocks?.length) return [];
     return extractSentencesFromBlocks(currentArticle.blocks) as FlatSentence[];
   }, [currentArticle]);
+  const publishSentenceStudyObservation = useCallback(
+    (detail: SentenceStudyObservationDetail, sentenceIndex = currentIndex) => {
+      if (!currentArticle?.id || flatSentences.length === 0) return;
+      const observation = {
+        studySessionId: studySessionIdRef.current,
+        sequence: ++studyObservationSequenceRef.current,
+        observedAt: new Date().toISOString(),
+        sourceType: getSentenceStudySourceType(currentArticle.id),
+        resourceId: currentArticle.id,
+        resourceTitle: currentArticle.title,
+        sentenceIndex,
+        totalSentences: flatSentences.length,
+        ...detail,
+      } as SentenceStudyObservation;
+      emitLearningContextEvent(
+        projectSentenceStudyObservationToContextEvent(
+          observation,
+          "web:sentence-study",
+        ),
+      );
+      trackEvent(
+        buildSentenceStudyObservationAnalyticsEvent(
+          observation,
+          getLearningContextPlatform(),
+        ),
+      );
+    },
+    [currentArticle, currentIndex, flatSentences.length],
+  );
   const sentenceStudyLearningContextSurface = useMemo(
     () =>
       currentArticle?.id && flatSentences.length > 0
@@ -412,7 +464,9 @@ const SentenceStudy = () => {
               text: sentence.text,
             })),
             currentSentenceIndex: currentIndex,
+            contextVisible: isStudyContextVisible,
             session: {
+              id: studySessionIdRef.current,
               current: currentIndex + 1,
               total: flatSentences.length,
               completed: progress.studied_count,
@@ -441,6 +495,7 @@ const SentenceStudy = () => {
       currentIndex,
       flatSentences,
       isSimplifying,
+      isStudyContextVisible,
       progress.studied_count,
       selectedWord,
       simplifiedText,
@@ -461,12 +516,14 @@ const SentenceStudy = () => {
         simplifyingType || "",
         simplifyStage,
         isSimplifying ? "loading-help" : "",
+        isStudyContextVisible ? "context-visible" : "",
       ].join(":"),
     [
       currentArticle?.id,
       currentIndex,
       flatSentences.length,
       isSimplifying,
+      isStudyContextVisible,
       progress.studied_count,
       selectedWord,
       simplifyStage,
@@ -486,6 +543,21 @@ const SentenceStudy = () => {
         }
       : null,
   );
+
+  useEffect(() => {
+    if (
+      view !== VIEW_STATES.STUDYING ||
+      !currentArticle?.id ||
+      startedStudySessionRef.current === studySessionIdRef.current
+    ) {
+      return;
+    }
+    startedStudySessionRef.current = studySessionIdRef.current;
+    publishSentenceStudyObservation({
+      type: "session_started",
+      resume: currentIndex > 0,
+    });
+  }, [currentArticle?.id, currentIndex, publishSentenceStudyObservation, view]);
 
   const collectArticleSentences = useCallback((article: CurrentArticle) => {
     if (Array.isArray(article.sentences) && article.sentences.length > 0) {
@@ -913,6 +985,12 @@ const SentenceStudy = () => {
       }
 
       article.highlightSet = buildHighlightSetForArticle(article);
+      studySessionIdRef.current = createSentenceStudySessionId();
+      studyObservationSequenceRef.current = 0;
+      startedStudySessionRef.current = null;
+      completedStudySessionRef.current = null;
+      exitedStudySessionRef.current = null;
+      setIsStudyContextVisible(false);
       setCurrentArticle(article);
       setProgress({
         studied_count: progressData.studied_count ?? 0,
@@ -1104,21 +1182,13 @@ const SentenceStudy = () => {
       word_count: wordCount,
     });
 
-    emitLearningContextEvent(
-      createSentenceStudyResponseContextEvent({
-        resource: {
-          type: "article",
-          id: currentArticle.id,
-          title: currentArticle.title,
-        },
-        sentenceIndex: currentIndex,
-        sentence: currentSentence?.text,
-        response: "clear",
-        advances: true,
-      }),
-    );
+    publishSentenceStudyObservation({
+      type: "response_recorded",
+      response: "clear",
+      advances: true,
+    });
 
-    await advanceToNextRef.current("clear");
+    await advanceToNextRef.current("clear", "clear");
   }, [
     currentArticle,
     currentIndex,
@@ -1126,6 +1196,7 @@ const SentenceStudy = () => {
     phraseClicks,
     startTime,
     flatSentences,
+    publishSentenceStudyObservation,
   ]);
 
   const handleDifficultyChoice = useCallback(
@@ -1231,6 +1302,11 @@ const SentenceStudy = () => {
       }
     }
 
+    publishSentenceStudyObservation({
+      type: "assistance_requested",
+      stage: 1,
+      reason: "unclear",
+    });
     // Start directly with Stage 1 (Vocabulary)
     await handleDifficultyChoice("meaning", 1);
   }, [
@@ -1240,6 +1316,7 @@ const SentenceStudy = () => {
     flatSentences,
     handleDifficultyChoice,
     phraseClicks,
+    publishSentenceStudyObservation,
     wordClicks,
   ]);
 
@@ -1267,30 +1344,28 @@ const SentenceStudy = () => {
         max_simplify_stage: simplifyStage,
       });
 
-      emitLearningContextEvent(
-        createSentenceStudyResponseContextEvent({
-          resource: {
-            type: "article",
-            id: currentArticle.id,
-            title: currentArticle.title,
-          },
-          sentenceIndex: currentIndex,
-          sentence: currentSentence?.text,
-          response: gotIt ? "got_it" : "still_unclear",
-          helpStage: simplifyStage,
-          advances: gotIt || simplifyStage >= 4,
-        }),
-      );
+      publishSentenceStudyObservation({
+        type: "response_recorded",
+        response: gotIt ? "got_it" : "still_unclear",
+        helpStage: simplifyStage,
+        advances: gotIt || simplifyStage >= 4,
+      });
 
       if (gotIt) {
-        await advanceToNextRef.current("unclear");
+        await advanceToNextRef.current("unclear", "got_it");
       } else if (simplifyStage < 4) {
         // Move to next stage
+        const nextStage = simplifyStage + 1;
+        publishSentenceStudyObservation({
+          type: "assistance_requested",
+          stage: nextStage,
+          reason: "go_deeper",
+        });
         setSimplifiedText(null);
-        handleDifficultyChoice(simplifyingType || "meaning", simplifyStage + 1);
+        handleDifficultyChoice(simplifyingType || "meaning", nextStage);
       } else {
         // Max stage reached
-        await advanceToNextRef.current("unclear");
+        await advanceToNextRef.current("unclear", "max_stage");
       }
     },
     [
@@ -1303,10 +1378,14 @@ const SentenceStudy = () => {
       simplifyStage,
       handleDifficultyChoice,
       flatSentences,
+      publishSentenceStudyObservation,
     ],
   );
 
-  async function advanceToNext(result: "clear" | "unclear") {
+  async function advanceToNext(
+    result: "clear" | "unclear",
+    reason: "clear" | "got_it" | "max_stage",
+  ) {
     if (!currentArticle) return;
 
     const updateProgress = (prev: ProgressState): ProgressState => ({
@@ -1329,7 +1408,14 @@ const SentenceStudy = () => {
       setSimplifiedText(null);
       setSimplifyingType(null);
       setSimplifyStage(1);
+      setIsStudyContextVisible(false);
       setProgress(updateProgress);
+      publishSentenceStudyObservation({
+        type: "item_advanced",
+        toSentenceIndex: currentIndex + 1,
+        reason,
+        completed: false,
+      });
     } else {
       // Use backend API values for accurate progress when completing article
       const highlights = (await sentenceStudyApi.getStudyHighlights(
@@ -1345,6 +1431,18 @@ const SentenceStudy = () => {
         current_index: highlights.studied_count ?? prev.studied_count, // All sentences completed
       }));
       setView(VIEW_STATES.COMPLETED);
+      publishSentenceStudyObservation({
+        type: "item_advanced",
+        reason,
+        completed: true,
+      });
+      if (completedStudySessionRef.current !== studySessionIdRef.current) {
+        completedStudySessionRef.current = studySessionIdRef.current;
+        publishSentenceStudyObservation({
+          type: "session_completed",
+          studiedCount: highlights.studied_count ?? progress.studied_count + 1,
+        });
+      }
     }
   }
 
@@ -1354,8 +1452,22 @@ const SentenceStudy = () => {
     nextSessionEpoch();
     nextSimplifyEpoch();
     if (view === VIEW_STATES.STUDYING || view === VIEW_STATES.COMPLETED) {
+      const shouldPublishExit =
+        view === VIEW_STATES.STUDYING &&
+        completedStudySessionRef.current !== studySessionIdRef.current &&
+        exitedStudySessionRef.current !== studySessionIdRef.current;
+      if (shouldPublishExit) {
+        exitedStudySessionRef.current = studySessionIdRef.current;
+      }
       await flushContentProgress();
       await flushStudyActivity();
+      if (shouldPublishExit) {
+        publishSentenceStudyObservation({
+          type: "session_exited",
+          studiedCount: progress.studied_count,
+          reason: "manual_exit",
+        });
+      }
       setView(VIEW_STATES.ARTICLE_LIST);
       setCurrentArticle(null);
       setCurrentIndex(0);
@@ -1384,19 +1496,38 @@ const SentenceStudy = () => {
     nextSimplifyEpoch,
     flushContentProgress,
     flushStudyActivity,
+    progress.studied_count,
+    publishSentenceStudyObservation,
   ]);
 
   const handleUndo = useCallback(() => {
     if (currentIndex > 0) {
-      setCurrentIndex((prev) => prev - 1);
+      const toSentenceIndex = currentIndex - 1;
+      setCurrentIndex(toSentenceIndex);
       setWordClicks([]);
       setPhraseClicks([]);
       setStartTime(Date.now());
       setSimplifiedText(null);
       setSimplifyingType(null);
       setSimplifyStage(1);
+      setIsStudyContextVisible(false);
+      publishSentenceStudyObservation({
+        type: "item_revisited",
+        toSentenceIndex,
+        reason: "undo",
+      });
     }
-  }, [currentIndex]);
+  }, [currentIndex, publishSentenceStudyObservation]);
+
+  const handleStudyContextVisibilityChanged = useCallback(
+    (visible: boolean) => {
+      setIsStudyContextVisible(visible);
+      if (visible) {
+        publishSentenceStudyObservation({ type: "context_revealed" });
+      }
+    },
+    [publishSentenceStudyObservation],
+  );
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
@@ -1422,13 +1553,17 @@ const SentenceStudy = () => {
       // 2. Perform API call in background
       try {
         await sentenceStudyApi.markWordAsMastered(word);
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
         addToast(`Marked "${word}" as known`, "success");
       } catch (e) {
         console.error("Failed to mark word as known:", e);
         addToast("Failed to sync status to server", "error");
       }
     },
-    [closeInspector, addToast],
+    [addToast, closeInspector, recordLookupInteraction],
   );
 
   // === Render ===
@@ -1463,6 +1598,16 @@ const SentenceStudy = () => {
             progress={progress}
             onBack={handleBack}
             onWordClick={handleWordClick}
+            onAssistanceRequested={(sentenceIndex, stage, trigger) => {
+              publishSentenceStudyObservation(
+                {
+                  type: "assistance_requested",
+                  stage,
+                  reason: trigger,
+                },
+                sentenceIndex,
+              );
+            }}
           />
         );
       case VIEW_STATES.STUDYING:
@@ -1493,6 +1638,8 @@ const SentenceStudy = () => {
             onUnclear={handleUnclear}
             onSimplifiedResponse={handleSimplifiedResponse}
             onUndo={handleUndo}
+            contextVisible={isStudyContextVisible}
+            onContextVisibilityChanged={handleStudyContextVisibilityChanged}
           />
         );
     }
@@ -1510,7 +1657,9 @@ const SentenceStudy = () => {
           isInspecting={isInspecting}
           onClose={closeInspector}
           onPlayAudio={playAudio}
+          onLookupInteraction={recordLookupInteraction}
           onMarkAsKnown={handleMarkAsKnown}
+          onAddToReview={addToReview}
           onLookupTerm={(term, origin) =>
             handleWordClick(
               term,

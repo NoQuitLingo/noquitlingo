@@ -245,6 +245,8 @@ export default function PdfReaderView() {
     isGeneratingImage,
     imagePrompt,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer({ logLookups: true });
   const pdfLearningContextSurface = useMemo(
     () =>
@@ -592,6 +594,10 @@ export default function PdfReaderView() {
           text: word,
           mastered: true,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
       } catch (markError) {
         console.error(
           "[PdfReaderView] Failed to mark word as known:",
@@ -599,7 +605,7 @@ export default function PdfReaderView() {
         );
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const scanCurrentPage = useCallback(async () => {
@@ -1328,6 +1334,7 @@ export default function PdfReaderView() {
         isInspecting={isInspecting}
         onClose={closeInspector}
         onPlayAudio={() => undefined}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           handlePdfTextLookup(
             term,
@@ -1347,6 +1354,7 @@ export default function PdfReaderView() {
         canGenerateImage={!!imagePrompt}
         onGenerateImage={generateImage}
         onMarkAsKnown={markWordAsKnown}
+        onAddToReview={addToReview}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
         contextualLookupSessionKey={contextualLookupSession?.key}
         conversation={contextualLookupSession ? conversation : undefined}

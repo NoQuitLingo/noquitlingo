@@ -117,8 +117,82 @@ const toExplainLookupOrigin = (origin?: LookupOrigin | null) => {
 const normalizeLookupInput = (value: string): string =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 
+const inferLookupSceneKind = (
+  sourceType?: string,
+): ContextualLookupSession["context"]["scene"]["kind"] => {
+  const normalized = sourceType?.trim().toLowerCase() || "";
+  if (normalized.includes("sentence_study")) return "sentence_study";
+  if (normalized.includes("podcast")) return "podcast";
+  if (normalized.includes("audiobook")) return "audiobook";
+  if (normalized.includes("review")) return "review";
+  if (normalized.includes("pdf")) return "pdf";
+  if (normalized.includes("comic")) return "comic";
+  return "reading";
+};
+
+const createDefaultLookupSessionId = (): string => {
+  const cryptoRef = globalThis.crypto as
+    | { randomUUID?: () => string }
+    | undefined;
+  if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+};
+
+export type LookupInspectorSection =
+  | "dictionary"
+  | "usages"
+  | "history"
+  | "conversation";
+
+export interface LookupObservationContext {
+  inspectorSessionId: string;
+  sceneKind: ContextualLookupSession["context"]["scene"]["kind"];
+  term: string;
+  sourceType?: string;
+  resourceId?: string;
+}
+
+interface LookupObservationBase extends LookupObservationContext {
+  sequence: number;
+  observedAt: string;
+}
+
+export type LookupObservationDetail =
+  | { type: "pronunciation_requested" }
+  | { type: "section_viewed"; section: LookupInspectorSection }
+  | { type: "related_term_selected"; selectedTerm: string; relation?: string }
+  | { type: "explanation_style_selected"; style: string }
+  | { type: "visualization_requested" }
+  | { type: "visualization_completed" }
+  | { type: "visualization_failed"; errorCode: "request_failed" }
+  | {
+      type: "follow_up_submitted";
+      turnIndex: number;
+      isRetry: boolean;
+    }
+  | {
+      type: "follow_up_completed";
+      turnIndex: number;
+      isRetry: boolean;
+      durationMs: number;
+      responseChars: number;
+    }
+  | {
+      type: "follow_up_failed";
+      turnIndex: number;
+      isRetry: boolean;
+      durationMs: number;
+      errorCode: string;
+    }
+  | { type: "vocabulary_mastery_changed"; mastered: boolean }
+  | { type: "vocabulary_review_enrolled" };
+
+export type LookupObservation = LookupObservationBase & LookupObservationDetail;
+
 export interface UseWordExplainerOptions {
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
+  onLookupObservation?: (observation: LookupObservation) => void;
+  createLookupSessionId?: () => string;
   streamExplanation?: WordExplanationStreamer;
   prefetchExplanation?: WordExplanationPrefetcher;
   deferDictionaryLookup?: boolean;
@@ -304,6 +378,8 @@ const mergePhraseAndKeywordInspectorData = (
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const {
     onLookupLogged,
+    onLookupObservation,
+    createLookupSessionId = createDefaultLookupSessionId,
     streamExplanation = platformStreamRequired,
     prefetchExplanation = platformPrefetchRequired,
     deferDictionaryLookup = false,
@@ -333,6 +409,91 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const [lookupOrigin, setLookupOrigin] = useState<LookupOrigin | null>(null);
   const [contextualLookupSession, setContextualLookupSession] =
     useState<ContextualLookupSession | null>(null);
+  const [lookupObservationContext, setLookupObservationContext] =
+    useState<LookupObservationContext | null>(null);
+  const [activeInspectorSection, setActiveInspectorSection] =
+    useState<LookupInspectorSection>("dictionary");
+  const lookupObservationContextRef = useRef<LookupObservationContext | null>(
+    null,
+  );
+  const lookupObservationSequencesRef = useRef(new Map<string, number>());
+
+  const emitLookupObservationForContext = useCallback(
+    (
+      context: LookupObservationContext | null,
+      detail: LookupObservationDetail,
+    ) => {
+      if (!context) return;
+      const sequence =
+        (lookupObservationSequencesRef.current.get(
+          context.inspectorSessionId,
+        ) || 0) + 1;
+      lookupObservationSequencesRef.current.set(
+        context.inspectorSessionId,
+        sequence,
+      );
+      const observation = {
+        ...context,
+        ...detail,
+        sequence,
+        observedAt: new Date().toISOString(),
+      } as LookupObservation;
+      try {
+        onLookupObservation?.(observation);
+      } catch (observationError) {
+        console.error("Failed to record lookup observation:", observationError);
+      }
+    },
+    [onLookupObservation],
+  );
+
+  const emitLookupObservation = useCallback(
+    (detail: LookupObservationDetail) => {
+      emitLookupObservationForContext(
+        lookupObservationContextRef.current,
+        detail,
+      );
+    },
+    [emitLookupObservationForContext],
+  );
+
+  const handleContextualLookupTelemetry = useCallback(
+    (event: ContextualLookupTelemetryEvent) => {
+      try {
+        onContextualLookupTelemetry?.(event);
+      } catch (telemetryError) {
+        console.error(
+          "Failed to record contextual lookup telemetry:",
+          telemetryError,
+        );
+      }
+
+      if (event.name === "contextual_lookup_follow_up_submit") {
+        emitLookupObservation({
+          type: "follow_up_submitted",
+          turnIndex: event.turnIndex,
+          isRetry: event.isRetry,
+        });
+      } else if (event.name === "contextual_lookup_follow_up_completed") {
+        emitLookupObservation({
+          type: "follow_up_completed",
+          turnIndex: event.turnIndex,
+          isRetry: event.isRetry,
+          durationMs: event.durationMs,
+          responseChars: event.responseChars,
+        });
+      } else {
+        emitLookupObservation({
+          type: "follow_up_failed",
+          turnIndex: event.turnIndex,
+          isRetry: event.isRetry,
+          durationMs: event.durationMs,
+          errorCode: event.errorCode,
+        });
+      }
+    },
+    [emitLookupObservation, onContextualLookupTelemetry],
+  );
 
   // Extra context for enhanced explanations
   const [extraContext, setExtraContext] = useState<ExtraContext>({
@@ -373,7 +534,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     initialExplanationSettled: !isExplaining,
     dictionarySourceIds: contextualLookupDictionarySourceIds,
     maxTurns: contextualLookupMaxTurns,
-    onTelemetry: onContextualLookupTelemetry,
+    onTelemetry: handleContextualLookupTelemetry,
   });
   const resetConversation = conversation.actions.reset;
 
@@ -953,6 +1114,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       if (!input.text) return;
       const cleanWord = normalizeLookupInput(input.text);
       if (cleanWord.length < 2) return;
+      const origin = input.lookupOrigin;
+      if (origin?.sourceTerm?.trim()) {
+        emitLookupObservation({
+          type: "related_term_selected",
+          selectedTerm: cleanWord,
+          relation: origin.relation?.trim() || undefined,
+        });
+      }
 
       resetConversation();
       let frozenSession: ContextualLookupSession | null = null;
@@ -969,8 +1138,35 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const sentence = input.sentence || "";
       const sourceMeta = input.source;
-      const origin = input.lookupOrigin;
       const hasMultipleWords = cleanWord.includes(" ");
+      const observationContext: LookupObservationContext = {
+        inspectorSessionId: createLookupSessionId(),
+        sceneKind:
+          frozenSession?.context.scene.kind ||
+          input.sceneKind ||
+          inferLookupSceneKind(input.source?.sourceType),
+        term: cleanWord,
+        sourceType: sourceMeta?.sourceType?.trim() || undefined,
+        resourceId:
+          sourceMeta?.resourceId?.trim() ||
+          sourceMeta?.sourceId?.trim() ||
+          undefined,
+      };
+      lookupObservationContextRef.current = observationContext;
+      if (lookupObservationSequencesRef.current.size >= 32) {
+        const oldestSessionId = lookupObservationSequencesRef.current
+          .keys()
+          .next().value;
+        if (oldestSessionId) {
+          lookupObservationSequencesRef.current.delete(oldestSessionId);
+        }
+      }
+      lookupObservationSequencesRef.current.set(
+        observationContext.inspectorSessionId,
+        0,
+      );
+      setLookupObservationContext(observationContext);
+      setActiveInspectorSection("dictionary");
 
       setIsPhrase(hasMultipleWords);
       setInspectorData(null);
@@ -1018,6 +1214,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     },
     [
       clearPendingDictionaryLookup,
+      createLookupSessionId,
+      emitLookupObservation,
       resetConversation,
       scheduleDictionaryLookup,
       startContextExplanation,
@@ -1064,6 +1262,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     resetConversation();
     clearPendingDictionaryLookup();
     setContextualLookupSession(null);
+    lookupObservationContextRef.current = null;
+    setLookupObservationContext(null);
+    setActiveInspectorSection("dictionary");
     setSelectedWord(null);
     setLookupRequest(null);
     setInspectorData(null);
@@ -1071,6 +1272,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setContextExplanation("");
     setIsExplaining(false);
     setGeneratedImage(null);
+    setIsGeneratingImage(false);
     setImagePrompt(null);
     setIsPhrase(false);
     setLookupSource({
@@ -1087,13 +1289,29 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   ]);
 
   // Change explanation style
-  const changeExplainStyle = useCallback((newStyle: string) => {
-    setExplainStyle(newStyle);
-  }, []);
+  const changeExplainStyle = useCallback(
+    (newStyle: string) => {
+      const style = newStyle.trim();
+      if (!style || style === explainStyle) return;
+      setExplainStyle(style);
+      emitLookupObservation({
+        type: "explanation_style_selected",
+        style,
+      });
+    },
+    [emitLookupObservation, explainStyle],
+  );
 
   const generateImage = useCallback(async () => {
-    if (!imagePrompt || !selectedWord) return;
+    const observationContext = lookupObservationContextRef.current;
+    if (!imagePrompt || !selectedWord || !observationContext) return;
 
+    const isOriginatingInspectorActive = () =>
+      lookupObservationContextRef.current?.inspectorSessionId ===
+      observationContext.inspectorSessionId;
+    emitLookupObservationForContext(observationContext, {
+      type: "visualization_requested",
+    });
     setIsGeneratingImage(true);
     try {
       const genData = await apiPost("/api/generated-images/generate", {
@@ -1103,13 +1321,47 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       });
 
       console.log("[useWordExplainer] Image URL received:", genData.image_url);
-      setGeneratedImage(genData.image_url);
+      if (isOriginatingInspectorActive()) {
+        setGeneratedImage(genData.image_url);
+      }
+      emitLookupObservationForContext(observationContext, {
+        type: "visualization_completed",
+      });
     } catch (e) {
+      emitLookupObservationForContext(observationContext, {
+        type: "visualization_failed",
+        errorCode: "request_failed",
+      });
       console.error("[useWordExplainer] Image generation failed", e);
     } finally {
-      setIsGeneratingImage(false);
+      if (isOriginatingInspectorActive()) {
+        setIsGeneratingImage(false);
+      }
     }
-  }, [imagePrompt, selectedWord, currentSentenceContext]);
+  }, [
+    currentSentenceContext,
+    emitLookupObservationForContext,
+    imagePrompt,
+    selectedWord,
+  ]);
+
+  const recordLookupInteraction = useCallback(
+    (
+      detail: Extract<
+        LookupObservationDetail,
+        | { type: "pronunciation_requested" }
+        | { type: "section_viewed" }
+        | { type: "vocabulary_mastery_changed" }
+        | { type: "vocabulary_review_enrolled" }
+      >,
+    ) => {
+      if (detail.type === "section_viewed") {
+        setActiveInspectorSection(detail.section);
+      }
+      emitLookupObservationForContext(lookupObservationContext, detail);
+    },
+    [emitLookupObservationForContext, lookupObservationContext],
+  );
 
   const prefetchContextExplanation = useCallback(
     (word: string, sentence: string, style = "default") => {
@@ -1160,6 +1412,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     imagePrompt,
     contextualLookupSession,
     conversation,
+    lookupObservationContext,
+    activeInspectorSection,
     openLookup,
     handleWordClick,
     closeInspector,
@@ -1167,6 +1421,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setCurrentSentenceContext,
     setExtraContext: updateExtraContext,
     generateImage,
+    recordLookupInteraction,
     prefetchContextExplanation,
   };
 }

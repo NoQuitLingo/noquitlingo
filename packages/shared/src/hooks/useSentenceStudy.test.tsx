@@ -3,25 +3,26 @@ import * as React from "react";
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { readingApi, sentenceStudyApi, contentProgressApi, apiPost } = vi.hoisted(() => ({
-  readingApi: {
-    getArticleDetail: vi.fn(),
-  },
-  sentenceStudyApi: {
-    getProgress: vi.fn(),
-    getStudyHighlights: vi.fn(),
-    recordLearning: vi.fn(),
-    recordReviewEvidence: vi.fn(),
-    simplify: vi.fn(),
-    detectCollocations: vi.fn(),
-  },
-  contentProgressApi: {
-    getProgress: vi.fn(),
-    putProgress: vi.fn(),
-    postActivity: vi.fn(),
-  },
-  apiPost: vi.fn(),
-}));
+const { readingApi, sentenceStudyApi, contentProgressApi, apiPost } =
+  vi.hoisted(() => ({
+    readingApi: {
+      getArticleDetail: vi.fn(),
+    },
+    sentenceStudyApi: {
+      getProgress: vi.fn(),
+      getStudyHighlights: vi.fn(),
+      recordLearning: vi.fn(),
+      recordReviewEvidence: vi.fn(),
+      simplify: vi.fn(),
+      detectCollocations: vi.fn(),
+    },
+    contentProgressApi: {
+      getProgress: vi.fn(),
+      putProgress: vi.fn(),
+      postActivity: vi.fn(),
+    },
+    apiPost: vi.fn(),
+  }));
 
 vi.mock("@lumoralingo/api", () => ({
   readingApi,
@@ -32,8 +33,9 @@ vi.mock("@lumoralingo/api", () => ({
   authFetch: vi.fn(),
 }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalConsoleError = console.error;
 const originalConsoleLog = console.log;
@@ -112,7 +114,9 @@ describe("useSentenceStudy content progress", () => {
       id: 1,
       due_at: "2026-01-02T00:00:00Z",
     });
-    sentenceStudyApi.simplify.mockRejectedValue(new Error("stream unavailable"));
+    sentenceStudyApi.simplify.mockRejectedValue(
+      new Error("stream unavailable"),
+    );
     sentenceStudyApi.detectCollocations.mockResolvedValue({ collocations: [] });
     contentProgressApi.getProgress.mockResolvedValue({
       source_type: "epub",
@@ -372,6 +376,77 @@ describe("useSentenceStudy content progress", () => {
     expect(study.simplifiedText).toBe(
       "Could not save this review item. Please try again.",
     );
+  });
+
+  it("records an assisted got-it response without misclassifying it as clear", async () => {
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    let result!: { advances: boolean; stage: number };
+    await act(async () => {
+      result = await study.recordAssistedResponse(true, {
+        stage: 2,
+        simplifyType: "meaning",
+        continueAssistance: false,
+      });
+      await flushPromises();
+    });
+
+    expect(result).toEqual({ advances: true, stage: 2 });
+    expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source_id: "epub:book:1",
+        sentence_index: 1,
+        initial_response: "unclear",
+        unclear_choice: "meaning",
+        simplified_response: "got_it",
+        max_simplify_stage: 2,
+      }),
+    );
+    expect(study.currentIndex).toBe(2);
+  });
+
+  it("can persist still-unclear before a platform-owned help stream", async () => {
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    let result!: { advances: boolean; stage: number };
+    await act(async () => {
+      result = await study.recordAssistedResponse(false, {
+        stage: 2,
+        simplifyType: "meaning",
+        continueAssistance: false,
+      });
+    });
+
+    expect(result).toEqual({ advances: false, stage: 2 });
+    expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initial_response: "unclear",
+        simplified_response: "still_unclear",
+        max_simplify_stage: 2,
+      }),
+    );
+    expect(sentenceStudyApi.simplify).not.toHaveBeenCalled();
+    expect(study.currentIndex).toBe(1);
   });
 
   it("does not expose the previous sentence collocations while the next request is pending", async () => {

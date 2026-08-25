@@ -34,7 +34,7 @@ import type {
   LookupSelectionContext,
   ReviewActivityItem,
 } from "@lumoralingo/shared";
-import { readingContext } from "@lumoralingo/shared";
+import { readingContext, reviewContext } from "@lumoralingo/shared";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
@@ -62,6 +62,7 @@ import {
   type ReadingReviewTarget,
 } from "../../utils/readingReviewAdapter";
 import { recordDesktopLocalLookupEvent } from "../../utils/localLearningEvents";
+import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
   applyLookupToStudySets,
@@ -532,6 +533,8 @@ const ReadingMode = () => {
     isGeneratingImage,
     imagePrompt,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
     prefetchContextExplanation,
   } = useWordExplainer({
     logLookups: !isContentReviewMode,
@@ -628,6 +631,8 @@ const ReadingMode = () => {
     null,
   );
   const reviewSessionRequestEpochRef = useRef(0);
+  const readingReviewContextSequenceRef = useRef(0);
+  const readingReviewExitedSessionRef = useRef<string | null>(null);
   const isUnmountedRef = useRef(false);
 
   const initializedRef = useRef(false);
@@ -769,6 +774,38 @@ const ReadingMode = () => {
   const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
   const [selectedSentenceInfo, setSelectedSentenceInfo] =
     useState<UnclearSentenceInfo | null>(null);
+  const handleSentenceAssistanceRequested = useCallback(
+    (
+      stage: number,
+      trigger: "inspector_opened" | "stage_selected" | "go_deeper",
+    ) => {
+      const resourceId = selectedArticle?.id?.trim();
+      if (!resourceId) return;
+      emitLearningContextEvent(
+        readingContext.events.assistanceRequested({
+          sourceId: "web:reading-mode",
+          resource: {
+            type: "article",
+            id: resourceId,
+            title: selectedArticle?.title,
+          },
+          sentenceIndex: selectedSentenceInfo?.sentence_index,
+          stage,
+          trigger,
+        }),
+      );
+      trackEvent({
+        event_name: "reading_assistance_requested",
+        module: "reading",
+        action: "request_assistance",
+        source_type: "reading",
+        content_id: resourceId,
+        count: stage,
+        attributes: { trigger },
+      });
+    },
+    [selectedArticle, selectedSentenceInfo?.sentence_index],
+  );
 
   // Collocation loader for phrase highlighting
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -1473,6 +1510,18 @@ const ReadingMode = () => {
         ) {
           throw new Error("Invalid Article Review activity context");
         }
+        const contextSessionId = String(nextSessionId);
+        readingReviewContextSequenceRef.current = 0;
+        readingReviewExitedSessionRef.current = null;
+        emitLearningContextEvent(
+          reviewContext.events.sessionStarted({
+            sourceId: "web:reading-review",
+            reviewSessionId: contextSessionId,
+            reviewMode: "reading",
+            sequence: ++readingReviewContextSequenceRef.current,
+            initialItemCount: 1,
+          }),
+        );
         setReviewSessionId(nextSessionId);
         setReviewActivityItem({
           reviewKind: "article",
@@ -1595,7 +1644,11 @@ const ReadingMode = () => {
   ]);
 
   const playTtsAudio = useCallback(
-    async (text: string) => {
+    async (
+      text: string,
+      target: "sentence" | "lookup_term" = "lookup_term",
+      trigger: "explicit" | "auto" = "explicit",
+    ) => {
       if (!text) return;
       if (isContentReviewMode) {
         recordReviewInteraction();
@@ -1603,12 +1656,42 @@ const ReadingMode = () => {
 
       try {
         await ttsSessionRef.current!.play(text);
+        if (
+          isContentReviewMode &&
+          activeReviewItemId !== null &&
+          reviewSessionId !== null &&
+          selectedArticle?.id
+        ) {
+          emitLearningContextEvent(
+            reviewContext.events.audioPlayed({
+              sourceId: "web:reading-review",
+              resource: {
+                type: "article",
+                id: selectedArticle.id,
+                title: selectedArticle.title,
+              },
+              reviewItemId: String(activeReviewItemId),
+              reviewMode: "reading",
+              reviewSessionId: String(reviewSessionId),
+              sequence: ++readingReviewContextSequenceRef.current,
+              target,
+              trigger,
+              sentence: text,
+            }),
+          );
+        }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
         console.error("[ReadingMode] Failed to play TTS audio:", e);
       }
     },
-    [isContentReviewMode, recordReviewInteraction],
+    [
+      activeReviewItemId,
+      isContentReviewMode,
+      recordReviewInteraction,
+      reviewSessionId,
+      selectedArticle,
+    ],
   );
 
   const jumpToSentence = useCallback(
@@ -1925,7 +2008,7 @@ const ReadingMode = () => {
       }
 
       if (settings.autoPronounce) {
-        playTtsAudio(word);
+        playTtsAudio(word, "lookup_term", "auto");
       }
 
       const articleSentences = collectArticleSentences(selectedArticle);
@@ -2104,6 +2187,10 @@ const ReadingMode = () => {
           text: word,
           mastered: !isCurrentlyKnown,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: !isCurrentlyKnown,
+        });
         addToast(
           isCurrentlyKnown
             ? `Marked "${word}" as learning`
@@ -2120,6 +2207,7 @@ const ReadingMode = () => {
       closeInspector,
       isContentReviewMode,
       lookupItems,
+      recordLookupInteraction,
       selectedArticle,
     ],
   );
@@ -2127,7 +2215,25 @@ const ReadingMode = () => {
   const exitContentReviewTo = useCallback(
     async (href: string) => {
       articleLoadEpochRef.current += 1;
+      const contextSessionId =
+        reviewSessionId === null ? null : String(reviewSessionId);
       await stopReviewActivity("route_exit");
+      if (
+        contextSessionId &&
+        readingReviewExitedSessionRef.current !== contextSessionId
+      ) {
+        readingReviewExitedSessionRef.current = contextSessionId;
+        emitLearningContextEvent(
+          reviewContext.events.sessionExited({
+            sourceId: "web:reading-review",
+            reviewSessionId: contextSessionId,
+            reviewMode: "reading",
+            sequence: ++readingReviewContextSequenceRef.current,
+            reviewedItemCount: 0,
+            reason: "route_exit",
+          }),
+        );
+      }
       setReviewActivityItem(null);
       await shutdownTracker();
       setIsLoading(false);
@@ -2143,7 +2249,13 @@ const ReadingMode = () => {
       closeInspector();
       navigate(href);
     },
-    [closeInspector, navigate, shutdownTracker, stopReviewActivity],
+    [
+      closeInspector,
+      navigate,
+      reviewSessionId,
+      shutdownTracker,
+      stopReviewActivity,
+    ],
   );
 
   const handleBackToLibrary = useCallback(async () => {
@@ -2200,6 +2312,17 @@ const ReadingMode = () => {
     setIsReviewSubmitting(true);
     try {
       await completeReadingReviewSession(reviewSessionId, runtimeSettings);
+      const contextSessionId = String(reviewSessionId);
+      readingReviewExitedSessionRef.current = contextSessionId;
+      emitLearningContextEvent(
+        reviewContext.events.sessionCompleted({
+          sourceId: "web:reading-review",
+          reviewSessionId: contextSessionId,
+          reviewMode: "reading",
+          sequence: ++readingReviewContextSequenceRef.current,
+          reviewedItemCount: 1,
+        }),
+      );
       await stopReviewActivity("route_exit");
       setReviewActivityItem(null);
       addToast("Reading review scheduled", "success");
@@ -2554,8 +2677,10 @@ const ReadingMode = () => {
         inspectorData={inspectorData}
         isInspecting={isInspecting}
         onClose={closeInspector}
-        onPlayAudio={playTtsAudio}
+        onPlayAudio={(text) => playTtsAudio(text, "lookup_term", "explicit")}
+        onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkAsKnown}
+        onAddToReview={addToReview}
         onLookupTerm={(term, origin) =>
           handleWordClick(term, currentSentenceContext || "", term, origin)
         }
@@ -2609,6 +2734,7 @@ const ReadingMode = () => {
           setSelectedSentence(null);
           setSelectedSentenceInfo(null);
         }}
+        onAssistanceRequested={handleSentenceAssistanceRequested}
       />
 
       <ReadingConfirmDialog

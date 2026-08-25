@@ -153,6 +153,7 @@ export default function AudiobookPlayerScreen() {
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
   } = useWordExplainer();
 
   const { data, isLoading, error } = useQuery({
@@ -646,6 +647,10 @@ export default function AudiobookPlayerScreen() {
           text: word,
           mastered: true,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
         setSessionKnownWords((previous) =>
           new Set(previous).add(mastery.canonical_text),
         );
@@ -657,13 +662,14 @@ export default function AudiobookPlayerScreen() {
         });
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const onAddToReview = useCallback(
     async (word: string) => {
       try {
         await lexicalMasteryApi.set({ text: word, mastered: false });
+        recordLookupInteraction({ type: "vocabulary_review_enrolled" });
         closeInspector();
       } catch {
         void showNativeAlert({
@@ -672,7 +678,7 @@ export default function AudiobookPlayerScreen() {
         });
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const renderTranscriptSegment = useCallback(
@@ -839,6 +845,7 @@ export default function AudiobookPlayerScreen() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddToReview}
         onPlayAudio={() => {}}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           handleAudiobookWordPress(
             term,

@@ -1,5 +1,6 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
+  "interactionCatalog": "contextInteractionCatalog.json",
   "globalSources": [
     {
       "id": "desktop.runtime_setup",

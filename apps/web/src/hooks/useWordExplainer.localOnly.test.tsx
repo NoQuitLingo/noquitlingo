@@ -5,7 +5,14 @@ import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sharedMocks = vi.hoisted(() => ({
-  useWordExplainer: vi.fn(() => ({ ready: true })),
+  useLearningContextSource: vi.fn(),
+  useWordExplainer: vi.fn(() => ({
+    ready: true,
+    conversation: { data: { messages: [], status: "idle" } },
+    lookupObservationContext: null,
+    selectedWord: null,
+    recordLookupInteraction: vi.fn(),
+  })),
 }));
 
 const globalStateMocks = vi.hoisted(() => ({
@@ -31,6 +38,7 @@ const localLearningEventMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  useLearningContextSource: sharedMocks.useLearningContextSource,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
 

@@ -65,13 +65,43 @@ describe("PodcastEpisodeReviewView Context", () => {
       </ToastProvider>,
     );
 
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Please play this difficult line again\./,
+      }),
+    );
+    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "review.context_revealed.v1",
+        payload: expect.objectContaining({
+          sequence: 1,
+          trigger: "sentence_reveal",
+        }),
+      }),
+    );
+
     fireEvent.click(screen.getByRole("button", { name: "Still unclear" }));
 
     expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "review.answer_submitted.v1",
         sourceId: "web:podcast-review",
-        payload: expect.objectContaining({ action: "still_unclear" }),
+        payload: expect.objectContaining({
+          action: "still_unclear",
+          kind: "answer",
+        }),
+      }),
+    );
+    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "review.context_revealed.v1",
+        sourceId: "web:podcast-review",
+        payload: expect.objectContaining({
+          reviewSessionId: "preview-17",
+          reviewMode: "podcast",
+          sequence: 2,
+          trigger: "still_unclear",
+        }),
       }),
     );
     expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
@@ -93,9 +123,24 @@ describe("PodcastEpisodeReviewView Context", () => {
         expect.objectContaining({
           type: "review.answer_submitted.v1",
           sourceId: "web:podcast-review",
-          payload: expect.objectContaining({ action: "got_it" }),
+          payload: expect.objectContaining({
+            action: "got_it",
+            kind: "correction",
+            reviewSessionId: "preview-17",
+          }),
         }),
       ),
+    );
+    expect(learningContextMocks.emitLearningContextEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "review.item_advanced.v1",
+        sourceId: "web:podcast-review",
+        payload: expect.objectContaining({
+          reviewSessionId: "preview-17",
+          reviewMode: "podcast",
+          queueCompleted: true,
+        }),
+      }),
     );
   });
 });

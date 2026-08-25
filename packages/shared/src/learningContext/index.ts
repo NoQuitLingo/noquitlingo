@@ -17,6 +17,7 @@ export * from "./domains/media";
 export * from "./domains/reading";
 export * from "./domains/sentenceStudy";
 export * from "./domains/review";
+export * from "./domains/lookup";
 export * from "./domains/visual";
 export * from "./domains/voicePractice";
 export * from "./domains/library";

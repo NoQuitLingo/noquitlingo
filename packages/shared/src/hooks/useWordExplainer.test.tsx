@@ -959,4 +959,247 @@ describe("useWordExplainer lookup logging", () => {
     expect(hook.contextualLookupSession).toBeNull();
     expect(hook.conversation.data.canSubmit).toBe(false);
   });
+
+  it("emits ordered semantic observations and preserves mutation provenance after close", async () => {
+    const observations: Array<Record<string, unknown>> = [];
+    const sessionIds = ["lookup-session-1", "lookup-session-2"];
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        logLookups: false,
+        createLookupSessionId: () => sessionIds.shift() || "lookup-fallback",
+        onLookupObservation: (observation) => observations.push(observation),
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.openLookup({
+        text: "Tenacious",
+        sentence: "She remained tenacious.",
+        sceneKind: "reading",
+        source: {
+          sourceType: "epub",
+          resourceId: "book-1",
+          sourceId: "book-1:2",
+        },
+        location: { sentenceIndex: 2 },
+      });
+      await flushPromises();
+    });
+
+    const recordOutcome = hook.recordLookupInteraction;
+    act(() => {
+      hook.recordLookupInteraction({ type: "pronunciation_requested" });
+      hook.recordLookupInteraction({
+        type: "section_viewed",
+        section: "usages",
+      });
+      hook.changeExplainStyle("simple");
+      hook.closeInspector();
+    });
+    act(() => {
+      recordOutcome({
+        type: "vocabulary_mastery_changed",
+        mastered: true,
+      });
+    });
+
+    expect(observations.map((item) => item.type)).toEqual([
+      "pronunciation_requested",
+      "section_viewed",
+      "explanation_style_selected",
+      "vocabulary_mastery_changed",
+    ]);
+    expect(observations.map((item) => item.sequence)).toEqual([1, 2, 3, 4]);
+    expect(observations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          inspectorSessionId: "lookup-session-1",
+          sceneKind: "reading",
+          term: "tenacious",
+          sourceType: "epub",
+          resourceId: "book-1",
+        }),
+      ]),
+    );
+  });
+
+  it("emits requested and terminal visualization observations", async () => {
+    const observations: Array<Record<string, unknown>> = [];
+    const streamExplanation = vi.fn((_payload, handlers) => {
+      handlers.onImagePrompt("A bounded image prompt");
+      handlers.onDone();
+    });
+    apiPost
+      .mockResolvedValueOnce({ image_url: "https://example.test/image.png" })
+      .mockRejectedValueOnce(new Error("provider unavailable"));
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        logLookups: false,
+        streamExplanation,
+        createLookupSessionId: () => "lookup-session-visual",
+        onLookupObservation: (observation) => observations.push(observation),
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.openLookup({
+        text: "opaque",
+        sentence: "The rule was opaque.",
+        sceneKind: "reading",
+      });
+      await flushPromises();
+    });
+    await act(async () => {
+      await hook.generateImage();
+      await hook.generateImage();
+    });
+
+    expect(observations.map((item) => item.type)).toEqual([
+      "visualization_requested",
+      "visualization_completed",
+      "visualization_requested",
+      "visualization_failed",
+    ]);
+    expect(observations.at(-1)).toMatchObject({
+      errorCode: "request_failed",
+    });
+  });
+
+  it("keeps an in-flight visualization bound to its originating inspector", async () => {
+    const observations: Array<Record<string, unknown>> = [];
+    let resolveImage!: (value: { image_url: string }) => void;
+    apiPost.mockReturnValueOnce(
+      new Promise<{ image_url: string }>((resolve) => {
+        resolveImage = resolve;
+      }),
+    );
+    const sessionIds = ["lookup-session-old", "lookup-session-new"];
+    const streamExplanation = vi.fn((_payload, handlers) => {
+      handlers.onImagePrompt("A bounded image prompt");
+      handlers.onDone();
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        logLookups: false,
+        streamExplanation,
+        createLookupSessionId: () => sessionIds.shift() || "lookup-fallback",
+        onLookupObservation: (observation) => observations.push(observation),
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.openLookup({
+        text: "opaque",
+        sentence: "The rule was opaque.",
+        sceneKind: "reading",
+      });
+      await flushPromises();
+    });
+    let generation!: Promise<void>;
+    act(() => {
+      generation = hook.generateImage();
+    });
+    await act(async () => {
+      hook.closeInspector();
+      hook.openLookup({
+        text: "lucid",
+        sentence: "The explanation was lucid.",
+        sceneKind: "reading",
+      });
+      await flushPromises();
+    });
+    await act(async () => {
+      resolveImage({ image_url: "https://example.test/old.png" });
+      await generation;
+    });
+
+    expect(observations).toEqual([
+      expect.objectContaining({
+        type: "visualization_requested",
+        inspectorSessionId: "lookup-session-old",
+        sequence: 1,
+      }),
+      expect.objectContaining({
+        type: "visualization_completed",
+        inspectorSessionId: "lookup-session-old",
+        sequence: 2,
+      }),
+    ]);
+    expect(hook.lookupObservationContext?.inspectorSessionId).toBe(
+      "lookup-session-new",
+    );
+    expect(hook.generatedImage).toBeNull();
+  });
+
+  it("projects contextual conversation telemetry through the lookup seam", async () => {
+    const observations: Array<Record<string, unknown>> = [];
+    const turns: Array<{
+      handlers: ContextualLookupStreamHandlers;
+    }> = [];
+    const contextualLookupStreamClient: ContextualLookupStreamClient = {
+      streamTurn(_request, handlers) {
+        turns.push({ handlers });
+        return vi.fn();
+      },
+    };
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        logLookups: false,
+        contextualLookupStreamClient,
+        createLookupSessionId: () => "lookup-session-1",
+        onLookupObservation: (observation) => observations.push(observation),
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.openLookup({
+        text: "opaque",
+        sentence: "The rule was opaque.",
+        sceneKind: "reading",
+        source: { sourceType: "epub", resourceId: "book-1" },
+      });
+      await flushPromises();
+    });
+    act(() => hook.conversation.actions.submit("What tone does it have?"));
+    expect(turns).toHaveLength(1);
+    act(() => {
+      turns[0].handlers.onEvent({ type: "chunk", content: "It is formal." });
+      turns[0].handlers.onEvent({ type: "done" });
+    });
+
+    expect(observations.map((item) => item.type)).toEqual([
+      "follow_up_submitted",
+      "follow_up_completed",
+    ]);
+    expect(observations[1]).toMatchObject({
+      inspectorSessionId: "lookup-session-1",
+      turnIndex: 1,
+      isRetry: false,
+      responseChars: 13,
+    });
+  });
 });

@@ -50,6 +50,19 @@ const sharedContextText = sharedContextFiles
   .map((file) => file.text)
   .join("\n");
 
+const eventProjectorByType = {
+  "review.answer_submitted.v1": "projectReviewObservationToContextEvent",
+  "review.help_response.v1": "projectReviewObservationToContextEvent",
+  "review.help_skipped.v1": "projectReviewObservationToContextEvent",
+  "review.item_advanced.v1": "projectReviewObservationToContextEvent",
+  "review.context_revealed.v1": "projectReviewObservationToContextEvent",
+  "review.audio_played.v1": "projectReviewObservationToContextEvent",
+  "review.session_started.v1": "projectReviewObservationToContextEvent",
+  "review.session_completed.v1": "projectReviewObservationToContextEvent",
+  "review.session_exited.v1": "projectReviewObservationToContextEvent",
+  "sentence_study.response.v1": "projectSentenceStudyObservationToContextEvent",
+};
+
 const eventMethodByType = {
   "reading.lookup.v1": "lookup",
   "sentence_study.lookup.v1": "lookup",
@@ -101,6 +114,70 @@ const catalogIds = catalog.routes.map((route) => route.id);
 const duplicateCatalogIds = catalogIds.filter(
   (id, index) => catalogIds.indexOf(id) !== index,
 );
+const interactionCatalogPath = path.join(
+  path.dirname(catalogPath),
+  catalog.interactionCatalog || "contextInteractionCatalog.json",
+);
+const rawInteractionCatalog = fs.existsSync(interactionCatalogPath)
+  ? JSON.parse(fs.readFileSync(interactionCatalogPath, "utf8"))
+  : { schemaVersion: null, groups: {}, interactions: [] };
+const interactionContracts = (rawInteractionCatalog.interactions || []).map(
+  (contract) => {
+    const group = rawInteractionCatalog.groups?.[contract.group] || {};
+    const platformNames = new Set(
+      [
+        ...Object.keys(group.platforms || {}),
+        ...Object.keys(contract.platforms || {}),
+      ].filter((platform) => contract.platforms?.[platform] !== null),
+    );
+    const platforms = Object.fromEntries(
+      [...platformNames].map((platform) => {
+        const shared = group.platforms?.[platform] || {};
+        const specific = contract.platforms?.[platform] || {};
+        return [
+          platform,
+          {
+            runtimeEvidence: [
+              ...(shared.runtimeEvidence || []),
+              ...(specific.runtimeEvidence || []),
+            ],
+            runtimeTokens: [
+              ...(shared.runtimeTokens || []),
+              ...(specific.runtimeTokens || []),
+            ],
+            testEvidence: [
+              ...(shared.testEvidence || []),
+              ...(specific.testEvidence || []),
+            ],
+            assertionTokens: [
+              ...(shared.assertionTokens || []),
+              ...(specific.assertionTokens || []),
+            ],
+          },
+        ];
+      }),
+    );
+    return {
+      ...group,
+      ...contract,
+      requiredPlatforms:
+        contract.requiredPlatforms || group.requiredPlatforms || [],
+      projectionEvidence: [
+        ...(group.projectionEvidence || []),
+        ...(contract.projectionEvidence || []),
+      ],
+      projectionTokens: [
+        ...(group.projectionTokens || []),
+        ...(contract.projectionTokens || []),
+      ],
+      platforms,
+    };
+  },
+);
+const interactionIds = interactionContracts.map((contract) => contract.id);
+const duplicateInteractionIds = interactionIds.filter(
+  (id, index) => interactionIds.indexOf(id) !== index,
+);
 
 function inspectEvidence(contract, sourceToken) {
   const requiredTokens = [
@@ -140,22 +217,109 @@ function inspectRequiredFields(contract, implementationFiles) {
   }));
 }
 
+function inspectExplicitEvidence(relativePaths, requiredTokens) {
+  const items = (relativePaths || []).map((relativePath) => {
+    const absolutePath = path.join(repoRoot, relativePath);
+    if (!fs.existsSync(absolutePath)) {
+      return { path: relativePath, exists: false, matchedTokens: [] };
+    }
+    const text = fs.readFileSync(absolutePath, "utf8");
+    return {
+      path: relativePath,
+      exists: true,
+      matchedTokens: requiredTokens.filter((token) => text.includes(token)),
+    };
+  });
+  const matchedTokens = new Set(items.flatMap((item) => item.matchedTokens));
+  const missingTokens = requiredTokens.filter(
+    (token) => !matchedTokens.has(token),
+  );
+  return {
+    items,
+    missingTokens,
+    verified:
+      items.length > 0 &&
+      items.every((item) => item.exists) &&
+      missingTokens.length === 0,
+  };
+}
+
+const interactionAudits = interactionContracts.map((contract) => {
+  const projectionTokens = [
+    contract.observation,
+    contract.contextEvent,
+    contract.analyticsEvent,
+    ...(contract.requiredPayload || []),
+    ...(contract.projectionTokens || []),
+  ].filter(Boolean);
+  const projection = inspectExplicitEvidence(
+    contract.projectionEvidence,
+    projectionTokens,
+  );
+  const platformAudits = Object.entries(contract.platforms || {}).map(
+    ([platform, evidence]) => {
+      const runtime = inspectExplicitEvidence(
+        evidence.runtimeEvidence,
+        evidence.runtimeTokens || [],
+      );
+      const tests = inspectExplicitEvidence(
+        evidence.testEvidence,
+        evidence.assertionTokens || [],
+      );
+      return {
+        platform,
+        runtime,
+        tests,
+        verified: runtime.verified && tests.verified,
+      };
+    },
+  );
+  const expectedPlatforms = contract.requiredPlatforms || [];
+  const declaredPlatforms = new Set(
+    platformAudits.map((audit) => audit.platform),
+  );
+  const missingPlatforms = expectedPlatforms.filter(
+    (platform) => !declaredPlatforms.has(platform),
+  );
+  const persistenceDeclared = Boolean(
+    contract.analyticsEvent || contract.persistence === "domain_evidence",
+  );
+  return {
+    contract,
+    projection,
+    platformAudits,
+    missingPlatforms,
+    persistenceDeclared,
+    verified:
+      Boolean(contract.id && contract.observation && contract.contextEvent) &&
+      persistenceDeclared &&
+      projection.verified &&
+      platformAudits.length > 0 &&
+      platformAudits.every((audit) => audit.verified) &&
+      missingPlatforms.length === 0,
+  };
+});
+
 const routeAudits = catalog.routes.map((route) => {
   const detailFiles = route.detailSourceId
     ? webRuntimeFiles.filter((file) => file.text.includes(route.detailSourceId))
     : [];
   const eventAudits = (route.events || []).map((eventType) => {
     const method = eventMethodByType[eventType];
-    const integrationFiles = method
-      ? detailFiles.filter(
-          (file) =>
-            file.text.includes(`.events.${method}(`) &&
-            file.text.includes("emitLearningContextEvent"),
-        )
-      : [];
+    const projector = eventProjectorByType[eventType];
+    const integrationFiles =
+      method || projector
+        ? detailFiles.filter(
+            (file) =>
+              (file.text.includes(`.events.${method}(`) ||
+                file.text.includes(projector)) &&
+              file.text.includes("emitLearningContextEvent"),
+          )
+        : [];
     return {
       type: eventType,
       method,
+      projector,
       factoryDefined: sharedContextText.includes(`"${eventType}"`),
       integrationFiles,
     };
@@ -170,7 +334,7 @@ const routeAudits = catalog.routes.map((route) => {
   );
   const eventsImplemented = eventAudits.every(
     (event) =>
-      Boolean(event.method) &&
+      Boolean(event.method || event.projector) &&
       event.factoryDefined &&
       event.integrationFiles.length > 0,
   );
@@ -200,23 +364,27 @@ const globalSourceAudits = (catalog.globalSources || []).map((source) => {
   );
   const eventAudits = (source.events || []).map((eventType) => {
     const method = eventMethodByType[eventType];
-    const integrationFiles = method
-      ? implementationFiles.filter(
-          (file) =>
-            file.text.includes(`.events.${method}(`) &&
-            file.text.includes("emitLearningContextEvent"),
-        )
-      : [];
+    const projector = eventProjectorByType[eventType];
+    const integrationFiles =
+      method || projector
+        ? implementationFiles.filter(
+            (file) =>
+              (file.text.includes(`.events.${method}(`) ||
+                file.text.includes(projector)) &&
+              file.text.includes("emitLearningContextEvent"),
+          )
+        : [];
     return {
       type: eventType,
       method,
+      projector,
       factoryDefined: sharedContextText.includes(`"${eventType}"`),
       integrationFiles,
     };
   });
   const eventsImplemented = eventAudits.every(
     (event) =>
-      Boolean(event.method) &&
+      Boolean(event.method || event.projector) &&
       event.factoryDefined &&
       event.integrationFiles.length > 0,
   );
@@ -244,6 +412,73 @@ for (const route of duplicateCatalogPaths) {
 for (const id of duplicateCatalogIds) {
   hardGaps.push(`Context 目录重复声明 ID ${id}。`);
 }
+if (catalog.schemaVersion !== 3) {
+  hardGaps.push(
+    `Context 目录 schemaVersion 必须为 3，当前为 ${catalog.schemaVersion ?? "未声明"}。`,
+  );
+}
+if (!fs.existsSync(interactionCatalogPath)) {
+  hardGaps.push(
+    `Context 分支交互目录不存在：${toRepoPath(interactionCatalogPath)}。`,
+  );
+} else if (rawInteractionCatalog.schemaVersion !== 1) {
+  hardGaps.push(
+    `Context 分支交互目录 schemaVersion 必须为 1，当前为 ${rawInteractionCatalog.schemaVersion ?? "未声明"}。`,
+  );
+}
+for (const id of duplicateInteractionIds) {
+  hardGaps.push(`语义交互 Contract 重复声明 ID ${id}。`);
+}
+for (const audit of interactionAudits) {
+  const { contract } = audit;
+  if (!contract.id || !contract.observation || !contract.contextEvent) {
+    hardGaps.push(
+      `语义交互 Contract ${contract.id || "<unknown>"} 缺少 id、observation 或 contextEvent。`,
+    );
+  }
+  if (!audit.persistenceDeclared) {
+    hardGaps.push(
+      `语义交互 ${contract.id} 必须声明 analyticsEvent 或 domain_evidence 持久化边界。`,
+    );
+  }
+  for (const item of audit.projection.items) {
+    if (!item.exists) {
+      hardGaps.push(
+        `语义交互 ${contract.id} 的 projector 证据文件不存在：${item.path}。`,
+      );
+    }
+  }
+  if (!audit.projection.verified) {
+    hardGaps.push(
+      `语义交互 ${contract.id} 缺少 typed projector/payload 证据：${audit.projection.missingTokens.join("、") || "未声明证据"}。`,
+    );
+  }
+  for (const platform of audit.missingPlatforms) {
+    hardGaps.push(`语义交互 ${contract.id} 缺少 ${platform} 平台证据。`);
+  }
+  for (const platformAudit of audit.platformAudits) {
+    for (const item of [
+      ...platformAudit.runtime.items,
+      ...platformAudit.tests.items,
+    ]) {
+      if (!item.exists) {
+        hardGaps.push(
+          `语义交互 ${contract.id} 的 ${platformAudit.platform} 证据文件不存在：${item.path}。`,
+        );
+      }
+    }
+    if (!platformAudit.runtime.verified) {
+      hardGaps.push(
+        `语义交互 ${contract.id} 的 ${platformAudit.platform} 运行时分支缺少：${platformAudit.runtime.missingTokens.join("、") || "证据"}。`,
+      );
+    }
+    if (!platformAudit.tests.verified) {
+      hardGaps.push(
+        `语义交互 ${contract.id} 的 ${platformAudit.platform} 行为断言缺少：${platformAudit.tests.missingTokens.join("、") || "证据"}。`,
+      );
+    }
+  }
+}
 for (const audit of globalSourceAudits) {
   if (!audit.implementationComplete) {
     hardGaps.push(
@@ -258,7 +493,7 @@ for (const audit of globalSourceAudits) {
     }
   }
   for (const event of audit.eventAudits) {
-    if (!event.method) {
+    if (!event.method && !event.projector) {
       hardGaps.push(
         `全局旅程 ${audit.source.journey} 的事件 ${event.type} 没有静态检查映射。`,
       );
@@ -298,7 +533,7 @@ for (const audit of routeAudits) {
     }
   }
   for (const event of audit.eventAudits) {
-    if (!event.method) {
+    if (!event.method && !event.projector) {
       hardGaps.push(`${route.path} 的事件 ${event.type} 没有静态检查映射。`);
     } else if (!event.factoryDefined) {
       hardGaps.push(`${route.path} 的事件 ${event.type} 缺少共享事件工厂。`);
@@ -338,7 +573,7 @@ const implementedEventContractCount = routeAudits.reduce(
     total +
     audit.eventAudits.filter(
       (event) =>
-        Boolean(event.method) &&
+        Boolean(event.method || event.projector) &&
         event.factoryDefined &&
         event.integrationFiles.length > 0,
     ).length,
@@ -356,6 +591,9 @@ const behaviorRequiredGlobalAudits = globalSourceAudits.filter(
 const behaviorVerifiedGlobalCount = behaviorRequiredGlobalAudits.filter(
   (audit) => audit.behaviorVerified,
 ).length;
+const verifiedInteractionCount = interactionAudits.filter(
+  (audit) => audit.verified,
+).length;
 
 const escapeCell = (value) => String(value).replaceAll("|", "\\|");
 const detailCell = (audit) => {
@@ -369,7 +607,7 @@ const eventCell = (audit) => {
   return audit.eventAudits
     .map((event) => {
       const ok =
-        Boolean(event.method) &&
+        Boolean(event.method || event.projector) &&
         event.factoryDefined &&
         event.integrationFiles.length > 0;
       return `${ok ? "✅" : "❌"} ${event.type}`;
@@ -402,6 +640,7 @@ const reportLines = [
   `- 路由 × 语义事件 Contract 已接入：${implementedEventContractCount}/${eventContractCount}`,
   `- 关键全局旅程行为验证：${behaviorVerifiedGlobalCount}/${behaviorRequiredGlobalAudits.length}`,
   `- 关键页面旅程行为验证：${behaviorVerifiedRouteCount}/${behaviorRequiredRouteAudits.length}`,
+  `- 分支级语义交互 Contract：${verifiedInteractionCount}/${interactionAudits.length}`,
   `- 当前实现阻断项：${hardGaps.length}`,
   "",
   "```mermaid",
@@ -450,6 +689,20 @@ const reportLines = [
     return `| ${escapeCell(route.journey)} | \`${escapeCell(route.path)}\` | ${escapeCell(route.domain)} | ${escapeCell(detailCell(audit))} | ${escapeCell(eventCell(audit))} | ${escapeCell(evidenceCell(audit))} | ${audit.implementationComplete ? "✅ 已接入" : "❌ 缺失"} | ${escapeCell(behaviorStatus)} |`;
   }),
   "",
+  "## 分支级语义交互 Contract",
+  "",
+  "| 交互 | Observation | Context Event | 持久边界 | 平台 | 状态 |",
+  "| --- | --- | --- | --- | --- | --- |",
+  ...interactionAudits.map((audit) => {
+    const contract = audit.contract;
+    const platforms = audit.platformAudits
+      .map(
+        (platform) => `${platform.verified ? "✅" : "❌"} ${platform.platform}`,
+      )
+      .join("<br>");
+    return `| \`${escapeCell(contract.id)}\` | \`${escapeCell(contract.observation)}\` | \`${escapeCell(contract.contextEvent)}\` | ${escapeCell(contract.analyticsEvent || contract.persistence || "—")} | ${escapeCell(platforms)} | ${audit.verified ? "✅ 已验证" : "❌ 缺失"} |`;
+  }),
+  "",
   "## 捕获边界",
   "",
   "- Settings 只捕获当前分类、布局和忙碌状态，不捕获 token、密钥或具体敏感配置值。",
@@ -457,7 +710,7 @@ const reportLines = [
   "- 播放器按秒更新播放位置，并捕获活动片段、播放/暂停、倍速、播放来源、队列和循环状态；有句子边界的重播产生 `media.segment_replayed.v1`，普通播放器主动回退产生 `media.playback_rewound.v1`。",
   "- Review 记录用户真正提交的 `got_it` / `still_unclear` 等语义行为；页面渲染或时间戳变化本身不算 Event。",
   "- Hub 面向助手的序列化同时包含 Current Context、companion Sources、近期 Events 和 Derived Signals；Signal 不携带内部 Event ID，且仍经过敏感字段清理与总文本预算。",
-  "- 所有 V1 数据留在设备本地内存和短时间线；本报告不引入后端持久化、跨设备同步或浏览器扩展控制。",
+  "- Current Context、Context Event 与 Derived Signal 仍留在设备本地内存和短时间线；长期行为只通过内容安全 Analytics 或既有领域 Evidence 持久化，不把完整词条、句子、问题、回答、提示词或 provider error 写入 Analytics。",
   "",
   "## 缺口与验证风险",
   "",
@@ -508,6 +761,6 @@ if (checkOnly && hardGaps.length > 0) {
   process.exitCode = 1;
 } else {
   console.log(
-    `Context coverage: ${routeAudits.length} journeys, ${implementedDetailCount}/${expectedDetailCount} detailed sources, ${implementedEventContractCount}/${eventContractCount} event contracts, ${hardGaps.length} blockers.`,
+    `Context coverage: ${routeAudits.length} journeys, ${implementedDetailCount}/${expectedDetailCount} detailed sources, ${implementedEventContractCount}/${eventContractCount} route event contracts, ${verifiedInteractionCount}/${interactionAudits.length} branch interaction contracts, ${hardGaps.length} blockers.`,
   );
 }

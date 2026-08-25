@@ -25,6 +25,8 @@ const reviewScreenMocks = vi.hoisted(() => ({
   handleHelpResponse: vi.fn(),
   handleSkipHelp: vi.fn(),
   recordReviewInteraction: vi.fn(),
+  recordAudioPlayed: vi.fn(),
+  recordSessionExit: vi.fn(),
   getCollocations: vi.fn(),
   loadCollocations: vi.fn(async () => undefined),
   reviewItem: {
@@ -143,6 +145,8 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
     refreshQueue: reviewScreenMocks.refreshQueue,
     startRandomReview: reviewScreenMocks.startRandomReview,
     isSubmitting: false,
+    isRandomMode: false,
+    reviewSessionId: "review-session-1",
     showContext: false,
     toggleContext: reviewScreenMocks.toggleContext,
     contextData: null,
@@ -155,6 +159,8 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
     handleHelpResponse: reviewScreenMocks.handleHelpResponse,
     handleSkipHelp: reviewScreenMocks.handleSkipHelp,
     recordReviewInteraction: reviewScreenMocks.recordReviewInteraction,
+    recordAudioPlayed: reviewScreenMocks.recordAudioPlayed,
+    recordSessionExit: reviewScreenMocks.recordSessionExit,
   }),
 }));
 
@@ -198,7 +204,7 @@ describe("ReviewScreen highlight lookup", () => {
     await waitFor(() => {
       expect(
         reviewScreenMocks.ensureForgotBeforeAnswerHelp,
-      ).toHaveBeenCalledOnce();
+      ).toHaveBeenCalledWith("lookup");
       expect(reviewScreenMocks.openLookup).toHaveBeenCalledWith({
         text: "big deal",
         sentence: "This is a big deal.",
@@ -289,7 +295,7 @@ describe("ReviewScreen highlight lookup", () => {
     await waitFor(() => {
       expect(
         reviewScreenMocks.ensureForgotBeforeAnswerHelp,
-      ).toHaveBeenCalledOnce();
+      ).toHaveBeenCalledWith("lookup");
       expect(reviewScreenMocks.openLookup).toHaveBeenCalledOnce();
     });
   });

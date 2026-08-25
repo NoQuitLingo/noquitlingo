@@ -720,6 +720,8 @@ export default function ComicReaderView() {
     isGeneratingImage,
     imagePrompt,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
   const comicLearningContextSurface = useMemo(
     () =>
@@ -1555,6 +1557,10 @@ export default function ComicReaderView() {
           text: word,
           mastered: true,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
       } catch (error) {
         console.error(
           "[ComicReaderView] Failed to mark OCR word known:",
@@ -1562,7 +1568,7 @@ export default function ComicReaderView() {
         );
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   return (
@@ -1614,7 +1620,9 @@ export default function ComicReaderView() {
         isInspecting={isInspecting}
         onClose={closeInspector}
         onPlayAudio={playOcrTtsAudio}
+        onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkOcrWordKnown}
+        onAddToReview={addToReview}
         onLookupTerm={(term, origin) =>
           openComicLookup(
             term,

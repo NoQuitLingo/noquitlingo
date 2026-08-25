@@ -311,6 +311,8 @@ export default function PodcastEpisodeReviewView({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const segmentStartAtRef = useRef<number | null>(null);
   const segmentStopAtRef = useRef<number | null>(null);
+  const reviewContextSequenceRef = useRef(0);
+  const terminalReviewSessionRef = useRef<string | null>(null);
 
   const setAudioNode = useCallback((node: HTMLAudioElement | null) => {
     audioRef.current = node;
@@ -334,6 +336,12 @@ export default function PodcastEpisodeReviewView({
 
   const effectiveItem = previewItem || item;
   const effectiveSignals = previewSignals || signals;
+  const contextReviewSessionId =
+    sessionId != null
+      ? String(sessionId)
+      : previewItem && effectiveItem
+        ? `preview-${effectiveItem.id}`
+        : null;
   const activeSignal = effectiveSignals[currentIndex] || null;
   const activeSignalKey = activeSignal ? getSignalKey(activeSignal) : null;
   const progressState = useMemo(
@@ -555,6 +563,17 @@ export default function PodcastEpisodeReviewView({
           signals: effectiveSignals,
           progressState: sessionResponse.progress_state,
         });
+        reviewContextSequenceRef.current = 0;
+        terminalReviewSessionRef.current = null;
+        emitLearningContextEvent(
+          reviewContext.events.sessionStarted({
+            sourceId: "web:podcast-review",
+            reviewSessionId: String(nextSessionId),
+            reviewMode: "podcast",
+            sequence: ++reviewContextSequenceRef.current,
+            initialItemCount: effectiveSignals.length,
+          }),
+        );
         setSessionId(nextSessionId);
         setCurrentIndex(resumeState.currentIndex);
         setCompletedSignalKeys(resumeState.completedSignalKeys);
@@ -648,20 +667,31 @@ export default function PodcastEpisodeReviewView({
 
   const emitReviewAnswer = useCallback(
     (action: "got_it" | "still_unclear", kind: "answer" | "correction") => {
-      if (!activeSignal || !effectiveItem || !reviewResource) return;
+      if (
+        !activeSignal ||
+        !effectiveItem ||
+        !reviewResource ||
+        !contextReviewSessionId
+      ) {
+        return;
+      }
       emitLearningContextEvent(
         reviewContext.events.answerSubmitted({
           sourceId: "web:podcast-review",
           resource: reviewResource,
-          reviewItemId: effectiveItem.id,
+          reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
           action,
           kind,
           reviewMode: "podcast",
+          trigger: "explicit",
+          outcomeAuthority: "session_state",
+          reviewSessionId: contextReviewSessionId,
+          sequence: ++reviewContextSequenceRef.current,
           sentence: activeSignal.sentence_text,
         }),
       );
     },
-    [activeSignal, effectiveItem, reviewResource],
+    [activeSignal, contextReviewSessionId, effectiveItem, reviewResource],
   );
 
   const handleReplay = useCallback(
@@ -685,12 +715,37 @@ export default function PodcastEpisodeReviewView({
   );
 
   const handleRevealCurrentSentence = useCallback(() => {
-    if (!activeSignal) {
+    if (
+      !activeSignal ||
+      !effectiveItem ||
+      !reviewResource ||
+      !contextReviewSessionId
+    ) {
       return;
     }
+    const key = getSignalKey(activeSignal);
+    if (revealedKeys.has(key)) return;
 
-    setRevealedKeys((prev) => new Set(prev).add(getSignalKey(activeSignal)));
-  }, [activeSignal]);
+    emitLearningContextEvent(
+      reviewContext.events.contextRevealed({
+        sourceId: "web:podcast-review",
+        resource: reviewResource,
+        reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+        reviewMode: "podcast",
+        reviewSessionId: contextReviewSessionId,
+        sequence: ++reviewContextSequenceRef.current,
+        trigger: "sentence_reveal",
+        sentence: activeSignal.sentence_text,
+      }),
+    );
+    setRevealedKeys((prev) => new Set(prev).add(key));
+  }, [
+    activeSignal,
+    contextReviewSessionId,
+    effectiveItem,
+    revealedKeys,
+    reviewResource,
+  ]);
 
   useEffect(() => {
     const nextAutoplayKey = getAutoplaySignalKey({
@@ -716,20 +771,51 @@ export default function PodcastEpisodeReviewView({
   ]);
 
   const handleStillUnclear = useCallback(() => {
-    if (!activeSignal) return;
+    if (!activeSignal || !contextReviewSessionId) return;
     const key = getSignalKey(activeSignal);
+    if (
+      !contextVisibleKeys.has(key) &&
+      effectiveItem &&
+      reviewResource &&
+      contextReviewSessionId
+    ) {
+      emitLearningContextEvent(
+        reviewContext.events.contextRevealed({
+          sourceId: "web:podcast-review",
+          resource: reviewResource,
+          reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+          reviewMode: "podcast",
+          reviewSessionId: contextReviewSessionId,
+          sequence: ++reviewContextSequenceRef.current,
+          trigger: "still_unclear",
+          sentence: activeSignal.sentence_text,
+        }),
+      );
+    }
     setSessionFailCounts((prev) => ({
       ...prev,
       [key]: (prev[key] || 0) + 1,
     }));
     setRevealedKeys((prev) => new Set(prev).add(key));
     setContextVisibleKeys((prev) => new Set(prev).add(key));
-    emitReviewAnswer("still_unclear", "correction");
+    emitReviewAnswer(
+      "still_unclear",
+      (sessionFailCounts[key] || 0) > 0 ? "correction" : "answer",
+    );
     handleReplay(1, "still_unclear");
-  }, [activeSignal, emitReviewAnswer, handleReplay]);
+  }, [
+    activeSignal,
+    contextVisibleKeys,
+    effectiveItem,
+    emitReviewAnswer,
+    handleReplay,
+    reviewResource,
+    contextReviewSessionId,
+    sessionFailCounts,
+  ]);
 
   const handleNext = useCallback(async () => {
-    if (!activeSignal) {
+    if (!activeSignal || !contextReviewSessionId) {
       return;
     }
 
@@ -747,7 +833,32 @@ export default function PodcastEpisodeReviewView({
     segmentStartAtRef.current = null;
     segmentStopAtRef.current = null;
     await playAdvanceCue();
-    emitReviewAnswer("got_it", "answer");
+    emitReviewAnswer(
+      "got_it",
+      (sessionFailCounts[getSignalKey(activeSignal)] || 0) > 0
+        ? "correction"
+        : "answer",
+    );
+    if (effectiveItem && reviewResource && contextReviewSessionId) {
+      const nextSignal =
+        nextIndex >= 0 ? effectiveSignals[nextIndex] : undefined;
+      emitLearningContextEvent(
+        reviewContext.events.itemAdvanced({
+          sourceId: "web:podcast-review",
+          resource: reviewResource,
+          reviewItemId: `${effectiveItem.id}:${activeSignal.sentence_index}`,
+          toItemId: nextSignal
+            ? `${effectiveItem.id}:${nextSignal.sentence_index}`
+            : undefined,
+          reviewMode: "podcast",
+          reviewSessionId: contextReviewSessionId,
+          sequence: ++reviewContextSequenceRef.current,
+          reason: "got_it_next",
+          queueCompleted: nextIndex < 0,
+          sentence: activeSignal.sentence_text,
+        }),
+      );
+    }
     setCompletedSignalKeys(nextCompletedSignalKeys);
     if (nextIndex < 0) {
       setReviewComplete(true);
@@ -760,7 +871,11 @@ export default function PodcastEpisodeReviewView({
     completedSignalKeys,
     currentIndex,
     effectiveSignals,
+    effectiveItem,
     emitReviewAnswer,
+    reviewResource,
+    contextReviewSessionId,
+    sessionFailCounts,
   ]);
 
   const handleCompleteReview = useCallback(async () => {
@@ -797,6 +912,16 @@ export default function PodcastEpisodeReviewView({
           reviewed_sentence_count: effectiveSignals.length,
         },
       });
+      terminalReviewSessionRef.current = String(sessionId);
+      emitLearningContextEvent(
+        reviewContext.events.sessionCompleted({
+          sourceId: "web:podcast-review",
+          reviewSessionId: String(sessionId),
+          reviewMode: "podcast",
+          sequence: ++reviewContextSequenceRef.current,
+          reviewedItemCount: effectiveSignals.length,
+        }),
+      );
       addToast("Podcast review scheduled", "success");
       navigate("/review?tab=podcast");
     } catch (error) {
@@ -831,6 +956,17 @@ export default function PodcastEpisodeReviewView({
           reason: "manual_abandon",
         },
       });
+      terminalReviewSessionRef.current = String(sessionId);
+      emitLearningContextEvent(
+        reviewContext.events.sessionExited({
+          sourceId: "web:podcast-review",
+          reviewSessionId: String(sessionId),
+          reviewMode: "podcast",
+          sequence: ++reviewContextSequenceRef.current,
+          reviewedItemCount: completedSignalKeys.length,
+          reason: "abandoned",
+        }),
+      );
       addToast("Podcast review reset to stage 0", "warning");
       navigate("/review?tab=podcast");
     } catch (error) {
@@ -841,6 +977,7 @@ export default function PodcastEpisodeReviewView({
     }
   }, [
     addToast,
+    completedSignalKeys.length,
     effectiveSignals.length,
     highDifficultyCount,
     itemId,
@@ -848,6 +985,27 @@ export default function PodcastEpisodeReviewView({
     previewItem,
     sessionId,
   ]);
+
+  const handleBackToPodcastReview = useCallback(() => {
+    const currentSessionId = sessionId == null ? null : String(sessionId);
+    if (
+      currentSessionId &&
+      terminalReviewSessionRef.current !== currentSessionId
+    ) {
+      terminalReviewSessionRef.current = currentSessionId;
+      emitLearningContextEvent(
+        reviewContext.events.sessionExited({
+          sourceId: "web:podcast-review",
+          reviewSessionId: currentSessionId,
+          reviewMode: "podcast",
+          sequence: ++reviewContextSequenceRef.current,
+          reviewedItemCount: completedSignalKeys.length,
+          reason: "route_exit",
+        }),
+      );
+    }
+    navigate("/review?tab=podcast");
+  }, [completedSignalKeys.length, navigate, sessionId]);
 
   const activeSentenceText =
     currentContext.current || activeSignal?.sentence_text || "";
@@ -954,7 +1112,7 @@ export default function PodcastEpisodeReviewView({
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4">
           <button
             type="button"
-            onClick={() => navigate("/review?tab=podcast")}
+            onClick={handleBackToPodcastReview}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -1023,7 +1181,7 @@ export default function PodcastEpisodeReviewView({
               </button>
               <button
                 type="button"
-                onClick={() => navigate("/review?tab=podcast")}
+                onClick={handleBackToPodcastReview}
                 className="inline-flex items-center justify-center rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary"
               >
                 Return to Review
@@ -1066,7 +1224,8 @@ export default function PodcastEpisodeReviewView({
               <button
                 type="button"
                 onClick={handleRevealCurrentSentence}
-                className="group mt-4 block w-full text-center transition-transform duration-200"
+                disabled={!contextReviewSessionId}
+                className="group mt-4 block w-full text-center transition-transform duration-200 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <div className="mx-auto flex min-h-[260px] max-w-5xl flex-col justify-center px-4 py-6 sm:min-h-[320px] sm:px-8 sm:py-10">
                   <div className="flex flex-col items-center justify-center gap-3 sm:gap-5">
@@ -1120,7 +1279,8 @@ export default function PodcastEpisodeReviewView({
               <button
                 type="button"
                 onClick={() => void handleNext()}
-                className="rounded-2xl bg-action-primary-bg px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-inverse sm:text-xs sm:tracking-[0.18em]"
+                disabled={!contextReviewSessionId}
+                className="rounded-2xl bg-action-primary-bg px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
                 Got it, next
               </button>
@@ -1150,7 +1310,8 @@ export default function PodcastEpisodeReviewView({
               <button
                 type="button"
                 onClick={handleStillUnclear}
-                className="rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary sm:text-xs sm:tracking-[0.18em]"
+                disabled={!contextReviewSessionId}
+                className="rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
                 Still unclear
               </button>

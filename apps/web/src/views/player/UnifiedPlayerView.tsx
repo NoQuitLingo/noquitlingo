@@ -360,6 +360,8 @@ export default function UnifiedPlayerView() {
     generatedImage,
     isGeneratingImage,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
   const { addToast } = useToast();
   const {
@@ -1415,6 +1417,10 @@ export default function UnifiedPlayerView() {
           text: word,
           mastered: true,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.add(normalizedWord);
@@ -1444,6 +1450,7 @@ export default function UnifiedPlayerView() {
       addToast,
       closeInspector,
       markPodcastInteraction,
+      recordLookupInteraction,
       removeLookupItem,
       setGlobalStudyPhraseSet,
       setGlobalStudyWordSet,
@@ -2650,7 +2657,9 @@ export default function UnifiedPlayerView() {
             isInspecting={isInspecting}
             inspectorData={inspectorData}
             onPlayAudio={handlePlayInspectorAudio}
+            onLookupInteraction={recordLookupInteraction}
             onMarkAsKnown={handleMarkWordAsKnown}
+            onAddToReview={addToReview}
             onLookupTerm={(term, origin) =>
               handleWordClick(
                 term,

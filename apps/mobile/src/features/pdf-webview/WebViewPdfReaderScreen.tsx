@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import Constants from "expo-constants";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { authService } from "@lumoralingo/api";
+import { authService, lexicalMasteryApi } from "@lumoralingo/api";
 import {
   createVisualTextRegionLearningContextSurface,
   type LookupOrigin,
@@ -92,6 +92,8 @@ export function WebViewPdfReaderScreen({
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
   const sourceId = useMemo(() => (itemId ? `pdf:${itemId}:0` : ""), [itemId]);
   const pdfLearningContextSurface = useMemo(
@@ -193,6 +195,22 @@ export function WebViewPdfReaderScreen({
       console.error("Failed to play PDF dictionary audio", audioError);
     }
   }, []);
+
+  const markDictionaryTermKnown = useCallback(
+    async (word: string) => {
+      try {
+        await lexicalMasteryApi.set({ text: word, mastered: true });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
+        closeInspector();
+      } catch (masteryError) {
+        console.error("Failed to mark PDF term as known", masteryError);
+      }
+    },
+    [closeInspector, recordLookupInteraction],
+  );
 
   const openPdfLookup = useCallback(
     (
@@ -346,9 +364,10 @@ export function WebViewPdfReaderScreen({
         imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
         onGenerateImage={generateImage}
-        onMarkAsKnown={() => {}}
-        onAddToReview={() => {}}
+        onMarkAsKnown={markDictionaryTermKnown}
+        onAddToReview={addToReview}
         onPlayAudio={playDictionaryAudio}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openPdfLookup(term, currentSentenceContext || term, pageIndex, origin)
         }

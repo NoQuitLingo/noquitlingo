@@ -7,16 +7,20 @@ import { useMobileReviewQueue } from "./useMobileReviewQueue";
 const mocks = vi.hoisted(() => ({
   reviewOptions: [] as Array<{
     onAnswerAccepted?: (event: Record<string, unknown>) => void;
+    onObservation?: (event: Record<string, unknown>) => void;
   }>,
   activityOptions: [] as Array<Record<string, unknown>>,
   recordInteraction: vi.fn(),
   trackEvent: vi.fn(),
+  emitLearningContextEvent: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+  emitLearningContextEvent: mocks.emitLearningContextEvent,
   useReviewQueue: (options: {
     onAnswerAccepted?: (event: Record<string, unknown>) => void;
+    onObservation?: (event: Record<string, unknown>) => void;
   }) => {
     mocks.reviewOptions.push(options);
     return {
@@ -26,6 +30,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
         source_type: "epub",
       },
       isRandomMode: true,
+      reviewSessionId: "review-session-1",
       handleAction: vi.fn(),
     };
   },
@@ -53,7 +58,96 @@ describe("useMobileReviewQueue active-time cutover", () => {
     cleanup();
   });
 
-  it("tracks random items and keeps answer latency out of study-time duration", () => {
+  it("projects help, advance, context, audio, and lifecycle observations", () => {
+    function Harness() {
+      useMobileReviewQueue();
+      return React.createElement("MobileReviewQueueHarness");
+    }
+
+    render(<Harness />);
+    const onObservation = mocks.reviewOptions.at(-1)?.onObservation;
+    const base = {
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      observedAt: "2026-08-23T00:00:05.000Z",
+      item: {
+        id: "101",
+        sourceId: "epub:book:4",
+        sourceType: "epub",
+        sentenceText: "The answer is opaque.",
+      },
+    };
+
+    act(() => {
+      onObservation?.({
+        ...base,
+        type: "help_responded",
+        sequence: 3,
+        response: "still_unclear",
+        helpStage: 2,
+        advances: false,
+      });
+      onObservation?.({
+        ...base,
+        type: "help_skipped",
+        sequence: 4,
+        helpStage: 2,
+        reason: "continue",
+      });
+      onObservation?.({
+        ...base,
+        type: "item_advanced",
+        sequence: 5,
+        toItemId: "102",
+        reason: "help_skipped",
+        queueCompleted: false,
+      });
+      onObservation?.({
+        ...base,
+        type: "context_visibility_changed",
+        sequence: 6,
+        visible: true,
+      });
+      onObservation?.({
+        ...base,
+        type: "audio_played",
+        sequence: 7,
+        target: "sentence",
+        trigger: "explicit",
+      });
+      onObservation?.({
+        type: "session_completed",
+        reviewSessionId: "review-session-1",
+        reviewMode: "due",
+        sequence: 8,
+        observedAt: "2026-08-23T00:00:06.000Z",
+        reviewedItemCount: 1,
+      });
+    });
+
+    expect(
+      mocks.emitLearningContextEvent.mock.calls.map(([event]) => event.type),
+    ).toEqual([
+      "review.help_response.v1",
+      "review.help_skipped.v1",
+      "review.item_advanced.v1",
+      "review.context_revealed.v1",
+      "review.audio_played.v1",
+      "review.session_completed.v1",
+    ]);
+    expect(
+      mocks.trackEvent.mock.calls.map(([event]) => event.event_name),
+    ).toEqual([
+      "review_help_response",
+      "review_help_skipped",
+      "review_item_advanced",
+      "review_context_revealed",
+      "review_audio_played",
+      "review_session_completed",
+    ]);
+  });
+
+  it("projects observations consistently and keeps answer latency diagnostic-only", () => {
     const onAnswerAccepted = vi.fn();
     let result!: ReturnType<typeof useMobileReviewQueue>;
 
@@ -71,16 +165,30 @@ describe("useMobileReviewQueue active-time cutover", () => {
         reviewMode: "random",
         sourceType: "epub",
         sourceId: "epub:book:4",
+        reviewSessionId: "review-session-1",
       },
       enabled: true,
     });
     expect(result.recordReviewInteraction).toBe(mocks.recordInteraction);
 
     act(() => {
-      mocks.reviewOptions.at(-1)?.onAnswerAccepted?.({
-        kind: "answer",
+      mocks.reviewOptions.at(-1)?.onObservation?.({
+        type: "response_recorded",
+        reviewSessionId: "review-session-1",
+        reviewMode: "due",
+        sequence: 2,
+        observedAt: "2026-08-23T00:00:05.000Z",
+        item: {
+          id: "101",
+          sourceId: "epub:book:4",
+          sourceType: "epub",
+          sentenceText: "The answer is opaque.",
+        },
+        responseKind: "answer",
         action: "remembered",
+        trigger: "explicit",
         durationMs: 4_200,
+        outcomeAuthority: "schedule_transition",
         result: {
           item_id: 101,
           rating: "Good",
@@ -92,6 +200,8 @@ describe("useMobileReviewQueue active-time cutover", () => {
     expect(mocks.trackEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         event_name: "review_submit",
+        source: "mobile",
+        session_id: "review-session-1",
         event_version: 2,
         content_id: "101",
         attributes: expect.objectContaining({
@@ -103,6 +213,33 @@ describe("useMobileReviewQueue active-time cutover", () => {
     expect(mocks.trackEvent.mock.calls[0]?.[0]).not.toHaveProperty(
       "duration_ms",
     );
+    expect(mocks.emitLearningContextEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "review.answer_submitted.v1",
+        payload: expect.objectContaining({
+          trigger: "explicit",
+          reviewSessionId: "review-session-1",
+        }),
+      }),
+    );
+
+    act(() => {
+      mocks.reviewOptions.at(-1)?.onAnswerAccepted?.({
+        kind: "answer",
+        action: "remembered",
+        trigger: "explicit",
+        reviewMode: "due",
+        reviewSessionId: "review-session-1",
+        sequence: 2,
+        durationMs: 4_200,
+        result: {
+          item_id: 101,
+          rating: "Good",
+          transition_id: 7,
+        },
+      });
+    });
     expect(onAnswerAccepted).toHaveBeenCalledOnce();
+    expect(mocks.trackEvent).toHaveBeenCalledOnce();
   });
 });

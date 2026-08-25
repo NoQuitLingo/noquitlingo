@@ -2,7 +2,7 @@
  * StudyingView - Main sentence-by-sentence study interface
  * Shows current sentence with Clear/Unclear buttons and simplification flow
  */
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { RefObject } from "react";
 import {
   ChevronLeft,
@@ -47,6 +47,8 @@ interface StudyingViewProps {
   onUnclear: () => void;
   onSimplifiedResponse: (isUnderstood: boolean) => void;
   onUndo: () => void;
+  contextVisible?: boolean;
+  onContextVisibilityChanged?: (visible: boolean) => void;
 }
 
 const StudyingView = ({
@@ -76,12 +78,14 @@ const StudyingView = ({
   onUnclear,
   onSimplifiedResponse,
   onUndo,
+  contextVisible = false,
+  onContextVisibilityChanged,
 }: StudyingViewProps) => {
   const { currentEpisode } = usePodcast();
   const {
     state: { settings },
   } = useGlobalState();
-  const [showContext, setShowContext] = useState(false);
+  const showContext = contextVisible;
 
   const visibleCollocations = useMemo(
     () =>
@@ -181,7 +185,7 @@ const StudyingView = ({
                 {/* Context Toggle */}
                 {prevSentence && (
                   <button
-                    onClick={() => setShowContext(!showContext)}
+                    onClick={() => onContextVisibilityChanged?.(!showContext)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold transition-all rounded-lg border uppercase tracking-wider ${
                       showContext
                         ? "bg-status-info-fg/10 text-status-info-fg border-status-info-fg/30 shadow-[0_0_10px_rgba(var(--color-status-info-fg-rgb),0.1)]"
@@ -221,7 +225,10 @@ const StudyingView = ({
                     module: "sentence_study",
                     action: "click",
                     ...analyticsContext,
-                    attributes: { word: word.toLowerCase(), key_word: keyWord },
+                    attributes: {
+                      token_kind: word.includes(" ") ? "phrase" : "word",
+                      has_keyword_hint: Boolean(keyWord),
+                    },
                   });
                   onWordClick(
                     word.toLowerCase(),

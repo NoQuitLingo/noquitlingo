@@ -27,6 +27,7 @@ const baseProps = {
   onClose: () => {},
   onPlayAudio: () => {},
   onMarkAsKnown: () => {},
+  onAddToReview: () => {},
   currentSentenceContext: "Speculation mounted.",
 };
 

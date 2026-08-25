@@ -396,6 +396,7 @@ export default function UnifiedPlayerRoute() {
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
   } = useWordExplainer();
 
   const subtitleOffsetSeconds =
@@ -1690,6 +1691,10 @@ export default function UnifiedPlayerRoute() {
           mastered: true,
         });
         const canonicalText = mastery.canonical_text;
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
         setSessionKnownWords((prev) => new Set(prev).add(canonicalText));
         setGlobalStudyWordSet((prev) => {
           if (!prev.has(canonicalText)) return prev;
@@ -1712,7 +1717,7 @@ export default function UnifiedPlayerRoute() {
         });
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const onAddWordToReview = useCallback(
@@ -1722,6 +1727,7 @@ export default function UnifiedPlayerRoute() {
           text: word,
           mastered: false,
         });
+        recordLookupInteraction({ type: "vocabulary_review_enrolled" });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.delete(mastery.canonical_text);
@@ -1736,7 +1742,7 @@ export default function UnifiedPlayerRoute() {
         });
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const selectedSegmentBookmarked = actionSegment
@@ -2709,6 +2715,7 @@ export default function UnifiedPlayerRoute() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddWordToReview}
         onPlayAudio={() => {}}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           handleContextualWordClick(
             term,

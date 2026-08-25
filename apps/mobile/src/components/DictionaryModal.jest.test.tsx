@@ -129,7 +129,59 @@ describe("DictionaryModal memo sections", () => {
   });
 });
 
+describe("DictionaryModal semantic interactions", () => {
+  it("reports pronunciation before starting audio", () => {
+    const onPlayAudio = jest.fn();
+    const onPronunciationRequested = jest.fn();
+    const view = render(
+      <DictionaryModalHeader
+        selectedWord="tenacious"
+        isPlaying={false}
+        onClose={jest.fn()}
+        onPlayAudio={onPlayAudio}
+        onPronunciationRequested={onPronunciationRequested}
+      />,
+    );
+
+    fireEvent.press(view.UNSAFE_getAllByType(TouchableOpacity)[0]);
+
+    expect(onPronunciationRequested).toHaveBeenCalledTimes(1);
+    expect(onPlayAudio).toHaveBeenCalledWith("tenacious");
+  });
+});
+
 describe("DictionaryModal review actions", () => {
+  it("never falls back from Add to Review to Mark Known", () => {
+    const onMarkAsKnown = jest.fn();
+    render(
+      <DictionaryActionFooter
+        selectedWord="tenacious"
+        onMarkAsKnown={onMarkAsKnown}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("Add to Review"));
+
+    expect(onMarkAsKnown).not.toHaveBeenCalled();
+  });
+
+  it("uses the explicit Add to Review mutation when available", () => {
+    const onMarkAsKnown = jest.fn();
+    const onAddToReview = jest.fn();
+    render(
+      <DictionaryActionFooter
+        selectedWord="tenacious"
+        onMarkAsKnown={onMarkAsKnown}
+        onAddToReview={onAddToReview}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("Add to Review"));
+
+    expect(onAddToReview).toHaveBeenCalledWith("tenacious");
+    expect(onMarkAsKnown).not.toHaveBeenCalled();
+  });
+
   it("hides vocabulary mutation actions during a review lookup", () => {
     jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);

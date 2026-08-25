@@ -206,6 +206,8 @@ export default function AudiobookPlayerView() {
     generatedImage,
     isGeneratingImage,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
   const [learningContextSegmentIndex, setLearningContextSegmentIndex] =
     useState(0);
@@ -524,6 +526,10 @@ export default function AudiobookPlayerView() {
           text: word,
           mastered: true,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.add(normalizedWord);
@@ -536,7 +542,7 @@ export default function AudiobookPlayerView() {
         addToast("Failed to sync status to server", "error");
       }
     },
-    [addToast, closeInspector],
+    [addToast, closeInspector, recordLookupInteraction],
   );
 
   // Handle track change
@@ -675,7 +681,9 @@ export default function AudiobookPlayerView() {
       isInspecting={isInspecting}
       inspectorData={inspectorData}
       onPlayAudio={handlePlayInspectorAudio}
+      onLookupInteraction={recordLookupInteraction}
       onMarkAsKnown={handleMarkWordAsKnown}
+      onAddToReview={addToReview}
       onLookupTerm={(term, origin) =>
         handleWordClick(
           term,

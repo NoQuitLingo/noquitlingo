@@ -1,6 +1,7 @@
 // Utils
 export * from "./utils/formatSeconds";
 export * from "./utils/reviewActivityTracker";
+export * from "./utils/lookupObservation";
 export * from "./utils/groupEpubContinueItems";
 export * from "./utils/sseParser";
 export * from "./utils/collocationHighlight";

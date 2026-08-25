@@ -1,11 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@lumoralingo/api", () => ({
-  authFetch: vi.fn(),
+const lookupCaptureMocks = vi.hoisted(() => ({
+  buildAnalytics: vi.fn(() => null as Record<string, unknown> | null),
+  emitEvent: vi.fn(),
+  projectEvent: vi.fn(() => ({ type: "lookup.test.v1" })),
 }));
 
+vi.mock("@lumoralingo/api", () => ({
+  authFetch: vi.fn(),
+  lexicalMasteryApi: { set: vi.fn() },
+}));
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return {
+    ...actual,
+    useCallback: <T>(callback: T) => callback,
+    useMemo: <T>(factory: () => T) => factory(),
+  };
+});
+
 vi.mock("@lumoralingo/shared", () => ({
+  buildLookupObservationAnalyticsEvent: lookupCaptureMocks.buildAnalytics,
+  emitLearningContextEvent: lookupCaptureMocks.emitEvent,
+  projectLookupObservationToContextEvent: lookupCaptureMocks.projectEvent,
   useWordExplainer: vi.fn(),
+}));
+
+vi.mock("../learningContext/useFocusedLearningContextSource", () => ({
+  useFocusedLearningContextSource: vi.fn(),
 }));
 
 const storeMockState = vi.hoisted(() => ({
@@ -69,6 +92,7 @@ import {
   createBufferedMobileChunkDispatcher,
   useWordExplainer,
 } from "./useWordExplainer";
+import { lexicalMasteryApi } from "@lumoralingo/api";
 import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
 import {
   buildAuthenticatedSseOptions,
@@ -77,6 +101,17 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(useSharedWordExplainer).mockReturnValue({
+    selectedWord: null,
+    lookupObservationContext: null,
+    activeInspectorSection: "dictionary",
+    explainStyle: "default",
+    isExplaining: false,
+    isGeneratingImage: false,
+    generatedImage: null,
+    recordLookupInteraction: vi.fn(),
+    conversation: { data: { messages: [], status: "idle" } },
+  } as unknown as ReturnType<typeof useSharedWordExplainer>);
   storeMockState.enabledDictionarySourceIds = ["local_ldoce"];
   storeMockState.contextualLookupMaxTurns = 7;
   eventSourceMockState.instances = [];
@@ -151,6 +186,102 @@ describe("mobile useWordExplainer wrapper", () => {
       },
     });
     expect(observer).toHaveBeenCalledWith(event);
+  });
+
+  it("keeps completed follow-up analytics content-free", () => {
+    useWordExplainer();
+    const passedOptions = vi
+      .mocked(useSharedWordExplainer)
+      .mock.calls.at(-1)?.[0];
+    const event = {
+      name: "contextual_lookup_follow_up_completed" as const,
+      sceneKind: "reading" as const,
+      turnIndex: 2,
+      isRetry: false,
+      durationMs: 300,
+      responseChars: 90,
+    };
+
+    passedOptions?.onContextualLookupTelemetry?.(event);
+
+    expect(analyticsMocks.trackEvent).toHaveBeenCalledWith({
+      event_name: "contextual_lookup_follow_up_completed",
+      module: "contextual_lookup",
+      action: "complete_follow_up",
+      duration_ms: 300,
+      error_code: undefined,
+      event_version: 1,
+      attributes: {
+        scene_kind: "reading",
+        turn_index: 2,
+        is_retry: false,
+        response_chars: 90,
+      },
+    });
+  });
+
+  it("projects lookup observations to local context and content-free analytics", () => {
+    const observer = vi.fn();
+    const analyticsEvent = { event_name: "lookup_section_viewed" };
+    lookupCaptureMocks.buildAnalytics.mockReturnValueOnce(analyticsEvent);
+    useWordExplainer({ onLookupObservation: observer });
+    const passedOptions = vi
+      .mocked(useSharedWordExplainer)
+      .mock.calls.at(-1)?.[0];
+    const observation = {
+      type: "section_viewed" as const,
+      inspectorSessionId: "lookup-session-1",
+      sequence: 1,
+      observedAt: "2026-08-24T12:00:00.000Z",
+      sceneKind: "pdf" as const,
+      term: "private term",
+      section: "history" as const,
+    };
+
+    passedOptions?.onLookupObservation?.(observation);
+
+    expect(lookupCaptureMocks.projectEvent).toHaveBeenCalledWith({
+      observation,
+      sourceId: "mobile:lookup-inspector",
+    });
+    expect(lookupCaptureMocks.emitEvent).toHaveBeenCalledWith({
+      type: "lookup.test.v1",
+    });
+    expect(lookupCaptureMocks.buildAnalytics).toHaveBeenCalledWith(
+      observation,
+      "mobile",
+    );
+    expect(analyticsMocks.trackEvent).toHaveBeenCalledWith(analyticsEvent);
+    expect(observer).toHaveBeenCalledWith(observation);
+  });
+
+  it("records review enrollment only after the mastery mutation succeeds", async () => {
+    const recordLookupInteraction = vi.fn();
+    vi.mocked(useSharedWordExplainer).mockReturnValueOnce({
+      selectedWord: null,
+      lookupObservationContext: null,
+      activeInspectorSection: "dictionary",
+      explainStyle: "default",
+      isExplaining: false,
+      isGeneratingImage: false,
+      generatedImage: null,
+      recordLookupInteraction,
+      conversation: { data: { messages: [], status: "idle" } },
+    } as unknown as ReturnType<typeof useSharedWordExplainer>);
+    vi.mocked(lexicalMasteryApi.set).mockResolvedValueOnce({
+      canonical_text: "tenacious",
+    } as never);
+
+    const explainer = useWordExplainer();
+    await explainer.addToReview(" tenacious ");
+
+    expect(lexicalMasteryApi.set).toHaveBeenCalledWith({
+      text: "tenacious",
+      mastered: false,
+    });
+    expect(recordLookupInteraction).toHaveBeenCalledWith({
+      type: "vocabulary_review_enrolled",
+    });
   });
 
   it("returns cleanup before auth resolves for the initial explanation", async () => {
@@ -231,7 +362,8 @@ describe("mobile useWordExplainer wrapper", () => {
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: "Initial AI explanation connection timed out. Please try again.",
+        message:
+          "Initial AI explanation connection timed out. Please try again.",
       }),
     );
   });
@@ -271,7 +403,8 @@ describe("mobile useWordExplainer wrapper", () => {
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: "Initial AI explanation connection timed out. Please try again.",
+        message:
+          "Initial AI explanation connection timed out. Please try again.",
       }),
     );
   });

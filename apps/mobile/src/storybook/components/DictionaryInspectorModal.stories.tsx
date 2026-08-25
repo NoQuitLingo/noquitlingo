@@ -51,7 +51,9 @@ const ldoceEntries = [
   },
 ];
 
-const dictionaryTabs = [{ key: "LDOCE", label: "LDOCE", entries: ldoceEntries }];
+const dictionaryTabs = [
+  { key: "LDOCE", label: "LDOCE", entries: ldoceEntries },
+];
 
 const historyItems = [
   {
@@ -128,7 +130,7 @@ function SentenceInspectorFixture({
       sentence="They learn to infer meaning from context when a speaker connects sounds quickly."
       unclearType="grammar"
       currentStage={stage}
-      setCurrentStage={setStage}
+      onSelectStage={(nextStage) => setStage(nextStage)}
       explanations={explanations}
       isLoading={isLoading}
       error={error}
@@ -327,7 +329,9 @@ export const SentenceInspectorLoaded = {
 };
 
 export const SentenceInspectorLoading = {
-  render: () => <SentenceInspectorFixture currentStage={1} explanations={{}} isLoading />,
+  render: () => (
+    <SentenceInspectorFixture currentStage={1} explanations={{}} isLoading />
+  ),
 };
 
 export const SentenceInspectorError = {

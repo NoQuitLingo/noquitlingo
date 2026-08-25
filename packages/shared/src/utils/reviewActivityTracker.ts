@@ -1,3 +1,5 @@
+import type { ReviewQueueObservation } from "../hooks/useReviewQueue";
+
 export type ReviewActivityMode = "due" | "random";
 export type ReviewActivityKind = "sentence" | "article";
 
@@ -155,6 +157,161 @@ export const buildReviewAnswerAnalyticsEvent = (
     timing_authority: "review_active_v2",
   },
 });
+
+export interface ReviewObservationAnalyticsEvent {
+  event_name:
+    | "review_submit"
+    | "review_correct"
+    | "review_response_recorded"
+    | "review_help_requested"
+    | "review_help_response"
+    | "review_help_skipped"
+    | "review_item_advanced"
+    | "review_context_revealed"
+    | "review_audio_played"
+    | "review_session_started"
+    | "review_session_completed"
+    | "review_session_exited";
+  module: "review";
+  action: string;
+  source: ReviewActivityAnalyticsSource;
+  source_type: "review";
+  source_id?: string;
+  content_id?: string;
+  session_id: string;
+  duration_ms?: number;
+  event_version: 1 | 2;
+  client_event_id: string;
+  dedupe_key: string;
+  occurred_at: string;
+  attributes: Record<string, unknown>;
+}
+
+export const buildReviewObservationAnalyticsEvent = (
+  observation: ReviewQueueObservation,
+  source: ReviewActivityAnalyticsSource,
+): ReviewObservationAnalyticsEvent | null => {
+  if (
+    observation.type === "context_visibility_changed" &&
+    !observation.visible
+  ) {
+    return null;
+  }
+
+  const item = "item" in observation ? observation.item : undefined;
+  const sourceType = item
+    ? resolveReviewSourceType(item.sourceId, item.sourceType)
+    : undefined;
+  const dedupeKey = `review-observation-v1:${observation.reviewSessionId}:${observation.sequence}:${observation.type}`;
+  const attributes: Record<string, unknown> = {
+    sequence: observation.sequence,
+    review_mode: observation.reviewMode,
+    review_session_id: observation.reviewSessionId,
+    ...(item
+      ? {
+          review_item_id: item.id,
+          source_type: sourceType,
+          source_id: item.sourceId,
+        }
+      : {}),
+  };
+
+  let eventName: ReviewObservationAnalyticsEvent["event_name"];
+  let action: string;
+  let eventVersion: 1 | 2 = 1;
+
+  switch (observation.type) {
+    case "response_recorded":
+      eventName =
+        observation.outcomeAuthority === "schedule_transition"
+          ? observation.responseKind === "answer"
+            ? "review_submit"
+            : "review_correct"
+          : "review_response_recorded";
+      action = observation.action;
+      eventVersion =
+        observation.outcomeAuthority === "schedule_transition" ? 2 : 1;
+      attributes.response_kind = observation.responseKind;
+      attributes.trigger = observation.trigger;
+      attributes.outcome_authority = observation.outcomeAuthority;
+      attributes.answer_latency_ms = observation.durationMs;
+      if (observation.result) {
+        attributes.rating = observation.result.rating;
+        attributes.transition_id = observation.result.transition_id;
+        attributes.timing_authority = "review_active_v2";
+      }
+      break;
+    case "help_requested":
+      eventName = "review_help_requested";
+      action = "request_help";
+      attributes.help_stage = observation.helpStage;
+      attributes.trigger = observation.trigger;
+      break;
+    case "help_responded":
+      eventName = "review_help_response";
+      action = observation.response;
+      attributes.help_stage = observation.helpStage;
+      attributes.advances = observation.advances;
+      break;
+    case "help_skipped":
+      eventName = "review_help_skipped";
+      action = observation.reason;
+      attributes.help_stage = observation.helpStage;
+      break;
+    case "item_advanced":
+      eventName = "review_item_advanced";
+      action = observation.reason;
+      attributes.to_item_id = observation.toItemId;
+      attributes.queue_completed = observation.queueCompleted;
+      break;
+    case "context_visibility_changed":
+      eventName = "review_context_revealed";
+      action = "reveal";
+      break;
+    case "audio_played":
+      eventName = "review_audio_played";
+      action = "play";
+      attributes.target = observation.target;
+      attributes.trigger = observation.trigger;
+      break;
+    case "session_started":
+      eventName = "review_session_started";
+      action = "start";
+      attributes.initial_item_count = observation.initialItemCount;
+      break;
+    case "session_completed":
+      eventName = "review_session_completed";
+      action = "complete";
+      attributes.reviewed_item_count = observation.reviewedItemCount;
+      break;
+    case "session_exited":
+      eventName = "review_session_exited";
+      action = "exit";
+      attributes.reviewed_item_count = observation.reviewedItemCount;
+      attributes.reason = observation.reason;
+      break;
+    default: {
+      const exhaustive: never = observation;
+      return exhaustive;
+    }
+  }
+
+  return {
+    event_name: eventName,
+    module: "review",
+    action,
+    source,
+    source_type: "review",
+    source_id: item?.sourceId,
+    content_id: item?.id,
+    session_id: observation.reviewSessionId,
+    event_version: eventVersion,
+    client_event_id: dedupeKey,
+    dedupe_key: dedupeKey,
+    occurred_at: observation.observedAt,
+    attributes,
+  };
+};
 
 export interface ReviewActivityTrackerOptions {
   emitDelta: (delta: ReviewActiveDelta) => Promise<void> | void;

@@ -40,7 +40,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { contentProgressApi } from "@lumoralingo/api";
+import { contentProgressApi, lexicalMasteryApi } from "@lumoralingo/api";
 import {
   createVisualTextRegionLearningContextSurface,
   notifyContentProgressChanged,
@@ -673,6 +673,8 @@ function VisualPageReaderScreen({
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
 
   const [bundle, setBundle] = useState<ComicBundle | null>(null);
@@ -708,10 +710,17 @@ function VisualPageReaderScreen({
   const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
-  const studyWordSet = useMemo(
-    () => new Set([...highlightState.studyWordSet, ...sessionStudyWordSet]),
-    [highlightState.studyWordSet, sessionStudyWordSet],
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
   );
+  const studyWordSet = useMemo(() => {
+    const next = new Set([
+      ...highlightState.studyWordSet,
+      ...sessionStudyWordSet,
+    ]);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords, sessionStudyWordSet]);
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
   const pageSwipeX = useSharedValue(0);
@@ -1232,6 +1241,35 @@ function VisualPageReaderScreen({
       console.error("Failed to play comic OCR dictionary audio", e);
     }
   }, []);
+
+  const markDictionaryTermKnown = useCallback(
+    async (word: string) => {
+      try {
+        const mastery = await lexicalMasteryApi.set({
+          text: word,
+          mastered: true,
+        });
+        const normalized = normalizeOcrStudyToken(mastery.canonical_text);
+        if (normalized) {
+          setSessionKnownWords((previous) => new Set(previous).add(normalized));
+          setSessionStudyWordSet((previous) => {
+            if (!previous.has(normalized)) return previous;
+            const next = new Set(previous);
+            next.delete(normalized);
+            return next;
+          });
+        }
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
+        closeInspector();
+      } catch (error) {
+        console.error("Failed to mark comic OCR term as known", error);
+      }
+    },
+    [closeInspector, recordLookupInteraction],
+  );
 
   const renderComicOcrOverlay = useCallback(
     ({
@@ -2192,9 +2230,10 @@ function VisualPageReaderScreen({
         imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
         onGenerateImage={generateImage}
-        onMarkAsKnown={() => {}}
-        onAddToReview={() => {}}
+        onMarkAsKnown={markDictionaryTermKnown}
+        onAddToReview={addToReview}
         onPlayAudio={playDictionaryAudio}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openVisualLookup(
             term,

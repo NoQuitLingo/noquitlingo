@@ -38,6 +38,7 @@ import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
   type ContextualLookupConversationViewModel,
+  type LookupObservationDetail,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
@@ -141,6 +142,12 @@ interface DictionaryModalProps {
   onAddToReview?: (word: string) => void;
   showVocabularyActions?: boolean;
   onPlayAudio: (text: string) => void;
+  onLookupInteraction?: (
+    detail: Extract<
+      LookupObservationDetail,
+      { type: "pronunciation_requested" } | { type: "section_viewed" }
+    >,
+  ) => void;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   onUserActivity?: () => void;
   currentSentenceContext: string;
@@ -332,11 +339,13 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   isPlaying,
   onClose,
   onPlayAudio,
+  onPronunciationRequested,
 }: {
   selectedWord: string | null;
   isPlaying: boolean;
   onClose: () => void;
   onPlayAudio: (text: string) => void;
+  onPronunciationRequested?: () => void;
 }) {
   return (
     <View
@@ -355,7 +364,10 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         </Text>
         {selectedWord && (
           <TouchableOpacity
-            onPress={() => onPlayAudio(selectedWord)}
+            onPress={() => {
+              onPronunciationRequested?.();
+              onPlayAudio(selectedWord);
+            }}
             className="p-2 bg-surface-card rounded-full border border-border"
             style={nativeWindFallbacks.borderDefault}
           >
@@ -855,12 +867,10 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
         </Text>
       </TouchableOpacity>
       <TouchableOpacity
-        onPress={() => {
-          if (!selectedWord) return;
-          const addToReview = onAddToReview || onMarkAsKnown;
-          addToReview(selectedWord);
-        }}
+        onPress={() => selectedWord && onAddToReview?.(selectedWord)}
+        disabled={!selectedWord || !onAddToReview}
         className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
+        style={!onAddToReview ? { opacity: 0.4 } : undefined}
       >
         <Bookmark size={16} color={colorTokens.text.inverse} />
         <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
@@ -890,6 +900,7 @@ export function DictionaryModal({
   onAddToReview,
   showVocabularyActions = true,
   onPlayAudio,
+  onLookupInteraction,
   onLookupTerm,
   onUserActivity,
   currentSentenceContext,
@@ -932,6 +943,7 @@ export function DictionaryModal({
       hideSubscription.remove();
     };
   }, [visible]);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("source:dictionary");
   const [history, setHistory] = useState<VocabularyContextItem[]>([]);
   const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -1004,9 +1016,19 @@ export function DictionaryModal({
   const handleTabChange = useCallback(
     (tab: ActiveTab) => {
       onUserActivity?.();
+      if (tab === activeTab) return;
       setActiveTab(tab);
+      onLookupInteraction?.({
+        type: "section_viewed",
+        section:
+          tab === "USAGES"
+            ? "usages"
+            : tab === "HISTORY"
+              ? "history"
+              : "dictionary",
+      });
     },
-    [onUserActivity],
+    [activeTab, onLookupInteraction, onUserActivity],
   );
 
   const lookupSourceKey = useMemo(
@@ -1061,8 +1083,6 @@ export function DictionaryModal({
   const defaultTab = useMemo<ActiveTab>(() => {
     return dictionaryTabs[0]?.key || "source:dictionary";
   }, [dictionaryTabs]);
-
-  const [activeTab, setActiveTab] = useState<ActiveTab>("source:dictionary");
 
   useEffect(() => {
     if (visible) {
@@ -1213,6 +1233,9 @@ export function DictionaryModal({
             isPlaying={isPlaying}
             onClose={onClose}
             onPlayAudio={onPlayAudio}
+            onPronunciationRequested={() =>
+              onLookupInteraction?.({ type: "pronunciation_requested" })
+            }
           />
 
           {/* Content */}

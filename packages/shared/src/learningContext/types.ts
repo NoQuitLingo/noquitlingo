@@ -216,11 +216,18 @@ export interface FocusedSentenceLearningContextFocus {
   sentences: SentenceSnippetContext[];
   currentSentence?: SentenceSnippetContext;
   selectedLookup?: LookupSelectionContext;
+  contextVisible?: boolean;
   session?: {
+    id?: string;
     current: number;
     total: number;
     completed?: number;
     mode?: string;
+  };
+  review?: {
+    phase: "answering" | "assistance" | "answered";
+    selectedAction?: string;
+    contextVisible: boolean;
   };
   help?: {
     active: boolean;

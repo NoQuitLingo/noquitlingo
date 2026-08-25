@@ -125,6 +125,46 @@ describe("reading lookup history context", () => {
   });
 });
 
+describe("review current context", () => {
+  it("keeps session, workflow phase, context visibility, and help depth", () => {
+    const surface = createFocusedSentenceLearningContextSurface({
+      id: "web:sentence-review",
+      platform: "web",
+      kind: "review",
+      resource: { type: "review_set", id: "review-item-42" },
+      sentences: ["First light arrives."],
+      session: {
+        id: "review-session-1",
+        current: 2,
+        total: 8,
+        mode: "due",
+      },
+      review: {
+        phase: "assistance",
+        selectedAction: "forgot",
+        contextVisible: true,
+      },
+      help: { active: true, stage: 3, loading: false },
+    });
+
+    expect(surface?.focus).toMatchObject({
+      type: "review",
+      session: {
+        id: "review-session-1",
+        current: 2,
+        total: 8,
+        mode: "due",
+      },
+      review: {
+        phase: "assistance",
+        selectedAction: "forgot",
+        contextVisible: true,
+      },
+      help: { active: true, stage: 3, loading: false },
+    });
+  });
+});
+
 describe.each(["web", "mobile"] as const)(
   "%s contextual lookup scene fixtures",
   (platform) => {
