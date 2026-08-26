@@ -1,6 +1,6 @@
 import { apiGet, apiPost, apiDelete, apiPatch, authFetch } from "../auth";
 
-function resolveClientTimezone(): string {
+export function resolveClientTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone?.trim() || "UTC";
   } catch {

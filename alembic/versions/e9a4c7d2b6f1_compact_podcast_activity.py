@@ -179,6 +179,98 @@ def _backfill_postgresql(connection: sa.Connection) -> None:
     connection.execute(
         sa.text(
             """
+            WITH delta_intervals AS (
+                SELECT
+                    deltas.id AS delta_id,
+                    deltas.user_id,
+                    deltas.episode_id,
+                    deltas.delta_seconds,
+                    sessions.timezone,
+                    CASE
+                        WHEN sessions.listening_mode = 'intensive'
+                            THEN 'podcast_intensive'
+                        ELSE 'podcast_normal'
+                    END AS mode,
+                    deltas.occurred_at
+                        - make_interval(secs => deltas.delta_seconds)
+                        AS interval_start,
+                    deltas.occurred_at AS interval_end
+                FROM podcast_listening_deltas AS deltas
+                JOIN podcast_listening_sessions AS sessions
+                  ON sessions.id = deltas.session_id
+                WHERE sessions.tracking_version = 2
+                  AND deltas.delta_seconds > 0
+            ),
+            dated_intervals AS (
+                SELECT
+                    intervals.*,
+                    first_local_date + offsets.day_offset AS local_date,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY intervals.delta_id
+                        ORDER BY offsets.day_offset
+                    ) AS segment_index,
+                    COUNT(*) OVER (
+                        PARTITION BY intervals.delta_id
+                    ) AS segment_count
+                FROM delta_intervals AS intervals
+                CROSS JOIN LATERAL (
+                    SELECT
+                        timezone(
+                            intervals.timezone,
+                            intervals.interval_start
+                        )::date AS first_local_date,
+                        timezone(
+                            intervals.timezone,
+                            intervals.interval_end - interval '1 microsecond'
+                        )::date AS last_local_date
+                ) AS bounds
+                CROSS JOIN LATERAL generate_series(
+                    0,
+                    bounds.last_local_date - bounds.first_local_date
+                ) AS offsets(day_offset)
+            ),
+            exact_segments AS (
+                SELECT
+                    dated.*,
+                    EXTRACT(EPOCH FROM GREATEST(
+                        interval '0 seconds',
+                        LEAST(
+                            dated.interval_end,
+                            ((dated.local_date + 1)::timestamp
+                                AT TIME ZONE dated.timezone)
+                        ) - GREATEST(
+                            dated.interval_start,
+                            (dated.local_date::timestamp
+                                AT TIME ZONE dated.timezone)
+                        )
+                    )) AS exact_seconds
+                FROM dated_intervals AS dated
+            ),
+            rounded_segments AS (
+                SELECT
+                    exact.*,
+                    CASE
+                        WHEN exact.segment_index < exact.segment_count
+                            THEN LEAST(
+                                exact.delta_seconds,
+                                GREATEST(0, ROUND(exact.exact_seconds)::integer)
+                            )
+                        ELSE 0
+                    END AS preceding_seconds
+                FROM exact_segments AS exact
+            ),
+            allocated_segments AS (
+                SELECT
+                    rounded.*,
+                    CASE
+                        WHEN rounded.segment_index = rounded.segment_count
+                            THEN rounded.delta_seconds - SUM(
+                                rounded.preceding_seconds
+                            ) OVER (PARTITION BY rounded.delta_id)
+                        ELSE rounded.preceding_seconds
+                    END AS segment_seconds
+                FROM rounded_segments AS rounded
+            )
             INSERT INTO content_activity_daily (
                 user_id,
                 source_type,
@@ -191,29 +283,22 @@ def _backfill_postgresql(connection: sa.Connection) -> None:
                 updated_at
             )
             SELECT
-                deltas.user_id,
+                segments.user_id,
                 'podcast',
-                deltas.episode_id::text,
-                CASE
-                    WHEN sessions.listening_mode = 'intensive'
-                        THEN 'podcast_intensive'
-                    ELSE 'podcast_normal'
-                END,
-                timezone(sessions.timezone, deltas.occurred_at)::date,
-                SUM(deltas.delta_seconds)::integer,
+                segments.episode_id::text,
+                segments.mode,
+                segments.local_date,
+                SUM(segments.segment_seconds)::integer,
                 0,
                 now(),
                 now()
-            FROM podcast_listening_deltas AS deltas
-            JOIN podcast_listening_sessions AS sessions
-              ON sessions.id = deltas.session_id
-            WHERE sessions.tracking_version = 2
-              AND deltas.delta_seconds > 0
+            FROM allocated_segments AS segments
+            WHERE segments.segment_seconds > 0
             GROUP BY
-                deltas.user_id,
-                deltas.episode_id,
-                sessions.listening_mode,
-                timezone(sessions.timezone, deltas.occurred_at)::date
+                segments.user_id,
+                segments.episode_id,
+                segments.mode,
+                segments.local_date
             ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date
             DO UPDATE SET
                 active_seconds = content_activity_daily.active_seconds

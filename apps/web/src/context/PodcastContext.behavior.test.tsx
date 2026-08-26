@@ -1355,6 +1355,36 @@ describe("PodcastProvider playlist completion", () => {
     expect(tracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
   });
 
+  it("keeps 5-second resume sync separate from the 15-second heartbeat", async () => {
+    await startPlaylist();
+    const tracker = mocks.trackerInstances[0];
+    tracker?.ingest.mockClear();
+    mocks.syncPosition.mockClear();
+
+    for (let step = 1; step <= 2; step += 1) {
+      await act(async () => {
+        audio.currentTime = step * 2.5;
+        audio.dispatch("timeupdate");
+        await vi.advanceTimersByTimeAsync(2_500);
+        await flushPromises();
+      });
+    }
+
+    expect(mocks.syncPosition).toHaveBeenCalled();
+    expect(tracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
+
+    for (let step = 3; step <= 6; step += 1) {
+      await act(async () => {
+        audio.currentTime = step * 2.5;
+        audio.dispatch("timeupdate");
+        await vi.advanceTimersByTimeAsync(2_500);
+        await flushPromises();
+      });
+    }
+
+    expect(tracker?.ingest).toHaveBeenCalledWith("heartbeat");
+  });
+
   it("does not heartbeat while an error retry is waiting without progress", async () => {
     await startPlaylist();
 

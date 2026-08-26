@@ -96,7 +96,7 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
   - `mode='podcast_normal'|'podcast_intensive'`
   - `local_date` is derived from the IANA timezone frozen on the listening session.
 - Overall, daily, and top-channel Podcast totals read from `content_activity_daily`; channel ranking joins its episode `source_id` to `podcast_episodes -> podcast_feeds`.
-- The former `podcast_listening_deltas` heartbeat ledger is retired. Migration `e9a4c7d2b6f1` verifies v2 session/delta totals, backfills v1 and v2 history, verifies the aggregate total, and only then drops the ledger.
+- The former `podcast_listening_deltas` heartbeat ledger is retired. Migration `e9a4c7d2b6f1` verifies v2 session/delta totals, splits historical v2 intervals across session-local midnight, backfills v1 and v2 history, verifies the aggregate total, and only then drops the ledger.
 - `podcast_listening_sessions.listening_mode` still tags `normal` vs `intensive`; API totals remain unified under `podcast` while detailed rows retain the split.
 
 ## Session Tracking V2 Contracts
@@ -117,6 +117,14 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
   - intensive mode can mark a snapshot as active through bounded transcript interaction windows (`is_interacting`) even when audio is paused.
   - `podcast_listening_sessions.total_active_seconds` is monotonic committed total.
 - Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+- Session heartbeats run every 15 seconds. The independent resume-position sync remains every 5 seconds and does not write study activity.
+
+PostgreSQL migration verification is opt-in and must target an isolated test or rehearsal database:
+
+```powershell
+$env:LUMORA_TEST_POSTGRES_URL = "postgresql://.../lumora_rehearsal"
+uv run pytest tests/integration/test_podcast_daily_activity_migration_postgres.py -m integration -v
+```
 
 ```mermaid
 flowchart LR

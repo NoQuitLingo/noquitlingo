@@ -1440,8 +1440,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
     }, 1000);
 
-    // 2. Lower-frequency Cloud Sync (15s)
-    const cloudSyncInterval = setInterval(async () => {
+    // 2. Session activity is committed on the shared 15-second cadence.
+    const sessionHeartbeatInterval = setInterval(() => {
       if (localOnlyMode) {
         return;
       }
@@ -1449,8 +1449,15 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         void sessionTrackerRef.current
           .ingest("heartbeat")
           .catch((e) => console.warn("[Podcast] Session update failed:", e));
+      }
+    }, PODCAST_SESSION_HEARTBEAT_MS);
 
-        // 2. Sync Position (Resume State)
+    // 3. Keep the resume cursor responsive without increasing activity writes.
+    const cloudSyncInterval = setInterval(async () => {
+      if (localOnlyMode) {
+        return;
+      }
+      if (isPlaying) {
         const localPos = await getLocalPosition(currentEpisode.id);
         if (localPos) {
           podcastApi
@@ -1466,7 +1473,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             .catch((e) => console.warn("[Podcast] Cloud sync failed:", e));
         }
       }
-    }, PODCAST_SESSION_HEARTBEAT_MS);
+    }, 5_000);
 
     // Save on pause (Immediate Local + Sync)
     const handlePause = async () => {
@@ -1529,6 +1536,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     return () => {
       clearInterval(localSaveInterval);
+      clearInterval(sessionHeartbeatInterval);
       clearInterval(cloudSyncInterval);
       audioRef.current?.removeEventListener("pause", handlePause);
       window.removeEventListener("beforeunload", handleBeforeUnload);

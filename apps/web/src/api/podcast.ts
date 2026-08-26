@@ -2,20 +2,16 @@
  * Podcast API client.
  */
 
-import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
+import {
+  resolveClientTimezone,
+  type PodcastCategory,
+  type PodcastDiscoveryEntry,
+} from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
 const inFlightReadRequests = new Map<string, Promise<unknown>>();
-
-function resolveClientTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone?.trim() || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
 
 interface SearchPodcastsOptions {
   limit?: number;
