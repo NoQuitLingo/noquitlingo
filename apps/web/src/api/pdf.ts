@@ -1,3 +1,8 @@
+import {
+  getSemanticBackgroundTasks,
+  visualActivity,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut } from "./auth";
 import type { ContentOcrResponse } from "./comic";
 
@@ -96,17 +101,84 @@ export const putPdfProgress = async (sourceId: string, pageIndex: number) => {
   }) as Promise<PdfProgressResponse>;
 };
 
-export const getPdfOcrStatus = async (
+type PdfOcrActivityRef = {
+  taskId: string;
+  platform: ReturnType<typeof getActivityPlatform>;
+  sourceId: string;
+  resource: { type: "pdf"; id: string };
+};
+
+const pdfOcrRefs = new Map<string, PdfOcrActivityRef>();
+const pdfOcrPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const pdfOcrKey = (sourceId: string, pageIndex: number) =>
+  `${sourceId}:${pageIndex}`;
+const hasPdfOcrTask = (taskId: string) =>
+  getSemanticBackgroundTasks().some((task) => task.id === taskId);
+
+async function fetchPdfOcrStatus(
   sourceId: string,
   pageIndex: number,
   options?: RequestInit,
-) => {
+): Promise<ContentOcrResponse> {
   return apiGet(
     `/api/content/ocr?source_id=${encodeURIComponent(
       sourceId,
     )}&target_kind=page&target_id=${encodeURIComponent(String(pageIndex))}`,
     options,
   ) as Promise<ContentOcrResponse>;
+}
+
+function observePdfOcr(key: string, response: ContentOcrResponse): void {
+  const activityRef = pdfOcrRefs.get(key);
+  if (!activityRef || !hasPdfOcrTask(activityRef.taskId)) return;
+  if (response.status === "queued" || response.status === "scanning") {
+    visualActivity.ocrProgress({
+      ...activityRef,
+      stage: response.status === "queued" ? "queued" : "processing",
+    });
+    return;
+  }
+  pdfOcrRefs.delete(key);
+  if (response.status === "ready" || response.status === "no_text") {
+    visualActivity.ocrCompleted(activityRef);
+  } else {
+    visualActivity.ocrFailed({
+      ...activityRef,
+      errorCode: "ocr_page_failed",
+    });
+  }
+}
+
+function schedulePdfOcrPoll(sourceId: string, pageIndex: number): void {
+  const key = pdfOcrKey(sourceId, pageIndex);
+  if (pdfOcrPollTimers.has(key)) return;
+  const poll = async () => {
+    pdfOcrPollTimers.delete(key);
+    const activityRef = pdfOcrRefs.get(key);
+    if (!activityRef || !hasPdfOcrTask(activityRef.taskId)) return;
+    try {
+      const response = await fetchPdfOcrStatus(sourceId, pageIndex);
+      observePdfOcr(key, response);
+      if (hasPdfOcrTask(activityRef.taskId)) {
+        pdfOcrPollTimers.set(key, setTimeout(poll, 1500));
+      }
+    } catch {
+      if (hasPdfOcrTask(activityRef.taskId)) {
+        pdfOcrPollTimers.set(key, setTimeout(poll, 5000));
+      }
+    }
+  };
+  pdfOcrPollTimers.set(key, setTimeout(poll, 1000));
+}
+
+export const getPdfOcrStatus = async (
+  sourceId: string,
+  pageIndex: number,
+  options?: RequestInit,
+) => {
+  const response = await fetchPdfOcrStatus(sourceId, pageIndex, options);
+  observePdfOcr(pdfOcrKey(sourceId, pageIndex), response);
+  return response;
 };
 
 export const scanPdfOcrPage = async (
@@ -114,7 +186,7 @@ export const scanPdfOcrPage = async (
   pageIndex: number,
   options?: RequestInit,
 ) => {
-  return apiPost(
+  const response = (await apiPost(
     "/api/content/ocr/scan",
     {
       source_id: sourceId,
@@ -123,5 +195,22 @@ export const scanPdfOcrPage = async (
       force: true,
     },
     options,
-  ) as Promise<ContentOcrResponse>;
+  )) as ContentOcrResponse;
+  const key = pdfOcrKey(sourceId, pageIndex);
+  const activityRef: PdfOcrActivityRef = {
+    taskId: `visual-ocr-page:${sourceId}:${pageIndex}:${Date.now()}`,
+    platform: getActivityPlatform(),
+    sourceId: "web:visual-ocr",
+    resource: { type: "pdf", id: sourceId },
+  };
+  pdfOcrRefs.set(key, activityRef);
+  visualActivity.ocrStarted({
+    ...activityRef,
+    stage: response.status === "queued" ? "queued" : "processing",
+  });
+  observePdfOcr(key, response);
+  if (hasPdfOcrTask(activityRef.taskId)) {
+    schedulePdfOcrPoll(sourceId, pageIndex);
+  }
+  return response;
 };

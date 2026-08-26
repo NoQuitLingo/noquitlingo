@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as prettier from "prettier";
 import ts from "typescript";
@@ -20,6 +20,10 @@ const routeRegistryPath = path.join(
   "apps/web/src/currentActivity/productActivityRoutes.json",
 );
 const appPath = path.join(repoRoot, "apps/web/src/App.tsx");
+const journeyCatalogPath = path.join(
+  repoRoot,
+  "apps/desktop/scripts/activity-journey-catalog.mjs",
+);
 const reportPath = path.join(
   repoRoot,
   "docs/local/desktop-context-hub-v1/context-coverage.md",
@@ -44,6 +48,16 @@ const PRIVACY_CLASSES = new Set([
   "local_content",
   "identifier_only",
 ]);
+const CAPABILITY_PROJECTIONS = new Set([
+  "ongoing",
+  "recent_action",
+  "ongoing_and_recent",
+  "pattern_input",
+  "diagnostic",
+  "none",
+]);
+const CAPABILITY_COVERAGE = new Set(["journey", "contract", "none"]);
+const ACTIVITY_PLATFORMS = new Set(["web", "mobile", "desktop"]);
 const NON_ACTION_ROUTE_ACTIVITY_NAMES = new Set([
   "account",
   "nav",
@@ -140,6 +154,17 @@ function stringProperty(object, name) {
   return ts.isStringLiteralLike(value) ? value.text : undefined;
 }
 
+function stringArrayProperty(object, name) {
+  const property = objectProperty(object, name);
+  if (!property) return [];
+  const value = unwrapExpression(property.initializer);
+  if (!ts.isArrayLiteralExpression(value)) return [];
+  return value.elements
+    .map((element) => unwrapExpression(element))
+    .filter((element) => ts.isStringLiteralLike(element))
+    .map((element) => element.text);
+}
+
 function exported(statement) {
   return Boolean(
     statement.modifiers?.some(
@@ -215,13 +240,13 @@ function parseDomainModule(absolutePath) {
           if (factsObject && ts.isObjectLiteralExpression(factsObject)) {
             for (const factProperty of factsObject.properties) {
               if (!ts.isPropertyAssignment(factProperty)) continue;
-              const command = propertyName(factProperty);
+              const factKey = propertyName(factProperty);
               const factObject = unwrapExpression(factProperty.initializer);
-              if (!command || !ts.isObjectLiteralExpression(factObject)) {
+              if (!factKey || !ts.isObjectLiteralExpression(factObject)) {
                 continue;
               }
               facts.push({
-                command,
+                factKey,
                 type: stringProperty(factObject, "type"),
                 projection: stringProperty(factObject, "projection"),
                 analytics: stringProperty(factObject, "analytics"),
@@ -230,7 +255,41 @@ function parseDomainModule(absolutePath) {
               });
             }
           }
-          definition = { name, domain, facts };
+          const capabilitiesProperty = objectProperty(argument, "capabilities");
+          const capabilitiesObject = capabilitiesProperty
+            ? unwrapExpression(capabilitiesProperty.initializer)
+            : undefined;
+          const capabilities = [];
+          if (
+            capabilitiesObject &&
+            ts.isObjectLiteralExpression(capabilitiesObject)
+          ) {
+            for (const capabilityProperty of capabilitiesObject.properties) {
+              if (!ts.isPropertyAssignment(capabilityProperty)) continue;
+              const capabilityKey = propertyName(capabilityProperty);
+              const capabilityObject = unwrapExpression(
+                capabilityProperty.initializer,
+              );
+              if (
+                !capabilityKey ||
+                !ts.isObjectLiteralExpression(capabilityObject)
+              ) {
+                continue;
+              }
+              capabilities.push({
+                capabilityKey,
+                id: `${domain}.${capabilityKey}`,
+                projection: stringProperty(capabilityObject, "projection"),
+                authority: stringProperty(capabilityObject, "authority"),
+                platforms: stringArrayProperty(capabilityObject, "platforms"),
+                factKeys: stringArrayProperty(capabilityObject, "factKeys"),
+                coverage: stringProperty(capabilityObject, "coverage"),
+                test: stringProperty(capabilityObject, "test"),
+                reason: stringProperty(capabilityObject, "reason"),
+              });
+            }
+          }
+          definition = { name, domain, facts, capabilities };
           continue;
         }
         if (exported(statement) && ts.isObjectLiteralExpression(initializer)) {
@@ -284,6 +343,21 @@ const facts = domainModules.flatMap((module) =>
     modulePath: module.path,
   })),
 );
+const capabilities = domainModules.flatMap((module) =>
+  module.definition.capabilities.map((capability) => ({
+    ...capability,
+    domain: module.definition.domain,
+    definitionName: module.definition.name,
+    modulePath: module.path,
+  })),
+);
+const journeyCatalogModule = await import(
+  pathToFileURL(journeyCatalogPath).href
+);
+const journeyCatalog = journeyCatalogModule.loadActivityJourneyCatalog();
+const journeyCapabilityIds = new Set(
+  journeyCatalog.scenarios.flatMap((scenario) => scenario.capabilityIds ?? []),
+);
 
 const webRuntimeFiles = listFiles(path.join(repoRoot, "apps/web/src"));
 const mobileRuntimeFiles = listFiles(path.join(repoRoot, "apps/mobile"));
@@ -298,12 +372,16 @@ const sharedTestFiles = listFiles(currentActivityRoot, { tests: true });
 
 const domainAudits = domainModules.map((module) => {
   const definition = module.definition;
-  const commands = definition.facts.map((fact) => fact.command);
+  const factKeys = definition.facts.map((fact) => fact.factKey);
+  const capabilityIds = definition.capabilities.map(
+    (capability) => capability.id,
+  );
   const factTypes = definition.facts.map((fact) => fact.type).filter(Boolean);
   const testTokens = [
     ...factTypes,
-    ...commands,
-    ...commands.map(camelToSnake),
+    ...factKeys,
+    ...factKeys.map(camelToSnake),
+    ...capabilityIds,
     ...module.capabilitySymbols,
   ];
   const testEvidence = (files) =>
@@ -314,6 +392,7 @@ const domainAudits = domainModules.map((module) => {
     ...module,
     domain: definition.domain,
     facts: definition.facts,
+    capabilities: definition.capabilities,
     registered: registeredDefinitionNames.has(definition.name),
     webRuntime: webRuntimeFiles.filter((file) =>
       referencesAny(file, module.capabilitySymbols),
@@ -356,6 +435,24 @@ for (const type of [...new Set(duplicateFactTypes)]) {
   hardGaps.push(`Activity Fact type 重复定义：${type}。`);
 }
 
+const capabilityIds = capabilities.map((capability) => capability.id);
+for (const id of capabilityIds.filter(
+  (value, index) => capabilityIds.indexOf(value) !== index,
+)) {
+  hardGaps.push(`Semantic Capability ID 重复定义：${id}。`);
+}
+const capabilityIdSet = new Set(capabilityIds);
+for (const id of journeyCapabilityIds) {
+  if (!capabilityIdSet.has(id)) {
+    hardGaps.push(`Journey 引用了未定义的 Semantic Capability：${id}。`);
+  }
+}
+const allActivityTestFiles = [
+  ...sharedTestFiles,
+  ...webTestFiles,
+  ...mobileTestFiles,
+];
+
 for (const audit of domainAudits) {
   if (!audit.domain) {
     hardGaps.push(`${audit.path} 缺少 domain。`);
@@ -367,6 +464,9 @@ for (const audit of domainAudits) {
   }
   if (audit.capabilitySymbols.length === 0) {
     hardGaps.push(`${audit.path} 没有 exported Domain Capability。`);
+  }
+  if (audit.capabilities.length === 0) {
+    hardGaps.push(`${audit.path} 没有 Semantic Capability 分类。`);
   }
   if (audit.webRuntime.length === 0) {
     hardGaps.push(
@@ -387,7 +487,7 @@ for (const audit of domainAudits) {
     );
   }
   for (const fact of audit.facts) {
-    const label = `${audit.domain}.${fact.command}`;
+    const label = `${audit.domain}.${fact.factKey}`;
     if (!fact.type || !/^.+\..+\.v\d+$/.test(fact.type)) {
       hardGaps.push(`${label} 缺少版本化 Fact type。`);
     }
@@ -403,11 +503,101 @@ for (const audit of domainAudits) {
     if (!fact.test?.trim()) {
       hardGaps.push(`${label} 缺少验证 fixture 描述。`);
     }
-    const commandOccurrences = Array.from(
-      audit.text.matchAll(new RegExp(`\\b${fact.command}\\b`, "g")),
+    const factKeyOccurrences = Array.from(
+      audit.text.matchAll(new RegExp(`\\b${fact.factKey}\\b`, "g")),
     ).length;
-    if (commandOccurrences < 2) {
+    if (factKeyOccurrences < 2) {
       hardGaps.push(`${label} 已定义但没有 projector/capability 分支。`);
+    }
+  }
+  const knownFactKeys = new Set(audit.facts.map((fact) => fact.factKey));
+  const classifiedFactKeys = new Set();
+  for (const capability of audit.capabilities) {
+    const label = capability.id;
+    if (!CAPABILITY_PROJECTIONS.has(capability.projection)) {
+      hardGaps.push(`${label} 缺少合法 Capability projection。`);
+    }
+    if (!capability.authority?.trim()) {
+      hardGaps.push(`${label} 缺少权威 acceptance boundary。`);
+    }
+    if (
+      capability.platforms.length === 0 ||
+      capability.platforms.some((platform) => !ACTIVITY_PLATFORMS.has(platform))
+    ) {
+      hardGaps.push(`${label} 缺少合法 platform 分类。`);
+    }
+    if (!CAPABILITY_COVERAGE.has(capability.coverage)) {
+      hardGaps.push(`${label} 缺少合法 coverage 分类。`);
+    }
+    if (!capability.test?.trim()) {
+      hardGaps.push(`${label} 缺少验证合同。`);
+    }
+    if (capability.projection === "none") {
+      if (capability.coverage !== "none" || !capability.reason?.trim()) {
+        hardGaps.push(
+          `${label} 的 none 分类必须同时声明 reason 和 coverage=none。`,
+        );
+      }
+    } else if (capability.coverage === "none") {
+      hardGaps.push(`${label} 有 Activity projection 却没有验证 coverage。`);
+    }
+    for (const factKey of capability.factKeys) {
+      if (!knownFactKeys.has(factKey)) {
+        hardGaps.push(`${label} 引用了未知 Fact key：${factKey}。`);
+      }
+      classifiedFactKeys.add(factKey);
+    }
+    const capabilityFactTypes = capability.factKeys
+      .map(
+        (factKey) => audit.facts.find((fact) => fact.factKey === factKey)?.type,
+      )
+      .filter(Boolean);
+    if (capability.coverage === "journey") {
+      const evidenceScenarios = journeyCatalog.scenarios.filter((scenario) =>
+        (scenario.capabilityIds ?? []).includes(capability.id),
+      );
+      if (evidenceScenarios.length === 0) {
+        hardGaps.push(
+          `${label} 缺少 deterministic Journey capability evidence。`,
+        );
+      } else {
+        const plannedFactTypes = new Set(
+          evidenceScenarios.flatMap(
+            (scenario) => scenario.expectedContext?.factTypes ?? [],
+          ),
+        );
+        for (const factType of capabilityFactTypes) {
+          if (!plannedFactTypes.has(factType)) {
+            hardGaps.push(
+              `${label} 的 Journey 未声明 Fact evidence：${factType}。`,
+            );
+          }
+        }
+      }
+    }
+    if (capability.coverage === "contract") {
+      const evidenceFiles = allActivityTestFiles.filter((file) =>
+        file.text.includes(capability.id),
+      );
+      if (evidenceFiles.length === 0) {
+        hardGaps.push(`${label} 缺少命名 contract test evidence。`);
+      } else {
+        const evidenceText = evidenceFiles.map((file) => file.text).join("\n");
+        for (const factType of capabilityFactTypes) {
+          if (!evidenceText.includes(factType)) {
+            hardGaps.push(
+              `${label} 的 contract test 未断言 Fact：${factType}。`,
+            );
+          }
+        }
+      }
+    }
+  }
+  for (const factKey of knownFactKeys) {
+    if (!classifiedFactKeys.has(factKey)) {
+      hardGaps.push(
+        `${audit.domain}.${factKey} 没有关联 Semantic Capability。`,
+      );
     }
   }
   if (!audit.text.includes("publishDomainActivityFact")) {
@@ -573,6 +763,7 @@ const reportLines = [
   "## 结论",
   "",
   `- Domain definitions：${domainAudits.length}`,
+  `- Classified Semantic Capabilities：${capabilities.length}`,
   `- Classified Activity Facts：${facts.length}`,
   `- Web/Mobile runtime parity：${domainAudits.filter((audit) => audit.webRuntime.length > 0 && audit.mobileRuntime.length > 0).length}/${domainAudits.length}`,
   `- Product routes registered：${productAppRoutes.filter((route) => routePaths.includes(route)).length}/${productAppRoutes.length}`,
@@ -592,11 +783,18 @@ const reportLines = [
   "",
   "## Domain Capability 与 Fact 分类",
   "",
-  "| Domain | Facts | Capability symbols | Web runtime | Mobile runtime | Tests |",
-  "| --- | ---: | --- | --- | --- | --- |",
+  "| Domain | Capabilities | Facts | Capability symbols | Web runtime | Mobile runtime | Tests |",
+  "| --- | ---: | ---: | --- | --- | --- | --- |",
   ...domainAudits.map(
     (audit) =>
-      `| ${escapeCell(audit.domain)} | ${audit.facts.length} | ${escapeCell(audit.capabilitySymbols.map((value) => `\`${value}\``).join("、"))} | ${escapeCell(evidenceCell(audit.webRuntime))} | ${escapeCell(evidenceCell(audit.mobileRuntime))} | ${escapeCell(evidenceCell([...audit.sharedTests, ...audit.webTests, ...audit.mobileTests]))} |`,
+      `| ${escapeCell(audit.domain)} | ${audit.capabilities.length} | ${audit.facts.length} | ${escapeCell(audit.capabilitySymbols.map((value) => `\`${value}\``).join("、"))} | ${escapeCell(evidenceCell(audit.webRuntime))} | ${escapeCell(evidenceCell(audit.mobileRuntime))} | ${escapeCell(evidenceCell([...audit.sharedTests, ...audit.webTests, ...audit.mobileTests]))} |`,
+  ),
+  "",
+  "| Semantic Capability | Projection | Authority | Platforms | Coverage | Verification contract |",
+  "| --- | --- | --- | --- | --- | --- |",
+  ...capabilities.map(
+    (capability) =>
+      `| \`${escapeCell(capability.id)}\` | \`${escapeCell(capability.projection)}\` | ${escapeCell(capability.authority)} | ${escapeCell(capability.platforms.join(", "))} | \`${escapeCell(capability.coverage)}\` | ${escapeCell(capability.test)}${capability.reason ? `<br>None reason: ${escapeCell(capability.reason)}` : ""} |`,
   ),
   "",
   "| Fact type | Projection | Analytics | Privacy | Fixture contract |",
@@ -618,7 +816,9 @@ const reportLines = [
   "## Enforcement",
   "",
   "- Consumer 只读取 `CurrentActivityContextV1` 的 `ongoing + recent`; bounded Fact/pattern 仅作为 runtime 内部证据和 advanced diagnostics。",
-  "- 每个 Fact 必须声明 Projection、Analytics、Privacy 与验证 fixture 分类。",
+  "- 每个 Semantic Capability 必须声明 authority、projection、platform、coverage 与验证合同；`none` 必须说明原因。",
+  "- 每个 Fact 必须声明 Projection、Analytics、Privacy 与验证 fixture 分类，并关联到 Semantic Capability。",
+  "- `journey` Capability 必须由 Journey Catalog 按 ID 覆盖；`contract` Capability 必须有命名测试。",
   "- 每个 Domain Capability 必须有 Web 与 Mobile 的真实 runtime 使用点。",
   "- Product route activity 必须是可回答‘正在做什么’的动作，不能只重复领域名。",
   "- Shared root 不暴露 Current Activity；调用方必须使用 `@lumoralingo/shared/current-activity`。",
@@ -664,6 +864,6 @@ if (checkOnly && hardGaps.length > 0) {
   process.exitCode = 1;
 } else {
   console.log(
-    `Current Activity coverage: ${domainAudits.length} domains, ${facts.length} classified facts, ${domainAudits.filter((audit) => audit.webRuntime.length > 0 && audit.mobileRuntime.length > 0).length}/${domainAudits.length} Web/Mobile runtime parity, ${routeAudits.length} journeys, ${hardGaps.length} blockers, ${warnings.length} warnings.`,
+    `Current Activity coverage: ${domainAudits.length} domains, ${capabilities.length} classified capabilities, ${facts.length} classified facts, ${domainAudits.filter((audit) => audit.webRuntime.length > 0 && audit.mobileRuntime.length > 0).length}/${domainAudits.length} Web/Mobile runtime parity, ${routeAudits.length} routes, ${hardGaps.length} blockers, ${warnings.length} warnings.`,
   );
 }

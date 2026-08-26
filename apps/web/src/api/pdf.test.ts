@@ -51,6 +51,14 @@ describe("pdf api", () => {
   });
 
   it("checks and scans current-page PDF OCR", async () => {
+    const readyOcr = {
+      status: "ready",
+      source_id: "pdf:book-one:0",
+      target: { kind: "page", id: "2", index: 2 },
+    };
+    vi.mocked(apiGet).mockResolvedValueOnce(readyOcr);
+    vi.mocked(apiPost).mockResolvedValueOnce(readyOcr);
+
     await getPdfOcrStatus("pdf:book-one:0", 2, { signal: undefined });
     await scanPdfOcrPage("pdf:book-one:0", 2, { signal: undefined });
 

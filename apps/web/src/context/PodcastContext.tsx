@@ -36,8 +36,10 @@ import { trackEvent } from "../utils/analyticsTracker";
 import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import {
+  createPodcastTasksActivityContribution,
   mediaActivity,
   podcastActivity,
+  usePodcastBackgroundTasks,
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
 import {
@@ -57,6 +59,7 @@ import { applyTemporaryPageIcons } from "../utils/pageIcon";
 import { useAuth } from "./AuthContext";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
 import { buildPodcastPlaybackActivityContribution } from "../currentActivity/buildPodcastPlaybackActivityContribution";
+import { getActivityPlatform } from "../currentActivity/platform";
 import { useActivitySource } from "../utils/currentActivity";
 
 interface PodcastEpisode {
@@ -427,6 +430,37 @@ function PodcastPlaybackSideEffects({
     }
   }, [currentEpisode, currentTime, duration, playbackRate]);
 
+  return null;
+}
+
+function PodcastBackgroundTaskSideEffects() {
+  const tasks = usePodcastBackgroundTasks();
+  const platform = getActivityPlatform();
+  const contribution = useMemo(
+    () =>
+      createPodcastTasksActivityContribution({
+        id: "web:podcast-background-tasks",
+        platform,
+        tasks,
+      }),
+    [platform, tasks],
+  );
+  const signature = useMemo(
+    () => JSON.stringify(contribution?.state ?? null),
+    [contribution?.state],
+  );
+
+  useActivitySource(
+    "web:podcast-background-tasks",
+    contribution
+      ? {
+          contribution,
+          role: "companion",
+          attention: "background",
+          signature,
+        }
+      : null,
+  );
   return null;
 }
 
@@ -2282,6 +2316,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   return (
     <PodcastContext.Provider value={value}>
       <PodcastPlaybackProgressContext.Provider value={playbackProgressStore}>
+        <PodcastBackgroundTaskSideEffects />
         <PodcastPlaybackSideEffects
           currentEpisode={currentEpisode}
           currentFeed={currentFeed}

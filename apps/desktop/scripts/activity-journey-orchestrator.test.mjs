@@ -24,7 +24,7 @@ import {
 const catalog = loadActivityJourneyCatalog();
 assert.equal(catalog.domains.length, 9);
 assert.equal(catalog.routes.length, 27);
-assert.equal(catalog.scenarios.length, 19);
+assert.equal(catalog.scenarios.length, 20);
 assert.equal(
   catalog.scenarios.filter((scenario) => scenario.status === "implemented")
     .length,

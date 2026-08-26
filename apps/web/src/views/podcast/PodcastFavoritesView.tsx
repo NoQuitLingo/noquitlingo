@@ -536,7 +536,11 @@ export default function PodcastFavoritesView() {
     async (episodeId: number) => {
       try {
         setRemoving((prev) => ({ ...prev, [episodeId]: true }));
-        await removePodcastFavoriteEpisode(episodeId);
+        const item = items.find((entry) => entry.episode.id === episodeId);
+        await removePodcastFavoriteEpisode(
+          item?.episode || episodeId,
+          item?.feed,
+        );
         setItems((prev) =>
           prev.filter((item) => item.episode.id !== episodeId),
         );
@@ -550,7 +554,7 @@ export default function PodcastFavoritesView() {
         setRemoving((prev) => ({ ...prev, [episodeId]: false }));
       }
     },
-    [addToast],
+    [addToast, items],
   );
 
   const handleDownloadClick = useCallback(
@@ -729,6 +733,17 @@ export default function PodcastFavoritesView() {
             );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
+          activity: {
+            episodeTitle: episode.title,
+            operation: forceRestart ? "retranscribe" : "transcribe",
+            resource: {
+              type: "podcast_episode",
+              id: String(episode.id),
+              title: episode.title,
+              sourceId: feed?.id === undefined ? undefined : String(feed.id),
+              sourceTitle: feed?.title,
+            },
+          },
         });
 
         clearRetranscribingEpisode(episode.id);

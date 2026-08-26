@@ -1,3 +1,5 @@
+import { podcastActivity } from "@lumoralingo/shared/current-activity";
+
 import { ApiError } from "../api/auth";
 import {
   addEpisodeToPodcastPlaylist,
@@ -50,7 +52,9 @@ function loadLegacyRaw(): PodcastPlaylist[] {
   }
 }
 
-function fromServerPlaylist(playlist: PodcastPlaylistResponse): PodcastPlaylist {
+function fromServerPlaylist(
+  playlist: PodcastPlaylistResponse,
+): PodcastPlaylist {
   return {
     id: playlist.id,
     name: playlist.name,
@@ -79,11 +83,13 @@ function toServerPlaylist(playlist: PodcastPlaylist): PodcastPlaylistResponse {
 }
 
 function sortPlaylists(playlists: PodcastPlaylist[]): PodcastPlaylist[] {
-  return playlists.filter((item) => !item.isDefault).sort((a, b) => {
-    const aTime = new Date(a.updatedAt).getTime();
-    const bTime = new Date(b.updatedAt).getTime();
-    return bTime - aTime;
-  });
+  return playlists
+    .filter((item) => !item.isDefault)
+    .sort((a, b) => {
+      const aTime = new Date(a.updatedAt).getTime();
+      const bTime = new Date(b.updatedAt).getTime();
+      return bTime - aTime;
+    });
 }
 
 async function importLegacyPlaylistsOnce(): Promise<void> {
@@ -122,11 +128,32 @@ export async function createPlaylist(name: string): Promise<PodcastPlaylist> {
   if (!trimmed) {
     throw new Error("Playlist name is required");
   }
-  return fromServerPlaylist(await createPodcastPlaylist(trimmed));
+  const playlist = fromServerPlaylist(await createPodcastPlaylist(trimmed));
+  podcastActivity.playlistCreated({
+    sourceId: "web:podcast-playlists",
+    resource: {
+      type: "podcast_playlist",
+      id: playlist.id,
+      title: playlist.name,
+    },
+    episodeCount: playlist.items.length,
+  });
+  return playlist;
 }
 
-export async function deletePlaylist(playlistId: string): Promise<void> {
+export async function deletePlaylist(
+  playlistId: string,
+  playlistName?: string,
+): Promise<void> {
   await deletePodcastPlaylist(playlistId);
+  podcastActivity.playlistDeleted({
+    sourceId: "web:podcast-playlists",
+    resource: {
+      type: "podcast_playlist",
+      id: playlistId,
+      title: playlistName,
+    },
+  });
 }
 
 export async function renamePlaylist(
@@ -137,7 +164,19 @@ export async function renamePlaylist(
   if (!trimmed) {
     throw new Error("Playlist name is required");
   }
-  return fromServerPlaylist(await renamePodcastPlaylist(playlistId, trimmed));
+  const playlist = fromServerPlaylist(
+    await renamePodcastPlaylist(playlistId, trimmed),
+  );
+  podcastActivity.playlistRenamed({
+    sourceId: "web:podcast-playlists",
+    resource: {
+      type: "podcast_playlist",
+      id: playlist.id,
+      title: playlist.name,
+    },
+    name: playlist.name,
+  });
+  return playlist;
 }
 
 export async function addEpisodeToPlaylist(
@@ -146,20 +185,49 @@ export async function addEpisodeToPlaylist(
   episode?: LocalPodcastEpisodeLike | null,
   feed?: LocalPodcastFeedLike | null,
 ): Promise<PodcastPlaylist> {
-  void episode;
-  void feed;
-  return fromServerPlaylist(
+  const playlist = fromServerPlaylist(
     await addEpisodeToPodcastPlaylist(playlistId, episodeId),
   );
+  const position = playlist.items.findIndex(
+    (item) => item.episodeId === episodeId,
+  );
+  podcastActivity.episodeAddedToPlaylist({
+    sourceId: "web:podcast-playlists",
+    resource: {
+      type: "podcast_episode",
+      id: String(episodeId),
+      title: episode?.title ?? undefined,
+      sourceId: feed?.id === undefined ? undefined : String(feed.id),
+      sourceTitle: feed?.title ?? undefined,
+    },
+    playlistId: playlist.id,
+    playlistName: playlist.name,
+    position: position >= 0 ? position : undefined,
+  });
+  return playlist;
 }
 
 export async function removeEpisodeFromPlaylist(
   playlistId: string,
   episodeId: number,
+  options: { emitActivity?: boolean; episodeTitle?: string } = {},
 ): Promise<PodcastPlaylist> {
-  return fromServerPlaylist(
+  const playlist = fromServerPlaylist(
     await removeEpisodeFromPodcastPlaylist(playlistId, episodeId),
   );
+  if (options.emitActivity !== false) {
+    podcastActivity.episodeRemovedFromPlaylist({
+      sourceId: "web:podcast-playlists",
+      resource: {
+        type: "podcast_episode",
+        id: String(episodeId),
+        title: options.episodeTitle,
+      },
+      playlistId: playlist.id,
+      playlistName: playlist.name,
+    });
+  }
+  return playlist;
 }
 
 export async function moveEpisodeInPlaylist(
@@ -200,6 +268,17 @@ export async function reorderEpisodeInPlaylist(
       direction,
     );
   }
+  podcastActivity.playlistReordered({
+    sourceId: "web:podcast-playlists",
+    resource: {
+      type: "podcast_playlist",
+      id: updatedPlaylist.id,
+      title: updatedPlaylist.name,
+    },
+    episodeId,
+    fromIndex,
+    toIndex,
+  });
   return updatedPlaylist;
 }
 
@@ -218,7 +297,9 @@ export async function pruneMissingEpisodesFromPlaylist(
   );
   let current = playlist;
   for (const item of missingItems) {
-    current = await removeEpisodeFromPlaylist(playlistId, item.episodeId);
+    current = await removeEpisodeFromPlaylist(playlistId, item.episodeId, {
+      emitActivity: false,
+    });
   }
 
   return { playlist: current, removedCount: missingItems.length };

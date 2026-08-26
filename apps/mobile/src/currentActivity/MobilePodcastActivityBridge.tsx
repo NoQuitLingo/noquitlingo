@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef } from "react";
+import { podcastApi } from "@lumoralingo/api";
 import { usePodcastStore } from "@lumoralingo/store";
 import {
   createPodcastPlaybackActivityContribution,
+  createPodcastTasksActivityContribution,
+  getPodcastBackgroundTasks,
   mediaActivity,
   podcastActivity,
+  podcastTaskActivity,
   useActivitySource,
+  usePodcastBackgroundTasks,
   type ActivityResourceRef,
   type LiveCaptionActivityStatus,
 } from "@lumoralingo/shared/current-activity";
@@ -13,6 +18,7 @@ import { getPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPl
 import { useMobilePodcastActivityMetadata } from "./mobilePodcastActivityMetadata";
 
 const SOURCE_ID = "mobile:podcast-playback";
+const TASK_SOURCE_ID = "mobile:podcast-background-tasks";
 const PAUSE_CONFIRMATION_DELAY_MS = 100;
 
 interface PlaybackObservation {
@@ -47,6 +53,7 @@ export function MobilePodcastActivityBridge() {
   const durationMillis = usePodcastStore((state) => state.duration);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
   const metadata = useMobilePodcastActivityMetadata();
+  const backgroundTasks = usePodcastBackgroundTasks();
   const playbackContext = getPodcastPlaybackContextSnapshot();
   const playbackSource =
     playbackContext.mode !== "single" || playbackContext.sourceName
@@ -113,6 +120,32 @@ export function MobilePodcastActivityBridge() {
     [contribution?.state],
   );
 
+  const taskContribution = useMemo(
+    () =>
+      createPodcastTasksActivityContribution({
+        id: TASK_SOURCE_ID,
+        platform: "mobile",
+        tasks: backgroundTasks,
+      }),
+    [backgroundTasks],
+  );
+  const taskSignature = useMemo(
+    () => JSON.stringify(taskContribution?.state ?? null),
+    [taskContribution?.state],
+  );
+
+  useActivitySource(
+    TASK_SOURCE_ID,
+    taskContribution
+      ? {
+          contribution: taskContribution,
+          role: "companion",
+          attention: "background",
+          signature: taskSignature,
+        }
+      : null,
+  );
+
   useActivitySource(
     SOURCE_ID,
     contribution
@@ -124,6 +157,99 @@ export function MobilePodcastActivityBridge() {
         }
       : null,
   );
+
+  const mobileTranscriptionTaskIds = useMemo(
+    () =>
+      backgroundTasks
+        .filter(
+          (task) => task.platform === "mobile" && task.kind === "transcription",
+        )
+        .map((task) => task.id)
+        .sort()
+        .join("|"),
+    [backgroundTasks],
+  );
+
+  useEffect(() => {
+    if (!mobileTranscriptionTaskIds) return;
+    let disposed = false;
+
+    const reconcile = async () => {
+      const tasks = getPodcastBackgroundTasks().filter(
+        (task) => task.platform === "mobile" && task.kind === "transcription",
+      );
+      await Promise.all(
+        tasks.map(async (task) => {
+          const episodeId = Number(task.resource.id);
+          if (!Number.isFinite(episodeId) || episodeId <= 0) return;
+          try {
+            const activeJob =
+              await podcastApi.getCurrentTranscriptionJob(episodeId);
+            if (disposed) return;
+            const activeStatus = String(activeJob?.status || "").toLowerCase();
+            const operation =
+              task.operation === "retranscribe" ? "retranscribe" : "transcribe";
+            if (activeStatus === "pending" || activeStatus === "queued") {
+              podcastTaskActivity.transcriptionStage({
+                taskId: task.id,
+                platform: task.platform,
+                sourceId: task.sourceId,
+                resource: task.resource,
+                stage: "queued",
+                operation,
+              });
+              return;
+            }
+            if (activeStatus === "processing") {
+              podcastTaskActivity.transcriptionStage({
+                taskId: task.id,
+                platform: task.platform,
+                sourceId: task.sourceId,
+                resource: task.resource,
+                stage: "transcribing",
+                operation,
+              });
+              return;
+            }
+
+            const items = await podcastApi.getEpisodesBatch([episodeId]);
+            if (disposed) return;
+            const status = String(
+              items?.[0]?.episode?.transcript_status || activeStatus,
+            ).toLowerCase();
+            const taskRef = {
+              taskId: task.id,
+              platform: task.platform,
+              sourceId: task.sourceId,
+              resource: task.resource,
+            };
+            if (status === "completed") {
+              podcastTaskActivity.transcriptionCompleted(taskRef);
+            } else if (status === "failed" || status === "cancelled") {
+              podcastTaskActivity.transcriptionFailed({
+                ...taskRef,
+                errorCode:
+                  status === "cancelled"
+                    ? "transcription_cancelled"
+                    : "transcription_failed",
+              });
+            }
+          } catch {
+            // A transient polling failure must not terminate an accepted job.
+          }
+        }),
+      );
+    };
+
+    void reconcile();
+    const interval = setInterval(() => {
+      void reconcile();
+    }, 5000);
+    return () => {
+      disposed = true;
+      clearInterval(interval);
+    };
+  }, [mobileTranscriptionTaskIds]);
 
   useEffect(() => {
     const resource = toResource(currentEpisode);

@@ -31,9 +31,11 @@ export const currentActivityFixture = Object.freeze({
   },
   podcast: {
     episodeId: "42",
+    secondEpisodeId: "43",
     feedId: "70",
     playlistId: "fixture-playlist",
     title: "Current Activity Podcast Fixture",
+    secondTitle: "Current Activity Podcast Follow-up",
   },
   audiobook: {
     id: "context-audiobook",
@@ -63,6 +65,35 @@ const FIXTURE_PAGE_SVG = Buffer.from(
     <text x="140" y="245" font-family="sans-serif" font-size="52" fill="#0f172a">Context clues matter</text>
   </svg>`,
 );
+
+function buildFixturePdf() {
+  const content = "BT /F1 48 Tf 90 640 Td (Context clues matter) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let document = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(document));
+    document += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = Buffer.byteLength(document);
+  document += `xref\n0 ${objects.length + 1}\n`;
+  document += "0000000000 65535 f \n";
+  offsets.slice(1).forEach((offset) => {
+    document += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  document +=
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n` +
+    `startxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(document);
+}
+
+const FIXTURE_PDF = buildFixturePdf();
 
 function json(body, status = 200) {
   return { kind: "json", status, body };
@@ -390,6 +421,9 @@ function commonResponse(method, url) {
   }
 
   if (url.pathname.startsWith("/api/content/asset")) {
+    if (url.searchParams.get("path") === "document.pdf") {
+      return binary(FIXTURE_PDF, "application/pdf");
+    }
     return binary(FIXTURE_PAGE_SVG, "image/svg+xml");
   }
   if (url.pathname.startsWith("/api/content/cover")) {
@@ -484,6 +518,7 @@ function readingResponse(method, url, body) {
             page_refs: [
               { index: 0, asset_path: "pages/0", width: 1000, height: 1400 },
             ],
+            document_asset_path: "document.pdf",
             capabilities: { pdf_text_layer: { available: true } },
             text_layer: {
               pages: [
@@ -894,21 +929,44 @@ function mediaResponse(method, url, body) {
     case "/api/podcast/favorites":
       return json([]);
     case "/api/podcast/playlists":
+      if (method === "POST") {
+        return json({
+          id: fixture.podcast.playlistId,
+          name: requestBody(body).name || "Fixture playlist",
+          is_default: false,
+          created_at: FIXED_AT,
+          updated_at: FIXED_AT,
+          items: [],
+        });
+      }
       return json([
         {
           id: fixture.podcast.playlistId,
           name: "Fixture playlist",
-          episode_ids: [Number(fixture.podcast.episodeId)],
+          is_default: false,
+          created_at: FIXED_AT,
+          updated_at: FIXED_AT,
+          items: [],
         },
       ]);
     case `/api/podcast/playlists/${fixture.podcast.playlistId}`:
       return json({
         id: fixture.podcast.playlistId,
-        name: "Fixture playlist",
-        episodes: [
+        name:
+          method === "PATCH"
+            ? requestBody(body).name || "Fixture playlist"
+            : "Fixture playlist",
+        is_default: false,
+        created_at: FIXED_AT,
+        updated_at: FIXED_AT,
+        items: [
           {
-            id: Number(fixture.podcast.episodeId),
-            title: fixture.podcast.title,
+            episode_id: Number(fixture.podcast.episodeId),
+            added_at: FIXED_AT,
+          },
+          {
+            episode_id: Number(fixture.podcast.secondEpisodeId),
+            added_at: FIXED_AT,
           },
         ],
       });
@@ -919,6 +977,65 @@ function mediaResponse(method, url, body) {
   if (url.pathname === "/api/content/annotations") {
     if (method === "GET") return json({ items: [] });
     return json({ id: 1, ...requestBody(body) });
+  }
+  if (url.pathname.startsWith("/api/content/annotations/")) {
+    return method === "DELETE" ? empty(204) : json({ ok: true });
+  }
+  if (url.pathname === "/api/podcast/subscribe") {
+    return json({
+      id: Number(fixture.podcast.feedId),
+      title: "Current Activity Feed",
+      rss_url: "https://example.invalid/current-activity.xml",
+    });
+  }
+  if (
+    url.pathname ===
+    `/api/podcast/episode/${fixture.podcast.episodeId}/favorite`
+  ) {
+    return json({ ok: true });
+  }
+  if (
+    url.pathname.startsWith(
+      `/api/podcast/playlists/${fixture.podcast.playlistId}/episodes/`,
+    )
+  ) {
+    return json({
+      id: fixture.podcast.playlistId,
+      name: "Fixture playlist",
+      is_default: false,
+      created_at: FIXED_AT,
+      updated_at: FIXED_AT,
+      items:
+        method === "DELETE"
+          ? [
+              {
+                episode_id: Number(fixture.podcast.secondEpisodeId),
+                added_at: FIXED_AT,
+              },
+            ]
+          : url.pathname.endsWith("/move") &&
+              requestBody(body).direction === "down"
+            ? [
+                {
+                  episode_id: Number(fixture.podcast.secondEpisodeId),
+                  added_at: FIXED_AT,
+                },
+                {
+                  episode_id: Number(fixture.podcast.episodeId),
+                  added_at: FIXED_AT,
+                },
+              ]
+            : [
+                {
+                  episode_id: Number(fixture.podcast.episodeId),
+                  added_at: FIXED_AT,
+                },
+                {
+                  episode_id: Number(fixture.podcast.secondEpisodeId),
+                  added_at: FIXED_AT,
+                },
+              ],
+    });
   }
   if (url.pathname.startsWith("/api/study-basket/")) {
     if (method === "GET") {
@@ -932,26 +1049,37 @@ function mediaResponse(method, url, body) {
   }
   if (url.pathname.endsWith("/position/sync")) return json({ ok: true });
   if (url.pathname.includes("/episodes/batch")) {
-    return json([
-      {
-        episode: {
-          id: Number(fixture.podcast.episodeId),
+    return json(
+      [
+        {
+          id: fixture.podcast.episodeId,
           title: fixture.podcast.title,
-          audio_url: `/api/podcast/episode/${fixture.podcast.episodeId}/audio`,
+        },
+        {
+          id: fixture.podcast.secondEpisodeId,
+          title: fixture.podcast.secondTitle,
+        },
+      ].map((episode) => ({
+        episode: {
+          id: Number(episode.id),
+          title: episode.title,
+          audio_url: `/api/podcast/episode/${episode.id}/audio`,
         },
         feed: {
           id: Number(fixture.podcast.feedId),
           title: "Current Activity Feed",
         },
-      },
-    ]);
+      })),
+    );
   }
   if (url.pathname.startsWith(`/api/podcast/feed/${fixture.podcast.feedId}`)) {
     return json({
       feed: {
         id: Number(fixture.podcast.feedId),
         title: "Current Activity Feed",
+        rss_url: "https://example.invalid/current-activity.xml",
       },
+      is_subscribed: false,
       episodes: [
         {
           id: Number(fixture.podcast.episodeId),

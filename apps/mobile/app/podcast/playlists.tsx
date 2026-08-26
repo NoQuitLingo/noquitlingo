@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Keyboard, Pressable, View, Text, TouchableOpacity } from "react-native";
+import {
+  Keyboard,
+  Pressable,
+  View,
+  Text,
+  TouchableOpacity,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
@@ -12,9 +18,7 @@ import {
 import { PodcastPlaylistList } from "../../src/features/podcast/PodcastPlaylistList";
 import { PodcastNewPlaylistButton } from "../../src/features/podcast/PodcastNewPlaylistButton";
 import { PodcastPlaylistEditorSheet } from "../../src/features/podcast/PodcastPlaylistEditorSheet";
-import {
-  STYLE_BORDER_BOTTOM_DEFAULT,
-} from "../../src/components/podcast/podcastStyles";
+import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
@@ -43,7 +47,7 @@ export default function PodcastPlaylistsScreen() {
 
   const handleDelete = useCallback(async (playlist: PodcastPlaylist) => {
     try {
-      await deletePlaylist(playlist.id);
+      await deletePlaylist(playlist.id, playlist.name);
       setPlaylists((current) =>
         current.filter((item) => item.id !== playlist.id),
       );

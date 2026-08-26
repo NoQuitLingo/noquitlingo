@@ -15,7 +15,9 @@ import type {
   ActivitySceneKind,
   LiveCaptionActivityStatus,
   PlaybackActivityState,
+  PodcastBackgroundTaskActivity,
   PodcastPlaybackActivityState,
+  SemanticBackgroundTaskActivity,
 } from "./types";
 
 interface BaseContributionInput {
@@ -283,6 +285,84 @@ export function createPodcastPlaybackActivityContribution(
             recentText: recentText.slice(-5),
           }
         : undefined,
+    },
+  };
+}
+
+const PODCAST_TASK_LIMIT = 8;
+
+export function createPodcastTasksActivityContribution(input: {
+  id: string;
+  platform: ActivityPlatform;
+  tasks: readonly PodcastBackgroundTaskActivity[];
+  updatedAt?: string;
+}): ActivityContributionV1 | null {
+  const tasks = input.tasks
+    .filter((task) => task.platform === input.platform)
+    .slice(0, PODCAST_TASK_LIMIT);
+  if (!input.id.trim() || tasks.length === 0) return null;
+  const current = tasks[0]!;
+  return {
+    id: input.id,
+    platform: input.platform,
+    domain: "podcast",
+    activity: "background_tasks",
+    title: "Podcast background tasks",
+    priority: 10,
+    updatedAt: input.updatedAt || current.updatedAt,
+    resource: current.resource,
+    state: {
+      type: "podcast_tasks",
+      tasks: tasks.map((task) => ({
+        ...task,
+        progress:
+          typeof task.progress === "number" && Number.isFinite(task.progress)
+            ? Math.max(0, Math.min(1, task.progress))
+            : undefined,
+      })),
+    },
+  };
+}
+
+export function createSemanticTasksActivityContribution(input: {
+  id: string;
+  platform: ActivityPlatform;
+  domain: SemanticBackgroundTaskActivity["domain"];
+  tasks: readonly SemanticBackgroundTaskActivity[];
+  updatedAt?: string;
+}): ActivityContributionV1 | null {
+  const tasks = input.tasks
+    .filter(
+      (task) =>
+        task.platform === input.platform && task.domain === input.domain,
+    )
+    .slice(0, PODCAST_TASK_LIMIT);
+  if (!input.id.trim() || tasks.length === 0) return null;
+  const current = tasks[0]!;
+  return {
+    id: input.id,
+    platform: input.platform,
+    domain: input.domain,
+    activity: "background_tasks",
+    title:
+      input.domain === "visual"
+        ? "Visual processing tasks"
+        : "Library indexing tasks",
+    priority: 10,
+    updatedAt: input.updatedAt || current.updatedAt,
+    resource: current.resource,
+    state: {
+      type: "generic",
+      kind: "background_tasks",
+      data: {
+        tasks: tasks.map((task) => ({
+          ...task,
+          progress:
+            typeof task.progress === "number" && Number.isFinite(task.progress)
+              ? Math.max(0, Math.min(1, task.progress))
+              : undefined,
+        })),
+      },
     },
   };
 }

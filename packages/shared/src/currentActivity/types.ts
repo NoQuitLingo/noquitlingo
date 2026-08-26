@@ -188,6 +188,45 @@ export interface PodcastPlaybackActivityState {
   };
 }
 
+export type PodcastBackgroundTaskStage =
+  | "queued"
+  | "downloading"
+  | "paused"
+  | "transcribing"
+  | "saving";
+
+export interface PodcastBackgroundTaskActivity {
+  id: string;
+  kind: "download" | "transcription";
+  platform: ActivityPlatform;
+  sourceId: string;
+  resource: ActivityResourceRef;
+  stage: PodcastBackgroundTaskStage;
+  progress?: number;
+  operation?: "download" | "transcribe" | "retranscribe";
+  startedAt: string;
+  updatedAt: string;
+}
+
+export interface SemanticBackgroundTaskActivity {
+  id: string;
+  domain: "visual" | "library";
+  activity: "content_ocr" | "content_index";
+  platform: ActivityPlatform;
+  sourceId: string;
+  resource: ActivityResourceRef;
+  stage: "queued" | "processing" | "saving";
+  progress?: number;
+  operation: "ocr" | "refresh_index";
+  startedAt: string;
+  updatedAt: string;
+}
+
+export interface PodcastTasksActivityState {
+  type: "podcast_tasks";
+  tasks: PodcastBackgroundTaskActivity[];
+}
+
 export interface FocusedSentenceActivityState {
   type: "sentence_study" | "review";
   sentences: SentenceSnippetActivityState[];
@@ -233,6 +272,7 @@ export type ActivityState =
   | ReadingActivityState
   | MediaActivityState
   | PodcastPlaybackActivityState
+  | PodcastTasksActivityState
   | FocusedSentenceActivityState
   | VisualTextRegionActivityState
   | GenericActivityState;

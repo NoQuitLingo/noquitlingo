@@ -736,21 +736,34 @@ Every internal Fact explicitly declares:
 - privacy classification;
 - semantic validation fixture.
 
-### 13.3 Evidence generated from definitions
+### 13.3 Persisted capability manifest and evidence
 
-Coverage comes from Domain Capability and Fact definitions used by the runtime. It must not depend on a separate interaction list that requires someone to remember to update it.
+Coverage comes from the Domain Capability and Fact definitions used by the runtime. It must not depend on a separate interaction list that requires someone to remember to update it.
 
-The Gate checks:
+Each module under `packages/shared/src/currentActivity/domains/` owns an `ActivityDomainDefinition`. Its `capabilities` map declares the capability's authority, projection, supported platforms, associated typed Facts, coverage mode, and verification contract. `getActivityCapabilityDefinitions()` is the single registry view consumed by tests and tooling. A capability uses exactly one evidence mode:
 
-- every command and Fact is classified;
+- `journey`: deterministic Electron evidence must name the capability and explicitly assert every associated Fact type;
+- `contract`: a focused executable contract must assert every associated Fact type and any cross-route task lifetime;
+- `none`: no Context projection is intended, and the definition must provide the reason.
+
+Every Fact belongs to a capability. `pnpm context:coverage:check` rejects unknown capability IDs, orphan Facts, capabilities with missing evidence, Journey or contract evidence that omits an associated Fact, and Web/Mobile parity gaps. Route and state coverage cannot hide a semantic recall gap.
+
+The V1 closeout baseline is 9 domains, 60 classified capabilities, 79 classified Facts, 9/9 Web/Mobile runtime parity, and 27 registered routes, with zero blockers or warnings. Its deterministic Electron baseline is 20/20 scenarios, 71/71 states, 59/59 planned semantic controls, and zero findings.
+
+The Gate also checks:
+
+- every capability and Fact is classified;
 - activity and Analytics projectors exhaustively handle their unions;
 - applicable scenarios cover success, failure, no-op, duplicate callbacks, and stale or late results;
-- Web and Mobile parity for Shared domains;
 - Context bounds and forbidden fields;
 - direct-emission dependency restrictions;
 - representative end-to-end outcomes.
 
-### 13.4 Runtime diagnostics
+### 13.4 Route-independent background work
+
+Downloads, transcription, OCR, and Library indexing are not page state. Their authoritative producers publish bounded task snapshots through the Podcast or semantic task registry. Web and Mobile root bridges project those registries as companion sources, so navigation cannot erase legitimate Ongoing Activity. Terminal success, cancellation, and failure remove the task and publish one bounded Recent Action; runtime or account reset clears every task registry. Raw provider and backend error text is never part of the task snapshot or terminal Fact.
+
+### 13.5 Runtime diagnostics
 
 Diagnostics retain only bounded counters, not content history:
 

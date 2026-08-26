@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { visualActivity } from "@lumoralingo/shared/current-activity";
 
 import {
   createContentAnnotation,
@@ -208,6 +209,14 @@ export const usePdfAnnotations = ({
             exact: textSelection.text,
           },
         });
+        visualActivity.pdfHighlightCreated({
+          sourceId: "web:pdf-annotations",
+          resource: { type: "pdf", id: sourceId },
+          annotationId: created.id,
+          pageIndex: created.page_index,
+          color: created.color,
+          text: created.text,
+        });
         if (sourceId !== sourceIdRef.current) return;
         setAnnotations((previous) => [...previous, created]);
         clearSelection();
@@ -235,6 +244,17 @@ export const usePdfAnnotations = ({
     setAnnotations((items) => items.filter((item) => !ids.includes(item.id)));
     try {
       await Promise.all(ids.map((id) => deleteContentAnnotation(id)));
+      if (deleteSourceId) {
+        for (const annotationId of ids) {
+          const annotation = previous.find((item) => item.id === annotationId);
+          visualActivity.pdfHighlightRemoved({
+            sourceId: "web:pdf-annotations",
+            resource: { type: "pdf", id: deleteSourceId },
+            annotationId,
+            pageIndex: annotation?.page_index,
+          });
+        }
+      }
       if (deleteSourceId === sourceIdRef.current) clearSelection();
     } catch {
       if (deleteSourceId !== sourceIdRef.current) return;
@@ -255,6 +275,14 @@ export const usePdfAnnotations = ({
       );
       try {
         await deleteContentAnnotation(annotationId);
+        if (deleteSourceId) {
+          visualActivity.pdfHighlightRemoved({
+            sourceId: "web:pdf-annotations",
+            resource: { type: "pdf", id: deleteSourceId },
+            annotationId,
+            pageIndex: deletedAnnotation.page_index,
+          });
+        }
         if (deleteSourceId !== sourceIdRef.current) return;
         setPendingDeleteHighlightId((current) =>
           current === annotationId ? null : current,

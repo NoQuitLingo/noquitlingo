@@ -23,10 +23,21 @@ export const activityDomainDefinitions = [
 
 export function getActivityFactDefinitions() {
   return activityDomainDefinitions.flatMap((domain) =>
-    Object.entries(domain.facts).map(([command, fact]) => ({
+    Object.entries(domain.facts).map(([factKey, fact]) => ({
       domain: domain.domain,
-      command,
+      factKey,
       ...fact,
+    })),
+  );
+}
+
+export function getActivityCapabilityDefinitions() {
+  return activityDomainDefinitions.flatMap((domain) =>
+    Object.entries(domain.capabilities).map(([capabilityKey, capability]) => ({
+      id: `${domain.domain}.${capabilityKey}`,
+      domain: domain.domain,
+      capabilityKey,
+      ...capability,
     })),
   );
 }

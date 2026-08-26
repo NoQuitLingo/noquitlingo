@@ -91,6 +91,83 @@ export const lookupActivityDefinition = defineActivityDomain({
       test: "fact follows accepted enrollment mutation",
     },
   },
+  capabilities: {
+    inspectTerm: {
+      projection: "ongoing",
+      authority: "active shared lookup inspector state",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "journey",
+      test: "term, section, style, and operation statuses remain bounded",
+    },
+    pronunciation: {
+      projection: "recent_action",
+      authority: "explicit lookup pronunciation request",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["pronunciationRequested"],
+      coverage: "journey",
+      test: "target and explicit trigger remain distinct",
+    },
+    navigation: {
+      projection: "ongoing_and_recent",
+      authority: "applied lookup section, related-term, or style transition",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [
+        "sectionViewed",
+        "relatedTermSelected",
+        "explanationStyleSelected",
+      ],
+      coverage: "journey",
+      test: "target and accepted section, term, or style survive projection",
+    },
+    visualization: {
+      projection: "ongoing_and_recent",
+      authority:
+        "lookup visualization request and active-session terminal result",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [
+        "visualizationRequested",
+        "visualizationCompleted",
+        "visualizationFailed",
+      ],
+      coverage: "journey",
+      test: "success, failure, and stale terminal responses remain distinct",
+    },
+    followUp: {
+      projection: "ongoing_and_recent",
+      authority: "contextual lookup turn accepted by the shared conversation",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["followUpSubmitted", "followUpCompleted", "followUpFailed"],
+      coverage: "journey",
+      test: "turn, retry, terminal status, and lookup target remain explicit",
+    },
+    mastery: {
+      projection: "recent_action",
+      authority: "accepted lexical mastery mutation",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["masteryChanged"],
+      coverage: "journey",
+      test: "known and unknown outcomes preserve term and resulting mastery",
+    },
+    reviewEnrollment: {
+      projection: "recent_action",
+      authority: "accepted vocabulary review enrollment mutation",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["reviewEnrolled"],
+      coverage: "journey",
+      test: "enrollment preserves the exact term and accepted outcome",
+    },
+    evidencePersistence: {
+      projection: "none",
+      authority: "lookup Evidence persistence",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "none",
+      test: "Evidence persistence does not duplicate semantic lookup actions",
+      reason:
+        "Persistence is evidence-owned; the semantic lookup and accepted mutations are projected separately.",
+    },
+  },
 } as const);
 
 function resource(observation: LookupObservation): ActivityResourceRef {

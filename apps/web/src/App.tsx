@@ -6,6 +6,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
+import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import {
@@ -568,6 +569,10 @@ function DesktopRuntimeGate({ children }: { children: ReactNode }) {
 
 function RuntimeScopedApp() {
   const desktopRuntime = useDesktopRuntime();
+  useSemanticBackgroundActivitySources(
+    desktopRuntime.isDesktop ? "desktop" : "web",
+    "web",
+  );
   const routeContent = (
     <>
       <RouteActivityBridge />

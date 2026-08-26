@@ -27,7 +27,9 @@ import {
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
-import MobileRealtimeConversationPanel from "../components/MobileRealtimeConversationPanel";
+import MobileRealtimeConversationPanel, {
+  type ConversationPhase,
+} from "../components/MobileRealtimeConversationPanel";
 
 type VoicePracticeMode = "scenario" | "reading";
 
@@ -54,6 +56,8 @@ export default function VoiceScreen() {
   const router = useRouter();
   const [connectionState, setConnectionState] =
     useState<RealtimeConversationConnectionState>("disconnected");
+  const [conversationPhase, setConversationPhase] =
+    useState<ConversationPhase>("idle");
   const [practiceMode, setPracticeMode] =
     useState<VoicePracticeMode>("scenario");
   const [topic, setTopic] = useState("daily life");
@@ -127,6 +131,7 @@ export default function VoiceScreen() {
         data: {
           mode: practiceMode,
           connectionState,
+          phase: conversationPhase,
           topic: practiceMode === "scenario" ? topic : undefined,
           tense: practiceMode === "scenario" ? tense : undefined,
         },
@@ -135,6 +140,7 @@ export default function VoiceScreen() {
     [
       connected,
       connectionState,
+      conversationPhase,
       practiceMode,
       tense,
       topic,
@@ -146,7 +152,7 @@ export default function VoiceScreen() {
     contribution: voiceActivityContribution,
     role: "primary",
     attention: connected ? "focused" : "visible",
-    signature: `${practiceMode}:${voiceActivityResource.id}:${connectionState}:${topic}:${tense}`,
+    signature: `${practiceMode}:${voiceActivityResource.id}:${connectionState}:${conversationPhase}:${topic}:${tense}`,
   });
 
   const handleConversationTranscript = useCallback(
@@ -308,6 +314,7 @@ export default function VoiceScreen() {
             caption="Continuous conversation · live transcripts · natural barge-in"
             initialInstruction={systemInstruction}
             onConnectionStateChange={setConnectionState}
+            onPhaseChange={setConversationPhase}
             onSessionStarted={trackSessionStart}
             onTranscript={handleConversationTranscript}
             showInstruction={false}

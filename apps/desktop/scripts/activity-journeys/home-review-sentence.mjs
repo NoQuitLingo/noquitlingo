@@ -144,11 +144,14 @@ export default createFixtureActivityScenario({
       },
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL((url) => url.pathname === "/weak-points");
-        await waitForPrimary({
+        const expected = {
           sourceId: "web:weak-points",
           domain: "insights",
           activity: "inspecting",
-        });
+        };
+        await waitForPrimary(expected);
+        await page.waitForTimeout(500);
+        await waitForPrimary(expected);
       },
     });
 

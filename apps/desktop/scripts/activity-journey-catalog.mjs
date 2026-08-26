@@ -67,6 +67,7 @@ function fixtureScenario({
   primarySourceIds = [],
   factTypes = [],
   recentTypes = factTypes,
+  capabilityIds = [],
   mutation = "ephemeral_session",
   tags = [],
 }) {
@@ -91,6 +92,7 @@ function fixtureScenario({
     states,
     controls,
     expectedContext: { primarySourceIds, factTypes, recentTypes },
+    capabilityIds,
     tags: ["deterministic-fixture", ...tags],
   };
 }
@@ -168,6 +170,7 @@ const activityJourneyScenarios = [
       "web:sentence-review",
     ],
     factTypes: ["review.session_started.v1"],
+    capabilityIds: ["review.activeReview", "review.sessionLifecycle"],
     tags: ["navigation", "mode-selection"],
   }),
   ...["forgot", "remembered", "easy"].map((answer) =>
@@ -197,6 +200,10 @@ const activityJourneyScenarios = [
         ),
       ],
       primarySourceIds: ["web:sentence-review"],
+      capabilityIds:
+        answer === "forgot"
+          ? ["review.answer", "review.assistance"]
+          : ["review.answer"],
       factTypes:
         answer === "forgot"
           ? [
@@ -244,6 +251,12 @@ const activityJourneyScenarios = [
       control("skip-review-help", "review.sentences", "Continue"),
     ],
     primarySourceIds: ["web:sentence-review"],
+    capabilityIds: [
+      "review.contextualLookup",
+      "review.assistance",
+      "review.contextReveal",
+      "review.audioPlayback",
+    ],
     factTypes: [
       "review.session_started.v1",
       "review.context_revealed.v1",
@@ -275,6 +288,7 @@ const activityJourneyScenarios = [
       ),
     ],
     primarySourceIds: ["web:sentence-review", "web:review-hub"],
+    capabilityIds: ["review.sessionLifecycle"],
     factTypes: ["review.session_started.v1", "review.session_exited.v1"],
     tags: ["terminal", "exit"],
   }),
@@ -299,6 +313,7 @@ const activityJourneyScenarios = [
       control("complete-article-review", "reading.article", "Complete & Next"),
     ],
     primarySourceIds: ["web:review-hub", "web:reading-mode"],
+    capabilityIds: ["review.activeReview", "review.sessionLifecycle"],
     factTypes: ["review.session_started.v1", "review.session_completed.v1"],
     tags: ["article", "terminal"],
   }),
@@ -324,6 +339,13 @@ const activityJourneyScenarios = [
       control("complete-podcast-review", "podcast.review", "Complete Review"),
     ],
     primarySourceIds: ["web:review-hub", "web:podcast-review"],
+    capabilityIds: [
+      "review.activeReview",
+      "review.answer",
+      "review.contextReveal",
+      "review.sessionLifecycle",
+      "media.segmentReplay",
+    ],
     factTypes: [
       "review.session_started.v1",
       "review.context_revealed.v1",
@@ -370,6 +392,17 @@ const activityJourneyScenarios = [
       control("enroll-lookup-review", "reading.article", "Add to Review"),
     ],
     primarySourceIds: ["web:reading-mode"],
+    capabilityIds: [
+      "reading.activeReading",
+      "reading.contextualLookup",
+      "lookup.inspectTerm",
+      "lookup.pronunciation",
+      "lookup.navigation",
+      "lookup.visualization",
+      "lookup.followUp",
+      "lookup.mastery",
+      "lookup.reviewEnrollment",
+    ],
     factTypes: [
       "reading.lookup_opened.v1",
       "lookup.pronunciation_requested.v1",
@@ -421,6 +454,7 @@ const activityJourneyScenarios = [
       ),
     ],
     primarySourceIds: ["web:reading-mode"],
+    capabilityIds: ["lookup.visualization", "lookup.followUp"],
     factTypes: [
       "reading.lookup_opened.v1",
       "lookup.visualization_requested.v1",
@@ -483,6 +517,13 @@ const activityJourneyScenarios = [
       control("accept-sentence-study-help", "sentence_study.session", "Got it"),
     ],
     primarySourceIds: ["web:sentence-study"],
+    capabilityIds: [
+      "sentence_study.activeSession",
+      "sentence_study.contextualLookup",
+      "sentence_study.assistance",
+      "sentence_study.response",
+      "sentence_study.sessionLifecycle",
+    ],
     factTypes: [
       "sentence_study.session_started.v1",
       "sentence_study.lookup_opened.v1",
@@ -521,6 +562,7 @@ const activityJourneyScenarios = [
       ),
     ],
     primarySourceIds: ["web:sentence-study"],
+    capabilityIds: ["sentence_study.sessionLifecycle"],
     factTypes: [
       "sentence_study.session_started.v1",
       "sentence_study.session_exited.v1",
@@ -555,6 +597,7 @@ const activityJourneyScenarios = [
       control("select-reading-assistance-stage", "reading.article", "Stage 2"),
     ],
     primarySourceIds: ["web:source-library", "web:reading-mode"],
+    capabilityIds: ["reading.activeReading", "reading.assistance"],
     factTypes: ["reading.assistance_requested.v1"],
     tags: ["assistance", "stages"],
   }),
@@ -596,6 +639,13 @@ const activityJourneyScenarios = [
       "web:audiobook-library",
       "web:audiobook-player",
       "web:unified-player",
+    ],
+    capabilityIds: [
+      "media.focusedPlayback",
+      "media.contextualLookup",
+      "media.sentenceBookmark",
+      "media.unclearMark",
+      "media.segmentReplay",
     ],
     factTypes: [
       "media.sentence_bookmarked.v1",
@@ -662,6 +712,12 @@ const activityJourneyScenarios = [
       "web:podcast-playlist",
       "web:podcast-library",
     ],
+    capabilityIds: [
+      "podcast.playbackLifecycle",
+      "podcast.playbackRate",
+      "podcast.liveCaptions",
+      "media.playbackRewind",
+    ],
     factTypes: [
       "podcast.playback_started.v1",
       "podcast.playback_paused.v1",
@@ -673,6 +729,106 @@ const activityJourneyScenarios = [
       "podcast.playback_completed.v1",
     ],
     tags: ["playback", "companion", "captions", "terminal"],
+  }),
+  fixtureScenario({
+    id: "podcast.semantic-mutations",
+    title: "Podcast accepted semantic mutations",
+    domain: "podcast",
+    module: "./activity-journeys/podcast-semantic-mutations.mjs",
+    routes: [
+      "podcast.feed",
+      "podcast.library",
+      "podcast.playlists",
+      "podcast.playlist",
+    ],
+    states: [
+      state(
+        "podcast.feed-mutations",
+        "podcast.feed",
+        "open-podcast-feed-mutations",
+      ),
+      state(
+        "podcast.playlist-mutations",
+        "podcast.playlist",
+        "open-podcast-playlist-mutations",
+      ),
+      state(
+        "podcast.playlist-management",
+        "podcast.playlists",
+        "open-podcast-playlist-management",
+      ),
+      state(
+        "podcast.library-unsubscribe",
+        "podcast.library",
+        "unsubscribe-podcast-feed",
+      ),
+    ],
+    controls: [
+      control("subscribe-podcast-feed", "podcast.feed", "Subscribe"),
+      control("favorite-podcast-episode", "podcast.feed", "Add to favorites"),
+      control(
+        "unfavorite-podcast-episode",
+        "podcast.feed",
+        "Remove from favorites",
+      ),
+      control(
+        "add-podcast-episode-to-playlist",
+        "podcast.feed",
+        "Add to playlist",
+      ),
+      control(
+        "reorder-podcast-playlist",
+        "podcast.playlist",
+        "Reorder Current Activity Podcast Fixture",
+      ),
+      control(
+        "remove-podcast-episode-from-playlist",
+        "podcast.playlist",
+        "Remove Current Activity Podcast Fixture",
+      ),
+      control(
+        "rename-podcast-playlist",
+        "podcast.playlists",
+        "Rename playlist Fixture playlist",
+      ),
+      control("create-podcast-playlist", "podcast.playlists", "New Playlist"),
+      control(
+        "delete-podcast-playlist",
+        "podcast.playlists",
+        "Delete playlist Fixture playlist",
+      ),
+      control(
+        "unsubscribe-podcast-feed",
+        "podcast.library",
+        "Unsubscribe from Current Activity Feed",
+        { role: "menuitem" },
+      ),
+    ],
+    primarySourceIds: [
+      "web:podcast-feed",
+      "web:podcast-playlist",
+      "web:podcast-playlists",
+      "web:podcast-library",
+    ],
+    capabilityIds: [
+      "podcast.favorites",
+      "podcast.playlistMembership",
+      "podcast.playlistManagement",
+      "podcast.subscriptions",
+    ],
+    factTypes: [
+      "podcast.favorite_added.v1",
+      "podcast.favorite_removed.v1",
+      "podcast.episode_added_to_playlist.v1",
+      "podcast.episode_removed_from_playlist.v1",
+      "podcast.playlist_created.v1",
+      "podcast.playlist_renamed.v1",
+      "podcast.playlist_deleted.v1",
+      "podcast.playlist_reordered.v1",
+      "podcast.feed_subscribed.v1",
+      "podcast.feed_unsubscribed.v1",
+    ],
+    tags: ["podcast", "mutations", "accepted-outcomes", "semantic-recall"],
   }),
   fixtureScenario({
     id: "podcast.caption-failure",
@@ -696,6 +852,7 @@ const activityJourneyScenarios = [
       control("fail-podcast-live-captions", "podcast.library", "Live CC"),
     ],
     primarySourceIds: ["web:podcast-library"],
+    capabilityIds: ["podcast.liveCaptions"],
     factTypes: [
       "podcast.playback_started.v1",
       "podcast.live_captions_failed.v1",
@@ -719,6 +876,12 @@ const activityJourneyScenarios = [
       control("open-comic-ocr-lookup", "comic.reader", "Context"),
     ],
     primarySourceIds: ["web:comic-library", "web:comic-reader"],
+    capabilityIds: [
+      "library.browseLibrary",
+      "library.openItem",
+      "visual.activeVisualReading",
+      "visual.comicLookup",
+    ],
     factTypes: ["library.item_opened.v1", "comic.lookup_opened.v1"],
     tags: ["library", "comic", "ocr", "lookup"],
   }),
@@ -736,11 +899,25 @@ const activityJourneyScenarios = [
       ),
       state("pdf.reader", "pdf.reader", "open-pdf-reader-fixture"),
       state("pdf.lookup", "pdf.reader", "open-pdf-text-lookup"),
+      state("pdf.highlighted", "pdf.reader", "create-pdf-highlight"),
     ],
-    controls: [control("open-pdf-text-lookup", "pdf.reader", "Context")],
+    controls: [
+      control("open-pdf-text-lookup", "pdf.reader", "Lookup"),
+      control("create-pdf-highlight", "pdf.reader", "Highlight Yellow"),
+      control("remove-pdf-highlight", "pdf.reader", "Delete highlight 1"),
+    ],
     primarySourceIds: ["web:mobile-pdf-reader", "web:pdf-reader"],
-    factTypes: ["pdf.lookup_opened.v1"],
-    tags: ["pdf", "text-layer", "lookup"],
+    capabilityIds: [
+      "visual.activeVisualReading",
+      "visual.pdfLookup",
+      "visual.pdfAnnotations",
+    ],
+    factTypes: [
+      "pdf.lookup_opened.v1",
+      "pdf.highlight_created.v1",
+      "pdf.highlight_removed.v1",
+    ],
+    tags: ["pdf", "text-layer", "lookup", "annotations"],
   }),
   fixtureScenario({
     id: "voice-practice.response",
@@ -763,6 +940,7 @@ const activityJourneyScenarios = [
       control("continue-voice-practice", "voice.practice", "GOT IT"),
     ],
     primarySourceIds: ["web:voice-practice"],
+    capabilityIds: ["voice.activePractice", "voice.acceptedResponse"],
     factTypes: ["voice.practice_response_recorded.v1"],
     tags: ["voice", "accepted-response"],
   }),
@@ -828,6 +1006,18 @@ export function validateActivityJourneyCatalog(catalog) {
       (scenarioControl) => scenarioControl.stepId,
       `${scenario.id} control step id`,
     );
+    assertUnique(
+      scenario.capabilityIds ?? [],
+      (capabilityId) => capabilityId,
+      `${scenario.id} capability id`,
+    );
+    for (const capabilityId of scenario.capabilityIds ?? []) {
+      assert(
+        typeof capabilityId === "string" &&
+          /^[a-z_]+\.[A-Za-z0-9]+$/.test(capabilityId),
+        `${scenario.id}: invalid capability id ${capabilityId}`,
+      );
+    }
     for (const scenarioState of scenario.states ?? []) {
       assert(
         routeIds.has(scenarioState.routeId),
@@ -847,7 +1037,7 @@ export function validateActivityJourneyCatalog(catalog) {
 export function loadActivityJourneyCatalog() {
   return validateActivityJourneyCatalog({
     schemaVersion: 1,
-    revision: 2,
+    revision: 4,
     domains: activityJourneyDomains,
     routes: loadProductRoutes(),
     scenarios: activityJourneyScenarios,

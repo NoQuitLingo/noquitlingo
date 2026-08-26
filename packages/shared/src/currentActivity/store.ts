@@ -1,3 +1,5 @@
+import { resetPodcastBackgroundTasks } from "./domains/podcastTaskStore";
+import { resetSemanticBackgroundTasks } from "./domains/semanticTaskStore";
 import { DEFAULT_CURRENT_ACTIVITY_LIMITS } from "./limits";
 import {
   reduceRepeatedMediaSegmentPatterns,
@@ -360,6 +362,8 @@ export function getCurrentActivityRuntimeEpoch(): number {
 }
 
 export function resetCurrentActivityRuntime(): void {
+  resetPodcastBackgroundTasks();
+  resetSemanticBackgroundTasks();
   state.sources.clear();
   state.recentFacts = [];
   state.factIds.clear();
@@ -390,6 +394,8 @@ export function getCurrentActivityTransportSnapshot(): CurrentActivityTransportS
 }
 
 export function clearCurrentActivityForTest(): void {
+  resetPodcastBackgroundTasks();
+  resetSemanticBackgroundTasks();
   clearExpiryTimer();
   state.sources.clear();
   state.recentFacts = [];

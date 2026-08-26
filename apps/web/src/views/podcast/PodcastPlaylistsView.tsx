@@ -137,7 +137,7 @@ export default function PodcastPlaylistsView() {
 
     try {
       setDeletingPlaylistId(playlist.id);
-      await deletePlaylist(playlist.id);
+      await deletePlaylist(playlist.id, playlist.name);
       setPlaylists((current) =>
         current.filter((item) => item.id !== playlist.id),
       );

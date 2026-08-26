@@ -141,6 +141,14 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
 - Podcast surfaces that render many backend artwork URLs must use the shared `PodcastArtworkImage` queue. Keep artwork low-priority and bounded so slow cache misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
 
+## Current Activity authority
+
+- Favorites, subscriptions, and playlist mutations publish Current Activity Facts only after the accepted API or persisted-store boundary. IDs are required; bounded Episode, Feed, and Playlist titles may enrich the resource.
+- Download and transcription Ongoing Activity comes from the shared Podcast task registry, not a page-local array. Web `PodcastProvider` and the Mobile root bridge project it as a companion so route changes do not erase active work.
+- Every terminal download or transcription outcome removes its task reference and publishes exactly one completed, cancelled, or failed Fact. Runtime/account reset clears the registry. Restored durable jobs must repopulate the same registry rather than inventing a second task source.
+- Failure Facts use bounded codes only. Never place provider/backend messages, request metadata, local paths, tokens, OPML content, transcript content, or arbitrary responses in Current Activity.
+- `packages/shared/src/currentActivity/domains/podcast.ts` is the capability and Fact manifest. `pnpm context:coverage:check` must pass after adding or changing a Podcast mutation.
+
 ## Podcast Artwork Recovery
 
 - Artwork downloads use the configured outbound proxy first. If that attempt raises an `httpx.TransportError`, retry exactly once without environment proxies; explicit upstream HTTP status failures and validation failures do not trigger direct retry.

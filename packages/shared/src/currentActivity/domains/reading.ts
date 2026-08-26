@@ -28,6 +28,42 @@ export const readingActivityDefinition = defineActivityDomain({
       test: "only actual assistance stage transitions are recorded",
     },
   },
+  capabilities: {
+    activeReading: {
+      projection: "ongoing",
+      authority: "loaded reader state and visible sentence range",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "journey",
+      test: "resource, current sentence, visible range, and mode are bounded",
+    },
+    contextualLookup: {
+      projection: "ongoing_and_recent",
+      authority: "confirmed Reading selection and opened lookup surface",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["lookupOpened"],
+      coverage: "journey",
+      test: "lookup retains term, sentence index, and Reading target",
+    },
+    assistance: {
+      projection: "ongoing_and_recent",
+      authority: "applied Reading assistance stage transition",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["assistanceRequested"],
+      coverage: "journey",
+      test: "only real stage transitions create recent activity",
+    },
+    progressPersistence: {
+      projection: "none",
+      authority: "Reading progress persistence",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "none",
+      test: "autosave and resume do not flood Recent activity",
+      reason:
+        "High-frequency progress is reflected by current sentence state and remains Domain Evidence.",
+    },
+  },
 } as const);
 
 function sentenceIndex(value: number | undefined): number | undefined {

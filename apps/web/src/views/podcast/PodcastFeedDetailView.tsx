@@ -724,7 +724,10 @@ export default function PodcastFeedDetailView() {
 
     try {
       setSubscribing(true);
-      await podcastApi.subscribeToPodcast(feed?.rss_url ?? "");
+      await podcastApi.subscribeToPodcast(feed?.rss_url ?? "", {
+        id: feed?.id,
+        title: feed?.title,
+      });
       addToast("Subscribed successfully", "success");
       // Refresh data to update is_subscribed status
       setIsSubscribed(true);
@@ -833,7 +836,7 @@ export default function PodcastFeedDetailView() {
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
       if (isFavorite) {
-        await removePodcastFavoriteEpisode(episodeId);
+        await removePodcastFavoriteEpisode(episode || episodeId, feed);
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.delete(episodeId);
@@ -997,6 +1000,17 @@ export default function PodcastFeedDetailView() {
             );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
+          activity: {
+            episodeTitle: episode.title,
+            operation: forceRestart ? "retranscribe" : "transcribe",
+            resource: {
+              type: "podcast_episode",
+              id: String(episode.id),
+              title: episode.title,
+              sourceId: feed?.id === undefined ? undefined : String(feed.id),
+              sourceTitle: feed?.title,
+            },
+          },
         });
 
         clearRetranscribingEpisode(episode.id);

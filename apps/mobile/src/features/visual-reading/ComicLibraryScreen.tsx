@@ -48,13 +48,11 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
 
 export default function ComicLibraryScreen() {
   const router = useRouter();
-  const {
-    accessToken: imageAuthToken,
-    syncAccessToken: syncImageAuthToken,
-  } = useComicImageAuthToken();
-  const [ocrJobs, setOcrJobs] = useState<Record<string, ContentOcrJobResponse | null>>(
-    {},
-  );
+  const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
+    useComicImageAuthToken();
+  const [ocrJobs, setOcrJobs] = useState<
+    Record<string, ContentOcrJobResponse | null>
+  >({});
   const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<Set<string>>(
     new Set(),
   );
@@ -133,7 +131,9 @@ export default function ComicLibraryScreen() {
             : "visual_reading_open_comic",
         module: "visual_reading",
         action:
-          deriveVisualReadingCardState(item) === "continue" ? "resume_comic" : "open_comic",
+          deriveVisualReadingCardState(item) === "continue"
+            ? "resume_comic"
+            : "open_comic",
         source_type: "comic",
         content_id: itemId,
         attributes: { card_state: deriveVisualReadingCardState(item) },
@@ -143,30 +143,33 @@ export default function ComicLibraryScreen() {
     [router],
   );
 
-  const startOcrJob = useCallback(async (item: ComicCatalogItemWithProgress) => {
-    const itemId = getComicItemId(item);
-    const sourceId = getComicItemSourceId(item);
-    if (!itemId || !sourceId) return;
-    setStartingOcrSourceIds((previous) => new Set(previous).add(sourceId));
-    try {
-      const job = await startComicOcrItemJob(sourceId);
-      setOcrJobs((previous) => ({ ...previous, [sourceId]: job }));
-      trackEvent({
-        event_name: "visual_reading_start_comic_ocr_job",
-        module: "visual_reading",
-        action: "start_comic_ocr_job",
-        source_type: "comic",
-        content_id: itemId,
-        attributes: { status: job.status, total_targets: job.total_targets },
-      });
-    } finally {
-      setStartingOcrSourceIds((previous) => {
-        const next = new Set(previous);
-        next.delete(sourceId);
-        return next;
-      });
-    }
-  }, []);
+  const startOcrJob = useCallback(
+    async (item: ComicCatalogItemWithProgress) => {
+      const itemId = getComicItemId(item);
+      const sourceId = getComicItemSourceId(item);
+      if (!itemId || !sourceId) return;
+      setStartingOcrSourceIds((previous) => new Set(previous).add(sourceId));
+      try {
+        const job = await startComicOcrItemJob(sourceId, item.title);
+        setOcrJobs((previous) => ({ ...previous, [sourceId]: job }));
+        trackEvent({
+          event_name: "visual_reading_start_comic_ocr_job",
+          module: "visual_reading",
+          action: "start_comic_ocr_job",
+          source_type: "comic",
+          content_id: itemId,
+          attributes: { status: job.status, total_targets: job.total_targets },
+        });
+      } finally {
+        setStartingOcrSourceIds((previous) => {
+          const next = new Set(previous);
+          next.delete(sourceId);
+          return next;
+        });
+      }
+    },
+    [],
+  );
 
   const continueCount = items.filter(
     (item) => deriveVisualReadingCardState(item) === "continue",
@@ -239,7 +242,8 @@ export default function ComicLibraryScreen() {
             Comics
           </Text>
           <Text className="text-text-muted mt-2 text-sm leading-6">
-            CBZ, ZIP, CBR, RAR, and image-page EPUB stories with shared Web and Mobile page progress.
+            CBZ, ZIP, CBR, RAR, and image-page EPUB stories with shared Web and
+            Mobile page progress.
           </Text>
         </View>
 
@@ -286,13 +290,16 @@ export default function ComicLibraryScreen() {
               No comics yet
             </Text>
             <Text className="text-text-muted mt-2 text-sm leading-6">
-              Add CBZ, ZIP, CBR, RAR, or image-page EPUB files to the local Visual Reading library on your backend, then refresh to scan them.
+              Add CBZ, ZIP, CBR, RAR, or image-page EPUB files to the local
+              Visual Reading library on your backend, then refresh to scan them.
             </Text>
           </View>
         ) : (
           <FlatList
             data={items}
-            keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
+            keyExtractor={(item, index) =>
+              getComicItemId(item) || `comic-${index}`
+            }
             renderItem={({ item }) => {
               const sourceId = getComicItemSourceId(item);
               return (
@@ -300,7 +307,9 @@ export default function ComicLibraryScreen() {
                   item={item}
                   imageAuthToken={imageAuthToken}
                   ocrJob={sourceId ? ocrJobs[sourceId] : null}
-                  isStartingOcrJob={sourceId ? startingOcrSourceIds.has(sourceId) : false}
+                  isStartingOcrJob={
+                    sourceId ? startingOcrSourceIds.has(sourceId) : false
+                  }
                   onOpen={openComic}
                   onStartOcrJob={startOcrJob}
                 />
@@ -310,7 +319,8 @@ export default function ComicLibraryScreen() {
             contentContainerStyle={{ paddingBottom: 120 }}
             ListHeaderComponent={
               <Text className="text-text-muted mb-3 text-xs font-semibold">
-                {continueCount} continue, {completedCount} completed, {problemCount} needing attention
+                {continueCount} continue, {completedCount} completed,{" "}
+                {problemCount} needing attention
               </Text>
             }
             ListFooterComponent={
@@ -321,7 +331,8 @@ export default function ComicLibraryScreen() {
                 >
                   <AlertTriangle size={15} color={ICON_COLOR} />
                   <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">
-                    Problem cards stay visible so archive issues are easy to find.
+                    Problem cards stay visible so archive issues are easy to
+                    find.
                   </Text>
                 </View>
               ) : null

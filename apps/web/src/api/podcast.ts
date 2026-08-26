@@ -3,6 +3,7 @@
  */
 
 import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
@@ -309,12 +310,40 @@ export async function previewPodcast(rssUrl: string) {
   return apiPost(`${BASE_URL}/preview`, { rss_url: rssUrl });
 }
 
-export async function subscribeToPodcast(rssUrl: string) {
-  return apiPost(`${BASE_URL}/subscribe`, { rss_url: rssUrl });
+export async function subscribeToPodcast(
+  rssUrl: string,
+  target?: { id?: number | string; title?: string },
+) {
+  const result = (await apiPost(`${BASE_URL}/subscribe`, {
+    rss_url: rssUrl,
+  })) as { id?: number | string; title?: string };
+  podcastActivity.feedSubscribed({
+    sourceId: "web:podcast-subscriptions",
+    resource: {
+      type: "podcast_feed",
+      id:
+        result?.id === undefined
+          ? target?.id === undefined
+            ? undefined
+            : String(target.id)
+          : String(result.id),
+      title: result?.title || target?.title,
+    },
+  });
+  return result;
 }
 
-export async function unsubscribeFromPodcast(feedId: number) {
-  return apiDelete(`${BASE_URL}/feed/${feedId}`);
+export async function unsubscribeFromPodcast(feedId: number, title?: string) {
+  const result = await apiDelete(`${BASE_URL}/feed/${feedId}`);
+  podcastActivity.feedUnsubscribed({
+    sourceId: "web:podcast-subscriptions",
+    resource: {
+      type: "podcast_feed",
+      id: String(feedId),
+      title,
+    },
+  });
+  return result;
 }
 
 export async function getSubscriptions() {
@@ -356,7 +385,17 @@ export async function importOPML(file: File) {
     body: formData,
   });
   if (!response.ok) throw new Error("Import failed");
-  return response.json();
+  const result = (await response.json()) as ImportOPMLResult;
+  podcastActivity.subscriptionsImported({
+    sourceId: "web:podcast-opml",
+    resource: {
+      type: "podcast_subscription_collection",
+      id: "subscriptions",
+      title: "Podcast subscriptions",
+    },
+    ...result,
+  });
+  return result;
 }
 
 export async function importOPMLStreaming(
@@ -428,6 +467,15 @@ export async function importOPMLStreaming(
     }
   }
 
+  podcastActivity.subscriptionsImported({
+    sourceId: "web:podcast-opml",
+    resource: {
+      type: "podcast_subscription_collection",
+      id: "subscriptions",
+      title: "Podcast subscriptions",
+    },
+    ...result,
+  });
   return result;
 }
 

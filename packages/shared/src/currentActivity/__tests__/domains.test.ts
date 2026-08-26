@@ -4,8 +4,15 @@ import {
   clearCurrentActivityForTest,
   getCurrentActivityContext,
 } from "../store";
-import { getActivityFactDefinitions } from "../domains/registry";
-import { podcastActivity } from "../domains/podcast";
+import {
+  getActivityCapabilityDefinitions,
+  getActivityFactDefinitions,
+} from "../domains/registry";
+import { podcastActivity, podcastTaskActivity } from "../domains/podcast";
+import { visualActivity } from "../domains/visual";
+import { libraryActivity } from "../domains/library";
+import { getPodcastBackgroundTasks } from "../domains/podcastTaskStore";
+import { getSemanticBackgroundTasks } from "../domains/semanticTaskStore";
 import { recordReviewObservationActivity } from "../domains/review";
 import { recordLookupObservationActivity } from "../domains/lookup";
 import {
@@ -14,7 +21,11 @@ import {
 } from "../domains/sentenceStudy";
 import type { ReviewQueueObservation } from "../../hooks/useReviewQueue";
 import type { LookupObservation } from "../../hooks/useWordExplainer";
-import { createPodcastPlaybackActivityContribution } from "../contributionBuilders";
+import {
+  createPodcastPlaybackActivityContribution,
+  createPodcastTasksActivityContribution,
+  createSemanticTasksActivityContribution,
+} from "../contributionBuilders";
 
 describe("Activity domain capabilities", () => {
   beforeEach(() => clearCurrentActivityForTest());
@@ -27,7 +38,7 @@ describe("Activity domain capabilities", () => {
     );
     for (const definition of definitions) {
       expect(definition.domain).toBeTruthy();
-      expect(definition.command).toBeTruthy();
+      expect(definition.factKey).toBeTruthy();
       expect(definition.projection).toMatch(
         /^(recent_action|pattern_input|recent_action_and_pattern|diagnostic|none)$/,
       );
@@ -35,6 +46,61 @@ describe("Activity domain capabilities", () => {
       expect(definition.privacy).toBeTruthy();
       expect(definition.test).toBeTruthy();
     }
+  });
+
+  it("classifies semantic capabilities independently from known Facts", () => {
+    const capabilities = getActivityCapabilityDefinitions();
+    const facts = getActivityFactDefinitions();
+    const factKeysByDomain = new Map<string, Set<string>>();
+    for (const fact of facts) {
+      const keys = factKeysByDomain.get(fact.domain) ?? new Set<string>();
+      keys.add(fact.factKey);
+      factKeysByDomain.set(fact.domain, keys);
+    }
+
+    expect(capabilities.length).toBeGreaterThan(35);
+    expect(new Set(capabilities.map((entry) => entry.id)).size).toBe(
+      capabilities.length,
+    );
+    for (const capability of capabilities) {
+      expect(capability.authority).toBeTruthy();
+      expect(capability.platforms.length).toBeGreaterThan(0);
+      expect(capability.test).toBeTruthy();
+      expect(capability.projection).toMatch(
+        /^(ongoing|recent_action|ongoing_and_recent|pattern_input|diagnostic|none)$/,
+      );
+      expect(capability.coverage).toMatch(/^(journey|contract|none)$/);
+      if (capability.projection === "none") {
+        expect(capability.coverage).toBe("none");
+        expect(capability.reason).toBeTruthy();
+      } else {
+        expect(capability.coverage).not.toBe("none");
+      }
+      for (const factKey of capability.factKeys) {
+        expect(factKeysByDomain.get(capability.domain)?.has(factKey)).toBe(
+          true,
+        );
+      }
+    }
+
+    for (const fact of facts) {
+      expect(
+        capabilities.some(
+          (capability) =>
+            capability.domain === fact.domain &&
+            capability.factKeys.includes(fact.factKey as never),
+        ),
+      ).toBe(true);
+    }
+
+    expect(
+      capabilities.find(
+        (capability) => capability.id === "podcast.transcription",
+      ),
+    ).toMatchObject({
+      projection: "ongoing_and_recent",
+      coverage: "contract",
+    });
   });
 
   it("records Podcast facts only through the typed domain capability", () => {
@@ -116,6 +182,255 @@ describe("Activity domain capabilities", () => {
       throw new Error("Expected Podcast playback state.");
     }
     expect(contribution.state.queue?.items).toHaveLength(8);
+  });
+
+  it("covers podcast.transcription as a cross-route task contract", () => {
+    const taskRef = {
+      taskId: "transcription-job-1",
+      platform: "desktop" as const,
+      sourceId: "web:podcast-transcription",
+      resource: {
+        type: "podcast_episode",
+        id: "episode-1",
+        title: "Episode one",
+      },
+    };
+    podcastTaskActivity.transcriptionStarted({
+      ...taskRef,
+      operation: "retranscribe",
+      executor: "desktop_local",
+      stage: "queued",
+    });
+    podcastTaskActivity.transcriptionStage({
+      ...taskRef,
+      operation: "retranscribe",
+      stage: "saving",
+    });
+    const contribution = createPodcastTasksActivityContribution({
+      id: "web:podcast-background-tasks",
+      platform: "desktop",
+      tasks: getPodcastBackgroundTasks(),
+    });
+    expect(contribution?.state).toMatchObject({
+      type: "podcast_tasks",
+      tasks: [
+        {
+          id: "transcription-job-1",
+          stage: "saving",
+          operation: "retranscribe",
+        },
+      ],
+    });
+
+    podcastTaskActivity.transcriptionCompleted(taskRef);
+    const failedTaskRef = { ...taskRef, taskId: "transcription-job-2" };
+    podcastTaskActivity.transcriptionStarted({
+      ...failedTaskRef,
+      executor: "server",
+      stage: "queued",
+    });
+    podcastTaskActivity.transcriptionFailed({
+      ...failedTaskRef,
+      errorCode: "transcription_failed",
+    });
+    expect(getPodcastBackgroundTasks()).toHaveLength(0);
+    const transcriptionTypes = getCurrentActivityContext().recent.map(
+      (item) => item.type,
+    );
+    expect(transcriptionTypes).toHaveLength(4);
+    expect(
+      transcriptionTypes.filter(
+        (type) => type === "podcast.transcription_started.v1",
+      ),
+    ).toHaveLength(2);
+    expect(transcriptionTypes).toEqual(
+      expect.arrayContaining([
+        "podcast.transcription_completed.v1",
+        "podcast.transcription_failed.v1",
+      ]),
+    );
+  });
+
+  it("covers podcast.bulkSubscriptionImport without OPML content", () => {
+    podcastActivity.subscriptionsImported({
+      sourceId: "mobile:podcast-opml",
+      resource: {
+        type: "podcast_subscription_collection",
+        id: "subscriptions",
+      },
+      imported: 4,
+      skipped: 1,
+      failed: 2,
+      total: 7,
+    });
+    expect(getCurrentActivityContext().recent[0]).toMatchObject({
+      type: "podcast.subscriptions_imported.v1",
+      payload: { imported: 4, skipped: 1, failed: 2, total: 7 },
+    });
+    expect(JSON.stringify(getCurrentActivityContext())).not.toContain("<opml");
+  });
+
+  it("covers visual.ocrLifecycle with global ongoing and terminal state", () => {
+    const taskRef = {
+      taskId: "ocr-job-1",
+      platform: "mobile" as const,
+      sourceId: "mobile:visual-ocr",
+      resource: { type: "comic", id: "comic-1", title: "Comic one" },
+    };
+    visualActivity.ocrStarted({ ...taskRef, stage: "queued", progress: 0 });
+    visualActivity.ocrProgress({
+      ...taskRef,
+      stage: "processing",
+      progress: 0.5,
+    });
+    const contribution = createSemanticTasksActivityContribution({
+      id: "mobile:visual-background-tasks",
+      platform: "mobile",
+      domain: "visual",
+      tasks: getSemanticBackgroundTasks(),
+    });
+    expect(contribution?.state).toMatchObject({
+      type: "generic",
+      kind: "background_tasks",
+      data: {
+        tasks: [{ id: "ocr-job-1", stage: "processing", progress: 0.5 }],
+      },
+    });
+
+    visualActivity.ocrFailed({
+      ...taskRef,
+      errorCode: "Provider secret: do not expose",
+    });
+    const completedTaskRef = { ...taskRef, taskId: "ocr-job-2" };
+    visualActivity.ocrStarted({ ...completedTaskRef, stage: "queued" });
+    visualActivity.ocrCompleted({
+      ...completedTaskRef,
+      processedCount: 4,
+      totalCount: 4,
+    });
+    expect(getSemanticBackgroundTasks()).toHaveLength(0);
+    const ocrTypes = getCurrentActivityContext().recent.map(
+      (item) => item.type,
+    );
+    expect(ocrTypes).toHaveLength(4);
+    expect(
+      ocrTypes.filter((type) => type === "visual.ocr_started.v1"),
+    ).toHaveLength(2);
+    expect(ocrTypes).toEqual(
+      expect.arrayContaining([
+        "visual.ocr_completed.v1",
+        "visual.ocr_failed.v1",
+      ]),
+    );
+    expect(JSON.stringify(getCurrentActivityContext())).not.toContain(
+      "Provider secret",
+    );
+  });
+
+  it("covers library.indexRefresh across route-independent task state", () => {
+    const taskRef = {
+      taskId: "index-job-1",
+      platform: "web" as const,
+      sourceId: "web:library-index",
+      resource: {
+        type: "library_collection",
+        id: "reading",
+        title: "Reading index",
+      },
+    };
+    libraryActivity.indexRefreshStarted({ ...taskRef, stage: "queued" });
+    libraryActivity.indexRefreshProgress({
+      ...taskRef,
+      stage: "processing",
+      progress: 0.25,
+    });
+    expect(getSemanticBackgroundTasks()).toMatchObject([
+      { id: "index-job-1", domain: "library", stage: "processing" },
+    ]);
+    libraryActivity.indexRefreshCompleted({ ...taskRef, indexedCount: 12 });
+    const failedTaskRef = { ...taskRef, taskId: "index-job-2" };
+    libraryActivity.indexRefreshStarted({
+      ...failedTaskRef,
+      stage: "processing",
+    });
+    libraryActivity.indexRefreshFailed({
+      ...failedTaskRef,
+      errorCode: "index_refresh_failed",
+    });
+    expect(getSemanticBackgroundTasks()).toHaveLength(0);
+    const indexTypes = getCurrentActivityContext().recent.map(
+      (item) => item.type,
+    );
+    expect(indexTypes).toHaveLength(4);
+    expect(
+      indexTypes.filter((type) => type === "library.index_refresh_started.v1"),
+    ).toHaveLength(2);
+    expect(indexTypes).toEqual(
+      expect.arrayContaining([
+        "library.index_refresh_completed.v1",
+        "library.index_refresh_failed.v1",
+      ]),
+    );
+  });
+
+  it("covers podcast.downloads scoped tasks and every terminal outcome", () => {
+    const base = {
+      platform: "mobile" as const,
+      sourceId: "mobile:podcast-download-manager",
+      resource: {
+        type: "podcast_episode",
+        id: "episode-1",
+        title: "Episode one",
+      },
+    };
+    const completed = { ...base, taskId: "download-completed" };
+    podcastTaskActivity.downloadStarted({ ...completed, progress: 0 });
+    podcastTaskActivity.downloadProgress({ ...completed, progress: 0.5 });
+    expect(getPodcastBackgroundTasks()).toMatchObject([
+      { id: "download-completed", progress: 0.5 },
+    ]);
+    podcastTaskActivity.downloadCompleted(completed);
+
+    const cancelled = { ...base, taskId: "download-cancelled" };
+    podcastTaskActivity.downloadStarted(cancelled);
+    podcastTaskActivity.downloadCancelled(cancelled);
+
+    const failed = { ...base, taskId: "download-failed" };
+    podcastTaskActivity.downloadStarted(failed);
+    podcastTaskActivity.downloadFailed({
+      ...failed,
+      errorCode: "Provider response must not leak",
+    });
+    podcastActivity.downloadRemoved({
+      sourceId: base.sourceId,
+      resource: base.resource,
+    });
+    podcastActivity.downloadsCleared({
+      sourceId: base.sourceId,
+      resource: {
+        type: "podcast_download_collection",
+        id: "account-scope",
+      },
+      removedCount: 2,
+    });
+
+    const types = getCurrentActivityContext().recent.map((item) => item.type);
+    expect(types).toHaveLength(8);
+    expect(
+      types.filter((type) => type === "podcast.download_started.v1"),
+    ).toHaveLength(3);
+    expect(types).toEqual(
+      expect.arrayContaining([
+        "podcast.downloads_cleared.v1",
+        "podcast.download_removed.v1",
+        "podcast.download_failed.v1",
+        "podcast.download_cancelled.v1",
+        "podcast.download_completed.v1",
+      ]),
+    );
+    expect(JSON.stringify(getCurrentActivityContext())).not.toContain(
+      "Provider response",
+    );
   });
 
   it("deduplicates Review terminal observations by session sequence", () => {

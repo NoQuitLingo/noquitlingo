@@ -52,7 +52,10 @@ export default function PlaylistPickerDialog({
         }
       })
       .catch((error: unknown) => {
-        addToast("Failed to load playlists: " + getErrorMessage(error), "error");
+        addToast(
+          "Failed to load playlists: " + getErrorMessage(error),
+          "error",
+        );
       });
     return () => {
       cancelled = true;
@@ -80,13 +83,14 @@ export default function PlaylistPickerDialog({
       const before = playlist.items.some(
         (item) => item.episodeId === episodeId,
       );
+      if (before) {
+        addToast(`Already in ${playlist.name}`, "info");
+        return;
+      }
       await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
-      const message = before
-        ? `Already in ${playlist.name}`
-        : `Added to ${playlist.name}`;
-      addToast(message, before ? "info" : "success");
+      addToast(`Added to ${playlist.name}`, "success");
       setPlaylists(await getPlaylists());
-      if (!before) onClose();
+      onClose();
     } catch (error: unknown) {
       addToast("Failed to add playlist: " + getErrorMessage(error), "error");
     } finally {

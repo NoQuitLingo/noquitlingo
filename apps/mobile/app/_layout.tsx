@@ -49,7 +49,10 @@ import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcas
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
 import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
-import { resetCurrentActivityRuntime } from "@lumoralingo/shared/current-activity";
+import {
+  resetCurrentActivityRuntime,
+  useSemanticBackgroundActivitySources,
+} from "@lumoralingo/shared/current-activity";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -65,6 +68,7 @@ initializePlatformAdapters();
 SplashScreen.preventAutoHideAsync();
 
 function RootContent() {
+  useSemanticBackgroundActivitySources("mobile", "mobile");
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();

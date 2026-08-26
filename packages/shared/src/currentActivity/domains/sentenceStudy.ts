@@ -135,6 +135,58 @@ export const sentenceStudyActivityDefinition = defineActivityDomain({
       test: "unfinished session exits once",
     },
   },
+  capabilities: {
+    activeSession: {
+      projection: "ongoing",
+      authority: "loaded Sentence Study session and current item state",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "journey",
+      test: "current sentence, progress, help stage, and mode remain bounded",
+    },
+    contextualLookup: {
+      projection: "ongoing_and_recent",
+      authority: "confirmed study sentence selection and opened lookup",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["lookupOpened"],
+      coverage: "journey",
+      test: "lookup retains sentence index, term, and resource target",
+    },
+    assistance: {
+      projection: "ongoing_and_recent",
+      authority: "applied assistance and context transitions",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["assistanceRequested", "contextRevealed"],
+      coverage: "journey",
+      test: "real assistance stage changes and context reveal are exact",
+    },
+    response: {
+      projection: "ongoing_and_recent",
+      authority: "accepted learning response and applied item transition",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["responseRecorded", "itemAdvanced", "itemRevisited"],
+      coverage: "journey",
+      test: "response, advance, and undo preserve accepted destinations",
+    },
+    sessionLifecycle: {
+      projection: "ongoing_and_recent",
+      authority: "Sentence Study session state transition",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["sessionStarted", "sessionCompleted", "sessionExited"],
+      coverage: "journey",
+      test: "start, completion, and unfinished exit are terminal and deduplicated",
+    },
+    collocationPrefetch: {
+      projection: "none",
+      authority: "collocation cache and prefetch service",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "none",
+      test: "support prefetch does not create learner actions",
+      reason:
+        "Automatic detection and prefetch support the session but are not user-visible semantic operations.",
+    },
+  },
 } as const);
 
 function nonEmpty(value: string, name: string): string {

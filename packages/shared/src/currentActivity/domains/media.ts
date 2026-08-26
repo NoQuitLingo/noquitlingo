@@ -89,6 +89,66 @@ export const mediaActivityDefinition = defineActivityDomain({
       test: "rewind is recorded after the applied seek",
     },
   },
+  capabilities: {
+    focusedPlayback: {
+      projection: "ongoing",
+      authority: "confirmed player state and active transcript segment",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "journey",
+      test: "playback, transcript focus, mode, and basket remain bounded",
+    },
+    contextualLookup: {
+      projection: "ongoing_and_recent",
+      authority: "confirmed media selection and opened lookup surface",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["lookupOpened"],
+      coverage: "journey",
+      test: "lookup retains media target, segment, range, and term",
+    },
+    sentenceBookmark: {
+      projection: "ongoing_and_recent",
+      authority: "accepted Study Basket mutation",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["sentenceBookmarked"],
+      coverage: "journey",
+      test: "bookmark publication follows accepted membership change",
+    },
+    unclearMark: {
+      projection: "ongoing_and_recent",
+      authority: "accepted unclear-mark mutation",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["unclearMarked"],
+      coverage: "journey",
+      test: "unclear publication follows accepted membership change",
+    },
+    segmentReplay: {
+      projection: "ongoing_and_recent",
+      authority: "applied segment seek",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["segmentReplayed"],
+      coverage: "journey",
+      test: "replay action and bounded repeat Pattern use the same applied seek",
+    },
+    playbackRewind: {
+      projection: "ongoing_and_recent",
+      authority: "applied backward seek",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["playbackRewound"],
+      coverage: "journey",
+      test: "rewind records exact before and accepted target positions",
+    },
+    progressSync: {
+      projection: "none",
+      authority: "content progress persistence",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "none",
+      test: "autosave does not create direct actions",
+      reason:
+        "High-frequency persistence is represented by current playback state rather than Recent activity.",
+    },
+  },
 } as const);
 
 function segmentIndex(value: number): number {

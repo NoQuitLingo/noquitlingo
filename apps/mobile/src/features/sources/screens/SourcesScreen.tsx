@@ -43,6 +43,7 @@ import {
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
@@ -1255,7 +1256,7 @@ export function SourcesScreen({
     setRefreshing(true);
     setMessage(null);
     try {
-      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
+      await refreshMobileLibraryIndex({ scope: "reading", wait: false });
       setIndexRefreshPollUntil(
         Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
       );

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
+import { visualActivity } from "@lumoralingo/shared/current-activity";
 
 import { applyMobilePdfAuthToken } from "../../api/auth";
 import {
@@ -737,6 +738,14 @@ export default function MobilePdfReaderView() {
             exact: textSelection.text,
           },
         });
+        visualActivity.pdfHighlightCreated({
+          sourceId: "web:mobile-pdf-annotations",
+          resource: { type: "pdf", id: sourceId },
+          annotationId: created.id,
+          pageIndex: created.page_index,
+          color: created.color,
+          text: created.text,
+        });
         if (
           currentSourceIdRef.current !== sourceId ||
           sourceGenerationRef.current !== requestGeneration
@@ -774,7 +783,7 @@ export default function MobilePdfReaderView() {
       annotationId: number,
       options: { clearActiveSelection?: boolean } = {},
     ) => {
-      if (isReadOnlyMode) return;
+      if (isReadOnlyMode || !sourceId) return;
       const deletedAnnotation = annotations.find(
         (item) => item.id === annotationId,
       );
@@ -785,6 +794,12 @@ export default function MobilePdfReaderView() {
       );
       try {
         await deleteContentAnnotation(annotationId);
+        visualActivity.pdfHighlightRemoved({
+          sourceId: "web:mobile-pdf-annotations",
+          resource: { type: "pdf", id: sourceId },
+          annotationId,
+          pageIndex: deletedAnnotation.page_index,
+        });
         if (
           currentSourceIdRef.current !== sourceId ||
           sourceGenerationRef.current !== requestGeneration

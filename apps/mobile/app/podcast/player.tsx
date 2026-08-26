@@ -1097,7 +1097,10 @@ export default function PodcastPlayerScreen() {
         return;
       }
 
-      await addEpisodeToPlaylist(playlistId, id);
+      await addEpisodeToPlaylist(playlistId, id, {
+        title: displayEpisode?.title,
+        feed_title: displayEpisode?.feed_title,
+      });
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (error) {
@@ -1135,10 +1138,14 @@ export default function PodcastPlayerScreen() {
       collapseAdjustmentControl();
       setFavoriteLoading(true);
       setFavoriteOverride(nextFavorite);
+      const activityTarget = {
+        title: displayEpisode?.title,
+        feedTitle: displayEpisode?.feed_title,
+      };
       if (nextFavorite) {
-        await addFavorite(id);
+        await addFavorite(id, activityTarget);
       } else {
-        await removeFavorite(id);
+        await removeFavorite(id, activityTarget);
       }
     } catch (error) {
       setFavoriteOverride(!nextFavorite);

@@ -13,6 +13,34 @@ export const voicePracticeActivityDefinition = defineActivityDomain({
       test: "response fact follows accepted practice response",
     },
   },
+  capabilities: {
+    activePractice: {
+      projection: "ongoing",
+      authority: "active Voice Practice session and provider-neutral phase",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: [],
+      coverage: "journey",
+      test: "session target, step, and bounded prompt remain visible",
+    },
+    acceptedResponse: {
+      projection: "ongoing_and_recent",
+      authority: "accepted Voice Practice response transition",
+      platforms: ["web", "mobile", "desktop"],
+      factKeys: ["responseRecorded"],
+      coverage: "journey",
+      test: "response follows acceptance and retains intention and target",
+    },
+    diagnosticLab: {
+      projection: "none",
+      authority: "developer-only Voice Lab probes",
+      platforms: ["mobile"],
+      factKeys: [],
+      coverage: "none",
+      test: "diagnostic recording, ASR, TTS, and socket probes stay out of Consumer Context",
+      reason:
+        "Voice Lab operations diagnose providers and native plumbing; they are not learner domain activity.",
+    },
+  },
 } as const);
 
 export const voicePracticeActivity = {

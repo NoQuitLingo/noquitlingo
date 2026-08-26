@@ -35,7 +35,7 @@ import { colorTokens, rgbaToken } from "../../../styles";
 const DEFAULT_INSTRUCTION =
   "You are a concise English conversation coach. Respond naturally, then give one brief correction when useful.";
 
-type ConversationPhase =
+export type ConversationPhase =
   | "idle"
   | "connecting"
   | "listening"
@@ -57,6 +57,7 @@ interface MobileRealtimeConversationPanelProps {
   onConnectionStateChange?: (
     state: RealtimeConversationConnectionState,
   ) => void;
+  onPhaseChange?: (phase: ConversationPhase) => void;
   onSessionStarted?: (profileId: string) => void;
   onTranscript?: (event: ConversationTranscriptEvent) => void;
   showAudioEngineSelector?: boolean;
@@ -70,6 +71,7 @@ export default function MobileRealtimeConversationPanel({
   disabled = false,
   initialInstruction = DEFAULT_INSTRUCTION,
   onConnectionStateChange,
+  onPhaseChange,
   onSessionStarted,
   onTranscript,
   showAudioEngineSelector = false,
@@ -122,6 +124,10 @@ export default function MobileRealtimeConversationPanel({
   useEffect(() => {
     onConnectionStateChange?.(connectionState);
   }, [connectionState, onConnectionStateChange]);
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [onPhaseChange, phase]);
 
   useEffect(() => {
     if (connectionState === "disconnected") {

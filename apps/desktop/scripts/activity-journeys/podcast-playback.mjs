@@ -98,9 +98,10 @@ export default createFixtureActivityScenario({
         await navigateFixture(page, "/podcast");
       },
       async waitUntil({ page, waitForPrimary }) {
+        await page.waitForURL((url) => url.pathname === "/podcast");
         await page
           .getByRole("button", {
-            name: new RegExp(currentActivityFixture.podcast.title),
+            name: new RegExp(`^${currentActivityFixture.podcast.title}`),
           })
           .waitFor();
         await waitForPrimary(libraryPrimary);
@@ -122,7 +123,7 @@ export default createFixtureActivityScenario({
       async action({ page }) {
         await page
           .getByRole("button", {
-            name: new RegExp(currentActivityFixture.podcast.title),
+            name: new RegExp(`^${currentActivityFixture.podcast.title}`),
           })
           .click();
       },

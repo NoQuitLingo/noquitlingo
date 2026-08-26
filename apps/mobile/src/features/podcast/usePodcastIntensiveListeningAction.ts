@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  podcastTaskActivity,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
 import { useDownloadStore } from "@lumoralingo/store";
 
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
@@ -32,6 +36,7 @@ export interface UsePodcastIntensiveListeningActionOptions {
 const alwaysActive = () => true;
 
 export function usePodcastIntensiveListeningAction({
+  feedId,
   podcastScopeKey,
   transcriptStatusByEpisodeId,
   upsertEpisodeTranscriptStatus,
@@ -45,6 +50,20 @@ export function usePodcastIntensiveListeningAction({
   const transcriptPollTimersRef = useRef<
     Record<number, ReturnType<typeof setTimeout>>
   >({});
+  const transcriptActivityRefsRef = useRef<
+    Record<
+      number,
+      {
+        taskId: string;
+        platform: "mobile";
+        sourceId: string;
+        resource: ActivityResourceRef;
+      }
+    >
+  >({});
+  const transcriptEpisodeTargetsRef = useRef<Record<number, PodcastEpisode>>(
+    {},
+  );
 
   const clearTranscriptPollTimer = useCallback((episodeId: number) => {
     const timer = transcriptPollTimersRef.current[episodeId];
@@ -57,7 +76,8 @@ export function usePodcastIntensiveListeningAction({
   const pollTranscriptStatus = useCallback(
     async (episodeId: number) => {
       try {
-        const activeJob = await podcastApi.getCurrentTranscriptionJob(episodeId);
+        const activeJob =
+          await podcastApi.getCurrentTranscriptionJob(episodeId);
         const items = activeJob
           ? null
           : await podcastApi.getEpisodesBatch([episodeId]);
@@ -68,6 +88,37 @@ export function usePodcastIntensiveListeningAction({
         const status = resolveTranscriptStatus(
           activeJob?.status || items?.[0]?.episode?.transcript_status,
         );
+        const episode = transcriptEpisodeTargetsRef.current[episodeId];
+        let activityRef = transcriptActivityRefsRef.current[episodeId];
+        if (activeJob && !activityRef) {
+          activityRef = {
+            taskId: `podcast-transcription:${activeJob.id}`,
+            platform: "mobile",
+            sourceId: "mobile:podcast-transcription",
+            resource: {
+              type: "podcast_episode",
+              id: String(episodeId),
+              title: episode?.title,
+              sourceId: feedId === undefined ? undefined : String(feedId),
+            },
+          };
+          transcriptActivityRefsRef.current[episodeId] = activityRef;
+          podcastTaskActivity.transcriptionStarted({
+            ...activityRef,
+            operation: "transcribe",
+            executor: "mobile_upload",
+            stage: status === "processing" ? "transcribing" : "queued",
+          });
+        } else if (
+          activityRef &&
+          (status === "pending" || status === "processing")
+        ) {
+          podcastTaskActivity.transcriptionStage({
+            ...activityRef,
+            operation: "transcribe",
+            stage: status === "processing" ? "transcribing" : "queued",
+          });
+        }
         upsertEpisodeTranscriptStatus?.(episodeId, status);
         onTranscriptStatusPolled?.();
 
@@ -81,7 +132,19 @@ export function usePodcastIntensiveListeningAction({
 
         clearTranscriptPollTimer(episodeId);
         if (status === "completed") {
-          router.push(mobileRoutes.unifiedPlayer("podcast", episodeId) as never);
+          if (activityRef) {
+            podcastTaskActivity.transcriptionCompleted(activityRef);
+            delete transcriptActivityRefsRef.current[episodeId];
+          }
+          router.push(
+            mobileRoutes.unifiedPlayer("podcast", episodeId) as never,
+          );
+        } else if (status === "failed" && activityRef) {
+          podcastTaskActivity.transcriptionFailed({
+            ...activityRef,
+            errorCode: "transcription_failed",
+          });
+          delete transcriptActivityRefsRef.current[episodeId];
         }
       } catch {
         if (!isStillActive(episodeId)) {
@@ -95,6 +158,7 @@ export function usePodcastIntensiveListeningAction({
     },
     [
       clearTranscriptPollTimer,
+      feedId,
       isStillActive,
       onTranscriptStatusPolled,
       router,
@@ -114,13 +178,15 @@ export function usePodcastIntensiveListeningAction({
   const openIntensiveListening = useCallback(
     async (episode: PodcastEpisode) => {
       const actionEpisodeId = episode.id;
+      transcriptEpisodeTargetsRef.current[actionEpisodeId] = episode;
       const action = await resolveCanonicalPodcastTranscriptAction({
         episodeId: actionEpisodeId,
         localStatus:
           transcriptStatusByEpisodeId?.[actionEpisodeId] ||
           episode.transcript_status,
         fetchEpisodeStatus: async (episodeId) => {
-          const activeJob = await podcastApi.getCurrentTranscriptionJob(episodeId);
+          const activeJob =
+            await podcastApi.getCurrentTranscriptionJob(episodeId);
           if (activeJob) {
             return activeJob.status;
           }
@@ -222,14 +288,44 @@ export function usePodcastIntensiveListeningAction({
         }
 
         const nextStatus = resolveTranscriptStatus(response.status);
+        const activityRef = {
+          taskId: `podcast-transcription:${
+            response.job_id || `mobile:${podcastScopeKey}:${actionEpisodeId}`
+          }`,
+          platform: "mobile" as const,
+          sourceId: "mobile:podcast-transcription",
+          resource: {
+            type: "podcast_episode",
+            id: String(actionEpisodeId),
+            title: episode.title,
+            sourceId: feedId === undefined ? undefined : String(feedId),
+          },
+        };
+        transcriptActivityRefsRef.current[actionEpisodeId] = activityRef;
+        podcastTaskActivity.transcriptionStarted({
+          ...activityRef,
+          operation: action.force ? "retranscribe" : "transcribe",
+          executor: "mobile_upload",
+          stage: nextStatus === "processing" ? "transcribing" : "queued",
+        });
         upsertEpisodeTranscriptStatus?.(actionEpisodeId, nextStatus);
         onTranscriptStatusPolled?.();
 
         if (nextStatus === "completed") {
+          podcastTaskActivity.transcriptionCompleted(activityRef);
+          delete transcriptActivityRefsRef.current[actionEpisodeId];
           router.push(
             mobileRoutes.unifiedPlayer("podcast", actionEpisodeId) as never,
           );
           return;
+        }
+
+        if (nextStatus === "failed") {
+          podcastTaskActivity.transcriptionFailed({
+            ...activityRef,
+            errorCode: "transcription_failed",
+          });
+          delete transcriptActivityRefsRef.current[actionEpisodeId];
         }
 
         if (nextStatus === "pending" || nextStatus === "processing") {
@@ -238,9 +334,7 @@ export function usePodcastIntensiveListeningAction({
 
         showNativeNotice({
           title:
-            action.kind === "retry"
-              ? "Retry queued"
-              : "Transcription queued",
+            action.kind === "retry" ? "Retry queued" : "Transcription queued",
           message:
             "We will open Intensive Listening when the transcript is ready.",
           tone: "success",
@@ -250,6 +344,14 @@ export function usePodcastIntensiveListeningAction({
           return;
         }
         console.error(error);
+        const activityRef = transcriptActivityRefsRef.current[actionEpisodeId];
+        if (activityRef) {
+          podcastTaskActivity.transcriptionFailed({
+            ...activityRef,
+            errorCode: "transcription_failed",
+          });
+          delete transcriptActivityRefsRef.current[actionEpisodeId];
+        }
         upsertEpisodeTranscriptStatus?.(actionEpisodeId, "failed");
         void showNativeAlert({
           title: "Transcription failed",
@@ -264,6 +366,7 @@ export function usePodcastIntensiveListeningAction({
     [
       activeDownloadMap,
       downloadMap,
+      feedId,
       isStillActive,
       onStartingChange,
       onTranscriptStatusPolled,
