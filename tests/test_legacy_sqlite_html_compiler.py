@@ -53,9 +53,7 @@ async def test_legacy_sqlite_html_compiler_writes_html_artifact(tmp_path: Path) 
     miss = await registry.lookup_html("local_legacy_collins", "work")
     assert miss.found is False
 
-    resource = await registry.lookup_resource(
-        "local_legacy_collins", "img/speaker.png"
-    )
+    resource = await registry.lookup_resource("local_legacy_collins", "img/speaker.png")
     assert resource.found is True
     assert resource.content == b"png"
     assert resource.media_type == "image/png"
@@ -122,6 +120,7 @@ async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
     assert manifest["capabilities"] == ["entry", "html"]
     assert manifest["format"] == "legacy-sqlite-structured"
+    assert manifest["parser_version"] == "collins.unlimited.v2"
     assert manifest["metadata"]["source_parser"] == "collins"
     assert manifest["metadata"]["html_retained"] is True
 
@@ -149,8 +148,7 @@ async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
     )
     assert any(link.target == "running" for link in entry.entry.links)
     assert all(
-        link.href != "/dict/resource?path=sound/run.mp3"
-        for link in entry.entry.links
+        link.href != "/dict/resource?path=sound/run.mp3" for link in entry.entry.links
     )
     assert redirect.found is True
     assert redirect.entry is not None
@@ -382,12 +380,8 @@ async def test_runtime_artifact_export_strips_audit_payload_but_keeps_lookup(
     assert entry.coverage is None
     assert entry.entry is not None
     assert "html_semantic_supplement" not in entry.entry.metadata
-    assert any(
-        asset.original_path == "img/speaker.png" for asset in entry.entry.assets
-    )
-    assert any(
-        asset.original_path == "sound/run.mp3" for asset in entry.entry.assets
-    )
+    assert any(asset.original_path == "img/speaker.png" for asset in entry.entry.assets)
+    assert any(asset.original_path == "sound/run.mp3" for asset in entry.entry.assets)
     assert resource.found is True
     assert resource.content == b"png"
     assert audio_resource.found is True
@@ -407,6 +401,14 @@ async def test_runtime_artifact_export_rewrites_structured_audio_refs(
             ("humanity", _ldoce_audio_icon_html()),
         ],
     )
+    with sqlite3.connect(source_db) as conn:
+        conn.executemany(
+            "INSERT INTO resources (path, content) VALUES (?, ?)",
+            [
+                ("hwd/bre/4/humanity0205.mp3", b"headword-audio"),
+                ("exa/bre/0/p008-001823562.mp3", b"example-audio"),
+            ],
+        )
     result = LegacySQLiteStructuredArtifactCompiler(
         source_db_path=source_db,
         output_root=tmp_path / "artifacts",

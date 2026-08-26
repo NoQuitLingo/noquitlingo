@@ -16,7 +16,10 @@ const contextMocks = vi.hoisted(() => ({
     refreshPreferences: vi.fn(),
   },
   syncedData: {
-    preferences: { autoPronounce: false },
+    preferences: {
+      autoPronounce: false,
+      contextualLookupMaxTurns: 4,
+    },
     hydrated: true,
     syncStatus: "synced",
     lastError: null,
@@ -29,7 +32,7 @@ const contextMocks = vi.hoisted(() => ({
   initializeAuthBaseUrlFromSettings: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   loadDesktopSettingsSnapshot: vi.fn(),
-  saveDesktopSettingsSnapshot: vi.fn(),
+  patchDesktopSettingsSnapshot: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
@@ -63,7 +66,7 @@ vi.mock("../api/auth", () => ({
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: contextMocks.isDesktopRuntime,
   loadDesktopSettingsSnapshot: contextMocks.loadDesktopSettingsSnapshot,
-  saveDesktopSettingsSnapshot: contextMocks.saveDesktopSettingsSnapshot,
+  patchDesktopSettingsSnapshot: contextMocks.patchDesktopSettingsSnapshot,
 }));
 
 import { GlobalProvider, useGlobalState } from "./GlobalContext";
@@ -80,7 +83,10 @@ describe("GlobalContext synced preferences", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    contextMocks.syncedData.preferences = { autoPronounce: false };
+    contextMocks.syncedData.preferences = {
+      autoPronounce: false,
+      contextualLookupMaxTurns: 4,
+    };
     contextMocks.syncedData.hydrated = true;
     contextMocks.isDesktopRuntime.mockReturnValue(false);
     contextMocks.loadDesktopSettingsSnapshot.mockResolvedValue(null);
@@ -101,6 +107,7 @@ describe("GlobalContext synced preferences", () => {
 
     await waitFor(() => {
       expect(result.current.state.settings.autoPronounce).toBe(false);
+      expect(result.current.state.settings.contextualLookupMaxTurns).toBe(4);
     });
   });
 
@@ -117,20 +124,35 @@ describe("GlobalContext synced preferences", () => {
     );
   });
 
+  it("routes contextual lookup limit updates to synced preferences", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    await act(async () => {
+      result.current.actions.updateSetting("contextualLookupMaxTurns", 8);
+    });
+
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "contextualLookupMaxTurns",
+      8,
+    );
+  });
+
   it("keeps backend override local", async () => {
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
     await act(async () => {
-      result.current.actions.updateSetting("backendBaseUrl", "http://127.0.0.1:8000");
+      result.current.actions.updateSetting(
+        "backendBaseUrl",
+        "http://127.0.0.1:8000",
+      );
     });
 
     expect(result.current.state.settings.backendBaseUrl).toBe(
       "http://127.0.0.1:8000",
     );
-    expect(contextMocks.syncedActions.updatePreference).not.toHaveBeenCalledWith(
-      "backendBaseUrl",
-      expect.anything(),
-    );
+    expect(
+      contextMocks.syncedActions.updatePreference,
+    ).not.toHaveBeenCalledWith("backendBaseUrl", expect.anything());
   });
 
   it("repairs unsupported locally persisted learning languages", () => {
@@ -169,10 +191,10 @@ describe("GlobalContext synced preferences", () => {
       vi.advanceTimersByTime(500);
     });
 
-    expect(contextMocks.saveDesktopSettingsSnapshot).toHaveBeenCalled();
-    const saved = contextMocks.saveDesktopSettingsSnapshot.mock.calls.at(-1)?.[0] as
-      | Record<string, unknown>
-      | undefined;
+    expect(contextMocks.patchDesktopSettingsSnapshot).toHaveBeenCalled();
+    const saved = contextMocks.patchDesktopSettingsSnapshot.mock.calls.at(
+      -1,
+    )?.[0] as Record<string, unknown> | undefined;
     expect(saved?.backendBaseUrl).toBeDefined();
     expect(saved?.desktopRuntimeMode).toBeDefined();
     expect(saved?.autoPronounce).toBeUndefined();
@@ -188,11 +210,18 @@ describe("GlobalContext synced preferences", () => {
       snapshot: { words: string[]; phrases: string[]; total: number };
     }) => void;
     contextMocks.getActiveWordbookEntries.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveFirst = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
     );
 
-    const { result, rerender } = renderHook(() => useGlobalState(), { wrapper });
-    await waitFor(() => expect(contextMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(1));
+    const { result, rerender } = renderHook(() => useGlobalState(), {
+      wrapper,
+    });
+    await waitFor(() =>
+      expect(contextMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(1),
+    );
 
     contextMocks.activeAccount = {
       id: "account-2",
@@ -200,7 +229,9 @@ describe("GlobalContext synced preferences", () => {
       backendBaseUrl: "https://api.example.com",
     };
     rerender();
-    await waitFor(() => expect(contextMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(contextMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2),
+    );
 
     await act(async () => {
       resolveFirst({

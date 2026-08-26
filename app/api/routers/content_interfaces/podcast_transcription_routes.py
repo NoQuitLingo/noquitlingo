@@ -9,6 +9,7 @@ from app.api.deps.auth import get_current_user_id
 from app.config import settings
 from app.core.db import get_db
 from app.models.content.podcast_schemas import (
+    FailTranscriptionJobRequest,
     PodcastTranscriptionJobBatchRequest,
     PodcastTranscriptionJobBatchResponse,
     PodcastTranscriptionJobResponse,
@@ -489,5 +490,45 @@ async def save_transcription_job_result(
     return TranscribeResponse(
         status="completed",
         message="Transcript saved.",
+        job_id=job.id,
+    )
+
+
+@router.post(
+    "/transcription-jobs/{job_id}/failure",
+    response_model=TranscribeResponse,
+)
+async def fail_desktop_local_transcription_job(
+    job_id: str,
+    req: FailTranscriptionJobRequest | None = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        job = await podcast_transcription_service.fail_desktop_local_transcription_job(
+            db=db,
+            user_id=user_id,
+            job_id=job_id,
+            error_code=req.error_code if req else None,
+            error_message=req.error_message if req else None,
+        )
+    except (
+        podcast_transcription_service.TranscriptionJobNotFoundError,
+        podcast_transcription_service.EpisodeAccessDeniedError,
+        podcast_transcription_service.EpisodeNotFoundError,
+    ) as exc:
+        raise HTTPException(
+            status_code=404, detail="Transcription job not found"
+        ) from exc
+    except podcast_transcription_service.InvalidTranscriptionJobTransitionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    return TranscribeResponse(
+        status=job.status,
+        message=(
+            "Transcription marked as failed."
+            if job.status == "failed"
+            else "Transcription job is already complete."
+        ),
         job_id=job.id,
     )

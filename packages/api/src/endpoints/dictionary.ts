@@ -22,8 +22,22 @@ export interface DictionarySourceSummary {
   } | null;
 }
 
+export type DictionaryRuntimeState =
+  | "ready"
+  | "unconfigured"
+  | "invalid"
+  | "unavailable";
+
+export interface DictionaryRuntimeStatus {
+  state: DictionaryRuntimeState;
+  source_count: number;
+  queryable_source_count: number;
+  issues: Array<{ code: string }>;
+}
+
 export interface DictionarySourceListResponse {
   items: DictionarySourceSummary[];
+  runtime?: DictionaryRuntimeStatus;
 }
 
 export interface DictionaryLookupResponse {

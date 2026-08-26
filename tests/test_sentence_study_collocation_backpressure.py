@@ -1,51 +1,39 @@
+from __future__ import annotations
+
 import asyncio
+from contextlib import asynccontextmanager
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
 
 from app.api.routers.learning import sentence_study as router
+from app.services.learning.collocation_detection_service import (
+    CollocationAdmission,
+    CollocationDetectionCoordinator,
+    CollocationOverloadedError,
+)
+from app.services.learning.sentence_study_service import CollocationGenerationError
 
 
 pytestmark = pytest.mark.asyncio
 
 
-class _SessionCtx:
-    async def __aenter__(self):
+class _Session:
+    async def connection(self):
         return object()
 
-    async def __aexit__(self, exc_type, exc, tb):
-        return None
+
+@asynccontextmanager
+async def _session_context():
+    yield _Session()
 
 
-class _CompletedTask:
-    def add_done_callback(self, callback):
-        callback(self)
-
-    def cancelled(self):
-        return False
-
-    def exception(self):
-        return None
+def _session_factory():
+    return _session_context()
 
 
-@pytest.fixture(autouse=True)
-def _reset_collocation_backpressure_state():
-    if hasattr(router, "_collocation_in_flight"):
-        router._collocation_in_flight.clear()
-    if hasattr(router, "_collocation_prefetch_running"):
-        router._collocation_prefetch_running.clear()
-    yield
-    if hasattr(router, "_collocation_in_flight"):
-        router._collocation_in_flight.clear()
-    if hasattr(router, "_collocation_prefetch_running"):
-        router._collocation_prefetch_running.clear()
-
-
-def _patch_session(monkeypatch):
-    monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _SessionCtx())
-
-
-def _collocation_payload():
+def _payload() -> list[dict[str, Any]]:
     return [
         {
             "text": "useful phrase",
@@ -59,212 +47,325 @@ def _collocation_payload():
     ]
 
 
-async def test_detect_collocations_batch_shares_duplicate_sentence_detection(
-    monkeypatch,
-):
-    _patch_session(monkeypatch)
-    calls = []
+class _Service:
+    def __init__(self) -> None:
+        self.memory: dict[str, list[dict[str, Any]]] = {}
+        self.database: dict[str, list[dict[str, Any]]] = {}
+        self.generate_calls: list[str] = []
+        self.generate = None
 
-    async def _detect(db, sentence):
-        calls.append(sentence)
-        return _collocation_payload()
+    def get_collocation_cache_key(self, sentence: str) -> str:
+        return sentence
 
-    monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+    def get_collocations_from_memory(self, sentence: str):
+        if sentence not in self.memory:
+            return None
+        return self.memory[sentence]
+
+    async def load_collocations_from_db(self, _db, sentence: str):
+        if sentence not in self.database:
+            return None
+        value = self.database[sentence]
+        self.memory[sentence] = value
+        return value
+
+    async def generate_collocations(self, sentence: str):
+        self.generate_calls.append(sentence)
+        if self.generate is not None:
+            return await self.generate(sentence)
+        return _payload()
+
+    async def persist_collocations(self, _db, sentence: str, collocations):
+        self.database[sentence] = collocations
+        self.memory[sentence] = collocations
+        return collocations
+
+
+def _coordinator(
+    service: _Service,
+    *,
+    active: int = 1,
+    queued: int = 1,
+    timeout: float = 1,
+) -> tuple[CollocationDetectionCoordinator, CollocationAdmission]:
+    admission = CollocationAdmission(
+        max_concurrent=active,
+        max_queued=queued,
+        queue_wait_timeout_seconds=timeout,
+        retry_after_seconds=5,
     )
+    return CollocationDetectionCoordinator(service, admission), admission
 
-    batch = await router.detect_collocations_batch(
-        router.DetectCollocationsBatchRequest(
-            sentences=["Repeated sentence.", "Repeated sentence."]
-        )
+
+async def _wait_until(predicate, *, timeout: float = 1) -> None:
+    async def wait_loop():
+        while not predicate():
+            await asyncio.sleep(0)
+
+    await asyncio.wait_for(wait_loop(), timeout=timeout)
+
+
+async def test_queue_full_warning_is_rate_limited(caplog) -> None:
+    admission = CollocationAdmission(
+        max_concurrent=1,
+        max_queued=0,
+        queue_wait_timeout_seconds=1,
+        retry_after_seconds=5,
     )
+    active = admission.reserve(allow_queue=True)
+    assert active is not None
 
-    assert calls == ["Repeated sentence."]
-    assert list(batch.results) == ["Repeated sentence."]
-    assert batch.results["Repeated sentence."][0].text == "useful phrase"
+    with caplog.at_level(
+        "WARNING",
+        logger="app.services.learning.collocation_detection_service",
+    ):
+        for _ in range(3):
+            with pytest.raises(CollocationOverloadedError):
+                admission.reserve(allow_queue=True)
+
+    assert (
+        sum("Collocation admission overload" in item for item in caplog.messages) == 1
+    )
+    await active.release()
 
 
-async def test_cancelled_collocation_waiter_does_not_cancel_shared_detection(
-    monkeypatch,
-):
-    _patch_session(monkeypatch)
+@pytest.fixture(autouse=True)
+def _reset_router_state():
+    router.collocation_detection_coordinator.reset_for_tests()
+    router._collocation_prefetch_running.clear()
+    yield
+    router.collocation_detection_coordinator.reset_for_tests()
+    router._collocation_prefetch_running.clear()
+
+
+async def test_duplicate_sentences_share_one_provider_call() -> None:
+    service = _Service()
+    coordinator, _ = _coordinator(service)
     started = asyncio.Event()
     release = asyncio.Event()
-    calls = []
 
-    async def _detect(db, sentence):
-        calls.append(sentence)
+    async def generate(_sentence: str):
         started.set()
         await release.wait()
-        return _collocation_payload()
+        return _payload()
 
-    monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
-    )
-
-    first_waiter = asyncio.create_task(
-        router._get_or_detect_collocations_bounded("Shared sentence.")
+    service.generate = generate
+    first = asyncio.create_task(
+        coordinator.get_or_detect("Repeated sentence.", _session_factory)
     )
     await asyncio.wait_for(started.wait(), timeout=1)
-
-    second_waiter = asyncio.create_task(
-        router._get_or_detect_collocations_bounded("Shared sentence.")
+    second = asyncio.create_task(
+        coordinator.get_or_detect("Repeated sentence.", _session_factory)
     )
     await asyncio.sleep(0)
 
-    first_waiter.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await first_waiter
-
     release.set()
-    result = await asyncio.wait_for(second_waiter, timeout=1)
+    first_result, second_result = await asyncio.gather(first, second)
 
-    assert calls == ["Shared sentence."]
-    assert result[0]["text"] == "useful phrase"
-
-
-async def test_detect_collocations_uses_bounded_shared_foreground_helper(monkeypatch):
-    calls = []
-
-    async def _bounded(sentence):
-        calls.append(sentence)
-        return _collocation_payload()
-
-    async def _direct_service(_db, _sentence):
-        raise AssertionError("detect_collocations bypassed bounded helper")
-
-    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _bounded)
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "get_or_detect_collocations",
-        _direct_service,
-    )
-
-    response = await router.detect_collocations(
-        router.DetectCollocationsRequest(sentence="They use a useful phrase."),
-    )
-
-    assert calls == ["They use a useful phrase."]
-    assert response.collocations[0].text == "useful phrase"
+    assert first_result == second_result
+    assert service.generate_calls == ["Repeated sentence."]
 
 
-async def test_detect_collocations_batch_limits_foreground_concurrency_without_dropping(
-    monkeypatch,
-):
-    _patch_session(monkeypatch)
-    expected_cap = 2
-    monkeypatch.setattr(
-        router,
-        "_collocation_detection_semaphore",
-        asyncio.Semaphore(expected_cap),
-    )
-    active = 0
-    peak = 0
-    sentences = [f"Sentence {index}." for index in range(6)]
-
-    async def _detect(db, sentence):
-        nonlocal active, peak
-        active += 1
-        peak = max(peak, active)
-        try:
-            await asyncio.sleep(0.01)
-            return []
-        finally:
-            active -= 1
-
-    monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
-    )
-
-    batch = await router.detect_collocations_batch(
-        router.DetectCollocationsBatchRequest(sentences=sentences)
-    )
-
-    assert set(batch.results) == set(sentences)
-    assert peak <= expected_cap
-
-
-async def test_detect_collocations_batch_rejects_over_limit_foreground_batches():
-    with pytest.raises(HTTPException) as exc:
-        await router.detect_collocations_batch(
-            router.DetectCollocationsBatchRequest(
-                sentences=[f"Sentence {index}." for index in range(11)]
-            )
-        )
-
-    assert exc.value.status_code == 400
-    assert "max 10" in str(exc.value.detail)
-
-
-async def test_prefetch_collocations_skips_duplicate_sentences_and_reports_dropped(
-    monkeypatch,
-):
-    _patch_session(monkeypatch)
-
-    async def _detect(db, sentence):
-        return []
-
-    monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
-    )
-
-    created = []
-
-    def _create_task(coro):
-        created.append(coro)
-        coro.close()
-        return _CompletedTask()
-
-    monkeypatch.setattr(asyncio, "create_task", _create_task)
-
-    response = await router.prefetch_collocations(
-        router.PrefetchCollocationsRequest(
-            sentences=["Same sentence.", "Same sentence.", "Other sentence."]
-        )
-    )
-
-    assert response == {"status": "prefetching", "count": 2, "dropped": 1}
-
-
-async def test_prefetch_collocations_drops_when_capacity_is_saturated(monkeypatch):
-    _patch_session(monkeypatch)
+async def test_cancelled_waiter_does_not_cancel_shared_active_detection() -> None:
+    service = _Service()
+    coordinator, _ = _coordinator(service)
     started = asyncio.Event()
     release = asyncio.Event()
-    tasks = []
 
-    async def _detect(db, sentence):
+    async def generate(_sentence: str):
         started.set()
         await release.wait()
-        return []
+        return _payload()
 
-    monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+    service.generate = generate
+    first = asyncio.create_task(
+        coordinator.get_or_detect("Shared sentence.", _session_factory)
     )
+    await asyncio.wait_for(started.wait(), timeout=1)
+    second = asyncio.create_task(
+        coordinator.get_or_detect("Shared sentence.", _session_factory)
+    )
+    await asyncio.sleep(0)
 
-    original_create_task = asyncio.create_task
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
 
-    def _create_task(coro):
-        task = original_create_task(coro)
-        tasks.append(task)
-        return task
+    release.set()
+    result = await asyncio.wait_for(second, timeout=1)
+    assert result[0]["text"] == "useful phrase"
+    assert service.generate_calls == ["Shared sentence."]
 
-    monkeypatch.setattr(asyncio, "create_task", _create_task)
 
-    try:
-        first = await router.prefetch_collocations(
-            router.PrefetchCollocationsRequest(sentences=["Busy sentence."])
-        )
-        assert first == {"status": "prefetching", "count": 1, "dropped": 0}
+async def test_finite_queue_rejects_without_starting_provider_work() -> None:
+    service = _Service()
+    coordinator, admission = _coordinator(service, active=1, queued=1)
+    first_started = asyncio.Event()
+    release = asyncio.Event()
 
-        await asyncio.wait_for(started.wait(), timeout=1)
+    async def generate(sentence: str):
+        if sentence == "first":
+            first_started.set()
+        await release.wait()
+        return _payload()
 
-        second = await router.prefetch_collocations(
-            router.PrefetchCollocationsRequest(
-                sentences=["Dropped sentence 1.", "Dropped sentence 2."]
+    service.generate = generate
+    first = asyncio.create_task(coordinator.get_or_detect("first", _session_factory))
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+    second = asyncio.create_task(coordinator.get_or_detect("second", _session_factory))
+    await _wait_until(lambda: admission.queued_count == 1)
+
+    with pytest.raises(CollocationOverloadedError) as exc:
+        await coordinator.get_or_detect("third", _session_factory)
+    assert exc.value.reason == "queue_full"
+    assert "third" not in service.generate_calls
+
+    release.set()
+    await asyncio.gather(first, second)
+
+
+async def test_queue_wait_deadline_returns_retryable_overload() -> None:
+    service = _Service()
+    coordinator, admission = _coordinator(
+        service,
+        active=1,
+        queued=1,
+        timeout=0.01,
+    )
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def generate(sentence: str):
+        if sentence == "first":
+            started.set()
+        await release.wait()
+        return _payload()
+
+    service.generate = generate
+    first = asyncio.create_task(coordinator.get_or_detect("first", _session_factory))
+    await asyncio.wait_for(started.wait(), timeout=1)
+
+    with pytest.raises(CollocationOverloadedError) as exc:
+        await coordinator.get_or_detect("second", _session_factory)
+    assert exc.value.reason == "queue_timeout"
+    assert admission.queued_count == 0
+    assert "second" not in service.generate_calls
+
+    release.set()
+    await first
+
+
+async def test_last_waiter_cancellation_removes_queued_work() -> None:
+    service = _Service()
+    coordinator, admission = _coordinator(service, active=1, queued=1)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def generate(sentence: str):
+        if sentence == "first":
+            started.set()
+        await release.wait()
+        return _payload()
+
+    service.generate = generate
+    first = asyncio.create_task(coordinator.get_or_detect("first", _session_factory))
+    await asyncio.wait_for(started.wait(), timeout=1)
+    queued = asyncio.create_task(coordinator.get_or_detect("queued", _session_factory))
+    await _wait_until(lambda: admission.queued_count == 1)
+
+    queued.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await queued
+    await _wait_until(lambda: admission.queued_count == 0)
+    assert "queued" not in service.generate_calls
+
+    release.set()
+    await first
+
+
+async def test_prefetch_never_consumes_a_foreground_queue_slot() -> None:
+    service = _Service()
+    coordinator, admission = _coordinator(service, active=1, queued=2)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def generate(_sentence: str):
+        started.set()
+        await release.wait()
+        return _payload()
+
+    service.generate = generate
+    foreground = asyncio.create_task(
+        coordinator.get_or_detect("foreground", _session_factory)
+    )
+    await asyncio.wait_for(started.wait(), timeout=1)
+
+    assert await coordinator.prefetch("prefetch", _session_factory) is None
+    assert admission.queued_count == 0
+    assert "prefetch" not in service.generate_calls
+
+    release.set()
+    await foreground
+
+
+async def test_queued_miss_rechecks_database_before_provider_call() -> None:
+    service = _Service()
+    coordinator, admission = _coordinator(service, active=1, queued=1)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def generate(sentence: str):
+        if sentence == "first":
+            started.set()
+            await release.wait()
+        return _payload()
+
+    service.generate = generate
+    first = asyncio.create_task(coordinator.get_or_detect("first", _session_factory))
+    await asyncio.wait_for(started.wait(), timeout=1)
+    second = asyncio.create_task(coordinator.get_or_detect("second", _session_factory))
+    await _wait_until(lambda: admission.queued_count == 1)
+    service.database["second"] = _payload()
+
+    release.set()
+    await asyncio.gather(first, second)
+    assert service.generate_calls == ["first"]
+
+
+async def test_provider_failure_is_not_persisted_as_empty_result() -> None:
+    service = _Service()
+    coordinator, admission = _coordinator(service)
+
+    async def generate(_sentence: str):
+        raise CollocationGenerationError("unavailable")
+
+    service.generate = generate
+    with pytest.raises(CollocationGenerationError):
+        await coordinator.get_or_detect("failure", _session_factory)
+
+    assert "failure" not in service.database
+    assert admission.active_count == 0
+
+
+async def test_batch_overload_returns_whole_batch_429_with_retry_after(
+    monkeypatch,
+) -> None:
+    async def detect(sentence: str, _session_factory=None):
+        if sentence == "busy":
+            raise CollocationOverloadedError(
+                reason="queue_full",
+                retry_after_seconds=5,
             )
+        await asyncio.sleep(0.05)
+        return _payload()
+
+    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", detect)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.detect_collocations_batch(
+            router.DetectCollocationsBatchRequest(sentences=["slow", "busy"]),
+            session_factory=_session_factory,
         )
-        assert second == {"status": "prefetching", "count": 0, "dropped": 2}
-    finally:
-        release.set()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
+
+    assert exc.value.status_code == 429
+    assert exc.value.headers == {"Retry-After": "5"}

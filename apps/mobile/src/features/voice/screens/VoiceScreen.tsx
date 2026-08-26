@@ -1,56 +1,26 @@
+import { apiGet } from "@lumoralingo/api";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { Beaker, BookOpen, ChevronLeft, Mic, Zap } from "lucide-react-native";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
   ScrollView,
   StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useState, useRef, useEffect, useEffectEvent, useMemo } from "react";
-import {
-  Mic,
-  Volume2,
-  X,
-  MessageSquare,
-  Zap,
-  Beaker,
-  BookOpen,
-} from "lucide-react-native";
-import { mobileVoiceClient } from "../../../services/voice/MobileVoiceClient";
-import { useSettingsStore } from "@lumoralingo/store";
-import { useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@lumoralingo/api";
+
 import { mobileRoutes } from "../../../navigation/routes";
 import { trackEvent } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
-
-interface TranscriptItem {
-  id: string;
-  text: string;
-  isUser: boolean;
-}
-
-type VoiceClientEvent = {
-  type:
-    | "status"
-    | "transcript"
-    | "audio_start"
-    | "audio_end"
-    | "error"
-    | "interrupted";
-  payload?: any;
-};
+import type { RealtimeConversationConnectionState } from "../../../services/voice/RealtimeConversationClient";
+import MobileRealtimeConversationPanel from "../components/MobileRealtimeConversationPanel";
 
 type VoicePracticeMode = "scenario" | "reading";
-type VoiceStatus =
-  | "disconnected"
-  | "connecting"
-  | "ready"
-  | "listening"
-  | "speaking";
 
 type ContinueApiItem = {
   id: string;
@@ -60,47 +30,32 @@ type ContinueApiItem = {
   source_id?: string;
 };
 
-const GEMINI_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Aoede"]);
+const SCENARIOS = [
+  { key: "daily life", label: "Daily" },
+  { key: "travel", label: "Travel" },
+  { key: "work meeting", label: "Work" },
+] as const;
+const TENSES = [
+  { key: "present", label: "Present" },
+  { key: "past", label: "Past" },
+  { key: "future", label: "Future" },
+] as const;
 
-const statusDotStyles: Record<VoiceStatus, { backgroundColor: string }> = {
-  disconnected: { backgroundColor: colorTokens.status.error },
-  connecting: { backgroundColor: colorTokens.status.warning },
-  ready: { backgroundColor: colorTokens.status.success },
-  listening: { backgroundColor: colorTokens.status.success },
-  speaking: { backgroundColor: colorTokens.status.success },
-};
-
-function getGeminiVoiceName(voiceId: string) {
-  if (GEMINI_VOICES.has(voiceId)) {
-    return voiceId;
-  }
-  return "Puck";
-}
-
-/**
- * @deprecated Legacy mobile Voice Mode retained for direct-route compatibility.
- * Do not add new product features here; Voice Lab remains a separate debug tool.
- */
 export default function VoiceScreen() {
-  const [status, setStatus] = useState<VoiceStatus>("disconnected");
-  const [transcripts, setTranscripts] = useState<TranscriptItem[]>([]);
+  const router = useRouter();
+  const [connectionState, setConnectionState] =
+    useState<RealtimeConversationConnectionState>("disconnected");
   const [practiceMode, setPracticeMode] =
     useState<VoicePracticeMode>("scenario");
   const [topic, setTopic] = useState("daily life");
   const [tense, setTense] = useState("present");
   const [selectedReadingSourceId, setSelectedReadingSourceId] = useState("");
-  const scrollViewRef = useRef<ScrollView>(null);
-  const router = useRouter();
-
-  // Settings
-  const { voiceId } = useSettingsStore();
 
   const continueQuery = useQuery({
     queryKey: ["voice-mode", "continue-reading"],
     queryFn: () =>
       apiGet("/api/content/continue") as Promise<{ items?: ContinueApiItem[] }>,
   });
-
   const readingCandidates = useMemo(
     () =>
       (continueQuery.data?.items ?? []).filter(
@@ -108,64 +63,12 @@ export default function VoiceScreen() {
       ),
     [continueQuery.data?.items],
   );
-
   const selectedReadingItem =
     readingCandidates.find(
       (item) => item.source_id === selectedReadingSourceId,
-    ) ||
-    readingCandidates[0] ||
+    ) ??
+    readingCandidates[0] ??
     null;
-
-  const handleTranscript = useEffectEvent((text: string, isUser: boolean) => {
-    // Gemini sends partials or fulls? The backend sends "text" chunks.
-    // We'll append to current if same speaker, or new bubble if switched.
-
-    // Simplification: Just add new bubble for each message for now.
-    // Ideally we debounce/stream update.
-
-    setTranscripts((prev) => [
-      ...prev,
-      { id: Date.now().toString(), text, isUser },
-    ]);
-
-    // Auto-scroll
-    setTimeout(() => {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 100);
-  });
-
-  const handleVoiceEvent = useEffectEvent((event: VoiceClientEvent) => {
-    switch (event.type) {
-      case "status":
-        if (event.payload === "connected") setStatus("connecting");
-        if (event.payload === "ready") setStatus("ready");
-        if (event.payload === "disconnected") setStatus("disconnected");
-        break;
-      case "transcript":
-        handleTranscript(event.payload.text, event.payload.isUser);
-        break;
-      case "audio_start":
-        setStatus("speaking");
-        break;
-      case "audio_end":
-        setStatus("ready");
-        break;
-      case "error":
-        console.error("Voice Error:", event.payload);
-        setStatus("disconnected");
-        break;
-    }
-  });
-
-  useEffect(() => {
-    // Subscribe to events
-    const unsubscribe = mobileVoiceClient.on(handleVoiceEvent);
-
-    return () => {
-      unsubscribe();
-      mobileVoiceClient.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     if (!selectedReadingSourceId && readingCandidates[0]?.source_id) {
@@ -173,416 +76,409 @@ export default function VoiceScreen() {
     }
   }, [readingCandidates, selectedReadingSourceId]);
 
-  const toggleSession = () => {
-    if (status === "disconnected") {
-      setStatus("connecting");
-      const voiceName = getGeminiVoiceName(voiceId);
-      const isReadingMode = practiceMode === "reading" && selectedReadingItem;
-      const systemInstruction = isReadingMode
-        ? `You are an English speaking coach helping the learner practice with the reading source titled "${selectedReadingItem.title}". Ground the conversation in this source, ask the learner to summarize ideas, paraphrase useful sentences, and answer short follow-up questions. Keep responses concise and supportive. Reading source id: ${selectedReadingItem.source_id}.`
-        : `You are an English roleplay coach. Keep responses concise. Current topic: ${topic}. Prefer ${tense} tense in your responses. Ask one follow-up question after each reply.`;
-
-      trackEvent({
-        event_name: "voice_mode_start",
-        module: "voice",
-        action: "start_session",
-        source_type: isReadingMode ? "epub" : "scenario",
-        content_id: isReadingMode
-          ? selectedReadingItem.source_id || undefined
-          : undefined,
-        attributes: isReadingMode
-          ? { title: selectedReadingItem.title, mode: "reading_linked" }
-          : { topic, tense, mode: "scenario" },
-      });
-
-      mobileVoiceClient.connect({
-        voiceName,
-        systemInstruction,
-      });
-    } else {
-      mobileVoiceClient.disconnect();
-      setStatus("disconnected");
+  const systemInstruction = useMemo(() => {
+    if (practiceMode === "reading" && selectedReadingItem) {
+      return `You are an English speaking coach helping the learner practice with the reading source titled "${selectedReadingItem.title}". Ground the conversation in this source, ask the learner to summarize ideas, paraphrase useful sentences, and answer short follow-up questions. Keep responses concise and supportive. Reading source id: ${selectedReadingItem.source_id}.`;
     }
-  };
+    return `You are an English roleplay coach. Keep responses concise. Current topic: ${topic}. Prefer ${tense} tense in your responses. Ask one follow-up question after each reply.`;
+  }, [practiceMode, selectedReadingItem, tense, topic]);
 
-  const handlePressIn = () => {
-    if (status !== "ready" && status !== "speaking") return;
-    setStatus("listening");
-    mobileVoiceClient.startRecording();
-  };
+  const connected = connectionState !== "disconnected";
+  const canStart = practiceMode === "scenario" || selectedReadingItem != null;
+  const contextTitle =
+    practiceMode === "reading"
+      ? (selectedReadingItem?.title ?? "Reading-linked practice")
+      : `${topic} · ${tense}`;
 
-  const handlePressOut = () => {
-    if (status !== "listening") return;
-    setStatus("ready"); // Will switch to "speaking" when audio arrives
-    mobileVoiceClient.stopRecordingAndSend();
+  const trackSessionStart = (profileId: string) => {
+    const isReadingMode = practiceMode === "reading" && selectedReadingItem;
+    trackEvent({
+      event_name: "voice_mode_start",
+      module: "voice",
+      action: "start_session",
+      source_type: isReadingMode ? "epub" : "scenario",
+      content_id: isReadingMode
+        ? selectedReadingItem.source_id || undefined
+        : undefined,
+      attributes: isReadingMode
+        ? {
+            title: selectedReadingItem.title,
+            mode: "reading_linked",
+            protocol_version: 1,
+            profile_id: profileId,
+          }
+        : {
+            topic,
+            tense,
+            mode: "scenario",
+            protocol_version: 1,
+            profile_id: profileId,
+          },
+    });
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
-      {/* Header */}
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
+        <TouchableOpacity
+          accessibilityLabel="Back"
+          className="p-2 -ml-2"
+          onPress={() => router.back()}
+        >
+          <ChevronLeft color={colorTokens.text.primary} size={24} />
+        </TouchableOpacity>
         <View className="flex-row items-center">
           <Zap
-            size={20}
             color={colorTokens.text.primary}
-            fill={status === "disconnected" ? "none" : colorTokens.text.primary}
+            fill={connected ? colorTokens.text.primary : "none"}
+            size={19}
           />
           <Text className="text-text-primary font-bold ml-2 font-mono">
-            NEURAL LINK
-          </Text>
-          <View style={styles.deprecatedBadge}>
-            <Text style={styles.deprecatedBadgeText}>DEPRECATED</Text>
-          </View>
-        </View>
-        <View className="flex-row items-center">
-          <TouchableOpacity
-            onPress={() => router.push(mobileRoutes.voiceLab())}
-            className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default mr-3"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Beaker size={16} color={colorTokens.text.primary} />
-          </TouchableOpacity>
-          <View
-            className="w-2 h-2 rounded-full mr-2"
-            style={statusDotStyles[status]}
-          />
-          <Text className="text-text-muted text-xs uppercase font-bold">
-            {status}
+            VOICE PRACTICE
           </Text>
         </View>
+        <TouchableOpacity
+          accessibilityLabel="Open Voice Lab"
+          accessibilityState={{ disabled: connected }}
+          className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default"
+          disabled={connected}
+          onPress={() => router.push(mobileRoutes.voiceLab())}
+          style={[
+            nativeWindFallbacks.borderDefault,
+            connected && styles.disabledAction,
+          ]}
+        >
+          <Beaker color={colorTokens.text.primary} size={16} />
+        </TouchableOpacity>
       </View>
 
-      {/* Transcript Area */}
       <ScrollView
-        ref={scrollViewRef}
-        className="flex-1 px-4 py-4"
-        contentContainerStyle={{ paddingBottom: 20 }}
+        className="flex-1 px-4 pt-4"
+        contentContainerStyle={{ paddingBottom: 120 }}
       >
-        {transcripts.length === 0 && (
-          <View className="items-center justify-center mt-20 opacity-30">
-            <MessageSquare size={48} color={colorTokens.text.inverse} />
-            <Text className="text-text-muted mt-4 text-center">
-              Start the session to practice speaking.
-            </Text>
-          </View>
-        )}
-
-        {transcripts.map((t) => (
-          <View
-            key={t.id}
-            className={`mb-4 max-w-[85%] rounded-2xl p-4 ${
-              t.isUser
-                ? "self-end bg-action-primary-bg/20 rounded-tr-none"
-                : "self-start bg-surface-raised rounded-tl-none border border-border-default"
-            }`}
-            style={
-              t.isUser
-                ? nativeWindFallbacks.borderTransparent
-                : nativeWindFallbacks.borderDefault
-            }
-          >
-            <Text
-              className={`font-serif ${t.isUser ? "text-action-primary-bg" : "text-text-secondary"}`}
-            >
-              {t.text}
-            </Text>
-          </View>
-        ))}
-      </ScrollView>
-
-      {/* Controls */}
-      <View
-        className="p-6 pb-8 bg-surface-card border-t border-border-default items-center"
-        style={nativeWindFallbacks.borderTopDefault}
-      >
-        {status === "disconnected" && (
-          <View className="w-full mb-5">
-            <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-              Practice Mode
-            </Text>
-            <View className="flex-row gap-2 mb-4">
-              <TouchableOpacity
+        {!connected ? (
+          <View style={styles.setupCard}>
+            <Text style={styles.eyebrow}>Practice mode</Text>
+            <View style={styles.choiceRow}>
+              <Choice
+                active={practiceMode === "scenario"}
+                label="Scenario"
                 onPress={() => setPracticeMode("scenario")}
-                className={`px-3 py-2 rounded-lg border ${
-                  practiceMode === "scenario"
-                    ? "bg-action-primary-bg/10 border-action-primary-bg"
-                    : "bg-surface-raised border-border-default"
-                }`}
-                style={
-                  practiceMode === "scenario"
-                    ? nativeWindFallbacks.primarySelected
-                    : nativeWindFallbacks.borderDefault
-                }
-              >
-                <Text
-                  className={`text-[10px] font-bold uppercase ${
-                    practiceMode === "scenario"
-                      ? "text-action-primary-bg"
-                      : "text-text-muted"
-                  }`}
-                >
-                  Scenario
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              />
+              <Choice
+                active={practiceMode === "reading"}
+                info
+                label="Reading-linked"
                 onPress={() => setPracticeMode("reading")}
-                className={`px-3 py-2 rounded-lg border ${
-                  practiceMode === "reading"
-                    ? "bg-action-info-bg/10 border-action-info-bg"
-                    : "bg-surface-raised border-border-default"
-                }`}
-                style={
-                  practiceMode === "reading"
-                    ? nativeWindFallbacks.infoSelected
-                    : nativeWindFallbacks.borderDefault
-                }
-              >
-                <Text
-                  className={`text-[10px] font-bold uppercase ${
-                    practiceMode === "reading"
-                      ? "text-action-info-bg"
-                      : "text-text-muted"
-                  }`}
-                >
-                  Reading-Linked
-                </Text>
-              </TouchableOpacity>
+              />
             </View>
-
-            {practiceMode === "reading" ? (
-              <View
-                className="mb-4 rounded-2xl border border-border-default bg-surface-raised p-3"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-                  Reading Source
-                </Text>
-                {continueQuery.isLoading ? (
-                  <Text className="text-text-muted text-sm">
-                    Loading recent reading sources...
-                  </Text>
-                ) : readingCandidates.length === 0 ? (
-                  <View>
-                    <Text className="text-text-muted text-sm leading-6">
-                      No recent reading source yet. Open a reading or
-                      sentence-study session first, then come back for
-                      content-linked speaking practice.
-                    </Text>
-                    <TouchableOpacity
-                      className="self-start mt-3 rounded-lg border border-border-default bg-surface-canvas px-3 py-2"
-                      style={nativeWindFallbacks.borderDefault}
-                      onPress={() => router.push("/reading")}
-                    >
-                      <View className="flex-row items-center">
-                        <BookOpen size={14} color={colorTokens.text.primary} />
-                        <Text className="text-text-primary text-xs font-bold uppercase ml-2">
-                          Open Reading
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  readingCandidates.slice(0, 3).map((item) => {
-                    const active =
-                      item.source_id === (selectedReadingItem?.source_id || "");
-                    return (
-                      <TouchableOpacity
-                        key={item.id}
-                        onPress={() =>
-                          setSelectedReadingSourceId(item.source_id || "")
-                        }
-                        className={`rounded-xl border px-3 py-3 mb-2 ${
-                          active
-                            ? "bg-action-info-bg/10 border-action-info-bg"
-                            : "bg-surface-canvas border-border-default"
-                        }`}
-                        style={
-                          active
-                            ? nativeWindFallbacks.infoSelected
-                            : nativeWindFallbacks.borderDefault
-                        }
-                      >
-                        <Text
-                          className="text-text-primary font-semibold"
-                          numberOfLines={1}
-                        >
-                          {item.title}
-                        </Text>
-                        {item.subtitle ? (
-                          <Text
-                            className="text-text-muted text-xs mt-1"
-                            numberOfLines={1}
-                          >
-                            {item.subtitle}
-                          </Text>
-                        ) : null}
-                      </TouchableOpacity>
-                    );
-                  })
-                )}
-              </View>
-            ) : null}
 
             {practiceMode === "scenario" ? (
               <>
-                <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-                  Scenario
-                </Text>
-                <View className="flex-row gap-2 mb-3">
-                  {[
-                    { key: "daily life", label: "Daily" },
-                    { key: "travel", label: "Travel" },
-                    { key: "work meeting", label: "Work" },
-                  ].map((opt) => (
-                    <TouchableOpacity
-                      key={opt.key}
-                      onPress={() => setTopic(opt.key)}
-                      className={`px-3 py-1.5 rounded-lg border ${
-                        topic === opt.key
-                          ? "bg-action-primary-bg/10 border-action-primary-bg"
-                          : "bg-surface-raised border-border-default"
-                      }`}
-                      style={
-                        topic === opt.key
-                          ? nativeWindFallbacks.primarySelected
-                          : nativeWindFallbacks.borderDefault
-                      }
-                    >
-                      <Text
-                        className={`text-[10px] font-bold uppercase ${
-                          topic === opt.key
-                            ? "text-action-primary-bg"
-                            : "text-text-muted"
-                        }`}
-                      >
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
+                <Text style={styles.eyebrow}>Scenario</Text>
+                <View style={styles.choiceRow}>
+                  {SCENARIOS.map((option) => (
+                    <Choice
+                      active={topic === option.key}
+                      key={option.key}
+                      label={option.label}
+                      onPress={() => setTopic(option.key)}
+                    />
                   ))}
                 </View>
-
-                <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-                  Target Tense
-                </Text>
-                <View className="flex-row gap-2">
-                  {[
-                    { key: "present", label: "Present" },
-                    { key: "past", label: "Past" },
-                    { key: "future", label: "Future" },
-                  ].map((opt) => (
-                    <TouchableOpacity
-                      key={opt.key}
-                      onPress={() => setTense(opt.key)}
-                      className={`px-3 py-1.5 rounded-lg border ${
-                        tense === opt.key
-                          ? "bg-action-info-bg/10 border-action-info-bg"
-                          : "bg-surface-raised border-border-default"
-                      }`}
-                      style={
-                        tense === opt.key
-                          ? nativeWindFallbacks.infoSelected
-                          : nativeWindFallbacks.borderDefault
-                      }
-                    >
-                      <Text
-                        className={`text-[10px] font-bold uppercase ${
-                          tense === opt.key
-                            ? "text-action-info-bg"
-                            : "text-text-muted"
-                        }`}
-                      >
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
+                <Text style={styles.eyebrow}>Target tense</Text>
+                <View style={styles.choiceRow}>
+                  {TENSES.map((option) => (
+                    <Choice
+                      active={tense === option.key}
+                      info
+                      key={option.key}
+                      label={option.label}
+                      onPress={() => setTense(option.key)}
+                    />
                   ))}
                 </View>
               </>
-            ) : null}
+            ) : (
+              <ReadingSourcePicker
+                isLoading={continueQuery.isLoading}
+                items={readingCandidates}
+                onOpenReading={() => router.push("/reading")}
+                onSelect={setSelectedReadingSourceId}
+                selectedId={selectedReadingItem?.source_id ?? ""}
+              />
+            )}
           </View>
-        )}
-
-        {status === "disconnected" ? (
-          <TouchableOpacity
-            className="w-full bg-action-primary-bg py-4 rounded-full flex-row items-center justify-center shadow-lg shadow-action-primary-bg/20"
-            onPress={toggleSession}
-            disabled={practiceMode === "reading" && !selectedReadingItem}
-          >
-            <Mic size={24} color={colorTokens.text.inverse} />
-            <Text className="text-action-primary-fg font-bold text-lg ml-2">
-              {practiceMode === "reading" ? "START READING MODE" : "CONNECT"}
-            </Text>
-          </TouchableOpacity>
         ) : (
-          <View className="flex-row items-center gap-6 w-full justify-center">
-            <TouchableOpacity
-              className="w-12 h-12 rounded-full bg-surface-raised border border-border-default items-center justify-center"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => {
-                mobileVoiceClient.disconnect();
-                setStatus("disconnected");
-              }}
-            >
-              <X size={20} color={colorTokens.status.error} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              className={`w-24 h-24 rounded-full items-center justify-center border-4 ${
-                status === "listening"
-                  ? "bg-action-destructive-bg/20 border-action-destructive-bg"
-                  : status === "speaking"
-                    ? "bg-action-info-bg/20 border-action-info-bg"
-                    : "bg-action-primary-bg/20 border-action-primary-bg"
-              }`}
-              style={
-                status === "listening"
-                  ? nativeWindFallbacks.dangerSelected
-                  : status === "speaking"
-                    ? nativeWindFallbacks.infoSelected
-                    : nativeWindFallbacks.primarySelected
-              }
-              onPressIn={handlePressIn}
-              onPressOut={handlePressOut}
-              activeOpacity={0.8}
-            >
-              {status === "listening" ? (
-                <Mic size={40} color={colorTokens.status.error} />
-              ) : status === "speaking" ? (
-                <Volume2 size={40} color={colorTokens.status.info} />
-              ) : (
-                <Mic size={40} color={colorTokens.text.primary} />
-              )}
-            </TouchableOpacity>
-
-            <View className="w-12 h-12" />
+          <View style={styles.activeContext}>
+            <Mic color={colorTokens.status.success} size={16} />
+            <View style={styles.activeContextCopy}>
+              <Text style={styles.activeContextLabel}>
+                Active practice context
+              </Text>
+              <Text numberOfLines={1} style={styles.activeContextTitle}>
+                {contextTitle}
+              </Text>
+            </View>
           </View>
         )}
 
-        {status !== "disconnected" && (
-          <Text className="text-text-muted text-xs mt-4 font-mono">
-            {status === "listening" ? "LISTENING..." : "HOLD TO SPEAK"}
-          </Text>
+        {canStart ? (
+          <MobileRealtimeConversationPanel
+            caption="Continuous conversation · live transcripts · natural barge-in"
+            initialInstruction={systemInstruction}
+            onConnectionStateChange={setConnectionState}
+            onSessionStarted={trackSessionStart}
+            showInstruction={false}
+            startLabel={
+              practiceMode === "reading" ? "Start reading practice" : "Connect"
+            }
+            title="Voice conversation"
+          />
+        ) : (
+          <View style={styles.unavailableCard}>
+            <Text style={styles.unavailableTitle}>
+              Choose a reading source first
+            </Text>
+            <Text style={styles.unavailableCopy}>
+              Open a reading or Sentence Study session, then return for
+              content-linked speaking practice.
+            </Text>
+          </View>
         )}
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
+function Choice({
+  active,
+  info = false,
+  label,
+  onPress,
+}: {
+  active: boolean;
+  info?: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[
+        styles.choice,
+        active && (info ? styles.choiceInfo : styles.choicePrimary),
+      ]}
+    >
+      <Text
+        style={[
+          styles.choiceText,
+          active && (info ? styles.choiceTextInfo : styles.choiceTextPrimary),
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function ReadingSourcePicker({
+  isLoading,
+  items,
+  onOpenReading,
+  onSelect,
+  selectedId,
+}: {
+  isLoading: boolean;
+  items: ContinueApiItem[];
+  onOpenReading: () => void;
+  onSelect: (sourceId: string) => void;
+  selectedId: string;
+}) {
+  return (
+    <View style={styles.readingPicker}>
+      <Text style={styles.eyebrow}>Reading source</Text>
+      {isLoading ? (
+        <Text style={styles.mutedCopy}>Loading recent reading sources…</Text>
+      ) : items.length ? (
+        items.slice(0, 3).map((item) => {
+          const active = item.source_id === selectedId;
+          return (
+            <TouchableOpacity
+              accessibilityState={{ selected: active }}
+              key={item.id}
+              onPress={() => onSelect(item.source_id ?? "")}
+              style={[styles.sourceChoice, active && styles.sourceChoiceActive]}
+            >
+              <Text numberOfLines={1} style={styles.sourceTitle}>
+                {item.title}
+              </Text>
+              {item.subtitle ? (
+                <Text numberOfLines={1} style={styles.sourceSubtitle}>
+                  {item.subtitle}
+                </Text>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })
+      ) : (
+        <>
+          <Text style={styles.mutedCopy}>
+            No recent reading source yet. Open Reading first, then return here.
+          </Text>
+          <TouchableOpacity
+            onPress={onOpenReading}
+            style={styles.openReadingButton}
+          >
+            <BookOpen color={colorTokens.text.primary} size={14} />
+            <Text style={styles.openReadingText}>Open reading</Text>
+          </TouchableOpacity>
+        </>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  deprecatedBadge: {
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.55),
-    borderRadius: 6,
+  disabledAction: { opacity: 0.4 },
+  setupCard: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 16,
     borderWidth: 1,
-    marginLeft: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    marginBottom: 16,
+    padding: 16,
   },
-  deprecatedBadgeText: {
-    color: colorTokens.status.warning,
+  eyebrow: {
+    color: colorTokens.text.muted,
     fontSize: 10,
     fontWeight: "700",
+    letterSpacing: 0.6,
+    marginBottom: 8,
+    marginTop: 4,
+    textTransform: "uppercase",
+  },
+  choiceRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 15,
+  },
+  choice: {
+    backgroundColor: colorTokens.surface.raised,
+    borderColor: colorTokens.border.default,
+    borderRadius: 9,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  choicePrimary: {
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    borderColor: colorTokens.action.primaryBg,
+  },
+  choiceInfo: {
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
+    borderColor: colorTokens.status.info,
+  },
+  choiceText: {
+    color: colorTokens.text.muted,
+    fontSize: 10,
+    fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  choiceTextPrimary: { color: colorTokens.action.primaryBg },
+  choiceTextInfo: { color: colorTokens.status.info },
+  readingPicker: {
+    backgroundColor: colorTokens.surface.raised,
+    borderColor: colorTokens.border.default,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+  },
+  mutedCopy: { color: colorTokens.text.muted, fontSize: 12, lineHeight: 18 },
+  sourceChoice: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 8,
+    padding: 11,
+  },
+  sourceChoiceActive: {
+    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
+    borderColor: colorTokens.status.info,
+  },
+  sourceTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  sourceSubtitle: { color: colorTokens.text.muted, fontSize: 10, marginTop: 3 },
+  openReadingButton: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 9,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 7,
+    marginTop: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  openReadingText: {
+    color: colorTokens.text.primary,
+    fontSize: 10,
+    fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  activeContext: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.08),
+    borderColor: rgbaToken(colorTokens.status.successRgb, 0.4),
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    marginBottom: 14,
+    padding: 12,
+  },
+  activeContextCopy: { flex: 1, marginLeft: 9 },
+  activeContextLabel: {
+    color: colorTokens.status.success,
+    fontSize: 9,
+    fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  activeContextTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  unavailableCard: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 18,
+  },
+  unavailableTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  unavailableCopy: {
+    color: colorTokens.text.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 6,
   },
 });

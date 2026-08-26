@@ -1,7 +1,13 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { tokens as generatedTokens } from "@lumoralingo/ui-tokens/generated/ts";
-import { ChevronDown, ChevronRight, Download, Heart, ListPlus } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Heart,
+  ListPlus,
+} from "lucide-react";
+import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -26,24 +32,8 @@ type Story = StoryObj<typeof meta>;
 const noop = () => {};
 const asyncNoop = async () => {};
 
-const getColorToken = (path: string) => {
-  const row = generatedTokens.find((token) => token.path.join(".") === path);
-  if (!row || typeof row.resolvedValue !== "string") {
-    throw new Error(`Missing generated color token: ${path}`);
-  }
-
-  return row.resolvedValue;
-};
-
-const artworkColors = {
-  base: getColorToken("color.surface.canvas"),
-  primary: getColorToken("color.category.podcast.bg"),
-  secondary: getColorToken("color.category.podcast.border"),
-};
-
-const podcastArtwork = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" rx="28" fill="${artworkColors.base}"/><circle cx="80" cy="78" r="42" fill="${artworkColors.primary}" opacity=".2"/><path d="M54 111V62a26 26 0 0 1 52 0v49" fill="none" stroke="${artworkColors.primary}" stroke-width="10" stroke-linecap="round"/><rect x="43" y="76" width="22" height="40" rx="10" fill="${artworkColors.secondary}"/><rect x="95" y="76" width="22" height="40" rx="10" fill="${artworkColors.secondary}"/></svg>`,
-)}`;
+const podcastArtwork = new URL("/lumoralingo-icon-bubble.svg", import.meta.url)
+  .href;
 
 const fixtureEpisode = {
   id: 501,
@@ -123,7 +113,12 @@ const favoriteGroups = [
 
 function PodcastFavoriteGroupedRowsFixture() {
   const [collapsedGroups, setCollapsedGroups] = useState(
-    () => new Set(favoriteGroups.filter((group) => group.collapsed).map((group) => group.id)),
+    () =>
+      new Set(
+        favoriteGroups
+          .filter((group) => group.collapsed)
+          .map((group) => group.id),
+      ),
   );
 
   return (
@@ -180,6 +175,7 @@ const basePlayerBarProps: PlayerBarSurfaceProps = {
   currentFeed: fixtureFeed,
   isPlaying: true,
   isLoading: false,
+  playbackPhase: "playing",
   currentTime: 742,
   duration: 1980,
   playbackRate: 1.25,
@@ -198,7 +194,7 @@ const basePlayerBarProps: PlayerBarSurfaceProps = {
   stopLiveCaptions: asyncNoop,
 };
 
-const channelFixtures = [
+const searchChannelFixtures: PodcastDiscoveryEntry[] = [
   {
     itunes_id: 1001,
     title: "Clear Speech Daily",
@@ -207,6 +203,8 @@ const channelFixtures = [
     episode_count: 214,
     rss_url: "https://example.test/clear-speech.xml",
     artwork_url: podcastArtwork,
+    categories: [{ slug: "education", name: "Education" }],
+    is_subscribed: false,
   },
   {
     itunes_id: 1002,
@@ -216,6 +214,8 @@ const channelFixtures = [
     episode_count: 88,
     rss_url: "https://example.test/workplace.xml",
     artwork_url: podcastArtwork,
+    categories: [{ slug: "education", name: "Education" }],
+    is_subscribed: false,
   },
   {
     itunes_id: 1003,
@@ -224,6 +224,7 @@ const channelFixtures = [
     genre: "News",
     episode_count: 146,
     rss_url: "https://example.test/slow-news.xml",
+    categories: [{ slug: "news", name: "News" }],
     is_subscribed: true,
   },
   {
@@ -233,17 +234,33 @@ const channelFixtures = [
     genre: "Education",
     episode_count: 52,
     rss_url: "https://example.test/grammar.xml",
+    categories: [{ slug: "education", name: "Education" }],
+    is_subscribed: false,
   },
 ];
 
+const trendingChannelFixtures: PodcastDiscoveryEntry[] =
+  searchChannelFixtures.map((channel, index) =>
+    index === 0
+      ? {
+          ...channel,
+          artwork: {
+            thumbnail_url: podcastArtwork,
+            image_url: channel.artwork_url ?? null,
+            version: "storybook-local",
+          },
+        }
+      : channel,
+  );
+
 const discoveryApi = {
   getCategories: async () => [
-    { id: "education", name: "Education" },
-    { id: "news", name: "News" },
-    { id: "language", name: "Language" },
+    { slug: "education", id: "education", name: "Education" },
+    { slug: "news", id: "news", name: "News" },
+    { slug: "science", id: "science", name: "Science" },
   ],
-  getTrendingPodcasts: async () => channelFixtures,
-  searchPodcasts: async () => channelFixtures.slice(0, 2),
+  getTrendingPodcasts: async () => trendingChannelFixtures,
+  searchPodcasts: async () => searchChannelFixtures.slice(0, 2),
   subscribeToPodcast: async () => ({ ok: true }),
 };
 
@@ -255,10 +272,24 @@ export const CoverPlayButtonStates: Story = {
         description="Playback, loading, finished, fallback artwork, and download progress states."
       >
         <div className="flex flex-wrap gap-5">
-          <PodcastCoverPlayButton isCurrent={false} isPlaying={false} onClick={noop} />
+          <PodcastCoverPlayButton
+            isCurrent={false}
+            isPlaying={false}
+            onClick={noop}
+          />
           <PodcastCoverPlayButton isCurrent isPlaying onClick={noop} />
-          <PodcastCoverPlayButton isCurrent isPlaying={false} isLoading onClick={noop} />
-          <PodcastCoverPlayButton isCurrent={false} isPlaying={false} isFinished onClick={noop} />
+          <PodcastCoverPlayButton
+            isCurrent
+            isPlaying={false}
+            isLoading
+            onClick={noop}
+          />
+          <PodcastCoverPlayButton
+            isCurrent={false}
+            isPlaying={false}
+            isFinished
+            onClick={noop}
+          />
           <PodcastCoverPlayButton
             isCurrent={false}
             isPlaying={false}
@@ -273,7 +304,9 @@ export const CoverPlayButtonStates: Story = {
 };
 
 function SwipeCardFixture() {
-  const [expandedId, setExpandedId] = useState<number | string | null>("episode-1");
+  const [expandedId, setExpandedId] = useState<number | string | null>(
+    "episode-1",
+  );
 
   return (
     <EpisodeSwipeCard
@@ -290,13 +323,15 @@ function SwipeCardFixture() {
         {
           icon: <Heart className="h-4 w-4" />,
           onClick: noop,
-          className: "bg-status-error-fg/15 text-status-error-fg border border-status-error-fg/30",
+          className:
+            "bg-status-error-fg/15 text-status-error-fg border border-status-error-fg/30",
           title: "Favorite",
         },
         {
           icon: <ListPlus className="h-4 w-4" />,
           onClick: noop,
-          className: "bg-action-primary-bg/15 text-action-primary-bg border border-action-primary-bg/30",
+          className:
+            "bg-action-primary-bg/15 text-action-primary-bg border border-action-primary-bg/30",
           title: "Playlist",
         },
       ]}
@@ -304,11 +339,18 @@ function SwipeCardFixture() {
     >
       <div className="rounded-2xl border border-border bg-surface-card p-4 shadow-card">
         <div className="flex items-center gap-4">
-          <PodcastCoverPlayButton isCurrent isPlaying={false} sizeClassName="h-16 w-16" />
+          <PodcastCoverPlayButton
+            isCurrent
+            isPlaying={false}
+            sizeClassName="h-16 w-16"
+          />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-text-primary">Why spoken English feels fast</p>
+            <p className="font-semibold text-text-primary">
+              Why spoken English feels fast
+            </p>
             <p className="mt-1 text-sm text-text-secondary">
-              Swipe rail is controlled open in this story to review mobile action density.
+              Swipe rail is controlled open in this story to review mobile
+              action density.
             </p>
           </div>
         </div>
@@ -340,12 +382,14 @@ export const EpisodeSwipeActions: Story = {
 
 const transcriptReady = {
   label: "Transcript ready",
-  className: "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
+  className:
+    "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
 };
 
 const transcriptQueued = {
   label: "Queued",
-  className: "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
+  className:
+    "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
 };
 
 const transcriptMissing = {
@@ -357,9 +401,9 @@ const iconButtonClass =
   "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-text-muted transition-colors hover:border-action-primary-bg/30 hover:text-action-primary-bg";
 
 function EpisodeListFixtures() {
-  const [swipedEpisodeId, setSwipedEpisodeId] = useState<number | string | null>(
-    null,
-  );
+  const [swipedEpisodeId, setSwipedEpisodeId] = useState<
+    number | string | null
+  >(null);
 
   const mobileActions = [
     {
@@ -417,7 +461,11 @@ function EpisodeListFixtures() {
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
         intensiveListeningButton={
-          <button type="button" className={iconButtonClass} title="Intensive listening">
+          <button
+            type="button"
+            className={iconButtonClass}
+            title="Intensive listening"
+          >
             CC
           </button>
         }
@@ -494,7 +542,11 @@ function EpisodeListFixtures() {
         onOpenPlaylist={noop}
         intensiveListeningButton={null}
         downloadButton={
-          <button type="button" className={iconButtonClass} title="Retry download">
+          <button
+            type="button"
+            className={iconButtonClass}
+            title="Retry download"
+          >
             !
           </button>
         }
@@ -522,6 +574,68 @@ export const PlayerBarDesktopPlaying: Story = {
         description="Desktop footer playback surface rendered without PodcastContext or router providers."
       >
         <PlayerBarSurface {...basePlayerBarProps} />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const PlayerBarDesktopRecovering: Story = {
+  render: () => (
+    <div className="min-h-[360px] bg-surface-canvas p-6">
+      <StorySection
+        title="Player Recovery"
+        description="The active episode is reconnecting and playback controls remain busy."
+      >
+        <PlayerBarSurface
+          {...basePlayerBarProps}
+          isPlaying={false}
+          isLoading
+          playbackPhase="recovering"
+        />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const PlayerBarDesktopFailed: Story = {
+  render: () => (
+    <div className="min-h-[360px] bg-surface-canvas p-6">
+      <StorySection
+        title="Player Retry"
+        description="Playback recovery failed and the play control becomes an explicit retry action."
+      >
+        <PlayerBarSurface
+          {...basePlayerBarProps}
+          isPlaying={false}
+          isLoading={false}
+          playbackPhase="failed"
+        />
+      </StorySection>
+    </div>
+  ),
+};
+
+export const PlayerBarMobileRecovering: Story = {
+  globals: {
+    viewport: { value: "lumoraMobileWeb", isRotated: false },
+  },
+  parameters: {
+    docs: { story: { inline: false, height: "520px" } },
+  },
+  render: () => (
+    <div className="min-h-[520px] bg-surface-canvas p-6">
+      <StorySection
+        title="Mobile Player Recovery"
+        description="The expanded mobile player keeps the reconnecting status clear beside its controls."
+      >
+        <PlayerBarSurface
+          {...basePlayerBarProps}
+          isPlaying={false}
+          isLoading
+          playbackPhase="recovering"
+          initialMobileHubOpen
+          initialMobileHubView="player"
+        />
       </StorySection>
     </div>
   ),
@@ -608,7 +722,8 @@ export const PlayerBarLiveCaptions: Story = {
           {...basePlayerBarProps}
           liveCaptions={{
             status: "listening",
-            partialText: "you can hear the reduced vowel when the phrase is unstressed",
+            partialText:
+              "you can hear the reduced vowel when the phrase is unstressed",
             recentSegments: [
               "listen for the rhythm before the keyword",
               "the speaker links it with the next sound",

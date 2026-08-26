@@ -35,7 +35,7 @@ export function PodcastTranscriptActionButton({
       : action.kind === "wait"
         ? "Working"
         : action.kind === "retry"
-          ? "Retry"
+          ? null
           : "AI";
   const actionStyle =
     action.kind === "open"
@@ -48,7 +48,9 @@ export function PodcastTranscriptActionButton({
     <TouchableOpacity
       testID="podcast-transcript-action"
       accessibilityRole="button"
-      accessibilityLabel={`${action.label}: ${action.description}. ${stateLabel}`}
+      accessibilityLabel={`${action.label}: ${action.description}${
+        stateLabel ? `. ${stateLabel}` : ""
+      }`}
       accessibilityState={{ disabled: isDisabled, busy: isBusy }}
       disabled={isDisabled}
       onPress={() => {
@@ -74,9 +76,11 @@ export function PodcastTranscriptActionButton({
       >
         {action.label}
       </Text>
-      <Text className="font-mono text-[9px] font-bold uppercase text-text-muted">
-        {stateLabel}
-      </Text>
+      {stateLabel ? (
+        <Text className="font-mono text-[9px] font-bold uppercase text-text-muted">
+          {stateLabel}
+        </Text>
+      ) : null}
     </TouchableOpacity>
   );
 }

@@ -9,6 +9,11 @@ import {
   READING_LOOKUP_PANEL_Z_CLASS,
 } from "./reviewState";
 
+const LOOKUP_SCOPE_DESCRIPTION =
+  "Only words and phrases you look up in this chapter appear here. Automatic collocations and highlights from other materials are not lookup history.";
+const EMPTY_LOOKUP_MESSAGE =
+  "No lookups yet. Select a word or phrase to add it here.";
+
 type ReadingLookupPanelProps = {
   isDesktopOpen: boolean;
   isMobileOpen: boolean;
@@ -66,8 +71,8 @@ export function ReadingLookupPanel({
           </div>
           <div className="p-3 overflow-y-auto space-y-3">
             <div className="text-[11px] text-text-muted leading-relaxed">
-              Collected lookups in reading mode. Click a card to jump back to
-              the sentence.
+              {LOOKUP_SCOPE_DESCRIPTION} Select a card to jump back to the
+              sentence.
             </div>
             <section>
               <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
@@ -75,8 +80,7 @@ export function ReadingLookupPanel({
               </div>
               {lookupItems.length === 0 ? (
                 <div className="text-xs text-text-muted">
-                  Click words/collocations while reading to build lookup
-                  history.
+                  {EMPTY_LOOKUP_MESSAGE}
                 </div>
               ) : null}
               {orderedLookupItems.map((item) => (
@@ -135,7 +139,7 @@ export function ReadingLookupPanel({
             Lookups: {lookupItems.length}
           </div>
           <div className="text-[11px] text-text-muted leading-relaxed">
-            Collected lookups in reading mode. Tap item to jump.
+            {LOOKUP_SCOPE_DESCRIPTION} Select an item to jump.
           </div>
 
           <section className="space-y-2 pr-1">
@@ -155,7 +159,7 @@ export function ReadingLookupPanel({
             ))}
             {lookupItems.length === 0 ? (
               <div className="text-xs text-text-muted">
-                Click words/collocations while reading to build lookup history.
+                {EMPTY_LOOKUP_MESSAGE}
               </div>
             ) : null}
           </section>

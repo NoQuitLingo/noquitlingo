@@ -19,7 +19,6 @@ import {
   ActivityIndicator,
   AppState,
   FlatList,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,22 +30,33 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import type { AudioPlayer } from "expo-audio";
-import { GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { apiGet, contentProgressApi } from "@lumoralingo/api";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import { contentProgressApi } from "@lumoralingo/api";
+import {
+  createVisualTextRegionLearningContextSurface,
+  notifyContentProgressChanged,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
+import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
-import { playAuthenticatedTts, stopTtsPlayback } from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   appendComicAssetRetryParam,
   buildComicImageSource,
@@ -68,6 +78,7 @@ import {
 import {
   buildComicProgressRequest,
   buildPdfProgressRequest,
+  buildVisualReadingActivityRequest,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
@@ -84,6 +95,7 @@ import {
   isComicOcrGeometryInteractive,
   mapContentOcrResultToComicOverlay,
   normalizeComicOcrDisplayText,
+  normalizeComicPages,
   shouldFlushComicProgress,
   type ComicFitMode,
   type ComicOcrOverlayRegion,
@@ -93,9 +105,15 @@ import {
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
+import { useFocusedLearningContextSource } from "../../learningContext/useFocusedLearningContextSource";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
+const PAGE_SWIPE_ACTIVATION_DISTANCE = 24;
+const PAGE_SWIPE_NAVIGATION_DISTANCE = 48;
+const PAGE_SWIPE_NAVIGATION_VELOCITY = 700;
+const PAGE_SWIPE_VISUAL_LIMIT = 72;
+const PAGE_SWIPE_COMMIT_DURATION_MS = 120;
 const SCROLL_IMAGE_LOAD_BEFORE = 6;
 const SCROLL_IMAGE_LOAD_AFTER = 28;
 const SCROLL_IMAGE_RETAIN_BEFORE = 10;
@@ -238,10 +256,6 @@ const styles = StyleSheet.create({
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
 
-type UnfamiliarItemsResponse = {
-  items?: Array<{ text?: string | null; item_type?: string | null }>;
-};
-
 const normalizeOcrStudyToken = (token: string) =>
   token.replace(/[’]/g, "'").toLowerCase().trim();
 
@@ -268,40 +282,6 @@ const getLocalDateString = (date = new Date()) => {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-};
-
-const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" &&
-        Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-      alt: block.alt,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
-    }))
-    .sort((a, b) => a.index - b.index);
 };
 
 const getImageLoadDimensions = (
@@ -660,7 +640,11 @@ function ScrollComicPage({
   );
 }
 
-function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) {
+function VisualPageReaderScreen({
+  config,
+}: {
+  config: VisualPageReaderConfig;
+}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, height: viewportHeight } =
@@ -683,7 +667,9 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     generatedImage,
     isGeneratingImage,
     imagePrompt,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generateImage,
@@ -718,9 +704,18 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
   );
   const [activeOcrRegion, setActiveOcrRegion] =
     useState<ComicOcrOverlayRegion | null>(null);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
+  const highlightState = useEffectiveHighlightSets();
+  const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const studyWordSet = useMemo(
+    () => new Set([...highlightState.studyWordSet, ...sessionStudyWordSet]),
+    [highlightState.studyWordSet, sessionStudyWordSet],
+  );
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
+  const pageSwipeX = useSharedValue(0);
+  const pageSwipeCommitted = useSharedValue(false);
 
   const flatListRef = useRef<FlatList<ComicPage> | null>(null);
   const currentPageRef = useRef(0);
@@ -736,7 +731,12 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const ttsSoundRef = useRef<AudioPlayer | null>(null);
+  const prefetchedPageUrisRef = useRef<Set<string>>(new Set());
+  const currentImageUriRef = useRef("");
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
 
   const pageCount = pages.length;
   const pageLabel = formatComicPageLabel(currentPage, pageCount);
@@ -769,6 +769,7 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     currentImageUrl,
     imageAuthToken,
   );
+  const currentImageUri = currentImageSource?.uri ?? "";
   const isPagedImageLoading = Boolean(
     !loading &&
     !error &&
@@ -777,14 +778,76 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     !imageError &&
     !currentPageImageReady,
   );
+  const visualLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: `mobile:visual-${config.sourceType}-reader`,
+            platform: "mobile",
+            kind: config.sourceType,
+            title: bundle?.title || config.fallbackTitle,
+            priority: 50,
+            resource: {
+              type: config.sourceType,
+              id: sourceId,
+              title: bundle?.title || config.fallbackTitle,
+              sourceId: config.contentId,
+            },
+            pageIndex: currentPage,
+            regionText:
+              currentSentenceContext ||
+              (activeOcrRegion
+                ? normalizeComicOcrDisplayText(activeOcrRegion.text) ||
+                  activeOcrRegion.text
+                : ""),
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      activeOcrRegion,
+      bundle?.title,
+      config.contentId,
+      config.fallbackTitle,
+      config.sourceType,
+      currentPage,
+      currentSentenceContext,
+      selectedWord,
+      sourceId,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    `mobile:visual-${config.sourceType}-reader`,
+    visualLearningContextSurface
+      ? {
+          surface: visualLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${currentPage}:${activeOcrRegion?.id || ""}:${selectedWord || ""}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     currentPageRef.current = currentPage;
-  }, [currentPage]);
+    pageSwipeX.value = 0;
+    pageSwipeCommitted.value = false;
+  }, [currentPage, pageSwipeCommitted, pageSwipeX]);
 
   useEffect(() => {
-    setCurrentPageImageReady(false);
-  }, [currentImageUrl]);
+    currentImageUriRef.current = currentImageUri;
+    setCurrentPageImageReady(
+      Boolean(
+        currentImageUri && prefetchedPageUrisRef.current.has(currentImageUri),
+      ),
+    );
+  }, [currentImageUri]);
 
   useEffect(() => {
     readerModeRef.current = readerMode;
@@ -799,53 +862,8 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
   }, [currentPage, readerMode]);
 
   useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams({
-      item_type: "all",
-      sort: "recent",
-      limit: "500",
-      offset: "0",
-    });
-    setStudyWordSet(new Set());
-
-    void apiGet(`/api/vocabulary/unfamiliar-items?${params.toString()}`)
-      .then((response) => {
-        if (cancelled) return;
-        const payload = response as UnfamiliarItemsResponse;
-        const nextStudyWords = new Set<string>();
-
-        (payload.items || []).forEach((item) => {
-          const normalized = normalizeOcrStudyToken(item.text || "");
-          if (
-            !normalized ||
-            item.item_type === "phrase" ||
-            normalized.includes(" ")
-          ) {
-            return;
-          }
-          nextStudyWords.add(normalized);
-        });
-
-        setStudyWordSet(nextStudyWords);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.warn(
-          "[ComicReaderScreen] Failed to load OCR study highlights",
-          error,
-        );
-        setStudyWordSet(new Set());
-      });
-
     return () => {
-      cancelled = true;
-    };
-  }, [sourceId]);
-
-  useEffect(() => {
-    return () => {
-      void stopTtsPlayback(ttsSoundRef.current);
-      ttsSoundRef.current = null;
+      void ttsSessionRef.current?.stop();
     };
   }, []);
 
@@ -944,13 +962,14 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
       pendingActivityMsRef.current - seconds * 1000,
     );
     try {
-      await contentProgressApi.postActivity({
-        source_type: config.sourceType,
-        source_id: sourceId,
-        mode: "reading",
-        local_date: getLocalDateString(),
-        active_seconds_delta: seconds,
-      });
+      await contentProgressApi.postActivity(
+        buildVisualReadingActivityRequest({
+          sourceType: config.sourceType,
+          sourceId,
+          localDate: getLocalDateString(),
+          activeSecondsDelta: seconds,
+        }),
+      );
     } catch {
       pendingActivityMsRef.current += seconds * 1000;
     }
@@ -1077,7 +1096,10 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
       if (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)) return;
       setOcrPageLoading(pageIndex, true);
       try {
-        const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
+        const pageProtocolIndex = getPageProtocolIndex(
+          pages[pageIndex],
+          pageIndex,
+        );
         const response = await config.getOcrStatus(sourceId, pageProtocolIndex);
         setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       } catch {
@@ -1146,12 +1168,48 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     scanCurrentComicOcrPage,
   ]);
 
+  const openVisualLookup = useCallback(
+    (
+      text: string,
+      context: string,
+      keyWord?: string,
+      regionId?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      openLookup({
+        text,
+        sentence: context,
+        keyWord,
+        sceneKind: config.sourceType,
+        source: {
+          sourceType: config.sourceType,
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${currentPage}${
+            regionId ? `:region:${regionId}` : ""
+          }`,
+          sourceTitle: bundle?.title || config.fallbackTitle,
+        },
+        location: { pageIndex: currentPage },
+        contextWindow: [{ text: context }],
+        lookupOrigin,
+      });
+    },
+    [
+      bundle?.title,
+      config.fallbackTitle,
+      config.sourceType,
+      currentPage,
+      openLookup,
+      sourceId,
+    ],
+  );
+
   const handleComicOcrTokenPress = useCallback(
     (token: string) => {
       if (!activeOcrRegion) return;
       const normalized = normalizeOcrStudyToken(token);
-      if (normalized) {
-        setStudyWordSet((previous) => {
+      if (normalized && !highlightState.masteredWordSet.has(normalized)) {
+        setSessionStudyWordSet((previous) => {
           if (previous.has(normalized)) return previous;
           const next = new Set(previous);
           next.add(normalized);
@@ -1161,21 +1219,16 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
       const contextText =
         normalizeComicOcrDisplayText(activeOcrRegion.text) ||
         activeOcrRegion.text;
-      handleWordClick(token, contextText, token, {
-        sourceType: config.sourceType,
-        sourceId,
-      });
+      openVisualLookup(token, contextText, token, activeOcrRegion.id);
     },
-    [activeOcrRegion, config.sourceType, handleWordClick, sourceId],
+    [activeOcrRegion, highlightState.masteredWordSet, openVisualLookup],
   );
 
   const playDictionaryAudio = useCallback(async (text: string) => {
     try {
-      ttsSoundRef.current = await playAuthenticatedTts(
-        text,
-        ttsSoundRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       console.error("Failed to play comic OCR dictionary audio", e);
     }
   }, []);
@@ -1561,7 +1614,16 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
         imageAuthToken,
       );
       if (source?.uri) {
-        void Image.prefetch(source.uri).catch(() => undefined);
+        const uri = source.uri;
+        void Image.prefetch(uri)
+          .then((didPrefetch) => {
+            if (!didPrefetch) return;
+            prefetchedPageUrisRef.current.add(uri);
+            if (currentImageUriRef.current === uri) {
+              setCurrentPageImageReady(true);
+            }
+          })
+          .catch(() => undefined);
       }
     });
   }, [
@@ -1574,20 +1636,94 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     sourceId,
   ]);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          !isZoomed &&
-          Math.abs(gesture.dx) > 24 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy),
-        onPanResponderRelease: (_event, gesture) => {
-          if (gesture.dx <= -48) goToPage(currentPageRef.current + 1);
-          else if (gesture.dx >= 48) goToPage(currentPageRef.current - 1);
-        },
-      }),
-    [goToPage, isZoomed],
+  const goToRelativePage = useCallback(
+    (pageDelta: number) => {
+      goToPage(currentPageRef.current + pageDelta);
+    },
+    [goToPage],
   );
+
+  const pageSwipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!isZoomed && pageCount > 1)
+        .maxPointers(1)
+        .activeOffsetX([
+          -PAGE_SWIPE_ACTIVATION_DISTANCE,
+          PAGE_SWIPE_ACTIVATION_DISTANCE,
+        ])
+        .failOffsetY([
+          -PAGE_SWIPE_ACTIVATION_DISTANCE,
+          PAGE_SWIPE_ACTIVATION_DISTANCE,
+        ])
+        .onStart(() => {
+          cancelAnimation(pageSwipeX);
+          pageSwipeCommitted.value = false;
+        })
+        .onUpdate((event) => {
+          if (pageSwipeCommitted.value) return;
+          pageSwipeX.value = Math.max(
+            -PAGE_SWIPE_VISUAL_LIMIT,
+            Math.min(PAGE_SWIPE_VISUAL_LIMIT, event.translationX * 0.65),
+          );
+        })
+        .onEnd((event) => {
+          const horizontalDistance = Math.abs(event.translationX);
+          const qualifies =
+            horizontalDistance > Math.abs(event.translationY) &&
+            (horizontalDistance >= PAGE_SWIPE_NAVIGATION_DISTANCE ||
+              Math.abs(event.velocityX) >= PAGE_SWIPE_NAVIGATION_VELOCITY);
+          const releaseX =
+            horizontalDistance >= PAGE_SWIPE_NAVIGATION_DISTANCE
+              ? event.translationX
+              : event.velocityX;
+          const pageDelta = releaseX < 0 ? 1 : -1;
+          const canNavigate =
+            pageDelta > 0 ? currentPage < pageCount - 1 : currentPage > 0;
+
+          if (qualifies && canNavigate) {
+            pageSwipeCommitted.value = true;
+            pageSwipeX.value = withTiming(
+              pageDelta > 0 ? -canvasWidth : canvasWidth,
+              { duration: PAGE_SWIPE_COMMIT_DURATION_MS },
+              (finished) => {
+                if (finished) {
+                  scheduleOnRN(goToRelativePage, pageDelta);
+                  return;
+                }
+                pageSwipeCommitted.value = false;
+                pageSwipeX.value = withSpring(0);
+              },
+            );
+            return;
+          }
+
+          pageSwipeX.value = withSpring(0);
+        })
+        .onFinalize(() => {
+          if (!pageSwipeCommitted.value && pageSwipeX.value !== 0) {
+            pageSwipeX.value = withSpring(0);
+          }
+        }),
+    [
+      canvasWidth,
+      currentPage,
+      goToRelativePage,
+      isZoomed,
+      pageCount,
+      pageSwipeCommitted,
+      pageSwipeX,
+    ],
+  );
+
+  const pagedGesture = useMemo(
+    () => Gesture.Simultaneous(zoomGesture, pageSwipeGesture),
+    [pageSwipeGesture, zoomGesture],
+  );
+
+  const pageSwipeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pageSwipeX.value }],
+  }));
 
   const scrollLayouts = useMemo(() => {
     let offset = 0;
@@ -1697,6 +1833,7 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
                 transition={150}
                 onLoad={(event) => {
                   rememberMeasuredPageShape(currentPageData.assetPath, event);
+                  prefetchedPageUrisRef.current.add(currentImageUri);
                   setCurrentPageImageReady(true);
                 }}
                 onError={() => {
@@ -1735,6 +1872,7 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
           transition={150}
           onLoad={(event) => {
             rememberMeasuredPageShape(currentPageData.assetPath, event);
+            prefetchedPageUrisRef.current.add(currentImageUri);
             setCurrentPageImageReady(true);
           }}
           onError={() => {
@@ -1921,18 +2059,19 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
               </Animated.View>
             </GestureDetector>
           ) : (
-            <GestureDetector gesture={zoomGesture}>
-              <View
+            <GestureDetector gesture={pagedGesture}>
+              <Animated.View
+                testID="comic-page-swipe-surface"
                 className="relative flex-1"
                 collapsable={false}
-                {...panResponder.panHandlers}
+                style={pageSwipeStyle}
               >
                 <Animated.View
                   style={[styles.pagedZoomContent, zoomAnimatedStyle]}
                 >
                   {renderPagedContent()}
                 </Animated.View>
-              </View>
+              </Animated.View>
             </GestureDetector>
           )}
         </View>
@@ -2057,11 +2196,19 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
         onAddToReview={() => {}}
         onPlayAudio={playDictionaryAudio}
         onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+          openVisualLookup(
+            term,
+            currentSentenceContext || term,
+            term,
+            activeOcrRegion?.id,
+            origin,
+          )
         }
         onUserActivity={recordInteraction}
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: config.sourceType, sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </View>
   );
@@ -2131,11 +2278,17 @@ const getVisualPageReaderConfig = (
 };
 
 export function PdfReaderScreen({ itemId }: { itemId: string }) {
-  const config = useMemo(() => getVisualPageReaderConfig(itemId, "pdf"), [itemId]);
+  const config = useMemo(
+    () => getVisualPageReaderConfig(itemId, "pdf"),
+    [itemId],
+  );
   return <VisualPageReaderScreen config={config} />;
 }
 
 export default function ComicReaderScreen({ itemId }: { itemId: string }) {
-  const config = useMemo(() => getVisualPageReaderConfig(itemId, "comic"), [itemId]);
+  const config = useMemo(
+    () => getVisualPageReaderConfig(itemId, "comic"),
+    [itemId],
+  );
   return <VisualPageReaderScreen config={config} />;
 }

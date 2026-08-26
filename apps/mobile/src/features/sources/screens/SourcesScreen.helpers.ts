@@ -2,7 +2,6 @@ import { BookOpen, Headphones, Images } from "lucide-react-native";
 import type {
   LocalSourceLibraryCollection,
   LocalSourceLibrarySource,
-  SourceDownloadItem,
   SourceShelfItem,
 } from "@lumoralingo/api";
 
@@ -60,8 +59,7 @@ const READING_INDEX_PENDING_STATUSES = new Set([
 const READING_INDEX_BLOCKING_STATUSES = new Set([
   ...READING_INDEX_PENDING_STATUSES,
   "failed",
-  "not_downloaded",
-  "not_ready",
+  "migration_blocked",
   "pending_materialization",
 ]);
 
@@ -156,6 +154,13 @@ export const getShelfIndexPresentation = (
       tone: "warning",
     };
   }
+  if (status === "migration_blocked") {
+    return {
+      label: "Learning migration",
+      detail: "Saved reading and review positions are being migrated.",
+      tone: "warning",
+    };
+  }
   if (status === "failed") {
     return {
       label: isDrmIndexFailure(item) ? "DRM blocked" : "Conversion failed",
@@ -170,21 +175,6 @@ export const getShelfIndexPresentation = (
       tone: "warning",
     };
   }
-  if (status === "not_downloaded") {
-    return {
-      label: "Download required",
-      detail: "Download this item before Reading modes are available.",
-      tone: "muted",
-    };
-  }
-  if (status === "not_ready") {
-    return {
-      label: "Unavailable",
-      detail:
-        item.index_error || "This item is not ready for reading modes yet.",
-      tone: "muted",
-    };
-  }
   return {
     label: "Not ready",
     detail: item.index_error || "This book is not ready for reading modes yet.",
@@ -196,6 +186,9 @@ export const libraryCollectionMatchesItem = (
   item: SourceShelfItem,
   option: LibraryCollectionOption,
 ) => {
+  const itemIds = option.matchRules?.item_ids ?? [];
+  if (itemIds.includes(item.item_id)) return true;
+
   const folderKey = item.library_folder?.folder_key?.trim();
   if (!folderKey) return false;
   const exactKeys = option.matchRules?.folder_keys ?? [];
@@ -204,15 +197,6 @@ export const libraryCollectionMatchesItem = (
   return prefixes.some(
     (prefix) => folderKey === prefix || folderKey.startsWith(`${prefix}/`),
   );
-};
-
-export const getDownloadTone = (status: string) => {
-  if (status === "completed") return "text-action-primary-bg";
-  if (status === "downloading" || status === "queued")
-    return "text-action-info-bg";
-  if (status === "failed" || status === "missing")
-    return "text-action-destructive-bg";
-  return "text-text-muted";
 };
 
 export const getBookTone = (seed: string) => {
@@ -254,15 +238,8 @@ export const getBookMonogram = (title: string) => {
   return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
 };
 
-export const formatShelfItemTime = (
-  item: SourceShelfItem,
-  download: SourceDownloadItem | null,
-) => {
-  const value =
-    download?.updated_at ||
-    download?.created_at ||
-    item.published_at ||
-    item.updated_at;
+export const formatShelfItemTime = (item: SourceShelfItem) => {
+  const value = item.published_at || item.updated_at;
   if (!value) return "No local timestamp";
   const ts = new Date(value);
   if (Number.isNaN(ts.getTime())) return "No local timestamp";

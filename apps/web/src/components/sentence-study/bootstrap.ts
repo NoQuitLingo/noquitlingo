@@ -1,18 +1,10 @@
+import { parseEpubItemIdFromSourceId } from "../../utils/epubSourceId";
+
 interface SentenceStudyBootstrapTarget {
   sourceId: string | null;
   preferredBookId: string | null;
   sentenceIndex: number | null;
 }
-
-const parseEpubItemIdFromSourceId = (sourceId: string): string | null => {
-  const trimmed = sourceId.trim();
-  if (!trimmed.startsWith("epub:")) return null;
-  const segments = trimmed.split(":");
-  if (segments.length < 3) return null;
-  const itemId = segments[1]?.trim();
-  if (!itemId) return null;
-  return itemId.endsWith("@u2") ? itemId.slice(0, -"@u2".length) : itemId;
-};
 
 const parseSentenceIndex = (value: string | null): number | null => {
   if (!value) return null;

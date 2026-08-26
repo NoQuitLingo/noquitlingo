@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 
@@ -321,7 +322,7 @@ async function run() {
   try {
     electronApp = await electron.launch({
       args: [
-        "--no-sandbox",
+        ...getElectronTestSandboxArgs(),
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",

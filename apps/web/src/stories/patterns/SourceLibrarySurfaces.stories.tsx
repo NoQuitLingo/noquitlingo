@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type {
   LocalSourceLibrarySource,
-  SourceDownloadItem,
   SourceShelfItem,
 } from "@lumoralingo/api";
 
@@ -62,7 +61,10 @@ const shelfItems = [
     source_format: "epub",
     index_status: "failed",
     index_error: "DRM protected content cannot be indexed",
-    mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+    mode_capabilities: {
+      reading: "unsupported",
+      sentence_study: "unsupported",
+    },
     updated_at: "2026-06-13T18:00:00Z",
   },
   {
@@ -76,6 +78,20 @@ const shelfItems = [
     index_status: "pending_materialization",
     mode_capabilities: { pdf: "native", reading: "unsupported" },
     updated_at: "2026-06-10T12:00:00Z",
+  },
+  {
+    item_db_id: 105,
+    source_id: "builtin:reading:local",
+    item_id: "learning-migration-book",
+    title: "Building a Second Brain",
+    summary:
+      "A saved-learning migration needs attention before reading resumes.",
+    source_type: "reading",
+    source_format: "epub",
+    index_status: "migration_blocked",
+    indexed_units: 16,
+    mode_capabilities: { reading: "native", sentence_study: "native" },
+    updated_at: "2026-08-01T23:49:20Z",
   },
 ] as unknown as SourceShelfItem[];
 
@@ -102,18 +118,6 @@ const sources = [
     items: [],
   },
 ] as unknown as LocalSourceLibrarySource[];
-
-const downloads = new Map<number, SourceDownloadItem>([
-  [
-    102,
-    {
-      item_db_id: 102,
-      status: "downloading",
-      progress_percent: 48,
-      updated_at: "2026-06-14T14:10:00Z",
-    } as unknown as SourceDownloadItem,
-  ],
-]);
 
 const collections = [
   {
@@ -153,7 +157,6 @@ export const LibraryChromeAndShelf: Story = {
           />
           <LocalShelfGrid
             activeSourceType="reading"
-            downloadByItemId={downloads}
             items={shelfItems}
             onSelectItem={noop}
           />
@@ -168,8 +171,20 @@ export const LocalShelfDetailStates: Story = {
     <div className="min-h-screen bg-surface-canvas">
       <LocalShelfDetail
         activeSourceType="reading"
-        download={downloads.get(102) ?? null}
         item={shelfItems[1]}
+        onBack={noop}
+        onOpen={asyncNoop}
+      />
+    </div>
+  ),
+};
+
+export const LearningMigrationBlockedDetail: Story = {
+  render: () => (
+    <div className="min-h-screen bg-surface-canvas">
+      <LocalShelfDetail
+        activeSourceType="reading"
+        item={shelfItems[4]}
         onBack={noop}
         onOpen={asyncNoop}
       />

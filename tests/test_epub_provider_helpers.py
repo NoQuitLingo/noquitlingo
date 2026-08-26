@@ -1,4 +1,6 @@
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -7,7 +9,9 @@ import pytest
 from cachetools import TTLCache
 from bs4 import BeautifulSoup
 
-from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.reading.epub_index_builder import (
+    build_epub_unit_index_entries,
+)
 from app.services.content_providers import epub_provider as module
 from app.services.content_providers.epub_provider import (
     EpubProvider,
@@ -228,7 +232,7 @@ def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
     file_path.write_bytes(b"v1")
     mtime = file_path.stat().st_mtime
 
-    _set_cached_epub("book.epub", {"ok": True}, mtime)
+    _set_cached_epub("book.epub", {"ok": True}, epub_dir)
     cached = _get_cached_epub("book.epub", epub_dir)
     assert cached == {"ok": True}
 
@@ -242,6 +246,24 @@ def test_module_cache_uses_library_ttl_cache():
     assert isinstance(module._epub_cache, TTLCache)
 
 
+def test_module_cache_expires_complete_results_after_ttl(monkeypatch, tmp_path):
+    class Clock:
+        now = 0.0
+
+        def __call__(self):
+            return self.now
+
+    clock = Clock()
+    monkeypatch.setattr(module, "_epub_cache", TTLCache(maxsize=5, ttl=5, timer=clock))
+    (tmp_path / "book.epub").write_bytes(b"book")
+
+    _set_cached_epub("book.epub", {"ok": True}, tmp_path)
+    assert _get_cached_epub("book.epub", tmp_path) == {"ok": True}
+
+    clock.now = 6
+    assert _get_cached_epub("book.epub", tmp_path) is None
+
+
 def test_module_cache_resolves_local_cache_scoped_filenames_from_cache_root(tmp_path):
     module._epub_cache.clear()
 
@@ -249,11 +271,30 @@ def test_module_cache_resolves_local_cache_scoped_filenames_from_cache_root(tmp_
     cache_dir.mkdir()
     file_path = cache_dir / "book.epub"
     file_path.write_bytes(b"v1")
-    mtime = file_path.stat().st_mtime
-
-    _set_cached_epub("local-cache/book.epub", {"ok": True}, mtime)
+    _set_cached_epub("local-cache/book.epub", {"ok": True}, cache_dir)
 
     assert _get_cached_epub("local-cache/book.epub", cache_dir) == {"ok": True}
+
+
+def test_module_cache_scopes_same_filename_and_mtime_to_resolved_file(tmp_path):
+    module._epub_cache.clear()
+
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    first_path = first_dir / "book.epub"
+    second_path = second_dir / "book.epub"
+    first_path.write_bytes(b"first")
+    second_path.write_bytes(b"other")
+    shared_mtime = first_path.stat().st_mtime
+    os.utime(second_path, (shared_mtime, shared_mtime))
+
+    _set_cached_epub("book.epub", {"root": "first"}, first_dir)
+    _set_cached_epub("book.epub", {"root": "second"}, second_dir)
+
+    assert _get_cached_epub("book.epub", first_dir) == {"root": "first"}
+    assert _get_cached_epub("book.epub", second_dir) == {"root": "second"}
 
 
 def test_compute_book_id_changes_after_file_modification(tmp_path):
@@ -399,16 +440,114 @@ def test_epub_provider_splits_calibre_ncx_fragments_and_skips_generated_toc_page
     assert toc_by_title["3. Metaphorical Entailments"]["chapter_index"] == 2
     stable_id = provider.get_book_id("calibre-fragments.epub")
     assert (
-        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u2:0"
+        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u8:0"
     )
     assert (
         toc_by_title["2. Metaphor Systematicity"]["source_id"]
-        == f"epub:{stable_id}@u2:1"
+        == f"epub:{stable_id}@u8:1"
     )
     assert (
         toc_by_title["3. Metaphorical Entailments"]["source_id"]
-        == f"epub:{stable_id}@u2:2"
+        == f"epub:{stable_id}@u8:2"
     )
+
+
+def test_epub_provider_merges_calibre_spine_splits_between_official_toc_entries(
+    tmp_path,
+):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    questions = [
+        "How do you measure the economy?",
+        "Why does unemployment exist?",
+        "How do changes in the amount of money affect the entire economy?",
+        "What impact does government spending or tax policy have on the economy?",
+        "How can you make the economy grow?",
+    ]
+    question_list = (
+        "<ul>" + "".join(f"<li>{question}</li>" for question in questions) + "</ul>"
+    )
+    prose = (
+        "Economists study how people respond to scarcity. "
+        "Their choices shape markets and public policy. "
+        "The examples make those trade-offs concrete."
+    )
+    _write_epub_with_ncx(
+        tmp_path / "calibre-spine-splits.epub",
+        title="Economics 101",
+        documents=[
+            (
+                "what-0",
+                "text/part0004_split_000.html",
+                "Economics 101",
+                f'<h1 id="what">WHAT IS ECONOMICS?</h1><p>{prose}</p>',
+            ),
+            (
+                "what-1",
+                "text/part0004_split_001.html",
+                "Economics 101",
+                f"<h2>MACROECONOMICS</h2><p>{prose}</p>{question_list}",
+            ),
+            (
+                "what-2",
+                "text/part0004_split_002.html",
+                "Economics 101",
+                f"<h2>SCARCITY</h2><p>{prose}</p>",
+            ),
+            (
+                "tradeoffs",
+                "text/part0005_split_000.html",
+                "Economics 101",
+                f'<h1 id="tradeoffs">TRADE-OFFS</h1><p>{prose}</p>',
+            ),
+        ],
+        spine_ids=["what-0", "what-1", "what-2", "tradeoffs"],
+        toc_entries=[
+            (
+                "what",
+                "What is Economics?",
+                "text/part0004_split_000.html#what",
+            ),
+            (
+                "tradeoffs",
+                "Trade-Offs and Opportunity Cost",
+                "text/part0005_split_000.html#tradeoffs",
+            ),
+        ],
+    )
+
+    articles = provider.get_articles("calibre-spine-splits.epub")
+
+    assert [article["title"] for article in articles] == [
+        "What is Economics?",
+        "Trade-Offs and Opportunity Cost",
+    ]
+    what_text = " ".join(
+        str(block.text or "") for block in articles[0].get("blocks") or []
+    )
+    assert all(question in what_text for question in questions)
+    toc = provider.get_toc("calibre-spine-splits.epub")
+    assert [item["chapter_index"] for item in toc] == [0, 1]
+    assert articles[0]["split_strategy"] == "toc_spine_range"
+    assert [span["document_path"] for span in articles[0]["document_spans"]] == [
+        "text/part0004_split_000.html",
+        "text/part0004_split_001.html",
+        "text/part0004_split_002.html",
+    ]
+    assert len(articles[0]["sentence_anchor_digest"]) == 64
+    assert all(
+        len(span["sentence_anchor_digest"]) == 64
+        for span in articles[0]["document_spans"]
+    )
+    assert articles[0]["document_spans"][1]["previous_unit_model_version"] == 7
+    assert articles[0]["document_spans"][1]["previous_sentence_anchor_map"] == list(
+        range(8)
+    )
+    assert articles[0]["document_spans"][1]["previous_sentence_anchor_pairs"] == [
+        [index, index] for index in range(8)
+    ]
 
 
 def test_fragment_on_skipped_short_element_maps_to_next_readable_block(tmp_path):
@@ -652,6 +791,54 @@ def test_candidate_scoring_does_not_over_penalize_filtered_front_matter():
     ) > provider._score_toc_candidate(heading_candidate)
 
 
+def test_high_coverage_toc_beats_low_coverage_heading_fallback(tmp_path):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+
+    heading_body = "".join(
+        f"<h1>Chapter {index}</h1>"
+        f"<p>Chapter {index} sentence one. Chapter {index} sentence two. "
+        f"Chapter {index} sentence three.</p>"
+        for index in range(1, 21)
+    )
+    toc_body = "".join(
+        f'<p id="section-{index}">'
+        + " ".join(f"Section {index} sentence {sentence}." for sentence in range(1, 11))
+        + "</p>"
+        for index in range(1, 21)
+    )
+    toc_entries = [
+        (
+            f"section-{index}",
+            f"Repeated topic {(index - 1) % 10}",
+            f"full.xhtml#section-{index}",
+        )
+        for index in range(1, 21)
+    ]
+    _write_epub_with_ncx(
+        tmp_path / "toc-coverage.epub",
+        title="TOC Coverage Fixture",
+        documents=[
+            ("headings", "headings.xhtml", "Headings", heading_body),
+            ("full", "full.xhtml", "Full Content", toc_body),
+        ],
+        spine_ids=["headings", "full"],
+        toc_entries=toc_entries,
+    )
+
+    articles = provider.get_articles("toc-coverage.epub")
+    report = provider.get_parse_report("toc-coverage.epub")
+
+    assert report["strategy"] == "toc_fragment"
+    assert len(articles) == 20
+    assert (
+        sum(provider.get_block_sentence_count(article) for article in articles) == 200
+    )
+    assert all(article["fallback_strategy"] == "toc_fragment" for article in articles)
+
+
 def test_parse_quality_degrades_tiny_heading_fallback_candidate():
     provider = EpubProvider()
     report = {
@@ -709,12 +896,17 @@ def test_candidate_metrics_use_visible_titles_for_numeric_anomalies():
     units = [
         {
             "title": f"index_split_{index:03d}.html",
-            "raw_html": f"""
-            <html><body>
-              <p>{label}</p>
-              <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
-            </body></html>
-            """,
+            "blocks": provider._extract_structured_blocks(
+                BeautifulSoup(
+                    f"""
+                    <html><body>
+                      <p>{label}</p>
+                      <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
+                    </body></html>
+                    """,
+                    "html.parser",
+                )
+            ),
             "block_sentence_count": 3,
             "content_profile": "prose",
         }
@@ -734,12 +926,17 @@ def test_degraded_numeric_sequence_keeps_prose_content_profile():
     articles = [
         {
             "title": f"index_split_{index:03d}.html",
-            "raw_html": f"""
-            <html><body>
-              <p>{label}</p>
-              <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
-            </body></html>
-            """,
+            "blocks": provider._extract_structured_blocks(
+                BeautifulSoup(
+                    f"""
+                    <html><body>
+                      <p>{label}</p>
+                      <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
+                    </body></html>
+                    """,
+                    "html.parser",
+                )
+            ),
             "block_sentence_count": 3,
             "content_profile": "prose",
         }
@@ -800,7 +997,7 @@ def test_unreliable_spine_fallback_marks_parse_quality_degraded(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_epub_provider_fetch_uses_v2_source_ids_for_split_units(tmp_path):
+async def test_epub_provider_fetch_uses_v8_source_ids_for_split_units(tmp_path):
     module._epub_cache.clear()
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
@@ -810,8 +1007,8 @@ async def test_epub_provider_fetch_uses_v2_source_ids_for_split_units(tmp_path):
     bundle = await provider.fetch("calibre-fragments.epub", chapter_index=1)
     stable_id = provider.get_book_id("calibre-fragments.epub")
 
-    assert bundle.id == f"epub:{stable_id}@u2:1"
-    assert bundle.metadata["unit_model_version"] == 2
+    assert bundle.id == f"epub:{stable_id}@u8:1"
+    assert bundle.metadata["unit_model_version"] == 8
     assert bundle.metadata["document_path"].endswith("index_split_000.html")
     assert bundle.metadata["start_fragment"] == "filepos200"
     assert bundle.metadata["end_fragment"] == "filepos300"
@@ -819,7 +1016,7 @@ async def test_epub_provider_fetch_uses_v2_source_ids_for_split_units(tmp_path):
     assert bundle.metadata["physical_sentence_end"] == 6
 
 
-def test_non_split_epub_with_generated_toc_pages_uses_v2_source_ids(tmp_path):
+def test_non_split_epub_with_generated_toc_pages_uses_v8_source_ids(tmp_path):
     module._epub_cache.clear()
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
@@ -858,10 +1055,10 @@ def test_non_split_epub_with_generated_toc_pages_uses_v2_source_ids(tmp_path):
     stable_id = provider.get_book_id("generated-toc-between-chapters.epub")
 
     assert [article["title"] for article in articles] == ["Chapter One", "Chapter Two"]
-    assert [article.get("unit_model_version") for article in articles] == [2, 2]
+    assert [article.get("unit_model_version") for article in articles] == [8, 8]
     assert [entry["source_id"] for entry in entries] == [
-        f"epub:{stable_id}@u2:0",
-        f"epub:{stable_id}@u2:1",
+        f"epub:{stable_id}@u8:0",
+        f"epub:{stable_id}@u8:1",
     ]
 
 
@@ -959,14 +1156,23 @@ def test_generated_article_fallback_title_uses_cover_for_image_only_pages():
     )
 
 
-def test_get_image_exact_and_basename_fallback(monkeypatch):
-    provider = EpubProvider()
-    provider._cached_images = {
-        "images/cover.jpg": b"jpg",
-        "audio/icon.png": b"png",
-    }
+def test_get_image_exact_and_basename_fallback(tmp_path):
+    module._epub_cache.clear()
 
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "x.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/ch1.xhtml", "Chapter", body)],
+            resources=[
+                EpubResource("cover", "images/cover.jpg", b"jpg", "image/jpeg"),
+                EpubResource("icon", "audio/icon.png", b"png", "image/png"),
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
 
     exact = provider.get_image("x.epub", "images/cover.jpg")
     by_name = provider.get_image("x.epub", "cover.jpg")
@@ -977,15 +1183,28 @@ def test_get_image_exact_and_basename_fallback(monkeypatch):
     assert missing is None
 
 
-def test_get_image_allows_basename_fallback_only_when_unambiguous(monkeypatch):
-    provider = EpubProvider()
-    provider._cached_images = {
-        "Images/panel.jpg": b"image-panel",
-        "Other/panel.jpg": b"other-panel",
-        "Images/cover.jpg": b"cover",
-    }
+def test_get_image_allows_basename_fallback_only_when_unambiguous(tmp_path):
+    module._epub_cache.clear()
 
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "x.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/ch1.xhtml", "Chapter", body)],
+            resources=[
+                EpubResource(
+                    "image-panel", "Images/panel.jpg", b"image-panel", "image/jpeg"
+                ),
+                EpubResource(
+                    "other-panel", "Other/panel.jpg", b"other-panel", "image/jpeg"
+                ),
+                EpubResource("cover", "Images/cover.jpg", b"cover", "image/jpeg"),
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
 
     assert provider.get_image("x.epub", "Images/panel.jpg") == (
         b"image-panel",
@@ -1053,7 +1272,6 @@ def test_get_image_reads_manifest_backed_image_from_epub_container(tmp_path):
         b"panel-bytes",
         "image/webp",
     )
-    assert provider._cached_images == {}
 
 
 def test_get_image_exact_non_image_manifest_match_does_not_fall_back_by_basename(
@@ -1081,26 +1299,21 @@ def test_get_image_exact_non_image_manifest_match_does_not_fall_back_by_basename
 
 
 def test_get_image_without_package_does_not_direct_read_arbitrary_zip_entries(
-    monkeypatch, tmp_path
+    tmp_path,
 ):
     epub_path = tmp_path / "legacy.epub"
     with ZipFile(epub_path, "w") as zf:
         zf.writestr("META-INF/container.xml", b"<container/>")
 
     provider = EpubProvider()
-    provider._current_package = None
-    provider._current_epub_path = epub_path
-    provider._cached_images = {"Images/panel.jpg": b"panel"}
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
 
     assert provider.get_image("legacy.epub", "META-INF/container.xml") is None
-    assert provider.get_image("legacy.epub", "Images/panel.jpg") == (
-        b"panel",
-        "image/jpeg",
-    )
+    assert provider.get_image("legacy.epub", "Images/panel.jpg") is None
 
 
-def test_get_image_uses_legacy_image_cache_when_package_metadata_unavailable(
+def test_get_image_rejects_epub_when_package_metadata_is_unavailable(
     monkeypatch, tmp_path
 ):
     module._epub_cache.clear()
@@ -1130,10 +1343,7 @@ def test_get_image_uses_legacy_image_cache_when_package_metadata_unavailable(
 
     monkeypatch.setattr(module, "read_epub_package", fail_package_read)
 
-    assert provider.get_image("package-fails.epub", "Images/panel.jpg") == (
-        b"panel-bytes",
-        "image/jpeg",
-    )
+    assert provider.get_image("package-fails.epub", "Images/panel.jpg") is None
 
 
 def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
@@ -1202,6 +1412,18 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
         "I live on Main St.",
         "John arrived.",
     ]
+    assert provider.split_sentences(
+        "They came to the corner of St. Peter and Bourbon Street."
+    ) == ["They came to the corner of St. Peter and Bourbon Street."]
+    assert provider.split_sentences(
+        "She waited outside of St. Anne’s Residence another minute."
+    ) == ["She waited outside of St. Anne’s Residence another minute."]
+    assert provider.split_sentences(
+        "It reads: Me in front of Mike’s on 6th St. 1971."
+    ) == ["It reads: Me in front of Mike’s on 6th St. 1971."]
+    assert provider.split_sentences(
+        "Apart from NYC Ferry's St. George route, it is the only direct link."
+    ) == ["Apart from NYC Ferry's St. George route, it is the only direct link."]
 
 
 def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tmp_path):
@@ -1235,6 +1457,219 @@ def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tm
 
     assert first == second
     assert calls == {"id": 1, "cover": 1}
+
+
+def test_parallel_book_loads_keep_articles_bound_to_their_package(
+    monkeypatch, tmp_path
+):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = "<h1>{title}</h1><p>" + "Readable chapter sentence. " * 8 + "</p>"
+    for name, title, image_bytes in (
+        ("alpha", "Alpha", b"alpha-image"),
+        ("beta", "Beta", b"beta-image"),
+    ):
+        write_epub_fixture(
+            tmp_path / f"{name}.epub",
+            EpubFixtureSpec(
+                documents=[
+                    EpubDocument(
+                        "chapter",
+                        f"Text/{name}.xhtml",
+                        title,
+                        body.format(title=title),
+                    )
+                ],
+                resources=[
+                    EpubResource(
+                        f"{name}-image",
+                        f"Images/{name}.jpg",
+                        image_bytes,
+                        "image/jpeg",
+                    )
+                ],
+                spine_ids=["chapter"],
+            ),
+        )
+
+    original_read_resource_bytes = module.read_resource_bytes
+    alpha_read_started = threading.Event()
+    release_alpha_read = threading.Event()
+
+    def controlled_read_resource_bytes(epub_path, resource_path):
+        if Path(epub_path).name == "alpha.epub" and str(resource_path).endswith(
+            "alpha.xhtml"
+        ):
+            alpha_read_started.set()
+            assert release_alpha_read.wait(timeout=5)
+        return original_read_resource_bytes(epub_path, resource_path)
+
+    monkeypatch.setattr(module, "read_resource_bytes", controlled_read_resource_bytes)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        alpha_future = executor.submit(provider.get_articles, "alpha.epub")
+        assert alpha_read_started.wait(timeout=5)
+        beta_articles = provider.get_articles("beta.epub")
+        release_alpha_read.set()
+        alpha_articles = alpha_future.result(timeout=5)
+
+    assert [article["title"] for article in alpha_articles] == ["Alpha"]
+    assert [article["title"] for article in beta_articles] == ["Beta"]
+
+    fresh_provider = EpubProvider()
+    fresh_provider.EPUB_DIR = tmp_path
+    fresh_provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    assert fresh_provider.get_image("alpha.epub", "Images/alpha.jpg") == (
+        b"alpha-image",
+        "image/jpeg",
+    )
+
+
+def test_concurrent_cache_miss_for_same_book_parses_once(monkeypatch, tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = "<h1>Once</h1><p>" + "Single flight sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "once.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/once.xhtml", "Once", body)],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    original_read_epub_package = module.read_epub_package
+    workers_ready = threading.Barrier(3)
+    first_reader_started = threading.Event()
+    release_reader = threading.Event()
+    parse_call_lock = threading.Lock()
+    parse_calls = 0
+
+    def controlled_read_epub_package(epub_path):
+        nonlocal parse_calls
+        with parse_call_lock:
+            parse_calls += 1
+        first_reader_started.set()
+        assert release_reader.wait(timeout=5)
+        return original_read_epub_package(epub_path)
+
+    def load_articles():
+        workers_ready.wait(timeout=5)
+        return provider.get_articles("once.epub")
+
+    monkeypatch.setattr(module, "read_epub_package", controlled_read_epub_package)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(load_articles) for _ in range(2)]
+        workers_ready.wait(timeout=5)
+        assert first_reader_started.wait(timeout=5)
+        # The first parser is blocked above, giving a duplicate miss enough time to
+        # enter the reader when no per-book single-flight boundary exists.
+        threading.Event().wait(0.2)
+        release_reader.set()
+        results = [future.result(timeout=5) for future in futures]
+
+    assert parse_calls == 1
+    assert [[article["title"] for article in result] for result in results] == [
+        ["Once"],
+        ["Once"],
+    ]
+
+
+def test_failed_parse_retries_same_file_without_stale_fast_path(monkeypatch, tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = "<h1>Retry</h1><p>" + "Retryable chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "retry.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/retry.xhtml", "Retry", body)],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    original_read_resource_bytes = module.read_resource_bytes
+    failed_once = False
+
+    def flaky_read_resource_bytes(epub_path, resource_path):
+        nonlocal failed_once
+        if str(resource_path).endswith("retry.xhtml") and not failed_once:
+            failed_once = True
+            raise OSError("transient read failure")
+        return original_read_resource_bytes(epub_path, resource_path)
+
+    monkeypatch.setattr(module, "read_resource_bytes", flaky_read_resource_bytes)
+
+    assert provider.get_articles("retry.epub") == []
+    assert [article["title"] for article in provider.get_articles("retry.epub")] == [
+        "Retry"
+    ]
+
+
+def test_catalog_signature_and_payload_are_published_atomically(monkeypatch, tmp_path):
+    class CoordinatedCatalogCache(dict):
+        def __init__(self):
+            super().__init__()
+            self.first_publisher = None
+            self.first_publish_started = threading.Event()
+            self.second_publish_finished = threading.Event()
+            self.guard = threading.Lock()
+
+        def __setitem__(self, key, value):
+            publisher = threading.get_ident()
+            wait_for_second = False
+            signal_second = False
+            with self.guard:
+                if key in {"signature", "snapshot"} and self.first_publisher is None:
+                    self.first_publisher = publisher
+                    dict.__setitem__(self, key, value)
+                    self.first_publish_started.set()
+                    wait_for_second = key == "signature"
+                else:
+                    dict.__setitem__(self, key, value)
+                    signal_second = publisher != self.first_publisher and key in {
+                        "books",
+                        "snapshot",
+                    }
+            if signal_second:
+                self.second_publish_finished.set()
+            if wait_for_second:
+                assert self.second_publish_finished.wait(timeout=5)
+
+    coordinated_cache = CoordinatedCatalogCache()
+    monkeypatch.setattr(module, "_book_list_cache", coordinated_cache)
+
+    first_root = tmp_path / "first"
+    second_root = tmp_path / "second"
+    first_root.mkdir()
+    second_root.mkdir()
+    (first_root / "alpha.epub").write_bytes(b"alpha")
+    (second_root / "beta.epub").write_bytes(b"beta")
+
+    first_provider = EpubProvider()
+    first_provider.EPUB_DIR = first_root
+    first_provider.LOCAL_CACHE_EPUB_DIR = first_root / "cache"
+    second_provider = EpubProvider()
+    second_provider.EPUB_DIR = second_root
+    second_provider.LOCAL_CACHE_EPUB_DIR = second_root / "cache"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first_future = executor.submit(first_provider.list_books)
+        assert coordinated_cache.first_publish_started.wait(timeout=5)
+        second_books = second_provider.list_books()
+        first_books = first_future.result(timeout=5)
+
+    assert [book["filename"] for book in first_books] == ["alpha.epub"]
+    assert [book["filename"] for book in second_books] == ["beta.epub"]
+    assert [book["filename"] for book in second_provider.list_books()] == ["beta.epub"]
 
 
 def test_get_articles_uses_spine_order(tmp_path):
@@ -1289,7 +1724,7 @@ def test_get_articles_skips_non_linear_spine_documents(tmp_path):
     assert [article["title"] for article in articles] == ["B", "A"]
 
 
-def test_get_articles_falls_back_to_package_spine_when_ebooklib_rejects_missing_nav(
+def test_get_articles_uses_package_spine_when_nav_document_is_missing(
     tmp_path,
 ):
     module._epub_cache.clear()
@@ -1328,7 +1763,7 @@ def test_get_articles_falls_back_to_package_spine_when_ebooklib_rejects_missing_
     articles = provider.get_articles("missing-nav.epub")
 
     assert [article["title"] for article in articles] == ["Chapter"]
-    assert articles[0]["document_path"] == "OEBPS/Text/chapter.xhtml"
+    assert articles[0]["document_path"] == "Text/chapter.xhtml"
 
 
 def test_get_toc_maps_nav_items_to_articles(tmp_path):
@@ -1375,7 +1810,7 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
         "id": "toc-a",
         "title": "A",
         "href": "OEBPS/Text/a.xhtml#start",
-        "source_id": f"epub:{book_id}:0",
+        "source_id": f"epub:{book_id}@u8:0",
         "chapter_index": 0,
         "fragment": "start",
         "children": [
@@ -1383,7 +1818,7 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
                 "id": "toc-a-section",
                 "title": "Section",
                 "href": "OEBPS/Text/a.xhtml#section",
-                "source_id": f"epub:{book_id}:0",
+                "source_id": f"epub:{book_id}@u8:0",
                 "chapter_index": 0,
                 "fragment": "section",
                 "children": [],
@@ -1392,14 +1827,14 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
                 "id": "toc-a-inherited",
                 "title": "Inherited Section",
                 "href": "OEBPS/Text/nav.xhtml#inherited",
-                "source_id": f"epub:{book_id}:0",
+                "source_id": f"epub:{book_id}@u8:0",
                 "chapter_index": 0,
                 "fragment": "inherited",
                 "children": [],
             },
         ],
     }
-    assert toc[1]["source_id"] == f"epub:{book_id}:1"
+    assert toc[1]["source_id"] == f"epub:{book_id}@u8:1"
     assert "source_id" not in toc[2]
     assert toc[2]["children"] == []
 
@@ -1432,7 +1867,7 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
             "id": "chapter-0",
             "title": "A",
             "href": "Text/a.xhtml",
-            "source_id": f"epub:{book_id}:0",
+            "source_id": f"epub:{book_id}@u8:0",
             "chapter_index": 0,
             "children": [],
         },
@@ -1440,7 +1875,7 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
             "id": "chapter-1",
             "title": "B",
             "href": "Text/b.xhtml",
-            "source_id": f"epub:{book_id}:1",
+            "source_id": f"epub:{book_id}@u8:1",
             "chapter_index": 1,
             "children": [],
         },
@@ -1480,6 +1915,24 @@ def test_get_articles_resolves_image_paths_against_document_path(tmp_path):
     assert articles[0]["raw_images"][0]["path"] == "Text/Images/panel.jpg"
 
 
+def _completed_load_result(filename, articles):
+    return module.EpubLoadResult(
+        filename=filename,
+        package=EpubPackage(
+            epub_path=filename,
+            opf_path="content.opf",
+            opf_dir="",
+            title=None,
+            layout=None,
+            manifest={},
+            resources_by_path={},
+            spine=[],
+        ),
+        articles=tuple(articles),
+        parse_report={},
+    )
+
+
 @pytest.mark.asyncio
 async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
     provider = EpubProvider()
@@ -1487,12 +1940,14 @@ async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
     with pytest.raises(ValueError, match="filename or source_item_id is required"):
         await provider.fetch()
 
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
-    provider._cached_articles = []
+    load_result = _completed_load_result("x.epub", [])
+    monkeypatch.setattr(provider, "_load_epub", lambda _f, **_kwargs: load_result)
     with pytest.raises(ValueError, match="No valid articles"):
         await provider.fetch(filename="x.epub")
 
-    provider._cached_articles = [{"title": "t", "full_text": "f", "raw_html": ""}]
+    load_result = _completed_load_result(
+        "x.epub", [{"title": "t", "full_text": "f", "raw_html": ""}]
+    )
     with pytest.raises(IndexError, match="out of range"):
         await provider.fetch(filename="x.epub", chapter_index=3)
 
@@ -1501,20 +1956,28 @@ async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
 async def test_fetch_builds_content_bundle(monkeypatch):
     provider = EpubProvider()
 
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+    blocks = provider._extract_structured_blocks(
+        BeautifulSoup(
+            "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
+            "html.parser",
+        )
+    )
+    load_result = _completed_load_result(
+        "x.epub",
+        [
+            {
+                "title": "Chapter 1",
+                "full_text": "Hello world",
+                "blocks": blocks,
+            }
+        ],
+    )
+    monkeypatch.setattr(provider, "_load_epub", lambda _f, **_kwargs: load_result)
     monkeypatch.setattr(provider, "get_book_id", lambda _f: "bookid")
-
-    provider._cached_articles = [
-        {
-            "title": "Chapter 1",
-            "full_text": "Hello world",
-            "raw_html": "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
-        }
-    ]
 
     bundle = await provider.fetch(filename="x.epub", chapter_index=0)
 
-    assert bundle.id == "epub:bookid:0"
+    assert bundle.id == "epub:bookid@u8:0"
     assert bundle.title == "Chapter 1"
     assert bundle.source_type.value == "epub"
     assert getattr(bundle.blocks[0], "source_fragment", None) == "intro"
@@ -1524,7 +1987,7 @@ async def test_fetch_builds_content_bundle(monkeypatch):
             "id": "chapter-0",
             "title": "Chapter 1",
             "href": None,
-            "source_id": "epub:bookid:0",
+            "source_id": "epub:bookid@u8:0",
             "chapter_index": 0,
             "children": [],
         }

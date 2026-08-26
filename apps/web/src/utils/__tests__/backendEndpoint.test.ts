@@ -10,7 +10,7 @@ import {
 describe("backendEndpoint", () => {
   it("builds ws url from configured backend", () => {
     expect(buildVoiceWsUrl("https://demo.example.com")).toBe(
-      "wss://demo.example.com/ws/voice",
+      "wss://demo.example.com/api/voice/conversation/ws",
     );
   });
 
@@ -70,9 +70,9 @@ describe("backendEndpoint", () => {
   });
 
   it("appends websocket token preserving existing query", () => {
-    expect(appendWsToken("wss://demo.example.com/ws/voice", "abc")).toBe(
-      "wss://demo.example.com/ws/voice?token=abc",
-    );
+    expect(
+      appendWsToken("wss://demo.example.com/api/voice/conversation/ws", "abc"),
+    ).toBe("wss://demo.example.com/api/voice/conversation/ws?token=abc");
     expect(
       appendWsToken(
         "wss://demo.example.com/api/voice-lab/deepgram/live-stt?model=nova-3",
@@ -92,8 +92,8 @@ describe("backendEndpoint", () => {
         }),
     };
 
-    expect(resolveAuthedWsUrl("/ws/voice", "abc", storage)).toBe(
-      "wss://demo.example.com/ws/voice?token=abc",
-    );
+    expect(
+      resolveAuthedWsUrl("/api/voice/conversation/ws", "abc", storage),
+    ).toBe("wss://demo.example.com/api/voice/conversation/ws?token=abc");
   });
 });

@@ -1,0 +1,16 @@
+import type { ReactNode } from "react";
+import type { ColorValue } from "react-native";
+
+export interface NativeBottomSheetProps {
+  visible: boolean;
+  onDismiss: () => void;
+  children: ReactNode;
+  snapPoints?: Array<string | number>;
+  initialIndex?: number;
+  dismissible?: boolean;
+  maxDynamicHeightRatio?: number;
+  showDragIndicator?: boolean;
+  backgroundColor?: ColorValue;
+  testID?: string;
+  backdropTestID?: string;
+}

@@ -4,13 +4,18 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getContentReviewQueue: vi.fn(),
+  getPodcastContentReviewQueue: vi.fn(),
+  getReadingReviewQueue: vi.fn(),
   getReviewQueue: vi.fn(),
   shouldUseDesktopLocalLearning: vi.fn(),
 }));
 
 vi.mock("../../utils/contentReviewAdapter", () => ({
-  getContentReviewQueue: mocks.getContentReviewQueue,
+  getPodcastContentReviewQueue: mocks.getPodcastContentReviewQueue,
+}));
+
+vi.mock("../../utils/readingReviewAdapter", () => ({
+  getReadingReviewQueue: mocks.getReadingReviewQueue,
 }));
 
 vi.mock("../../utils/learningStateAdapter", () => ({
@@ -28,7 +33,12 @@ describe("useReviewWorkspaceData", () => {
       count: 0,
       items: [],
     });
-    mocks.getContentReviewQueue.mockResolvedValue({
+    mocks.getPodcastContentReviewQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 0,
+      items: [],
+    });
+    mocks.getReadingReviewQueue.mockResolvedValue({
       due_count: 0,
       total_count: 0,
       items: [],
@@ -47,16 +57,15 @@ describe("useReviewWorkspaceData", () => {
         },
       ],
     });
-    mocks.getContentReviewQueue.mockResolvedValueOnce({
+    mocks.getReadingReviewQueue.mockResolvedValueOnce({
       due_count: 1,
       total_count: 1,
       items: [
         {
           id: 11,
           title: "Local article",
-          content_scope_id: "plain_text:item:0",
-          current_stage: 0,
-          next_due_at: "2026-07-01T00:00:00.000Z",
+          unit_source_id: "plain_text:item:0",
+          due_at: "2026-07-01T00:00:00.000Z",
         },
       ],
     });
@@ -76,10 +85,7 @@ describe("useReviewWorkspaceData", () => {
     expect(result.current.data.reading.items[0]?.title).toBe("Local article");
     expect(result.current.data.podcast.dueCount).toBe(0);
     expect(mocks.getReviewQueue).toHaveBeenCalledWith(4);
-    expect(mocks.getContentReviewQueue).toHaveBeenCalledWith(
-      "reading_chapter",
-      20,
-    );
+    expect(mocks.getReadingReviewQueue).toHaveBeenCalledWith(20);
   });
 
   it("loads remote content-review queues outside Local-Only mode", async () => {
@@ -87,33 +93,31 @@ describe("useReviewWorkspaceData", () => {
       count: 2,
       items: [{ id: 1, sentence_text: "Remote sentence." }],
     });
-    mocks.getContentReviewQueue
-      .mockResolvedValueOnce({
-        due_count: 1,
-        total_count: 3,
-        items: [
-          {
-            id: 11,
-            title: "Article",
-            content_scope_id: "epub:book:0",
-            current_stage: 1,
-            next_due_at: "2026-07-03T00:00:00.000Z",
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        due_count: 1,
-        total_count: 2,
-        items: [
-          {
-            id: 21,
-            title: "Podcast",
-            content_scope_id: "podcast:episode:0",
-            current_stage: 1,
-            next_due_at: "2026-07-03T00:00:00.000Z",
-          },
-        ],
-      });
+    mocks.getReadingReviewQueue.mockResolvedValueOnce({
+      due_count: 1,
+      total_count: 3,
+      items: [
+        {
+          id: 11,
+          title: "Article",
+          unit_source_id: "epub:book:0",
+          due_at: "2026-07-03T00:00:00.000Z",
+        },
+      ],
+    });
+    mocks.getPodcastContentReviewQueue.mockResolvedValueOnce({
+      due_count: 1,
+      total_count: 2,
+      items: [
+        {
+          id: 21,
+          title: "Podcast",
+          content_scope_id: "podcast:episode:0",
+          current_stage: 1,
+          next_due_at: "2026-07-03T00:00:00.000Z",
+        },
+      ],
+    });
 
     const { result } = renderHook(() => useReviewWorkspaceData());
 
@@ -124,13 +128,7 @@ describe("useReviewWorkspaceData", () => {
     expect(result.current.data.sentence.dueCount).toBe(2);
     expect(result.current.data.reading.dueCount).toBe(1);
     expect(result.current.data.podcast.dueCount).toBe(1);
-    expect(mocks.getContentReviewQueue).toHaveBeenCalledWith(
-      "reading_chapter",
-      20,
-    );
-    expect(mocks.getContentReviewQueue).toHaveBeenCalledWith(
-      "podcast_episode",
-      20,
-    );
+    expect(mocks.getReadingReviewQueue).toHaveBeenCalledWith(20);
+    expect(mocks.getPodcastContentReviewQueue).toHaveBeenCalledWith(20);
   });
 });

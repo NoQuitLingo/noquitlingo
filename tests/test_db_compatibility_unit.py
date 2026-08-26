@@ -17,7 +17,7 @@ from app.db.upsert import (
     on_conflict_do_update_for_session,
     with_for_update_if_supported,
 )
-from app.models.ai_tools.cache_orm import ArticleAnalysisFailure
+from app.models.ai_tools.cache_orm import SentenceCollocationCache
 from app.models.content.podcast_orm import PodcastFavoriteEpisode
 from app.models.learning.content_review_orm import ContentReviewSession
 from app.models.learning.learning_orm import PracticeSession
@@ -112,22 +112,20 @@ def test_upsert_helper_uses_sqlite_index_elements_for_sqlite_sessions():
 
 def test_upsert_helper_uses_postgresql_index_elements_when_constraint_is_absent():
     session = _session_for_dialect("postgresql")
-    stmt = insert_for_session(session, ArticleAnalysisFailure).values(
-        title_hash="h1",
-        title="Title",
-        failure_count=1,
+    stmt = insert_for_session(session, SentenceCollocationCache).values(
+        sentence_hash="h1",
+        sentence_preview="A sentence",
+        collocations=[],
     )
     stmt = on_conflict_do_update_for_session(
         stmt,
         session,
-        index_elements=["title_hash"],
-        set_={
-            "failure_count": ArticleAnalysisFailure.failure_count + 1,
-        },
+        index_elements=["sentence_hash"],
+        set_={"sentence_preview": "Updated sentence"},
     )
 
     sql = str(stmt.compile(dialect=postgresql.dialect()))
-    assert "ON CONFLICT (title_hash)" in sql
+    assert "ON CONFLICT (sentence_hash)" in sql
     assert "ON CONSTRAINT" not in sql
 
 

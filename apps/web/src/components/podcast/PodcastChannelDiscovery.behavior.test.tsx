@@ -12,7 +12,11 @@ const setOnline = (online: boolean) => {
 };
 
 const createApi = () => ({
-  getCategories: vi.fn().mockResolvedValue([]),
+  getCategories: vi
+    .fn()
+    .mockResolvedValue([
+      { id: "education", slug: "education", name: "Education" },
+    ]),
   getTrendingPodcasts: vi.fn().mockResolvedValue([]),
   searchPodcasts: vi.fn().mockResolvedValue([
     {
@@ -21,6 +25,9 @@ const createApi = () => ({
       author: "Lumora",
       episode_count: 12,
       rss_url: "https://example.test/feed.xml",
+      artwork_url: "https://example.test/search-artwork.jpg",
+      categories: [{ slug: "education", name: "Education" }],
+      is_subscribed: false,
     },
   ]),
   subscribeToPodcast: vi.fn().mockResolvedValue({}),
@@ -63,7 +70,9 @@ describe("PodcastChannelDiscovery network behavior", () => {
     fireEvent.change(screen.getByPlaceholderText("Search podcasts..."), {
       target: { value: "science" },
     });
-    fireEvent.submit(screen.getByPlaceholderText("Search podcasts...").closest("form")!);
+    fireEvent.submit(
+      screen.getByPlaceholderText("Search podcasts...").closest("form")!,
+    );
 
     await waitFor(() =>
       expect(api.searchPodcasts).toHaveBeenCalledWith("science", {
@@ -71,6 +80,75 @@ describe("PodcastChannelDiscovery network behavior", () => {
       }),
     );
     expect(await screen.findByText("Science English")).toBeInTheDocument();
+    expect(
+      (await screen.findByAltText("Science English")).getAttribute("src"),
+    ).toBe("https://example.test/search-artwork.jpg");
+  });
+
+  it("prefers the active-backend Trending thumbnail over direct artwork", async () => {
+    setOnline(true);
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        title: "Backend Artwork Show",
+        author: "Lumora",
+        rss_url: "https://example.test/backend-artwork.xml",
+        artwork_url: "https://provider.example/direct.jpg",
+        artwork: {
+          thumbnail_url: "/api/podcast/discovery/artwork?token=scoped-token",
+          image_url: "https://provider.example/direct.jpg",
+          version: null,
+        },
+        categories: [],
+        is_subscribed: false,
+      },
+    ]);
+
+    render(<PodcastChannelDiscovery api={api} />);
+
+    const image = await screen.findByAltText("Backend Artwork Show");
+    const resolved = new URL(image.getAttribute("src")!, "http://localhost");
+    expect(resolved.pathname).toBe("/api/podcast/discovery/artwork");
+    expect(resolved.searchParams.get("token")).toBe("scoped-token");
+    expect(image.getAttribute("src")).not.toContain("provider.example");
+  });
+
+  it("limits concurrent Trending artwork requests and advances after completion", async () => {
+    setOnline(true);
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue(
+      Array.from({ length: 8 }, (_, index) => ({
+        itunes_id: index + 1,
+        title: `Trending Podcast ${index}`,
+        author: `Host ${index}`,
+        episode_count: index + 1,
+        rss_url: `https://example.test/trending-${index}.xml`,
+        artwork_url: `https://example.test/trending-${index}.jpg`,
+        categories: [],
+        is_subscribed: false,
+      })),
+    );
+
+    const { container } = render(<PodcastChannelDiscovery api={api} />);
+
+    await screen.findByText("Trending Podcast 7");
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(3);
+    });
+
+    const initialImages =
+      container.querySelectorAll<HTMLImageElement>("img[src]");
+    fireEvent.error(initialImages[0]);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(4);
+    });
+
+    fireEvent.load(initialImages[1]);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(5);
+    });
   });
 
   it("subscribes from the artwork action without opening the preview", async () => {
@@ -84,6 +162,8 @@ describe("PodcastChannelDiscovery network behavior", () => {
         episode_count: 24,
         rss_url: "https://example.test/library-style.xml",
         artwork_url: "https://example.test/artwork.jpg",
+        categories: [],
+        is_subscribed: false,
       },
     ]);
     const onPreview = vi.fn();
@@ -108,5 +188,44 @@ describe("PodcastChannelDiscovery network behavior", () => {
         name: "Subscribed to Library Style Podcast",
       }),
     ).toBeDisabled();
+  });
+
+  it("uses stable category slugs", async () => {
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        title: "Education Show",
+        author: "Lumora",
+        episode_count: 1,
+        rss_url: "https://example.test/education.xml",
+        categories: [{ slug: "education", name: "Education" }],
+        is_subscribed: false,
+      },
+    ]);
+
+    render(<PodcastChannelDiscovery api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Education" }));
+
+    await waitFor(() =>
+      expect(api.getTrendingPodcasts).toHaveBeenLastCalledWith({
+        category: "education",
+      }),
+    );
+    expect(screen.getByText("Trending in Education")).toBeInTheDocument();
+  });
+
+  it("maps discovery rate limits to a user-facing alert", async () => {
+    const api = createApi();
+    api.getTrendingPodcasts.mockRejectedValue({
+      status: 429,
+      details: { code: "discovery_rate_limited", retry_after: 10 },
+    });
+
+    render(<PodcastChannelDiscovery api={api} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "The podcast discovery is temporarily rate limited. Please try again shortly.",
+    );
   });
 });

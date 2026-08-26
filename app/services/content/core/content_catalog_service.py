@@ -1,5 +1,4 @@
 from typing import Optional
-import hashlib
 import re
 
 from fastapi import HTTPException
@@ -9,9 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
-    ReviewItem,
+    SentenceReviewItem,
     SentenceLearningRecord,
 )
+from app.services.core.source_id import (
+    EPUB_UNIT_MODEL_VERSION,
+    build_epub_source_id as build_versioned_epub_source_id,
+)
+from app.services.learning.review_projection_service import (
+    project_review_items_for_user,
+)
+from app.services.learning.progress_activity import progress_activity_at
 
 
 EPUB_UNIT_METADATA_FIELDS = (
@@ -33,7 +40,27 @@ EPUB_UNIT_METADATA_FIELDS = (
     "source_file_title",
     "epub_parse_quality_status",
     "epub_parse_report",
+    "document_spans",
 )
+
+EPUB_UNIT_INDEX_METADATA_FIELDS = (
+    "artifact_key",
+    "artifact_schema_version",
+    "parser_schema_version",
+    "document_schema_version",
+    "index_schema_version",
+    "sentence_anchor_digest",
+    "previous_unit_model_version",
+    "previous_sentence_anchor_map",
+    "previous_sentence_anchor_pairs",
+)
+
+_EPUB_INTERNAL_SPAN_FIELDS = {
+    "sentence_anchor_digest",
+    "previous_unit_model_version",
+    "previous_sentence_anchor_map",
+    "previous_sentence_anchor_pairs",
+}
 
 _WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")
 
@@ -117,7 +144,7 @@ def build_content_progress_payload(progress_row, progress_total: int) -> dict:
 
     anchor_index = max(int(getattr(progress_row, "anchor_index", 0) or 0), 0)
     current_index = min(anchor_index + 1, total) if total > 0 else 0
-    updated_at = getattr(progress_row, "updated_at", None)
+    updated_at = progress_activity_at(progress_row)
     return {
         "anchor": {
             "kind": getattr(progress_row, "anchor_kind", "sentence"),
@@ -152,16 +179,59 @@ def build_article_preview(provider, article: dict, full_text: str) -> str:
 
 
 def build_epub_source_id(source_item_id: str, article_index: int, article: dict) -> str:
-    if int(article.get("unit_model_version") or 1) >= 2:
-        return f"epub:{source_item_id}@u2:{article_index}"
-    return f"epub:{source_item_id}:{article_index}"
+    return build_versioned_epub_source_id(
+        source_item_id,
+        article_index,
+        unit_model_version=int(
+            article.get("unit_model_version") or EPUB_UNIT_MODEL_VERSION
+        ),
+    )
 
 
-def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
-    articles_payload = provider.get_articles(filename)
-    source_item_id = provider.get_book_id(filename) or filename
+def _article_migration_sentence_texts(article: dict) -> list[str]:
+    sentences: list[str] = []
+    blocks = article.get("blocks")
+    if not isinstance(blocks, list):
+        return sentences
+    for block in blocks:
+        block_sentences = (
+            block.get("sentences")
+            if isinstance(block, dict)
+            else getattr(block, "sentences", None)
+        )
+        if not isinstance(block_sentences, list):
+            continue
+        sentences.extend(
+            sentence.strip()
+            for sentence in block_sentences
+            if isinstance(sentence, str) and sentence.strip()
+        )
+    return sentences
+
+
+def _build_valid_epub_articles(
+    provider,
+    filename: str,
+    *,
+    include_index_metadata: bool = False,
+    articles_payload: list[dict] | None = None,
+) -> list[dict]:
+    if articles_payload is None:
+        articles_payload = provider.get_articles(filename)
     if not articles_payload:
         raise HTTPException(status_code=404, detail=f"EPUB not found: {filename}")
+    artifact_source_item_ids = {
+        str(article.get("source_item_id") or "")
+        for article in articles_payload
+        if isinstance(article, dict) and article.get("source_item_id")
+    }
+    if len(artifact_source_item_ids) > 1:
+        raise RuntimeError("EPUB articles came from multiple artifact source items")
+    source_item_id = (
+        next(iter(artifact_source_item_ids))
+        if artifact_source_item_ids
+        else provider.get_book_id(filename) or filename
+    )
 
     valid_articles: list[dict] = []
     for idx, article in enumerate(articles_payload):
@@ -200,7 +270,29 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
             payload["epub_parse_report"] = parse_report
         for field in EPUB_UNIT_METADATA_FIELDS:
             if field in article:
-                payload[field] = article.get(field)
+                value = article.get(field)
+                if (
+                    field == "document_spans"
+                    and not include_index_metadata
+                    and isinstance(value, list)
+                ):
+                    value = [
+                        {
+                            key: item
+                            for key, item in span.items()
+                            if key not in _EPUB_INTERNAL_SPAN_FIELDS
+                        }
+                        for span in value
+                        if isinstance(span, dict)
+                    ]
+                payload[field] = value
+        if include_index_metadata:
+            for field in EPUB_UNIT_INDEX_METADATA_FIELDS:
+                if field in article:
+                    payload[field] = article.get(field)
+            migration_sentence_texts = _article_migration_sentence_texts(article)
+            if len(migration_sentence_texts) == sentence_count:
+                payload["_migration_sentence_texts"] = migration_sentence_texts
         valid_articles.append(payload)
     return valid_articles
 
@@ -211,7 +303,6 @@ async def list_epub_articles_with_status(
     db: AsyncSession,
 ) -> dict:
     try:
-        from app.services.content.core.content_analysis import content_analysis_service
         from app.services.content_providers.epub_provider import EpubProvider
 
         provider = EpubProvider()
@@ -240,13 +331,6 @@ async def list_epub_articles_with_status(
             }
 
         source_ids = [article["source_id"] for article in valid_articles]
-
-        article_titles = [article["title"] for article in valid_articles]
-        overviews = await content_analysis_service.get_cached_overviews(article_titles)
-        title_to_hash = {
-            title: hashlib.md5(title.encode("utf-8")).hexdigest()
-            for title in article_titles
-        }
 
         study_stats_result = await db.execute(
             select(
@@ -281,7 +365,7 @@ async def list_epub_articles_with_status(
                 ContentProgress.source_id,
                 ContentProgress.anchor_kind,
                 ContentProgress.anchor_index,
-                ContentProgress.updated_at,
+                ContentProgress.last_activity_at,
             )
             .where(ContentProgress.user_id == user_id)
             .where(ContentProgress.source_type == SourceType.EPUB.value)
@@ -342,15 +426,6 @@ async def list_epub_articles_with_status(
             }
             article["content_progress"] = content_progress
             article["status"] = status
-
-            title_hash = title_to_hash.get(article["title"])
-            if title_hash and title_hash in overviews:
-                overview = overviews[title_hash]
-                article["topics"] = overview["key_topics"]
-                article["difficulty_hint"] = overview["difficulty_hint"]
-            else:
-                article["topics"] = []
-                article["difficulty_hint"] = ""
 
         return {
             "filename": filename,
@@ -444,7 +519,7 @@ async def get_article_status(
                 ContentProgress.source_id,
                 ContentProgress.anchor_kind,
                 ContentProgress.anchor_index,
-                ContentProgress.updated_at,
+                ContentProgress.last_activity_at,
             )
             .where(ContentProgress.user_id == user_id)
             .where(ContentProgress.source_type == SourceType.EPUB.value)
@@ -454,18 +529,23 @@ async def get_article_status(
             row.source_id: row for row in progress_rows_result.fetchall()
         }
 
-        review_stats_result = await db.execute(
-            select(
-                ReviewItem.source_id,
-                func.count(ReviewItem.id).label("review_count"),
-            )
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewItem.source_id.in_(source_ids))
-            .group_by(ReviewItem.source_id)
+        review_items_result = await db.execute(
+            select(SentenceReviewItem)
+            .where(SentenceReviewItem.user_id == user_id)
+            .where(SentenceReviewItem.source_id.in_(source_ids))
         )
-        review_stats = {
-            row.source_id: row.review_count for row in review_stats_result.fetchall()
-        }
+        projected_review_items = await project_review_items_for_user(
+            db,
+            user_id,
+            review_items_result.scalars().all(),
+        )
+        review_stats: dict[str, int] = {}
+        for review_item, projection in projected_review_items:
+            if not projection.queue_eligible:
+                continue
+            review_stats[review_item.source_id] = (
+                review_stats.get(review_item.source_id, 0) + 1
+            )
 
         articles = []
         for article in valid_articles:

@@ -75,6 +75,24 @@ describe("DictionarySourceSettingsSection", () => {
     jest.useRealTimers();
   });
 
+  it("shows the shared unavailable message when no dictionary can be used", () => {
+    render(
+      <DictionarySourceSettingsSection
+        dictionaryMessage="Network request failed"
+        dictionaryRuntimeState="unavailable"
+        dictionarySources={[]}
+        enabledDictionarySourceIds={[]}
+        onSetEnabledDictionarySourceIds={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("暂无可用词典")).toBeOnTheScreen();
+    expect(
+      screen.getByText("完成词典配置后，即可查询单词释义、例句和发音。"),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("Network request failed")).toBeNull();
+  });
+
   it("saves dictionary sources in the order selected with reorder actions", async () => {
     const onSetEnabledDictionarySourceIds = jest.fn();
     render(

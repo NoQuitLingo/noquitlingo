@@ -36,7 +36,6 @@ resources/*
 # Local logs and caches
 *.log
 logs/
-deploy/logs/
 tmp/
 dictionary-artifacts/
 .pnpm-store/
@@ -50,8 +49,6 @@ node_modules/
 package-lock.json
 **/package-lock.json
 apps/**/pnpm-lock.yaml
-
-docs/voice/deepgram/examples
 
 docs/**/*_ignore.md
 test.db-shm
@@ -71,13 +68,16 @@ apps/web/playwright-report/
 apps/web/storybook-static/
 
 .idea
+.vscode
 .agents
+.pi
 .opencode
 opencode.json
 .ocx/
 
 /docs/evals/*
 docs/plans/pending/
+docs/research/
 
 .claude
 .codex
@@ -87,6 +87,9 @@ apps/mobile/build-*.apk
 # Generated API intermediates and local-only experiments
 /apps/web/openapi.json
 /experiments/local/
+
+# Repository-local generated state, private configuration, and benchmarks
+/.local/
 
 # Generated native desktop sidecars (built per platform/architecture).
 /apps/desktop/resources/backend/lumoralingo-backend

@@ -50,8 +50,9 @@ describe("WordInspector known-state action", () => {
       <WordInspector {...baseProps} reserveReviewSidebarSpace />,
     );
 
-    expect(html).toContain("lg:pr-[calc(21rem+2rem)]");
-    expect(html).toContain("xl:pr-[calc(23rem+2rem)]");
+    expect(html).toContain("lg:pl-[calc(18rem+2rem)]");
+    expect(html).not.toContain("lg:pr-[calc(21rem+2rem)]");
+    expect(html).not.toContain("xl:pr-[calc(23rem+2rem)]");
   });
 
   it("reports activity for interactions inside the inspector", async () => {
@@ -141,12 +142,15 @@ describe("WordInspector known-state action", () => {
     );
   });
 
-  it("does not show a browser focus outline on the dialog shell", () => {
+  it("does not transition the browser focus outline on the dialog shell", () => {
     render(<WordInspector {...baseProps} />);
 
-    expect(
-      screen.getByRole("dialog", { name: /lookup speculation/i }).className,
-    ).toContain("focus:outline-none");
+    const className = screen.getByRole("dialog", {
+      name: /lookup speculation/i,
+    }).className;
+
+    expect(className).toContain("focus:outline-none");
+    expect(className).not.toMatch(/\bduration-\d+\b/);
   });
 
   it("disables expensive backdrop filters on the desktop inspector", () => {

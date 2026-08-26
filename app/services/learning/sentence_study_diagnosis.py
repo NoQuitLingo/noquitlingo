@@ -1,14 +1,10 @@
 from datetime import timedelta
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.orm import (
-    SentenceLearningRecord,
-    UserComprehensionProfile,
-    WordProficiency,
-)
+from app.models.orm import SentenceLearningRecord, UserComprehensionProfile
 
 
 async def analyze_user_history(
@@ -202,35 +198,6 @@ async def update_user_profile_deep(
             if word not in current_weak_topics:
                 current_weak_topics.append(word)
         profile.weak_vocabulary_topics = current_weak_topics[-50:]
-
-        for word in word_clicks:
-            wp_result = await db.execute(
-                select(WordProficiency).where(
-                    WordProficiency.user_id == user_id,
-                    WordProficiency.word == word,
-                )
-            )
-            proficiency = wp_result.scalar_one_or_none()
-            if proficiency:
-                proficiency.exposure_count += 1
-                proficiency.huh_count += 1
-                proficiency.last_seen_at = func.now()
-                proficiency.difficulty_score = float(proficiency.huh_count) / max(
-                    1, proficiency.exposure_count
-                )
-                if proficiency.difficulty_score > 0.3:
-                    proficiency.status = "learning"
-            else:
-                db.add(
-                    WordProficiency(
-                        user_id=user_id,
-                        word=word,
-                        exposure_count=1,
-                        huh_count=1,
-                        difficulty_score=1.0,
-                        status="new",
-                    )
-                )
 
     if patterns:
         current_gaps = (

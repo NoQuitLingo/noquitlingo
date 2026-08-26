@@ -1,9 +1,9 @@
 import React from "react";
 
 jest.mock("react-native-worklets", () => {
-  const id = <T,>(value: T) => value;
+  const id = <T>(value: T) => value;
   const noop = () => undefined;
-  const immediate = <T,>(callback: () => T) => callback();
+  const immediate = <T>(callback: () => T) => callback();
   const runtimeKind = { ReactNative: 1 };
 
   return {
@@ -27,9 +27,13 @@ jest.mock("react-native-worklets", () => {
     runOnJS: id,
     runOnRuntime: id,
     runOnUI: id,
-    runOnUIAsync: (callback: () => unknown) => () => Promise.resolve(callback()),
+    runOnUIAsync: (callback: () => unknown) => () =>
+      Promise.resolve(callback()),
     runOnUISync: immediate,
-    scheduleOnRN: (callback: () => unknown) => callback(),
+    scheduleOnRN: (
+      callback: (...args: unknown[]) => unknown,
+      ...args: unknown[]
+    ) => callback(...args),
     scheduleOnRuntime: immediate,
     scheduleOnUI: (callback: () => unknown) => callback(),
     serializableMappingCache: new Map(),

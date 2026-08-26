@@ -3,9 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
-  type PointerEvent,
 } from "react";
 import {
   Check,
@@ -23,97 +21,37 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import {
+  createVisualTextRegionLearningContextSurface,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import {
   getPdfBundle,
   getPdfOcrStatus,
   getPdfProgress,
-  putPdfProgress,
   scanPdfOcrPage,
   type PdfBundle,
 } from "../../api/pdf";
-import {
-  getUnfamiliarItems,
-  invalidateUnfamiliarItemsCache,
-} from "../../api/client";
-import { apiPut } from "../../api/auth";
-import {
-  createContentAnnotation,
-  deleteContentAnnotation,
-  getContentAnnotations,
-  type ContentAnnotation,
-  type ContentAnnotationColor,
-} from "../../api/contentAnnotations";
+import { setLexicalMastery } from "../../api/client";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
-import {
-  destroyPdfDocument,
-  loadPdfDocument,
-} from "./pdfDocumentLoader";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import {
   PDF_HIGHLIGHT_COLORS,
   getPdfHighlightSwatch,
 } from "./pdfHighlightColors";
+import { useLearningContextSource } from "../../utils/learningContext";
+import { PdfJsPage } from "./PdfJsPage";
+import { normalizePdfPages } from "./pdfReaderState";
+import { usePdfAnnotations } from "./usePdfAnnotations";
 import {
-  PdfJsPage,
-  type PdfDocumentProxyLike,
-  type PdfSavedHighlightClick,
-  type PdfSavedHighlight,
-  type PdfTextSelection,
-} from "./PdfJsPage";
-
-interface PdfPage {
-  index: number;
-  assetPath: string;
-  width?: number | null;
-  height?: number | null;
-  alt?: string | null;
-}
-
-type PdfReaderMode = "page" | "scroll";
-
-const readStoredPdfReaderMode = (): PdfReaderMode => {
-  if (typeof window === "undefined") return "page";
-  return window.localStorage.getItem(PDF_READER_MODE_STORAGE_KEY) === "scroll"
-    ? "scroll"
-    : "page";
-};
-
-const normalizePdfPages = (bundle: PdfBundle): PdfPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" &&
-        Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-      alt: block.alt,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
-    }))
-    .sort((a, b) => a.index - b.index);
-};
+  usePdfContinuousNavigation,
+  type PdfReaderMode,
+} from "./usePdfContinuousNavigation";
+import { usePdfDocumentResource } from "./usePdfDocumentResource";
 
 const clampPageIndex = (value: number, pageCount: number) => {
   if (pageCount <= 0) return 0;
@@ -123,59 +61,35 @@ const clampPageIndex = (value: number, pageCount: number) => {
 const normalizeLookupText = (value: string) =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 
-const PDF_JS_STUDY_HIGHLIGHTS = new Set<string>();
 const PDF_FIT_WIDTH_MAX = 860;
 const PDF_MIN_ZOOM = 0.5;
 const PDF_MAX_ZOOM = 1.75;
-const PDF_GUTTER_MIN_SPACE = 96;
-const PDF_GUTTER_DRAG_THRESHOLD = 12;
-const PDF_SCROLL_RENDER_RADIUS = 3;
-const PDF_THUMBNAIL_RENDER_RADIUS = 4;
-const PDF_READER_MODE_STORAGE_KEY = "lumoralingo.pdf.readerMode";
 
 const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
-const rectsOverlap = (
-  a: { left: number; top: number; width: number; height: number },
-  b: { left: number; top: number; width: number; height: number },
-) => {
-  return (
-    a.left < b.left + b.width &&
-    a.left + a.width > b.left &&
-    a.top < b.top + b.height &&
-    a.top + a.height > b.top
-  );
-};
-
 export default function PdfReaderView() {
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
-  const readerViewportRef = useRef<HTMLElement | null>(null);
-  const thumbnailNavRef = useRef<HTMLElement | null>(null);
-  const pageGutterPointerRef = useRef<{ x: number; y: number } | null>(null);
-  const scrollPageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
-  const scrollPageVisibilityRef = useRef<Map<number, number>>(new Map());
-  const thumbnailElementsRef = useRef<Map<number, HTMLButtonElement>>(
-    new Map(),
-  );
-  const initialScrollAlignmentKeyRef = useRef<string | null>(null);
-  const scrollSyncFrameRef = useRef<number | null>(null);
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
-  const sourceIdRef = useRef<string | null>(sourceId);
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
-  const [pdfDocument, setPdfDocument] = useState<PdfDocumentProxyLike | null>(
-    null,
-  );
-  const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
+  const { pdfDocument, pdfLoadError, reportPdfRenderError } =
+    usePdfDocumentResource({
+      sourceId,
+      documentAssetPath: bundle?.metadata?.document_asset_path,
+    });
   const [pageIndex, setPageIndex] = useState(0);
-  const pageIndexRef = useRef(0);
   const [pageInput, setPageInput] = useState("1");
   const [zoom, setZoom] = useState(1);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(
+  const highlightState = useHighlightState();
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     () => new Set(),
   );
-  const [, setStudyPhraseSet] = useState<Set<string>>(() => new Set());
+  const studyWordSet = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords]);
   const [ocrStatus, setOcrStatus] = useState<
     | "missing"
     | "checking"
@@ -188,43 +102,16 @@ export default function PdfReaderView() {
   const [ocrResult, setOcrResult] = useState<ContentOcrResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [savingProgress, setSavingProgress] = useState(false);
-  const [annotations, setAnnotations] = useState<ContentAnnotation[]>([]);
-  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(
-    null,
-  );
-  const [highlightSelection, setHighlightSelection] =
-    useState<PdfSavedHighlightClick | null>(null);
-  const [selectionError, setSelectionError] = useState<string | null>(null);
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
   const [showPageJump, setShowPageJump] = useState(false);
-  const [readerMode, setReaderMode] = useState<PdfReaderMode>(() =>
-    readStoredPdfReaderMode(),
-  );
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
-    number | null
-  >(null);
-  const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<
-    Set<number>
-  >(() => new Set());
 
   useEffect(() => {
-    sourceIdRef.current = sourceId;
-    setPendingDeleteHighlightId(null);
-    setAnnotations([]);
     setHighlightsOpen(false);
-    setTextSelection(null);
-    setHighlightSelection(null);
-    setSelectionError(null);
   }, [sourceId]);
-
-  useEffect(() => {
-    pageIndexRef.current = pageIndex;
-  }, [pageIndex]);
 
   const pages = useMemo(
     () => (bundle ? normalizePdfPages(bundle) : []),
@@ -241,6 +128,34 @@ export default function PdfReaderView() {
           alt: `Page ${clampPageIndex(pageIndex, pageCount) + 1}`,
         }
       : null);
+  const {
+    data: {
+      textSelection,
+      highlightSelection,
+      selectionError,
+      pendingDeleteHighlightId,
+      savedHighlights,
+      savedHighlightsByPage,
+      overlappingHighlightIds,
+      selectionMenuAnchor,
+    },
+    actions: {
+      clearSelection: clearTextSelection,
+      selectText: handleTextSelection,
+      selectHighlight: handleHighlightSelection,
+      copySelection: handleSelectionCopy,
+      createHighlight: handleCreateHighlight,
+      removeHighlights: handleRemoveHighlights,
+      deleteHighlight: handlePanelDeleteHighlight,
+      setPendingDeleteHighlight: setPendingDeleteHighlightId,
+    },
+  } = usePdfAnnotations({
+    sourceId,
+    pageIndex,
+    pageWidth: currentPage?.width,
+    pageHeight: currentPage?.height,
+    zoom,
+  });
   const currentTextPage = useMemo(() => {
     const textPages = bundle?.metadata?.text_layer?.pages || [];
     return (
@@ -253,6 +168,59 @@ export default function PdfReaderView() {
     const targetWidth = Math.min(readerViewportWidth, PDF_FIT_WIDTH_MAX);
     return clampPdfZoom(targetWidth / basePageWidth);
   }, [basePageWidth, readerViewportWidth]);
+  const renderedPageWidth = useMemo(() => {
+    const width = basePageWidth ?? currentPage?.width ?? 0;
+    return width > 0 ? width * zoom : 0;
+  }, [basePageWidth, currentPage?.width, zoom]);
+  const shouldWaitForPdfDocument = Boolean(
+    bundle?.metadata?.document_asset_path && !pdfDocument && !pdfLoadError,
+  );
+  const shouldWaitForFitZoom = Boolean(
+    pdfDocument &&
+    zoomMode === "fit" &&
+    readerViewportWidth > 0 &&
+    !basePageWidth,
+  );
+  const handleNavigationPageChange = useCallback((nextPageIndex: number) => {
+    setPageIndex(nextPageIndex);
+    setShowPageJump(false);
+  }, []);
+  const {
+    data: { readerMode, savingProgress, scrollPageIndexes, canUsePageGutters },
+    refs: { readerViewportRef },
+    actions: {
+      goToPage,
+      jumpToPageFromPanel,
+      selectReaderMode: selectNavigationReaderMode,
+      shouldRenderThumbnailImage,
+      shouldMountScrollPage,
+      handleGutterPointerDown,
+      handleGutterPointerUp,
+      clearGutterPointer,
+      registerReaderViewport,
+      registerThumbnailNav,
+      registerScrollPage,
+      registerThumbnail,
+    },
+  } = usePdfContinuousNavigation({
+    sourceId,
+    pageCount,
+    pageIndex,
+    onPageIndexChange: handleNavigationPageChange,
+    scrollLayoutReady:
+      !loading && !error && !shouldWaitForPdfDocument && !shouldWaitForFitZoom,
+    readerViewportWidth,
+    renderedPageWidth,
+    hasActiveSelection: Boolean(textSelection || highlightSelection),
+    toolsMenuOpen,
+  });
+  const selectReaderMode = useCallback(
+    (nextMode: PdfReaderMode) => {
+      selectNavigationReaderMode(nextMode);
+      setToolsMenuOpen(false);
+    },
+    [selectNavigationReaderMode],
+  );
 
   const {
     selectedWord,
@@ -263,7 +231,9 @@ export default function PdfReaderView() {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
@@ -271,6 +241,56 @@ export default function PdfReaderView() {
     imagePrompt,
     generateImage,
   } = useWordExplainer({ logLookups: true });
+  const pdfLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: "web:pdf-reader",
+            platform: "web",
+            kind: "pdf",
+            title: bundle?.title || "PDF",
+            priority: 50,
+            resource: {
+              type: "pdf",
+              id: sourceId,
+              title: bundle?.title,
+            },
+            pageIndex,
+            regionText:
+              currentSentenceContext ||
+              textSelection?.context ||
+              textSelection?.text,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      bundle?.title,
+      currentSentenceContext,
+      pageIndex,
+      selectedWord,
+      sourceId,
+      textSelection?.context,
+      textSelection?.text,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:pdf-reader",
+    pdfLearningContextSurface
+      ? {
+          surface: pdfLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId || ""}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     if (!sourceId) {
@@ -322,31 +342,6 @@ export default function PdfReaderView() {
   }, [pageCount, pageIndex]);
 
   useEffect(() => {
-    let cancelled = false;
-    getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-        const nextWordSet = new Set<string>();
-        const nextPhraseSet = new Set<string>();
-        (response.items || []).forEach((item) => {
-          const normalized = normalizeLookupText(item.text || "");
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhraseSet.add(normalized);
-            return;
-          }
-          nextWordSet.add(normalized);
-        });
-        setStudyWordSet(nextWordSet);
-        setStudyPhraseSet(nextPhraseSet);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     if (!sourceId || !currentPage) return;
     let cancelled = false;
     setOcrStatus("checking");
@@ -371,81 +366,10 @@ export default function PdfReaderView() {
   }, [currentPage, sourceId]);
 
   useEffect(() => {
-    const documentAssetPath = bundle?.metadata?.document_asset_path;
-    if (!sourceId || !documentAssetPath) return;
-
-    let cancelled = false;
-    let loadedDocument: PdfDocumentProxyLike | null = null;
-    const abortController = new AbortController();
-    setPdfLoadError(null);
-    setPdfDocument(null);
-    loadPdfDocument(sourceId, documentAssetPath, {
-      signal: abortController.signal,
-    })
-      .then((documentProxy) => {
-        const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
-        loadedDocument = nextDocument;
-        if (cancelled) {
-          void Promise.resolve()
-            .then(() => destroyPdfDocument(nextDocument))
-            .catch(() => undefined);
-          loadedDocument = null;
-          return;
-        }
-        setPdfDocument(nextDocument);
-      })
-      .catch((loadError) => {
-        if (!cancelled && !abortController.signal.aborted) {
-          setPdfDocument(null);
-          setPdfLoadError(
-            loadError instanceof Error
-              ? loadError.message
-              : "PDF.js document load failed.",
-          );
-          console.error(
-            "[PdfReaderView] Failed to load PDF.js document:",
-            loadError,
-          );
-        }
-      });
-
-    return () => {
-      cancelled = true;
-      abortController.abort();
-      const documentToDestroy = loadedDocument;
-      loadedDocument = null;
-      void Promise.resolve()
-        .then(() => destroyPdfDocument(documentToDestroy))
-        .catch((destroyError) => {
-          console.warn(
-            "[PdfReaderView] Failed to destroy PDF.js document:",
-            destroyError,
-          );
-        });
-    };
-  }, [bundle?.metadata?.document_asset_path, sourceId]);
-
-  useEffect(() => {
-    if (!sourceId) return;
-    let cancelled = false;
-    getContentAnnotations("pdf", sourceId)
-      .then((response) => {
-        if (!cancelled) setAnnotations(response.items || []);
-      })
-      .catch(() => {
-        if (!cancelled) setAnnotations([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceId]);
-
-  useEffect(() => {
     setZoomMode("fit");
     setZoom(1);
     setBasePageWidth(null);
     setShowPageJump(false);
-    setLoadedThumbnailIndexes(new Set());
   }, [sourceId]);
 
   useEffect(() => {
@@ -469,7 +393,7 @@ export default function PdfReaderView() {
     if (Number.isFinite(width) && width > 0) {
       setReaderViewportWidth(width);
     }
-  }, []);
+  }, [readerViewportRef]);
 
   useLayoutEffect(() => {
     measureReaderViewport();
@@ -478,7 +402,7 @@ export default function PdfReaderView() {
     const observer = new ResizeObserver(() => measureReaderViewport());
     observer.observe(element);
     return () => observer.disconnect();
-  }, [measureReaderViewport]);
+  }, [measureReaderViewport, readerViewportRef]);
 
   useEffect(() => {
     if (!pdfDocument || pageCount <= 0) {
@@ -507,253 +431,39 @@ export default function PdfReaderView() {
     setZoom((value) => (Math.abs(value - fitZoom) < 0.001 ? value : fitZoom));
   }, [fitZoom, zoomMode]);
 
-  const clearTextSelection = useCallback(() => {
-    setTextSelection(null);
-    setHighlightSelection(null);
-    setSelectionError(null);
-    window.getSelection()?.removeAllRanges();
-  }, []);
-
-  useEffect(() => {
-    clearTextSelection();
-  }, [clearTextSelection, pageIndex, sourceId, zoom]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        clearTextSelection();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [clearTextSelection]);
-
-  useEffect(() => {
-    if (!textSelection && !highlightSelection) return;
-    const handleMouseDown = (event: MouseEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-pdf-selection-menu]")
-      ) {
-        return;
-      }
-      clearTextSelection();
-    };
-    window.addEventListener("mousedown", handleMouseDown);
-    return () => window.removeEventListener("mousedown", handleMouseDown);
-  }, [clearTextSelection, highlightSelection, textSelection]);
-
   const handlePdfTextLookup = useCallback(
-    (text: string, context: string) => {
+    (
+      text: string,
+      context: string,
+      keyWord?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
       if (!sourceId) return;
-      const normalized = normalizeLookupText(text);
-      handleWordClick(text, context, normalized || text, {
-        sourceType: "pdf",
-        sourceId,
+      const normalized = normalizeLookupText(keyWord || text);
+      openLookup({
+        text,
+        sentence: context,
+        keyWord: normalized || text,
+        sceneKind: "pdf",
+        source: {
+          sourceType: "pdf",
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${pageIndex}`,
+          sourceTitle: bundle?.title || null,
+        },
+        location: { pageIndex },
+        contextWindow: [{ text: context }],
+        lookupOrigin,
       });
     },
-    [handleWordClick, sourceId],
+    [bundle?.title, openLookup, pageIndex, sourceId],
   );
-
-  const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
-    return annotations
-      .filter((annotation) => annotation.annotation_type === "highlight")
-      .map((annotation) => ({
-        id: annotation.id,
-        text: annotation.text,
-        color: annotation.color,
-        pageIndex: annotation.page_index,
-        rects: annotation.rects,
-      }));
-  }, [annotations]);
-
-  const savedHighlightsByPage = useMemo(() => {
-    const groups = new Map<number, PdfSavedHighlight[]>();
-    savedHighlights.forEach((highlight) => {
-      const pageHighlights = groups.get(highlight.pageIndex) ?? [];
-      pageHighlights.push(highlight);
-      groups.set(highlight.pageIndex, pageHighlights);
-    });
-    return Array.from(groups.entries()).sort(([a], [b]) => a - b);
-  }, [savedHighlights]);
-
-  const normalizeSelectionRects = useCallback(
-    (selection: PdfTextSelection) => {
-      const renderedWidth = Math.max(1, (currentPage?.width || 1) * zoom);
-      const renderedHeight = Math.max(1, (currentPage?.height || 1) * zoom);
-      return selection.rects.map((rect) => ({
-        left: rect.left / renderedWidth,
-        top: rect.top / renderedHeight,
-        width: rect.width / renderedWidth,
-        height: rect.height / renderedHeight,
-      }));
-    },
-    [currentPage?.height, currentPage?.width, zoom],
-  );
-
-  const overlappingHighlightIds = useMemo(() => {
-    if (highlightSelection) return [highlightSelection.highlightId];
-    if (!textSelection) return [];
-    const normalizedRects = normalizeSelectionRects(textSelection);
-    return annotations
-      .filter(
-        (annotation) =>
-          annotation.annotation_type === "highlight" &&
-          annotation.page_index === textSelection.pageIndex &&
-          annotation.rects.some((annotationRect) =>
-            normalizedRects.some((selectionRect) =>
-              rectsOverlap(selectionRect, annotationRect),
-            ),
-          ),
-      )
-      .map((annotation) => annotation.id);
-  }, [annotations, highlightSelection, normalizeSelectionRects, textSelection]);
 
   const handleSelectionLookup = useCallback(() => {
     if (!textSelection) return;
     handlePdfTextLookup(textSelection.text, textSelection.context);
     clearTextSelection();
   }, [clearTextSelection, handlePdfTextLookup, textSelection]);
-
-  const handleSelectionCopy = useCallback(async () => {
-    if (!textSelection) return;
-    try {
-      await navigator.clipboard.writeText(textSelection.text);
-      clearTextSelection();
-    } catch {
-      setSelectionError("Copy failed.");
-    }
-  }, [clearTextSelection, textSelection]);
-
-  const handleCreateHighlight = useCallback(
-    async (color: ContentAnnotationColor) => {
-      if (!sourceId || !textSelection) return;
-      try {
-        const created = await createContentAnnotation({
-          source_type: "pdf",
-          source_id: sourceId,
-          annotation_type: "highlight",
-          page_index: textSelection.pageIndex,
-          text: textSelection.text,
-          rects: normalizeSelectionRects(textSelection),
-          color,
-          coordinate_space: "page_normalized_top_left_v1",
-          page_box: "cropBox",
-          page_width: currentPage?.width ?? null,
-          page_height: currentPage?.height ?? null,
-          page_rotation: 0,
-          selector: {
-            kind: "pdf-text-range",
-            exact: textSelection.text,
-          },
-        });
-        setAnnotations((previous) => [...previous, created]);
-        clearTextSelection();
-      } catch {
-        setSelectionError("Highlight failed.");
-      }
-    },
-    [
-      clearTextSelection,
-      currentPage?.height,
-      currentPage?.width,
-      normalizeSelectionRects,
-      sourceId,
-      textSelection,
-    ],
-  );
-
-  const handleRemoveHighlights = useCallback(async () => {
-    if (overlappingHighlightIds.length === 0) return;
-    const ids = overlappingHighlightIds;
-    const previous = annotations;
-    setAnnotations((items) => items.filter((item) => !ids.includes(item.id)));
-    try {
-      await Promise.all(ids.map((id) => deleteContentAnnotation(id)));
-      clearTextSelection();
-    } catch {
-      setAnnotations(previous);
-      setSelectionError("Remove highlight failed.");
-    }
-  }, [annotations, clearTextSelection, overlappingHighlightIds]);
-
-  const handlePanelDeleteHighlight = useCallback(
-    async (annotationId: number) => {
-      const deletedAnnotation = annotations.find(
-        (item) => item.id === annotationId,
-      );
-      if (!deletedAnnotation) return;
-      const deleteSourceId = sourceId;
-      setAnnotations((items) =>
-        items.filter((item) => item.id !== annotationId),
-      );
-      try {
-        await deleteContentAnnotation(annotationId);
-        if (deleteSourceId !== sourceIdRef.current) return;
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
-        if (highlightSelection?.highlightId === annotationId)
-          clearTextSelection();
-      } catch {
-        if (deleteSourceId !== sourceIdRef.current) return;
-        setAnnotations((items) =>
-          items.some((item) => item.id === annotationId)
-            ? items
-            : [...items, deletedAnnotation].sort(
-                (a, b) => a.page_index - b.page_index || a.id - b.id,
-              ),
-        );
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
-        setSelectionError("Remove highlight failed.");
-      }
-    },
-    [
-      annotations,
-      clearTextSelection,
-      highlightSelection?.highlightId,
-      sourceId,
-    ],
-  );
-
-  const selectionMenuAnchor =
-    textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
-  const scrollPageIndexes = useMemo(
-    () => Array.from({ length: pageCount }, (_, index) => index),
-    [pageCount],
-  );
-  const shouldRenderThumbnailImage = useCallback(
-    (thumbnailIndex: number) => loadedThumbnailIndexes.has(thumbnailIndex),
-    [loadedThumbnailIndexes],
-  );
-
-  useEffect(() => {
-    if (pageCount <= 0) {
-      setLoadedThumbnailIndexes((previous) =>
-        previous.size === 0 ? previous : new Set(),
-      );
-      return;
-    }
-
-    const start = Math.max(0, pageIndex - PDF_THUMBNAIL_RENDER_RADIUS);
-    const end = Math.min(
-      pageCount - 1,
-      pageIndex + PDF_THUMBNAIL_RENDER_RADIUS,
-    );
-    setLoadedThumbnailIndexes((previous) => {
-      let changed = false;
-      const next = new Set(previous);
-      for (let index = start; index <= end; index += 1) {
-        if (!next.has(index)) {
-          next.add(index);
-          changed = true;
-        }
-      }
-      return changed ? next : previous;
-    });
-  }, [pageCount, pageIndex]);
 
   const renderSelectionMenu = (activePageIndex?: number) => {
     if (!selectionMenuAnchor) return null;
@@ -827,240 +537,6 @@ export default function PdfReaderView() {
     );
   };
 
-  const goToPage = useCallback(
-    async (nextIndex: number) => {
-      if (!sourceId || pageCount <= 0) return;
-      const boundedIndex = clampPageIndex(nextIndex, pageCount);
-      if (boundedIndex === pageIndexRef.current) return;
-      pageIndexRef.current = boundedIndex;
-      setPageIndex(boundedIndex);
-      setShowPageJump(false);
-      setSavingProgress(true);
-      try {
-        await putPdfProgress(sourceId, boundedIndex);
-      } catch {
-        // Reading can continue if the progress write fails; the next page turn retries.
-      } finally {
-        setSavingProgress(false);
-      }
-    },
-    [pageCount, sourceId],
-  );
-
-  const syncScrollPageFromLayout = useCallback(() => {
-    const root = readerViewportRef.current;
-    if (readerMode !== "scroll" || !root || pageCount <= 0) return;
-
-    const rootRect = root.getBoundingClientRect();
-    let bestIndex = pageIndexRef.current;
-    let bestVisibleHeight = 0;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    const rootCenter = rootRect.top + rootRect.height / 2;
-
-    let low = 0;
-    let high = pageCount - 1;
-    let firstPotentiallyVisibleIndex = pageCount;
-    while (low <= high) {
-      const middleIndex = Math.floor((low + high) / 2);
-      const middleElement = scrollPageElementsRef.current.get(middleIndex);
-      if (!middleElement) break;
-      const middleRect = middleElement.getBoundingClientRect();
-      if (middleRect.bottom >= rootRect.top) {
-        firstPotentiallyVisibleIndex = middleIndex;
-        high = middleIndex - 1;
-      } else {
-        low = middleIndex + 1;
-      }
-    }
-
-    for (
-      let candidateIndex = firstPotentiallyVisibleIndex;
-      candidateIndex < pageCount;
-      candidateIndex += 1
-    ) {
-      const element = scrollPageElementsRef.current.get(candidateIndex);
-      if (!element) break;
-      const rect = element.getBoundingClientRect();
-      if (rect.top >= rootRect.bottom) break;
-      const visibleHeight = Math.max(
-        0,
-        Math.min(rect.bottom, rootRect.bottom) -
-          Math.max(rect.top, rootRect.top),
-      );
-      if (visibleHeight <= 0) continue;
-      const candidateCenter = rect.top + rect.height / 2;
-      const distance = Math.abs(candidateCenter - rootCenter);
-      if (
-        visibleHeight > bestVisibleHeight ||
-        (visibleHeight === bestVisibleHeight && distance < bestDistance)
-      ) {
-        bestIndex = candidateIndex;
-        bestVisibleHeight = visibleHeight;
-        bestDistance = distance;
-      }
-    }
-
-    if (bestIndex !== pageIndexRef.current) {
-      void goToPage(bestIndex);
-    }
-  }, [goToPage, pageCount, readerMode]);
-
-  useEffect(() => {
-    const root = readerViewportRef.current;
-    if (readerMode !== "scroll" || !root) return undefined;
-
-    const handleScroll = () => {
-      if (scrollSyncFrameRef.current !== null) return;
-      scrollSyncFrameRef.current = window.requestAnimationFrame(() => {
-        scrollSyncFrameRef.current = null;
-        syncScrollPageFromLayout();
-      });
-    };
-
-    root.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      root.removeEventListener("scroll", handleScroll);
-      if (scrollSyncFrameRef.current !== null) {
-        window.cancelAnimationFrame(scrollSyncFrameRef.current);
-        scrollSyncFrameRef.current = null;
-      }
-    };
-  }, [readerMode, syncScrollPageFromLayout]);
-
-  useEffect(() => {
-    const root = readerViewportRef.current;
-    if (
-      readerMode !== "scroll" ||
-      !root ||
-      typeof IntersectionObserver === "undefined"
-    )
-      return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const rawIndex =
-            entry.target instanceof HTMLElement
-              ? entry.target.dataset.pdfScrollPageIndex
-              : undefined;
-          if (rawIndex === undefined) return;
-          const entryIndex = Number.parseInt(rawIndex, 10);
-          if (!Number.isFinite(entryIndex)) return;
-          if (entry.isIntersecting) {
-            scrollPageVisibilityRef.current.set(
-              entryIndex,
-              entry.intersectionRatio,
-            );
-          } else {
-            scrollPageVisibilityRef.current.delete(entryIndex);
-          }
-        });
-
-        let nextIndex = pageIndexRef.current;
-        let bestIntersectionRatio = 0;
-        scrollPageVisibilityRef.current.forEach(
-          (intersectionRatio, candidateIndex) => {
-            if (intersectionRatio > bestIntersectionRatio) {
-              nextIndex = candidateIndex;
-              bestIntersectionRatio = intersectionRatio;
-            }
-          },
-        );
-        if (nextIndex !== pageIndexRef.current) void goToPage(nextIndex);
-      },
-      {
-        root,
-        threshold: [0.1, 0.25, 0.5, 0.75, 0.9],
-      },
-    );
-    scrollPageElementsRef.current.forEach((element) =>
-      observer.observe(element),
-    );
-    return () => {
-      observer.disconnect();
-      scrollPageVisibilityRef.current.clear();
-    };
-  }, [goToPage, readerMode]);
-
-  useEffect(() => {
-    const root = thumbnailNavRef.current;
-    if (
-      !root ||
-      pageCount <= 0 ||
-      typeof IntersectionObserver === "undefined"
-    )
-      return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visibleIndexes = entries.flatMap((entry) => {
-          if (!entry.isIntersecting || !(entry.target instanceof HTMLElement)) {
-            return [];
-          }
-          const rawIndex = entry.target.dataset.pdfThumbnailIndex;
-          const thumbnailIndex = Number.parseInt(rawIndex || "", 10);
-          return Number.isFinite(thumbnailIndex) ? [thumbnailIndex] : [];
-        });
-        if (visibleIndexes.length === 0) return;
-
-        setLoadedThumbnailIndexes((previous) => {
-          let changed = false;
-          const next = new Set(previous);
-          visibleIndexes.forEach((thumbnailIndex) => {
-            const start = Math.max(
-              0,
-              thumbnailIndex - PDF_THUMBNAIL_RENDER_RADIUS,
-            );
-            const end = Math.min(
-              pageCount - 1,
-              thumbnailIndex + PDF_THUMBNAIL_RENDER_RADIUS,
-            );
-            for (let index = start; index <= end; index += 1) {
-              if (!next.has(index)) {
-                next.add(index);
-                changed = true;
-              }
-            }
-          });
-          return changed ? next : previous;
-        });
-      },
-      {
-        root,
-        rootMargin: "240px 0px",
-        threshold: 0.01,
-      },
-    );
-    thumbnailElementsRef.current.forEach((element) =>
-      observer.observe(element),
-    );
-    return () => observer.disconnect();
-  }, [pageCount, sourceId]);
-
-  useEffect(() => {
-    thumbnailElementsRef.current
-      .get(pageIndex)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [pageIndex]);
-
-  const jumpToPageFromPanel = useCallback(
-    (nextIndex: number) => {
-      const boundedIndex = clampPageIndex(nextIndex, pageCount);
-      if (readerMode === "scroll") {
-        scrollPageElementsRef.current
-          .get(boundedIndex)
-          ?.scrollIntoView({ block: "start", behavior: "smooth" });
-      }
-      void goToPage(boundedIndex);
-    },
-    [goToPage, pageCount, readerMode],
-  );
-
-  const selectReaderMode = useCallback((nextMode: PdfReaderMode) => {
-    setReaderMode(nextMode);
-    setToolsMenuOpen(false);
-    window.localStorage.setItem(PDF_READER_MODE_STORAGE_KEY, nextMode);
-  }, []);
-
   const submitPageInput = useCallback(() => {
     const parsedPage = Number.parseInt(pageInput, 10);
     if (!Number.isFinite(parsedPage)) {
@@ -1072,89 +548,6 @@ export default function PdfReaderView() {
     void goToPage(parsedPage - 1);
   }, [goToPage, pageCount, pageIndex, pageInput]);
 
-  const renderedPageWidth = useMemo(() => {
-    const width = basePageWidth ?? currentPage?.width ?? 0;
-    return width > 0 ? width * zoom : 0;
-  }, [basePageWidth, currentPage?.width, zoom]);
-
-  const canUsePageGutters = useMemo(() => {
-    const hasActiveSelection = Boolean(
-      textSelection ||
-      highlightSelection ||
-      window.getSelection()?.toString().trim(),
-    );
-    if (pageCount <= 1 || hasActiveSelection || toolsMenuOpen) return false;
-    if (!readerViewportWidth || !renderedPageWidth) return true;
-    if (renderedPageWidth > readerViewportWidth + 1) return false;
-    return readerViewportWidth - renderedPageWidth >= PDF_GUTTER_MIN_SPACE;
-  }, [
-    highlightSelection,
-    pageCount,
-    readerViewportWidth,
-    renderedPageWidth,
-    textSelection,
-    toolsMenuOpen,
-  ]);
-
-  const handleGutterPointerDown = useCallback(
-    (event: PointerEvent<HTMLButtonElement>) => {
-      pageGutterPointerRef.current = { x: event.clientX, y: event.clientY };
-    },
-    [],
-  );
-
-  const handleGutterPointerUp = useCallback(
-    (event: PointerEvent<HTMLButtonElement>, direction: -1 | 1) => {
-      const start = pageGutterPointerRef.current;
-      pageGutterPointerRef.current = null;
-      if (!start || !canUsePageGutters) return;
-      const deltaX = Math.abs(event.clientX - start.x);
-      const deltaY = Math.abs(event.clientY - start.y);
-      if (Math.max(deltaX, deltaY) > PDF_GUTTER_DRAG_THRESHOLD) return;
-      void goToPage(pageIndex + direction);
-    },
-    [canUsePageGutters, goToPage, pageIndex],
-  );
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
-      const tagName = target?.tagName?.toLowerCase();
-      if (
-        tagName === "input" ||
-        tagName === "textarea" ||
-        tagName === "select" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      if (
-        textSelection ||
-        highlightSelection ||
-        window.getSelection()?.toString().trim()
-      )
-        return;
-      if (
-        event.key === "ArrowRight" ||
-        event.key === "PageDown" ||
-        (event.key === " " && !event.shiftKey)
-      ) {
-        event.preventDefault();
-        void goToPage(pageIndex + 1);
-      } else if (
-        event.key === "ArrowLeft" ||
-        event.key === "PageUp" ||
-        (event.key === " " && event.shiftKey)
-      ) {
-        event.preventDefault();
-        void goToPage(pageIndex - 1);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [goToPage, highlightSelection, pageIndex, textSelection]);
-
   const imageUrl =
     currentPage && sourceId
       ? buildContentAssetUrl(sourceId, currentPage.assetPath)
@@ -1163,51 +556,6 @@ export default function PdfReaderView() {
     currentPage?.width && currentPage?.height
       ? `${currentPage.width} / ${currentPage.height}`
       : "4 / 5";
-  const shouldWaitForPdfDocument = Boolean(
-    bundle?.metadata?.document_asset_path && !pdfDocument && !pdfLoadError,
-  );
-  const shouldWaitForFitZoom = Boolean(
-    pdfDocument &&
-    zoomMode === "fit" &&
-    readerViewportWidth > 0 &&
-    !basePageWidth,
-  );
-
-  useEffect(() => {
-    if (readerMode !== "scroll") {
-      initialScrollAlignmentKeyRef.current = null;
-      return undefined;
-    }
-    if (
-      loading ||
-      error ||
-      shouldWaitForPdfDocument ||
-      shouldWaitForFitZoom ||
-      pageCount <= 0
-    )
-      return undefined;
-
-    const alignmentKey = `${sourceId ?? "unknown"}:scroll`;
-    if (initialScrollAlignmentKeyRef.current === alignmentKey) return undefined;
-    initialScrollAlignmentKeyRef.current = alignmentKey;
-
-    const frame = window.requestAnimationFrame(() => {
-      scrollPageElementsRef.current
-        .get(clampPageIndex(pageIndex, pageCount))
-        ?.scrollIntoView({ block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [
-    error,
-    loading,
-    pageCount,
-    pageIndex,
-    readerMode,
-    shouldWaitForFitZoom,
-    shouldWaitForPdfDocument,
-    sourceId,
-  ]);
-
   const isStudyToken = useCallback(
     (normalized: string) => {
       return studyWordSet.has(normalized);
@@ -1219,25 +567,13 @@ export default function PdfReaderView() {
     async (word: string) => {
       const normalized = normalizeLookupText(word);
       if (!normalized) return;
-      setStudyWordSet((previous) => {
-        if (!previous.has(normalized)) return previous;
-        const next = new Set(previous);
-        next.delete(normalized);
-        return next;
-      });
-      setStudyPhraseSet((previous) => {
-        if (!previous.has(normalized)) return previous;
-        const next = new Set(previous);
-        next.delete(normalized);
-        return next;
-      });
+      setSessionKnownWords((previous) => new Set(previous).add(normalized));
       closeInspector();
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalized,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
-        invalidateUnfamiliarItemsCache();
       } catch (markError) {
         console.error(
           "[PdfReaderView] Failed to mark word as known:",
@@ -1413,7 +749,7 @@ export default function PdfReaderView() {
 
         {sourceId && pageCount > 0 ? (
           <nav
-            ref={thumbnailNavRef}
+            ref={registerThumbnailNav}
             aria-label="PDF page thumbnails"
             className="hidden lg:absolute lg:bottom-0 lg:left-0 lg:top-[57px] lg:z-20 lg:flex lg:w-28 lg:flex-col lg:gap-2 lg:overflow-y-auto lg:border-r lg:border-border-default lg:bg-surface-card/95 lg:p-2 lg:shadow-soft"
           >
@@ -1427,13 +763,7 @@ export default function PdfReaderView() {
                 <button
                   key={thumbnailIndex}
                   type="button"
-                  ref={(element) => {
-                    if (element) {
-                      thumbnailElementsRef.current.set(thumbnailIndex, element);
-                    } else {
-                      thumbnailElementsRef.current.delete(thumbnailIndex);
-                    }
-                  }}
+                  ref={(element) => registerThumbnail(thumbnailIndex, element)}
                   data-pdf-thumbnail-index={thumbnailIndex}
                   aria-label={`Page thumbnail ${thumbnailIndex + 1}`}
                   aria-current={
@@ -1595,7 +925,7 @@ export default function PdfReaderView() {
         </aside>
 
         <section
-          ref={readerViewportRef}
+          ref={registerReaderViewport}
           data-pdf-reader-viewport="true"
           className={`relative flex min-h-0 flex-1 overflow-auto overscroll-y-contain bg-surface-canvas ${
             readerMode === "scroll"
@@ -1636,8 +966,7 @@ export default function PdfReaderView() {
                     alt: `Page ${scrollPageIndex + 1}`,
                   };
                   const shouldMountPage =
-                    Math.abs(scrollPageIndex - pageIndex) <=
-                    PDF_SCROLL_RENDER_RADIUS;
+                    shouldMountScrollPage(scrollPageIndex);
                   const placeholderWidth = Math.min(
                     readerViewportWidth || PDF_FIT_WIDTH_MAX,
                     PDF_FIT_WIDTH_MAX,
@@ -1650,16 +979,9 @@ export default function PdfReaderView() {
                   return (
                     <div
                       key={scrollPageIndex}
-                      ref={(element) => {
-                        if (element) {
-                          scrollPageElementsRef.current.set(
-                            scrollPageIndex,
-                            element,
-                          );
-                        } else {
-                          scrollPageElementsRef.current.delete(scrollPageIndex);
-                        }
-                      }}
+                      ref={(element) =>
+                        registerScrollPage(scrollPageIndex, element)
+                      }
                       data-pdf-scroll-page-index={scrollPageIndex}
                       className="flex w-full justify-center"
                     >
@@ -1672,31 +994,16 @@ export default function PdfReaderView() {
                             pdfDocument={pdfDocument}
                             pageNumber={scrollPageIndex + 1}
                             scale={zoom}
-                            studyWords={PDF_JS_STUDY_HIGHLIGHTS}
-                            onTextSelection={(selection) => {
-                              setTextSelection(selection);
-                              setHighlightSelection(null);
-                              setSelectionError(null);
-                            }}
+                            studyWords={studyWordSet}
+                            onTextSelection={handleTextSelection}
                             savedHighlights={savedHighlights}
                             activeSelection={
                               textSelection?.pageIndex === scrollPageIndex
                                 ? textSelection
                                 : null
                             }
-                            onSavedHighlightClick={(selection) => {
-                              setTextSelection(null);
-                              setHighlightSelection(selection);
-                              setSelectionError(null);
-                              window.getSelection()?.removeAllRanges();
-                            }}
-                            onRenderError={(renderError) => {
-                              setPdfLoadError(
-                                renderError instanceof Error
-                                  ? renderError.message
-                                  : "PDF page render failed.",
-                              );
-                            }}
+                            onSavedHighlightClick={handleHighlightSelection}
+                            onRenderError={reportPdfRenderError}
                           />
                           {renderSelectionMenu(scrollPageIndex)}
                         </div>
@@ -1731,9 +1038,7 @@ export default function PdfReaderView() {
                 }
                 onPointerDown={handleGutterPointerDown}
                 onPointerUp={(event) => handleGutterPointerUp(event, -1)}
-                onPointerCancel={() => {
-                  pageGutterPointerRef.current = null;
-                }}
+                onPointerCancel={clearGutterPointer}
                 className="absolute inset-y-0 left-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
               />
               <button
@@ -1746,9 +1051,7 @@ export default function PdfReaderView() {
                 }
                 onPointerDown={handleGutterPointerDown}
                 onPointerUp={(event) => handleGutterPointerUp(event, 1)}
-                onPointerCancel={() => {
-                  pageGutterPointerRef.current = null;
-                }}
+                onPointerCancel={clearGutterPointer}
                 className="absolute inset-y-0 right-0 z-10 w-[18%] cursor-pointer bg-transparent outline-none transition-colors hover:bg-surface-card/30 focus:bg-surface-card/30 disabled:pointer-events-none disabled:cursor-default disabled:hover:bg-transparent"
               />
               {loading ? (
@@ -1778,12 +1081,8 @@ export default function PdfReaderView() {
                       pdfDocument={pdfDocument}
                       pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
                       scale={zoom}
-                      studyWords={PDF_JS_STUDY_HIGHLIGHTS}
-                      onTextSelection={(selection) => {
-                        setTextSelection(selection);
-                        setHighlightSelection(null);
-                        setSelectionError(null);
-                      }}
+                      studyWords={studyWordSet}
+                      onTextSelection={handleTextSelection}
                       savedHighlights={savedHighlights}
                       activeSelection={
                         textSelection?.pageIndex ===
@@ -1791,19 +1090,8 @@ export default function PdfReaderView() {
                           ? textSelection
                           : null
                       }
-                      onSavedHighlightClick={(selection) => {
-                        setTextSelection(null);
-                        setHighlightSelection(selection);
-                        setSelectionError(null);
-                        window.getSelection()?.removeAllRanges();
-                      }}
-                      onRenderError={(renderError) => {
-                        setPdfLoadError(
-                          renderError instanceof Error
-                            ? renderError.message
-                            : "PDF page render failed.",
-                        );
-                      }}
+                      onSavedHighlightClick={handleHighlightSelection}
+                      onRenderError={reportPdfRenderError}
                     />
                     {renderSelectionMenu()}
                     {ocrResult?.status === "ready" &&
@@ -1832,14 +1120,10 @@ export default function PdfReaderView() {
                               aria-label={region.text}
                               onClick={() => {
                                 if (!sourceId) return;
-                                handleWordClick(
+                                handlePdfTextLookup(
                                   region.text,
                                   region.text,
                                   region.text,
-                                  {
-                                    sourceType: "pdf",
-                                    sourceId,
-                                  },
                                 );
                               }}
                               className="absolute overflow-hidden rounded-sm bg-action-primary-bg/20 text-transparent outline-none transition-colors hover:bg-action-primary-bg/35 focus:ring-2 focus:ring-action-primary-bg/40"
@@ -1906,14 +1190,10 @@ export default function PdfReaderView() {
                                 aria-label={token.text}
                                 onClick={() => {
                                   if (!sourceId) return;
-                                  handleWordClick(
+                                  handlePdfTextLookup(
                                     token.text,
                                     span.text,
                                     normalized || token.text,
-                                    {
-                                      sourceType: "pdf",
-                                      sourceId,
-                                    },
                                   );
                                 }}
                                 className={`absolute overflow-hidden rounded-sm text-transparent outline-none transition-colors focus:ring-2 focus:ring-action-primary-bg/40 ${
@@ -2031,7 +1311,12 @@ export default function PdfReaderView() {
         onClose={closeInspector}
         onPlayAudio={() => undefined}
         onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+          handlePdfTextLookup(
+            term,
+            currentSentenceContext || term,
+            term,
+            origin,
+          )
         }
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
@@ -2045,6 +1330,8 @@ export default function PdfReaderView() {
         onGenerateImage={generateImage}
         onMarkAsKnown={markWordAsKnown}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </div>
   );

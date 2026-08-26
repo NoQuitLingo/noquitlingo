@@ -73,7 +73,7 @@
     "./generated/docs/tokens.manifest.json": "./generated/docs/tokens.manifest.json"
   },
   "scripts": {
-    "test:tokens": "node --test scripts/__tests__/*.test.mjs",
+    "test:tokens": "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
     "tokens:validate": "node ./scripts/validate.mjs",
     "tokens:build": "node ./scripts/build.mjs",
     "tokens:check-generated": "node ./scripts/check-generated.mjs",

@@ -1,10 +1,10 @@
-import asyncio
 import uuid
 import copy
 import random
 from datetime import datetime
 from typing import AsyncGenerator
 
+from app.services.aui import timing as aui_timing
 from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
@@ -24,7 +24,7 @@ class DashboardDemosMixin:
             session_id=session_id, metadata={"demo_type": "state_dashboard"}
         )
 
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         current_state = {
             "component": "TaskDashboard",
@@ -47,7 +47,7 @@ class DashboardDemosMixin:
             ui=current_state,
             fallback_text="Initializing system dashboard...",
         )
-        await asyncio.sleep(1.0)
+        await aui_timing.delay(1.0)
 
         # Step 1: Start Processing
         new_state = copy.deepcopy(current_state)
@@ -59,7 +59,7 @@ class DashboardDemosMixin:
 
         yield create_state_diff(current_state, new_state)
         current_state = new_state
-        await asyncio.sleep(0.8)
+        await aui_timing.delay(0.8)
 
         # Step 2: Progress Updates & Metrics (Loop)
         for i in range(1, 6):
@@ -87,7 +87,7 @@ class DashboardDemosMixin:
                 yield delta
 
             current_state = new_state
-            await asyncio.sleep(0.8)
+            await aui_timing.delay(0.8)
 
         # Step 3: Completion
         new_state = copy.deepcopy(current_state)
@@ -121,7 +121,7 @@ class DashboardDemosMixin:
 
         yield StateSnapshotEvent(state=initial_state)
 
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         content_parts = [
             "Once upon a time, ",
@@ -139,7 +139,7 @@ class DashboardDemosMixin:
             yield create_state_diff(current_state, new_state)
 
             current_state = new_state
-            await asyncio.sleep(0.3)
+            await aui_timing.delay(0.3)
 
         new_state = copy.deepcopy(current_state)
         new_state["props"]["content"] += f"\n\n---\n✅ **{initial_title}** completed!"

@@ -193,9 +193,13 @@ internal fun appendQueue(items: List<Media3AudioQueueItem>): Map<String, Any?> {
   val activePlayer = player ?: return mapOf("appended" to false, "reason" to "player_missing")
   if (items.isEmpty()) return mapOf("appended" to false, "reason" to "empty")
   // Execute on the service/player handler, not an arbitrary Expo module thread.
+  val wasEndedAndPlaying =
+    activePlayer.playbackState == Player.STATE_ENDED && activePlayer.playWhenReady
+  val firstAppendedIndex = activePlayer.mediaItemCount
   activePlayer.addMediaItems(items.map { buildMediaItem(it) })
   recordPlaybackLedgerEvent("queue_appended", activePlayer, mapOf("mediaIds" to items.map { it.episodeId ?: it.uri }))
-  if (activePlayer.playbackState == Player.STATE_ENDED) {
+  if (wasEndedAndPlaying) {
+    activePlayer.seekTo(firstAppendedIndex, items.first().startPositionMs ?: 0L)
     activePlayer.prepare()
     activePlayer.play()
   }

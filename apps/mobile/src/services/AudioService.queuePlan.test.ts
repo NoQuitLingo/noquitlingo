@@ -1,0 +1,1847 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  useDownloadStore,
+  usePodcastStore,
+  useSettingsStore,
+} from "@lumoralingo/store";
+import { createAudioPlayer } from "expo-audio";
+import { authService, podcastApi } from "@lumoralingo/api";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import { getInfoAsync } from "expo-file-system/legacy";
+import { Platform } from "react-native";
+import {
+  ackMedia3PodcastProgressSnapshots,
+  getPendingMedia3PodcastProgressSnapshots,
+  isMedia3AudioAvailable,
+  startMedia3Audio,
+} from "../features/podcast/media3Audio";
+import {
+  invalidateMobilePersistenceScopeCache,
+  refreshActiveNativePodcastSyncScopeId,
+} from "../lib/persistenceScope";
+import { mobileMMKV } from "../lib/mmkvStorage";
+
+const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
+
+vi.mock("expo-audio", () => ({
+  createAudioPlayer: vi.fn(),
+  setAudioModeAsync: vi.fn(),
+}));
+
+vi.mock("expo-file-system/legacy", () => ({
+  getInfoAsync: vi.fn(),
+}));
+
+vi.mock("expo-crypto", () => ({
+  randomUUID: vi.fn(() => "test-native-scope"),
+}));
+
+vi.mock("react-native", () => ({
+  AppState: {
+    addEventListener: vi.fn(
+      (_event: string, listener: (state: string) => void) => {
+        appStateListeners.add(listener);
+        return {
+          remove: vi.fn(() => {
+            appStateListeners.delete(listener);
+          }),
+        };
+      },
+    ),
+  },
+  InteractionManager: {
+    runAfterInteractions: vi.fn((work: () => void) => {
+      setTimeout(work, 0);
+      return { cancel: vi.fn() };
+    }),
+  },
+  Platform: {
+    OS: "ios",
+  },
+}));
+
+vi.mock("@lumoralingo/api", () => ({
+  localStorageAdapter: {
+    getItem: vi.fn(() => null),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+  },
+  podcastApi: {
+    getEpisodesBatch: vi.fn(),
+    getPlaybackTokens: vi.fn(),
+    session: {
+      start: vi.fn(),
+      update: vi.fn(),
+      end: vi.fn(),
+      startV2: vi.fn(),
+      ingestV2: vi.fn(),
+      endV2: vi.fn(),
+      getCurrentList: vi.fn(),
+      getCurrentListNext: vi.fn(),
+    },
+    syncPosition: vi.fn(),
+    getPositionPreflight: vi.fn(),
+    syncCompletionPosition: vi.fn(),
+    repairPositionConditional: vi.fn(),
+    recordNativeListeningCatchup: vi.fn(),
+  },
+  authService: {
+    authFetch: vi.fn(),
+    getAccessToken: vi.fn(() => Promise.resolve(null)),
+    getBaseUrl: vi.fn(() => "https://api.example.com"),
+    isTokenExpired: vi.fn(() => Promise.resolve(false)),
+    refreshAccessToken: vi.fn(() => Promise.resolve("access-token")),
+  },
+}));
+
+vi.mock("@lumoralingo/shared", () => ({
+  notifyContentProgressChanged: vi.fn(),
+}));
+
+vi.mock("../features/podcast/media3Audio", () => ({
+  ackMedia3PodcastProgressSnapshots: vi.fn(),
+  getPendingMedia3PodcastProgressSnapshots: vi.fn(),
+  isMedia3AudioAvailable: vi.fn(() => false),
+  startMedia3Audio: vi.fn(),
+  startMedia3PcmTap: vi.fn(),
+}));
+
+import { audioService } from "./AudioService";
+
+import {
+  createMockPlayer,
+  createMedia3Status,
+  flushMicrotasksUntil,
+} from "./audioServiceTestHelpers";
+
+describe("AudioService queue planning", () => {
+  let player: Record<string, any>;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mobileMMKV.clearAll();
+    invalidateMobilePersistenceScopeCache();
+    await refreshActiveNativePodcastSyncScopeId();
+    vi.mocked((podcastApi as any).getEpisodesBatch).mockImplementation(
+      (episodeIds: number[]) =>
+        Promise.resolve(
+          episodeIds.map((episodeId) => ({
+            episode: {
+              id: episodeId,
+              title: `Episode ${episodeId}`,
+              audio_url: `https://example.com/${episodeId}.mp3`,
+              duration_seconds: 60,
+            },
+          })),
+        ),
+    );
+    vi.mocked((podcastApi as any).getPlaybackTokens).mockImplementation(
+      (episodeIds: number[]) =>
+        Promise.resolve({
+          tokens: episodeIds.map((episodeId) => ({
+            episode_id: episodeId,
+            media_token: `media-token-${episodeId}`,
+            expires_in: 43200,
+          })),
+        }),
+    );
+    vi.mocked(podcastApi.syncPosition).mockResolvedValue(undefined as any);
+    vi.mocked((podcastApi as any).getPositionPreflight).mockResolvedValue({
+      exists: false,
+      position_seconds: 0,
+      duration_seconds: 0,
+      is_finished: false,
+      server_timestamp: 0,
+      progress_version: null,
+      progress_percent: null,
+    });
+    vi.mocked((podcastApi as any).syncCompletionPosition).mockResolvedValue({
+      success: true,
+      outcome: "applied",
+      applied: true,
+      equivalent: false,
+      conflict: false,
+      state: {
+        exists: true,
+        position_seconds: 60,
+        duration_seconds: 60,
+        is_finished: true,
+        server_timestamp: 0,
+        progress_version: 1,
+      },
+    });
+    vi.mocked((podcastApi as any).repairPositionConditional).mockResolvedValue({
+      success: true,
+      outcome: "applied",
+      applied: true,
+      equivalent: false,
+      conflict: false,
+      state: {
+        exists: true,
+        position_seconds: 10,
+        duration_seconds: 60,
+        is_finished: false,
+        server_timestamp: 0,
+        progress_version: 1,
+      },
+    });
+    vi.mocked(
+      (podcastApi as any).recordNativeListeningCatchup,
+    ).mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 10,
+      equivalent: false,
+    });
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([]);
+    vi.mocked(ackMedia3PodcastProgressSnapshots).mockResolvedValue([]);
+    vi.mocked((podcastApi.session as any).end).mockResolvedValue(
+      undefined as any,
+    );
+    vi.mocked((podcastApi.session as any).start).mockResolvedValue(
+      undefined as any,
+    );
+    vi.mocked((podcastApi.session as any).update).mockResolvedValue(
+      undefined as any,
+    );
+    vi.mocked((podcastApi.session as any).startV2).mockResolvedValue({
+      session_id: 123,
+      session_token: "token-123",
+      tracking_version: 2,
+      started_at: "2026-01-01T00:00:00Z",
+    });
+    vi.mocked((podcastApi.session as any).ingestV2).mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 5,
+      server_total_active_seconds: 5,
+      last_seq: 1,
+    });
+    vi.mocked((podcastApi.session as any).endV2).mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 1,
+      server_total_active_seconds: 6,
+      last_seq: 2,
+    });
+    vi.mocked((podcastApi.session as any).getCurrentListNext).mockResolvedValue(
+      null,
+    );
+    vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+      current_episode: {
+        episode: {
+          id: -1,
+          title: "No current list match",
+          audio_url: "https://example.com/no-current-list-match.mp3",
+          duration_seconds: 60,
+        },
+        feed: { id: -1, title: "No current list feed" },
+      },
+      current_episode_id: -1,
+      is_complete: true,
+      items: [],
+      order_mode: "ordered",
+      source_type: "single",
+      upcoming: [],
+    });
+    vi.mocked(authService.getAccessToken).mockResolvedValue(null);
+    vi.mocked(authService.getBaseUrl).mockReturnValue(
+      "https://api.example.com",
+    );
+    vi.mocked(authService.authFetch).mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ media_token: "media-token" }),
+    } as any);
+    vi.mocked(authService.isTokenExpired).mockResolvedValue(false);
+    vi.mocked(authService.refreshAccessToken).mockResolvedValue("access-token");
+    player = createMockPlayer();
+    vi.mocked(createAudioPlayer).mockReturnValue(player as any);
+    vi.mocked(getInfoAsync).mockResolvedValue({ exists: false } as any);
+    (Platform as any).OS = "ios";
+    usePodcastStore.getState().reset();
+    usePodcastStore.getState().setRate(1);
+    useSettingsStore.setState({ podcastProxyPlaybackEnabled: false });
+    useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
+    (audioService as any).player = player;
+    (audioService as any).isLoaded = true;
+    (audioService as any).playbackSubscription = null;
+    (audioService as any).sessionId = null;
+    (audioService as any).sessionToken = null;
+    (audioService as any).sessionEpisodeId = null;
+    (audioService as any).sessionSeq = 0;
+    (audioService as any).playbackIntent = null;
+    (audioService as any).pendingInitialPlayback = false;
+    (audioService as any).currentLocalAudioUri = null;
+    (audioService as any).currentPlaybackAudioUri = null;
+    (audioService as any).currentPlaybackScopeId = null;
+    (audioService as any).hasMarkedCurrentEpisodeFinished = false;
+    (audioService as any).playbackContext = { mode: "single" };
+    (audioService as any).lockScreenControlsUnavailable = false;
+    const initialPlaybackProbe = (audioService as any).initialPlaybackProbe;
+    if (initialPlaybackProbe?.hardTimer) {
+      clearTimeout(initialPlaybackProbe.hardTimer);
+    }
+    (audioService as any).initialPlaybackProbe = null;
+    (audioService as any).media3PlaybackDurationSeconds = 0;
+    (audioService as any).media3PlaybackGeneration = 0;
+    (audioService as any).media3NativeQueueEpisodeIds = [];
+    (audioService as any).media3NativeQueueEpisodesById = new Map();
+    (audioService as any).media3PlaybackPositionSeconds = 0;
+    (audioService as any).media3PlaybackSession = null;
+    (audioService as any).media3PlaybackSourceGeneration = null;
+    const media3ResumeProbe = (audioService as any).media3ResumeProbe;
+    if (media3ResumeProbe) {
+      if (media3ResumeProbe.softTimer)
+        clearTimeout(media3ResumeProbe.softTimer);
+      if (media3ResumeProbe.hardTimer)
+        clearTimeout(media3ResumeProbe.hardTimer);
+    }
+    (audioService as any).media3ResumeProbe = null;
+    (audioService as any).media3LedgerReconciliationInFlight = null;
+    (audioService as any).processedMedia3CompletionKeys = new Set();
+    (audioService as any).lastMedia3LedgerReconcileAtMs = 0;
+    (audioService as any).lastLoggedMedia3LedgerSeq = 0;
+    (audioService as any).media3TapLiveCaptionControls = null;
+    (audioService as any).media3TapLiveCaptionPlayer = null;
+    (audioService as any).media3TapLiveCaptionPositionSeconds = null;
+    (audioService as any).playbackHandle = null;
+    (audioService as any).queuedSessionSync = null;
+    (audioService as any).syncSessionInFlight = null;
+    (audioService as any).appStateSubscription = null;
+    (audioService as any).playerGeneration = 0;
+    (audioService as any).audioCommandId = 0;
+    appStateListeners.clear();
+    const resumeProbe = (audioService as any).resumeProbe;
+    if (resumeProbe) {
+      if (resumeProbe.softTimer) clearTimeout(resumeProbe.softTimer);
+      if (resumeProbe.hardTimer) clearTimeout(resumeProbe.hardTimer);
+    }
+    (audioService as any).resumeProbe = null;
+  });
+
+  it("seeds Media3 with upcoming playlist items for native background auto-advance", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Queue current episode",
+        audio_url: "https://cdn.example.com/current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Queue next episode",
+        audio_url: "https://cdn.example.com/next.mp3",
+        duration_seconds: 80,
+        position_seconds: 37.5,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Queue third episode",
+        audio_url: "https://cdn.example.com/third.mp3",
+        duration_seconds: 90,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_learning",
+          playlistName: "Learning Queue",
+          queue: [currentEpisode, nextEpisode, thirdEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(startMedia3Audio).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queue: [
+            expect.objectContaining({
+              episodeId: "42",
+              title: "Queue current episode",
+              uri: "https://cdn.example.com/current.mp3",
+            }),
+            expect.objectContaining({
+              episodeId: "43",
+              startPositionSeconds: 37.5,
+              title: "Queue next episode",
+              uri: "https://cdn.example.com/next.mp3",
+            }),
+            expect.objectContaining({
+              episodeId: "44",
+              title: "Queue third episode",
+              uri: "https://cdn.example.com/third.mp3",
+            }),
+          ],
+        }),
+        expect.any(Object),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("batch resolves proxy URLs before seeding Media3 native queue", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Proxy queue current episode",
+        audio_url: "https://cdn.example.com/current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Proxy queue next episode",
+        audio_url: "https://cdn.example.com/next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Proxy queue third episode",
+        audio_url: "https://cdn.example.com/third.mp3",
+        duration_seconds: 90,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_proxy",
+          playlistName: "Proxy Queue",
+          queue: [currentEpisode, nextEpisode, thirdEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(podcastApi.getPlaybackTokens).toHaveBeenCalledWith([42, 43, 44]);
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
+        "/api/podcast/episode/43/playback-token",
+      );
+      expect(startMedia3Audio).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queue: [
+            expect.objectContaining({
+              episodeId: "42",
+              uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+            }),
+            expect.objectContaining({
+              episodeId: "43",
+              uri: "https://api.example.com/api/podcast/episode/43/download?media_token=media-token-43",
+            }),
+            expect.objectContaining({
+              episodeId: "44",
+              uri: "https://api.example.com/api/podcast/episode/44/download?media_token=media-token-44",
+            }),
+          ],
+        }),
+        expect.any(Object),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("warns when the Media3 autoplay queue is under-seeded", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Under-seeded current episode",
+        audio_url: "https://cdn.example.com/under-seeded-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Under-seeded next episode",
+        audio_url: "https://cdn.example.com/under-seeded-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_under_seeded",
+          playlistName: "Under Seeded Queue",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(warn).toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.objectContaining({
+          contextMode: "playlist",
+          episodeId: 42,
+          nativeQueueEpisodeIds: [42, 43],
+          nativeQueueLength: 2,
+          planItemCount: 2,
+          sourceType: "playlist",
+        }),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not warn about the Media3 autoplay queue for a single fallback", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Single fallback episode",
+        audio_url: "https://cdn.example.com/single-fallback.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(warn).not.toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.anything(),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("repairs the Media3 queue from current-list when autoplay context is under-seeded", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Repair current episode",
+        audio_url: "https://cdn.example.com/repair-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Repair next episode",
+        audio_url: "https://cdn.example.com/repair-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Repair third episode",
+        audio_url: "https://cdn.example.com/repair-third.mp3",
+        duration_seconds: 70,
+      } as any;
+      const fourthEpisode = {
+        id: 45,
+        title: "Repair fourth episode",
+        audio_url: "https://cdn.example.com/repair-fourth.mp3",
+        duration_seconds: 90,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: currentEpisode,
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: currentEpisode.id,
+        is_complete: false,
+        items: [currentEpisode, nextEpisode, thirdEpisode, fourthEpisode].map(
+          (episode) => ({ episode, feed: { id: 7, title: "Feed" } }),
+        ),
+        order_mode: "ordered",
+        source_id: "pl_repair",
+        source_name: "Repair Queue",
+        source_type: "playlist",
+        upcoming: [nextEpisode, thirdEpisode, fourthEpisode].map((episode) => ({
+          episode,
+          feed: { id: 7, title: "Feed" },
+        })),
+      });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_under_seeded",
+          playlistName: "Under Seeded Queue",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+        "44",
+        "45",
+      ]);
+      expect(warn).not.toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.anything(),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("repairs the Media3 queue through current-list-next when current-list misses the current item", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Next fallback current episode",
+        audio_url: "https://cdn.example.com/next-fallback-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Next fallback next episode",
+        audio_url: "https://cdn.example.com/next-fallback-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Next fallback third episode",
+        audio_url: "https://cdn.example.com/next-fallback-third.mp3",
+        duration_seconds: 70,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: {
+            id: 99,
+            title: "Unrelated episode",
+            audio_url: "https://cdn.example.com/unrelated.mp3",
+            duration_seconds: 60,
+          },
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: 99,
+        is_complete: false,
+        items: [],
+        order_mode: "ordered",
+        source_type: "playlist",
+        upcoming: [],
+      });
+      vi.mocked((podcastApi.session as any).getCurrentListNext)
+        .mockResolvedValueOnce({
+          episode: thirdEpisode,
+          feed: { id: 7, title: "Feed" },
+        })
+        .mockResolvedValue(null);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_next_fallback",
+          playlistName: "Next Fallback Queue",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+        "44",
+      ]);
+      expect(
+        (podcastApi.session as any).getCurrentListNext,
+      ).toHaveBeenCalledWith(43);
+      expect(warn).not.toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.anything(),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("seeds direct Media3 playback from current-list when no explicit queue is provided", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Direct current-list current episode",
+        audio_url: "https://cdn.example.com/direct-current-list-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Direct current-list next episode",
+        audio_url: "https://cdn.example.com/direct-current-list-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Direct current-list third episode",
+        audio_url: "https://cdn.example.com/direct-current-list-third.mp3",
+        duration_seconds: 70,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: currentEpisode,
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: currentEpisode.id,
+        is_complete: false,
+        items: [currentEpisode, nextEpisode, thirdEpisode].map((episode) => ({
+          episode,
+          feed: { id: 7, title: "Feed" },
+        })),
+        order_mode: "ordered",
+        source_id: "7",
+        source_name: "Direct Feed",
+        source_type: "channel",
+        upcoming: [nextEpisode, thirdEpisode].map((episode) => ({
+          episode,
+          feed: { id: 7, title: "Feed" },
+        })),
+      });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(currentEpisode);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+        "44",
+      ]);
+      expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(1, [42]);
+      expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(2, [43, 44]);
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
+        "/api/podcast/episode/43/playback-token",
+      );
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
+        "/api/podcast/episode/44/playback-token",
+      );
+      expect(request.queue.map((item: any) => item.uri)).toEqual([
+        "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+        "https://api.example.com/api/podcast/episode/43/download?media_token=media-token-43",
+        "https://api.example.com/api/podcast/episode/44/download?media_token=media-token-44",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("repairs direct single-fallback Media3 queue through current-list-next", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Direct next repair current episode",
+        audio_url: "https://cdn.example.com/direct-next-repair-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Direct next repair next episode",
+        audio_url: "https://cdn.example.com/direct-next-repair-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Direct next repair third episode",
+        audio_url: "https://cdn.example.com/direct-next-repair-third.mp3",
+        duration_seconds: 70,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: {
+            id: 99,
+            title: "Unrelated episode",
+            audio_url: "https://cdn.example.com/direct-unrelated.mp3",
+            duration_seconds: 60,
+          },
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: 99,
+        is_complete: false,
+        items: [],
+        order_mode: "ordered",
+        source_type: "channel",
+        upcoming: [],
+      });
+      vi.mocked((podcastApi.session as any).getCurrentListNext)
+        .mockResolvedValueOnce({
+          episode: nextEpisode,
+          feed: { id: 7, title: "Feed" },
+        })
+        .mockResolvedValueOnce({
+          episode: thirdEpisode,
+          feed: { id: 7, title: "Feed" },
+        })
+        .mockResolvedValue(null);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(currentEpisode);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+        "44",
+      ]);
+      expect(
+        (podcastApi.session as any).getCurrentListNext,
+      ).toHaveBeenCalledWith(42);
+      expect(
+        (podcastApi.session as any).getCurrentListNext,
+      ).toHaveBeenCalledWith(43);
+      expect(warn).not.toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.anything(),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("transitions JS session after repaired single-fallback Media3 queue advances natively", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Direct transition repair current episode",
+        audio_url: "https://cdn.example.com/direct-transition-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Direct transition repair next episode",
+        audio_url: "https://cdn.example.com/direct-transition-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Direct transition repair third episode",
+        audio_url: "https://cdn.example.com/direct-transition-third.mp3",
+        duration_seconds: 70,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentListNext)
+        .mockResolvedValueOnce({
+          episode: nextEpisode,
+          feed: { id: 7, title: "Feed" },
+        })
+        .mockResolvedValueOnce({
+          episode: thirdEpisode,
+          feed: { id: 7, title: "Feed" },
+        })
+        .mockResolvedValue(null);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(currentEpisode);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        createMedia3Status({
+          currentTime: 3,
+          duration: 80,
+          durationMillis: 80_000,
+          mediaId: "43",
+          mediaItemIndex: 1,
+          positionMillis: 3_000,
+          sourceGeneration: 1,
+        }),
+        (audioService as any).media3PlaybackGeneration,
+      );
+
+      expect(usePodcastStore.getState().currentEpisode?.id).toBe(43);
+      expect(usePodcastStore.getState().currentEpisode?.title).toBe(
+        "Direct transition repair next episode",
+      );
+      expect(
+        vi
+          .mocked((podcastApi.session as any).startV2)
+          .mock.calls.map((call) => call[0]),
+      ).toEqual([42, 43]);
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("repairs channel Media3 queue from current-list when explicit channel queue is under-seeded", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Channel repair current episode",
+        audio_url: "https://cdn.example.com/channel-repair-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Channel repair next episode",
+        audio_url: "https://cdn.example.com/channel-repair-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Channel repair third episode",
+        audio_url: "https://cdn.example.com/channel-repair-third.mp3",
+        duration_seconds: 70,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: currentEpisode,
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: currentEpisode.id,
+        is_complete: false,
+        items: [currentEpisode, nextEpisode, thirdEpisode].map((episode) => ({
+          episode,
+          feed: { id: 7, title: "Feed" },
+        })),
+        order_mode: "ordered",
+        source_id: "7",
+        source_name: "Channel Repair Feed",
+        source_type: "channel",
+        upcoming: [nextEpisode, thirdEpisode].map((episode) => ({
+          episode,
+          feed: { id: 7, title: "Feed" },
+        })),
+      });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "channel",
+          feedId: 7,
+          feedTitle: "Channel Repair Feed",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+        "44",
+      ]);
+      expect(warn).not.toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.anything(),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("logs source exhaustion instead of fabricating Media3 queue items", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Exhausted current episode",
+        audio_url: "https://cdn.example.com/exhausted-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Exhausted next episode",
+        audio_url: "https://cdn.example.com/exhausted-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: currentEpisode,
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: currentEpisode.id,
+        is_complete: true,
+        items: [currentEpisode, nextEpisode].map((episode) => ({
+          episode,
+          feed: { id: 7, title: "Feed" },
+        })),
+        order_mode: "ordered",
+        source_id: "pl_exhausted",
+        source_name: "Exhausted Queue",
+        source_type: "playlist",
+        upcoming: [{ episode: nextEpisode, feed: { id: 7, title: "Feed" } }],
+      });
+      vi.mocked(
+        (podcastApi.session as any).getCurrentListNext,
+      ).mockResolvedValue(null);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_exhausted",
+          playlistName: "Exhausted Queue",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        "[AudioService] Media3 autoplay queue under-seeded",
+        expect.objectContaining({
+          nativeQueueLength: 2,
+          reason: "source_exhausted",
+        }),
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("still starts Media3 when current-list-next queue repair fails", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Repair failure current episode",
+        audio_url: "https://cdn.example.com/repair-failure-current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Repair failure next episode",
+        audio_url: "https://cdn.example.com/repair-failure-next.mp3",
+        duration_seconds: 80,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
+        current_episode: {
+          episode: {
+            id: 99,
+            title: "Unrelated episode",
+            audio_url: "https://cdn.example.com/unrelated.mp3",
+            duration_seconds: 60,
+          },
+          feed: { id: 7, title: "Feed" },
+        },
+        current_episode_id: 99,
+        is_complete: false,
+        items: [],
+        order_mode: "ordered",
+        source_type: "playlist",
+        upcoming: [],
+      });
+      vi.mocked(
+        (podcastApi.session as any).getCurrentListNext,
+      ).mockRejectedValue(new Error("next lookup failed"));
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_repair_failure",
+          playlistName: "Repair Failure Queue",
+          queue: [currentEpisode, nextEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await expect(playPromise).resolves.toBeUndefined();
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+        "42",
+        "43",
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        "[AudioService] Failed to repair Media3 autoplay queue from current-list-next:",
+        "next lookup failed",
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not finish Media3 paused near the end without native completion", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+      (audioService as any).media3PlaybackGeneration = 1;
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Media3 near-end pause episode",
+        audio_url: "https://example.com/media3-near-end.mp3",
+        duration_seconds: 100,
+        position_seconds: 0,
+        is_finished: false,
+      } as any);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        createMedia3Status({
+          currentTime: 98,
+          duration: 100,
+          durationMillis: 100_000,
+          isBuffering: false,
+          playing: false,
+          positionMillis: 98_000,
+        }),
+        1,
+      );
+
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(
+        false,
+      );
+      expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
+      expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          session_token: "token-123",
+          position_seconds: 98,
+          duration_seconds: 100,
+          is_playing: false,
+          reason: "pause",
+          is_finished: false,
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("finishes a Media3 near-end stream only while native playback is active", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Media3 near-end active episode",
+      audio_url: "https://example.com/media3-near-end-active.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 98,
+        duration: 100,
+        durationMillis: 100_000,
+        isBuffering: false,
+        playing: true,
+        positionMillis: 98_000,
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        position_seconds: 100,
+        is_finished: true,
+        reason: "end",
+      }),
+    );
+    expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "42",
+      status: "finished",
+      origin: "mobile",
+    });
+  });
+
+  it("lets Media3 native queue advance from the second item instead of rebuilding near the end", async () => {
+    const previousEpisode = {
+      id: 42,
+      title: "Media3 native queue previous",
+      audio_url: "https://example.com/media3-previous.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const currentEpisode = {
+      id: 43,
+      title: "Media3 native queue current",
+      audio_url: "https://example.com/media3-second.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const nextEpisode = {
+      id: 44,
+      title: "Media3 native queue next",
+      audio_url: "https://example.com/media3-third.mp3",
+      duration_seconds: 90,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackDurationSeconds = 100;
+    (audioService as any).media3NativeQueueEpisodeIds = [42, 43, 44];
+    (audioService as any).playbackContext = {
+      mode: "playlist",
+      playlistId: "pl_learning",
+      playlistName: "Learning Queue",
+      queue: [previousEpisode, currentEpisode, nextEpisode],
+    };
+    usePodcastStore.getState().setEpisode(currentEpisode);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    const playNextSpy = vi
+      .spyOn(audioService as any, "playNextFromQueueIfAvailable")
+      .mockResolvedValue(undefined);
+
+    try {
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        createMedia3Status({
+          currentTime: 98,
+          duration: 100,
+          durationMillis: 100_000,
+          isBuffering: false,
+          mediaId: "43",
+          mediaItemIndex: 1,
+          playing: true,
+          positionMillis: 98_000,
+        }),
+        1,
+      );
+
+      expect(playNextSpy).not.toHaveBeenCalled();
+      expect(usePodcastStore.getState().currentEpisode?.id).toBe(43);
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(
+        false,
+      );
+      expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
+      expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+    } finally {
+      playNextSpy.mockRestore();
+    }
+  });
+
+  it("appends active Media3 continuation without rebuilding playback", async () => {
+    const currentEpisode = {
+      id: 42,
+      title: "Media3 append current",
+      audio_url: "https://example.com/media3-append-current.mp3",
+      duration_seconds: 100,
+    } as any;
+    const nextEpisode = {
+      id: 43,
+      title: "Media3 append next",
+      audio_url: "https://example.com/media3-append-next.mp3",
+      duration_seconds: 90,
+    } as any;
+    const appendQueue = vi.fn().mockResolvedValue({
+      appended: true,
+      mediaItemCount: 2,
+    });
+    const context = {
+      mode: "playlist",
+      playlistId: "pl_append",
+      playlistName: "Append Queue",
+      queue: [currentEpisode, nextEpisode],
+    } as any;
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).playbackHandle = { appendQueue, id: "media3" };
+    (audioService as any).media3NativeQueueEpisodeIds = [42];
+    (audioService as any).playbackContext = context;
+    const playEpisodeSpy = vi
+      .spyOn(audioService, "playEpisode")
+      .mockResolvedValue(undefined);
+
+    try {
+      await (audioService as any).playNextFromQueueIfAvailable(42);
+
+      expect(appendQueue).toHaveBeenCalledWith([
+        {
+          episode: nextEpisode,
+          uri: "https://example.com/media3-append-next.mp3",
+        },
+      ]);
+      expect(playEpisodeSpy).not.toHaveBeenCalled();
+      expect((audioService as any).media3NativeQueueEpisodeIds).toEqual([
+        42, 43,
+      ]);
+    } finally {
+      playEpisodeSpy.mockRestore();
+    }
+  });
+
+  it("keeps Media3 queue ids unchanged and does not rebuild when append continuation fails", async () => {
+    const currentEpisode = {
+      id: 42,
+      title: "Media3 append failure current",
+      audio_url: "https://example.com/media3-append-failure-current.mp3",
+      duration_seconds: 100,
+    } as any;
+    const nextEpisode = {
+      id: 43,
+      title: "Media3 append failure next",
+      audio_url: "https://example.com/media3-append-failure-next.mp3",
+      duration_seconds: 90,
+    } as any;
+    const appendQueue = vi.fn().mockResolvedValue({
+      appended: false,
+      reason: "player_missing",
+    });
+    const context = {
+      mode: "playlist",
+      playlistId: "pl_append_failure",
+      playlistName: "Append Failure Queue",
+      queue: [currentEpisode, nextEpisode],
+    } as any;
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).playbackHandle = { appendQueue, id: "media3" };
+    (audioService as any).media3NativeQueueEpisodeIds = [42];
+    (audioService as any).playbackContext = context;
+    const playEpisodeSpy = vi
+      .spyOn(audioService, "playEpisode")
+      .mockResolvedValue(undefined);
+
+    try {
+      await (audioService as any).playNextFromQueueIfAvailable(42);
+
+      expect(appendQueue).toHaveBeenCalledOnce();
+      expect((audioService as any).media3NativeQueueEpisodeIds).toEqual([42]);
+      expect(playEpisodeSpy).not.toHaveBeenCalled();
+    } finally {
+      playEpisodeSpy.mockRestore();
+    }
+  });
+
+  it("does not rebuild Media3 playback when current-list-next append fails", async () => {
+    const currentEpisode = {
+      id: 42,
+      title: "Media3 append current-list current",
+      audio_url: "https://example.com/media3-current-list-current.mp3",
+      duration_seconds: 100,
+    } as any;
+    const nextEpisode = {
+      id: 43,
+      title: "Media3 append current-list next",
+      audio_url: "https://example.com/media3-current-list-next.mp3",
+      duration_seconds: 90,
+    } as any;
+    const appendQueue = vi.fn().mockResolvedValue({
+      appended: false,
+      reason: "service_missing",
+    });
+    const context = {
+      mode: "playlist",
+      playlistId: "pl_append_current_list_failure",
+      playlistName: "Append Current List Failure Queue",
+      queue: [currentEpisode],
+    } as any;
+    vi.mocked(
+      (podcastApi.session as any).getCurrentListNext,
+    ).mockResolvedValueOnce({
+      episode: nextEpisode,
+    });
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).playbackHandle = { appendQueue, id: "media3" };
+    (audioService as any).media3NativeQueueEpisodeIds = [42];
+    (audioService as any).playbackContext = context;
+    const playEpisodeSpy = vi
+      .spyOn(audioService, "playEpisode")
+      .mockResolvedValue(undefined);
+
+    try {
+      await (audioService as any).playNextFromQueueIfAvailable(42);
+
+      expect(appendQueue).toHaveBeenCalledOnce();
+      expect((audioService as any).media3NativeQueueEpisodeIds).toEqual([42]);
+      expect(playEpisodeSpy).not.toHaveBeenCalled();
+    } finally {
+      playEpisodeSpy.mockRestore();
+    }
+  });
+
+  it("finishes Media3 playback on explicit native completion even when playing is false", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Media3 explicit finish episode",
+      audio_url: "https://example.com/media3-finished.mp3",
+      duration_seconds: 100,
+      position_seconds: 0,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 100,
+        didJustFinish: true,
+        duration: 100,
+        durationMillis: 100_000,
+        isBuffering: false,
+        playing: false,
+        positionMillis: 100_000,
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        position_seconds: 100,
+        is_finished: true,
+        reason: "end",
+      }),
+    );
+  });
+
+  it("uses native mediaId for Media3 completion when the store episode is stale", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Stale store episode",
+      audio_url: "https://example.com/stale-store.mp3",
+      duration_seconds: 100,
+      position_seconds: 10,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 43;
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 80,
+        didJustFinish: true,
+        duration: 80,
+        durationMillis: 80_000,
+        isBuffering: false,
+        mediaId: "43",
+        mediaItemIndex: 1,
+        playing: false,
+        positionMillis: 80_000,
+        sourceGeneration: 7,
+      }),
+      1,
+    );
+
+    expect(usePodcastStore.getState().currentEpisode).toEqual(
+      expect.objectContaining({ id: 42, is_finished: false }),
+    );
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 123,
+        is_finished: true,
+        position_seconds: 80,
+        reason: "end",
+      }),
+    );
+    expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "43",
+      status: "finished",
+      origin: "mobile",
+    });
+    expect(notifyContentProgressChanged).not.toHaveBeenCalledWith(
+      expect.objectContaining({ contentId: "42", status: "finished" }),
+    );
+  });
+
+  it("uses native mediaId for Media3 heartbeat position sync when the store episode is stale", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Stale heartbeat store episode",
+      audio_url: "https://example.com/stale-heartbeat-store.mp3",
+      duration_seconds: 100,
+      position_seconds: 10,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 43;
+    (audioService as any).lastApiSyncTimestamp = 0;
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 12,
+        didJustFinish: false,
+        duration: 80,
+        durationMillis: 80_000,
+        isBuffering: false,
+        mediaId: "43",
+        mediaItemIndex: 1,
+        playing: true,
+        positionMillis: 12_000,
+        sourceGeneration: 7,
+      }),
+      1,
+    );
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.syncPosition).mock.calls.length > 0,
+    );
+
+    expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 123,
+        duration_seconds: 80,
+        position_seconds: 12,
+        reason: "heartbeat",
+      }),
+    );
+    expect(podcastApi.syncPosition).toHaveBeenCalledWith(
+      43,
+      12,
+      expect.any(String),
+      "ios",
+    );
+    expect(podcastApi.syncPosition).not.toHaveBeenCalledWith(
+      42,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it("uses native mediaId for Media3 pause position sync when the store episode is stale", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+      (audioService as any).media3PlaybackGeneration = 1;
+      (audioService as any).media3PlaybackSourceGeneration = 7;
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Stale pause store episode",
+        audio_url: "https://example.com/stale-pause-store.mp3",
+        duration_seconds: 100,
+        position_seconds: 10,
+        is_finished: false,
+      } as any);
+      usePodcastStore.getState().setIsPlaying(true);
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+      (audioService as any).sessionEpisodeId = 43;
+
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        createMedia3Status({
+          currentTime: 12,
+          didJustFinish: false,
+          duration: 80,
+          durationMillis: 80_000,
+          isBuffering: false,
+          mediaId: "43",
+          mediaItemIndex: 1,
+          playing: false,
+          positionMillis: 12_000,
+          sourceGeneration: 7,
+        }),
+        1,
+      );
+      await vi.runOnlyPendingTimersAsync();
+      await flushMicrotasksUntil(
+        () => vi.mocked(podcastApi.syncPosition).mock.calls.length > 0,
+      );
+
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          duration_seconds: 80,
+          position_seconds: 12,
+          reason: "pause",
+        }),
+      );
+      expect(podcastApi.syncPosition).toHaveBeenCalledWith(
+        43,
+        12,
+        expect.any(String),
+        "ios",
+      );
+      expect(podcastApi.syncPosition).not.toHaveBeenCalledWith(
+        42,
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not heartbeat sync an unreconciled Media3 native mediaId with the old session", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).playbackContext = { mode: "single" };
+    (audioService as any).media3NativeQueueEpisodesById = new Map();
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Unreconciled heartbeat store episode",
+      audio_url: "https://example.com/unreconciled-store.mp3",
+      duration_seconds: 100,
+      position_seconds: 10,
+      is_finished: false,
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 42;
+    (audioService as any).lastApiSyncTimestamp = 0;
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        currentTime: 12,
+        didJustFinish: false,
+        duration: 80,
+        durationMillis: 80_000,
+        isBuffering: false,
+        mediaId: "43",
+        mediaItemIndex: 1,
+        playing: true,
+        positionMillis: 12_000,
+        sourceGeneration: 7,
+      }),
+      1,
+    );
+    await flushMicrotasksUntil(
+      () =>
+        vi.mocked(podcastApi.syncPosition).mock.calls.length > 0 ||
+        vi.mocked((podcastApi.session as any).ingestV2).mock.calls.length > 0,
+    );
+
+    expect((podcastApi.session as any).ingestV2).not.toHaveBeenCalled();
+    expect(podcastApi.syncPosition).not.toHaveBeenCalled();
+    expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
+    expect((audioService as any).sessionEpisodeId).toBe(42);
+  });
+});

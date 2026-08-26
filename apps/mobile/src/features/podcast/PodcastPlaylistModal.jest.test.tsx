@@ -10,6 +10,15 @@ jest.mock("lucide-react-native", () => ({
   X: "X",
 }));
 
+jest.mock("../../components/ui/NativeBottomSheet", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    NativeBottomSheet: ({ children }: { children: React.ReactNode }) => (
+      <View>{children}</View>
+    ),
+  };
+});
+
 type ModalProps = React.ComponentProps<typeof PodcastPlaylistModal>;
 type Playlist = ModalProps["playlists"][number];
 
@@ -35,9 +44,7 @@ describe("PodcastPlaylistModal under Jest", () => {
   it("guides first-time users to create a playlist and add the episode", () => {
     const onCreatePlaylist = jest.fn();
 
-    render(
-      <PodcastPlaylistModal {...makeProps({ onCreatePlaylist })} />,
-    );
+    render(<PodcastPlaylistModal {...makeProps({ onCreatePlaylist })} />);
 
     expect(screen.getByText("Create your first playlist")).toBeTruthy();
     expect(screen.getByTestId("playlist-empty-state")).toBeTruthy();
@@ -81,7 +88,7 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(onSelectPlaylist).not.toHaveBeenCalled();
   });
 
-  it("closes when the backdrop is pressed", () => {
+  it("closes from the native sheet close action", () => {
     const onClose = jest.fn();
 
     render(
@@ -93,9 +100,22 @@ describe("PodcastPlaylistModal under Jest", () => {
       />,
     );
 
-    fireEvent.press(screen.getByTestId("playlist-modal-backdrop"));
+    fireEvent.press(screen.getByLabelText("Close playlist chooser"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows every playlist instead of keeping the old alert action limit", () => {
+    const playlists = Array.from({ length: 7 }, (_, index) =>
+      makePlaylist({
+        id: `playlist-${index + 1}`,
+        name: `Playlist ${index + 1}`,
+      }),
+    );
+
+    render(<PodcastPlaylistModal {...makeProps({ playlists })} />);
+
+    expect(screen.getByTestId("playlist-option-playlist-7")).toBeTruthy();
   });
 
   it("does not render success feedback messages", () => {

@@ -2,7 +2,6 @@ import {
   type ContentIndexRefreshResponse,
   type ContentIndexStatusResponse,
   type LocalSourceLibrarySource,
-  type SourceDownloadItem,
   type SourceOpenResponse,
 } from "@lumoralingo/api";
 
@@ -12,6 +11,7 @@ import type { DesktopSettingsSnapshot } from "./desktopBridge";
 type GetLocalSourceLibraryOptions = {
   sourceId?: string | null;
   collectionKey?: string | null;
+  searchQuery?: string | null;
   itemsLimit?: number;
   itemsOffset?: number;
 };
@@ -19,11 +19,6 @@ type GetLocalSourceLibraryOptions = {
 type LocalSourceLibraryResponse = {
   schema_version: string;
   sources: LocalSourceLibrarySource[];
-};
-
-type SourceDownloadListResponse = {
-  schema_version: string;
-  items: SourceDownloadItem[];
 };
 
 function ignoreDesktopSettings(settings?: DesktopSettingsSnapshot | null): void {
@@ -34,6 +29,7 @@ function getLocalSourceLibraryUrl(options?: GetLocalSourceLibraryOptions): strin
   const params = new URLSearchParams();
   if (options?.sourceId) params.set("source_id", options.sourceId);
   if (options?.collectionKey) params.set("collection_key", options.collectionKey);
+  if (options?.searchQuery) params.set("search_query", options.searchQuery);
   if (typeof options?.itemsLimit === "number") {
     params.set("items_limit", String(options.itemsLimit));
   }
@@ -51,13 +47,6 @@ export const sourceLibraryAdapter = {
   ): Promise<LocalSourceLibraryResponse> {
     ignoreDesktopSettings(settings);
     return apiGet(getLocalSourceLibraryUrl(options)) as Promise<LocalSourceLibraryResponse>;
-  },
-
-  async listDownloads(
-    settings?: DesktopSettingsSnapshot | null,
-  ): Promise<SourceDownloadListResponse> {
-    ignoreDesktopSettings(settings);
-    return apiGet("/api/downloads") as Promise<SourceDownloadListResponse>;
   },
 
   async getContentIndexStatus(

@@ -1,4 +1,3 @@
-
 import pytest
 
 from app.models.learning.sentence_study_schemas import RecordRequest
@@ -7,11 +6,15 @@ from app.services.learning import sentence_study_recording_service
 
 
 class _ExecResult:
-    def __init__(self, scalar_one_or_none=None):
+    def __init__(self, scalar_one_or_none=None, rows=None):
         self._scalar_one_or_none = scalar_one_or_none
+        self._rows = rows or []
 
     def scalar_one_or_none(self):
         return self._scalar_one_or_none
+
+    def all(self):
+        return list(self._rows)
 
 
 class _FakeDB:
@@ -41,6 +44,16 @@ class _FakeDB:
 
     async def commit(self):
         self.commits += 1
+
+    def begin_nested(self):
+        class _NestedTransaction:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        return _NestedTransaction()
 
 
 @pytest.mark.asyncio
@@ -83,7 +96,12 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
         _noop_bump,
     )
 
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    db = _FakeDB(
+        [
+            _ExecResult(rows=[]),
+            _ExecResult(scalar_one_or_none=None),
+        ]
+    )
     req = RecordRequest(
         source_type="epub",
         source_id="epub:book:1",
@@ -109,8 +127,10 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
 
     assert out["status"] == "ok"
     assert out["review_item_id"] is not None
-    assert len(db.added) == 2
-    assert db.flushed == 1
+    assert len(db.added) == 3
+    review_item = next(item for item in db.added if hasattr(item, "enrollment_reasons"))
+    assert review_item.highlighted_items == ["take", "take off"]
+    assert review_item.enrollment_reasons == ["lookup", "sentence_unclear"]
 
 
 @pytest.mark.asyncio
@@ -183,7 +203,9 @@ async def test_record_learning_does_not_write_progress_for_epub(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_record_learning_bumps_vocab_review_content_versions(monkeypatch):
+async def test_record_learning_bumps_vocab_review_content_highlight_versions(
+    monkeypatch,
+):
     class _DiagnosisService:
         async def perform_deep_diagnosis(self, **kwargs):
             _ = kwargs
@@ -240,4 +262,9 @@ async def test_record_learning_bumps_vocab_review_content_versions(monkeypatch):
         diagnosis_service=_DiagnosisService(),
     )
 
-    assert calls == [("vocab", "u1"), ("review", "u1"), ("content", "u1")]
+    assert calls == [
+        ("vocab", "u1"),
+        ("review", "u1"),
+        ("content", "u1"),
+        ("highlight", "u1"),
+    ]

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import {
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 
 export type ReadingTocItemAction =
   | { type: "current"; sourceId: string }
@@ -32,7 +32,10 @@ interface ReadingTocSheetProps {
   currentSourceId: string;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onClose: () => void;
-  onSelectSourceId: (sourceId: string, actionType: ReadingTocItemAction["type"]) => void;
+  onSelectSourceId: (
+    sourceId: string,
+    actionType: ReadingTocItemAction["type"],
+  ) => void;
 }
 
 // Keep a little context above the current chapter when auto-scrolling.
@@ -106,137 +109,111 @@ export function ReadingTocSheet({
   }
 
   return (
-    <Modal
+    <NativeBottomSheet
       testID="toc-modal"
-      visible={true}
-      transparent={true}
-      animationType="slide"
-      onRequestClose={onClose}
+      backdropTestID="toc-backdrop"
+      visible
+      onDismiss={onClose}
+      snapPoints={["65%", "100%"]}
+      backgroundColor={colorTokens.surface.raised}
     >
-      <View style={styles.modalRoot}>
-        <Pressable testID="toc-backdrop" onPress={onClose} style={styles.backdrop} />
-        <View style={styles.sheet}>
-          <View style={styles.handleArea}>
-            <View style={styles.handle} />
+      <View style={styles.sheet}>
+        <View style={styles.header}>
+          <View style={styles.headerTextBlock}>
+            <Text style={styles.eyebrow}>Contents</Text>
+            <Text style={styles.title}>{navigableCount} navigable entries</Text>
           </View>
-
-          <View style={styles.header}>
-            <View style={styles.headerTextBlock}>
-              <Text style={styles.eyebrow}>Contents</Text>
-              <Text style={styles.title}>{navigableCount} navigable entries</Text>
-            </View>
-            <Pressable testID="toc-close" onPress={onClose} style={styles.closeButton}>
-              <Text style={styles.closeText}>x</Text>
-            </Pressable>
-          </View>
-
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.list}
-            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 18, 32) }}
-          >
-            {flatItems.length === 0 ? (
-              <View testID="toc-empty-state" style={styles.emptyState}>
-                <Text style={styles.emptyText}>No table of contents available.</Text>
-              </View>
-            ) : (
-              flatItems.map(({ item, depth }) => {
-                const action = resolveReadingTocItemAction(item, currentSourceId);
-                const isCurrent = activeItem?.id === item.id;
-                const progressLabel = item.source_id
-                  ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
-                  : null;
-                return (
-                  <Pressable
-                    key={item.id}
-                    testID={`toc-press-${item.id}`}
-                    disabled={!action}
-                    onLayout={isCurrent ? handleCurrentRowLayout : undefined}
-                    onPress={() => {
-                      if (action) {
-                        onSelectSourceId(action.sourceId, action.type);
-                      }
-                    }}
-                  >
-                    <View
-                      testID={`toc-row-${item.id}`}
-                      style={[
-                        styles.row,
-                        { paddingLeft: 14 + depth * 18 },
-                        isCurrent ? styles.currentRow : null,
-                        !action ? styles.disabledRow : null,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.rowTitle,
-                          isCurrent ? styles.currentText : null,
-                          !action ? styles.disabledText : null,
-                        ]}
-                        numberOfLines={2}
-                      >
-                        {item.title}
-                      </Text>
-                      {isCurrent ? (
-                        <Text testID={`toc-current-${item.id}`} style={styles.badge}>
-                          Current
-                        </Text>
-                      ) : progressLabel ? (
-                        <Text testID={`toc-progress-${item.id}`} style={styles.progressBadge}>
-                          {progressLabel}
-                        </Text>
-                      ) : !action ? (
-                        <Text testID={`toc-unavailable-${item.id}`} style={styles.mutedBadge}>
-                          Unavailable
-                        </Text>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
         </View>
+
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.list}
+          contentContainerStyle={{
+            paddingBottom: Math.max(insets.bottom + 18, 32),
+          }}
+        >
+          {flatItems.length === 0 ? (
+            <View testID="toc-empty-state" style={styles.emptyState}>
+              <Text style={styles.emptyText}>
+                No table of contents available.
+              </Text>
+            </View>
+          ) : (
+            flatItems.map(({ item, depth }) => {
+              const action = resolveReadingTocItemAction(item, currentSourceId);
+              const isCurrent = activeItem?.id === item.id;
+              const progressLabel = item.source_id
+                ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
+                : null;
+              return (
+                <Pressable
+                  key={item.id}
+                  testID={`toc-press-${item.id}`}
+                  disabled={!action}
+                  onLayout={isCurrent ? handleCurrentRowLayout : undefined}
+                  onPress={() => {
+                    if (action) {
+                      onSelectSourceId(action.sourceId, action.type);
+                    }
+                  }}
+                >
+                  <View
+                    testID={`toc-row-${item.id}`}
+                    style={[
+                      styles.row,
+                      { paddingLeft: 14 + depth * 18 },
+                      isCurrent ? styles.currentRow : null,
+                      !action ? styles.disabledRow : null,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.rowTitle,
+                        isCurrent ? styles.currentText : null,
+                        !action ? styles.disabledText : null,
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {item.title}
+                    </Text>
+                    {isCurrent ? (
+                      <Text
+                        testID={`toc-current-${item.id}`}
+                        style={styles.badge}
+                      >
+                        Current
+                      </Text>
+                    ) : progressLabel ? (
+                      <Text
+                        testID={`toc-progress-${item.id}`}
+                        style={styles.progressBadge}
+                      >
+                        {progressLabel}
+                      </Text>
+                    ) : !action ? (
+                      <Text
+                        testID={`toc-unavailable-${item.id}`}
+                        style={styles.mutedBadge}
+                      >
+                        Unavailable
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })
+          )}
+        </ScrollView>
       </View>
-    </Modal>
+    </NativeBottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.28),
-  },
   sheet: {
-    maxHeight: "76%",
+    flex: 1,
     overflow: "hidden",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
     backgroundColor: colorTokens.surface.raised,
-    shadowColor: colorTokens.overlay.scrim,
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 24,
-  },
-  handleArea: {
-    alignItems: "center",
-    paddingTop: 10,
-    paddingBottom: 12,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: colorTokens.action.secondaryBg,
   },
   header: {
     flexDirection: "row",
@@ -247,6 +224,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colorTokens.border.default,
     paddingHorizontal: 20,
     paddingBottom: 16,
+    paddingTop: 8,
   },
   headerTextBlock: {
     flex: 1,
@@ -263,21 +241,6 @@ const styles = StyleSheet.create({
     color: colorTokens.text.primary,
     fontSize: 18,
     fontWeight: "700",
-  },
-  closeButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
-  },
-  closeText: {
-    color: colorTokens.text.secondary,
-    fontSize: 16,
-    lineHeight: 18,
   },
   list: {
     flexShrink: 1,

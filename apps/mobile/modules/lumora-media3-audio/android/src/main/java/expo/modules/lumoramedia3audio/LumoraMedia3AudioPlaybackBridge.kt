@@ -1,0 +1,120 @@
+package expo.modules.lumoramedia3audio
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+
+internal class Media3CallbackRegistry<T> {
+  @Volatile private var callback: T? = null
+
+  fun attach(callback: T) {
+    this.callback = callback
+  }
+
+  fun detach() {
+    callback = null
+  }
+
+  fun current(): T? = callback
+}
+
+internal object LumoraMedia3AudioPlaybackBridge {
+  const val ACTION_START_SERVICE = "expo.modules.lumoramedia3audio.START_SERVICE"
+
+  private val callbackRegistry = Media3CallbackRegistry<Media3AudioPlaybackCallbacks>()
+  private var currentService: LumoraMedia3AudioPlaybackService? = null
+  private var nextSourceGeneration = 0
+  private var pendingRequest: Media3AudioPlaybackRequest? = null
+
+  fun start(
+    context: Context,
+    request: Media3AudioPlaybackRequest,
+    callbacks: Media3AudioPlaybackCallbacks
+  ) {
+    callbackRegistry.attach(callbacks)
+    pendingRequest = request.copy(sourceGeneration = ++nextSourceGeneration)
+    ensureServiceStarted(context, request.isPlaying)
+    currentService?.setCallbacks(callbacks)
+    currentService?.consumePendingRequest()
+  }
+
+  fun attachService(service: LumoraMedia3AudioPlaybackService) {
+    currentService = service
+    service.setCallbacks(callbackRegistry.current())
+    service.consumePendingRequest()
+  }
+
+  fun detachCallbacks() {
+    callbackRegistry.detach()
+    currentService?.setCallbacks(null)
+  }
+
+  fun detachService(service: LumoraMedia3AudioPlaybackService) {
+    if (currentService === service) {
+      currentService = null
+    }
+  }
+
+  fun takePendingRequest(): Media3AudioPlaybackRequest? {
+    val request = pendingRequest
+    pendingRequest = null
+    return request
+  }
+
+  fun pause() {
+    currentService?.pausePlayback()
+  }
+
+  fun resume() {
+    currentService?.resumePlayback()
+  }
+
+  fun seekTo(positionMs: Long) {
+    currentService?.seekTo(positionMs)
+  }
+
+  fun setPlaybackRate(rate: Float) {
+    currentService?.setPlaybackRate(rate)
+  }
+
+  fun setPcmEnabled(enabled: Boolean) {
+    currentService?.setPcmEnabled(enabled)
+  }
+
+  fun appendQueue(items: List<Media3AudioQueueItem>): Map<String, Any?> {
+    val service = currentService ?: return mapOf(
+      "appended" to false,
+      "reason" to "service_missing"
+    )
+    return service.appendQueue(items)
+  }
+
+  fun updateCurrentMetadata(
+    metadata: Media3CurrentMetadataUpdate,
+  ): Map<String, Any?> {
+    val service = currentService ?: return mapOf(
+      "updated" to false,
+      "reason" to "player_missing",
+    )
+    return service.updateCurrentMetadata(metadata)
+  }
+  fun getStats(): Map<String, Any> = currentService?.snapshotStats() ?: emptyStats()
+
+  fun stop(context: Context) {
+    callbackRegistry.detach()
+    pendingRequest = null
+    currentService?.stopFromBridge()
+    currentService = null
+    context.stopService(Intent(context, LumoraMedia3AudioPlaybackService::class.java))
+  }
+
+  private fun ensureServiceStarted(context: Context, shouldPlay: Boolean) {
+    val intent = Intent(context, LumoraMedia3AudioPlaybackService::class.java)
+      .setAction(ACTION_START_SERVICE)
+    if (shouldPlay && Build.VERSION.SDK_INT >= 26) {
+      context.startForegroundService(intent)
+    } else {
+      context.startService(intent)
+    }
+  }
+}

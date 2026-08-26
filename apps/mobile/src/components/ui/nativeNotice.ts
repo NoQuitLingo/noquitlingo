@@ -1,0 +1,70 @@
+export type NativeNoticeTone = "info" | "success" | "warning";
+
+export interface NativeNoticeOptions {
+  message: string;
+  title?: string;
+  tone?: NativeNoticeTone;
+  durationMs?: number;
+  dedupeKey?: string;
+}
+
+export interface NativeNoticeRequest extends NativeNoticeOptions {
+  id: number;
+  tone: NativeNoticeTone;
+  durationMs: number;
+}
+
+const listeners = new Set<() => void>();
+const queue: NativeNoticeRequest[] = [];
+let nextNoticeId = 1;
+
+const emitChange = () => {
+  listeners.forEach((listener) => listener());
+};
+
+export function showNativeNotice(options: NativeNoticeOptions) {
+  if (
+    options.dedupeKey &&
+    queue.some((notice) => notice.dedupeKey === options.dedupeKey)
+  ) {
+    return;
+  }
+
+  const shouldNotify = queue.length === 0;
+  queue.push({
+    ...options,
+    id: nextNoticeId,
+    tone: options.tone ?? "info",
+    durationMs: options.durationMs ?? 3200,
+  });
+  nextNoticeId += 1;
+  if (shouldNotify) emitChange();
+}
+
+export function getActiveNativeNotice(): NativeNoticeRequest | null {
+  return queue[0] ?? null;
+}
+
+export function subscribeToNativeNotices(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function dismissNativeNotice(id: number) {
+  const index = queue.findIndex((notice) => notice.id === id);
+  if (index < 0) return;
+  queue.splice(index, 1);
+  if (index === 0) emitChange();
+}
+
+export function dismissActiveNativeNotice() {
+  const active = queue[0];
+  if (active) dismissNativeNotice(active.id);
+}
+
+export function resetNativeNoticesForTests() {
+  const hadNotices = queue.length > 0;
+  queue.splice(0);
+  nextNoticeId = 1;
+  if (hadNotices) emitChange();
+}

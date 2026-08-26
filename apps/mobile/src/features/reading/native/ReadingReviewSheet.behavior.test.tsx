@@ -4,51 +4,65 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
+import type { ReadingReviewAgendaItem } from "../readingReviewNavigation";
 import { ReadingReviewSheet } from "./ReadingReviewSheet";
-import type { ReadingReviewSignalPayload } from "../readingReviewSignals";
 
-vi.mock("lucide-react-native", () => {
-  const Icon = () => null;
+vi.mock("../../../components/ui/NativeBottomSheet", async () => {
+  const { Pressable, View } = await import("react-native");
   return {
-    CheckCircle2: Icon,
-    RotateCcw: Icon,
-    Trash2: Icon,
-    X: Icon,
+    NativeBottomSheet: ({
+      backdropTestID,
+      children,
+      onDismiss,
+      snapPoints,
+      testID,
+    }: {
+      backdropTestID?: string;
+      children: React.ReactNode;
+      onDismiss: () => void;
+      snapPoints?: Array<string | number>;
+      testID?: string;
+    }) => (
+      <View testID={testID} accessibilityLabel={snapPoints?.join(",")}>
+        <Pressable testID={backdropTestID} onPress={onDismiss} />
+        {children}
+      </View>
+    ),
   };
 });
 
-const signal = (
-  signalKey: string,
-  signalText: string,
+vi.mock("lucide-react-native", () => {
+  const Icon = () => null;
+  return { CheckCircle2: Icon, X: Icon };
+});
+
+const target = (
+  text: string,
   sentenceIndex: number,
   sentenceText: string,
-): ReadingReviewSignalPayload => ({
-  signal_type: "reading_review_token",
-  signal_key: signalKey,
-  sentence_index: sentenceIndex,
-  sentence_text: sentenceText,
-  signal_text: signalText,
-  mark_count: 1,
-  review_fail_count: 0,
-  metadata: { source_id: "epub:book:1", is_collocation: signalText.includes(" ") },
+  wasLookedUpAgain = false,
+): ReadingReviewAgendaItem => ({
+  key: JSON.stringify([
+    sentenceIndex,
+    text.includes(" ") ? "phrase" : "word",
+    text,
+  ]),
+  queryType: text.includes(" ") ? "phrase" : "word",
+  text,
+  sentenceIndex,
+  sentenceText,
+  wasLookedUpAgain,
 });
 
 describe("ReadingReviewSheet behavior", () => {
-  it("renders collected signals and wires jump, remove, clear, complete, abandon", () => {
-    const word = signal("epub:book:1:11:focus", "focus", 11, "Focus on it.");
-    const phrase = signal(
-      "epub:book:1:4:key phrase",
-      "key phrase",
-      4,
-      "The key phrase matters.",
-    );
+  it("renders review targets and wires jump, complete, and leave", () => {
+    const word = target("focus", 11, "Focus on it.", true);
+    const phrase = target("key phrase", 4, "The key phrase matters.");
     const handlers = {
       onClose: vi.fn(),
       onJumpToSentence: vi.fn(),
-      onRemoveSignal: vi.fn(),
-      onClearAll: vi.fn(),
       onComplete: vi.fn(),
-      onAbandon: vi.fn(),
+      onUserActivity: vi.fn(),
     };
 
     renderWithProviders(
@@ -58,56 +72,38 @@ describe("ReadingReviewSheet behavior", () => {
         reviewSessionId={7}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
-        signals={[word, phrase]}
+        targets={[word, phrase]}
+        savedLookupCount={1}
         {...handlers}
       />,
     );
 
     expect(screen.getByText("Article Review")).toBeTruthy();
+    expect(screen.getByText("Review targets")).toBeTruthy();
     expect(screen.getByText("Complete & Next")).toBeTruthy();
     expect(screen.getByText("focus")).toBeTruthy();
     expect(screen.getByText("key phrase")).toBeTruthy();
     expect(screen.getByText("phrase · sentence 5")).toBeTruthy();
+    expect(screen.getByText("Looked up again")).toBeTruthy();
+    expect(screen.getByText("To review")).toBeTruthy();
+    expect(screen.getByText(/Any lookup you make is still saved/)).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId("reading-review-row-epub:book:1:11:focus"));
+    fireEvent(screen.getByTestId("reading-review-sheet"), "touchStart");
+    expect(handlers.onUserActivity).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(screen.getByTestId("reading-review-target-11-focus"));
     expect(handlers.onJumpToSentence).toHaveBeenCalledWith(11);
-
-    fireEvent.press(
-      screen.getByTestId("reading-review-remove-epub:book:1:4:key phrase"),
-    );
-    expect(handlers.onRemoveSignal).toHaveBeenCalledWith("epub:book:1:4:key phrase");
-
-    fireEvent.press(screen.getByTestId("reading-review-clear-all"));
-    expect(handlers.onClearAll).toHaveBeenCalledTimes(1);
+    expect(handlers.onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("reading-review-complete"));
     expect(handlers.onComplete).toHaveBeenCalledTimes(1);
 
-    fireEvent.press(screen.getByTestId("reading-review-abandon"));
-    expect(handlers.onAbandon).not.toHaveBeenCalled();
-    expect(screen.getByText("Confirm")).toBeTruthy();
-
-    const abandonButtonStyle = screen.getByTestId("reading-review-abandon").props
-      .style;
-    expect(abandonButtonStyle).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ flex: 1 })]),
-    );
-    expect(abandonButtonStyle).toEqual(
-      expect.arrayContaining([expect.objectContaining({ width: 126 })]),
-    );
-
-    fireEvent.press(screen.getByTestId("reading-review-abandon"));
-    expect(handlers.onAbandon).toHaveBeenCalledTimes(1);
-
     fireEvent.press(screen.getByTestId("reading-review-backdrop"));
-    expect(handlers.onClose).toHaveBeenCalledTimes(1);
+    expect(handlers.onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the empty state and disables actions without a session", () => {
+  it("shows the empty state and disables completion without a session", () => {
     const onComplete = vi.fn();
-    const onAbandon = vi.fn();
-    const onClearAll = vi.fn();
-
     renderWithProviders(
       <ReadingReviewSheet
         visible={true}
@@ -115,28 +111,21 @@ describe("ReadingReviewSheet behavior", () => {
         reviewSessionId={null}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
-        signals={[]}
+        targets={[]}
+        savedLookupCount={0}
         onClose={vi.fn()}
         onJumpToSentence={vi.fn()}
-        onRemoveSignal={vi.fn()}
-        onClearAll={onClearAll}
         onComplete={onComplete}
-        onAbandon={onAbandon}
       />,
     );
 
     expect(screen.getByTestId("reading-review-empty")).toBeTruthy();
-
-    // Session-gated actions stay inert while there is no active session.
+    expect(screen.getByText(/No review targets are available/)).toBeTruthy();
     fireEvent.press(screen.getByTestId("reading-review-complete"));
-    fireEvent.press(screen.getByTestId("reading-review-abandon"));
-    fireEvent.press(screen.getByTestId("reading-review-clear-all"));
     expect(onComplete).not.toHaveBeenCalled();
-    expect(onAbandon).not.toHaveBeenCalled();
-    expect(onClearAll).not.toHaveBeenCalled();
   });
 
-  it("keeps modal static and animates only the review sheet entry", () => {
+  it("delegates full-height presentation to the native bottom sheet", () => {
     renderWithProviders(
       <ReadingReviewSheet
         visible={true}
@@ -144,27 +133,16 @@ describe("ReadingReviewSheet behavior", () => {
         reviewSessionId={7}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
-        signals={[]}
+        targets={[]}
+        savedLookupCount={0}
         onClose={vi.fn()}
         onJumpToSentence={vi.fn()}
-        onRemoveSignal={vi.fn()}
-        onClearAll={vi.fn()}
         onComplete={vi.fn()}
-        onAbandon={vi.fn()}
       />,
     );
 
-    expect(screen.getByTestId("reading-review-modal").props.animationType).toBe(
-      "none",
-    );
-
-    const sheetStyle = screen.getByTestId("reading-review-sheet").props.style;
-    const animatedStyle = sheetStyle.find(
-      (style: { transform?: unknown }) => style?.transform,
-    );
-    expect(animatedStyle.opacity).toBeTruthy();
-    expect(animatedStyle.transform).toEqual([
-      expect.objectContaining({ translateY: expect.any(Object) }),
-    ]);
+    expect(
+      screen.getByTestId("reading-review-modal").props.accessibilityLabel,
+    ).toBe("100%");
   });
 });

@@ -19,6 +19,7 @@ pnpm dist:desktop:win
 Linux-specific commands:
 
 ```bash
+pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
 pnpm --filter @lumoralingo/desktop sandbox:doctor
 pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
 pnpm --filter @lumoralingo/desktop dist:linux
@@ -38,6 +39,7 @@ cross-platform desktop runtime contracts.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
 - Standard packaged desktop sidecar does not bundle PaddleOCR-VL. Local Content OCR should default to disabled in packaged sidecar unless an OCR-capable runtime is explicitly shipped or configured; use Official API or an external/managed backend for OCR.
+- Standard packaged Desktop speech synthesis uses the same zero-key Edge default as the backend. It does not bundle GPU model frameworks or weights; selecting a better provider remains an explicit backend/Worker configuration.
 
 ## CI / Release / Verification
 
@@ -66,6 +68,25 @@ cross-platform desktop runtime contracts.
 
 ## Diagnostics, Logs, and Recovery
 
+- Upstream runtime acquisition follows Electron's
+  [42.0 breaking change](https://www.electronjs.org/docs/latest/breaking-changes#behavior-changed-electron-no-longer-downloads-itself-via-postinstall-script)
+  and
+  [advanced installation contract](https://www.electronjs.org/docs/latest/tutorial/installation#binary-download-step):
+  the dependency no longer downloads its binary from `postinstall`; first use
+  or the public `install-electron` bin performs the on-demand download.
+- Electron 42+ intentionally leaves the platform runtime for first use, so
+  workspace `pnpm install` must not force a desktop binary download through a
+  root or workspace lifecycle hook.
+- Desktop development and preview run `desktop:dev:preflight` before Vite. It
+  resolves Electron's documented `install-electron` bin from the installed
+  package and repairs a missing, partial, or version-mismatched runtime. On
+  Linux it then stops early with secure host setup guidance when no Chromium
+  sandbox path exists. It must never invoke `sudo` or select `--no-sandbox`
+  automatically.
+- `apparmor-profile-unverified` means a matching exact-path development profile
+  exists but the current user cannot read the kernel profile set. Normal launch
+  is allowed and provides the runtime proof; use the printed privileged
+  `apparmor_status` command if Electron still fails.
 - On backend/web boot failure, Electron opens a local diagnostics page with retry + open-log-folder actions.
 - In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
 - Packaged desktop should inject or preserve an explicit `CONTENT_OCR_PROVIDER=disabled` for the standard sidecar to avoid routing users to a missing PaddleOCR runtime.
@@ -84,7 +105,7 @@ cross-platform desktop runtime contracts.
 - Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`.
-- Settings snapshot APIs: `getSettingsSnapshot`, `saveSettingsSnapshot`.
+- Settings snapshot APIs: `getSettingsSnapshot`, `patchSettingsSnapshot`. Main process serializes every patch, merges provider domains, atomically replaces the file, and returns the committed snapshot. `saveSettingsSnapshot` remains a merge-only compatibility alias; it is not a full-replacement path.
 - Window control APIs: `minimizeWindow`, `toggleMaximizeWindow`, `closeWindow`.
 
 ## Main Process Structure
@@ -112,7 +133,8 @@ cross-platform desktop runtime contracts.
 
 - Desktop uses one unified download base directory (`desktopContentDownloadDir`).
 - Podcast offline audio is saved under `<desktopContentDownloadDir>/podcasts`.
-- Desktop runtime stores web settings snapshot in app userData.
+- When local transcription detects decoder errors or a stale declared duration, the loopback backend stages and validates a repaired MP3 beside the download. Without a system FFmpeg, a full PyAV preflight lets healthy media continue but returns `ffmpeg_required_for_playback_repair` for affected media before ASR starts. Web switches the scoped Desktop audio record only after ASR succeeds, retains the original path for rollback, and removes both paths when the offline episode is deleted.
+- Desktop runtime stores the web settings snapshot in app userData. Renderer writers must send only changed fields through `patchSettingsSnapshot`; the main process is the sole read-modify-write authority so runtime, provider, dictionary-artifact, and unknown settings survive concurrent writers.
 - Tray task center persists to `desktop-tasks.json` via preload task APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`).
 - Quick action path: `/podcast/downloads`.
 

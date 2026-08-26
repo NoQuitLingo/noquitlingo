@@ -7,6 +7,17 @@ export const normalizeInitialReadingBookId = (
   return value || null;
 };
 
+// Continue still uses its resume nonce to force a fresh anchor restore, but it
+// must share the bounded FlatList renderer used by ordinary chapter entry.
+export const shouldUsePinnedReadingRendererForRoute = ({
+  isPageReader,
+  requestedRenderer,
+}: {
+  isPageReader: boolean;
+  requestedRenderer?: string | null;
+  isContinueResumeRequest?: boolean;
+}) => !isPageReader && requestedRenderer === "pinned";
+
 export const buildReadingArticleRoute = (
   sourceId: string,
   sourceTitle?: string | null,
@@ -19,7 +30,7 @@ export const buildReadingArticleRoute = (
 
 export interface ReadingContentReviewRouteItem {
   id: string | number;
-  content_scope_id: string;
+  unit_source_id: string;
 }
 
 export const buildReadingContentReviewRoute = (
@@ -29,7 +40,7 @@ export const buildReadingContentReviewRoute = (
     review_item_id: String(item.id),
     review_mode: "content_review",
   });
-  return `${buildReadingArticleRoute(item.content_scope_id)}?${params.toString()}`;
+  return `${buildReadingArticleRoute(item.unit_source_id)}?${params.toString()}`;
 };
 
 export const getNextReadingContentReviewRoute = (
@@ -39,7 +50,7 @@ export const getNextReadingContentReviewRoute = (
 ) => {
   const currentKey = String(currentItemId);
   const nextItem = items.find(
-    (item) => String(item.id) !== currentKey && item.content_scope_id,
+    (item) => String(item.id) !== currentKey && item.unit_source_id,
   );
   return nextItem ? buildReadingContentReviewRoute(nextItem) : fallbackRoute;
 };

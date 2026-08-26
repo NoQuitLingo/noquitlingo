@@ -4,18 +4,21 @@ import { describe, expect, it } from "vitest";
 
 import StudyTimeChart from "./StudyTimeChart";
 
-type DailyStudyItem = ComponentProps<typeof StudyTimeChart>["dailyData"][number];
+type DailyStudyItem = ComponentProps<
+  typeof StudyTimeChart
+>["dailyData"][number];
 
 describe("StudyTimeChart", () => {
-  it("renders normal and intensive podcast study time separately", () => {
+  it("renders YouTube and podcast study time as separate series", () => {
     const { container } = render(
       <StudyTimeChart
         dailyData={[
           {
             date: "2026-05-20",
-            total: 900,
+            total: 960,
             reading: 300,
             visual_reading: 120,
+            youtube: 60,
             sentence_study: 180,
             voice: 60,
             review: 60,
@@ -27,12 +30,38 @@ describe("StudyTimeChart", () => {
       />,
     );
 
+    expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
     expect(screen.queryByText("Podcast")).toBeNull();
+    expect(container.querySelector(".bg-data-studyTime-youtube")).toBeTruthy();
     expect(container.querySelector(".overflow-x-auto")).toHaveClass(
       "no-scrollbar",
     );
+  });
+
+  it("keeps Sentence and Article detail inside one Review series", () => {
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-08-23",
+            total: 180,
+            reading: 0,
+            sentence_study: 0,
+            voice: 0,
+            sentence_review: 60,
+            article_review: 120,
+            review: 180,
+          } satisfies DailyStudyItem,
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Hide / })).toHaveLength(8);
+    expect(screen.getAllByText("Review").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Sentence Review")).toBeNull();
+    expect(screen.queryByText("Article Review")).toBeNull();
   });
 
   it("keeps long tooltip labels separated from values", () => {
@@ -44,6 +73,7 @@ describe("StudyTimeChart", () => {
             total: 333 * 60,
             reading: 0,
             visual_reading: 3 * 60,
+            youtube: 0,
             sentence_study: 0,
             voice: 0,
             review: 0,
@@ -89,19 +119,45 @@ describe("StudyTimeChart", () => {
       />,
     );
 
-    const readingSegment = container.querySelector(".bg-data-studyTime-reading");
+    const readingSegment = container.querySelector(
+      ".bg-data-studyTime-reading",
+    );
     expect(readingSegment).toHaveStyle({ height: "33.33333333333333%" });
 
     fireEvent.click(screen.getByRole("button", { name: "Hide Reading" }));
 
     expect(readingSegment).toHaveStyle({ height: "0%" });
-    expect(screen.getByRole("button", { name: "Show Reading" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Show Reading" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("TOTAL 15m")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show Reading" })).toHaveClass(
       "opacity-45",
     );
+  });
+
+  it("switches Week and Month scale values from thousands of minutes to hours", () => {
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-07-28",
+            label: "Jul 2026",
+            total: 3000 * 60,
+            reading: 1500 * 60,
+            sentence_study: 1000 * 60,
+            voice: 500 * 60,
+          } satisfies DailyStudyItem,
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("TOTAL 50h 0m")).toBeInTheDocument();
+    expect(screen.queryByText("3000m")).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(
+      screen.getByRole("button", { name: /view study details/i }),
+    );
+    expect(screen.getAllByText("50h 0m").length).toBeGreaterThanOrEqual(2);
   });
 });

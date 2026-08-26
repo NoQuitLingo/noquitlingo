@@ -13,6 +13,7 @@ class EpubDocument:
     title: str
     body: str
     media_type: str = "application/xhtml+xml"
+    head: str = ""
 
 
 @dataclass(frozen=True)
@@ -53,7 +54,11 @@ def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
         manifest_items = []
         for doc in spec.documents:
             href = _posix_href(doc.href)
-            zf.writestr(f"OEBPS/{href}", _xhtml(doc.title, doc.body), compress_type=ZIP_DEFLATED)
+            zf.writestr(
+                f"OEBPS/{href}",
+                _xhtml(doc.title, doc.body, head=doc.head),
+                compress_type=ZIP_DEFLATED,
+            )
             properties = _manifest_properties(doc.item_id, spec)
             manifest_items.append(
                 f'<item id="{_xml(doc.item_id)}" href="{_xml(href)}" '
@@ -73,7 +78,11 @@ def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
             f'<itemref idref="{_xml(item_id)}"{_linear_attr(item_id, spec)}/>'
             for item_id in spine_ids
         ]
-        cover_meta = f'<meta name="cover" content="{_xml(spec.cover_id)}"/>' if spec.cover_id else ""
+        cover_meta = (
+            f'<meta name="cover" content="{_xml(spec.cover_id)}"/>'
+            if spec.cover_id
+            else ""
+        )
 
         zf.writestr(
             "OEBPS/content.opf",
@@ -84,8 +93,8 @@ def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
     <dc:title>{_xml(spec.title)}</dc:title>
     {cover_meta}
   </metadata>
-  <manifest>{''.join(manifest_items)}</manifest>
-  <spine>{''.join(spine_items)}</spine>
+  <manifest>{"".join(manifest_items)}</manifest>
+  <spine>{"".join(spine_items)}</spine>
 </package>
 """,
             compress_type=ZIP_DEFLATED,
@@ -93,10 +102,10 @@ def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
     return path
 
 
-def _xhtml(title: str, body: str) -> str:
+def _xhtml(title: str, body: str, *, head: str = "") -> str:
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
-  <head><title>{_xml(title)}</title></head>
+  <head><title>{_xml(title)}</title>{head}</head>
   <body>{body}</body>
 </html>
 """

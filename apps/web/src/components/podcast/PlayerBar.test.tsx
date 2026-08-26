@@ -27,6 +27,7 @@ function mockPodcast(overrides = {}) {
     currentPlaybackQueueIndex: -1,
     currentPlaybackContext: { mode: "single" },
     playbackErrorEpisodeId: null,
+    playbackPhase: "playing",
     isPlaying: true,
     isLoading: false,
     playbackRate: 1,
@@ -35,6 +36,7 @@ function mockPodcast(overrides = {}) {
     storageInfo: null,
     finishedEpisodes: new Set(),
     playEpisode: vi.fn(),
+    pause: vi.fn(),
     togglePlayPause: vi.fn(),
     skip: vi.fn(),
     seek: vi.fn(),
@@ -46,6 +48,7 @@ function mockPodcast(overrides = {}) {
     clearAllDownloads: vi.fn(),
     liveCaptions: {
       status: "idle",
+      source: null,
       partialText: "",
       recentSegments: [],
       isAvailable: true,

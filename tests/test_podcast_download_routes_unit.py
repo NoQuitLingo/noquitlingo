@@ -1,3 +1,7 @@
+import asyncio
+import logging
+import socket
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import httpx
@@ -5,7 +9,70 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
+from app.services.content.podcast import podcast_outbound
+from app.services.content.podcast import podcast_slice_proxy
 from app.services.content.podcast import podcast_upstream
+from app.services.content.podcast import url_policy
+
+
+class _Session:
+    async def connection(self):
+        return object()
+
+
+@asynccontextmanager
+async def _session_context():
+    yield _Session()
+
+
+def _session_factory():
+    return _session_context()
+
+
+@pytest.fixture(autouse=True)
+def bypass_audio_dns(monkeypatch):
+    def fake_dns(_hostname):
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                socket.IPPROTO_TCP,
+                "",
+                ("93.184.216.34", 0),
+            )
+        ]
+
+    async def fake_resolve(value, **kwargs):
+        return await url_policy.resolve_podcast_url(
+            value,
+            resolver=fake_dns,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(podcast_outbound, "resolve_podcast_url", fake_resolve)
+
+
+def _patch_internal_media_identity(
+    monkeypatch,
+    audio_url: str,
+    *,
+    enclosure_length: int | None = 2_097_152,
+):
+    normalized_url = podcast_upstream.normalize_podcast_audio_url(audio_url)
+
+    async def fake_resolver(db, episode_id):
+        return podcast_slice_proxy.PodcastMediaIdentity(
+            episode_id=episode_id,
+            upstream_audio_url=normalized_url,
+            enclosure_length=enclosure_length,
+            revision=podcast_slice_proxy.build_media_revision(
+                episode_id,
+                normalized_url,
+                enclosure_length=enclosure_length,
+            ),
+        )
+
+    monkeypatch.setattr(router, "resolve_podcast_media_identity", fake_resolver)
 
 
 def test_download_routes_accept_query_token_auth():
@@ -39,6 +106,124 @@ def test_download_routes_use_media_token_aware_auth():
         assert download_user_dep in dependencies
 
 
+def test_internal_routes_reject_untrusted_network_callers():
+    for route in router.internal_router.routes:
+        dependency_calls = [
+            dependency.call for dependency in route.dependant.dependencies
+        ]
+        assert router.require_trusted_podcast_proxy in dependency_calls
+
+    router.require_trusted_podcast_proxy(
+        SimpleNamespace(client=SimpleNamespace(host="172.18.0.4"))
+    )
+    router.require_trusted_podcast_proxy(
+        SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+    )
+
+    with pytest.raises(HTTPException) as public_exc:
+        router.require_trusted_podcast_proxy(
+            SimpleNamespace(client=SimpleNamespace(host="203.0.113.9"))
+        )
+    assert public_exc.value.status_code == 403
+
+    with pytest.raises(HTTPException) as missing_exc:
+        router.require_trusted_podcast_proxy(SimpleNamespace(client=None))
+    assert missing_exc.value.status_code == 403
+
+
+def test_media_revision_includes_stable_enclosure_length():
+    first = podcast_slice_proxy.build_media_revision(
+        42,
+        "https://cdn.example.com/audio.mp3?token=first",
+        enclosure_length=2_097_152,
+    )
+    refreshed_token = podcast_slice_proxy.build_media_revision(
+        42,
+        "https://cdn.example.com/audio.mp3?token=second",
+        enclosure_length=2_097_152,
+    )
+    replaced_enclosure = podcast_slice_proxy.build_media_revision(
+        42,
+        "https://cdn.example.com/audio.mp3?token=second",
+        enclosure_length=3_145_728,
+    )
+
+    assert first == refreshed_token
+    assert first != replaced_enclosure
+
+
+@pytest.mark.asyncio
+async def test_media_identity_resolver_owns_normalization_and_revision(monkeypatch):
+    async def fake_media_source(db, episode_id):
+        assert db is not None
+        assert episode_id == 42
+        return SimpleNamespace(
+            audio_url=(
+                "https://prfx.byspotify.com/e/traffic.megaphone.fm/episode.mp3"
+                "?token=rotating"
+            ),
+            file_size=2_097_152,
+        )
+
+    monkeypatch.setattr(
+        podcast_slice_proxy.podcast_service,
+        "get_episode_media_source",
+        fake_media_source,
+    )
+
+    identity = await podcast_slice_proxy.resolve_podcast_media_identity(
+        object(),
+        42,
+    )
+
+    assert identity is not None
+    assert identity.upstream_audio_url == ("https://traffic.megaphone.fm/episode.mp3")
+    assert identity.enclosure_length == 2_097_152
+    assert identity.revision == podcast_slice_proxy.build_media_revision(
+        42,
+        identity.upstream_audio_url,
+        enclosure_length=2_097_152,
+    )
+
+
+def test_slice_validation_rejects_short_non_eof_response():
+    requested = podcast_slice_proxy.parse_podcast_slice_range("bytes=1048576-2097151")
+
+    with pytest.raises(podcast_slice_proxy.PodcastSliceUpstreamError):
+        podcast_slice_proxy.validate_podcast_slice_response(
+            requested=requested,
+            status_code=206,
+            content_range="bytes 1048576-1572863/3145728",
+            content_length=str(512 * 1024),
+        )
+
+
+def test_slice_validation_accepts_short_final_slice_only_at_eof():
+    requested = podcast_slice_proxy.parse_podcast_slice_range("bytes=1048576-2097151")
+
+    validated = podcast_slice_proxy.validate_podcast_slice_response(
+        requested=requested,
+        status_code=206,
+        content_range="bytes 1048576-1572863/1572864",
+        content_length=str(512 * 1024),
+    )
+
+    assert validated.end == 1_572_863
+
+
+def test_slice_validation_rejects_encoded_byte_range_response():
+    requested = podcast_slice_proxy.parse_podcast_slice_range("bytes=0-1048575")
+
+    with pytest.raises(podcast_slice_proxy.PodcastSliceUpstreamError):
+        podcast_slice_proxy.validate_podcast_slice_response(
+            requested=requested,
+            status_code=206,
+            content_range="bytes 0-1048575/2097152",
+            content_length=str(1024 * 1024),
+            content_encoding="gzip",
+        )
+
+
 @pytest.mark.asyncio
 async def test_download_media_token_is_episode_scoped(monkeypatch):
     create_token = getattr(router, "create_podcast_playback_token", None)
@@ -60,7 +245,7 @@ async def test_download_media_token_is_episode_scoped(monkeypatch):
         access_token_query=None,
         media_token=media_token,
         refresh_token_cookie=None,
-        db=object(),
+        session_factory=_session_factory,
     )
     assert user_id == "7"
 
@@ -72,7 +257,7 @@ async def test_download_media_token_is_episode_scoped(monkeypatch):
             access_token_query=None,
             media_token=media_token,
             refresh_token_cookie=None,
-            db=object(),
+            session_factory=_session_factory,
         )
 
 
@@ -101,15 +286,18 @@ async def test_batch_playback_tokens_are_episode_scoped(monkeypatch):
     assert [item.episode_id for item in response.tokens] == [42, 43]
     token_by_episode = {item.episode_id: item.media_token for item in response.tokens}
 
-    assert await download_user_dep(
-        episode_id=42,
-        authorization_token=None,
-        token_query=None,
-        access_token_query=None,
-        media_token=token_by_episode[42],
-        refresh_token_cookie=None,
-        db=object(),
-    ) == "7"
+    assert (
+        await download_user_dep(
+            episode_id=42,
+            authorization_token=None,
+            token_query=None,
+            access_token_query=None,
+            media_token=token_by_episode[42],
+            refresh_token_cookie=None,
+            session_factory=_session_factory,
+        )
+        == "7"
+    )
     with pytest.raises(HTTPException):
         await download_user_dep(
             episode_id=43,
@@ -118,7 +306,7 @@ async def test_batch_playback_tokens_are_episode_scoped(monkeypatch):
             access_token_query=None,
             media_token=token_by_episode[42],
             refresh_token_cookie=None,
-            db=object(),
+            session_factory=_session_factory,
         )
 
 
@@ -141,10 +329,218 @@ async def test_download_media_token_accepts_local_profile_subject():
         access_token_query=None,
         media_token=media_token,
         refresh_token_cookie=None,
-        db=object(),
+        session_factory=_session_factory,
     )
 
     assert user_id == "local:local-profile-1"
+
+
+@pytest.mark.asyncio
+async def test_internal_authorize_returns_stable_media_revision(monkeypatch):
+    _patch_internal_media_identity(
+        monkeypatch,
+        "https://cdn.example.com/audio.mp3?token=rotating",
+    )
+
+    response = await router.authorize_episode_media(
+        42,
+        user_id="7",
+        db=object(),
+    )
+
+    assert response.status_code == 204
+    revision = response.headers["X-Media-Revision"]
+    assert revision == podcast_slice_proxy.build_media_revision(
+        42,
+        "https://cdn.example.com/audio.mp3?token=refreshed",
+        enclosure_length=2_097_152,
+    )
+    assert revision != podcast_slice_proxy.build_media_revision(
+        43,
+        "https://cdn.example.com/audio.mp3?token=rotating",
+        enclosure_length=2_097_152,
+    )
+    assert "rotating" not in revision
+
+
+@pytest.mark.asyncio
+async def test_internal_authorize_restores_media_token_from_original_uri(monkeypatch):
+    async def fake_get_user_by_id(db, user_id):
+        return SimpleNamespace(id=user_id, is_active=True)
+
+    monkeypatch.setattr(router, "get_user_by_id", fake_get_user_by_id)
+    media_token, _expires_at = router.create_podcast_playback_token(
+        user_id="7",
+        episode_id=42,
+    )
+
+    user_id = await router.get_podcast_internal_authorization_user_id(
+        episode_id=42,
+        original_uri=("/api/podcast/episode/42/download?media_token=" + media_token),
+        authorization_token=None,
+        local_profile_id=None,
+        refresh_token_cookie=None,
+        session_factory=_session_factory,
+    )
+
+    assert user_id == "7"
+
+
+@pytest.mark.asyncio
+async def test_internal_media_requires_authorized_revision_and_bounded_range(
+    monkeypatch,
+):
+    _patch_httpx(monkeypatch)
+    _patch_internal_media_identity(
+        monkeypatch,
+        "https://cdn.example.com/audio.mp3",
+    )
+    revision = podcast_slice_proxy.build_media_revision(
+        42,
+        "https://cdn.example.com/audio.mp3",
+        enclosure_length=2_097_152,
+    )
+
+    with pytest.raises(HTTPException) as revision_exc:
+        await router.stream_episode_media_internal(
+            42,
+            SimpleNamespace(method="GET", headers={"range": "bytes=0-1048575"}),
+            media_revision="wrong",
+            db=object(),
+        )
+    assert revision_exc.value.status_code == 403
+    assert _FakeClient.requests == []
+
+    with pytest.raises(HTTPException) as range_exc:
+        await router.stream_episode_media_internal(
+            42,
+            SimpleNamespace(method="GET", headers={"range": "bytes=0-"}),
+            media_revision=revision,
+            db=object(),
+        )
+    assert range_exc.value.status_code == 400
+    assert _FakeClient.requests == []
+
+    with pytest.raises(HTTPException) as oversized_exc:
+        await router.stream_episode_media_internal(
+            42,
+            SimpleNamespace(method="GET", headers={"range": "bytes=0-1048576"}),
+            media_revision=revision,
+            db=object(),
+        )
+    assert oversized_exc.value.status_code == 416
+    assert _FakeClient.requests == []
+
+
+@pytest.mark.asyncio
+async def test_internal_media_streams_one_validated_slice(monkeypatch):
+    _patch_httpx(monkeypatch)
+    _patch_internal_media_identity(
+        monkeypatch,
+        "https://cdn.example.com/audio.mp3",
+    )
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=206,
+            headers={
+                "Content-Length": "4",
+                "Content-Range": "bytes 1048576-1048579/2097152",
+                "Content-Type": "audio/mpeg",
+            },
+            chunks=[b"data"],
+        )
+    ]
+    revision = podcast_slice_proxy.build_media_revision(
+        42,
+        "https://cdn.example.com/audio.mp3",
+        enclosure_length=2_097_152,
+    )
+
+    response = await router.stream_episode_media_internal(
+        42,
+        SimpleNamespace(
+            method="GET",
+            headers={"range": "bytes=1048576-1048579"},
+        ),
+        media_revision=revision,
+        db=object(),
+    )
+
+    assert response.status_code == 206
+    assert response.headers["Content-Range"] == "bytes 1048576-1048579/2097152"
+    assert response.headers["Cache-Control"] == "public, max-age=604800, immutable"
+    assert "X-Accel-Buffering" not in response.headers
+    assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=1048576-1048579"
+    assert [chunk async for chunk in response.body_iterator] == [b"data"]
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
+async def test_internal_media_head_returns_full_length_without_body(monkeypatch):
+    _patch_httpx(monkeypatch)
+    _patch_internal_media_identity(
+        monkeypatch,
+        "https://cdn.example.com/audio.mp3",
+    )
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=206,
+            headers={
+                "Content-Length": "1",
+                "Content-Range": "bytes 0-0/2097152",
+                "Content-Type": "audio/mpeg",
+            },
+            chunks=[b"x"],
+        )
+    ]
+
+    response = await router.stream_episode_media_internal(
+        42,
+        SimpleNamespace(method="HEAD", headers={"range": "bytes=0-0"}),
+        media_revision=podcast_slice_proxy.build_media_revision(
+            42,
+            "https://cdn.example.com/audio.mp3",
+            enclosure_length=2_097_152,
+        ),
+        db=object(),
+    )
+
+    assert response.status_code == 200
+    assert response.headers["Content-Length"] == "2097152"
+    assert response.body == b""
+    assert _FakeClient.requests[0]["method"] == "GET"
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
+async def test_internal_media_rejects_origin_that_ignores_fixed_range(monkeypatch):
+    _patch_httpx(monkeypatch)
+    _patch_internal_media_identity(
+        monkeypatch,
+        "https://cdn.example.com/audio.mp3",
+    )
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=200,
+            headers={"Content-Length": "2097152"},
+            chunks=[b"full-body"],
+        )
+    ]
+
+    with pytest.raises(HTTPException) as exc:
+        await router.stream_episode_media_internal(
+            42,
+            SimpleNamespace(method="GET", headers={"range": "bytes=0-1048575"}),
+            media_revision=podcast_slice_proxy.build_media_revision(
+                42,
+                "https://cdn.example.com/audio.mp3",
+                enclosure_length=2_097_152,
+            ),
+            db=object(),
+        )
+
+    assert exc.value.status_code == 502
+    assert _FakeClient.instances[0].closed is True
 
 
 class _FakeStreamResponse:
@@ -155,6 +551,10 @@ class _FakeStreamResponse:
         self.closed = False
 
     async def aiter_bytes(self, chunk_size=65536):
+        for chunk in self._chunks:
+            yield chunk
+
+    async def aiter_raw(self, chunk_size=65536):
         for chunk in self._chunks:
             yield chunk
 
@@ -204,23 +604,154 @@ def _patch_httpx(monkeypatch):
     _FakeClient.requests = []
     _FakeClient.instances = []
     monkeypatch.setattr(podcast_upstream.httpx, "AsyncClient", _FakeClient)
-    monkeypatch.setattr(podcast_upstream, "PODCAST_RETRY_DELAYS", (0, 0))
+    monkeypatch.setattr(podcast_upstream, "PODCAST_RETRY_DELAYS", (0,))
 
-    # Existing tests exercise the pass-through path. Force cache misses and
-    # suppress the background download task so assertions stay focused on the
-    # streaming response.
-    def _cache_miss(episode_id):
-        return False
 
-    async def _ignore_background_download(*args, **kwargs):
-        return None
+def test_podcast_upstream_uses_bounded_first_byte_budget():
+    assert podcast_upstream.PODCAST_MEDIA_TIMEOUT.connect == 10.0
+    assert podcast_upstream.PODCAST_MEDIA_TIMEOUT.read == 20.0
+    assert podcast_upstream.PODCAST_RETRY_DELAYS == (0.25,)
+    assert podcast_upstream.PODCAST_FIRST_BYTE_DEADLINE_SECONDS == 30.0
 
-    monkeypatch.setattr(router.podcast_file_store, "is_complete", _cache_miss)
+
+@pytest.mark.asyncio
+async def test_podcast_upstream_enforces_total_first_byte_deadline(monkeypatch):
+    class SlowFakeClient(_FakeClient):
+        async def send(self, req, stream=True):
+            self.requests.append(req)
+            await asyncio.Event().wait()
+
+    _FakeClient.instances = []
+    monkeypatch.setattr(podcast_upstream.httpx, "AsyncClient", SlowFakeClient)
     monkeypatch.setattr(
-        router.podcast_file_store,
-        "need_download",
-        _ignore_background_download,
+        podcast_upstream,
+        "PODCAST_FIRST_BYTE_DEADLINE_SECONDS",
+        0.01,
     )
+
+    with pytest.raises(HTTPException) as exc:
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/slow.mp3",
+            headers={"Range": "bytes=0-1048575"},
+            episode_id=42,
+        )
+
+    assert exc.value.status_code == 504
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
+async def test_podcast_upstream_logs_structured_timings_without_credentials(
+    monkeypatch,
+    caplog,
+):
+    _patch_httpx(monkeypatch)
+    _FakeClient.send_results = [
+        _FakeStreamResponse(
+            status_code=206,
+            headers={
+                "Content-Length": "1",
+                "Content-Range": "bytes 0-0/2",
+            },
+            chunks=[b"x"],
+        )
+    ]
+
+    with caplog.at_level(logging.INFO, logger=podcast_upstream.__name__):
+        client, response = await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/audio.mp3?token=do-not-log",
+            headers={"Range": "bytes=0-0"},
+            episode_id=42,
+        )
+    await response.aclose()
+    await client.aclose()
+
+    log_text = caplog.text
+    assert "episode_id=42" in log_text
+    assert "upstream_host=cdn.example.com" in log_text
+    assert "requested_range=bytes=0-0" in log_text
+    assert "upstream_attempt=1/2" in log_text
+    assert "connect_latency_ms=" in log_text
+    assert "first_byte_latency_ms=" in log_text
+    assert "do-not-log" not in log_text
+
+
+@pytest.mark.asyncio
+async def test_audio_redirects_are_checked_and_re_pinned_per_hop(monkeypatch):
+    _patch_httpx(monkeypatch)
+    first = _FakeStreamResponse(
+        status_code=302,
+        headers={"location": "https://cdn2.example.com/final.mp3"},
+    )
+    second = _FakeStreamResponse(status_code=200, headers={}, chunks=[b"ok"])
+    _FakeClient.send_results = [first, second]
+
+    client, response = await podcast_upstream.send_upstream_request_with_retry(
+        method="GET",
+        audio_url="https://cdn.example.com/redirect.mp3",
+        headers={"Range": "bytes=0-1"},
+        episode_id=42,
+    )
+
+    assert _FakeClient.requests[0]["url"] == ("https://93.184.216.34/redirect.mp3")
+    assert _FakeClient.requests[0]["headers"]["Host"] == "cdn.example.com"
+    assert _FakeClient.requests[1]["url"] == ("https://93.184.216.34/final.mp3")
+    assert _FakeClient.requests[1]["headers"]["Host"] == "cdn2.example.com"
+    await response.aclose()
+    await client.aclose()
+    assert first.closed is True
+
+
+@pytest.mark.asyncio
+async def test_audio_redirect_rebuilds_client_when_proxy_mode_changes(monkeypatch):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(
+        podcast_upstream.settings, "PROXY_URL", "socks5://127.0.0.1:1080"
+    )
+    first = _FakeStreamResponse(
+        status_code=302,
+        headers={"location": "https://traffic.megaphone.fm/final.mp3"},
+    )
+    second = _FakeStreamResponse(status_code=200, headers={}, chunks=[b"ok"])
+    _FakeClient.send_results = [first, second]
+
+    client, response = await podcast_upstream.send_upstream_request_with_retry(
+        method="GET",
+        audio_url="https://cdn.example.com/redirect.mp3",
+        headers={"Range": "bytes=0-1"},
+        episode_id=42,
+    )
+
+    assert len(_FakeClient.instances) == 2
+    assert _FakeClient.instances[0].kwargs["proxy"] == "socks5://127.0.0.1:1080"
+    assert _FakeClient.instances[0].closed is True
+    assert _FakeClient.instances[1].kwargs["proxy"] is None
+    await response.aclose()
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_audio_redirect_to_private_target_is_rejected(monkeypatch):
+    _patch_httpx(monkeypatch)
+    redirect = _FakeStreamResponse(
+        status_code=302,
+        headers={"location": "http://127.0.0.1:8000/metadata"},
+    )
+    _FakeClient.send_results = [redirect]
+
+    with pytest.raises(HTTPException) as exc:
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/redirect.mp3",
+            headers={"Range": "bytes=0-1"},
+            episode_id=42,
+        )
+
+    assert exc.value.status_code == 502
+    assert redirect.closed is True
+    assert _FakeClient.instances[0].closed is True
 
 
 @pytest.mark.asyncio
@@ -251,6 +782,8 @@ async def test_download_episode_head_paths(monkeypatch):
     assert resp.headers["Content-Length"] == "123"
     assert resp.headers["Content-Type"] == "audio/mp3"
     assert resp.headers["Content-Range"] == "bytes 0-0/123"
+    assert resp.headers["Cache-Control"] == "private, no-store"
+    assert _FakeClient.requests[0]["headers"]["Accept-Encoding"] == "identity"
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=0-0"
 
     _FakeClient.send_results = [
@@ -262,6 +795,20 @@ async def test_download_episode_head_paths(monkeypatch):
     with pytest.raises(HTTPException) as metadata_exc:
         await router.download_episode_head(1, user_id="u1", db=object())
     assert metadata_exc.value.status_code == 502
+
+    encoded_response = _FakeStreamResponse(
+        status_code=206,
+        headers={
+            "Content-Encoding": "gzip",
+            "Content-Length": "1",
+            "Content-Range": "bytes 0-0/123",
+        },
+    )
+    _FakeClient.send_results = [encoded_response]
+    with pytest.raises(HTTPException) as encoding_exc:
+        await router.download_episode_head(1, user_id="u1", db=object())
+    assert encoding_exc.value.status_code == 502
+    assert encoded_response.closed is True
 
 
 @pytest.mark.asyncio
@@ -295,6 +842,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     resp = await router.download_episode(1, req, user_id="u1", db=object())
     assert resp.status_code == 206
     assert resp.headers["Content-Range"] == "bytes 0-1/2"
+    assert resp.headers["Cache-Control"] == "private, no-store"
     assert resp.media_type == "audio/mpeg"
 
     # Ensure iterator closes upstream response/client.
@@ -302,6 +850,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     async for chunk in resp.body_iterator:
         out.append(chunk)
     assert out == [b"x", b"y"]
+    assert _FakeClient.requests[-1]["headers"]["Accept-Encoding"] == "identity"
     assert _FakeClient.requests[-1]["headers"]["Range"] == "bytes=0-99"
 
     _FakeClient.stream_response = _FakeStreamResponse(
@@ -322,25 +871,47 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_download_episode_miss_does_not_start_background_download(monkeypatch):
+async def test_download_episode_rejects_encoded_range_and_closes_upstream(monkeypatch):
+    _patch_httpx(monkeypatch)
+
     async def fake_audio_url(db, episode_id):
         return "https://cdn.example.com/audio/episode.mp3"
 
-    async def fake_need_download(episode_id, upstream_url):
-        raise AssertionError("cache miss should use the current stream only")
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    encoded_response = _FakeStreamResponse(
+        status_code=206,
+        headers={
+            "Content-Encoding": "gzip",
+            "Content-Length": "2",
+            "Content-Range": "bytes 0-1/2",
+        },
+        chunks=[b"xy"],
+    )
+    _FakeClient.stream_response = encoded_response
+
+    with pytest.raises(HTTPException) as exc:
+        await router.download_episode(
+            1,
+            SimpleNamespace(headers={"range": "bytes=0-1"}),
+            user_id="u1",
+            db=object(),
+        )
+
+    assert exc.value.status_code == 502
+    assert encoded_response.closed is True
+    assert _FakeClient.instances[-1].closed is True
+
+
+@pytest.mark.asyncio
+async def test_download_episode_uses_direct_development_passthrough(monkeypatch):
+    async def fake_audio_url(db, episode_id):
+        return "https://cdn.example.com/audio/episode.mp3"
 
     async def fake_passthrough(*, episode_id, upstream_audio_url, client_range_header):
         return SimpleNamespace(passthrough=True)
 
-    def fail_create_task(coro, *args, **kwargs):
-        coro.close()
-        raise AssertionError("cache miss should not spawn a background download")
-
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
-    monkeypatch.setattr(router.podcast_file_store, "is_complete", lambda _episode_id: False)
-    monkeypatch.setattr(router.podcast_file_store, "need_download", fake_need_download)
     monkeypatch.setattr(router, "_passthrough_response", fake_passthrough)
-    monkeypatch.setattr(router.asyncio, "create_task", fail_create_task)
 
     response = await router.download_episode(
         42,
@@ -374,8 +945,9 @@ async def test_download_episode_normalizes_spotify_megaphone_tracking_url(monkey
         chunks.append(chunk)
 
     assert _FakeClient.requests[0]["url"] == (
-        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        "https://93.184.216.34/SIXMSB8901989881.mp3"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "traffic.megaphone.fm"
 
 
 @pytest.mark.asyncio
@@ -383,7 +955,9 @@ async def test_download_episode_forwards_range_when_tracking_url_is_normalized(
     monkeypatch,
 ):
     _patch_httpx(monkeypatch)
-    monkeypatch.setattr(podcast_upstream.settings, "PROXY_URL", "socks5://127.0.0.1:1080")
+    monkeypatch.setattr(
+        podcast_upstream.settings, "PROXY_URL", "socks5://127.0.0.1:1080"
+    )
 
     async def fake_audio_url(db, episode_id):
         return (
@@ -401,8 +975,9 @@ async def test_download_episode_forwards_range_when_tracking_url_is_normalized(
     )
 
     assert _FakeClient.requests[0]["url"] == (
-        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        "https://93.184.216.34/SIXMSB8901989881.mp3"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "traffic.megaphone.fm"
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=100-199"
     assert _FakeClient.instances[0].kwargs["proxy"] is None
 
@@ -425,8 +1000,9 @@ async def test_download_episode_leaves_unrelated_audio_url_unchanged(monkeypatch
         chunks.append(chunk)
 
     assert _FakeClient.requests[0]["url"] == (
-        "https://cdn.example.com/audio/episode.mp3?keep=1"
+        "https://93.184.216.34/audio/episode.mp3?keep=1"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "cdn.example.com"
 
 
 @pytest.mark.asyncio
@@ -496,8 +1072,9 @@ async def test_download_episode_no_range_consumes_normalized_upstream_chunks(
 
     assert chunks == [b"x", b"y"]
     assert _FakeClient.requests[0]["url"] == (
-        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        "https://93.184.216.34/SIXMSB8901989881.mp3"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "traffic.megaphone.fm"
     assert _FakeClient.requests[0]["headers"]["Range"].startswith("bytes=0-")
     assert _FakeClient.instances[0].closed is True
 
@@ -579,7 +1156,6 @@ async def test_download_episode_exhausted_errors_map_to_http_status(monkeypatch)
     _FakeClient.send_results = [
         httpx.RemoteProtocolError("no response"),
         httpx.RemoteProtocolError("no response"),
-        httpx.RemoteProtocolError("no response"),
     ]
     with pytest.raises(HTTPException) as protocol_exc:
         await router.download_episode(
@@ -591,7 +1167,6 @@ async def test_download_episode_exhausted_errors_map_to_http_status(monkeypatch)
     assert protocol_exc.value.status_code == 502
 
     _FakeClient.send_results = [
-        httpx.ReadTimeout("slow upstream"),
         httpx.ReadTimeout("slow upstream"),
         httpx.ReadTimeout("slow upstream"),
     ]

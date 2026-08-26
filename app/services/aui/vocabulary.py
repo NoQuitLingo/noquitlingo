@@ -1,9 +1,9 @@
-import asyncio
 import uuid
 import copy
 import logging
 from typing import Any, List, AsyncGenerator
 
+from app.services.aui import timing as aui_timing
 from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
@@ -156,7 +156,7 @@ class VocabularyMixin:
             target_level=user_level,
         )
 
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         current_state = {
             "component": component,
@@ -173,7 +173,7 @@ class VocabularyMixin:
             yield StateDeltaEvent(delta=[patch_op])
 
             current_state["props"]["words"].append(word_obj)
-            await asyncio.sleep(delay_per_card)
+            await aui_timing.delay(delay_per_card)
 
         yield StreamEndEvent(session_id=session_id)
 
@@ -215,7 +215,7 @@ class VocabularyMixin:
             target_level=user_level,
         )
 
-        await asyncio.sleep(1.0)
+        await aui_timing.delay(1.0)
 
         current_props = copy.deepcopy(props)
 
@@ -244,7 +244,7 @@ class VocabularyMixin:
             yield create_state_diff(old_doc, new_doc)
 
             current_props = new_props
-            await asyncio.sleep(1.0)
+            await aui_timing.delay(1.0)
 
         yield StreamEndEvent(session_id=session_id)
 
@@ -325,7 +325,7 @@ class VocabularyMixin:
             target_level=user_level,
         )
 
-        await asyncio.sleep(0.3)
+        await aui_timing.delay(0.3)
 
         # 2. Lookup word in registered dictionaries
         try:
@@ -442,7 +442,7 @@ class VocabularyMixin:
             current_state,
         )
 
-        await asyncio.sleep(0.2)
+        await aui_timing.delay(0.2)
 
         for ctx in all_contexts:
             new_props = copy.deepcopy(current_state["props"])
@@ -460,7 +460,7 @@ class VocabularyMixin:
             yield create_state_diff(current_state, new_state)
 
             current_state = new_state
-            await asyncio.sleep(delay_per_context)
+            await aui_timing.delay(delay_per_context)
 
         yield StreamEndEvent(session_id=session_id)
 
@@ -474,7 +474,7 @@ class VocabularyMixin:
             session_id=session_id, metadata={"intention": "ldoce_lookup", "word": word}
         )
 
-        await asyncio.sleep(0.3)
+        await aui_timing.delay(0.3)
 
         try:
             source_entries = await _lookup_dictionary_entries(word)
@@ -514,7 +514,7 @@ class VocabularyMixin:
             ui=current_state,
             fallback_text=f"Looking up {word}...",
         )
-        await asyncio.sleep(0.3)
+        await aui_timing.delay(0.3)
 
         for source_name, entry in source_entries:
             prev_state = copy.deepcopy(current_state)
@@ -591,6 +591,6 @@ class VocabularyMixin:
 
             yield create_state_diff(prev_state, current_state)
 
-            await asyncio.sleep(0.5)
+            await aui_timing.delay(0.5)
 
         yield StreamEndEvent(session_id=session_id)

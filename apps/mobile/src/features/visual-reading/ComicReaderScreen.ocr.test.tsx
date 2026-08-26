@@ -1,7 +1,12 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
@@ -11,6 +16,27 @@ const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn().mockResolvedValue(null),
   setItem: vi.fn().mockResolvedValue(undefined),
   removeItem: vi.fn().mockResolvedValue(undefined),
+}));
+const highlightStateMocks = vi.hoisted(() => ({
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+}));
+const comicWorkletMocks = vi.hoisted(() => ({
+  scheduleOnRN: vi.fn(
+    (callback: (...args: unknown[]) => unknown, ...args: unknown[]) =>
+      callback(...args),
+  ),
+}));
+const comicAnimationMocks = vi.hoisted(() => ({
+  withSpring: vi.fn(<T,>(value: T) => value),
+  withTiming: vi.fn(
+    <T,>(value: T, _config?: unknown, callback?: (finished: boolean) => void) =>
+      value,
+  ),
 }));
 
 vi.hoisted(() => {
@@ -23,6 +49,16 @@ vi.hoisted(() => {
 
 vi.mock("expo-crypto", () => ({
   randomUUID: vi.fn(() => "test-uuid"),
+}));
+
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: comicWorkletMocks.scheduleOnRN,
+}));
+
+vi.mock("react-native-reanimated", async () => ({
+  ...(await import("../../test/reactNativeReanimatedMock")),
+  withSpring: comicAnimationMocks.withSpring,
+  withTiming: comicAnimationMocks.withTiming,
 }));
 
 const comicReaderMocks = vi.hoisted(() => ({
@@ -39,7 +75,7 @@ const comicReaderMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   accessToken: "image-token",
   refreshAccessToken: vi.fn(),
-  handleWordClick: vi.fn(),
+  openLookup: vi.fn(),
   closeInspector: vi.fn(),
   changeExplainStyle: vi.fn(),
   generateImage: vi.fn(),
@@ -49,6 +85,7 @@ const comicReaderMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: vi.fn(),
   useRouter: () => ({
     back: comicReaderMocks.back,
     replace: comicReaderMocks.replace,
@@ -88,8 +125,14 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+  createVisualTextRegionLearningContextSurface: vi.fn((surface) => surface),
   notifyContentProgressChanged: vi.fn(),
+}));
+
+vi.mock("../../lib/activeWordbookSnapshot", () => ({
+  useEffectiveHighlightSets: () => highlightStateMocks,
 }));
 
 vi.mock("../../components/DictionaryModal", () => ({
@@ -109,7 +152,9 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     generatedImage: null,
     isGeneratingImage: false,
     imagePrompt: null,
-    handleWordClick: comicReaderMocks.handleWordClick,
+    contextualLookupSession: null,
+    conversation: undefined,
+    openLookup: comicReaderMocks.openLookup,
     closeInspector: comicReaderMocks.closeInspector,
     changeExplainStyle: comicReaderMocks.changeExplainStyle,
     generateImage: comicReaderMocks.generateImage,
@@ -117,8 +162,10 @@ vi.mock("../../hooks/useWordExplainer", () => ({
 }));
 
 vi.mock("../../utils/ttsAudio", () => ({
-  playAuthenticatedTts: vi.fn(),
-  stopTtsPlayback: vi.fn(),
+  TtsPlaybackSession: class MockTtsPlaybackSession {
+    play = vi.fn(async () => undefined);
+    stop = vi.fn(async () => undefined);
+  },
 }));
 
 vi.mock("../../utils/analyticsTracker", () => ({
@@ -214,25 +261,6 @@ const multilineOcrResponse = {
   },
 };
 
-const unfamiliarHighlightsResponse = {
-  items: [
-    {
-      text: "hello",
-      item_type: "word",
-      encounter_count: 1,
-      source_types: ["comic"],
-      in_review_queue: false,
-      review_repetition: 0,
-      exposure_count: 1,
-      huh_count: 0,
-      sample_contexts: [],
-    },
-  ],
-  total: 1,
-  limit: 500,
-  offset: 0,
-};
-
 describe("ComicReaderScreen OCR", () => {
   const renderReaderAndFlushEffects = async (element: React.ReactElement) => {
     const rendered = renderWithProviders(element);
@@ -244,6 +272,12 @@ describe("ComicReaderScreen OCR", () => {
   };
 
   beforeEach(() => {
+    highlightStateMocks.studyWordSet = new Set();
+    highlightStateMocks.studyPhraseSet = new Set();
+    highlightStateMocks.wordbookWordSet = new Set();
+    highlightStateMocks.wordbookPhraseSet = new Set();
+    highlightStateMocks.masteredWordSet = new Set();
+    highlightStateMocks.masteredPhraseSet = new Set();
     Object.values(comicReaderMocks).forEach((value) => {
       if (typeof value === "function" && "mockReset" in value) {
         value.mockReset();
@@ -282,50 +316,208 @@ describe("ComicReaderScreen OCR", () => {
       source_type: "pdf",
       target: { kind: "page" as const, id: "0", index: 0 },
     });
-    comicReaderMocks.apiGet.mockImplementation(() => new Promise(() => undefined));
+    comicReaderMocks.apiGet.mockImplementation(
+      () => new Promise(() => undefined),
+    );
     comicReaderMocks.accessToken = "image-token";
     mobileStorageAsync.getItem.mockReset();
     mobileStorageAsync.setItem.mockReset();
     mobileStorageAsync.getItem.mockResolvedValue(null);
     mobileStorageAsync.setItem.mockResolvedValue(undefined);
+    comicAnimationMocks.withSpring.mockClear();
+    comicAnimationMocks.withTiming.mockClear();
+    comicWorkletMocks.scheduleOnRN.mockClear();
   });
 
-  it("opens an inline OCR text panel from ready overlay regions and routes selected words to dictionary lookup", async () => {
+  it("commits exactly one navigation in each swipe direction", async () => {
+    comicReaderMocks.getComicBundle.mockResolvedValueOnce({
+      ...comicBundle,
+      blocks: [
+        comicBundle.blocks[0],
+        {
+          type: "image",
+          page_index: 1,
+          image_path: "pages/1",
+          image_width: 1200,
+          image_height: 1800,
+          alt: "Page 2",
+        },
+      ],
+    });
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
+    const swipeSurface = await screen.findByTestId("comic-page-swipe-surface");
+    const composedGesture = swipeSurface.props.gesture as {
+      __gestures: Array<{
+        __handlers: {
+          onStart?: () => void;
+          onUpdate: (event: { translationX: number }) => void;
+          onEnd: (event: {
+            translationX: number;
+            translationY: number;
+            velocityX: number;
+          }) => void;
+          onFinalize?: () => void;
+        };
+        __type: string;
+      }>;
+    };
+    const pageSwipeGesture = composedGesture.__gestures.at(-1);
+
+    expect(pageSwipeGesture?.__type).toBe("Pan");
+    comicAnimationMocks.withSpring.mockClear();
+    comicAnimationMocks.withTiming.mockClear();
+    act(() => {
+      pageSwipeGesture?.__handlers.onStart?.();
+      pageSwipeGesture?.__handlers.onUpdate({ translationX: -72 });
+      pageSwipeGesture?.__handlers.onEnd({
+        translationX: -72,
+        translationY: 4,
+        velocityX: -200,
+      });
+      pageSwipeGesture?.__handlers.onFinalize?.();
+    });
+
+    expect(comicAnimationMocks.withTiming).toHaveBeenCalledTimes(1);
+    expect(comicAnimationMocks.withSpring).not.toHaveBeenCalled();
+    const finishAnimation = comicAnimationMocks.withTiming.mock.calls[0]?.[2];
+    expect(finishAnimation).toEqual(expect.any(Function));
+    act(() => {
+      finishAnimation?.(true);
+    });
+    expect(comicWorkletMocks.scheduleOnRN).toHaveBeenCalledTimes(1);
+    expect(comicWorkletMocks.scheduleOnRN.mock.calls[0]?.[1]).toBe(1);
+    expect(comicAnimationMocks.withSpring).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByLabelText("Show comic controls"));
+    fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+
     await waitFor(() => {
-      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+      expect(screen.getAllByText("Page 2/2").length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText("Loading page image...")).toBeNull();
+
+    const updatedSwipeSurface = screen.getByTestId("comic-page-swipe-surface");
+    const updatedComposedGesture = updatedSwipeSurface.props
+      .gesture as typeof composedGesture;
+    const previousPageGesture = updatedComposedGesture.__gestures.at(-1);
+    comicAnimationMocks.withSpring.mockClear();
+    comicAnimationMocks.withTiming.mockClear();
+    comicWorkletMocks.scheduleOnRN.mockClear();
+
+    act(() => {
+      previousPageGesture?.__handlers.onStart?.();
+      previousPageGesture?.__handlers.onUpdate({ translationX: 72 });
+      previousPageGesture?.__handlers.onEnd({
+        translationX: 72,
+        translationY: 4,
+        velocityX: 200,
+      });
+      previousPageGesture?.__handlers.onFinalize?.();
     });
 
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    expect(comicAnimationMocks.withSpring).not.toHaveBeenCalled();
+    expect(comicAnimationMocks.withTiming).toHaveBeenCalledTimes(1);
+    const finishPreviousAnimation =
+      comicAnimationMocks.withTiming.mock.calls[0]?.[2];
+    act(() => {
+      finishPreviousAnimation?.(true);
     });
+    expect(comicWorkletMocks.scheduleOnRN).toHaveBeenCalledTimes(1);
+    expect(comicWorkletMocks.scheduleOnRN.mock.calls[0]?.[1]).toBe(-1);
+  });
 
-    expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
-    expect(screen.getByText("Hello from OCR")).toBeTruthy();
+  it(
+    "opens an inline OCR text panel from ready overlay regions and routes selected words to dictionary lookup",
+    async () => {
+      const { default: ComicReaderScreen } =
+        await import("./ComicReaderScreen");
 
-    await act(async () => {
-      fireEvent.press(screen.getByText("Hello"));
-    });
+      await renderReaderAndFlushEffects(
+        <ComicReaderScreen itemId="book-one" />,
+      );
 
-    expect(comicReaderMocks.handleWordClick).toHaveBeenCalledWith(
-      "Hello",
-      "Hello from OCR",
-      "Hello",
-      { sourceType: "comic", sourceId: "comic:book-one:0" },
-    );
-    expect(
-      comicReaderMocks.DictionaryModal.mock.calls.some(([props]) => {
-        return (
-          props.visible === true &&
-          props.lookupSourceMeta?.sourceType === "comic" &&
-          props.lookupSourceMeta?.sourceId === "comic:book-one:0"
-        );
-      }),
-    ).toBe(true);
-  }, COMIC_READER_OCR_FLOW_TIMEOUT_MS);
+      await waitFor(() => {
+        expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+      });
+
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+      });
+
+      expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
+      expect(screen.getByText("Hello from OCR")).toBeTruthy();
+
+      await act(async () => {
+        fireEvent.press(screen.getByText("Hello"));
+      });
+
+      expect(comicReaderMocks.openLookup).toHaveBeenCalledWith({
+        text: "Hello",
+        sentence: "Hello from OCR",
+        keyWord: "Hello",
+        sceneKind: "comic",
+        source: {
+          sourceType: "comic",
+          resourceId: "comic:book-one:0",
+          sourceId: "comic:book-one:0:page:0:region:region-1",
+          sourceTitle: "Book One",
+        },
+        location: { pageIndex: 0 },
+        contextWindow: [{ text: "Hello from OCR" }],
+        lookupOrigin: undefined,
+      });
+      expect(
+        comicReaderMocks.DictionaryModal.mock.calls.some(([props]) => {
+          return (
+            props.visible === true &&
+            props.lookupSourceMeta?.sourceType === "comic" &&
+            props.lookupSourceMeta?.sourceId === "comic:book-one:0"
+          );
+        }),
+      ).toBe(true);
+    },
+    COMIC_READER_OCR_FLOW_TIMEOUT_MS,
+  );
+
+  it(
+    "routes visual PDF OCR selections through a bounded PDF lookup session",
+    async () => {
+      const { PdfReaderScreen } = await import("./ComicReaderScreen");
+
+      await renderReaderAndFlushEffects(<PdfReaderScreen itemId="pdf-one" />);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
+      });
+
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+      });
+      await act(async () => {
+        fireEvent.press(screen.getByText("Hello"));
+      });
+
+      expect(comicReaderMocks.openLookup).toHaveBeenCalledWith({
+        text: "Hello",
+        sentence: "Hello from OCR",
+        keyWord: "Hello",
+        sceneKind: "pdf",
+        source: {
+          sourceType: "pdf",
+          resourceId: "pdf:pdf-one:0",
+          sourceId: "pdf:pdf-one:0:page:0:region:region-1",
+          sourceTitle: "PDF One",
+        },
+        location: { pageIndex: 0 },
+        contextWindow: [{ text: "Hello from OCR" }],
+        lookupOrigin: undefined,
+      });
+    },
+    COMIC_READER_OCR_FLOW_TIMEOUT_MS,
+  );
 
   it("closes the OCR text panel on outside press while keeping overlay regions active", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
@@ -367,7 +559,7 @@ describe("ComicReaderScreen OCR", () => {
       fireEvent.press(screen.getByText("Hello"));
     });
 
-    expect(comicReaderMocks.handleWordClick).toHaveBeenCalled();
+    expect(comicReaderMocks.openLookup).toHaveBeenCalled();
     expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
   });
 
@@ -384,14 +576,14 @@ describe("ComicReaderScreen OCR", () => {
       fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
     });
 
-    const tokenStyle = StyleSheet.flatten(screen.getByText("Hello").props.style) as
-      | Record<string, unknown>
-      | undefined;
+    const tokenStyle = StyleSheet.flatten(
+      screen.getByText("Hello").props.style,
+    ) as Record<string, unknown> | undefined;
     expect(tokenStyle?.textDecorationLine).not.toBe("underline");
   });
 
   it("highlights unfamiliar OCR words without stacking a text underline", async () => {
-    comicReaderMocks.apiGet.mockResolvedValueOnce(unfamiliarHighlightsResponse);
+    highlightStateMocks.studyWordSet = new Set(["hello"]);
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
@@ -405,9 +597,9 @@ describe("ComicReaderScreen OCR", () => {
     });
 
     await waitFor(() => {
-      const tokenStyle = StyleSheet.flatten(screen.getByText("Hello").props.style) as
-        | Record<string, unknown>
-        | undefined;
+      const tokenStyle = StyleSheet.flatten(
+        screen.getByText("Hello").props.style,
+      ) as Record<string, unknown> | undefined;
       expect(tokenStyle?.borderBottomColor).toBe(
         colorTokens.learning.wordHighlightBorder,
       );
@@ -417,7 +609,9 @@ describe("ComicReaderScreen OCR", () => {
   });
 
   it("uses compact OCR text without provider line breaks for lookup context", async () => {
-    comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(multilineOcrResponse);
+    comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(
+      multilineOcrResponse,
+    );
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
@@ -432,7 +626,9 @@ describe("ComicReaderScreen OCR", () => {
 
     await act(async () => {
       fireEvent.press(
-        screen.getByLabelText(/OCR region SHIVER MY\s+MIZZEN MAST\s+BUT HE'S A RUM UN/),
+        screen.getByLabelText(
+          /OCR region SHIVER MY\s+MIZZEN MAST\s+BUT HE'S A RUM UN/,
+        ),
       );
     });
 
@@ -440,12 +636,21 @@ describe("ComicReaderScreen OCR", () => {
       fireEvent.press(screen.getByText("SHIVER"));
     });
 
-    expect(comicReaderMocks.handleWordClick).toHaveBeenCalledWith(
-      "SHIVER",
-      "SHIVER MY MIZZEN MAST BUT HE'S A RUM UN",
-      "SHIVER",
-      { sourceType: "comic", sourceId: "comic:book-one:0" },
-    );
+    expect(comicReaderMocks.openLookup).toHaveBeenCalledWith({
+      text: "SHIVER",
+      sentence: "SHIVER MY MIZZEN MAST BUT HE'S A RUM UN",
+      keyWord: "SHIVER",
+      sceneKind: "comic",
+      source: {
+        sourceType: "comic",
+        resourceId: "comic:book-one:0",
+        sourceId: "comic:book-one:0:page:0:region:region-1",
+        sourceTitle: "Book One",
+      },
+      location: { pageIndex: 0 },
+      contextWindow: [{ text: "SHIVER MY MIZZEN MAST BUT HE'S A RUM UN" }],
+      lookupOrigin: undefined,
+    });
   });
 
   it("renders ready OCR overlay regions in scroll mode", async () => {
@@ -496,7 +701,9 @@ describe("ComicReaderScreen OCR", () => {
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Show PDF controls"));
     });
-    expect(screen.getByLabelText("Scan current PDF page with OCR")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Scan current PDF page with OCR"),
+    ).toBeTruthy();
     expect(screen.queryByLabelText("Show comic controls")).toBeNull();
   });
 
@@ -547,7 +754,9 @@ describe("ComicReaderScreen OCR", () => {
   });
 
   it("does not enlarge OCR overlay regions below the mapped text box", async () => {
-    comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(smallHeightOcrResponse);
+    comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(
+      smallHeightOcrResponse,
+    );
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
@@ -558,7 +767,10 @@ describe("ComicReaderScreen OCR", () => {
       expect(region).toBeTruthy();
     });
 
-    const style = StyleSheet.flatten(region!.props.style) as Record<string, unknown>;
+    const style = StyleSheet.flatten(region!.props.style) as Record<
+      string,
+      unknown
+    >;
     expect(style.minHeight).toBeUndefined();
     expect(style.top).toBe(-1);
     expect(style.height).toBeLessThan(18);
@@ -575,7 +787,10 @@ describe("ComicReaderScreen OCR", () => {
       expect(region).toBeTruthy();
     });
 
-    const style = StyleSheet.flatten(region!.props.style) as Record<string, unknown>;
+    const style = StyleSheet.flatten(region!.props.style) as Record<
+      string,
+      unknown
+    >;
     expect(style.left).toBeLessThan(39);
     expect(style.top).toBeLessThan(188);
     expect(style.width).toBeGreaterThan(117);

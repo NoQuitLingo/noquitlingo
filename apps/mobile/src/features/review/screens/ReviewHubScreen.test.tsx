@@ -1,7 +1,12 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
 import { StyleSheet } from "react-native";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
@@ -13,9 +18,11 @@ const reviewHubMocks = vi.hoisted(() => {
   };
   return {
     getSentenceQueue: vi.fn(),
+    getReadingQueue: vi.fn(),
     getContentQueue: vi.fn(),
     push: vi.fn(),
     searchParams: {} as Record<string, string>,
+    focusCallbacks: new Set<() => void | (() => void)>(),
     settingsState,
     setLastReviewMode: vi.fn((mode: string | null) => {
       settingsState.lastReviewMode = mode;
@@ -27,8 +34,11 @@ vi.mock("@lumoralingo/api", () => ({
   reviewApi: {
     getQueue: reviewHubMocks.getSentenceQueue,
   },
+  readingReviewApi: {
+    getQueue: reviewHubMocks.getReadingQueue,
+  },
   contentReviewApi: {
-    getQueue: reviewHubMocks.getContentQueue,
+    getPodcastQueue: reviewHubMocks.getContentQueue,
   },
 }));
 
@@ -43,7 +53,16 @@ vi.mock("@lumoralingo/store", () => ({
 }));
 
 vi.mock("expo-router", () => ({
-  useFocusEffect: (callback: () => void) => callback(),
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    React.useEffect(() => {
+      reviewHubMocks.focusCallbacks.add(callback);
+      const cleanup = callback();
+      return () => {
+        reviewHubMocks.focusCallbacks.delete(callback);
+        if (typeof cleanup === "function") cleanup();
+      };
+    }, [callback]);
+  },
   useLocalSearchParams: () => reviewHubMocks.searchParams,
   useRouter: () => ({
     push: reviewHubMocks.push,
@@ -66,7 +85,11 @@ vi.mock("expo-image", () => ({
     contentFit?: string;
     source?: { uri?: string };
   }) => {
-    return React.createElement("Text", null, `${source?.uri || ""}:${contentFit || ""}`);
+    return React.createElement(
+      "Text",
+      null,
+      `${source?.uri || ""}:${contentFit || ""}`,
+    );
   },
 }));
 
@@ -99,9 +122,11 @@ describe("ReviewHubScreen", () => {
 
   beforeEach(() => {
     reviewHubMocks.getSentenceQueue.mockReset();
+    reviewHubMocks.getReadingQueue.mockReset();
     reviewHubMocks.getContentQueue.mockReset();
     reviewHubMocks.push.mockReset();
     reviewHubMocks.setLastReviewMode.mockClear();
+    reviewHubMocks.focusCallbacks.clear();
     reviewHubMocks.searchParams = {};
     reviewHubMocks.settingsState.lastReviewMode = null;
 
@@ -113,46 +138,45 @@ describe("ReviewHubScreen", () => {
           sentence_text: "Sentence preview should not be rendered on the hub.",
           source_title: "It Doesn't Have to Be Crazy at Work",
           chapter_title: "It's Crazy at Work",
-          cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
+          cover_url:
+            "/api/content/asset?source_id=local-book:book:0&path=cover",
         },
       ],
     });
-    reviewHubMocks.getContentQueue.mockImplementation((type: string) => {
-      if (type === "reading") {
-        return Promise.resolve({
-          due_count: 1,
-          total_count: 2,
-          items: [
-            {
-              id: 12,
-              title: "Chapter 1",
-              subtitle: "50e4830c9f80152e",
-              content_scope_id: "epub:book:0",
-              metadata: {
-                source_title: "It Doesn't Have to Be Crazy at Work",
-                thumbnail_url: "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
-                image_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
-              },
-            },
-          ],
-        });
-      }
-
-      return Promise.resolve({
-        due_count: 1,
-        total_count: 1,
-        items: [
-          {
-            id: 44,
-            title: "Episode 1",
-            subtitle: "Podcast",
-            content_scope_id: "podcast:episode:1",
-            metadata: {
-              image_url: "/api/content/asset?source_id=podcast:episode:1&path=cover",
-            },
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 1,
+      total_count: 2,
+      items: [
+        {
+          id: 12,
+          title: "Chapter 1",
+          subtitle: "50e4830c9f80152e",
+          unit_source_id: "epub:book:0",
+          metadata: {
+            source_title: "It Doesn't Have to Be Crazy at Work",
+            thumbnail_url:
+              "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+            image_url:
+              "/api/content/asset?source_id=local-book:book:0&path=cover",
           },
-        ],
-      });
+        },
+      ],
+    });
+    reviewHubMocks.getContentQueue.mockResolvedValue({
+      due_count: 1,
+      total_count: 1,
+      items: [
+        {
+          id: 44,
+          title: "Episode 1",
+          subtitle: "Podcast",
+          content_scope_id: "podcast:episode:1",
+          metadata: {
+            image_url:
+              "/api/content/asset?source_id=podcast:episode:1&path=cover",
+          },
+        },
+      ],
     });
   });
 
@@ -178,27 +202,64 @@ describe("ReviewHubScreen", () => {
     expect(screen.queryByText("Ready")).toBeNull();
     expect(screen.queryByText("Choose a review mode")).toBeNull();
     expect(screen.queryByText("Review settings")).toBeNull();
-    expect(screen.queryByText("Sentence SM-2")).toBeNull();
+    expect(screen.queryByText("Sentence Algorithm")).toBeNull();
     expect(screen.queryByText("Open Sentence Review")).toBeNull();
     expect(
       screen.queryByText("Sentence preview should not be rendered on the hub."),
     ).toBeNull();
   });
 
+  it("refreshes due counts whenever the review hub regains focus", async () => {
+    reviewHubMocks.searchParams = { tab: "reading" };
+    await renderReviewHubAndFlushEffects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue article review")).toBeTruthy();
+    });
+    const initialReadingQueueCalls =
+      reviewHubMocks.getReadingQueue.mock.calls.length;
+
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 2,
+      items: [],
+    });
+
+    await act(async () => {
+      reviewHubMocks.focusCallbacks.forEach((callback) => callback());
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(reviewHubMocks.getReadingQueue).toHaveBeenCalledTimes(
+        initialReadingQueueCalls + 1,
+      );
+      expect(
+        screen.getAllByText("Article queue is clear").length,
+      ).toBeGreaterThan(0);
+    });
+  });
+
   it("uses unified badge styling on the review cover", async () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getByText("SM-2 Recall")).toBeTruthy();
+      expect(screen.getByText("Active Recall")).toBeTruthy();
     });
 
-    expect(screen.getByTestId("review-cover-eyebrow-text-sentence").props.className).toBe(
+    expect(
+      screen.getByTestId("review-cover-eyebrow-text-sentence").props.className,
+    ).toBe(
       screen.getByTestId("review-cover-status-text-sentence").props.className,
     );
-    expect(screen.getByTestId("review-cover-eyebrow-text-sentence").props.className).toContain(
-      "text-text-primary",
-    );
-    expect(screen.getByTestId("review-cover-caption-text-sentence").props.numberOfLines).toBe(1);
+    expect(
+      screen.getByTestId("review-cover-eyebrow-text-sentence").props.className,
+    ).toContain("text-text-primary");
+    expect(
+      screen.getByTestId("review-cover-caption-text-sentence").props
+        .numberOfLines,
+    ).toBe(1);
   });
 
   it("puts the source name in the article cover caption and expands it on press", async () => {
@@ -211,17 +272,21 @@ describe("ReviewHubScreen", () => {
     fireEvent.press(screen.getByText("Article"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("review-cover-caption-text-reading").props.children).toBe(
-        "It Doesn't Have to Be Crazy at Work",
-      );
+      expect(
+        screen.getByTestId("review-cover-caption-text-reading").props.children,
+      ).toBe("It Doesn't Have to Be Crazy at Work");
     });
     const badge = screen.getByTestId("review-cover-caption-reading");
     expect(badge.props.style).toContainEqual({ maxWidth: 170 });
     fireEvent.press(badge);
-    expect(screen.getByTestId("review-cover-caption-reading").props.style).toContainEqual({
+    expect(
+      screen.getByTestId("review-cover-caption-reading").props.style,
+    ).toContainEqual({
       maxWidth: 188,
     });
-    expect(screen.getAllByText("It Doesn't Have to Be Crazy at Work").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("It Doesn't Have to Be Crazy at Work").length,
+    ).toBeGreaterThan(0);
   });
 
   it("routes the visible hub actions", async () => {
@@ -247,6 +312,11 @@ describe("ReviewHubScreen", () => {
 
   it("shows one all-clear state instead of a random empty mode", async () => {
     reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 0,
+      items: [],
+    });
     reviewHubMocks.getContentQueue.mockResolvedValue({
       due_count: 0,
       total_count: 0,
@@ -256,7 +326,9 @@ describe("ReviewHubScreen", () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getAllByText("No review items right now").length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("No review items right now").length,
+      ).toBeGreaterThanOrEqual(1);
     });
 
     expect(screen.getByText("All caught up")).toBeTruthy();
@@ -275,6 +347,11 @@ describe("ReviewHubScreen", () => {
 
   it("keeps mode tabs available for clear Article and Podcast summaries", async () => {
     reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 1, items: [] });
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 3,
+      items: [],
+    });
     reviewHubMocks.getContentQueue.mockResolvedValue({
       due_count: 0,
       total_count: 3,
@@ -289,7 +366,9 @@ describe("ReviewHubScreen", () => {
 
     fireEvent.press(screen.getByText("Article"));
 
-    expect(screen.getAllByText("Article queue is clear").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText("Article queue is clear").length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Open library")).toBeTruthy();
     expect(screen.getByText("Nothing due for this mode")).toBeTruthy();
     expect(screen.queryByText("Queue status")).toBeNull();
@@ -370,7 +449,8 @@ describe("ReviewHubScreen", () => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
     });
 
-    const pagerGesture = screen.getByTestId("review-mode-pager").props.gesture as {
+    const pagerGesture = screen.getByTestId("review-mode-pager").props
+      .gesture as {
       __handlers: {
         onEnd: (event: { translationX: number; velocityX: number }) => void;
       };
@@ -421,7 +501,9 @@ describe("ReviewHubScreen", () => {
     });
 
     expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
-    expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
+    expect(
+      screen.getByText("It Doesn't Have to Be Crazy at Work"),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         "/api/content/asset?source_id=local-book:book:0&path=cover:contain",

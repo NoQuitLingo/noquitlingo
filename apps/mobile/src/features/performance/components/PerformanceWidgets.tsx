@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Dimensions,
   ScrollView,
@@ -9,8 +9,10 @@ import {
 } from "react-native";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { Circle, Path, Svg } from "react-native-svg";
+import { formatSeconds } from "@lumoralingo/shared";
 
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
+import { STYLE_PODCAST_EPISODE_LIST_ROW } from "../../../components/podcast/podcastStyles";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
@@ -34,8 +36,11 @@ export interface DailyStudyEntry {
   total: number;
   reading: number;
   visual_reading?: number;
+  youtube?: number;
   sentence_study: number;
   voice: number;
+  sentence_review?: number;
+  article_review?: number;
   review?: number;
   podcast?: number;
   podcast_normal?: number;
@@ -54,6 +59,7 @@ type StudyTimeSeriesKey =
   | "reading"
   | "sentence"
   | "visual"
+  | "youtube"
   | "voice"
   | "review"
   | "podcastNormal"
@@ -69,6 +75,7 @@ export const CHART_COLORS = {
   reading: colorTokens.data.studyTimeReading,
   review: colorTokens.data.studyTimeReview,
   sentence: colorTokens.data.studyTimeSentence,
+  youtube: colorTokens.data.studyTimeYoutube,
   voice: colorTokens.data.studyTimeVoice,
   podcast: colorTokens.data.studyTimePodcast,
   podcastIntensive: colorTokens.data.studyTimePodcastIntensive,
@@ -102,6 +109,79 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
+  heatmapMonthLabel: {
+    minWidth: 28,
+  },
+  podcastRankingSummary: {
+    alignItems: "center",
+    borderBottomColor: colorTokens.border.subtle,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingBottom: 9,
+    paddingHorizontal: 6,
+  },
+  podcastRankingRow: {
+    ...STYLE_PODCAST_EPISODE_LIST_ROW,
+    alignItems: "flex-start",
+    flexDirection: "row",
+    minHeight: 96,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+  },
+  podcastRankingArtworkShell: {
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 10,
+    height: 80,
+    overflow: "hidden",
+    position: "relative",
+    width: 80,
+  },
+  podcastRankingArtwork: {
+    height: 80,
+    width: 80,
+  },
+  podcastRankingBadge: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.72),
+    borderRadius: 999,
+    bottom: 5,
+    height: 24,
+    justifyContent: "center",
+    position: "absolute",
+    right: 5,
+    width: 24,
+  },
+  podcastRankingBody: {
+    flex: 1,
+    justifyContent: "space-between",
+    marginLeft: 10,
+    minHeight: 80,
+    minWidth: 0,
+  },
+  podcastRankingTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 18,
+  },
+  podcastRankingMetrics: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  podcastRankingProgressTrack: {
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 999,
+    height: 4,
+    marginTop: 6,
+    overflow: "hidden",
+  },
+  podcastRankingProgressFill: {
+    backgroundColor: CHART_COLORS.podcast,
+    borderRadius: 999,
+    height: "100%",
+  },
 });
 
 const toDateKey = (date: Date): string => {
@@ -125,15 +205,6 @@ const startOfDay = (date: Date): Date => {
 const addDays = (date: Date, days: number): Date => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   return new Date(date.getTime() + days * DAY_MS);
-};
-
-const formatSeconds = (seconds: number): string => {
-  const safeSeconds = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(safeSeconds / 3600);
-  const minutes = Math.floor((safeSeconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes === 0 && safeSeconds > 0) return `${safeSeconds}s`;
-  return `${minutes}m`;
 };
 
 const getPodcastNormalSeconds = (day: DailyStudyEntry) =>
@@ -165,6 +236,12 @@ const STUDY_TIME_SERIES: Array<{
     label: "Visual",
     color: CHART_COLORS.visual,
     getSeconds: (day) => day.visual_reading || 0,
+  },
+  {
+    key: "youtube",
+    label: "YouTube",
+    color: CHART_COLORS.youtube,
+    getSeconds: (day) => day.youtube ?? 0,
   },
   {
     key: "voice",
@@ -240,7 +317,7 @@ export const DailyTrendChart = ({
   dailyData: DailyStudyEntry[];
 }) => {
   const scrollRef = useRef<ScrollView | null>(null);
-  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
+  const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [hiddenSeries, setHiddenSeries] = useState<Set<StudyTimeSeriesKey>>(
     () => new Set(),
@@ -250,17 +327,14 @@ export const DailyTrendChart = ({
     () => [...dailyData].sort((a, b) => a.date.localeCompare(b.date)),
     [dailyData],
   );
-
-  useEffect(() => {
-    if (sortedData.length === 0) {
-      setActiveBarIndex(null);
-      return;
-    }
-    setActiveBarIndex((prev) => {
-      if (prev === null) return sortedData.length - 1;
-      return prev >= sortedData.length ? sortedData.length - 1 : prev;
-    });
-  }, [sortedData]);
+  // Resolve the default during render so the details panel is present on the
+  // first data commit instead of changing the card height in a later effect.
+  const activeBarIndex =
+    sortedData.length === 0
+      ? null
+      : selectedBarIndex === null || selectedBarIndex >= sortedData.length
+        ? sortedData.length - 1
+        : selectedBarIndex;
 
   if (sortedData.length === 0) {
     return (
@@ -317,7 +391,7 @@ export const DailyTrendChart = ({
         }}
       >
         <Text className="absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-          {Math.round(maxTotal / 60)}m
+          {formatSeconds(maxTotal)}
         </Text>
         <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
           0m
@@ -354,7 +428,7 @@ export const DailyTrendChart = ({
               return (
                 <TouchableOpacity
                   key={`${d.date}-${idx}`}
-                  onPress={() => setActiveBarIndex(idx)}
+                  onPress={() => setSelectedBarIndex(idx)}
                   activeOpacity={0.85}
                   className="items-center justify-end"
                   style={{
@@ -406,7 +480,7 @@ export const DailyTrendChart = ({
               {activeDay.label || activeDay.date}
             </Text>
             <Text className="text-text-primary text-xs font-mono font-bold">
-              TOTAL {Math.round(activeDay.total / 60)}m
+              TOTAL {formatSeconds(activeDay.total)}
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
@@ -421,7 +495,7 @@ export const DailyTrendChart = ({
                   {series.label}
                 </Text>
                 <Text className="text-[11px]" style={{ color: series.color }}>
-                  {Math.round(series.getSeconds(activeDay) / 60)}m
+                  {formatSeconds(series.getSeconds(activeDay))}
                 </Text>
               </View>
             ))}
@@ -566,7 +640,13 @@ export const LearningActivityHeatmap = ({
                 key={`month-${index}`}
                 style={{ width: blockSize, marginRight: blockGap }}
               >
-                <Text className="text-[9px] text-text-muted">{label}</Text>
+                <Text
+                  className="text-[9px] text-text-muted"
+                  numberOfLines={1}
+                  style={styles.heatmapMonthLabel}
+                >
+                  {label}
+                </Text>
               </View>
             ))}
           </View>
@@ -666,34 +746,9 @@ export const PodcastRanking = ({
   );
   const maxSeconds = Math.max(...sorted.map((item) => item.total_seconds), 1);
 
-  const rankTone = (index: number) => {
-    if (index === 0) {
-      return {
-        bg: rgbaToken(colorTokens.status.warningRgb, 0.12),
-        border: colorTokens.status.warning,
-      };
-    }
-    if (index === 1) {
-      return {
-        bg: rgbaToken(colorTokens.status.infoRgb, 0.1),
-        border: colorTokens.status.info,
-      };
-    }
-    if (index === 2) {
-      return {
-        bg: rgbaToken(colorTokens.status.successRgb, 0.1),
-        border: colorTokens.status.success,
-      };
-    }
-    return { bg: colorTokens.surface.subtle, border: colorTokens.border.default };
-  };
-
   return (
     <View>
-      <View
-        className="flex-row items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 mb-3"
-        style={nativeWindFallbacks.borderDefault}
-      >
+      <View style={styles.podcastRankingSummary}>
         <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
           Top Channels
         </Text>
@@ -709,72 +764,67 @@ export const PodcastRanking = ({
         const artworkUri = channel.image_url?.trim()
           ? resolveAssetUrl(buildPodcastFeedArtworkPath(channel.feed_id))
           : undefined;
-        const relativeSeconds = Math.max(0, channel.total_seconds) / maxSeconds;
+        const channelSeconds = Math.max(0, channel.total_seconds);
+        const relativeSeconds = channelSeconds / maxSeconds;
         const width =
-          channel.total_seconds > 0
+          channelSeconds > 0
             ? Math.max(Math.sqrt(relativeSeconds) * 100, 3)
             : 0;
         const percent =
-          totalSeconds > 0 ? (channel.total_seconds / totalSeconds) * 100 : 0;
-        const tone = rankTone(index);
+          totalSeconds > 0 ? (channelSeconds / totalSeconds) * 100 : 0;
 
         return (
           <View
             key={`${channel.feed_id}-${index}`}
-            className="rounded-2xl border border-border-default bg-surface-card px-3.5 py-3 mb-3"
-            style={nativeWindFallbacks.borderDefault}
+            style={styles.podcastRankingRow}
+            testID={`podcast-ranking-row-${channel.feed_id}`}
           >
-            <View className="flex-row items-center justify-between mb-2.5">
-              <View className="flex-row items-center flex-1 mr-2">
-                <View
-                  className="w-6 h-6 rounded-full border items-center justify-center mr-2.5"
-                  style={{ backgroundColor: tone.bg, borderColor: tone.border }}
-                >
-                  <Text className="text-[10px] font-mono font-bold text-text-primary">
-                    {index + 1}
-                  </Text>
-                </View>
-
-                <View
-                  className="w-10 h-10 rounded-lg border border-border-default bg-surface-raised overflow-hidden items-center justify-center mr-2.5"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <PodcastArtworkImage
-                    uri={artworkUri}
-                    className="h-full w-full"
-                    fallbackIconSize={16}
-                  />
-                </View>
-
-                <Text
-                  className="text-text-primary text-sm font-semibold flex-1"
-                  numberOfLines={1}
-                >
-                  {channel.title}
-                </Text>
-              </View>
-
-              <View className="items-end">
-                <Text
-                  className="text-xs font-mono font-bold"
-                  style={{ color: CHART_COLORS.podcast }}
-                >
-                  {formatSeconds(channel.total_seconds)}
-                </Text>
-                <Text className="text-[10px] font-mono text-text-muted">
-                  {percent.toFixed(1)}%
+            <View
+              style={styles.podcastRankingArtworkShell}
+              testID={`podcast-ranking-artwork-${channel.feed_id}`}
+            >
+              <PodcastArtworkImage
+                uri={artworkUri}
+                fallbackIconSize={22}
+                style={styles.podcastRankingArtwork}
+              />
+              <View
+                style={styles.podcastRankingBadge}
+                testID={`podcast-ranking-badge-${channel.feed_id}`}
+              >
+                <Text className="text-[10px] font-mono font-bold text-text-inverse">
+                  {index + 1}
                 </Text>
               </View>
             </View>
 
-            <View className="h-1.5 rounded-full bg-surface-raised overflow-hidden">
-              <View
-                className="h-full rounded-full"
-                style={{
-                  width: `${width}%`,
-                  backgroundColor: CHART_COLORS.podcast,
-                }}
-              />
+            <View style={styles.podcastRankingBody}>
+              <Text numberOfLines={2} style={styles.podcastRankingTitle}>
+                {channel.title}
+              </Text>
+
+              <View>
+                <View style={styles.podcastRankingMetrics}>
+                  <Text
+                    className="text-xs font-mono font-bold"
+                    style={{ color: CHART_COLORS.podcast }}
+                  >
+                    {formatSeconds(channelSeconds)}
+                  </Text>
+                  <Text className="text-[10px] font-mono text-text-muted">
+                    {percent.toFixed(1)}% of total
+                  </Text>
+                </View>
+
+                <View style={styles.podcastRankingProgressTrack}>
+                  <View
+                    style={[
+                      styles.podcastRankingProgressFill,
+                      { width: `${width}%` },
+                    ]}
+                  />
+                </View>
+              </View>
             </View>
           </View>
         );

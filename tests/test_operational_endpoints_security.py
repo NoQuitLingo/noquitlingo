@@ -149,6 +149,11 @@ def test_remote_log_allows_local_origin_when_base_is_unspecified(monkeypatch):
 
 def test_remote_log_allows_authenticated_request(monkeypatch):
     monkeypatch.setenv("DEBUG", "false")
+
+    async def authenticate_token(*_args, **_kwargs):
+        return type("AuthenticatedUser", (), {"id": 1})()
+
+    monkeypatch.setattr(app_factory, "authenticate_token", authenticate_token)
     app = _build_app(monkeypatch)
     client = TestClient(app)
 

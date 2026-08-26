@@ -11,6 +11,7 @@ class AnalyticsEventInput(BaseModel):
     source: str
 
     source_type: Optional[str] = None
+    source_id: Optional[str] = None
     content_id: Optional[str] = None
     session_id: Optional[str] = None
 
@@ -52,6 +53,7 @@ class AnalyticsEventRecord(BaseModel):
     action: str
     source: str
     source_type: Optional[str] = None
+    source_id: Optional[str] = None
     content_id: Optional[str] = None
     session_id: Optional[str] = None
     duration_ms: Optional[int] = None

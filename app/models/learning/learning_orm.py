@@ -17,7 +17,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.core.datetime_utils import utc_now
 from app.db.indexes import partial_index
+
+
+def _progress_activity_default(context) -> datetime:
+    updated_at = context.get_current_parameters().get("updated_at")
+    return updated_at if isinstance(updated_at, datetime) else utc_now()
 
 
 class VocabLearningLog(Base):
@@ -28,15 +34,38 @@ class VocabLearningLog(Base):
 
     __tablename__ = "vocab_learning_logs"
     __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "lookup_key",
+            name="uq_vocab_log_user_lookup_key",
+        ),
+        CheckConstraint("lookup_count >= 1", name="ck_vocab_log_lookup_count_positive"),
         Index("idx_vocab_log_user_word", "user_id", "word"),
         Index("idx_vocab_log_user_word_created", "user_id", "word", "created_at"),
-        Index("idx_vocab_log_user_created", "user_id", "created_at"),
+        Index(
+            "idx_vocab_log_user_created_id",
+            "user_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "idx_vocab_log_user_last_lookup_id",
+            "user_id",
+            "last_looked_up_at",
+            "id",
+        ),
         Index("idx_vocab_log_source", "source_type", "source_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, default="default_user", index=True)
     word: Mapped[str] = mapped_column(Text, index=True)
+    lookup_key: Mapped[str] = mapped_column(Text)
+    lookup_count: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default=text("1"),
+    )
 
     # Source context
     source_type: Mapped[str] = mapped_column(
@@ -55,6 +84,12 @@ class VocabLearningLog(Base):
     )  # For audio sources (seconds)
 
     # Timestamps
+    first_looked_up_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    last_looked_up_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
@@ -154,6 +189,11 @@ class ContentProgress(Base):
     __table_args__ = (
         Index("idx_content_progress_user", "user_id"),
         Index("idx_content_progress_by_user_updated", "user_id", "updated_at"),
+        Index(
+            "idx_content_progress_user_activity",
+            "user_id",
+            "last_activity_at",
+        ),
         Index("idx_content_progress_source", "source_type", "source_id"),
         CheckConstraint(
             "anchor_kind IN ('sentence', 'page')",
@@ -192,6 +232,11 @@ class ContentProgress(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
+    last_activity_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=_progress_activity_default,
+        server_default=func.now(),
+    )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -205,7 +250,7 @@ class ContentActivityDaily(Base):
         Index("idx_content_activity_daily_user_date", "user_id", "local_date"),
         Index("idx_content_activity_daily_source", "source_type", "source_id"),
         CheckConstraint(
-            "mode IN ('reading', 'sentence_study')",
+            "mode IN ('reading', 'sentence_study', 'youtube')",
             name="ck_content_activity_daily_mode",
         ),
         CheckConstraint(
@@ -288,12 +333,6 @@ class SentenceLearningRecord(Base):
         Integer, default=0
     )  # SQLite doesn't have Float, use Integer
 
-    # SRS scheduling (Phase 3)
-    scheduled_review: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    review_count: Mapped[int] = mapped_column(Integer, default=0)
-
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
@@ -346,6 +385,11 @@ class ContentProgressCursor(Base):
             name="uq_content_progress_scope",
         ),
         Index("idx_content_progress_user_updated", "user_id", "updated_at"),
+        Index(
+            "idx_content_progress_cursor_user_activity",
+            "user_id",
+            "last_activity_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -367,6 +411,11 @@ class ContentProgressCursor(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    last_activity_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        default=_progress_activity_default,
+        server_default=func.now(),
     )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -403,6 +452,7 @@ class UserActionEvent(Base):
     source: Mapped[str] = mapped_column(Text)
 
     source_type: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     content_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     session_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
@@ -462,7 +512,9 @@ class UserWordbookEntry(Base):
             name="uq_user_wordbook_entries_book_comparison_value",
         ),
         Index("idx_user_wordbook_entries_book", "book_id"),
-        CheckConstraint("kind IN ('word', 'phrase')", name="ck_user_wordbook_entries_kind"),
+        CheckConstraint(
+            "kind IN ('word', 'phrase')", name="ck_user_wordbook_entries_kind"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -653,7 +705,9 @@ class PracticeSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    feedback_language: Mapped[str] = mapped_column(Text, nullable=False, default="mixed")
+    feedback_language: Mapped[str] = mapped_column(
+        Text, nullable=False, default="mixed"
+    )
     difficulty_preference: Mapped[str] = mapped_column(
         Text, nullable=False, default="auto"
     )

@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { contentProgressApi, sentenceStudyApi, readingApi } from "@lumoralingo/api";
-import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
+import { parseJSONSSEStream } from "../utils/sseParser";
 import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableBundle,
@@ -15,12 +15,7 @@ export interface StudyProgress {
   unclear_count: number;
 }
 
-export type ViewState =
-  | "LOADING"
-  | "OVERVIEW"
-  | "STUDYING"
-  | "COMPLETED"
-  | "ERROR";
+export type ViewState = "LOADING" | "STUDYING" | "COMPLETED" | "ERROR";
 
 function getLocalDateString(date = new Date()): string {
   const year = date.getFullYear();
@@ -57,8 +52,6 @@ export function useSentenceStudy(sourceId: string) {
     unclear_count: 0,
   });
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [overview, setOverview] = useState<any>(null);
-  const [overviewStream, setOverviewStream] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Simplification State
@@ -72,7 +65,10 @@ export function useSentenceStudy(sourceId: string) {
   const [wordClicks, setWordClicks] = useState<string[]>([]);
   const [phraseClicks, setPhraseClicks] = useState<string[]>([]);
   const [studyHighlights, setStudyHighlights] = useState<any>(null);
-  const [collocations, setCollocations] = useState<any[]>([]);
+  const [collocationResult, setCollocationResult] = useState<{
+    sentenceText: string;
+    collocations: any[];
+  }>({ sentenceText: "", collocations: [] });
   const currentIndexRef = useRef(currentIndex);
   const flatSentenceCountRef = useRef(0);
   const startTimeRef = useRef(startTime);
@@ -94,6 +90,13 @@ export function useSentenceStudy(sourceId: string) {
   }, [article]);
 
   const currentSentence = flatSentences[currentIndex];
+  const collocations = useMemo(
+    () =>
+      collocationResult.sentenceText === currentSentence?.text
+        ? collocationResult.collocations
+        : [],
+    [collocationResult, currentSentence?.text],
+  );
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
@@ -194,52 +197,14 @@ export function useSentenceStudy(sourceId: string) {
       }
 
       setCurrentIndex(resumeIndex);
-      updateView("OVERVIEW");
-
-      // Start Overview Stream
-      const res = await sentenceStudyApi.getOverview(
-        art.title,
-        art.full_text,
-        total,
-      );
-
-      // Check if response is SSE stream (text/event-stream)
-      const contentType = res.headers?.get?.("content-type") || "";
-      const isStream =
-        contentType.includes("text/event-stream") || res.body !== null;
-
-      if (isStream) {
-        // Handle SSE stream
-        try {
-          await parseJSONSSEStream(res, {
-            onChunk: (c) => setOverviewStream((p) => p + c),
-            onDone: (d) => setOverview(d.overview),
-          });
-        } catch (e) {
-          console.error("[useSentenceStudy] SSE parse error:", e);
-          // Fallback: use stream content directly
-          setOverview({
-            overview: overviewStream || "Overview generation failed.",
-          });
-        }
-      } else {
-        // Handle JSON response
-        const json = await res.json();
-        console.log("[useSentenceStudy] Overview JSON:", json);
-        setOverview(json);
-      }
+      resetStudyStartTime();
+      updateView("STUDYING");
     } catch (e) {
       console.error("[useSentenceStudy] Full error:", e);
       setErrorMessage("Failed to load this Sentence Study session.");
       updateView("ERROR");
     }
-  }, [sourceId, updateView]);
-
-  // Start Studying
-  const startStudying = useCallback(() => {
-    resetStudyStartTime();
-    updateView("STUDYING");
-  }, [resetStudyStartTime, updateView]);
+  }, [resetStudyStartTime, sourceId, updateView]);
 
   const persistContentProgress = useCallback(
     async (index: number) => {
@@ -323,17 +288,45 @@ export function useSentenceStudy(sourceId: string) {
 
   // Handlers
   const handleWordClick = useCallback(
-    (word: string, sentence?: string) => {
+    async (word: string, sentence?: string): Promise<boolean> => {
       const clean = word.toLowerCase().trim();
+      const sentenceText = sentence || currentSentence?.text || "";
       if (clean.includes(" ")) {
         if (!phraseClicks.includes(clean))
           setPhraseClicks((p) => [...p, clean]);
       } else {
         if (!wordClicks.includes(clean)) setWordClicks((p) => [...p, clean]);
       }
-      explainer.handleWordClick(word, sentence || currentSentence?.text);
+
+      if (clean && sentenceText) {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: sourceId,
+            sentence_index: currentIndex,
+            sentence_text: sentenceText,
+            reason: "lookup",
+            highlighted_items: [clean],
+            difficulty_type: "vocabulary",
+          });
+        } catch (error) {
+          console.error(
+            "[useSentenceStudy] Failed to persist lookup review evidence:",
+            error,
+          );
+          return false;
+        }
+      }
+      explainer.handleWordClick(word, sentenceText);
+      return true;
     },
-    [phraseClicks, wordClicks, currentSentence, explainer],
+    [
+      phraseClicks,
+      wordClicks,
+      currentSentence,
+      explainer,
+      sourceId,
+      currentIndex,
+    ],
   );
 
   const advance = useCallback(
@@ -408,6 +401,26 @@ export function useSentenceStudy(sourceId: string) {
 
   const handleSimplify = useCallback(
     async (type = "meaning", stage = 1) => {
+      if (stage === 1 && currentSentence?.text) {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: sourceId,
+            sentence_index: currentIndex,
+            sentence_text: currentSentence.text,
+            reason: "sentence_unclear",
+            highlighted_items: [...wordClicks, ...phraseClicks],
+            difficulty_type: type,
+          });
+        } catch (error) {
+          console.error(
+            "[useSentenceStudy] Failed to persist unclear review evidence:",
+            error,
+          );
+          setSimplifiedText("Could not save this review item. Please try again.");
+          return;
+        }
+      }
+
       setIsSimplifying(true);
       setSimplifyingType(type);
       setSimplifyStage(stage);
@@ -438,7 +451,14 @@ export function useSentenceStudy(sourceId: string) {
         setIsSimplifying(false);
       }
     },
-    [currentSentence, currentIndex, flatSentences],
+    [
+      currentSentence,
+      currentIndex,
+      flatSentences,
+      sourceId,
+      wordClicks,
+      phraseClicks,
+    ],
   );
 
   const handleUnclearResponse = useCallback(
@@ -510,19 +530,23 @@ export function useSentenceStudy(sourceId: string) {
   // Fetch collocations when current sentence changes
   useEffect(() => {
     if (!currentSentence?.text) {
-      setCollocations([]);
+      setCollocationResult({ sentenceText: "", collocations: [] });
       return;
     }
 
+    const sentenceText = currentSentence.text;
     let cancelled = false;
     const fetchCollocations = async () => {
       try {
         // @ts-ignore - assume detectCollocations exists on API
         const data = await sentenceStudyApi.detectCollocations(
-          currentSentence.text,
+          sentenceText,
         );
         if (!cancelled) {
-          setCollocations(data.collocations || []);
+          setCollocationResult({
+            sentenceText,
+            collocations: data.collocations || [],
+          });
         }
       } catch (e) {
         console.error("Failed to fetch collocations:", e);
@@ -539,7 +563,6 @@ export function useSentenceStudy(sourceId: string) {
   return {
     view,
     article,
-    overview: overview || { overview: overviewStream }, // Fallback to stream content
     errorMessage,
     progress,
     currentSentence,
@@ -550,7 +573,6 @@ export function useSentenceStudy(sourceId: string) {
     simplifiedText,
     simplifyStage,
     // Actions
-    startStudying,
     handleWordClick,
     handleClear,
     handleSimplify,

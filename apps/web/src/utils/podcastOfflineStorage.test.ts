@@ -8,6 +8,7 @@ type DesktopAudioRecordRow = {
     mtimeMs: number;
     updatedAt: string;
     sourceTitle?: string;
+    repair?: { sourcePath: string };
   };
 };
 
@@ -21,12 +22,15 @@ const {
   refreshAccessTokenMock,
   getAuthBaseUrlMock,
   statDesktopPathMock,
+  deleteDesktopPathMock,
   setDesktopExportedAudioPathMock,
   getValidatedDesktopExportedAudioPathMock,
+  getDesktopExportedAudioRecordAsyncMock,
   listDesktopExportedAudioEpisodeIdsAsyncMock,
   listDesktopExportedAudioRecordsAsyncMock,
   pruneInvalidDesktopExportedAudioRecordsMock,
   removeDesktopExportedAudioPathMock,
+  clearDesktopExportedAudioPathsMock,
   restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
 } = vi.hoisted(() => ({
   downloadEpisodeMock: vi.fn(),
@@ -40,8 +44,12 @@ const {
   refreshAccessTokenMock: vi.fn(async () => undefined),
   getAuthBaseUrlMock: vi.fn(() => "https://backend.example"),
   statDesktopPathMock: vi.fn(),
+  deleteDesktopPathMock: vi.fn(async () => true),
   setDesktopExportedAudioPathMock: vi.fn(),
   getValidatedDesktopExportedAudioPathMock: vi.fn(),
+  getDesktopExportedAudioRecordAsyncMock: vi.fn<
+    () => Promise<DesktopAudioRecordRow["record"] | null>
+  >(async () => null),
   listDesktopExportedAudioEpisodeIdsAsyncMock: vi.fn<() => Promise<number[]>>(
     async () => [],
   ),
@@ -50,6 +58,7 @@ const {
   >(async () => []),
   pruneInvalidDesktopExportedAudioRecordsMock: vi.fn(async () => []),
   removeDesktopExportedAudioPathMock: vi.fn(async () => undefined),
+  clearDesktopExportedAudioPathsMock: vi.fn(async () => undefined),
   restoreDesktopExportedAudioPathsFromSearchDirectoriesMock: vi.fn<
     (options?: unknown) => Promise<number[]>
   >(async () => []),
@@ -71,14 +80,16 @@ vi.mock("./desktopBridge", () => ({
   saveBlobToDesktopPath: saveBlobToDesktopPathMock,
   downloadPodcastEpisodeToDesktopPath: downloadPodcastEpisodeToDesktopPathMock,
   statDesktopPath: statDesktopPathMock,
-  deleteDesktopPath: vi.fn(),
+  deleteDesktopPath: deleteDesktopPathMock,
 }));
 
 vi.mock("./desktopAudioLibrary", () => ({
   setDesktopExportedAudioPath: setDesktopExportedAudioPathMock,
   getValidatedDesktopExportedAudioPath:
     getValidatedDesktopExportedAudioPathMock,
-  getDesktopExportedAudioPathAsync: vi.fn(),
+  getDesktopExportedAudioRecordAsync: getDesktopExportedAudioRecordAsyncMock,
+  getDesktopAudioPathsForRemoval: (record: DesktopAudioRecordRow["record"]) =>
+    [record.path, record.repair?.sourcePath].filter(Boolean),
   listDesktopExportedAudioEpisodeIdsAsync:
     listDesktopExportedAudioEpisodeIdsAsyncMock,
   listDesktopExportedAudioRecordsAsync: listDesktopExportedAudioRecordsAsyncMock,
@@ -92,7 +103,7 @@ vi.mock("./desktopAudioLibrary", () => ({
     episodeTitle: string,
   ) => fileName.startsWith(`${episodeId}_${episodeTitle}`),
   removeDesktopExportedAudioPath: removeDesktopExportedAudioPathMock,
-  clearDesktopExportedAudioPaths: vi.fn(async () => undefined),
+  clearDesktopExportedAudioPaths: clearDesktopExportedAudioPathsMock,
 }));
 
 vi.mock("./offline", () => ({
@@ -104,8 +115,10 @@ vi.mock("./offline", () => ({
 }));
 
 import {
+  clearOfflineForRuntime,
   downloadEpisodeForRuntime,
   loadOfflineEpisodeIds,
+  removeOfflineEpisodeForRuntime,
 } from "./podcastOfflineStorage";
 
 describe("downloadEpisodeForRuntime", () => {
@@ -166,6 +179,7 @@ describe("downloadEpisodeForRuntime", () => {
     });
     setDesktopExportedAudioPathMock.mockResolvedValue(undefined);
     getValidatedDesktopExportedAudioPathMock.mockResolvedValue(null);
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue(null);
     listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([]);
     listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([]);
     pruneInvalidDesktopExportedAudioRecordsMock.mockResolvedValue([]);
@@ -396,6 +410,53 @@ describe("downloadEpisodeForRuntime", () => {
       undefined,
     );
     expect(saveBlobToDesktopPathMock).not.toHaveBeenCalled();
+  });
+
+  it("removes both repaired and retained source audio", async () => {
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
+      path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      size: 1500,
+      mtimeMs: 20,
+      updatedAt: "2026-07-27T00:00:00.000Z",
+      repair: { sourcePath: "D:/podcasts/42_episode.mp3" },
+    });
+
+    await removeOfflineEpisodeForRuntime(true, 42, "https://example/audio.mp3");
+
+    expect(deleteDesktopPathMock).toHaveBeenNthCalledWith(
+      1,
+      "D:/podcasts/42_episode.lumora-repaired.mp3",
+    );
+    expect(deleteDesktopPathMock).toHaveBeenNthCalledWith(
+      2,
+      "D:/podcasts/42_episode.mp3",
+    );
+    expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(42);
+  });
+
+  it("clears repaired downloads together with retained sources", async () => {
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
+      {
+        episodeId: 42,
+        record: {
+          path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+          size: 1500,
+          mtimeMs: 20,
+          updatedAt: "2026-07-27T00:00:00.000Z",
+          repair: { sourcePath: "D:/podcasts/42_episode.mp3" },
+        },
+      },
+    ]);
+
+    await clearOfflineForRuntime(true);
+
+    expect(deleteDesktopPathMock).toHaveBeenCalledWith(
+      "D:/podcasts/42_episode.lumora-repaired.mp3",
+    );
+    expect(deleteDesktopPathMock).toHaveBeenCalledWith(
+      "D:/podcasts/42_episode.mp3",
+    );
+    expect(clearDesktopExportedAudioPathsMock).toHaveBeenCalledTimes(1);
   });
 
   it("sends local profile header for desktop backend-proxy downloads without access token", async () => {

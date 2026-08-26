@@ -13,7 +13,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Languages, Volume2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Languages, Volume2 } from "lucide-react";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -30,6 +30,7 @@ import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
 interface RevealableTranslationProps {
   text?: string;
+  className?: string;
 }
 
 interface DictionaryResultsProps {
@@ -118,7 +119,10 @@ interface DictionaryThesaurusEntry {
 type DictionaryCollocation = DictionaryPhrase & {
   pattern?: string;
   part_of_speech?: string;
+  translation?: string;
 };
+
+const DICTIONARY_LIST_BATCH_SIZE = 10;
 
 type DictionaryEntry = Partial<
   Omit<
@@ -162,9 +166,13 @@ const labelText = (value?: string) => (value || "").replace(/_/g, " ");
 const uniqueLabels = (values: Array<string | undefined>) =>
   Array.from(new Set(values.filter(Boolean) as string[]));
 
-const getPhraseDefinition = (phrase: DictionaryPhrase | DictionaryPhrasalVerb) => {
+const getPhraseDefinition = (
+  phrase: DictionaryPhrase | DictionaryPhrasalVerb,
+) => {
   if (typeof phrase === "string") return undefined;
-  return phrase.definition || phrase.definitions?.find((item) => item.text)?.text;
+  return (
+    phrase.definition || phrase.definitions?.find((item) => item.text)?.text
+  );
 };
 
 const getPhraseTranslation = (
@@ -178,8 +186,62 @@ const getPhraseTranslation = (
   );
 };
 
-const getCollocationPattern = (collocation: DictionaryCollocation) =>
-  collocation.pattern || collocation.phrase;
+const CJK_CHARACTER_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+const CJK_TRANSLATION_PREFIX_PATTERN = /[\s〔【（(]/;
+
+const firstNonEmptyText = (values: Array<string | undefined>) =>
+  values.map((value) => value?.trim()).find(Boolean);
+
+const splitEmbeddedCjkTranslation = (rawText?: string) => {
+  const text = rawText?.trim() || "";
+  const firstCjkIndex = text.search(CJK_CHARACTER_PATTERN);
+  let splitIndex = firstCjkIndex;
+
+  if (firstCjkIndex > 0) {
+    while (
+      splitIndex > 0 &&
+      CJK_TRANSLATION_PREFIX_PATTERN.test(text[splitIndex - 1])
+    ) {
+      splitIndex -= 1;
+    }
+  }
+
+  if (splitIndex <= 0) {
+    return { text, translation: undefined };
+  }
+
+  return {
+    text: text.slice(0, splitIndex).trim(),
+    translation: text.slice(splitIndex).trim(),
+  };
+};
+
+const getCollocationDisplay = (collocation: DictionaryCollocation) => {
+  const embedded = splitEmbeddedCjkTranslation(
+    firstNonEmptyText([collocation.pattern, collocation.phrase]),
+  );
+  const explicitTranslation = firstNonEmptyText([
+    collocation.translation,
+    collocation.definition_cn,
+    ...(collocation.translations || []),
+    ...(collocation.definitions || []).map(
+      (definition) => definition.translation,
+    ),
+  ]);
+
+  return {
+    pattern: embedded.text,
+    translation: explicitTranslation || embedded.translation,
+  };
+};
+
+const getExampleDisplay = (example: DictionaryExample) => {
+  const embedded = splitEmbeddedCjkTranslation(example.text);
+  return {
+    text: embedded.text,
+    translation: example.translation?.trim() || embedded.translation,
+  };
+};
 
 const getLookupTerm = (value?: string | null) => {
   const text = (value || "").trim();
@@ -296,10 +358,7 @@ type AudioRegion = "uk" | "us";
 
 const genericAudioLabelPattern = /^(audio(?:\s+\d+)?|pronunciation)$/i;
 
-const audioMatches = (
-  left: DictionaryAudio,
-  right?: DictionaryAudio,
-) => {
+const audioMatches = (left: DictionaryAudio, right?: DictionaryAudio) => {
   if (!right) return false;
   const leftKey = audioKey(left);
   const rightKey = audioKey(right);
@@ -423,7 +482,7 @@ const cleanPronunciation = (value?: string) => {
 const isSamePronunciation = (left?: string, right?: string) =>
   Boolean(
     cleanPronunciation(left) &&
-      cleanPronunciation(left) === cleanPronunciation(right),
+    cleanPronunciation(left) === cleanPronunciation(right),
   );
 
 const getStandalonePronunciation = (entry: DictionaryEntry) => {
@@ -504,10 +563,7 @@ const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
   const audio = getRegionalEntryAudio(entry);
   const standalonePronunciation = getStandalonePronunciation(entry);
   const hasRegionalPronunciation = Boolean(
-    entry.pronunciation_uk ||
-      entry.pronunciation_us ||
-      audio.uk ||
-      audio.us,
+    entry.pronunciation_uk || entry.pronunciation_us || audio.uk || audio.us,
   );
   const genericAudio = hasRegionalPronunciation ? undefined : audio.other[0];
   const extraAudio = hasRegionalPronunciation
@@ -577,38 +633,50 @@ const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
   );
 };
 
-const getExampleAudio = (example: DictionaryExample): DictionaryAudio | undefined =>
+const getExampleAudio = (
+  example: DictionaryExample,
+): DictionaryAudio | undefined =>
   example.audio ||
-  (example.audio_url ? { api_url: example.audio_url, label: "Example audio" } : undefined);
+  (example.audio_url
+    ? { api_url: example.audio_url, label: "Example audio" }
+    : undefined);
 
 const ExampleLine = ({
   example,
   className = "",
+  separateEmbeddedTranslation = false,
 }: {
   example: DictionaryExample;
   className?: string;
-}) => (
-  <div className={className}>
-    {example.grammar_pattern && (
-      <p className="mb-1 text-xs font-mono text-text-muted">
-        {example.grammar_pattern}
-      </p>
-    )}
-    <div className="flex items-start gap-2">
-      {example.text && (
-        <p className="min-w-0 flex-1 text-sm italic text-text-primary">
-          {example.text}
+  separateEmbeddedTranslation?: boolean;
+}) => {
+  const display = separateEmbeddedTranslation
+    ? getExampleDisplay(example)
+    : { text: example.text, translation: example.translation };
+
+  return (
+    <div className={className}>
+      {example.grammar_pattern && (
+        <p className="mb-1 text-xs font-mono text-text-muted">
+          {example.grammar_pattern}
         </p>
       )}
-      <AudioIconButton
-        audio={getExampleAudio(example)}
-        label="example audio"
-        className="mt-0.5 h-5 w-5 flex-none"
-      />
+      <div className="flex items-start gap-2">
+        {display.text && (
+          <p className="min-w-0 flex-1 text-sm italic text-text-primary">
+            {display.text}
+          </p>
+        )}
+        <AudioIconButton
+          audio={getExampleAudio(example)}
+          label="example audio"
+          className="mt-0.5 h-5 w-5 flex-none"
+        />
+      </div>
+      <RevealableTranslation text={display.translation} />
     </div>
-    <RevealableTranslation text={example.translation} />
-  </div>
-);
+  );
+};
 
 const FieldChips = ({
   values,
@@ -689,7 +757,10 @@ const PhraseList = ({
           const definition = getPhraseDefinition(phrase);
           const translation = getPhraseTranslation(phrase);
           return (
-            <div key={`${phrase.phrase || title}-${idx}`} className="rounded bg-surface-raised p-2">
+            <div
+              key={`${phrase.phrase || title}-${idx}`}
+              className="rounded bg-surface-raised p-2"
+            >
               {phrase.phrase && (
                 <LookupTermButton
                   term={phrase.phrase}
@@ -737,14 +808,18 @@ const LinksSection = ({
       </span>
       <div className="mt-2 flex flex-wrap gap-2">
         {links.slice(0, 20).map((link, idx) => {
-          const text = link.label || link.source_text || link.target || link.href;
+          const text =
+            link.label || link.source_text || link.target || link.href;
           const lookupTerm = getLookupTerm(link.target) || getLookupTerm(text);
           if (!text) return null;
           return (
             <LookupTermButton
               key={`${text}-${idx}`}
               term={lookupTerm}
-              origin={{ sourceTerm, relation: link.relation || "cross_reference" }}
+              origin={{
+                sourceTerm,
+                relation: link.relation || "cross_reference",
+              }}
               className="rounded border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-text-secondary"
               onLookupTerm={onLookupTerm}
             >
@@ -845,9 +920,7 @@ const EntryInflections = ({
 const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => (
   <div className="px-4 py-3 bg-surface-raised border-b border-border">
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-bold text-text-primary">
-        {entry.headword}
-      </span>
+      <span className="font-bold text-text-primary">{entry.headword}</span>
       {entry.homnum && (
         <span className="text-xs text-text-muted">#{entry.homnum}</span>
       )}
@@ -871,7 +944,10 @@ const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => (
   </div>
 );
 
-function RevealableTranslation({ text }: RevealableTranslationProps) {
+function RevealableTranslation({
+  text,
+  className = "mt-1",
+}: RevealableTranslationProps) {
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -879,9 +955,9 @@ function RevealableTranslation({ text }: RevealableTranslationProps) {
   if (isVisible) {
     return (
       <p
-        className="text-text-muted text-xs mt-1 cursor-pointer hover:text-text-secondary transition-colors"
-        onClick={(e) => {
-          e.stopPropagation();
+        className={`${className} cursor-pointer text-xs text-text-muted transition-colors hover:text-text-secondary`}
+        onClick={(event) => {
+          event.stopPropagation();
           setIsVisible(false);
         }}
         title="Click to hide"
@@ -893,17 +969,252 @@ function RevealableTranslation({ text }: RevealableTranslationProps) {
 
   return (
     <button
-      onClick={(e) => {
-        e.stopPropagation();
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
         setIsVisible(true);
       }}
-      className="flex items-center gap-1.5 text-xs text-text-muted hover:text-action-primary-bg transition-colors mt-1"
+      className={`${className} flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-action-primary-bg`}
     >
-      <Languages size={12} />
+      <Languages size={12} aria-hidden="true" />
       <span>Translate</span>
     </button>
   );
 }
+
+const IncrementalListButton = ({
+  itemLabel,
+  totalCount,
+  visibleCount,
+  onShowMore,
+  testId,
+}: {
+  itemLabel: string;
+  totalCount: number;
+  visibleCount: number;
+  onShowMore: () => void;
+  testId: string;
+}) => {
+  const remainingCount = Math.max(0, totalCount - visibleCount);
+  if (remainingCount === 0) return null;
+
+  const nextBatchSize = Math.min(DICTIONARY_LIST_BATCH_SIZE, remainingCount);
+
+  return (
+    <button
+      type="button"
+      aria-label={`Show next ${nextBatchSize} ${itemLabel}, ${remainingCount} remaining`}
+      data-testid={testId}
+      onClick={onShowMore}
+      className="flex w-full items-center justify-center gap-1.5 border-t border-border-subtle px-2 py-2.5 text-xs font-medium text-action-primary-bg transition-colors hover:bg-action-primary-bg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40"
+    >
+      <span>Show {nextBatchSize} more</span>
+      <span className="font-normal text-text-muted">
+        ({remainingCount} remaining)
+      </span>
+    </button>
+  );
+};
+
+const Collocations = ({
+  collocations,
+}: {
+  collocations: DictionaryCollocation[];
+}) => {
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+          Collocations
+        </span>
+        <span className="text-xs text-text-secondary">
+          ({collocations.length})
+        </span>
+      </div>
+
+      <div
+        className="divide-y divide-border-subtle border-y border-border-subtle"
+        data-testid="dictionary-collocation-list"
+      >
+        {collocations
+          .slice(0, visibleCount)
+          .map((collocation, collocationIndex) => {
+            const display = getCollocationDisplay(collocation);
+            const pattern =
+              display.pattern || `Collocation ${collocationIndex + 1}`;
+            const examples = Array.isArray(collocation.examples)
+              ? collocation.examples
+              : [];
+            const hasExamples = examples.length > 0;
+            const isExpanded = hasExamples && expandedIdx === collocationIndex;
+            const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-left ${
+              display.translation ? "pb-0 pt-1.5" : "py-2.5"
+            }`;
+            const summaryContent = (
+              <>
+                <span className="min-w-0 flex-1 text-[15px] font-medium leading-5 text-text-primary">
+                  {pattern}
+                </span>
+                {hasExamples ? (
+                  <span className="flex h-6 w-6 flex-none items-center justify-center text-text-secondary transition-colors group-hover:text-text-primary">
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </span>
+                ) : null}
+              </>
+            );
+
+            return (
+              <div
+                key={`${pattern}-${collocationIndex}`}
+                data-testid={`dictionary-collocation-row-${collocationIndex}`}
+              >
+                {hasExamples ? (
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                    onClick={() =>
+                      setExpandedIdx((currentIndex) =>
+                        currentIndex === collocationIndex
+                          ? null
+                          : collocationIndex,
+                      )
+                    }
+                    className={`group transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40 ${summaryClassName}`}
+                  >
+                    {summaryContent}
+                  </button>
+                ) : (
+                  <div className={summaryClassName}>{summaryContent}</div>
+                )}
+
+                {display.translation ? (
+                  <div
+                    className="px-1 pb-2"
+                    data-testid={`dictionary-collocation-translation-${collocationIndex}`}
+                  >
+                    <RevealableTranslation
+                      text={display.translation}
+                      className="mt-0.5"
+                    />
+                  </div>
+                ) : null}
+
+                {isExpanded ? (
+                  <div
+                    className="mb-2 ml-1 border-l border-action-primary-bg/25 pl-3 pr-1"
+                    data-testid={`dictionary-collocation-examples-${collocationIndex}`}
+                  >
+                    {examples.map((example, exampleIndex) => (
+                      <ExampleLine
+                        key={`${pattern}-example-${exampleIndex}`}
+                        example={example}
+                        separateEmbeddedTranslation
+                        className={
+                          exampleIndex > 0
+                            ? "border-t border-border-subtle py-2.5"
+                            : "pb-2.5 pt-2"
+                        }
+                      />
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        <IncrementalListButton
+          itemLabel="collocations"
+          totalCount={collocations.length}
+          visibleCount={visibleCount}
+          testId="dictionary-collocation-show-more"
+          onShowMore={() =>
+            setVisibleCount((currentCount) =>
+              Math.min(
+                currentCount + DICTIONARY_LIST_BATCH_SIZE,
+                collocations.length,
+              ),
+            )
+          }
+        />
+      </div>
+    </div>
+  );
+};
+
+const ExtraExamplesSection = ({
+  examples,
+}: {
+  examples: DictionaryExample[];
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
+
+  const handleToggle = () => {
+    if (expanded) {
+      setVisibleCount(DICTIONARY_LIST_BATCH_SIZE);
+    }
+    setExpanded((current) => !current);
+  };
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={handleToggle}
+        className="flex items-center gap-2 text-xs uppercase tracking-wider text-text-muted transition-colors hover:text-text-primary"
+      >
+        <span>{expanded ? "▼" : "▶"}</span>
+        <span>💬 Extra Examples</span>
+        <span className="text-text-secondary">({examples.length})</span>
+      </button>
+
+      {expanded ? (
+        <div className="mt-2 space-y-2 rounded bg-surface-raised p-3">
+          {examples.slice(0, visibleCount).map((example, exampleIndex) => (
+            <div
+              key={exampleIndex}
+              className="flex items-start gap-2"
+              data-testid="dictionary-extra-example-row"
+            >
+              <span
+                className={`rounded px-1 text-xs ${
+                  example.source === "CORPUS"
+                    ? "bg-status-info-fg/20 text-status-info-fg"
+                    : "bg-status-warning-fg/20 text-status-warning-fg"
+                }`}
+              >
+                {example.source === "CORPUS" ? "C" : "D"}
+              </span>
+              <ExampleLine example={example} className="min-w-0 flex-1" />
+            </div>
+          ))}
+          <IncrementalListButton
+            itemLabel="extra examples"
+            totalCount={examples.length}
+            visibleCount={visibleCount}
+            testId="dictionary-extra-example-show-more"
+            onShowMore={() =>
+              setVisibleCount((currentCount) =>
+                Math.min(
+                  currentCount + DICTIONARY_LIST_BATCH_SIZE,
+                  examples.length,
+                ),
+              )
+            }
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 const DictionaryResults = ({
   word,
@@ -956,551 +1267,480 @@ const DictionaryResults = ({
       {entries.map((entry, idx: number) => {
         const sourceTerm = word || entry.headword || "";
         return (
-        <div
-          key={idx}
-          className="bg-surface-card border border-border rounded-lg overflow-hidden"
-        >
-          {/* Entry Header */}
-          <EntryHeader entry={entry} />
+          <div
+            key={idx}
+            className="bg-surface-card border border-border rounded-lg overflow-hidden"
+          >
+            {/* Entry Header */}
+            <EntryHeader entry={entry} />
 
-          {/* Senses */}
-          <div className="p-4 space-y-4">
-            <MediaSection assets={entry.assets} />
+            {/* Senses */}
+            <div className="p-4 space-y-4">
+              <MediaSection assets={entry.assets} />
 
-            {entry.senses?.map((sense: DictionarySense, sIdx: number) => (
-              <div key={sIdx} className="space-y-2">
-                {/* Sense Header */}
-                <div className="flex items-start gap-2">
-                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-action-primary-bg/20 text-action-primary-bg text-xs flex items-center justify-center font-bold">
-                    {sense.index}
-                  </span>
-                  <div className="flex-1">
-                    {(sense.part_of_speech || sense.grammar) && (
-                      <span className="text-xs text-text-secondary mr-2">
-                        {sense.part_of_speech || sense.grammar}
-                      </span>
-                    )}
-                    {sense.domain && (
-                      <span className="text-xs text-text-muted mr-2">
-                        {sense.domain}
-                      </span>
-                    )}
-                    <span className="text-text-primary">
-                      {sense.definition}
+              {entry.senses?.map((sense: DictionarySense, sIdx: number) => (
+                <div key={sIdx} className="space-y-2">
+                  {/* Sense Header */}
+                  <div className="flex items-start gap-2">
+                    <span className="flex-shrink-0 w-6 h-6 rounded-full bg-action-primary-bg/20 text-action-primary-bg text-xs flex items-center justify-center font-bold">
+                      {sense.index}
                     </span>
-                    <RevealableTranslation text={sense.definition_cn} />
-                    <FieldChips
-                      values={[...(sense.labels || []), ...(sense.tags || [])]}
-                    />
-                    {(sense.definitions?.length || 0) > 1 && (
-                      <div className="mt-2 space-y-1">
-                        {(sense.definitions || [])
-                          .filter((definition) => definition.text !== sense.definition)
-                          .slice(0, 4)
-                          .map((definition, definitionIdx) => (
-                            <p
-                              key={`${definition.text}-${definitionIdx}`}
-                              className="text-sm text-text-secondary"
-                            >
-                              {definition.text}
-                            </p>
-                          ))}
-                      </div>
-                    )}
-                    {(sense.synonyms?.length || 0) > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {(sense.synonyms || []).map((synonym) => (
-                          <span
-                            key={synonym}
-                            className="px-1.5 py-0.5 text-xs rounded bg-surface-raised text-text-secondary"
-                          >
-                            {synonym}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <RelatedTerms
-                      terms={(sense.related_terms || []).filter(
-                        (term) => term.relation !== "synonym",
+                    <div className="flex-1">
+                      {(sense.part_of_speech || sense.grammar) && (
+                        <span className="text-xs text-text-secondary mr-2">
+                          {sense.part_of_speech || sense.grammar}
+                        </span>
                       )}
-                      sourceTerm={sourceTerm}
-                      onLookupTerm={onLookupTerm}
-                    />
+                      {sense.domain && (
+                        <span className="text-xs text-text-muted mr-2">
+                          {sense.domain}
+                        </span>
+                      )}
+                      <span className="text-text-primary">
+                        {sense.definition}
+                      </span>
+                      <RevealableTranslation text={sense.definition_cn} />
+                      <FieldChips
+                        values={[
+                          ...(sense.labels || []),
+                          ...(sense.tags || []),
+                        ]}
+                      />
+                      {(sense.definitions?.length || 0) > 1 && (
+                        <div className="mt-2 space-y-1">
+                          {(sense.definitions || [])
+                            .filter(
+                              (definition) =>
+                                definition.text !== sense.definition,
+                            )
+                            .slice(0, 4)
+                            .map((definition, definitionIdx) => (
+                              <p
+                                key={`${definition.text}-${definitionIdx}`}
+                                className="text-sm text-text-secondary"
+                              >
+                                {definition.text}
+                              </p>
+                            ))}
+                        </div>
+                      )}
+                      {(sense.synonyms?.length || 0) > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {(sense.synonyms || []).map((synonym) => (
+                            <span
+                              key={synonym}
+                              className="px-1.5 py-0.5 text-xs rounded bg-surface-raised text-text-secondary"
+                            >
+                              {synonym}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <RelatedTerms
+                        terms={(sense.related_terms || []).filter(
+                          (term) => term.relation !== "synonym",
+                        )}
+                        sourceTerm={sourceTerm}
+                        onLookupTerm={onLookupTerm}
+                      />
+                    </div>
                   </div>
-                </div>
 
-                {/* Examples */}
-                {(sense.examples?.length || 0) > 0 && (
-                  <div className="ml-8 space-y-2">
-                    {(sense.examples || []).map(
-                      (ex: DictionaryExample, exIdx: number) => (
-                        <ExampleLine
-                          key={exIdx}
-                          example={ex}
-                          className="border-l-2 border-border pl-3"
-                        />
-                      ),
-                    )}
-                  </div>
-                )}
-                {sense.note && (
-                  <div className="ml-8 p-3 rounded bg-surface-raised text-sm">
-                    <span className="text-xs uppercase tracking-wider text-text-muted">
-                      Note
-                    </span>
-                    <p className="text-text-secondary mt-1">{sense.note}</p>
-                    {(sense.note_examples?.length || 0) > 0 && (
-                      <div className="mt-2 space-y-2">
-                        {(sense.note_examples || []).map((ex, exIdx) => (
+                  {/* Examples */}
+                  {(sense.examples?.length || 0) > 0 && (
+                    <div className="ml-8 space-y-2">
+                      {(sense.examples || []).map(
+                        (ex: DictionaryExample, exIdx: number) => (
                           <ExampleLine
                             key={exIdx}
                             example={ex}
                             className="border-l-2 border-border pl-3"
                           />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {(sense.collocations?.length || 0) > 0 && (
-                  <div className="ml-8 rounded bg-surface-raised/70 p-3">
-                    <span className="text-xs uppercase tracking-wider text-text-muted">
-                      Sense Collocations
-                    </span>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {(sense.collocations || []).slice(0, 8).map((phrase, phraseIdx) => (
-                        <span
-                          key={`${phrase.phrase}-${phraseIdx}`}
-                          className="rounded bg-action-primary-bg/10 px-2 py-1 text-xs text-action-primary-bg"
-                        >
-                          {phrase.phrase}
-                        </span>
-                      ))}
+                        ),
+                      )}
                     </div>
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {/* Phrasal Verbs */}
-            {(entry.phrasal_verbs?.length || 0) > 0 && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <span className="text-xs uppercase text-text-muted tracking-wider">
-                  Phrasal Verbs
-                </span>
-                <div className="mt-2 space-y-2">
-                  {(entry.phrasal_verbs || []).map(
-                    (pv: DictionaryPhrasalVerb, pvIdx: number) => {
-                      const phrase = typeof pv === "string" ? pv : pv.phrase;
-                      const definition =
-                        typeof pv === "string"
-                          ? undefined
-                          : getPhraseDefinition(pv);
-                      const definitionCn =
-                        typeof pv === "string"
-                          ? undefined
-                          : getPhraseTranslation(pv);
-                      const examples =
-                        typeof pv === "string" ? [] : pv.examples || [];
-
-                      if (!phrase && !definition && !definitionCn) {
-                        return null;
-                      }
-
-                      return (
-                        <div key={pvIdx} className="p-2 bg-surface-raised rounded">
-                          {phrase && (
-                            <LookupTermButton
-                              term={phrase}
-                              origin={{ sourceTerm, relation: "phrasal_verb" }}
-                              className="font-bold text-action-primary-bg"
-                              onLookupTerm={onLookupTerm}
-                            >
-                              {phrase}
-                            </LookupTermButton>
-                          )}
-                          {definition && (
-                            <span className="ml-2 text-text-primary">
-                              {definition}
-                            </span>
-                          )}
-                          <RevealableTranslation text={definitionCn} />
-                          {examples.length > 0 && (
-                            <div className="mt-2 space-y-1 border-l border-border pl-3">
-                              {examples.slice(0, 3).map((example, exIdx) => (
-                                <ExampleLine key={exIdx} example={example} />
-                              ))}
-                            </div>
-                          )}
+                  )}
+                  {sense.note && (
+                    <div className="ml-8 p-3 rounded bg-surface-raised text-sm">
+                      <span className="text-xs uppercase tracking-wider text-text-muted">
+                        Note
+                      </span>
+                      <p className="text-text-secondary mt-1">{sense.note}</p>
+                      <RevealableTranslation text={sense.note_translation} />
+                      {(sense.note_examples?.length || 0) > 0 && (
+                        <div className="mt-2 space-y-2">
+                          {(sense.note_examples || []).map((ex, exIdx) => (
+                            <ExampleLine
+                              key={exIdx}
+                              example={ex}
+                              className="border-l-2 border-border pl-3"
+                            />
+                          ))}
                         </div>
-                      );
-                    },
+                      )}
+                    </div>
+                  )}
+                  {(sense.collocations?.length || 0) > 0 && (
+                    <div className="ml-8 rounded bg-surface-raised/70 p-3">
+                      <span className="text-xs uppercase tracking-wider text-text-muted">
+                        Sense Collocations
+                      </span>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(sense.collocations || [])
+                          .slice(0, 8)
+                          .map((phrase, phraseIdx) => (
+                            <span
+                              key={`${phrase.phrase}-${phraseIdx}`}
+                              className="rounded bg-action-primary-bg/10 px-2 py-1 text-xs text-action-primary-bg"
+                            >
+                              {phrase.phrase}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
                   )}
                 </div>
-              </div>
-            )}
+              ))}
 
-            <PhraseList
-              title="Phrases"
-              phrases={entry.phrases}
-              sourceTerm={sourceTerm}
-              relation="phrase"
-              onLookupTerm={onLookupTerm}
-            />
-            <PhraseList
-              title="Idioms"
-              phrases={entry.idioms}
-              sourceTerm={sourceTerm}
-              relation="idiom"
-              onLookupTerm={onLookupTerm}
-            />
+              {/* Phrasal Verbs */}
+              {(entry.phrasal_verbs?.length || 0) > 0 && (
+                <div className="mt-4 pt-4 border-t border-border">
+                  <span className="text-xs uppercase text-text-muted tracking-wider">
+                    Phrasal Verbs
+                  </span>
+                  <div className="mt-2 space-y-2">
+                    {(entry.phrasal_verbs || []).map(
+                      (pv: DictionaryPhrasalVerb, pvIdx: number) => {
+                        const phrase = typeof pv === "string" ? pv : pv.phrase;
+                        const definition =
+                          typeof pv === "string"
+                            ? undefined
+                            : getPhraseDefinition(pv);
+                        const definitionCn =
+                          typeof pv === "string"
+                            ? undefined
+                            : getPhraseTranslation(pv);
+                        const examples =
+                          typeof pv === "string" ? [] : pv.examples || [];
 
-            {(entry.related_terms?.length || 0) > 0 && (
-              <div className="mt-4 border-t border-border pt-4">
-                <span className="text-xs uppercase tracking-wider text-text-muted">
-                  Related Terms
-                </span>
-                <RelatedTerms
-                  terms={entry.related_terms}
-                  sourceTerm={sourceTerm}
-                  onLookupTerm={onLookupTerm}
-                />
-              </div>
-            )}
+                        if (!phrase && !definition && !definitionCn) {
+                          return null;
+                        }
 
-            <LinksSection
-              links={entry.links}
-              sourceTerm={sourceTerm}
-              onLookupTerm={onLookupTerm}
-            />
-
-            {/* ========== EXTENDED DATA SECTIONS ========== */}
-
-            {/* Etymology (Word Origin) */}
-            {entry.etymology && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <button
-                  onClick={() => toggleSection(idx, "etymology")}
-                  className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
-                >
-                  <span>{isSectionExpanded(idx, "etymology") ? "▼" : "▶"}</span>
-                  <span>📜 Word Origin</span>
-                </button>
-                {isSectionExpanded(idx, "etymology") && (
-                  <div className="mt-2 p-3 bg-surface-raised rounded text-sm">
-                    <div className="flex flex-wrap gap-3">
-                      {entry.etymology.century && (
-                        <span className="px-2 py-1 bg-status-warning-fg/20 text-status-warning-fg rounded text-xs">
-                          {entry.etymology.century}
-                        </span>
-                      )}
-                      {entry.etymology.origin && (
-                        <span className="text-text-primary">
-                          from{" "}
-                          <span className="font-italic text-status-info-fg">
-                            {entry.etymology.origin}
-                          </span>
-                        </span>
-                      )}
-                      {entry.etymology.meaning && (
-                        <span className="text-text-secondary">
-                          {entry.etymology.meaning}
-                        </span>
-                      )}
-                    </div>
-                    {entry.etymology.note && (
-                      <p className="mt-2 text-text-muted text-xs">
-                        {entry.etymology.note}
-                      </p>
+                        return (
+                          <div
+                            key={pvIdx}
+                            className="p-2 bg-surface-raised rounded"
+                          >
+                            {phrase && (
+                              <LookupTermButton
+                                term={phrase}
+                                origin={{
+                                  sourceTerm,
+                                  relation: "phrasal_verb",
+                                }}
+                                className="font-bold text-action-primary-bg"
+                                onLookupTerm={onLookupTerm}
+                              >
+                                {phrase}
+                              </LookupTermButton>
+                            )}
+                            {definition && (
+                              <span className="ml-2 text-text-primary">
+                                {definition}
+                              </span>
+                            )}
+                            <RevealableTranslation text={definitionCn} />
+                            {examples.length > 0 && (
+                              <div className="mt-2 space-y-1 border-l border-border pl-3">
+                                {examples.slice(0, 3).map((example, exIdx) => (
+                                  <ExampleLine key={exIdx} example={example} />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      },
                     )}
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              )}
 
-            {/* Verb Table */}
-            {entry.verb_table && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <button
-                  onClick={() => toggleSection(idx, "verb_table")}
-                  className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
-                >
-                  <span>
-                    {isSectionExpanded(idx, "verb_table") ? "▼" : "▶"}
+              <PhraseList
+                title="Phrases"
+                phrases={entry.phrases}
+                sourceTerm={sourceTerm}
+                relation="phrase"
+                onLookupTerm={onLookupTerm}
+              />
+              <PhraseList
+                title="Idioms"
+                phrases={entry.idioms}
+                sourceTerm={sourceTerm}
+                relation="idiom"
+                onLookupTerm={onLookupTerm}
+              />
+
+              {(entry.related_terms?.length || 0) > 0 && (
+                <div className="mt-4 border-t border-border pt-4">
+                  <span className="text-xs uppercase tracking-wider text-text-muted">
+                    Related Terms
                   </span>
-                  <span>📝 Verb Table</span>
-                </button>
-                {isSectionExpanded(idx, "verb_table") && (
-                  <div className="mt-2 p-3 bg-surface-raised rounded">
-                    <div className="mb-3 pb-2 border-b border-border/50">
-                      <span className="text-xs text-text-muted mr-2">
-                        Base Form (Prototype):
-                      </span>
-                      <span className="text-sm font-bold text-action-primary-bg font-serif">
-                        {entry.verb_table.lemma}
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono">
-                      {(entry.verb_table.simple_forms?.length || 0) > 0 && (
-                        <div className="mb-3">
-                          <span className="text-text-secondary block mb-1">
-                            Simple Forms
-                          </span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(entry.verb_table.simple_forms || [])
-                              .slice(0, 6)
-                              .map((f: DictionaryVerbForm, fIdx: number) => (
-                                <div key={fIdx} className="flex gap-2">
-                                  <span className="text-text-muted w-20 truncate">
-                                    {f.tense}
-                                  </span>
-                                  <span className="text-action-primary-bg">
-                                    {f.auxiliary && (
-                                      <span className="text-text-secondary">
-                                        {f.auxiliary}{" "}
-                                      </span>
-                                    )}
-                                    {f.form}
-                                  </span>
-                                </div>
-                              ))}
-                          </div>
-                        </div>
-                      )}
-                      {(entry.verb_table.continuous_forms?.length || 0) > 0 && (
-                        <div>
-                          <span className="text-text-secondary block mb-1">
-                            Continuous Forms
-                          </span>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(entry.verb_table.continuous_forms || [])
-                              .slice(0, 4)
-                              .map((f: DictionaryVerbForm, fIdx: number) => (
-                                <div key={fIdx} className="flex gap-2">
-                                  <span className="text-text-muted w-20 truncate">
-                                    {f.tense}
-                                  </span>
-                                  <span className="text-action-primary-bg">
-                                    {f.auxiliary && (
-                                      <span className="text-text-secondary">
-                                        {f.auxiliary}{" "}
-                                      </span>
-                                    )}
-                                    {f.form}
-                                  </span>
-                                </div>
-                              ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+                  <RelatedTerms
+                    terms={entry.related_terms}
+                    sourceTerm={sourceTerm}
+                    onLookupTerm={onLookupTerm}
+                  />
+                </div>
+              )}
 
-            {/* Thesaurus */}
-            {entry.thesaurus &&
-              ((entry.thesaurus.entries?.length || 0) > 0 ||
-                (entry.thesaurus.word_sets?.length || 0) > 0) && (
+              <LinksSection
+                links={entry.links}
+                sourceTerm={sourceTerm}
+                onLookupTerm={onLookupTerm}
+              />
+
+              {/* ========== EXTENDED DATA SECTIONS ========== */}
+
+              {/* Etymology (Word Origin) */}
+              {entry.etymology && (
                 <div className="mt-4 pt-4 border-t border-border">
                   <button
-                    onClick={() => toggleSection(idx, "thesaurus")}
+                    onClick={() => toggleSection(idx, "etymology")}
                     className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
                   >
                     <span>
-                      {isSectionExpanded(idx, "thesaurus") ? "▼" : "▶"}
+                      {isSectionExpanded(idx, "etymology") ? "▼" : "▶"}
                     </span>
-                    <span>📚 Thesaurus</span>
-                    {entry.thesaurus.topic && (
-                      <span className="text-text-secondary normal-case">
-                        ({entry.thesaurus.topic})
-                      </span>
-                    )}
+                    <span>📜 Word Origin</span>
                   </button>
-                  {isSectionExpanded(idx, "thesaurus") && (
-                    <div className="mt-2 p-3 bg-surface-raised rounded space-y-3">
-                      {(entry.thesaurus.entries?.length || 0) > 0 && (
-                        <div className="space-y-2">
-                          {(entry.thesaurus.entries || [])
-                            .slice(0, 8)
-                            .map(
-                              (te: DictionaryThesaurusEntry, teIdx: number) => (
-                                <div
-                                  key={teIdx}
-                                  className="border-l-2 border-border pl-3"
-                                >
-                                  <button
-                                    onClick={() =>
-                                      toggleSection(idx, `thes_${teIdx}`)
-                                    }
-                                    className="flex items-start gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
-                                  >
-                                    <span className="text-text-muted text-xs mt-0.5">
-                                      {isSectionExpanded(idx, `thes_${teIdx}`)
-                                        ? "▼"
-                                        : "▶"}
-                                    </span>
-                                    <span className="text-status-info-fg font-medium">
-                                      {te.word}
-                                    </span>
-                                    {te.definition && (
-                                      <span className="text-text-secondary text-sm">
-                                        - {te.definition}
-                                      </span>
-                                    )}
-                                  </button>
-                                  {isSectionExpanded(idx, `thes_${teIdx}`) &&
-                                    (te.examples?.length || 0) > 0 && (
-                                      <div className="ml-6 mt-1 space-y-1">
-                                        {(te.examples || []).map(
-                                          (ex: string, exIdx: number) => (
-                                            <p
-                                              key={exIdx}
-                                              className="text-text-secondary text-sm italic"
-                                            >
-                                              • {ex}
-                                            </p>
-                                          ),
-                                        )}
-                                      </div>
-                                    )}
-                                </div>
-                              ),
-                            )}
-                        </div>
-                      )}
-                      {(entry.thesaurus.word_sets?.length || 0) > 0 && (
-                        <div>
-                          <span className="text-text-muted text-xs block mb-2">
-                            Word Sets:
+                  {isSectionExpanded(idx, "etymology") && (
+                    <div className="mt-2 p-3 bg-surface-raised rounded text-sm">
+                      <div className="flex flex-wrap gap-3">
+                        {entry.etymology.century && (
+                          <span className="px-2 py-1 bg-status-warning-fg/20 text-status-warning-fg rounded text-xs">
+                            {entry.etymology.century}
                           </span>
-                          <div className="flex flex-wrap gap-1">
-                            {(entry.thesaurus.word_sets || [])
-                              .slice(0, 20)
-                              .map((ws: string, wsIdx: number) => (
-                                <span
-                                  key={wsIdx}
-                                  className="px-2 py-0.5 text-xs bg-surface-card text-text-secondary rounded hover:text-text-primary transition-colors"
-                                >
-                                  {ws}
-                                </span>
-                              ))}
-                          </div>
-                        </div>
+                        )}
+                        {entry.etymology.origin && (
+                          <span className="text-text-primary">
+                            from{" "}
+                            <span className="font-italic text-status-info-fg">
+                              {entry.etymology.origin}
+                            </span>
+                          </span>
+                        )}
+                        {entry.etymology.meaning && (
+                          <span className="text-text-secondary">
+                            {entry.etymology.meaning}
+                          </span>
+                        )}
+                      </div>
+                      {entry.etymology.note && (
+                        <p className="mt-2 text-text-muted text-xs">
+                          {entry.etymology.note}
+                        </p>
                       )}
                     </div>
                   )}
                 </div>
               )}
 
-            {/* Collocations */}
-            {(entry.collocations?.length || 0) > 0 && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <button
-                  onClick={() => toggleSection(idx, "collocations")}
-                  className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
-                >
-                  <span>
-                    {isSectionExpanded(idx, "collocations") ? "▼" : "▶"}
-                  </span>
-                  <span>🔗 Collocations</span>
-                  <span className="text-text-secondary">
-                    ({entry.collocations?.length || 0})
-                  </span>
-                </button>
-                {isSectionExpanded(idx, "collocations") && (
-                  <div className="mt-2 p-3 bg-surface-raised rounded space-y-2">
-                    {(entry.collocations || []).map(
-                      (col: DictionaryCollocation, colIdx: number) => (
-                        <div
-                          key={colIdx}
-                          className="border-l-2 border-action-primary-bg/30 pl-3"
-                        >
-                          <button
-                            onClick={() => toggleSection(idx, `col_${colIdx}`)}
-                            className="flex items-center gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
-                          >
-                            <span className="text-text-muted text-xs">
-                              {isSectionExpanded(idx, `col_${colIdx}`)
-                                ? "▼"
-                                : "▶"}
+              {/* Verb Table */}
+              {entry.verb_table && (
+                <div className="mt-4 pt-4 border-t border-border">
+                  <button
+                    onClick={() => toggleSection(idx, "verb_table")}
+                    className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
+                  >
+                    <span>
+                      {isSectionExpanded(idx, "verb_table") ? "▼" : "▶"}
+                    </span>
+                    <span>📝 Verb Table</span>
+                  </button>
+                  {isSectionExpanded(idx, "verb_table") && (
+                    <div className="mt-2 p-3 bg-surface-raised rounded">
+                      <div className="mb-3 pb-2 border-b border-border/50">
+                        <span className="text-xs text-text-muted mr-2">
+                          Base Form (Prototype):
+                        </span>
+                        <span className="text-sm font-bold text-action-primary-bg font-serif">
+                          {entry.verb_table.lemma}
+                        </span>
+                      </div>
+                      <div className="text-xs font-mono">
+                        {(entry.verb_table.simple_forms?.length || 0) > 0 && (
+                          <div className="mb-3">
+                            <span className="text-text-secondary block mb-1">
+                              Simple Forms
                             </span>
-                            <span className="px-2 py-0.5 bg-action-primary-bg/20 text-action-primary-bg rounded text-sm">
-                              {getCollocationPattern(col)}
+                            <div className="grid grid-cols-2 gap-1">
+                              {(entry.verb_table.simple_forms || [])
+                                .slice(0, 6)
+                                .map((f: DictionaryVerbForm, fIdx: number) => (
+                                  <div key={fIdx} className="flex gap-2">
+                                    <span className="text-text-muted w-20 truncate">
+                                      {f.tense}
+                                    </span>
+                                    <span className="text-action-primary-bg">
+                                      {f.auxiliary && (
+                                        <span className="text-text-secondary">
+                                          {f.auxiliary}{" "}
+                                        </span>
+                                      )}
+                                      {f.form}
+                                    </span>
+                                  </div>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+                        {(entry.verb_table.continuous_forms?.length || 0) >
+                          0 && (
+                          <div>
+                            <span className="text-text-secondary block mb-1">
+                              Continuous Forms
                             </span>
-                            {col.part_of_speech && (
-                              <span className="text-text-muted text-xs">
-                                {col.part_of_speech}
-                              </span>
-                            )}
-                            {(col.examples?.length || 0) > 0 && (
-                              <span className="text-text-secondary text-xs">
-                                ({col.examples?.length || 0} examples)
-                              </span>
-                            )}
-                          </button>
-                          {isSectionExpanded(idx, `col_${colIdx}`) &&
-                            (col.examples?.length || 0) > 0 && (
-                              <div className="ml-6 mt-2 space-y-2">
-                                {(col.examples || []).map(
-                                  (ex: DictionaryExample, exIdx: number) => (
-                                    <ExampleLine
-                                      key={exIdx}
-                                      example={ex}
-                                      className="border-l-2 border-border pl-3"
-                                    />
-                                  ),
-                                )}
-                              </div>
-                            )}
-                        </div>
-                      ),
+                            <div className="grid grid-cols-2 gap-1">
+                              {(entry.verb_table.continuous_forms || [])
+                                .slice(0, 4)
+                                .map((f: DictionaryVerbForm, fIdx: number) => (
+                                  <div key={fIdx} className="flex gap-2">
+                                    <span className="text-text-muted w-20 truncate">
+                                      {f.tense}
+                                    </span>
+                                    <span className="text-action-primary-bg">
+                                      {f.auxiliary && (
+                                        <span className="text-text-secondary">
+                                          {f.auxiliary}{" "}
+                                        </span>
+                                      )}
+                                      {f.form}
+                                    </span>
+                                  </div>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Thesaurus */}
+              {entry.thesaurus &&
+                ((entry.thesaurus.entries?.length || 0) > 0 ||
+                  (entry.thesaurus.word_sets?.length || 0) > 0) && (
+                  <div className="mt-4 pt-4 border-t border-border">
+                    <button
+                      onClick={() => toggleSection(idx, "thesaurus")}
+                      className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
+                    >
+                      <span>
+                        {isSectionExpanded(idx, "thesaurus") ? "▼" : "▶"}
+                      </span>
+                      <span>📚 Thesaurus</span>
+                      {entry.thesaurus.topic && (
+                        <span className="text-text-secondary normal-case">
+                          ({entry.thesaurus.topic})
+                        </span>
+                      )}
+                    </button>
+                    {isSectionExpanded(idx, "thesaurus") && (
+                      <div className="mt-2 p-3 bg-surface-raised rounded space-y-3">
+                        {(entry.thesaurus.entries?.length || 0) > 0 && (
+                          <div className="space-y-2">
+                            {(entry.thesaurus.entries || [])
+                              .slice(0, 8)
+                              .map(
+                                (
+                                  te: DictionaryThesaurusEntry,
+                                  teIdx: number,
+                                ) => (
+                                  <div
+                                    key={teIdx}
+                                    className="border-l-2 border-border pl-3"
+                                  >
+                                    <button
+                                      onClick={() =>
+                                        toggleSection(idx, `thes_${teIdx}`)
+                                      }
+                                      className="flex items-start gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
+                                    >
+                                      <span className="text-text-muted text-xs mt-0.5">
+                                        {isSectionExpanded(idx, `thes_${teIdx}`)
+                                          ? "▼"
+                                          : "▶"}
+                                      </span>
+                                      <span className="text-status-info-fg font-medium">
+                                        {te.word}
+                                      </span>
+                                      {te.definition && (
+                                        <span className="text-text-secondary text-sm">
+                                          - {te.definition}
+                                        </span>
+                                      )}
+                                    </button>
+                                    {isSectionExpanded(idx, `thes_${teIdx}`) &&
+                                      (te.examples?.length || 0) > 0 && (
+                                        <div className="ml-6 mt-1 space-y-1">
+                                          {(te.examples || []).map(
+                                            (ex: string, exIdx: number) => (
+                                              <p
+                                                key={exIdx}
+                                                className="text-text-secondary text-sm italic"
+                                              >
+                                                • {ex}
+                                              </p>
+                                            ),
+                                          )}
+                                        </div>
+                                      )}
+                                  </div>
+                                ),
+                              )}
+                          </div>
+                        )}
+                        {(entry.thesaurus.word_sets?.length || 0) > 0 && (
+                          <div>
+                            <span className="text-text-muted text-xs block mb-2">
+                              Word Sets:
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                              {(entry.thesaurus.word_sets || [])
+                                .slice(0, 20)
+                                .map((ws: string, wsIdx: number) => (
+                                  <span
+                                    key={wsIdx}
+                                    className="px-2 py-0.5 text-xs bg-surface-card text-text-secondary rounded hover:text-text-primary transition-colors"
+                                  >
+                                    {ws}
+                                  </span>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* Extra Examples */}
-            {(entry.extra_examples?.length || 0) > 0 && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <button
-                  onClick={() => toggleSection(idx, "extra_examples")}
-                  className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
-                >
-                  <span>
-                    {isSectionExpanded(idx, "extra_examples") ? "▼" : "▶"}
-                  </span>
-                  <span>💬 Extra Examples</span>
-                  <span className="text-text-secondary">
-                    ({entry.extra_examples?.length || 0})
-                  </span>
-                </button>
-                {isSectionExpanded(idx, "extra_examples") && (
-                  <div className="mt-2 p-3 bg-surface-raised rounded space-y-2">
-                    {(entry.extra_examples || [])
-                      .slice(0, 8)
-                      .map((ex: DictionaryExample, exIdx: number) => (
-                        <div key={exIdx} className="flex items-start gap-2">
-                          <span
-                            className={`text-xs px-1 rounded ${
-                              ex.source === "CORPUS"
-                                ? "bg-status-info-fg/20 text-status-info-fg"
-                                : "bg-status-warning-fg/20 text-status-warning-fg"
-                            }`}
-                          >
-                            {ex.source === "CORPUS" ? "C" : "D"}
-                          </span>
-                          <ExampleLine example={ex} className="min-w-0 flex-1" />
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-            )}
+              {(entry.collocations?.length || 0) > 0 && (
+                <Collocations
+                  key={`${sourceTerm}-${entry.collocations?.length || 0}`}
+                  collocations={entry.collocations || []}
+                />
+              )}
+
+              {(entry.extra_examples?.length || 0) > 0 && (
+                <ExtraExamplesSection
+                  key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
+                  examples={entry.extra_examples || []}
+                />
+              )}
+            </div>
           </div>
-        </div>
         );
       })}
     </div>

@@ -21,6 +21,7 @@ interface PageReadingRendererProps {
   sections?: PageReadingLoadedSection[];
   initialPageIndex?: number;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
+  onInitialPositionReady?: () => void;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
   previousLoadedSection?: PageReadingPreloadSection | null;
@@ -221,6 +222,7 @@ const PageReadingRenderer = forwardRef<
     sections,
     initialPageIndex,
     trackerRef,
+    onInitialPositionReady,
     previousSection,
     nextSection,
     previousLoadedSection,
@@ -385,6 +387,7 @@ const PageReadingRenderer = forwardRef<
 
     trackerRef?.current?.setProgressSuppressed(true);
     restoreActiveRef.current = true;
+    let cancelled = false;
     const frame = window.requestAnimationFrame(() => {
       const targetDenseIndex = getInitialDensePageIndex(imageBlocks, initialPageIndex);
       const target = articleRef.current?.querySelector<HTMLElement>(
@@ -398,14 +401,24 @@ const PageReadingRenderer = forwardRef<
       180,
       () => {
         restoreActiveRef.current = false;
+        if (!cancelled) {
+          onInitialPositionReady?.();
+        }
       },
     );
 
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(frame);
       cleanupRestore();
     };
-  }, [articleId, initialPageIndex, trackerRef]);
+  }, [
+    articleId,
+    imageBlocks,
+    initialPageIndex,
+    onInitialPositionReady,
+    trackerRef,
+  ]);
 
   useEffect(() => {
     if (!previousSectionSourceId || (!onLoadPreviousSection && !onNavigateToSection)) {

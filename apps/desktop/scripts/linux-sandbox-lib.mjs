@@ -8,7 +8,7 @@ import {
   statSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -52,11 +52,14 @@ function isPathInside(targetPath, mountPoint) {
   if (mountPoint === "/") {
     return targetPath.startsWith("/");
   }
-  return targetPath === mountPoint || targetPath.startsWith(`${mountPoint}${sep}`);
+  return (
+    targetPath === mountPoint ||
+    targetPath.startsWith(`${mountPoint}${posix.sep}`)
+  );
 }
 
 export function findMountForPath(targetPath, mountInfoText) {
-  const normalizedTarget = resolve(targetPath);
+  const normalizedTarget = posix.resolve(targetPath);
   let best = null;
 
   for (const line of String(mountInfoText || "").split(/\r?\n/)) {
@@ -129,24 +132,29 @@ export function inspectExecutable(pathname, mountInfoText = "") {
 export function isUsableSuidHelper(info) {
   return Boolean(
     info?.exists &&
-      info.uid === 0 &&
-      info.setuid &&
-      info.executable &&
-      !info.mount?.noSuid,
+    info.uid === 0 &&
+    info.setuid &&
+    info.executable &&
+    !info.mount?.noSuid,
   );
 }
 
 export function escapeAppArmorQuoted(value) {
   const normalized = String(value);
   if (/[\0\r\n]/.test(normalized)) {
-    throw new Error("AppArmor values must not contain NUL or newline characters.");
+    throw new Error(
+      "AppArmor values must not contain NUL or newline characters.",
+    );
   }
   return normalized.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 export function buildDevProfileIdentity({ root = workspaceRoot, uid }) {
   const normalizedRoot = realpathSync(root);
-  const digest = createHash("sha256").update(normalizedRoot).digest("hex").slice(0, 12);
+  const digest = createHash("sha256")
+    .update(normalizedRoot)
+    .digest("hex")
+    .slice(0, 12);
   const normalizedUid = Number.isInteger(uid) ? uid : "unknown";
   return `lumoralingo-electron-dev-${normalizedUid}-${digest}`;
 }
@@ -253,7 +261,8 @@ export function findAppArmorProfilesForBinary(
       }
       const content = readFileSync(path, "utf8");
       if (content.includes(electronBinary) && /\buserns\s*,/.test(content)) {
-        const profileName = content.match(/profile\s+"([^"]+)"/)?.[1] || entry.name;
+        const profileName =
+          content.match(/profile\s+"([^"]+)"/)?.[1] || entry.name;
         matches.push({ path, profileName });
       }
     } catch {
@@ -279,7 +288,9 @@ export function readLoadedAppArmorProfiles() {
 }
 
 export function isAppArmorEnabled() {
-  const kernelValue = readOptionalText("/sys/module/apparmor/parameters/enabled")
+  const kernelValue = readOptionalText(
+    "/sys/module/apparmor/parameters/enabled",
+  )
     ?.trim()
     .toLowerCase();
   if (kernelValue === "y" || kernelValue === "yes" || kernelValue === "1") {
@@ -300,20 +311,25 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "not-applicable",
       ready: true,
-      reason: "Linux Chromium sandbox checks are not required on this platform.",
+      launchAllowed: true,
+      reason:
+        "Linux Chromium sandbox checks are not required on this platform.",
     };
   }
   if (!report.electron?.exists) {
     return {
       state: "blocked",
       ready: false,
-      reason: "Electron binary is missing; install dependencies before running doctor.",
+      launchAllowed: false,
+      reason:
+        "Electron binary is missing; install dependencies before running doctor.",
     };
   }
   if (report.userNamespace?.available) {
     return {
       state: "ready-userns",
       ready: true,
+      launchAllowed: true,
       reason: "The current user can create a user namespace.",
     };
   }
@@ -321,6 +337,7 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "ready-apparmor-userns",
       ready: true,
+      launchAllowed: true,
       reason: "A loaded AppArmor profile grants userns to the Electron binary.",
     };
   }
@@ -328,6 +345,7 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "ready-suid",
       ready: true,
+      launchAllowed: true,
       reason: "The bundled chrome-sandbox is a usable root-owned SUID helper.",
     };
   }
@@ -335,12 +353,25 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "ready-devel-suid",
       ready: true,
+      launchAllowed: true,
       reason: "CHROME_DEVEL_SANDBOX points to a usable root-owned SUID helper.",
+    };
+  }
+  if (
+    report.appArmor?.matchingProfiles?.some((profile) => profile.loaded == null)
+  ) {
+    return {
+      state: "apparmor-profile-unverified",
+      ready: false,
+      launchAllowed: true,
+      reason:
+        "A matching AppArmor userns profile is installed, but the current user cannot inspect the kernel's loaded profile set.",
     };
   }
   return {
     state: "blocked",
     ready: false,
+    launchAllowed: false,
     reason:
       "No usable user-namespace, AppArmor allowlist, or root-owned SUID sandbox path was detected.",
   };

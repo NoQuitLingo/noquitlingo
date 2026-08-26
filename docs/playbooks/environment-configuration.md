@@ -28,8 +28,276 @@ ALLOW_REGISTRATION=true
 ## Notes
 
 - Keep runtime app settings in the project root `.env`.
-- Use `deploy/.env` and `deploy/.env.build` only for deployment-specific configuration.
+- Self-host operators start from `deploy/self-host/.env.example`; the installed
+  user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
+
+## Content Storage Root
+
+For a backend started directly from the repository, an empty or absent
+`CONTENT_ROOT` resolves to `<USER_HOME>/content`. An empty or absent `USER_HOME`
+resolves to the platform user's `~/.lumoralingo` directory. The application
+creates the resolved directories when they are first used.
+
+A drive-qualified path is never selected as an application default. It comes
+from an explicit source such as the root `.env`, the process environment, or
+the Desktop content-download setting. To restore the direct local default,
+remove or empty `CONTENT_ROOT` in `.env` and restart the backend. Desktop's
+managed sidecar injects its selected content directory; Self-host Compose uses
+`/var/lib/lumoralingo/content` explicitly.
+
+```env
+# Optional direct-local overrides
+USER_HOME=
+CONTENT_ROOT=
+```
+
+## LLM Request-Body Logging
+
+`LLM_REQUEST_BODY_LOGGING_ENABLED` defaults to `false`. Provider, model, latency,
+outcome, and token/cost metadata remain available without recording full prompts
+or user text. Enable request bodies only for a bounded diagnostic window, then
+disable the setting again.
+
+For an installed Self-host environment, edit
+`/opt/lumoralingo/shared/.env` and recreate only App so Compose reloads it:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
+sudo lumora status
+```
+
+## Collocation Admission
+
+Collocation detection uses a finite process-local provider queue. Initial
+single-instance defaults are four active detections, eight queued detections, a
+five-second queue deadline, and `Retry-After: 5` on overload:
+
+```env
+COLLOCATION_MAX_CONCURRENT_DETECTIONS=4
+COLLOCATION_MAX_QUEUED_DETECTIONS=8
+COLLOCATION_QUEUE_WAIT_TIMEOUT_SECONDS=5
+COLLOCATION_RETRY_AFTER_SECONDS=5
+```
+
+These caps apply per App process. Re-evaluate aggregate provider concurrency
+before adding replicas; do not treat larger pool or queue values as the database
+connection-lifecycle fix.
+
+## Speech Synthesis
+
+Provider selection belongs to the backend. Web, Mobile, and Desktop all use
+the authenticated `POST /api/speech-synthesis`, so clients do not need their
+own TTS keys or model paths.
+
+Edge needs internet access but no API key and is the application default when
+`SPEECH_SYNTHESIS_PROVIDER` is absent. The standard Desktop local-only sidecar
+and Self-host template use the same default. There is no automatic provider
+fallback; set the variable only to select a different behavior.
+
+Other choices are opt-in:
+
+| Provider   | Required values                                              | Notes                                            |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------ |
+| `disabled` | only `SPEECH_SYNTHESIS_PROVIDER=disabled`                    | Requests return a stable unavailable error.      |
+| `edge`     | nothing (or explicitly set `SPEECH_SYNTHESIS_PROVIDER=edge`) | Default; no key, internet required.              |
+| `deepgram` | provider plus `DEEPGRAM_API_KEY`                             | Hosted paid provider.                            |
+| `worker`   | provider, worker URL, worker key, expected engine ID         | Uses an explicitly started local/LAN GPU worker. |
+
+To use a prepared protocol-compatible worker, the product needs only its
+connection metadata:
+
+```env
+SPEECH_SYNTHESIS_PROVIDER=worker
+SPEECH_SYNTHESIS_WORKER_URL=http://127.0.0.1:8021
+SPEECH_SYNTHESIS_WORKER_API_KEY=<one locally generated secret>
+SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID=cosyvoice3
+```
+
+The worker operator owns model downloads, GPU dependencies, and storage. None
+of those paths belong in the product root `.env`. Maintainers of the bundled
+reference workers use the separate
+`apps/services/speech-synthesis/.env.example`; full model preparation,
+verification, start, and stop commands remain in the Worker README.
+
+### Realtime conversation
+
+The provider-neutral conversation route is
+`/api/voice/conversation/ws`. It uses backend-owned Gemini credentials and the
+fixed `gemini-conversation-default` profile; clients cannot submit provider IDs,
+models, endpoints, or keys. Web, Desktop, and Mobile use this V1 route directly;
+there is no pre-V1 WebSocket, recorded-container/Base64 conversation bridge, or
+token-bootstrap route.
+
+```env
+GEMINI_API_KEY='<secret>'
+GEMINI_VOICE_MODEL_NAME=gemini-3.1-flash-live-preview
+GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
+GEMINI_CONVERSATION_VOICE_NAME=Puck
+```
+
+`GEMINI_VOICE_MODEL_NAME` is the low-latency Gemini Live model.
+`GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME` is separate because the diagnostic
+Voice Lab STT request is a discrete audio-understanding call, not a Live
+session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames
+and receives PCM16 little-endian, 24 kHz mono response frames. Provider errors
+never fall back to another provider.
+
+### Interactive speech synthesis
+
+Interactive TTS is independent from the complete-text request API above. It is
+disabled when `INTERACTIVE_TTS_ENABLED_PROVIDERS` is empty. Enable only explicit
+backend profiles; clients connect to `/api/voice/synthesis/interactive/ws` and
+never submit keys, endpoints, models, or Provider option dictionaries.
+
+```env
+# CSV allowlist: qwen_tts_realtime,deepgram_flux
+INTERACTIVE_TTS_ENABLED_PROVIDERS=
+INTERACTIVE_TTS_DEFAULT_PROFILE_ID=
+INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED=false
+
+# qwen_tts_realtime
+DASHSCOPE_API_KEY='<secret>'
+QWEN_TTS_REALTIME_REGION=china
+QWEN_TTS_REALTIME_WORKSPACE_ID=
+QWEN_TTS_REALTIME_MODEL=qwen3-tts-flash-realtime
+QWEN_TTS_REALTIME_VOICE=Cherry
+
+# deepgram_flux
+DEEPGRAM_API_KEY='<secret>'
+DEEPGRAM_FLUX_TTS_MODEL=flux-haley-en
+DEEPGRAM_FLUX_TTS_SPEED=1.0
+DEEPGRAM_FLUX_TTS_EXPRESSIVITY=0
+```
+
+Set `INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED=true` only for an allowlisted
+internal Voice Lab deployment that needs provider comparison. That mode may
+leave the default blank and select an explicit returned profile. Normal product
+clients require the configured default profile; the backend never infers one
+from allowlist order. Provider failures do not trigger fallback, and
+interruption never migrates an utterance to another profile.
+
+### Self-host quoting and reload semantics
+
+The Self-host file is parsed by Docker Compose. Keep secret values inside outer
+single quotes when they may contain `$`, `#`, or spaces, and preserve the quotes
+already present in the template. For example:
+
+```env
+PODCAST_INDEX_API_SECRET='paste-the-secret-here'
+```
+
+Without the quotes, Compose treats `$NAME` as variable interpolation and replaces
+an unset name with an empty string. A following character such as `#` ends the
+variable name, which can make the middle of a secret appear to disappear. Do not
+replace literal dollars with `$$`; Compose may show `$$` only when serializing a
+correctly quoted literal dollar in `compose config` output.
+
+Container environment is fixed when the container is created. Neither
+`docker restart` nor `docker compose restart` reloads an edited env file. Apply
+an installed Self-host change with:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
+sudo lumora status
+```
+
+## Podcast Discovery and Publisher Chapters
+
+Podcast discovery defaults to Apple. Podcast Index credentials are backend-only:
+never place them in `VITE_*`, `EXPO_PUBLIC_*`, browser, Mobile, generated API
+responses, logs, or diagnostics.
+
+```env
+# Apple-only search (default)
+PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple
+PODCAST_DISCOVERY_ALLOW_EXPLICIT=false
+PODCAST_INDEX_API_KEY='<secret>'
+PODCAST_INDEX_API_SECRET='<secret>'
+PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
+```
+
+`PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting and
+accepts a comma-separated list. Every listed provider participates in search,
+so `apple,podcast_index` enables concurrent aggregate search. Results keep the
+configured provider order, deduplicate by normalized RSS URL, and remain usable
+when one provider has a technical/configuration failure. An error is returned
+only when every enabled provider fails. Credentials alone do not enable
+Podcast Index; it must also appear in the enabled list. There is no
+account-level provider switch in the clients.
+
+Trending is deliberately not aggregated because Apple storefront charts and
+Podcast Index global trending use different ranking semantics. Apple remains
+the canonical trending provider when enabled, with the next enabled provider
+used only after an eligible technical failure. Client category values remain
+stable product slugs such as `education`; each adapter maps that slug to its
+Apple genre ID or Podcast Index category name.
+
+Add `podcast_index` only after its commercial-use, quota, caching, and
+attribution requirements are approved and credentials are injected securely.
+Before doing so, replace the User-Agent placeholders with the deployed product
+version and a monitored contact. Request timeout, result cap, retry, response
+size, and cache guardrails are internal code defaults rather than operator
+configuration.
+
+Podcast discovery is English-only. Apple uses the US storefront and requests
+English response metadata; when Apple includes a feed language tag, the backend
+filters it to English. Podcast Index requests use `lang=en` and normalize
+results to English language tags. `PODCAST_DISCOVERY_ALLOW_EXPLICIT` defaults
+to `false`, which asks providers to omit feeds marked explicit. Setting it to
+`true` only changes discovery results; it does not alter subscribed feeds or
+episode playback.
+
+`PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only trust decision for
+operator-supplied RSS URLs. It permits RFC1918, IPv6 ULA, and loopback RSS
+destinations, but still blocks link-local/cloud-metadata, multicast, and
+unspecified addresses. Discovery and artwork requests remain public-network-only. RSS-advertised
+Podcasting 2.0 chapter documents use the same feed trust boundary: private
+chapter URLs are allowed only with this explicit self-host opt-in, while
+link-local/cloud-metadata targets remain blocked.
+
+The backend now extracts `podcast:chapters` references, fetches bounded JSON
+chapter documents before feed reconciliation, and persists normalized chapter
+entries on `PodcastEpisode.chapters`. Chapter data contains a seconds-based
+start, title, and optional link/image/TOC metadata. Publisher transcript bodies
+are still not fetched; the existing server-generated AI transcript fields
+remain the transcript contract. Chapter UI/UX is intentionally deferred.
+
+Podcast fetchers honor only explicit `PROXY_URL`; ambient `HTTP_PROXY` and
+related environment variables are disabled. RSS, publisher-chapter, and artwork
+requests use their logical hostname through the normal system network path,
+including operating-system-managed routing, while validating URL structure,
+literal unsafe destinations, redirects, timeouts, and response sizes. They
+intentionally do not pre-resolve hostnames for IP classification. Backend audio
+proxy/download fetches retain the strict DNS-pinned boundary: a domain's
+`198.18.0.0/15` fake-IP answer is accepted there only with an explicit trusted
+proxy, while literal fake-IP URLs and direct fallback are blocked.
+
+The subscribed-feed scheduler remains independently configurable:
+
+```env
+PODCAST_AUTO_REFRESH_ENABLED=true
+PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200
+PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300
+```
+
+Podcast Feed, Episode, and Trending artwork variants share one bounded file
+cache. The scheduled Apple refresh prewarms only US global/ALL ranks 1-50;
+category artwork remains lazy. Successful backend reads and prewarm hits refresh
+a WebP's mtime. Cleanup runs after a 120-second startup delay and then at the
+configured interval:
+
+```env
+PODCAST_ARTWORK_CACHE_MAX_BYTES=536870912
+PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS=30
+PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS=86400
+PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED=true
+```
+
+Set the age or byte limit to `0` to disable only that constraint. Set the cleanup
+interval to `0` to disable repetition; startup cleanup still runs once when its
+flag is enabled. Cleanup is confined to `CONTENT_ROOT/cache/covers/podcast/` and
+does not delete podcast audio downloads or provider metadata snapshots.
 
 ## Related Playbooks
 

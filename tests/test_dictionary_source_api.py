@@ -188,6 +188,36 @@ async def test_main_dictionary_source_api_routes(client, monkeypatch):
     assert invalid_response.status_code in {404, 422}
 
 
+@pytest.mark.asyncio
+async def test_main_dictionary_source_list_degrades_when_service_is_unavailable(
+    client, monkeypatch
+):
+    from app.api.routers.learning import dictionary as router
+
+    class _UnavailableSourceService:
+        async def list_sources(self):
+            raise httpx.ConnectError("dictionary service is offline")
+
+    monkeypatch.setattr(
+        router,
+        "dictionary_source_service",
+        _UnavailableSourceService(),
+    )
+
+    response = await client.get("/api/dictionary/sources")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [],
+        "runtime": {
+            "state": "unavailable",
+            "source_count": 0,
+            "queryable_source_count": 0,
+            "issues": [{"code": "dictionary_service_unavailable"}],
+        },
+    }
+
+
 def test_dictionary_microservice_source_api_routes(monkeypatch):
     from fastapi.testclient import TestClient
 

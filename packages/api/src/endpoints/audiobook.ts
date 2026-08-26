@@ -10,6 +10,7 @@ export interface AudiobookLibraryItem {
   id: string;
   title: string;
   author?: string;
+  canonical_id?: string;
   has_subtitles?: boolean;
   track_count?: number;
 }
@@ -37,6 +38,7 @@ export interface AudiobookBundle {
 
 export interface AudiobookProgressResponse {
   book_id: string;
+  content_origin?: "local" | "remote";
   track_index: number;
   position_seconds: number;
   duration_seconds: number;

@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import PageReadingRenderer from "../../components/reading/PageReadingRenderer";
-import RecommendModal from "../../components/reading/RecommendModal";
 import type { ContentBlock } from "../../components/content/types";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -80,25 +79,6 @@ export const PageImageReader: Story = {
           </div>
         </StoryGrid>
       </StorySection>
-    </div>
-  ),
-};
-
-export const RecommendPreferences: Story = {
-  render: () => (
-    <div className="min-h-screen bg-surface-canvas p-6">
-      <div className="relative min-h-[680px] overflow-hidden rounded-2xl border border-border bg-surface-raised">
-        <RecommendModal
-          isOpen
-          initialPrefs={{
-            topics: ["Technology", "Culture"],
-            customKeywords:
-              "workplace communication, climate policy, long keyword phrase for input width",
-          }}
-          onApply={noop}
-          onClose={noop}
-        />
-      </div>
     </div>
   ),
 };

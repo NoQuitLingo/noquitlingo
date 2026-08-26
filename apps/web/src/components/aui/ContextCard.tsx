@@ -14,9 +14,7 @@ import {
   Languages,
 } from "lucide-react";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 
 type ContextStatus = "unseen" | "learning" | "mastered";
@@ -123,31 +121,26 @@ const ContextCard = ({
   // Local state for status - allows UI updates without backend
   const [localStatus, setLocalStatus] = useState<ContextStatus>(status);
   const [showTranslation, setShowTranslation] = useState(false);
-  const audioRef = useRef<TtsPlaybackHandle | null>(null);
+  const audioSessionRef = useRef(new TtsPlaybackSession());
 
   useEffect(() => {
+    const audioSession = audioSessionRef.current;
     return () => {
-      stopAndReleaseTts(audioRef.current);
-      audioRef.current = null;
+      audioSession.stop();
     };
   }, []);
 
   // Play TTS audio
   const handlePlayAudio = async () => {
     if (isPlaying) {
-      stopAndReleaseTts(audioRef.current);
-      audioRef.current = null;
+      audioSessionRef.current?.stop();
       setIsPlaying(false);
       return;
     }
 
     setIsLoadingAudio(true);
     try {
-      const playback = await playAuthenticatedTts(
-        text_content,
-        audioRef.current,
-      );
-      audioRef.current = playback;
+      const playback = await audioSessionRef.current!.play(text_content);
 
       playback.audio.onplay = () => {
         setIsPlaying(true);
@@ -169,6 +162,7 @@ const ContextCard = ({
       // Emit AUI action
       onAction?.("audio_played", { context_id: id, word });
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
       console.error("Audio playback error:", error);
       setIsLoadingAudio(false);
     }

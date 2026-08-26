@@ -11,9 +11,7 @@ describe("navNoHistoryRouting", () => {
   });
 
   it("routes primary podcast CTA to podcast workspace", () => {
-    expect(getNoHistoryPrimaryPath("podcast")).toBe(
-      "/podcast?from=nav&collection=podcast",
-    );
+    expect(getNoHistoryPrimaryPath("podcast")).toBe("/podcast");
   });
 
   it("routes primary audiobook CTA to audiobook workspace", () => {
@@ -21,8 +19,6 @@ describe("navNoHistoryRouting", () => {
   });
 
   it("routes quick podcast card to podcast workspace", () => {
-    expect(getNoHistoryQuickPath("podcast")).toBe(
-      "/podcast?from=nav&collection=podcast",
-    );
+    expect(getNoHistoryQuickPath("podcast")).toBe("/podcast");
   });
 });

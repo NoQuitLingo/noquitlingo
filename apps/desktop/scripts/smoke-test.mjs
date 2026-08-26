@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 const PORT = 4173;
@@ -42,7 +43,7 @@ async function runDesktopSmoke() {
 
     electronApp = await electron.launch({
       args: [
-        "--no-sandbox",
+        ...getElectronTestSandboxArgs(),
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",
@@ -83,9 +84,8 @@ async function runDesktopSmoke() {
     assert.equal(runtimeInfo.backendMode, "off");
 
     const localMediaResult = await window.evaluate(async (mediaPath) => {
-      const mediaUrl = await window.lumoraDesktop?.createLocalMediaUrl?.(
-        mediaPath,
-      );
+      const mediaUrl =
+        await window.lumoraDesktop?.createLocalMediaUrl?.(mediaPath);
       if (!mediaUrl) {
         return { ok: false, reason: "no-url" };
       }
@@ -103,7 +103,10 @@ async function runDesktopSmoke() {
     }, localMediaPath);
 
     assert.equal(localMediaResult.ok, true);
-    assert.match(localMediaResult.mediaUrl, /^lumoralingo-media:\/\/local-audio\//);
+    assert.match(
+      localMediaResult.mediaUrl,
+      /^lumoralingo-media:\/\/local-audio\//,
+    );
     assert.equal(localMediaResult.status, 206);
     assert.match(localMediaResult.contentRange || "", /^bytes 0-2\//);
     assert.equal(localMediaResult.body, "ID3");

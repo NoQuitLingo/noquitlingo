@@ -1,12 +1,12 @@
 import React from "react";
-import { ActivityIndicator, TouchableOpacity } from "react-native";
+import { ActivityIndicator, StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 
 import {
   PodcastEpisodeRow,
   PodcastSubscriptionAction,
 } from "./PodcastDetailView";
-import { STYLE_TINT_DANGER, STYLE_TINT_SUCCESS } from "./podcastStyles";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -19,10 +19,10 @@ jest.mock("lucide-react-native", () => {
     Download: Icon,
     ExternalLink: Icon,
     Heart: Icon,
+    Headphones: Icon,
     Info: Icon,
     ListPlus: Icon,
     MinusCircle: Icon,
-    Music: Icon,
     Pause: Icon,
     Play: Icon,
     Plus: Icon,
@@ -36,6 +36,21 @@ jest.mock("lucide-react-native", () => {
 jest.mock("expo-linking", () => ({
   openURL: jest.fn(),
 }));
+
+jest.mock("../../features/podcast/PodcastArtworkImage", () => {
+  const ReactRuntime = require("react");
+  const { View } = require("react-native");
+
+  return {
+    PodcastArtworkImage: ({
+      style,
+      testID,
+    }: {
+      style?: object;
+      testID?: string;
+    }) => ReactRuntime.createElement(View, { style, testID }),
+  };
+});
 
 jest.mock("@lumoralingo/store", () => ({
   useDownloadStore: (selector: any) =>
@@ -90,6 +105,91 @@ const renderPodcastEpisodeRow = (props?: Record<string, unknown>) =>
     />,
   );
 
+describe("PodcastDetailView compact episode row", () => {
+  it("uses the favorites row treatment at a smaller size", () => {
+    const view = renderPodcastEpisodeRow({
+      onAddToPlaylist: jest.fn(),
+      onIntensiveEpisode: jest.fn(),
+      onToggleFavorite: jest.fn(),
+    });
+    const rowTestID = `podcast-detail-episode-row-${episode.id}`;
+    const row = view.getByTestId(rowTestID);
+    const artworkAction = view.getByTestId(`${rowTestID}-artwork-action`);
+    const artwork = view.getByTestId(`${rowTestID}-artwork`);
+    const playBadge = view.getByTestId(`${rowTestID}-play-badge`);
+    const actions = view.getByTestId(`${rowTestID}-actions`);
+    const favoriteAction = view.getByLabelText(
+      `Add ${episode.title} to favorites`,
+    );
+
+    expect(row.props.accessibilityState.selected).toBe(true);
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+      borderBottomColor: colorTokens.border.subtle,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      flexDirection: "row",
+      marginHorizontal: 16,
+      minHeight: 80,
+    });
+    expect(StyleSheet.flatten(artworkAction.props.style)).toMatchObject({
+      height: 64,
+      width: 64,
+    });
+    expect(StyleSheet.flatten(artwork.props.style)).toMatchObject({
+      height: 64,
+      width: 64,
+    });
+    expect(StyleSheet.flatten(playBadge.props.style)).toMatchObject({
+      bottom: 4,
+      height: 22,
+      right: 4,
+      width: 22,
+    });
+    expect(StyleSheet.flatten(actions.props.style)).toMatchObject({
+      alignSelf: "flex-end",
+      flexDirection: "row",
+    });
+    expect(view.getByText(episode.title).props.numberOfLines).toBe(2);
+    expect(StyleSheet.flatten(favoriteAction.props.style)).toMatchObject({
+      height: 28,
+      width: 30,
+    });
+    expect(
+      StyleSheet.flatten(favoriteAction.props.style).backgroundColor,
+    ).toBeUndefined();
+    expect(
+      StyleSheet.flatten(favoriteAction.props.style).borderColor,
+    ).toBeUndefined();
+  });
+
+  it("keeps playback and row actions independent", () => {
+    const onAddToPlaylist = jest.fn();
+    const onIntensiveEpisode = jest.fn();
+    const onPlayEpisode = jest.fn();
+    const onToggleFavorite = jest.fn();
+    const view = renderPodcastEpisodeRow({
+      onAddToPlaylist,
+      onIntensiveEpisode,
+      onPlayEpisode,
+      onToggleFavorite,
+    });
+    const rowTestID = `podcast-detail-episode-row-${episode.id}`;
+
+    fireEvent.press(view.getByTestId(`${rowTestID}-artwork-action`));
+    fireEvent.press(view.getByLabelText(`Play episode ${episode.title}`));
+    fireEvent.press(view.getByLabelText(`Add ${episode.title} to favorites`));
+    fireEvent.press(view.getByLabelText(`Add ${episode.title} to playlist`));
+    fireEvent.press(
+      view.getByLabelText(`Open ${episode.title} in Intensive Listening`),
+    );
+
+    expect(onPlayEpisode).toHaveBeenCalledTimes(2);
+    expect(onToggleFavorite).toHaveBeenCalledWith(episode.id, true);
+    expect(onAddToPlaylist).toHaveBeenCalledWith(episode.id);
+    expect(onIntensiveEpisode).toHaveBeenCalledWith(episode);
+  });
+});
+
 describe("PodcastDetailView loading playback state", () => {
   it("shows a spinner only on the current episode cover while buffering", () => {
     const bufferingView = renderPodcastEpisodeRow({
@@ -102,9 +202,9 @@ describe("PodcastDetailView loading playback state", () => {
     const nonBufferingView = renderPodcastEpisodeRow({
       isCurrentEpisodeBuffering: false,
     });
-    expect(nonBufferingView.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(
-      0,
-    );
+    expect(
+      nonBufferingView.UNSAFE_queryAllByType(ActivityIndicator),
+    ).toHaveLength(0);
 
     nonBufferingView.unmount();
 
@@ -112,7 +212,9 @@ describe("PodcastDetailView loading playback state", () => {
       isCurrentEpisode: false,
       isCurrentEpisodeBuffering: true,
     });
-    expect(nonCurrentView.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+    expect(
+      nonCurrentView.UNSAFE_queryAllByType(ActivityIndicator),
+    ).toHaveLength(0);
   });
 
   it("shows a spinner without fading the favorite action while saving", () => {
@@ -123,52 +225,44 @@ describe("PodcastDetailView loading playback state", () => {
     });
 
     expect(view.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
-    const favoriteAction = view
-      .UNSAFE_getAllByType(TouchableOpacity)
-      .find((node) => node.props.disabled === true);
+    const favoriteAction = view.getByLabelText(
+      `Remove ${episode.title} from favorites`,
+    );
 
-    expect(favoriteAction).toBeDefined();
-    expect(favoriteAction?.props.className).not.toContain("opacity-50");
-    expect(favoriteAction?.props.activeOpacity).toBe(1);
-    expect(favoriteAction?.props.style).not.toContain(STYLE_TINT_DANGER);
+    expect(favoriteAction.props.accessibilityState.disabled).toBe(true);
+    expect(
+      StyleSheet.flatten(favoriteAction.props.style).opacity,
+    ).toBeUndefined();
   });
 });
 
 describe("PodcastDetailView subscription action", () => {
-  it("offers unsubscribe on an already subscribed podcast", () => {
-    const onUnsubscribe = jest.fn();
+  it("hides the action on an already subscribed podcast", () => {
     const view = render(
       <PodcastSubscriptionAction
         title="Daily English"
         isSubscribed
-        onUnsubscribe={onUnsubscribe}
+        onSubscribe={jest.fn()}
       />,
     );
 
-    fireEvent.press(view.getByLabelText("Unsubscribe from Daily English"));
-
-    expect(view.getByText("Subscribed")).toBeTruthy();
-    expect(
-      view.getByLabelText("Unsubscribe from Daily English").props.style,
-    ).toContain(STYLE_TINT_SUCCESS);
-    expect(onUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(view.queryByText("Subscribed")).toBeNull();
+    expect(view.queryByLabelText("Unsubscribe from Daily English")).toBeNull();
   });
 
-  it("disables the unsubscribe action while the request is pending", () => {
+  it("offers subscribe on an unsubscribed podcast", () => {
+    const onSubscribe = jest.fn();
     const view = render(
       <PodcastSubscriptionAction
         title="Daily English"
-        isSubscribed
-        isUnsubscribing
-        onUnsubscribe={jest.fn()}
+        isSubscribed={false}
+        onSubscribe={onSubscribe}
       />,
     );
 
-    const action = view.getByLabelText("Unsubscribe from Daily English");
-    expect(action.props.accessibilityState).toMatchObject({
-      busy: true,
-      disabled: true,
-    });
-    expect(view.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
+    fireEvent.press(view.getByLabelText("Subscribe to Daily English"));
+
+    expect(view.getByText("Subscribe")).toBeTruthy();
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
   });
 });

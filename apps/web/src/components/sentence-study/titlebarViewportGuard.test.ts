@@ -7,7 +7,6 @@ const sourceRoot = dirname(fileURLToPath(import.meta.url));
 
 const titlebarAwareViewportFiles = [
   "../../views/audiobook/AudiobookPlayerView.tsx",
-  "./views/OverviewView.tsx",
   "./views/CompletedView.tsx",
   "./views/BookShelfView.tsx",
 ];

@@ -11,11 +11,14 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     JSON,
+    CheckConstraint,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
+from app.core.datetime_utils import utc_now
 from app.core.db import Base
+from app.db.types import AppDateTime, AppJSON
 
 
 class ContextResource(Base):
@@ -229,6 +232,43 @@ class LibraryCollectionGenerationState(Base):
     )
 
 
+class LibraryCollectionIntent(Base):
+    """Confirmed collection intent and pending manual-classification state."""
+
+    __tablename__ = "library_collection_intents"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_id",
+            name="uq_library_collection_intents_source",
+        ),
+        Index(
+            "idx_library_collection_intents_status",
+            "status",
+            "updated_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    instruction: Mapped[str] = mapped_column(Text, nullable=False)
+    inventory_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, default="completed")
+    model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    pending_item_ids_json: Mapped[List[str]] = mapped_column(JSON, default=list)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
 class SourceItem(Base):
     """Source shelf item metadata."""
 
@@ -236,6 +276,7 @@ class SourceItem(Base):
     __table_args__ = (
         UniqueConstraint("source_db_id", "item_id", name="uq_source_items_scope_item"),
         Index("idx_source_items_source_status", "source_db_id", "status"),
+        Index("idx_source_items_active_epub_artifact", "active_epub_artifact_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -247,6 +288,7 @@ class SourceItem(Base):
     item_type: Mapped[str] = mapped_column(Text, default="unknown")
     size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    active_epub_artifact_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -310,8 +352,12 @@ class ContentAnnotation(Base):
 
     __tablename__ = "content_annotations"
     __table_args__ = (
-        Index("idx_content_annotations_user_source", "user_id", "source_type", "source_id"),
-        Index("idx_content_annotations_user_page", "user_id", "source_id", "page_index"),
+        Index(
+            "idx_content_annotations_user_source", "user_id", "source_type", "source_id"
+        ),
+        Index(
+            "idx_content_annotations_user_page", "user_id", "source_id", "page_index"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -340,13 +386,66 @@ class ContentAnnotation(Base):
     )
 
 
+class ContentNote(Base):
+    """Versioned user-authored notes anchored to sentence-based content."""
+
+    __tablename__ = "content_notes"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_content_notes_positive_version"),
+        Index(
+            "idx_content_notes_user_unit_updated",
+            "user_id",
+            "source_type",
+            "source_id",
+            "updated_at",
+        ),
+        Index(
+            "idx_content_notes_user_item_updated",
+            "user_id",
+            "source_type",
+            "item_id",
+            "updated_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    item_id: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    quote: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    locator: Mapped[Dict[str, Any]] = mapped_column(AppJSON, nullable=False)
+    version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default="1",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        AppDateTime,
+        default=utc_now,
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        AppDateTime,
+        default=utc_now,
+        server_default=func.now(),
+        onupdate=utc_now,
+        nullable=False,
+    )
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime,
+        nullable=True,
+    )
+
+
 class ContentIndexState(Base):
     """Durable scan state for content index scopes."""
 
     __tablename__ = "content_index_states"
-    __table_args__ = (
-        UniqueConstraint("scope", name="uq_content_index_states_scope"),
-    )
+    __table_args__ = (UniqueConstraint("scope", name="uq_content_index_states_scope"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     scope: Mapped[str] = mapped_column(Text, nullable=False)
@@ -384,7 +483,9 @@ class ContentOcrJob(Base):
     source_type: Mapped[str] = mapped_column(Text, nullable=False, default="comic")
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     target_scope: Mapped[str] = mapped_column(Text, nullable=False, default="item")
-    trigger: Mapped[str] = mapped_column(Text, nullable=False, default="manual_item_batch")
+    trigger: Mapped[str] = mapped_column(
+        Text, nullable=False, default="manual_item_batch"
+    )
     status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
     total_targets: Mapped[int] = mapped_column(Integer, default=0)
     processed_targets: Mapped[int] = mapped_column(Integer, default=0)
@@ -453,45 +554,3 @@ class ContentOcrResultRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
-
-
-class DownloadRecord(Base):
-    """Unified download and derived artifact records."""
-
-    __tablename__ = "download_records"
-    __table_args__ = (
-        UniqueConstraint(
-            "user_id",
-            "item_db_id",
-            "storage_backend",
-            "mode",
-            name="uq_download_records_scope",
-        ),
-        Index("idx_download_records_user_status", "user_id", "status"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
-    item_db_id: Mapped[int] = mapped_column(ForeignKey("source_items.id"))
-    mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    storage_backend: Mapped[str] = mapped_column(Text, nullable=False)
-    local_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(Text, default="queued")
-    progress_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
-    total_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
-    etag: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    last_verified_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-    source: Mapped["ContentSource"] = relationship("ContentSource")
-    item: Mapped["SourceItem"] = relationship("SourceItem")

@@ -4,7 +4,6 @@ Removed: /api/stats (legacy Attempt-based stats), goals endpoints.
 Kept: /api/performance (simplified)
 """
 
-import asyncio
 from typing import Literal
 from fastapi import APIRouter, Query, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,12 +12,17 @@ from app.api.deps.auth import get_current_user_id
 from app.services.core.cache_service import cache_service
 from app.database import (
     get_performance_data,
-    get_memory_curve_data,
     get_daily_study_time,
 )
 from app.core.db import get_db, AsyncSessionLocal
+from app.models.core.performance_schemas import (
+    PerformanceResponse,
+    StudyTimeDetailResponse,
+)
 
 router = APIRouter()
+
+_PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v1"
 
 
 def _normalize_timezone(tz: str) -> tuple[str, str | None]:
@@ -32,7 +36,7 @@ def _normalize_timezone(tz: str) -> tuple[str, str | None]:
     return candidate, None
 
 
-@router.get("/api/performance")
+@router.get("/api/performance", response_model=PerformanceResponse)
 async def api_get_performance(
     days: int = Query(30, ge=7, le=365),
     granularity: Literal["day", "week", "month"] = Query("day"),
@@ -40,7 +44,7 @@ async def api_get_performance(
 ):
     """
     Get simplified performance dashboard data.
-    Returns: study_time (Sentence Study + Reading), reading_stats, memory_curve.
+    Returns factual study time and reading statistics.
     """
 
     content_ver = await cache_service.get_version("content", user_id)
@@ -50,6 +54,7 @@ async def api_get_performance(
     cache_key = cache_service.namespaced(
         "stats",
         "performance",
+        _PERFORMANCE_SCHEMA_VERSION,
         "u",
         user_id,
         "days",
@@ -69,24 +74,13 @@ async def api_get_performance(
     if cached is not None:
         return cached
 
-    # ⚡ OPTIMIZATION: Fetch performance data and memory curve in parallel
-    # This reduces total latency by running independent DB queries concurrently
-    async def load_performance():
-        async with AsyncSessionLocal() as perf_db:
-            return await get_performance_data(days=days, user_id=user_id, db=perf_db)
-
-    async def load_curve():
-        async with AsyncSessionLocal() as curve_db:
-            return await get_memory_curve_data(user_id=user_id, db=curve_db)
-
-    data, curve_data = await asyncio.gather(load_performance(), load_curve())
-
-    data["memory_curve"] = curve_data
+    async with AsyncSessionLocal() as perf_db:
+        data = await get_performance_data(days=days, user_id=user_id, db=perf_db)
     await cache_service.set(cache_key, data, ttl_seconds=45)
     return data
 
 
-@router.get("/api/performance/study-time")
+@router.get("/api/performance/study-time", response_model=StudyTimeDetailResponse)
 async def api_get_study_time_detail(
     days: int = Query(30, ge=7, le=365),
     granularity: Literal["day", "week", "month"] = Query("day"),
@@ -112,6 +106,7 @@ async def api_get_study_time_detail(
     cache_key = cache_service.namespaced(
         "stats",
         "study_time",
+        _PERFORMANCE_SCHEMA_VERSION,
         "u",
         user_id,
         "days",

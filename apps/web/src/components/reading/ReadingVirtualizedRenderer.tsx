@@ -15,6 +15,7 @@ import type {
   UnclearSentenceInfo,
 } from "../content/types";
 import { SentenceBlock } from "../content/shared";
+import { renderInlineTextRange } from "../content/shared/richText";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
@@ -50,14 +51,18 @@ interface ReadingVirtualizedRendererProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   selectedWord?: string | null;
   showHighlights?: boolean;
+  interactiveLookupScope?: "all" | "highlighted";
   getCollocations?: (sentence: string) => Collocation[];
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
   initialSentenceIndex?: number;
   trackerRef?: React.RefObject<ReadingTrackerRef | null>;
+  onInitialPositionReady?: () => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
@@ -95,7 +100,8 @@ export function getTopSentenceIndexFromContainer(
   const hasViewport = container.clientHeight > 0;
   const hasContent = container.scrollHeight > 0;
   const isScrollable = container.scrollHeight > container.clientHeight + 1;
-  const isScrolledToBottom = hasViewport && isScrollable && scrollRemaining <= 2;
+  const isScrolledToBottom =
+    hasViewport && isScrollable && scrollRemaining <= 2;
   const isCompleteNoScroll = hasViewport && hasContent && !isScrollable;
   const elements = Array.from(
     container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
@@ -130,7 +136,12 @@ export function getTopSentenceIndexFromContainer(
   }
 
   if (isScrolledToBottom || isCompleteNoScroll) {
-    return lastVisible?.index ?? firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
+    return (
+      lastVisible?.index ??
+      firstAtOrBelowTop?.index ??
+      lastBeforeTop?.index ??
+      null
+    );
   }
 
   return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
@@ -159,7 +170,7 @@ const ArticleHeader = ({
   sentenceCount?: number;
   filename?: string;
 }) => (
-  <header className="mx-auto mb-12 max-w-2xl px-10 pt-12">
+  <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
     <div className="flex items-center gap-3 mb-6">
       <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
         Reading Mode
@@ -196,14 +207,18 @@ const ReadingVirtualizedRenderer = forwardRef<
     highlightSet,
     studyWordSet,
     studyPhraseSet,
+    emphasizedStudyWordSet,
+    emphasizedStudyPhraseSet,
     wordbookPhraseSet,
     knownWords,
     selectedWord,
     showHighlights = true,
+    interactiveLookupScope = "all",
     getCollocations,
     unclearSentenceMap = {},
     initialSentenceIndex,
     trackerRef,
+    onInitialPositionReady,
     onVisibleSentenceRangeChange,
     onWordClick,
     onSentenceClick,
@@ -218,7 +233,8 @@ const ReadingVirtualizedRenderer = forwardRef<
   const lastRangeKeyRef = useRef<string>("");
   const normalized = useMemo(() => normalizeReadingNodes(blocks), [blocks]);
   const initialNodeIndex =
-    normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] || 0;
+    normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] ||
+    0;
   const restoreActiveRef = useRef(clampSentenceIndex(initialSentenceIndex) > 0);
 
   const handleClick = useCallback(
@@ -320,9 +336,8 @@ const ReadingVirtualizedRenderer = forwardRef<
     ) => {
       const selector = `[data-sentence-idx="${sentenceIndex}"]`;
       const scrollRenderedTarget = () => {
-        const target = scrollerElementRef.current?.querySelector<HTMLElement>(
-          selector,
-        );
+        const target =
+          scrollerElementRef.current?.querySelector<HTMLElement>(selector);
         target?.scrollIntoView({ block: align, behavior });
       };
 
@@ -393,6 +408,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         restoreActiveRef.current = false;
         if (!cancelled) {
           scheduleTopSentenceAnchorPublish();
+          onInitialPositionReady?.();
         }
       },
     );
@@ -405,6 +421,7 @@ const ReadingVirtualizedRenderer = forwardRef<
   }, [
     articleId,
     initialSentenceIndex,
+    onInitialPositionReady,
     scheduleTopSentenceAnchorPublish,
     scrollToSentence,
     suppressProgressDuringRestore,
@@ -437,7 +454,17 @@ const ReadingVirtualizedRenderer = forwardRef<
   const renderNode = useCallback(
     (node: ReadingNode) => {
       if (node.kind === "heading") {
-        return <div className={getHeadingClassName(node.level)}>{node.text}</div>;
+        return (
+          <div className={getHeadingClassName(node.level)}>
+            {renderInlineTextRange(
+              node.text,
+              node.inlineSpans,
+              0,
+              node.text.length,
+              node.nodeId,
+            )}
+          </div>
+        );
       }
 
       if (node.kind === "subtitle") {
@@ -446,6 +473,35 @@ const ReadingVirtualizedRenderer = forwardRef<
             {node.text}
           </div>
         );
+      }
+
+      if (node.kind === "horizontal_rule") {
+        return <hr className="my-8 border-border/70" />;
+      }
+
+      if (node.kind === "non_sentence") {
+        const content = renderInlineTextRange(
+          node.text,
+          node.inlineSpans,
+          0,
+          node.text.length,
+          node.nodeId,
+        );
+        if (node.whiteSpace === "pre" || node.semanticRole === "preformatted") {
+          return (
+            <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
+              {content}
+            </pre>
+          );
+        }
+        if (node.semanticRole === "blockquote") {
+          return (
+            <blockquote className="my-4 border-l-4 border-border pl-4 italic text-text-secondary">
+              {content}
+            </blockquote>
+          );
+        }
+        return <div className="mb-4">{content}</div>;
       }
 
       if (node.kind === "image") {
@@ -461,39 +517,79 @@ const ReadingVirtualizedRenderer = forwardRef<
         );
       }
 
+      const sentenceContent = node.sentences.map((sentence, sentenceOffset) => {
+        const sentenceIndex = node.sentenceStartIndex + sentenceOffset;
+        const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
+        return (
+          <span
+            key={`s-${sentenceIndex}`}
+            data-sentence-idx={sentenceIndex}
+            data-sentence-text={sentence}
+          >
+            <SentenceBlock
+              text={sentence}
+              highlightSet={highlightSet}
+              studyWordSet={studyWordSet}
+              studyPhraseSet={studyPhraseSet}
+              emphasizedStudyWordSet={emphasizedStudyWordSet}
+              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
+              knownWords={knownWords}
+              showHighlights={showHighlights}
+              collocations={collocations}
+              interactiveLookupScope={interactiveLookupScope}
+              unclearInfo={unclearSentenceMap[sentenceIndex]}
+              compactSpacing={Boolean(node.listKind)}
+              inlineSpans={node.sentenceInlineSpans[sentenceOffset]}
+            />{" "}
+          </span>
+        );
+      });
+
+      if (node.listKind) {
+        const listLevel = Math.min(Math.max(node.listLevel || 0, 0), 6);
+        const marker =
+          node.listKind === "ordered" ? `${node.listIndex ?? 1}.` : "\u2022";
+        return (
+          <div
+            data-list-kind={node.listKind}
+            data-list-level={listLevel}
+            className="mb-1 flex items-start"
+            style={{ paddingInlineStart: `${listLevel * 1.5}rem` }}
+            onClick={handleClick}
+          >
+            <span
+              aria-hidden="true"
+              className="w-7 shrink-0 select-none text-text-secondary"
+            >
+              {node.showListMarker ? marker : ""}
+            </span>
+            <div className="min-w-0 flex-1">{sentenceContent}</div>
+          </div>
+        );
+      }
+
+      const paragraphClassName =
+        node.semanticRole === "blockquote"
+          ? "mb-4 border-l-4 border-border pl-4 italic text-text-secondary"
+          : node.semanticRole === "table_cell" ||
+              node.semanticRole === "table_header"
+            ? "mb-2 border border-border/60 px-3 py-2"
+            : "mb-4";
       return (
-        <div className="mb-4" onClick={handleClick}>
-          {node.sentences.map((sentence, sentenceOffset) => {
-            const sentenceIndex = node.sentenceStartIndex + sentenceOffset;
-            const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
-            return (
-              <span
-                key={`s-${sentenceIndex}`}
-                data-sentence-idx={sentenceIndex}
-                data-sentence-text={sentence}
-              >
-                <SentenceBlock
-                  text={sentence}
-                  highlightSet={highlightSet}
-                  studyWordSet={studyWordSet}
-                  studyPhraseSet={studyPhraseSet}
-                  wordbookPhraseSet={wordbookPhraseSet}
-                  knownWords={knownWords}
-                  showHighlights={showHighlights}
-                  collocations={collocations}
-                  unclearInfo={unclearSentenceMap[sentenceIndex]}
-                />{" "}
-              </span>
-            );
-          })}
+        <div className={paragraphClassName} onClick={handleClick}>
+          {sentenceContent}
         </div>
       );
     },
     [
       articleId,
+      emphasizedStudyPhraseSet,
+      emphasizedStudyWordSet,
       getCollocations,
       handleClick,
       highlightSet,
+      interactiveLookupScope,
       knownWords,
       onImageClick,
       showHighlights,
@@ -526,7 +622,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     <div
       className={
         reserveReviewChromeSpace
-          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pr-[21rem] xl:pr-[23rem]"
+          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pl-[20rem]"
           : "h-full px-4"
       }
     >
@@ -546,7 +642,7 @@ const ReadingVirtualizedRenderer = forwardRef<
           const node = normalized.nodes[index];
           return (
             <div
-              className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
+              className="prose prose-lg max-w-3xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
               style={{ contain: "content" }}
               data-selected-word={selectedWord || ""}
               data-block-id={node?.blockId}

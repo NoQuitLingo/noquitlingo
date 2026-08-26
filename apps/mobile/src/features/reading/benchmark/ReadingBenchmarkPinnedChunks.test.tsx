@@ -279,6 +279,110 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     );
   });
 
+  it("waits for a scheduled chunk to commit before queuing another", async () => {
+    const events: any[] = [];
+    vi.useFakeTimers();
+
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={2}
+        initialChunkCount={1}
+      />,
+    );
+
+    const renderer = screen.getByTestId("pinned-reading-renderer");
+    const fireNearBottomScroll = () => {
+      fireEvent.scroll(renderer, {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    };
+
+    act(() => {
+      fireNearBottomScroll();
+      vi.advanceTimersByTime(230);
+      fireNearBottomScroll();
+      vi.advanceTimersByTime(230);
+      fireNearBottomScroll();
+      vi.advanceTimersByTime(230);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      events
+        .filter(
+          (event) =>
+            event.type === "pinned-chunk-append" && event.chunkIndex > 0,
+        )
+        .map((event) => event.chunkIndex),
+    ).toEqual([1]);
+    expect(screen.getByTestId("pinned-chunk-1")).toBeTruthy();
+    expect(screen.queryByTestId("pinned-chunk-2")).toBeNull();
+  });
+
+  it("does not chain appends from scroll events with stale content height", async () => {
+    const events: any[] = [];
+    vi.useFakeTimers();
+
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={2}
+      />,
+    );
+
+    const renderer = screen.getByTestId("pinned-reading-renderer");
+    act(() => {
+      fireEvent(renderer, "layout", {
+        nativeEvent: { layout: { height: 600 } },
+      });
+      fireEvent(renderer, "contentSizeChange", 360, 1500);
+      fireEvent.scroll(renderer, {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    });
+
+    await flushPinnedChunkScheduler();
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),
+    );
+
+    act(() => {
+      fireEvent(renderer, "contentSizeChange", 360, 2500);
+      fireEvent.scroll(renderer, {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    });
+
+    await flushPinnedChunkScheduler();
+    expect(events).not.toContainEqual(
+      expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 3 }),
+    );
+  });
+
   it("starts a resumed reader at the target chunk without mounting previous context", () => {
     render(
       <NativePinnedReadingRenderer
@@ -468,6 +572,110 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: "jump", phase: "requested" }),
     );
+  });
+
+  it("waits for absolute geometry and content growth before settling a jump into an unloaded chunk", () => {
+    const events: any[] = [];
+    const onSettled = vi.fn();
+    const ref = React.createRef<any>();
+
+    render(
+      <NativePinnedReadingRenderer
+        ref={ref}
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={1}
+      />,
+    );
+
+    act(() => {
+      fireEvent(screen.getByTestId("pinned-reading-renderer"), "layout", {
+        nativeEvent: { layout: { height: 400 } },
+      });
+      fireEvent(
+        screen.getByTestId("pinned-reading-renderer"),
+        "contentSizeChange",
+        360,
+        600,
+      );
+      ref.current?.jumpToSentence(12, {
+        animated: false,
+        align: "center",
+        onSettled,
+      });
+    });
+
+    const targetParagraphProps = [...paragraphBlockMock.render.mock.calls]
+      .reverse()
+      .find(([props]) => props.itemIndex === 13)?.[0];
+    expect(targetParagraphProps).toBeDefined();
+
+    act(() => {
+      targetParagraphProps.onSentenceLayout(12, 24, 20);
+    });
+
+    expect(events).not.toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "fine",
+        sentenceIndex: 12,
+      }),
+    );
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent(screen.getByTestId("pinned-node-13"), "layout", {
+        nativeEvent: { layout: { y: 120, height: 100 } },
+      });
+    });
+
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent(screen.getByTestId("pinned-chunk-3"), "layout", {
+        nativeEvent: { layout: { y: 1600, height: 300 } },
+      });
+    });
+
+    expect(events).not.toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "fine",
+        sentenceIndex: 12,
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "coarse",
+        sentenceIndex: 12,
+        offsetY: 200,
+      }),
+    );
+    expect(onSettled).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent(
+        screen.getByTestId("pinned-reading-renderer"),
+        "contentSizeChange",
+        360,
+        1800,
+      );
+    });
+
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "jump",
+        phase: "fine",
+        sentenceIndex: 12,
+        offsetY: 1400,
+      }),
+    );
+    expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
   it("navigates from the final pinned chunk without appending prose nodes", () => {

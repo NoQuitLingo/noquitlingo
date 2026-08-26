@@ -12,6 +12,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Discover source APIs under `/api/discover/sources*` have been removed. Source library surfaces are local-first.
 - Source summary API: `GET /api/content/source-summary` returns nav-facing local-first source previews.
 - Local source library API: `GET /api/content/local-source-library` returns local-first collection and item detail payloads.
+- Local source library search uses `search_query`; matching is normalized, case-insensitive, multi-term AND across item metadata and folder paths, and runs before pagination. Use the exact `item_id` filter when resolving a persisted/deep-linked source card without walking every page.
 - Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 
@@ -47,6 +48,9 @@ description: Use when changing source-summary, local source library, shelf-item 
   ```
 - Supported rebuild scopes are `reading`, `visual-reading`, `audiobook`, and `all`. The script runs synchronously, prints JSON stats, and exits non-zero if any selected scope fails.
 - User-level aggregate responses (`/api/content/continue`, `/api/content/source-summary`) use in-memory stale-while-revalidate caching: fresh for 30 seconds, stale for 15 minutes, with refresh builders opening their own DB sessions.
+- Local-source-library metadata requests (`items_limit=0`) must use narrow identity/folder projections and must not hydrate full `SourceItem` payloads. Ordinary shelf pages push collection filtering, status ordering, count, limit, and offset into SQL so only the requested page is hydrated. Full-shelf search preserves NFKC/casefold semantics with a narrow projection followed by page-ID hydration.
+- PostgreSQL shelf paging relies on `idx_source_items_local_shelf_page` to avoid repeatedly detoasting large EPUB diagnostics in `SourceItem.detail_json`. Keep the fixed local-book visibility keys and status-rank values literal in generated SQL; binding them can make asyncpg/PostgreSQL reuse a generic prepared plan that cannot prove the partial expression index applies.
+- Local-source-library pending-classification reconciliation compares active item IDs with persisted collection membership. It may write when books are added or removed, but an unchanged GET must not rebuild AI metadata fingerprints or commit a no-op update.
 
 ## Storage Root and Path Contracts
 
@@ -64,12 +68,35 @@ description: Use when changing source-summary, local source library, shelf-item 
 - `/api/content/asset` supports access-token header and refresh-token cookie fallback (`get_current_user_id_with_access_or_refresh`) so authenticated `<img>` loading still respects per-user checks.
 - Shelf open guard: `/api/shelf/items/{item_db_id}/open` for `book` reading/sentence-study requires completed user-native download record.
 
+## AI Intent Collections
+
+- Natural-language collection classification is limited to `builtin:reading:local` in v1.
+- `POST /api/content/library-collections/ai/preview` sends the user's instruction plus an allowlist of book metadata through the shared `llm_service`; it never sends absolute paths, resources, credentials, or book body text, and LLM request-body logging must redact message content.
+- Preview is non-destructive and stateless. It first generates a compact taxonomy of at most 12 collections, then assigns books against that fixed taxonomy in bounded batches; never ask one model response to design the taxonomy and map the full shelf simultaneously. Explicit user count constraints take precedence, and the taxonomy prompt must avoid redundant broad-parent plus narrow-child groups unless explicitly requested.
+- Preview assignments run through an independent conservative AI pass. Only memberships accepted by both passes survive; disputed memberships fall back to Unclassified. Structurally incomplete, duplicate, or unknown assignment references are invalid. If primary assignment fails, all books remain Unclassified; if only verification is unavailable, the primary result remains previewable but is marked degraded for manual review.
+- Primary and conservative assignment batches are independent once the taxonomy is fixed, so the service runs them through one bounded concurrent pipeline capped at six in-flight assignment requests per preview. Keep one shared limiter across both passes so batching cannot multiply provider pressure silently.
+- Assignment calls use request-local compact aliases (`bN` books and `cN` collections) whenever supplied identifiers are long, and the tool returns compact `i`/`c` fields. Validate only supplied aliases before mapping back to stable item IDs and collection keys; aliases must never escape into preview responses, fingerprints, or persistence. This bounds output tokens and prevents long confirmed collection keys from truncating large pending batches.
+- `LibraryCollectionAIPreviewResponse.quality` exposes `verified|degraded`, checked/fallback item counts, fallback item IDs, and warnings so clients can focus manual review. Taxonomy repair, verifier failure, and conservative disagreement fallback must never be silent.
+- The preview response contains the normalized collections plus an inventory fingerprint; `POST /api/content/library-collections/ai/apply` sends those fields back, and the backend revalidates collection structure, per-user item visibility, and the current fingerprint before writing. A changed shelf returns `409` and requires a new preview. Empty confirmed collections are allowed so an explicit user taxonomy can classify future books even when conservative checking leaves all current candidates unmatched.
+- Only confirmed intent and pending manual-work state persist, as one `library_collection_intents` row per user/source. Confirmed AI collections use stable `SourceItem.item_id` values in `match_rules.item_ids`; one book may belong to multiple collections.
+- `All collections` remains the no-filter shelf view. `system:unclassified` is a persisted per-user collection containing books not assigned to any confirmed AI collection.
+- Local-source-library GET is AI-free. Once a scheme is confirmed, it may deterministically detect unknown active item IDs, place them in Unclassified, and expose `classification_status=awaiting_manual`, but it must never invoke or schedule either intent classification or legacy folder-naming LLM work.
+- New-book AI work is explicitly user-triggered through `POST /api/content/library-collections/ai/pending/preview`. It processes only `pending_item_ids`, preserves all existing memberships, and gives the LLM three outcomes: join confirmed collections, propose a reusable new collection when no confirmed criterion fits, or remain Unclassified. Confirmed plus proposed collections may never exceed 12.
+- Pending preview uses the same strict assignment validation and independent conservative verifier as initial preview. `POST /api/content/library-collections/ai/pending/apply` is the only mutation step; it revalidates the inventory fingerprint, confirmed-collection fingerprint, exact pending set, collection keys, and item IDs before adding memberships or collections. A stale preview returns `409`.
+- Local EPUB/PDF book identity is created before parsing: Calibre UUID/ID is preferred, with a relative-path hash fallback. Rebuilding parser units or artifacts therefore keeps collection membership when `SourceItem.item_id` stays stable. Cross-ID classification migration is not automatic; path/identity changes and plain-text title/body changes can still produce a new item ID and must remain pending for explicit review.
+- Initial and pending previews are bounded to 300 visible books and a fixed metadata character budget; assignment batches are bounded independently. Increase those limits only with a context/cost design, real-provider quality checks, and matching tests.
+
 ## Built-in Local Sources
 
 - Backend provisions built-in local sources:
   - `builtin:reading:local`
   - `builtin:visual-reading:local`
   - `builtin:audiobook:local`
+- Nav collection ownership is format-specific:
+  - local EPUB and PDF books belong to `reading` / Reading Sources;
+  - ZIP/CBZ/CBR/RAR comics and image-page EPUBs belong to `visual-reading`;
+  - PDF Continue items keep their `/pdf/{item_id}` route and page progress, but use `source_collection_id="reading"`.
+- Web and Mobile Reading collection detail pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`; callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
@@ -79,10 +106,12 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Local reading format contract:
   - EPUB is native when already readable by the EPUB provider; external local EPUBs can be copied into the managed cache on open.
   - MOBI/AZW/AZW3 are catalog-visible as derivable and materialize to EPUB through Calibre `ebook-convert` before Reading/Sentence Study opens.
-  - Default production Docker images include `ebook-convert`; custom slim/manual runtimes must provide it on `PATH` or configure `EBOOK_CONVERT_BINARY`.
-  - Missing `ebook-convert` should leave convertible local books unsupported until Calibre is installed or `EBOOK_CONVERT_BINARY` points to a working converter; do not count those items as directly usable Reading/Sentence Study content.
-  - PDF remains catalog-visible but unsupported for Reading/Sentence Study until a separate PDF design exists.
+  - Default production Docker images include `ebook-convert` plus the QtGui runtime libraries required by Calibre's MOBI reader (`libxkbcommon0` and `libgl1` on Debian). The image build must import `calibre.ebooks.mobi.reader.mobi6.MobiReader` after Calibre pruning; `ebook-convert --version` alone is not a sufficient smoke test.
+  - Custom slim/manual runtimes must provide a working converter on `PATH` or configure `EBOOK_CONVERT_BINARY`. Missing or broken conversion tooling should leave convertible local books unsupported; do not count those items as directly usable Reading/Sentence Study content.
+  - Failed local materializations are fingerprinted to avoid retrying a DRM/corrupt source every scan. The fingerprint includes `LOCAL_BOOK_MATERIALIZATION_VERSION`; bump that version whenever converter runtime or materialization behavior changes so source-identical infrastructure failures retry once after rollout.
+  - PDF is visible in Reading Sources and opens the dedicated fixed-layout PDF reader; it does not gain EPUB Reading or Sentence Study modes.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
+  - Successful local-book materialization prepares cover variants and updates `SourceItem` cover metadata in the same scan; a second source refresh must not be required. Cover preparation failure may leave a fallback card but must not make an otherwise readable EPUB materialization fail.
 
 ## Local-First Source Library Migration
 

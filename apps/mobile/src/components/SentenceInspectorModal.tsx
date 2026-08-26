@@ -2,7 +2,6 @@ import React, { useEffect } from "react";
 import {
   View,
   Text,
-  Modal,
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
@@ -10,7 +9,8 @@ import {
 import { useSentenceExplainer } from "@lumoralingo/shared";
 import { X, HelpCircle, ChevronRight, Sparkles } from "lucide-react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { colorTokens } from "../styles/tokens";
+import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import {
   getSentenceInspectorType,
   SENTENCE_INSPECTOR_STAGE_LABELS,
@@ -46,20 +46,16 @@ export const SentenceInspectorModalContent = ({
   if (!sentence) return null;
 
   return (
-    <Modal
+    <NativeBottomSheet
       visible={visible}
-      transparent={true}
-      animationType="slide"
-      onRequestClose={onClose}
+      onDismiss={onClose}
+      snapPoints={["100%"]}
+      testID="sentence-inspector-sheet"
     >
       <View
-        className="flex-1 justify-end"
-        style={{ backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.5) }}
+        className="flex-1 bg-surface-card overflow-hidden border-t border-border-default"
+        style={nativeWindFallbacks.borderTopDefault}
       >
-        <View
-          className="bg-surface-card h-[85%] rounded-t-2xl overflow-hidden border-t border-border-default"
-          style={nativeWindFallbacks.borderTopDefault}
-        >
           {/* Header */}
           <View
             className="p-4 border-b border-border-default bg-surface-raised flex-row justify-between items-start"
@@ -79,7 +75,12 @@ export const SentenceInspectorModalContent = ({
                 {sentence}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} className="p-2">
+            <TouchableOpacity
+              accessibilityLabel="Close sentence analysis"
+              accessibilityRole="button"
+              onPress={onClose}
+              className="p-2"
+            >
               <X size={24} color={colorTokens.text.muted} />
             </TouchableOpacity>
           </View>
@@ -177,9 +178,8 @@ export const SentenceInspectorModalContent = ({
               </Text>
             )}
           </View>
-        </View>
       </View>
-    </Modal>
+    </NativeBottomSheet>
   );
 };
 

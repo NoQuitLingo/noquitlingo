@@ -38,3 +38,7 @@ Read recent entries directly:
 ```powershell
 Get-Content logs/unified.log -Tail 50
 ```
+
+## Runtime Memory And Cache Logs
+
+The API emits `Runtime census:`, `Event loop lag:`, and `Podcast player bundle built:` records for correlating request latency with cache pressure, process memory, swap, and page faults. Field definitions and the triage procedure live in `docs/playbooks/runtime-cache-diagnostics.md`.

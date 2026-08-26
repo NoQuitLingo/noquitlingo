@@ -41,8 +41,6 @@ const PracticeView = lazy(() => import("./views/practice/PracticeView"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewHub = lazy(() => import("./views/ReviewHub"));
 const ReviewQueue = lazy(() => import("./views/ReviewQueue"));
-const ReviewDebug = lazy(() => import("./views/ReviewDebug"));
-const MemoryCurveDebug = lazy(() => import("./views/MemoryCurveDebug"));
 const DebugIndexView = lazy(() => import("./views/debug/DebugIndexView"));
 const AnalyticsTrackerDebugView = lazy(
   () => import("./views/debug/AnalyticsTrackerDebugView"),
@@ -284,30 +282,6 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/debug/review-schedule"
-          element={
-            isDev ? (
-              <ProtectedRoute>
-                <ReviewDebug />
-              </ProtectedRoute>
-            ) : (
-              <Navigate to="/nav" replace />
-            )
-          }
-        />
-        <Route
-          path="/debug/memory-curve"
-          element={
-            isDev ? (
-              <ProtectedRoute>
-                <MemoryCurveDebug />
-              </ProtectedRoute>
-            ) : (
-              <Navigate to="/nav" replace />
-            )
-          }
-        />
-        <Route
           path="/debug/analytics-tracker"
           element={
             isDev ? (
@@ -350,26 +324,6 @@ function AppRoutes() {
               <ProtectedRoute>
                 <PracticeView />
               </ProtectedRoute>
-            ) : (
-              <Navigate to="/nav" replace />
-            )
-          }
-        />
-        <Route
-          path="/performance/debug"
-          element={
-            isDev ? (
-              <Navigate to="/debug/review-schedule" replace />
-            ) : (
-              <Navigate to="/nav" replace />
-            )
-          }
-        />
-        <Route
-          path="/performance/memory-debug"
-          element={
-            isDev ? (
-              <Navigate to="/debug/memory-curve" replace />
             ) : (
               <Navigate to="/nav" replace />
             )

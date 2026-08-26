@@ -8,6 +8,7 @@ export * from "./usePodcast";
 export * from "./useVoicePracticeSession";
 export * from "./useSentenceStudy";
 export * from "./useSentenceExplainer";
+export * from "./useSourceShelfSearch";
 
 // New (Phase 1)
 export { useWordInteraction } from "./useWordInteraction";
@@ -15,7 +16,6 @@ export {
   useVocabularyHighlight,
   HIGHLIGHT_OPTIONS,
 } from "./useVocabularyHighlight";
-export { useLearningIntegration } from "./useLearningIntegration";
 
 // New (Phase 2)
 export {

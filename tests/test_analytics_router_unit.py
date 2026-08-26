@@ -35,7 +35,8 @@ class _FakeService:
                 module="reading",
                 action="click",
                 source="web",
-                source_type=None,
+                source_type="review",
+                source_id=None,
                 content_id=None,
                 session_id=None,
                 duration_ms=None,
@@ -46,7 +47,7 @@ class _FakeService:
                 event_version=1,
                 client_event_id=None,
                 dedupe_key="k-1",
-                attributes={},
+                attributes={"source_id": "epub:book@u7:4"},
                 occurred_at=now,
                 received_at=now,
             )
@@ -116,6 +117,7 @@ async def test_batch_events_and_queries(monkeypatch):
     )
     assert events.total == 1
     assert events.items[0].event_name == "reading_word_click"
+    assert events.items[0].source_id == "epub:book@u7:4"
     assert svc.last_list_kwargs is not None
     assert svc.last_count_kwargs is not None
     assert svc.last_list_kwargs["module"] == "reading"

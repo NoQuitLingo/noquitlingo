@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { authFetch } from "../../api/auth";
+import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 
 type UseVoiceTtsPlaybackOptions = {
   onAudioPlay?: () => void;
@@ -14,55 +14,33 @@ export function useVoiceTtsPlayback({
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<Record<string, string>>({});
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  const requestRef = useRef<AbortController | null>(null);
+  const generationRef = useRef(0);
 
   useEffect(() => {
-    const loadVoices = () => {
-      voicesRef.current = window.speechSynthesis.getVoices();
-      console.log("Voices loaded:", voicesRef.current.length);
-    };
-
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-
     return () => {
-      window.speechSynthesis.onvoiceschanged = null;
+      generationRef.current += 1;
+      requestRef.current?.abort();
+      requestRef.current = null;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
       }
-      window.speechSynthesis.cancel();
+      Object.values(audioCacheRef.current).forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      audioCacheRef.current = {};
     };
   }, []);
 
-  const fallbackSpeak = (text: string, langHint = "en") => {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-
-    const voices =
-      voicesRef.current.length > 0
-        ? voicesRef.current
-        : window.speechSynthesis.getVoices();
-
-    if (langHint === "cn") {
-      const cnVoice = voices.find((voice) => voice.lang.startsWith("zh"));
-      if (cnVoice) utterance.voice = cnVoice;
-    } else {
-      const enVoice =
-        voices.find((voice) => voice.lang.startsWith("en-US")) ||
-        voices.find((voice) => voice.lang.startsWith("en"));
-      if (enVoice) utterance.voice = enVoice;
-    }
-
-    utterance.rate = 0.9;
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const speak = async (text: string, langHint = "en") => {
+  const speak = async (text: string, _langHint = "en") => {
     if (!text) return;
+
+    const generation = generationRef.current + 1;
+    generationRef.current = generation;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -77,38 +55,39 @@ export function useVoiceTtsPlayback({
       let audioUrl = audioCacheRef.current[cacheKey];
 
       if (!audioUrl) {
-        const response = await authFetch(
-          `/api/tts?text=${encodeURIComponent(text)}`,
+        const audioBlob = await requestAuthenticatedTtsAudio(
+          text,
+          {},
+          controller.signal,
         );
-
-        if (!response.ok) {
-          throw new Error("TTS request failed");
-        }
-
-        const audioBlob = await response.blob();
+        if (generationRef.current !== generation) return;
         audioUrl = URL.createObjectURL(audioBlob);
         audioCacheRef.current[cacheKey] = audioUrl;
       }
+
+      if (generationRef.current !== generation) return;
 
       const audio = new Audio(audioUrl);
       audioRef.current = audio;
       audio.playbackRate = playbackSpeed;
 
       audio.onended = () => {
-        setIsSpeaking(false);
+        if (generationRef.current === generation) setIsSpeaking(false);
       };
 
       audio.onerror = (event) => {
         console.error("Audio playback error:", event);
-        setIsSpeaking(false);
+        if (generationRef.current === generation) setIsSpeaking(false);
       };
 
       await audio.play();
-      onAudioPlay?.();
+      if (generationRef.current === generation) onAudioPlay?.();
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error("TTS error:", error);
-      setIsSpeaking(false);
-      fallbackSpeak(text, langHint);
+      if (generationRef.current === generation) setIsSpeaking(false);
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
     }
   };
 

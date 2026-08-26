@@ -15,6 +15,10 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  type LayoutChangeEvent,
+  Platform,
 } from "react-native";
 import {
   Volume2,
@@ -22,20 +26,31 @@ import {
   Bookmark,
   Loader2,
   Sparkles,
-  Brain,
   BookOpen,
   Languages,
   Mic,
   Calendar,
+  Puzzle,
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  DICTIONARY_UNAVAILABLE_DESCRIPTION,
+  DICTIONARY_UNAVAILABLE_TITLE,
+  type ContextualLookupConversationViewModel,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
 import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
+import {
+  DictionaryConversationComposer,
+  DictionaryConversationSection,
+} from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
-  getVocabularySourceLabel,
+  emphasizeVocabularyTermInMarkdown,
+  getVocabularySourceDisplay,
   groupVocabularyUsagesBySource,
   type VocabularyContextItem,
   type VocabularyUsageGroup,
@@ -48,23 +63,46 @@ type ActiveTab = string;
 const SECONDARY_LOOKUP_DELAY_MS = 450;
 const SOURCE_TAB_SCROLL_STEP = 120;
 
+const dictionaryExplanationStyles = StyleSheet.create({
+  section: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+  },
+});
+
+const vocabularyContextStyles = StyleSheet.create({
+  sentence: {
+    color: colorTokens.text.secondary,
+    fontFamily: "Merriweather",
+    fontSize: 14,
+    lineHeight: 24,
+  },
+});
+
 const dictionaryTabStyles = StyleSheet.create({
+  tabRow: {
+    alignItems: "stretch",
+    flexDirection: "row",
+    gap: 8,
+  },
+  sourceTabs: {
+    flex: 1,
+    minWidth: 0,
+  },
   sourceTabsContent: {
     gap: 8,
     paddingBottom: 4,
-    paddingRight: 8,
   },
   sourceTab: {
     maxWidth: 160,
     minWidth: 112,
   },
-  utilityTabs: {
-    flexDirection: "row",
-    flexShrink: 0,
-    gap: 8,
-  },
   utilityTab: {
     minWidth: 82,
+  },
+  balancedTab: {
+    flex: 1,
+    minWidth: 0,
   },
 });
 
@@ -101,6 +139,7 @@ interface DictionaryModalProps {
   onGenerateImage: () => void;
   onMarkAsKnown: (word: string) => void;
   onAddToReview?: (word: string) => void;
+  showVocabularyActions?: boolean;
   onPlayAudio: (text: string) => void;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   onUserActivity?: () => void;
@@ -111,6 +150,8 @@ interface DictionaryModalProps {
     sourceTitle?: string | null;
     chapterTitle?: string | null;
   };
+  contextualLookupSessionKey?: string | null;
+  conversation?: ContextualLookupConversationViewModel;
 }
 
 const formatContextDate = (value: string) => {
@@ -119,20 +160,25 @@ const formatContextDate = (value: string) => {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
 
-const getSourceIcon = (sourceType: string) => {
-  if (sourceType.includes("epub")) return BookOpen;
-  if (sourceType.includes("podcast")) return Mic;
+export const getSourceIcon = (sourceType: string) => {
+  const normalizedSourceType = sourceType.toLowerCase();
+  if (normalizedSourceType.includes("epub")) return BookOpen;
+  if (normalizedSourceType.includes("podcast")) return Mic;
+  if (normalizedSourceType.includes("browser_extension")) return Puzzle;
   return Sparkles;
 };
 
 function VocabularyContextCard({
   item,
+  selectedWord,
   contextCount,
 }: {
   item: VocabularyContextItem;
+  selectedWord: string | null;
   contextCount?: number;
 }) {
   const SourceIcon = getSourceIcon(item.source_type || "");
+  const { primaryTitle, secondaryTitle } = getVocabularySourceDisplay(item);
 
   return (
     <View
@@ -142,7 +188,7 @@ function VocabularyContextCard({
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1 mr-3">
           <View className="rounded bg-surface-card p-1 mr-2">
-            <SourceIcon size={12} color={colorTokens.status.info} />
+            <SourceIcon size={12} color={colorTokens.text.muted} />
           </View>
           <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
             {(item.source_type || "source").replace(/_/g, " ")}
@@ -156,29 +202,43 @@ function VocabularyContextCard({
         </View>
       </View>
 
-      <Text
-        className="text-xs font-medium text-text-secondary mb-2"
-        numberOfLines={1}
-      >
-        {getVocabularySourceLabel(item)}
-        {contextCount && contextCount > 1 ? ` (${contextCount} contexts)` : ""}
-      </Text>
+      <View className="mb-2">
+        <Text
+          className="text-xs font-medium text-text-secondary"
+          numberOfLines={1}
+        >
+          {primaryTitle}
+          {contextCount && contextCount > 1
+            ? ` (${contextCount} contexts)`
+            : ""}
+        </Text>
+        {secondaryTitle ? (
+          <Text
+            className="mt-0.5 text-[10px] text-text-muted"
+            numberOfLines={1}
+          >
+            {secondaryTitle}
+          </Text>
+        ) : null}
+      </View>
 
-      <Text className="text-text-secondary text-sm leading-6 font-serif">
-        {item.context_sentence}
-      </Text>
+      <SimpleMarkdown compact style={vocabularyContextStyles.sentence}>
+        {emphasizeVocabularyTermInMarkdown(item.context_sentence, selectedWord)}
+      </SimpleMarkdown>
     </View>
   );
 }
 
 function VocabularyContextSection({
   activeTab,
+  selectedWord,
   history,
   groupedUsages,
   isHistoryLoading,
   isUsagesLoading,
 }: {
   activeTab: "USAGES" | "HISTORY";
+  selectedWord: string | null;
   history: VocabularyContextItem[];
   groupedUsages: VocabularyUsageGroup[];
   isHistoryLoading: boolean;
@@ -194,8 +254,7 @@ function VocabularyContextSection({
     <View className="mx-4 mt-4">
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
-          <Brain size={14} color={colorTokens.status.info} />
-          <Text className="text-action-info-bg text-xs font-bold uppercase tracking-wider font-mono ml-2">
+          <Text className="text-xs font-bold uppercase tracking-wider text-text-muted font-mono">
             {isUsages ? "Other Usages" : "Lookup History"}
           </Text>
         </View>
@@ -211,7 +270,7 @@ function VocabularyContextSection({
           className="rounded-xl border border-border bg-surface-raised p-4 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ActivityIndicator size="small" color={colorTokens.status.info} />
+          <ActivityIndicator size="small" color={colorTokens.text.muted} />
           <Text className="text-text-muted text-xs ml-2 font-mono">
             {isUsages ? "Loading other usages..." : "Loading lookup history..."}
           </Text>
@@ -231,6 +290,7 @@ function VocabularyContextSection({
           groupedUsages.map((group, groupIdx) => (
             <VocabularyContextCard
               key={`${group.sourceType}:${group.sourceLabel}:${groupIdx}`}
+              selectedWord={selectedWord}
               item={{
                 ...group.items[0],
                 source_type: group.sourceType,
@@ -259,6 +319,7 @@ function VocabularyContextSection({
           <VocabularyContextCard
             key={`${item.id ?? idx}:${item.created_at}`}
             item={item}
+            selectedWord={selectedWord}
           />
         ))
       )}
@@ -350,8 +411,9 @@ export const DictionaryExplanationSection = memo(
 
     return (
       <View
-        className="m-4 p-4 bg-surface-card rounded-xl border border-action-primary-bg/30"
-        style={nativeWindFallbacks.primarySoft}
+        testID="dictionary-explanation-section"
+        className="m-4 rounded-xl border p-4"
+        style={dictionaryExplanationStyles.section}
       >
         <View className="flex-row items-center gap-2 mb-3">
           <Sparkles size={14} color={colorTokens.text.primary} />
@@ -512,6 +574,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
     () => getLoopedDictionaryTabs(dictionaryTabs),
     [dictionaryTabs],
   );
+  const hasMultipleDictionaryTabs = dictionaryTabs.length > 1;
+  const singleDictionaryTab =
+    dictionaryTabs.length === 1 ? dictionaryTabs[0] : null;
 
   useEffect(() => {
     const activeSourceIndex = dictionaryTabs.findIndex(
@@ -527,100 +592,120 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 
   if (!selectedWord) return null;
 
+  const renderSourceTab = (
+    tab: DictionaryDisplayTab,
+    key: string,
+    balanced = false,
+  ) => (
+    <TouchableOpacity
+      key={key}
+      onPress={() => onTabChange(tab.key)}
+      className={`py-3 px-2 ${
+        effectiveTab === tab.key
+          ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
+          : ""
+      }`}
+      style={[
+        balanced
+          ? dictionaryTabStyles.balancedTab
+          : dictionaryTabStyles.sourceTab,
+        effectiveTab === tab.key
+          ? nativeWindFallbacks.primaryBottomBorder
+          : nativeWindFallbacks.borderBottomTransparent,
+      ]}
+    >
+      <Text
+        numberOfLines={1}
+        className={`text-center text-xs font-bold uppercase tracking-wider ${
+          effectiveTab === tab.key
+            ? "text-action-primary-bg"
+            : "text-text-muted"
+        }`}
+      >
+        {tab.label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const utilityTabStyle = hasMultipleDictionaryTabs
+    ? dictionaryTabStyles.utilityTab
+    : dictionaryTabStyles.balancedTab;
+
   return (
     <View
       className="border-b border-border mx-4"
       style={nativeWindFallbacks.borderBottomDefault}
     >
-      <View className="flex-row items-stretch">
-        <ScrollView
-          ref={sourceTabsRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="flex-1"
-          contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
+      <View
+        className="flex-row items-stretch"
+        style={dictionaryTabStyles.tabRow}
+      >
+        {hasMultipleDictionaryTabs ? (
+          <ScrollView
+            ref={sourceTabsRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={dictionaryTabStyles.sourceTabs}
+            contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
+          >
+            {loopedDictionaryTabs.map((tab, index) =>
+              renderSourceTab(
+                tab,
+                index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key,
+              ),
+            )}
+          </ScrollView>
+        ) : singleDictionaryTab ? (
+          renderSourceTab(singleDictionaryTab, singleDictionaryTab.key, true)
+        ) : null}
+        <TouchableOpacity
+          onPress={() => onTabChange("USAGES")}
+          className={`py-3 px-2 ${
+            effectiveTab === "USAGES"
+              ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
+              : ""
+          }`}
+          style={[
+            utilityTabStyle,
+            effectiveTab === "USAGES"
+              ? nativeWindFallbacks.primaryBottomBorder
+              : nativeWindFallbacks.borderBottomTransparent,
+          ]}
         >
-          {loopedDictionaryTabs.map((tab, index) => (
-            <TouchableOpacity
-              key={
-                index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key
-              }
-              onPress={() => onTabChange(tab.key)}
-              className={`py-3 px-2 ${
-                effectiveTab === tab.key
-                  ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-                  : ""
-              }`}
-              style={[
-                dictionaryTabStyles.sourceTab,
-                effectiveTab === tab.key
-                  ? nativeWindFallbacks.primaryBottomBorder
-                  : nativeWindFallbacks.borderBottomTransparent,
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                className={`text-center text-xs font-bold uppercase tracking-wider ${
-                  effectiveTab === tab.key
-                    ? "text-action-primary-bg"
-                    : "text-text-muted"
-                }`}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-        <View style={dictionaryTabStyles.utilityTabs}>
-          <TouchableOpacity
-            onPress={() => onTabChange("USAGES")}
-            className={`py-3 px-2 ${
+          <Text
+            className={`text-center text-[10px] font-bold uppercase tracking-wider ${
               effectiveTab === "USAGES"
-                ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
-                : ""
+                ? "text-action-primary-bg"
+                : "text-text-muted"
             }`}
-            style={[
-              dictionaryTabStyles.utilityTab,
-              effectiveTab === "USAGES"
-                ? nativeWindFallbacks.infoBottomBorder
-                : nativeWindFallbacks.borderBottomTransparent,
-            ]}
           >
-            <Text
-              className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-                effectiveTab === "USAGES"
-                  ? "text-action-info-bg"
-                  : "text-text-muted"
-              }`}
-            >
-              Usages ({usagesCount})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => onTabChange("HISTORY")}
-            className={`py-3 px-2 ${
+            Usages ({usagesCount})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => onTabChange("HISTORY")}
+          className={`py-3 px-2 ${
+            effectiveTab === "HISTORY"
+              ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
+              : ""
+          }`}
+          style={[
+            utilityTabStyle,
+            effectiveTab === "HISTORY"
+              ? nativeWindFallbacks.primaryBottomBorder
+              : nativeWindFallbacks.borderBottomTransparent,
+          ]}
+        >
+          <Text
+            className={`text-center text-[10px] font-bold uppercase tracking-wider ${
               effectiveTab === "HISTORY"
-                ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
-                : ""
+                ? "text-action-primary-bg"
+                : "text-text-muted"
             }`}
-            style={[
-              dictionaryTabStyles.utilityTab,
-              effectiveTab === "HISTORY"
-                ? nativeWindFallbacks.infoBottomBorder
-                : nativeWindFallbacks.borderBottomTransparent,
-            ]}
           >
-            <Text
-              className={`text-center text-[10px] font-bold uppercase tracking-wider ${
-                effectiveTab === "HISTORY"
-                  ? "text-action-info-bg"
-                  : "text-text-muted"
-              }`}
-            >
-              History ({historyCount})
-            </Text>
-          </TouchableOpacity>
-        </View>
+            History ({historyCount})
+          </Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -629,6 +714,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 export const DictionaryBodySection = memo(function DictionaryBodySection({
   hasInspectorData,
   inspectorFound,
+  dictionaryState,
   effectiveTab,
   selectedWord,
   dictionaryTabs,
@@ -641,6 +727,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
 }: {
   hasInspectorData: boolean;
   inspectorFound?: boolean;
+  dictionaryState?: "ready" | "unconfigured" | "invalid" | "unavailable";
   effectiveTab: ActiveTab;
   selectedWord: string | null;
   dictionaryTabs: DictionaryDisplayTab[];
@@ -652,6 +739,9 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
 }) {
   const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
+  const dictionaryUnavailable = Boolean(
+    dictionaryState && dictionaryState !== "ready",
+  );
 
   return (
     <>
@@ -674,6 +764,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
       {effectiveTab === "USAGES" && (
         <VocabularyContextSection
           activeTab="USAGES"
+          selectedWord={selectedWord}
           history={history}
           groupedUsages={groupedUsages}
           isHistoryLoading={isHistoryLoading}
@@ -684,6 +775,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
       {effectiveTab === "HISTORY" && (
         <VocabularyContextSection
           activeTab="HISTORY"
+          selectedWord={selectedWord}
           history={history}
           groupedUsages={groupedUsages}
           isHistoryLoading={isHistoryLoading}
@@ -691,7 +783,23 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         />
       )}
 
+      {dictionaryUnavailable &&
+        !isInspecting &&
+        effectiveTab !== "USAGES" &&
+        effectiveTab !== "HISTORY" && (
+          <View className="mx-4 mt-4 items-center py-8">
+            <BookOpen size={32} color={colorTokens.text.muted} />
+            <Text className="mt-4 text-lg font-serif text-text-secondary">
+              {DICTIONARY_UNAVAILABLE_TITLE}
+            </Text>
+            <Text className="mt-2 max-w-[280px] text-center text-xs leading-5 text-text-muted">
+              {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+            </Text>
+          </View>
+        )}
+
       {inspectorFound === false &&
+        !dictionaryUnavailable &&
         !isInspecting &&
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
@@ -705,6 +813,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         )}
 
       {!hasInspectorData &&
+        !dictionaryUnavailable &&
         !isInspecting &&
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
@@ -721,15 +830,20 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
   selectedWord,
   onMarkAsKnown,
   onAddToReview,
+  bottomInset = 0,
 }: {
   selectedWord: string | null;
   onMarkAsKnown: (word: string) => void;
   onAddToReview?: (word: string) => void;
+  bottomInset?: number;
 }) {
   return (
     <View
       className="flex-row gap-2 p-4 border-t border-border bg-surface-raised"
-      style={nativeWindFallbacks.borderTopDefault}
+      style={[
+        nativeWindFallbacks.borderTopDefault,
+        { paddingBottom: Math.max(16, bottomInset) },
+      ]}
     >
       <TouchableOpacity
         onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
@@ -774,15 +888,50 @@ export function DictionaryModal({
   onGenerateImage,
   onMarkAsKnown,
   onAddToReview,
+  showVocabularyActions = true,
   onPlayAudio,
   onLookupTerm,
   onUserActivity,
   currentSentenceContext,
   lookupSourceMeta,
+  contextualLookupSessionKey = null,
+  conversation,
 }: DictionaryModalProps) {
+  const insets = useSafeAreaInsets();
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const conversationAnchorYRef = useRef<number | null>(null);
+  const latestUserRelativeYRef = useRef<number | null>(null);
+  const pendingLatestUserScrollRef = useRef(false);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const latestConversationUserMessageId = conversation?.data.messages
+    .slice()
+    .reverse()
+    .find((message) => message.role === "user")?.id;
+  const previousConversationStateRef = useRef({
+    sessionKey: contextualLookupSessionKey,
+    latestUserMessageId: latestConversationUserMessageId,
+  });
+  const [isAndroidKeyboardVisible, setIsAndroidKeyboardVisible] =
+    useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    if (!visible) {
+      setIsAndroidKeyboardVisible(false);
+      return;
+    }
+
+    const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
+      setIsAndroidKeyboardVisible(true),
+    );
+    const hideSubscription = Keyboard.addListener("keyboardDidHide", () =>
+      setIsAndroidKeyboardVisible(false),
+    );
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [visible]);
   const [history, setHistory] = useState<VocabularyContextItem[]>([]);
   const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -791,6 +940,66 @@ export function DictionaryModal({
   const scrollToTop = useCallback(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
+
+  const scrollToLatestUserTurn = useCallback(() => {
+    const anchorY = conversationAnchorYRef.current;
+    const relativeY = latestUserRelativeYRef.current;
+    if (anchorY === null || relativeY === null) {
+      pendingLatestUserScrollRef.current = true;
+      return;
+    }
+
+    pendingLatestUserScrollRef.current = false;
+    scrollViewRef.current?.scrollTo({
+      y: Math.max(0, anchorY + relativeY),
+      animated: true,
+    });
+  }, []);
+
+  const handleConversationAnchorLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      conversationAnchorYRef.current = event.nativeEvent.layout.y;
+      if (pendingLatestUserScrollRef.current) {
+        scrollToLatestUserTurn();
+      }
+    },
+    [scrollToLatestUserTurn],
+  );
+
+  const handleLatestUserLayout = useCallback(
+    (relativeY: number | null) => {
+      latestUserRelativeYRef.current = relativeY;
+      if (relativeY !== null && pendingLatestUserScrollRef.current) {
+        scrollToLatestUserTurn();
+      }
+    },
+    [scrollToLatestUserTurn],
+  );
+
+  useEffect(() => {
+    const previous = previousConversationStateRef.current;
+    const sessionChanged = previous.sessionKey !== contextualLookupSessionKey;
+    const shouldScroll =
+      !sessionChanged &&
+      Boolean(latestConversationUserMessageId) &&
+      latestConversationUserMessageId !== previous.latestUserMessageId;
+    previousConversationStateRef.current = {
+      sessionKey: contextualLookupSessionKey,
+      latestUserMessageId: latestConversationUserMessageId,
+    };
+    if (sessionChanged) {
+      latestUserRelativeYRef.current = null;
+      pendingLatestUserScrollRef.current = false;
+    }
+    if (!shouldScroll) return;
+
+    const timer = setTimeout(scrollToLatestUserTurn, 0);
+    return () => clearTimeout(timer);
+  }, [
+    contextualLookupSessionKey,
+    latestConversationUserMessageId,
+    scrollToLatestUserTurn,
+  ]);
 
   const handleTabChange = useCallback(
     (tab: ActiveTab) => {
@@ -976,7 +1185,15 @@ export function DictionaryModal({
       visible={visible}
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end">
+      {/* Android edge-to-edge Modal windows need padding while the IME is
+          visible. After hide, its end frame can stop at the navigation-bar
+          edge, so disabling KAV prevents that gap from becoming stale padding. */}
+      <KeyboardAvoidingView
+        testID="dictionary-modal-keyboard-avoiding"
+        className="flex-1 justify-end"
+        behavior="padding"
+        enabled={Platform.OS !== "android" || isAndroidKeyboardVisible}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close dictionary popup"
@@ -1004,6 +1221,7 @@ export function DictionaryModal({
             testID="dictionary-modal-scroll"
             className="flex-1"
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: 20 }}
             onScroll={onUserActivity}
             scrollEventThrottle={500}
@@ -1022,6 +1240,18 @@ export function DictionaryModal({
               onScrollToTop={scrollToTop}
             />
 
+            {conversation ? (
+              <View
+                testID="dictionary-conversation-scroll-anchor"
+                onLayout={handleConversationAnchorLayout}
+              >
+                <DictionaryConversationSection
+                  conversation={conversation}
+                  onLatestUserLayout={handleLatestUserLayout}
+                />
+              </View>
+            ) : null}
+
             <DictionaryLoadingState
               isVisible={isInspecting && !inspectorData}
             />
@@ -1038,6 +1268,7 @@ export function DictionaryModal({
             <DictionaryBodySection
               hasInspectorData={hasInspectorData}
               inspectorFound={inspectorData?.found}
+              dictionaryState={inspectorData?.dictionaryState}
               effectiveTab={effectiveTab}
               selectedWord={selectedWord}
               dictionaryTabs={dictionaryTabs}
@@ -1050,13 +1281,25 @@ export function DictionaryModal({
             />
           </ScrollView>
 
-          <DictionaryActionFooter
-            selectedWord={selectedWord}
-            onMarkAsKnown={onMarkAsKnown}
-            onAddToReview={onAddToReview}
-          />
+          {conversation && contextualLookupSessionKey ? (
+            <DictionaryConversationComposer
+              conversation={conversation}
+              sessionKey={contextualLookupSessionKey}
+            />
+          ) : null}
+
+          {showVocabularyActions ? (
+            <DictionaryActionFooter
+              selectedWord={selectedWord}
+              onMarkAsKnown={onMarkAsKnown}
+              onAddToReview={onAddToReview}
+              bottomInset={insets.bottom}
+            />
+          ) : (
+            <View style={{ height: Math.max(insets.bottom, 12) }} />
+          )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -97,10 +97,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       dictionarySourceIds: string[];
       dictionaryLookupClient: {
         listSources: () => Promise<unknown>;
-        lookupSources: (
-          word: string,
-          sourceIds?: string[],
-        ) => Promise<unknown>;
+        lookupSources: (word: string, sourceIds?: string[]) => Promise<unknown>;
       };
       onLookupLogged: (payload: {
         lookupWord: string;
@@ -111,6 +108,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       }) => void;
       streamExplanation?: unknown;
       prefetchExplanation?: unknown;
+      contextualLookupStreamClient?: unknown;
     };
 
     expect(call.logLookups).toBe(false);
@@ -142,7 +140,8 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       }),
     );
 
-    expect(call.streamExplanation).toBeUndefined();
-    expect(call.prefetchExplanation).toBeUndefined();
+    expect(call.streamExplanation).toEqual(expect.any(Function));
+    expect(call.prefetchExplanation).toEqual(expect.any(Function));
+    expect(call.contextualLookupStreamClient).toEqual(expect.any(Object));
   });
 });

@@ -15,9 +15,7 @@ describe("mobile podcast routes under Jest", () => {
     expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
     expect(mobileRoutes.pdfReader("pdf id")).toBe("/pdf/pdf%20id");
-    expect(mobileRoutes.visualPdfReader("pdf id")).toBe(
-      "/pdf-visual/pdf%20id",
-    );
+    expect(mobileRoutes.visualPdfReader("pdf id")).toBe("/pdf-visual/pdf%20id");
   });
 
   it("builds dynamic content routes with encoded path segments", () => {
@@ -46,9 +44,9 @@ describe("mobile podcast routes under Jest", () => {
     expect(mobileRoutes.designSystem()).toBe("/debug/design-system");
   });
 
-  it("keeps deprecated voice routes under debug", () => {
-    expect(mobileRoutes.voice()).toBe("/debug/voice");
-    expect(mobileRoutes.voiceLab()).toBe("/debug/voice-lab");
+  it("keeps product voice separate from Voice Lab", () => {
+    expect(mobileRoutes.voice()).toBe("/voice");
+    expect(mobileRoutes.voiceLab()).toBe("/voice-lab");
   });
 
   it("keeps a deterministic return target for the full-screen player", () => {

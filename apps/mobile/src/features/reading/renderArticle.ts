@@ -1,4 +1,8 @@
-import { normalizePhrase, type ArticleDetail } from "@lumoralingo/shared";
+import {
+  normalizePhrase,
+  type ArticleDetail,
+  type EffectiveHighlightSets,
+} from "@lumoralingo/shared";
 import type { ReadingLookupItem } from "./lookupItems";
 
 const normalizeLookupText = (value: string): string => {
@@ -13,6 +17,7 @@ export const buildReadingRenderArticle = (
   article?: ArticleDetail | null,
   lookupItems: ReadingLookupItem[] = [],
   suppressedLookupTexts: Set<string> = new Set<string>(),
+  globalHighlightSets?: EffectiveHighlightSets,
 ): ArticleDetail | undefined => {
   if (!article) {
     return undefined;
@@ -20,6 +25,12 @@ export const buildReadingRenderArticle = (
 
   const suppressed = new Set(
     Array.from(suppressedLookupTexts).map((item) => normalizeLookupText(item)),
+  );
+  globalHighlightSets?.masteredWordSet.forEach((item) =>
+    suppressed.add(normalizeLookupText(item)),
+  );
+  globalHighlightSets?.masteredPhraseSet.forEach((item) =>
+    suppressed.add(normalizeLookupText(item)),
   );
   const studyHighlightSet: Record<string, boolean> = {
     ...(article.studyHighlightSet || {}),
@@ -45,6 +56,31 @@ export const buildReadingRenderArticle = (
   Array.from(studyPhraseSet).forEach((phrase) => {
     if (suppressed.has(normalizeLookupText(phrase))) {
       studyPhraseSet.delete(phrase);
+      changed = true;
+    }
+  });
+
+  globalHighlightSets?.studyWordSet.forEach((word) => {
+    const normalized = normalizeLookupText(word);
+    if (!normalized || suppressed.has(normalized)) return;
+    if (!studyHighlightSet[normalized]) {
+      studyHighlightSet[normalized] = true;
+      changed = true;
+    }
+    if (!studyWordSet.has(normalized)) {
+      studyWordSet.add(normalized);
+      changed = true;
+    }
+  });
+  globalHighlightSets?.studyPhraseSet.forEach((phrase) => {
+    const normalized = normalizeLookupText(phrase);
+    if (!normalized || suppressed.has(normalized)) return;
+    if (!studyHighlightSet[normalized]) {
+      studyHighlightSet[normalized] = true;
+      changed = true;
+    }
+    if (!studyPhraseSet.has(normalized)) {
+      studyPhraseSet.add(normalized);
       changed = true;
     }
   });

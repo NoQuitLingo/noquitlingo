@@ -1,12 +1,50 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@lumoralingo/api";
 
 import { setPlatformAdapter } from "../platform/adapter";
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../utils/accountRegistry";
 import {
+  getArticleReaderErrorCode,
+  getArticleReaderErrorMessage,
   mergePendingReadingProgress,
   normalizeArticleDetail,
   resolveReadingTrackerArticleId,
+  shouldRetryArticleReaderRequest,
 } from "./useArticleReader";
+
+describe("article reader failures", () => {
+  it("turns a migration blocker into a learning-data-safe message", () => {
+    const error = new ApiError(
+      422,
+      "This book's learning positions could not be migrated safely.",
+      undefined,
+      {
+        code: "epub_migration_blocked",
+        index_status: "migration_blocked",
+      },
+    );
+
+    expect(getArticleReaderErrorMessage(error)).toBe(
+      "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.",
+    );
+    expect(getArticleReaderErrorCode(error)).toBe("epub_migration_blocked");
+    expect(shouldRetryArticleReaderRequest(0, error)).toBe(false);
+  });
+
+  it("bounds retries for temporary preparation and server failures", () => {
+    const preparing = new ApiError(409, "Artifact not active");
+    const unavailable = new ApiError(503, "Service unavailable");
+
+    expect(shouldRetryArticleReaderRequest(0, preparing)).toBe(true);
+    expect(shouldRetryArticleReaderRequest(1, preparing)).toBe(true);
+    expect(shouldRetryArticleReaderRequest(2, preparing)).toBe(false);
+    expect(shouldRetryArticleReaderRequest(0, unavailable)).toBe(true);
+    expect(shouldRetryArticleReaderRequest(2, unavailable)).toBe(false);
+    expect(getArticleReaderErrorMessage(preparing)).toBe(
+      "This book is still being prepared. Please try again shortly.",
+    );
+  });
+});
 
 describe("normalizeArticleDetail", () => {
   it("uses the canonical bundle id as source_id when source_id is missing", () => {
@@ -110,7 +148,10 @@ describe("mergePendingReadingProgress", () => {
         blocks: [],
         sentence_count: 0,
         word_count: 0,
-        metadata: { filename: "book.epub", resume_anchor: { kind: "page", index: 1 } },
+        metadata: {
+          filename: "book.epub",
+          resume_anchor: { kind: "page", index: 1 },
+        },
       }),
     ).resolves.toMatchObject({
       metadata: {

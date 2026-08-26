@@ -13,20 +13,36 @@ const {
   useInfiniteQueryMock,
   useMutationMock,
   useQueryMock,
-} = vi.hoisted(() => ({
-  fetchNextPageMock: vi.fn(),
-  invalidateQueriesMock: vi.fn(),
-  keepPreviousDataMock: vi.fn(),
-  podcastGetCategoriesMock: vi.fn(),
-  podcastGetFeedMock: vi.fn(),
-  podcastGetTrendingMock: vi.fn(),
-  podcastSearchMock: vi.fn(),
-  refetchMock: vi.fn(),
-  setQueryDataMock: vi.fn(),
-  useInfiniteQueryMock: vi.fn(),
-  useMutationMock: vi.fn(),
-  useQueryMock: vi.fn(),
-}));
+  ApiErrorMock,
+} = vi.hoisted(() => {
+  class MockApiError extends Error {
+    status: number;
+    details: unknown;
+
+    constructor(status: number, message: string, details?: unknown) {
+      super(message);
+      this.name = "ApiError";
+      this.status = status;
+      this.details = details;
+    }
+  }
+
+  return {
+    fetchNextPageMock: vi.fn(),
+    invalidateQueriesMock: vi.fn(),
+    keepPreviousDataMock: vi.fn(),
+    podcastGetCategoriesMock: vi.fn(),
+    podcastGetFeedMock: vi.fn(),
+    podcastGetTrendingMock: vi.fn(),
+    podcastSearchMock: vi.fn(),
+    refetchMock: vi.fn(),
+    setQueryDataMock: vi.fn(),
+    useInfiniteQueryMock: vi.fn(),
+    useMutationMock: vi.fn(),
+    useQueryMock: vi.fn(),
+    ApiErrorMock: MockApiError,
+  };
+});
 
 vi.mock("@tanstack/react-query", () => ({
   keepPreviousData: keepPreviousDataMock,
@@ -40,6 +56,7 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  ApiError: ApiErrorMock,
   podcastApi: {
     getCategories: podcastGetCategoriesMock,
     getFeed: podcastGetFeedMock,
@@ -236,5 +253,49 @@ describe("usePodcastMutations", () => {
     expect(invalidateQueriesMock).toHaveBeenNthCalledWith(2, {
       queryKey: ["podcast", "mobile-account-a", "favorites"],
     });
+  });
+});
+
+describe("podcast discovery query errors", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useQueryMock.mockImplementation((options: any) => ({
+      data: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: refetchMock,
+      options,
+    }));
+  });
+
+  it("returns typed discovery error details and revisions query keys", () => {
+    const error = new ApiErrorMock(429, "Rate limited", {
+      code: "discovery_rate_limited",
+      retry_after: 12,
+    });
+    useQueryMock.mockReturnValueOnce({
+      data: [],
+      isLoading: false,
+      error,
+      options: {},
+    });
+
+    const result = usePodcastSearch("science", {
+      scopeKey: "account-a",
+    });
+    const options = useQueryMock.mock.calls[0]?.[0];
+
+    expect(options.queryKey).toEqual([
+      "podcast",
+      "account-a",
+      "search",
+      "science",
+      null,
+      null,
+    ]);
+    expect(result.errorCode).toBe("discovery_rate_limited");
+    expect(result.retryAfter).toBe(12);
+    expect(result.error).toBe("Rate limited");
   });
 });

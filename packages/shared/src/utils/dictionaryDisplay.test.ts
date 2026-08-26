@@ -118,6 +118,45 @@ describe("dictionary display adapter", () => {
     expect(entry?.related_terms[0]?.term).toBe("arts");
   });
 
+  it("preserves structured sense notes and their translations", () => {
+    const entry = toDictionaryDisplayEntry({
+      source_id: "local_collins",
+      word: "paranoid",
+      headword: "paranoid",
+      senses: [
+        {
+          index: 2,
+          definitions: [{ text: "Suffering from paranoia." }],
+          note: {
+            text: "A paranoid is someone who is paranoid.",
+            translation: "偏执狂患者；妄想症患者",
+            examples: [
+              {
+                text: "He was described as a paranoid.",
+                translation: "他被描述为妄想症患者。",
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(entry?.senses[0]?.note).toBe(
+      "A paranoid is someone who is paranoid.",
+    );
+    expect(entry?.senses[0]?.note_translation).toBe("偏执狂患者；妄想症患者");
+    expect(entry?.senses[0]?.note_examples).toEqual([
+      {
+        text: "He was described as a paranoid.",
+        translation: "他被描述为妄想症患者。",
+        source: undefined,
+        grammar_pattern: undefined,
+        audio: undefined,
+        labels: [],
+      },
+    ]);
+  });
+
   it("does not promote HTML asset audio to top-level pronunciation audio", () => {
     const entry = toDictionaryDisplayEntry({
       source_id: "local_ldoce",

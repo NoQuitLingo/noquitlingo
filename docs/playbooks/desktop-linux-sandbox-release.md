@@ -57,21 +57,31 @@ a complete replacement sandbox for the application.
    cannot repair that launch.
 2. Treat Vite changing `5173` to another port as a separate condition unless the
    renderer URL itself is wrong. It is not the cause of a Chromium sandbox fatal.
-3. Run the read-only doctor from the host shell:
+3. Normal desktop development runs a preflight before Vite. The preflight
+   verifies the Electron runtime, resolves and runs the package's documented
+   `install-electron` bin when Electron 42+ has not populated `dist`/`path.txt`,
+   and stops early with the secure AppArmor setup command when the host has no
+   sandbox path. It never invokes `sudo` or disables Chromium's sandbox.
+4. Run the read-only doctor from the host shell when inspecting the host in
+   detail:
 
    ```bash
    pnpm --filter @lumoralingo/desktop sandbox:doctor
-   pnpm --filter @lumoralingo/desktop sandbox:doctor -- --json
+   pnpm --filter @lumoralingo/desktop sandbox:doctor --json
    ```
 
-4. Interpret the result:
-
+5. Interpret the result:
    - `ready-userns`: run the normal `dev` command.
    - `ready-apparmor-userns`: the exact-path development profile is loaded.
+   - `apparmor-profile-unverified`: a matching exact-path profile is installed,
+     but the current user cannot read the kernel's loaded profile set. Continue
+     with the normal launch; if it fails, verify the profile with privileged
+     `apparmor_status` and inspect the AppArmor audit denial.
    - `ready-suid` / `ready-devel-suid`: a usable root-owned helper exists on a
      mount that honors SUID.
    - `blocked`: no secure launch path was detected.
-5. If Ubuntu AppArmor restricts user namespaces, explicitly install the
+
+6. If Ubuntu AppArmor restricts user namespaces, explicitly install the
    path-specific development profile, then rerun doctor:
 
    ```bash
@@ -80,7 +90,12 @@ a complete replacement sandbox for the application.
    pnpm --filter @lumoralingo/desktop dev
    ```
 
-6. Remove the development profile explicitly when no longer needed:
+   The setup helper validates and loads the profile through an explicit `sudo`
+   prompt. On hosts that hide the kernel profile set from unprivileged users,
+   the doctor may report `apparmor-profile-unverified`; the actual sandboxed
+   Electron launch is the runtime proof.
+
+7. Remove the development profile explicitly when no longer needed:
 
    ```bash
    pnpm --filter @lumoralingo/desktop sandbox:remove:apparmor
@@ -89,6 +104,20 @@ a complete replacement sandbox for the application.
 The development profile identity includes the UID and workspace hash and binds
 the exact Electron path. Re-run setup after moving the checkout or replacing the
 Electron binary.
+
+### Electron runtime bootstrap
+
+Electron 42+ no longer declares the historical npm `postinstall` hook that
+downloaded the platform runtime. `electron-vite` 5 still expects Electron's
+`path.txt` and `dist` executable to exist before launch. Desktop launch commands
+therefore run an idempotent runtime check first and call Electron's documented
+`install-electron` bin only when the runtime is missing, partial, or
+version-mismatched.
+
+Keep this bootstrap scoped to commands that launch the desktop runtime. Do not
+add a root or workspace `postinstall` that forces web/mobile/backend-only
+developers to download Electron. Pure renderer/main builds do not require the
+runtime; development, preview, unsafe diagnosis, and runtime E2E entry points do.
 
 ### Evidence boundary for managed environments
 
@@ -297,8 +326,9 @@ When changing Electron or electron-builder:
 
 ## Release Boundaries
 
-- `license: UNLICENSED` is not a distribution license or EULA. Choose and review
-  a public distribution license before formal release.
+- Desktop package metadata and final `.deb` verification use the repository's
+  `AGPL-3.0-only` SPDX identifier. Any license change must be reviewed and kept
+  aligned across root/package manifests and release-artifact verification.
 - SHA-256 detects corruption only when obtained through a trusted channel. The
   current `.deb` is not repository-signed; define signing and key distribution
   before describing it as a signed/trusted package.

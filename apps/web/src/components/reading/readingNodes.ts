@@ -1,4 +1,5 @@
-import type { ContentBlock } from "../content/types";
+import type { ContentBlock, ContentInlineSpan } from "../content/types";
+import { getSentenceInlineSpans } from "../content/shared/richText";
 
 export type ReadingNode =
   | {
@@ -10,6 +11,7 @@ export type ReadingNode =
       sourceFragment?: string;
       text: string;
       level?: number;
+      inlineSpans?: ContentInlineSpan[];
     }
   | {
       kind: "subtitle";
@@ -42,8 +44,35 @@ export type ReadingNode =
       anchorId?: string;
       sourceFragment?: string;
       sentences: string[];
+      listKind?: "unordered" | "ordered";
+      listLevel?: number;
+      listIndex?: number;
+      showListMarker: boolean;
       sentenceStartIndex: number;
       sentenceEndIndex: number;
+      sentenceInlineSpans: ContentInlineSpan[][];
+      semanticRole?: string;
+      whiteSpace?: "normal" | "pre";
+    }
+  | {
+      kind: "non_sentence";
+      nodeId: string;
+      blockIndex: number;
+      blockId?: string;
+      anchorId?: string;
+      sourceFragment?: string;
+      text: string;
+      inlineSpans?: ContentInlineSpan[];
+      semanticRole?: string;
+      whiteSpace?: "normal" | "pre";
+    }
+  | {
+      kind: "horizontal_rule";
+      nodeId: string;
+      blockIndex: number;
+      blockId?: string;
+      anchorId?: string;
+      sourceFragment?: string;
     };
 
 export interface NormalizedReadingNodes {
@@ -82,7 +111,11 @@ export function getNodeIndexForFragment(
       node.blockId,
       node.anchorId?.split("#").at(-1),
     ];
-    if (candidates.some((candidate) => normalizeFragmentKey(candidate) === targetKey)) {
+    if (
+      candidates.some(
+        (candidate) => normalizeFragmentKey(candidate) === targetKey,
+      )
+    ) {
       return index;
     }
   }
@@ -106,6 +139,20 @@ export function normalizeReadingNodes(
     if (block.type === "paragraph" || block.type === "audio_segment") {
       const sentences = normalizeSentences(block.sentences);
       if (!sentences.length) {
+        if (block.text) {
+          nodes.push({
+            kind: "non_sentence",
+            nodeId: `non-sentence:${blockIndex}`,
+            blockIndex,
+            blockId: block.block_id,
+            anchorId: block.anchor_id,
+            sourceFragment: block.source_fragment,
+            text: block.text,
+            inlineSpans: block.inline_spans,
+            semanticRole: block.semantic_role,
+            whiteSpace: block.white_space,
+          });
+        }
         return;
       }
 
@@ -130,8 +177,17 @@ export function normalizeReadingNodes(
           anchorId: block.anchor_id,
           sourceFragment: block.source_fragment,
           sentences: chunk,
+          listKind: block.list_kind,
+          listLevel: block.list_level,
+          listIndex: block.list_index,
+          showListMarker: localStart === 0,
           sentenceStartIndex,
           sentenceEndIndex,
+          sentenceInlineSpans: chunk.map((_sentence, offset) =>
+            getSentenceInlineSpans(block, localStart + offset),
+          ),
+          semanticRole: block.semantic_role,
+          whiteSpace: block.white_space,
         });
 
         for (
@@ -157,6 +213,7 @@ export function normalizeReadingNodes(
         sourceFragment: block.source_fragment,
         text: block.text || "",
         level: block.level,
+        inlineSpans: block.inline_spans,
       });
       return;
     }
@@ -170,6 +227,18 @@ export function normalizeReadingNodes(
         anchorId: block.anchor_id,
         sourceFragment: block.source_fragment,
         text: block.text || "",
+      });
+      return;
+    }
+
+    if (block.type === "horizontal_rule") {
+      nodes.push({
+        kind: "horizontal_rule",
+        nodeId: `horizontal-rule:${blockIndex}`,
+        blockIndex,
+        blockId: block.block_id,
+        anchorId: block.anchor_id,
+        sourceFragment: block.source_fragment,
       });
       return;
     }
@@ -223,8 +292,14 @@ export function getSentenceRangeForNodes(
     if (!node || node.kind !== "paragraph") {
       continue;
     }
-    start = start === null ? node.sentenceStartIndex : Math.min(start, node.sentenceStartIndex);
-    end = end === null ? node.sentenceEndIndex : Math.max(end, node.sentenceEndIndex);
+    start =
+      start === null
+        ? node.sentenceStartIndex
+        : Math.min(start, node.sentenceStartIndex);
+    end =
+      end === null
+        ? node.sentenceEndIndex
+        : Math.max(end, node.sentenceEndIndex);
   }
 
   return start === null || end === null ? null : { start, end };

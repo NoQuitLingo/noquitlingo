@@ -38,9 +38,12 @@ vi.mock("./desktopFileSystem", () => ({
 }));
 
 import {
+  getDesktopAudioPathsForRemoval,
   getDesktopExportedAudioPath,
+  getDesktopExportedAudioRecord,
   getValidatedDesktopExportedAudioPath,
   listDesktopExportedAudioEpisodeIdsAsync,
+  registerDesktopRepairedAudio,
   restoreDesktopExportedAudioPathsFromSearchDirectories,
   resolveDesktopExportedAudioPathForPlayback,
   setDesktopExportedAudioPath,
@@ -108,6 +111,81 @@ describe("desktopAudioLibrary", () => {
     expect(validated).toBeNull();
     expect(getDesktopExportedAudioPath(episodeId)).toBeNull();
     expect(statDesktopPathMock).not.toHaveBeenCalled();
+  });
+
+  it("switches playback to a validated repaired asset and retains the source for cleanup", async () => {
+    const episodeId = 42;
+    const sourcePath = "D:/Downloads/podcasts/42_episode.mp3";
+    const repairedPath =
+      "D:/Downloads/podcasts/42_episode.lumora-repaired.mp3";
+    await setDesktopExportedAudioPath(episodeId, sourcePath, {
+      size: 1000,
+      mtimeMs: 10,
+      sourceTitle: "Episode",
+    });
+    statDesktopPathMock.mockResolvedValue({
+      exists: true,
+      isDirectory: false,
+      size: 1500,
+      mtimeMs: 20,
+    });
+
+    await registerDesktopRepairedAudio(episodeId, {
+      sourcePath,
+      repairedPath,
+      sourceDurationSeconds: 120,
+      repairedDurationSeconds: 119,
+      reason: "decode_error_and_duration_mismatch",
+      sourceSizeBytes: 1000,
+      repairedSizeBytes: 1500,
+    });
+
+    expect(getDesktopExportedAudioPath(episodeId)).toBe(repairedPath);
+    const record = getDesktopExportedAudioRecord(episodeId);
+    expect(record).toEqual(
+      expect.objectContaining({
+        path: repairedPath,
+        size: 1500,
+        mtimeMs: 20,
+        sourceTitle: "Episode",
+        repair: expect.objectContaining({
+          sourcePath,
+          sourceDurationSeconds: 120,
+          repairedDurationSeconds: 119,
+          reason: "decode_error_and_duration_mismatch",
+        }),
+      }),
+    );
+    expect(getDesktopAudioPathsForRemoval(record!)).toEqual([
+      repairedPath,
+      sourcePath,
+    ]);
+  });
+
+  it("rejects a repaired asset for a different indexed source", async () => {
+    await setDesktopExportedAudioPath(
+      42,
+      "D:/Downloads/podcasts/42_episode.mp3",
+      { size: 1000, mtimeMs: 10 },
+    );
+
+    await expect(
+      registerDesktopRepairedAudio(42, {
+        sourcePath: "D:/Downloads/podcasts/other.mp3",
+        repairedPath:
+          "D:/Downloads/podcasts/42_episode.lumora-repaired.mp3",
+        sourceDurationSeconds: 120,
+        repairedDurationSeconds: 119,
+        reason: "duration_mismatch",
+        sourceSizeBytes: 1000,
+        repairedSizeBytes: 1500,
+      }),
+    ).rejects.toThrow("source");
+
+    expect(statDesktopPathMock).not.toHaveBeenCalled();
+    expect(getDesktopExportedAudioPath(42)).toBe(
+      "D:/Downloads/podcasts/42_episode.mp3",
+    );
   });
 
   it("re-indexes local podcast file when scoped map is missing", async () => {

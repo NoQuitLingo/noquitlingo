@@ -143,6 +143,42 @@ class TestLDOCEParser:
         pv_phrases = [pv.phrase for pv in verb_entry.phrasal_verbs]
         assert "simmer down" in pv_phrases
 
+    def test_parse_nested_grammar_example_and_phrasal_verb_object(self):
+        html = """
+        <span class="entry">
+          <span class="entryhead">
+            <span class="hwd">contend</span>
+            <span class="pos">verb</span>
+          </span>
+          <span class="sense">
+            <span class="def"><en>to compete in order to gain something</en></span>
+            <span class="gramexa">
+              <span class="propformprep">contend for</span>
+              <span class="example">
+                <exaen>Three armed groups are contending for power.</exaen>
+              </span>
+            </span>
+          </span>
+          <span class="phrvbentry">
+            <span class="phrvbhwd">contend with <span class="object">something</span></span>
+            <span class="sense">
+              <span class="def"><en>to deal with something difficult</en></span>
+            </span>
+          </span>
+        </span>
+        """
+
+        result = ldoce_parser.parse(html, "contend-parser-regression")
+        entry = result.entries[0]
+
+        assert (
+            [example.text for example in entry.senses[0].examples],
+            [phrasal_verb.phrase for phrasal_verb in entry.phrasal_verbs],
+        ) == (
+            ["Three armed groups are contending for power."],
+            ["contend with something"],
+        )
+
     def test_parse_empty_html(self):
         """Test handling of empty HTML."""
         result = ldoce_parser.parse("", "nonexistent")

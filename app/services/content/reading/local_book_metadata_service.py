@@ -14,8 +14,13 @@ from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_filename,
     build_local_book_cache_path,
 )
-from app.services.content.reading.local_book_cover_service import build_local_book_cover_url
-from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS, LocalBookRecord
+from app.services.content.reading.local_book_cover_service import (
+    build_local_book_cover_url,
+)
+from app.services.content.reading.local_book_library import (
+    CONVERTIBLE_FORMATS,
+    LocalBookRecord,
+)
 
 
 @dataclass(frozen=True)
@@ -29,7 +34,6 @@ class LocalBookMetadataResult:
 def enrich_local_book_metadata(
     record: LocalBookRecord,
     *,
-    local_epub_dir: Path,
     converted_epub_dir: Path,
     converter_binary: str,
     timeout_seconds: int,
@@ -39,9 +43,10 @@ def enrich_local_book_metadata(
     cover_url = build_local_book_cover_url(record)
 
     if record.primary_format in CONVERTIBLE_FORMATS:
-        if has_current_local_book_epub(record, converted_epub_dir) or build_local_book_cache_path(
-            record, converted_epub_dir
-        ).is_file():
+        if (
+            has_current_local_book_epub(record, converted_epub_dir)
+            or build_local_book_cache_path(record, converted_epub_dir).is_file()
+        ):
             return LocalBookMetadataResult(
                 cover_url=cover_url,
                 epub_filename=build_local_book_cache_filename(record),
@@ -88,7 +93,9 @@ def enrich_local_book_metadata(
         return LocalBookMetadataResult(
             cover_url=cover_url,
             epub_filename=None,
-            metadata_status="ready" if record.primary_format == "epub" else "unsupported",
+            metadata_status="ready"
+            if record.primary_format == "epub"
+            else "unsupported",
             metadata_message=None
             if record.primary_format == "epub"
             else "Metadata extraction is not supported for this format yet.",
@@ -97,7 +104,6 @@ def enrich_local_book_metadata(
     try:
         epub_filename = ensure_local_book_epub(
             record,
-            local_epub_dir=local_epub_dir,
             converted_epub_dir=converted_epub_dir,
             converter_binary=converter_binary,
             timeout_seconds=timeout_seconds,

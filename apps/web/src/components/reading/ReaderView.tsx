@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   Zap,
   Loader2,
-  CheckCheck,
   GraduationCap,
   Highlighter,
   ArrowUp,
@@ -39,7 +38,6 @@ import {
   getWebResumeSentenceIndex,
 } from "./resumeLocator";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
-import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
@@ -104,7 +102,6 @@ interface ReaderViewProps {
   showWordlistHighlights: boolean;
   setShowWordlistHighlights: (show: boolean) => void;
   wordbookSize: number;
-  highlightedWordCount: number;
   selectedWord: string | null;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   markerModeEnabled: boolean;
@@ -117,7 +114,6 @@ interface ReaderViewProps {
     depth?: number,
   ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
-  onSweep: () => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
   customWordbookBanner?: string | null;
@@ -132,6 +128,11 @@ interface ReaderViewProps {
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
+  onInitialPositionReady?: (articleId: string) => void;
+  resumeSentenceIndexOverride?: number | null;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
+  interactiveLookupScope?: "all" | "highlighted";
 }
 
 /**
@@ -144,7 +145,6 @@ const ReaderView = ({
   showWordlistHighlights,
   setShowWordlistHighlights,
   wordbookSize,
-  highlightedWordCount,
   selectedWord,
   onWordClick,
   markerModeEnabled,
@@ -153,7 +153,6 @@ const ReaderView = ({
   onBackToLibrary,
   onNavigateToSource,
   onImageClick,
-  onSweep,
   onVisibleSentenceRangeChange,
   trackerRef,
   customWordbookBanner,
@@ -169,6 +168,11 @@ const ReaderView = ({
   reviewWorkspaceHeader,
   suppressReadingControls = false,
   tocProgressBySourceId,
+  onInitialPositionReady,
+  resumeSentenceIndexOverride,
+  emphasizedStudyWordSet,
+  emphasizedStudyPhraseSet,
+  interactiveLookupScope = "all",
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -197,14 +201,27 @@ const ReaderView = ({
   );
   const isPageReader = readerChromeState.readerMode === "page";
   const reserveReviewChromeSpace = Boolean(reviewWorkspaceHeader);
+  const hasSentenceResumeOverride = resumeSentenceIndexOverride !== undefined;
   const resumeSentenceIndex = useMemo(
-    () => getWebResumeSentenceIndex(article.metadata),
-    [article.metadata],
+    () =>
+      hasSentenceResumeOverride
+        ? resumeSentenceIndexOverride
+        : getWebResumeSentenceIndex(article.metadata),
+    [article.metadata, hasSentenceResumeOverride, resumeSentenceIndexOverride],
   );
   const resumePageIndex = useMemo(
-    () => getWebResumePageIndex(article.metadata),
-    [article.metadata],
+    () =>
+      hasSentenceResumeOverride
+        ? null
+        : getWebResumePageIndex(article.metadata),
+    [article.metadata, hasSentenceResumeOverride],
   );
+  const notifyInitialPositionReady = useCallback(() => {
+    onInitialPositionReady?.(article.id);
+  }, [article.id, onInitialPositionReady]);
+  const hasInitialResumeTarget = isPageReader
+    ? resumePageIndex !== null && resumePageIndex > 0
+    : resumeSentenceIndex !== null && resumeSentenceIndex > 0;
   const effectiveHighlightSet = showWordlistHighlights
     ? article.highlightSet
     : undefined;
@@ -257,6 +274,30 @@ const ReaderView = ({
   const pageSectionLoadingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    if (hasInitialResumeTarget) {
+      return;
+    }
+
+    let cancelled = false;
+    let finalFrame: number | null = null;
+    const firstFrame = window.requestAnimationFrame(() => {
+      finalFrame = window.requestAnimationFrame(() => {
+        if (!cancelled) {
+          notifyInitialPositionReady();
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      if (finalFrame !== null) {
+        window.cancelAnimationFrame(finalFrame);
+      }
+    };
+  }, [article.id, hasInitialResumeTarget, notifyInitialPositionReady]);
+
+  useEffect(() => {
     if (!isPageReader) {
       return;
     }
@@ -301,7 +342,9 @@ const ReaderView = ({
         direction === "previous"
           ? pageSections[0]?.sourceId
           : pageSections[pageSections.length - 1]?.sourceId;
-      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[direction];
+      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[
+        direction
+      ];
     },
     [pageSections, tocItems],
   );
@@ -323,7 +366,10 @@ const ReaderView = ({
           sourceId: data.id || sourceId,
           title: data.title,
           filename: data.metadata?.filename,
-          blocks: removeLeadingDuplicateTitleHeading(data.blocks || [], data.title),
+          blocks: removeLeadingDuplicateTitleHeading(
+            data.blocks || [],
+            data.title,
+          ),
         };
         pageSectionCacheRef.current = {
           ...pageSectionCacheRef.current,
@@ -357,7 +403,9 @@ const ReaderView = ({
         if (prev.some((item) => item.sourceId === section.sourceId)) {
           return prev;
         }
-        return direction === "previous" ? [section, ...prev] : [...prev, section];
+        return direction === "previous"
+          ? [section, ...prev]
+          : [...prev, section];
       });
     },
     [getPageSectionNeighbor, loadPageSection],
@@ -375,7 +423,12 @@ const ReaderView = ({
     if (next) {
       void loadPageSection(next.sourceId);
     }
-  }, [getPageSectionNeighbor, isPageReader, loadPageSection, pageSections.length]);
+  }, [
+    getPageSectionNeighbor,
+    isPageReader,
+    loadPageSection,
+    pageSections.length,
+  ]);
 
   const previousPageSection = isPageReader
     ? getPageSectionNeighbor("previous")
@@ -413,7 +466,12 @@ const ReaderView = ({
       }
       handleNavigateToSourceId(action.sourceId, fragment, action.depth);
     },
-    [article.id, handleNavigateToSourceId, handleScrollToTop, scrollToTocFragment],
+    [
+      article.id,
+      handleNavigateToSourceId,
+      handleScrollToTop,
+      scrollToTocFragment,
+    ],
   );
 
   useEffect(() => {
@@ -549,7 +607,7 @@ const ReaderView = ({
   // Collocation loading: Load collocations for visible sentences
   useEffect(() => {
     if (
-      !readerChromeState.showCollocationControls ||
+      !readerChromeState.showTextLearningControls ||
       !useVirtualRenderer ||
       !visibleSentenceRange ||
       !loadCollocations ||
@@ -574,7 +632,7 @@ const ReaderView = ({
     allSentences,
     loadCollocations,
     prefetchCollocations,
-    readerChromeState.showCollocationControls,
+    readerChromeState.showTextLearningControls,
     useVirtualRenderer,
     visibleSentenceRange,
   ]);
@@ -582,7 +640,7 @@ const ReaderView = ({
   useEffect(() => {
     if (
       useVirtualRenderer ||
-      !readerChromeState.showCollocationControls ||
+      !readerChromeState.showTextLearningControls ||
       !article?.blocks ||
       !loadCollocations
     ) {
@@ -699,7 +757,7 @@ const ReaderView = ({
     article,
     loadCollocations,
     prefetchCollocations,
-    readerChromeState.showCollocationControls,
+    readerChromeState.showTextLearningControls,
     useVirtualRenderer,
   ]);
 
@@ -776,11 +834,21 @@ const ReaderView = ({
     }
 
     trackerRef?.current?.setProgressSuppressed(true);
+    let cancelled = false;
     let cleanupRelease: (() => void) | null = null;
 
     const releaseSuppression = () => {
       cleanupRelease?.();
-      cleanupRelease = scheduleRestoreSuppressionRelease(trackerRef);
+      cleanupRelease = scheduleRestoreSuppressionRelease(
+        trackerRef,
+        undefined,
+        180,
+        () => {
+          if (!cancelled) {
+            notifyInitialPositionReady();
+          }
+        },
+      );
     };
 
     const tryScroll = () => {
@@ -799,6 +867,7 @@ const ReaderView = ({
 
     if (tryScroll()) {
       return () => {
+        cancelled = true;
         cleanupRelease?.();
       };
     }
@@ -816,12 +885,14 @@ const ReaderView = ({
     }, 120);
 
     return () => {
+      cancelled = true;
       window.clearInterval(timer);
       cleanupRelease?.();
     };
   }, [
     article.id,
     article.metadata,
+    notifyInitialPositionReady,
     resumeSentenceIndex,
     setVisibleCount,
     totalContentCount,
@@ -908,7 +979,8 @@ const ReaderView = ({
                 {paragraphSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence (if loaded)
-                  const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
+                  const collocations =
+                    getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
                   return (
                     <span
                       key={`s-${globalIdx}`}
@@ -920,10 +992,13 @@ const ReaderView = ({
                         highlightSet={effectiveHighlightSet}
                         studyWordSet={article.studyWordSet}
                         studyPhraseSet={article.studyPhraseSet}
+                        emphasizedStudyWordSet={emphasizedStudyWordSet}
+                        emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
                         wordbookPhraseSet={article.wordbookPhraseSet}
                         showHighlights={true}
                         unclearInfo={article.unclearSentenceMap?.[globalIdx]}
                         collocations={collocations}
+                        interactiveLookupScope={interactiveLookupScope}
                       />{" "}
                     </span>
                   );
@@ -997,59 +1072,7 @@ const ReaderView = ({
             </div>
           </div>
         ) : readerChromeState.showTextLearningControls ? (
-          <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-surface-card/80 p-1 rounded-xl border border-border min-w-0 mx-2">
-            <div className="px-2 min-w-0">
-              {wordbookSize > 0 ? (
-                <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider whitespace-nowrap">
-                  <span className="text-text-muted">Wordbook</span>
-                  <span className="font-bold text-action-primary-bg">
-                    {highlightedWordCount}
-                  </span>
-                  <span className="text-text-muted hidden sm:inline">
-                    matches in article
-                  </span>
-                  <span className="text-text-muted sm:hidden">matches</span>
-                </div>
-              ) : (
-                <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted whitespace-nowrap">
-                  No wordbook imported
-                </span>
-              )}
-            </div>
-
-            <div className="w-px h-4 bg-border" />
-
-            <button
-              onClick={() => setShowWordlistHighlights(!showWordlistHighlights)}
-              disabled={wordbookSize === 0}
-              className={`p-1.5 rounded-lg transition-all duration-200 ${
-                wordbookSize === 0
-                  ? "text-text-muted/50 cursor-not-allowed"
-                  : showWordlistHighlights
-                    ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
-                    : "text-text-muted hover:text-text-primary hover:bg-surface-raised"
-              }`}
-              title={
-                wordbookSize > 0
-                  ? "Toggle Custom Wordbook Highlights"
-                  : "Import a custom wordbook in Settings"
-              }
-            >
-              <Zap className="w-3.5 h-3.5 fill-current" />
-            </button>
-
-            <button
-              onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
-              className={`p-1.5 rounded-lg transition-all duration-200 ${
-                markerModeEnabled
-                  ? "bg-category-reading-bg/20 text-category-reading-fg border border-category-reading-border/40"
-                  : "text-text-muted hover:text-text-primary hover:bg-surface-raised"
-              }`}
-              title={markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"}
-            >
-              <Highlighter className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <div className="mx-2 min-w-0 flex-1" />
         ) : (
           <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
             Image pages
@@ -1057,9 +1080,58 @@ const ReaderView = ({
         )}
 
         {/* Action Group */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div
+          className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2"
+          role="group"
+          aria-label="Reader actions"
+        >
           {!suppressReadingControls && (
             <>
+              {readerChromeState.showTextLearningControls && (
+                <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
+                  <button
+                    onClick={() =>
+                      setShowWordlistHighlights(!showWordlistHighlights)
+                    }
+                    aria-label="Toggle wordbook highlights"
+                    aria-pressed={showWordlistHighlights}
+                    disabled={wordbookSize === 0}
+                    className={`rounded-lg p-1.5 transition-all duration-200 ${
+                      wordbookSize === 0
+                        ? "cursor-not-allowed text-text-muted/50"
+                        : showWordlistHighlights
+                          ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
+                          : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    }`}
+                    title={
+                      wordbookSize > 0
+                        ? "Toggle Wordbook Highlights"
+                        : "Wordbook highlights unavailable"
+                    }
+                  >
+                    <Zap className="h-3.5 w-3.5 fill-current" />
+                  </button>
+
+                  <button
+                    onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
+                    aria-label={
+                      markerModeEnabled ? "Marker mode on" : "Marker mode off"
+                    }
+                    aria-pressed={markerModeEnabled}
+                    className={`rounded-lg p-1.5 transition-all duration-200 ${
+                      markerModeEnabled
+                        ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
+                        : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    }`}
+                    title={
+                      markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"
+                    }
+                  >
+                    <Highlighter className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               {hasToc && (
                 <button
                   onClick={() => setTocOpen((open) => !open)}
@@ -1080,20 +1152,6 @@ const ReaderView = ({
                       {tocNavigableCount}
                     </span>
                   )}
-                </button>
-              )}
-
-              {/* Sweep Button */}
-              {readerChromeState.showTextLearningControls && (
-                <button
-                  onClick={onSweep}
-                  className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 transition-all group"
-                  title="Mark Remaining as Known"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">
-                    Sweep
-                  </span>
                 </button>
               )}
 
@@ -1119,15 +1177,6 @@ const ReaderView = ({
         </div>
       </header>
 
-      {!suppressReadingControls && readerChromeState.showCollocationControls && (
-        <div className="shrink-0 border-b border-border/60 bg-surface-canvas/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
-            <span>Collocations</span>
-            <CollocationDifficultySwitch compact />
-          </div>
-        </div>
-      )}
-
       {reviewWorkspaceHeader ? (
         <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
           {reviewWorkspaceHeader}
@@ -1152,9 +1201,7 @@ const ReaderView = ({
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"
               : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
-                  reserveReviewChromeSpace
-                    ? "lg:pr-[21rem] xl:pr-[23rem]"
-                    : ""
+                  reserveReviewChromeSpace ? "lg:pl-[20rem]" : ""
                 }`
           }
         >
@@ -1167,6 +1214,7 @@ const ReaderView = ({
               sections={pageSections}
               initialPageIndex={resumePageIndex ?? undefined}
               trackerRef={trackerRef}
+              onInitialPositionReady={notifyInitialPositionReady}
               previousSection={
                 previousPageSection
                   ? {
@@ -1189,7 +1237,9 @@ const ReaderView = ({
                   : null
               }
               nextLoadedSection={
-                nextPageSection ? pageSectionCache[nextPageSection.sourceId] || null : null
+                nextPageSection
+                  ? pageSectionCache[nextPageSection.sourceId] || null
+                  : null
               }
               onLoadPreviousSection={() => loadAdjacentPageSection("previous")}
               onLoadNextSection={() => loadAdjacentPageSection("next")}
@@ -1208,14 +1258,18 @@ const ReaderView = ({
               highlightSet={effectiveHighlightSet}
               studyWordSet={article.studyWordSet}
               studyPhraseSet={article.studyPhraseSet}
+              emphasizedStudyWordSet={emphasizedStudyWordSet}
+              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
               wordbookPhraseSet={article.wordbookPhraseSet}
               knownWords={article.knownWords}
               selectedWord={selectedWord}
               showHighlights={true}
               getCollocations={getCollocations}
               unclearSentenceMap={article.unclearSentenceMap}
+              interactiveLookupScope={interactiveLookupScope}
               initialSentenceIndex={resumeSentenceIndex ?? undefined}
               trackerRef={trackerRef}
+              onInitialPositionReady={notifyInitialPositionReady}
               onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
               onWordClick={onWordClick}
               onSentenceClick={onSentenceClick}
@@ -1223,7 +1277,7 @@ const ReaderView = ({
               reserveReviewChromeSpace={reserveReviewChromeSpace}
             />
           ) : (
-            <article className="max-w-2xl mx-auto pb-32">
+            <article className="max-w-3xl mx-auto pb-32">
               {/* Article Header - Cyber-Noir Style */}
               <header className="mb-12 px-6">
                 <div className="flex items-center gap-3 mb-6">
@@ -1258,8 +1312,11 @@ const ReaderView = ({
                     highlightSet: effectiveHighlightSet,
                     studyWordSet: article.studyWordSet,
                     studyPhraseSet: article.studyPhraseSet,
+                    emphasizedStudyWordSet,
+                    emphasizedStudyPhraseSet,
                     knownWords: article.knownWords,
                     showHighlights: true,
+                    interactiveLookupScope,
                     getCollocations,
                     unclearSentenceMap: article.unclearSentenceMap,
                     onWordClick,

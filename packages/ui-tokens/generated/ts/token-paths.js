@@ -491,6 +491,7 @@ export const tokenPaths = [
   "color.data.studyTime.reading",
   "color.data.studyTime.sentence",
   "color.data.studyTime.visual",
+  "color.data.studyTime.youtube",
   "color.data.studyTime.voice",
   "color.data.studyTime.review",
   "color.data.studyTime.podcast",

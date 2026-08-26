@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+import pytest
+
+from scripts.self_host_migration_gate import validate_path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BUILD_SCRIPT = REPO_ROOT / "scripts" / "build-self-host-release.ps1"
+POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
+
+
+FAKE_DOCKER = """\
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+
+
+arguments = sys.argv[1:]
+with Path(os.environ["FAKE_DOCKER_LOG"]).open("a", encoding="utf-8") as stream:
+    stream.write(json.dumps(arguments) + "\\n")
+
+if arguments[:1] == ["save"]:
+    output_index = arguments.index("--output") + 1
+    Path(arguments[output_index]).write_bytes(b"fake docker image archive\\n")
+elif arguments[:2] == ["image", "inspect"]:
+    image = arguments[-1]
+    image_id = "2" if "gateway" in image else "1"
+    print("sha256:" + image_id * 64)
+"""
+
+FAKE_UV = """\
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+
+
+arguments = sys.argv[1:]
+with Path(os.environ["FAKE_UV_LOG"]).open("a", encoding="utf-8") as stream:
+    stream.write(json.dumps(arguments) + "\\n")
+
+if arguments == ["run", "alembic", "heads"]:
+    print(os.environ["FAKE_ALEMBIC_HEAD"] + " (head)")
+elif arguments[:2] != ["run", "python"]:
+    print(f"Unexpected fake uv command: {arguments}", file=sys.stderr)
+    raise SystemExit(2)
+"""
+
+
+def _install_fake_cli(fake_bin: Path, name: str, source: str) -> None:
+    fake_cli = fake_bin / f"fake_{name}.py"
+    fake_cli.write_text(source, encoding="utf-8")
+
+    if os.name == "nt":
+        shim = fake_bin / f"{name}.cmd"
+        shim.write_text(
+            f'@echo off\n"{sys.executable}" "{fake_cli}" %*\n',
+            encoding="utf-8",
+        )
+        return
+
+    shim = fake_bin / name
+    shim.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" "{fake_cli}" "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+
+
+def _current_alembic_revision_pair() -> tuple[str, str]:
+    scripts = ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic.ini")))
+    [head] = scripts.get_heads()
+    down_revision = scripts.get_revision(head).down_revision
+    previous = down_revision[0] if isinstance(down_revision, tuple) else down_revision
+    assert isinstance(previous, str)
+    return previous, head
+
+
+def _previous_manifest(path: Path, *, alembic_revision: str) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "manifest_version": 1,
+                "runtime_contract": "self-host-v2",
+                "release": {
+                    "version": "v0.1.0",
+                    "source_commit": "a" * 40,
+                    "created_at": "2026-07-15T00:00:00Z",
+                    "platform": "linux/amd64",
+                },
+                "images": {
+                    "app": {
+                        "ref": "lumoralingo/app:v0.1.0-amd64",
+                        "image_id": f"sha256:{'1' * 64}",
+                    },
+                    "gateway": {
+                        "ref": "lumoralingo/gateway:v0.1.0-amd64",
+                        "image_id": f"sha256:{'2' * 64}",
+                    },
+                    "postgres": {
+                        "ref": "lumoralingo/postgres:16-test-amd64",
+                        "image_id": f"sha256:{'3' * 64}",
+                        "major": 16,
+                    },
+                },
+                "database": {"alembic_revision": alembic_revision},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_self_host_migration_gate_validates_the_latest_revision_path() -> None:
+    previous_revision, alembic_revision = _current_alembic_revision_pair()
+
+    validate_path(previous_revision, alembic_revision)
+
+
+def test_self_host_migration_gate_rejects_a_noop_path() -> None:
+    _, alembic_revision = _current_alembic_revision_pair()
+
+    with pytest.raises(RuntimeError, match="requires at least one new revision"):
+        validate_path(alembic_revision, alembic_revision)
+
+
+@pytest.mark.skipif(
+    POWERSHELL is None,
+    reason="The single-host image builder requires PowerShell.",
+)
+def test_self_host_builder_produces_manifest_and_one_image_archive(
+    tmp_path: Path,
+) -> None:
+    version = "v0.2.0"
+    release_name = f"lumoralingo-self-host-{version}-linux-amd64"
+    output_root = tmp_path / "output"
+    previous_manifest = tmp_path / "previous-release-manifest.json"
+    previous_revision, alembic_revision = _current_alembic_revision_pair()
+    _previous_manifest(previous_manifest, alembic_revision=previous_revision)
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
+
+    docker_log = tmp_path / "docker.jsonl"
+    uv_log = tmp_path / "uv.jsonl"
+    environment = os.environ.copy()
+    environment["PATH"] = f"{fake_bin}{os.pathsep}{environment['PATH']}"
+    environment["FAKE_DOCKER_LOG"] = str(docker_log)
+    environment["FAKE_UV_LOG"] = str(uv_log)
+    environment["FAKE_ALEMBIC_HEAD"] = alembic_revision
+
+    result = subprocess.run(
+        [
+            str(POWERSHELL),
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(BUILD_SCRIPT),
+            "-Version",
+            version,
+            "-Platform",
+            "linux/amd64",
+            "-OutputRoot",
+            str(output_root),
+            "-PreviousManifest",
+            str(previous_manifest),
+        ],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+    release_root = output_root / release_name
+    manifest_path = release_root / "release-manifest.json"
+    bootstrap_path = release_root / "release-bootstrap.env"
+    image_archive = (
+        release_root / "images" / (f"lumoralingo-images-{version}-linux-amd64.tar.gz")
+    )
+    assert manifest_path.is_file()
+    assert bootstrap_path.is_file()
+    assert image_archive.is_file()
+    assert not (output_root / f"{release_name}.tar.gz").exists()
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["manifest_version"] == 2
+    assert manifest["runtime_contract"] == "single-host-v1"
+    assert manifest["release"]["version"] == version
+    assert isinstance(manifest["release"]["source_dirty"], bool)
+    runtime_version = (
+        (REPO_ROOT / "deploy" / "self-host" / "runtime-version")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+    assert manifest["runtime"] == {"minimum_lumora_version": runtime_version}
+    assert manifest["images"]["postgres"] == {
+        "ref": "lumoralingo/postgres:16-test-amd64",
+        "image_id": f"sha256:{'3' * 64}",
+        "major": 16,
+    }
+    assert manifest["database"] == {"alembic_revision": alembic_revision}
+
+    bootstrap = bootstrap_path.read_text(encoding="utf-8")
+    assert "RUNTIME_CONTRACT=single-host-v1" in bootstrap
+    assert f"MINIMUM_LUMORA_VERSION={runtime_version}" in bootstrap
+    assert "RELEASE_VERSION=v0.2.0" in bootstrap
+    assert "IMAGE_ARCHIVE=" not in bootstrap
+    assert gzip.decompress(image_archive.read_bytes()) == b"fake docker image archive\n"
+
+    docker_calls = [
+        json.loads(line) for line in docker_log.read_text(encoding="utf-8").splitlines()
+    ]
+    build_calls = [call for call in docker_calls if call[:2] == ["buildx", "build"]]
+    assert [call[call.index("--target") + 1] for call in build_calls] == [
+        "app",
+        "gateway",
+    ]
+    save_call = next(call for call in docker_calls if call[:1] == ["save"])
+    assert "lumoralingo/app:v0.2.0-amd64" in save_call
+    assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
+    assert not any("postgres" in argument for argument in save_call)
+
+    uv_calls = [
+        json.loads(line) for line in uv_log.read_text(encoding="utf-8").splitlines()
+    ]
+    assert uv_calls[0] == ["run", "alembic", "heads"]
+    migration_call = next(call for call in uv_calls if call[:2] == ["run", "python"])
+    assert (
+        Path(migration_call[2]).resolve()
+        == (REPO_ROOT / "scripts" / "self_host_migration_gate.py").resolve()
+    )
+    assert migration_call[3:] == [
+        "--from-revision",
+        previous_revision,
+        "--to-revision",
+        alembic_revision,
+    ]

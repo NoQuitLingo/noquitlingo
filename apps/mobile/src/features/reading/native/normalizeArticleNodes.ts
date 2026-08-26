@@ -4,6 +4,7 @@ import type {
   NormalizedArticleNodes,
 } from "./types";
 import { formatReadingMetaLine } from "../readingHeader";
+import { getNativeSentenceInlineSpans } from "./inlineSemantics";
 
 const normalizeSentences = (sentences?: string[]): string[] =>
   (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
@@ -66,10 +67,25 @@ export const normalizeArticleNodes = (
     if (block.type === "paragraph") {
       const sentences = normalizeSentences(block.sentences);
       if (!sentences.length) {
+        if (block.text) {
+          nodes.push({
+            kind: "non-sentence",
+            nodeId: `non-sentence:${blockIndex}`,
+            blockIndex,
+            blockId: block.block_id,
+            anchorId: block.anchor_id,
+            text: block.text,
+            inlineSpans: block.inline_spans,
+            semanticRole: block.semantic_role,
+            whiteSpace: block.white_space,
+          });
+        }
         return;
       }
 
-      const chunkCount = Math.ceil(sentences.length / PARAGRAPH_SENTENCES_PER_NODE);
+      const chunkCount = Math.ceil(
+        sentences.length / PARAGRAPH_SENTENCES_PER_NODE,
+      );
       for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex += 1) {
         const chunkStart = chunkIndex * PARAGRAPH_SENTENCES_PER_NODE;
         const chunkSentences = sentences.slice(
@@ -90,10 +106,18 @@ export const normalizeArticleNodes = (
           blockId: block.block_id,
           anchorId: block.anchor_id,
           sentences: chunkSentences,
+          listKind: block.list_kind,
+          listLevel: block.list_level,
+          listIndex: block.list_index,
           sentenceStartIndex,
           sentenceEndIndex,
           paragraphChunkIndex: chunkIndex,
           paragraphChunkCount: chunkCount,
+          sentenceInlineSpans: chunkSentences.map((_sentence, offset) =>
+            getNativeSentenceInlineSpans(block, chunkStart + offset),
+          ),
+          semanticRole: block.semantic_role,
+          whiteSpace: block.white_space,
         });
 
         for (
@@ -106,6 +130,17 @@ export const normalizeArticleNodes = (
       }
 
       sentenceIndex += sentences.length;
+      return;
+    }
+
+    if (block.type === "horizontal_rule") {
+      nodes.push({
+        kind: "horizontal-rule",
+        nodeId: `horizontal-rule:${blockIndex}`,
+        blockIndex,
+        blockId: block.block_id,
+        anchorId: block.anchor_id,
+      });
       return;
     }
 
@@ -147,6 +182,7 @@ export const normalizeArticleNodes = (
         anchorId: block.anchor_id,
         text: block.text || "",
         level: block.level,
+        inlineSpans: block.inline_spans,
       });
     }
   });

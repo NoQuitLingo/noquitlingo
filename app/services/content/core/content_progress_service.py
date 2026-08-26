@@ -18,14 +18,22 @@ from app.models.orm import (
     ContentActivityDaily,
     ContentProgress,
     ContentSource,
-    DownloadRecord,
     SourceItem,
     SourceItemUnit,
 )
 from app.services.content.subscription import source_subscription_service
 from app.services.core.cache_service import cache_service
-from app.services.core.source_id import parse_epub_source_id, parse_source_id
-from app.services.learning import content_review_service
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_UNIT_ALIAS_DETAIL_KEY,
+    resolve_epub_unit_alias,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
+)
+from app.services.core.source_id import (
+    EPUB_UNIT_MODEL_VERSION,
+    parse_source_id,
+)
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
     upsert_progress_cursor,
@@ -33,8 +41,18 @@ from app.services.learning.progress_cursor_service import (
 
 
 SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic", "pdf", "plain_text"}
-SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic", "pdf", "plain_text"}
-SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
+YOUTUBE_ACTIVITY_SOURCE_TYPE = "youtube"
+YOUTUBE_ACTIVITY_SOURCE_ID = "youtube"
+YOUTUBE_ACTIVITY_MODE = "youtube"
+SUPPORTED_ACTIVITY_SOURCE_TYPES = {
+    *SUPPORTED_PROGRESS_SOURCE_TYPES,
+    YOUTUBE_ACTIVITY_SOURCE_TYPE,
+}
+SUPPORTED_ACTIVITY_MODES = {
+    "reading",
+    "sentence_study",
+    YOUTUBE_ACTIVITY_MODE,
+}
 MAX_ACTIVITY_DELTA_SECONDS = 300
 MAX_READING_WORDS_PER_SECOND = 8
 READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
@@ -46,6 +64,8 @@ class ContentUnitProgressMetadata:
     progress_unit: str
     total: int
     title: str | None = None
+    canonical_anchor_index: int | None = None
+    locator_context: dict[str, object] | None = None
 
 
 IndexedUnitStatus = Literal["found", "not_found", "inaccessible", "unit_missing"]
@@ -146,11 +166,6 @@ def _detail_dict(item: SourceItem | SourceItemUnit) -> dict:
     return dict(detail)
 
 
-def _owner_matches_if_present(item: SourceItem, user_id: str) -> bool:
-    owner_user_id = _detail_dict(item).get("owner_user_id")
-    return not isinstance(owner_user_id, str) or owner_user_id == user_id
-
-
 def _indexed_epub_filename(item: SourceItem) -> str:
     detail = _detail_dict(item)
     for key in ("epub_filename", "filename"):
@@ -171,23 +186,6 @@ def _indexed_epub_item_matches(item: SourceItem, item_reference: str) -> bool:
     return item_reference in {candidate for candidate in candidates if candidate}
 
 
-async def _has_completed_download(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    source_item_id: int,
-) -> bool:
-    record_id = await db.scalar(
-        select(DownloadRecord.id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.item_db_id == source_item_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
-    )
-    return record_id is not None
-
-
 async def _user_can_access_indexed_epub_item(
     db: AsyncSession,
     *,
@@ -195,23 +193,16 @@ async def _user_can_access_indexed_epub_item(
     item: SourceItem,
     source: ContentSource,
 ) -> bool:
-    filename = _indexed_epub_filename(item)
-    if not _owner_matches_if_present(item, user_id):
+    del db, user_id
+    if not is_instance_library_reading_book(source, item):
         return False
-    if (
-        source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
-        or filename.startswith("local-cache/")
-    ):
-        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-        status = detail.get("index_status")
-        if status in {*READING_INDEX_PENDING_STATUSES, "failed", "too_many_units"}:
-            return False
-        if filename.startswith("local-cache/") and not isinstance(
-            detail.get("local_book_id"), str
-        ):
-            return False
-        return True
-    return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    status = detail.get("index_status")
+    return status not in {
+        *READING_INDEX_PENDING_STATUSES,
+        "failed",
+        "too_many_units",
+    }
 
 
 async def _user_can_access_indexed_content_item(
@@ -224,30 +215,78 @@ async def _user_can_access_indexed_content_item(
 ) -> bool:
     detail = _detail_dict(item)
     owner_user_id = detail.get("owner_user_id")
-    if isinstance(owner_user_id, str):
-        return owner_user_id == user_id
     if source_format == SourceType.PLAIN_TEXT.value:
-        return False
-    if source.source_id in {
-        source_subscription_service.BUILTIN_READING_SOURCE_ID,
-        source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID,
-    }:
-        return True
-    return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
+        return isinstance(owner_user_id, str) and owner_user_id == user_id
+    if source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID:
+        return is_instance_library_reading_book(source, item)
+    return (
+        source.source_id == source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID
+    )
 
 
 async def _trigger_content_index_refresh(scope: str) -> None:
     from app.services.content.index.content_index_service import refresh_content_index
 
-    await refresh_content_index(scope=scope, wait=False, reason="progress-metadata-miss")
+    await refresh_content_index(
+        scope=scope, wait=False, reason="progress-metadata-miss"
+    )
 
 
-def _metadata_from_unit(unit: SourceItemUnit) -> ContentUnitProgressMetadata:
+def _unit_locator_context(
+    unit: SourceItemUnit,
+    anchor_index: int | None = None,
+) -> dict[str, object] | None:
+    detail = _detail_dict(unit)
+    context = {
+        field: detail[field]
+        for field in (
+            "document_path",
+            "href",
+            "toc_href",
+            "start_fragment",
+            "end_fragment",
+        )
+        if detail.get(field) not in (None, "")
+    }
+    try:
+        context["physical_sentence_start"] = int(detail.get("physical_sentence_start"))
+    except (TypeError, ValueError):
+        pass
+
+    spans = detail.get("document_spans")
+    if anchor_index is not None and isinstance(spans, list):
+        for span in spans:
+            if not isinstance(span, dict):
+                continue
+            try:
+                logical_start = int(span["logical_start"])
+                logical_end = int(span["logical_end"])
+                physical_start = int(span.get("physical_start") or 0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not logical_start <= anchor_index < logical_end:
+                continue
+            document_path = span.get("document_path")
+            if document_path not in (None, ""):
+                context["document_path"] = document_path
+                context["href"] = document_path
+            context["physical_sentence_start"] = physical_start - logical_start
+            break
+    return context or None
+
+
+def _metadata_from_unit(
+    unit: SourceItemUnit,
+    *,
+    canonical_anchor_index: int | None = None,
+) -> ContentUnitProgressMetadata:
     return ContentUnitProgressMetadata(
         canonical_source_id=unit.source_id,
         progress_unit=unit.progress_unit,
         total=int(unit.progress_total or 0),
         title=unit.title,
+        canonical_anchor_index=canonical_anchor_index,
+        locator_context=_unit_locator_context(unit, canonical_anchor_index),
     )
 
 
@@ -277,13 +316,16 @@ async def _resolve_indexed_epub_unit(
     user_id: str,
     item_reference: str,
     chapter_index: int,
-) -> tuple[IndexedUnitStatus, SourceItemUnit | None]:
+    requested_source_id: str,
+    requested_unit_model_version: int,
+    anchor_index: int | None,
+) -> tuple[IndexedUnitStatus, SourceItemUnit | None, int | None]:
     item_rows = await _find_indexed_epub_item_rows(
         db,
         item_reference=item_reference,
     )
     if not item_rows:
-        return "not_found", None
+        return "not_found", None, None
 
     saw_accessible_item = False
     for item, source in item_rows:
@@ -299,14 +341,57 @@ async def _resolve_indexed_epub_unit(
             select(SourceItemUnit)
             .where(SourceItemUnit.source_item_id == item.id)
             .where(SourceItemUnit.source_type == SourceType.EPUB.value)
-            .where(SourceItemUnit.unit_index == chapter_index)
+            .where(SourceItemUnit.source_id == requested_source_id)
             .where(SourceItemUnit.status == "active")
             .limit(1)
         )
         if unit is not None:
-            return "found", unit
+            return "found", unit, anchor_index
 
-    return ("unit_missing" if saw_accessible_item else "inaccessible"), None
+        resolved_alias = resolve_epub_unit_alias(
+            _detail_dict(item).get(EPUB_UNIT_ALIAS_DETAIL_KEY),
+            requested_source_id,
+            anchor_index,
+            strict_anchor=anchor_index is not None,
+        )
+        if resolved_alias is not None:
+            unit = await db.scalar(
+                select(SourceItemUnit)
+                .where(SourceItemUnit.source_item_id == item.id)
+                .where(SourceItemUnit.source_type == SourceType.EPUB.value)
+                .where(SourceItemUnit.source_id == resolved_alias.source_id)
+                .where(SourceItemUnit.status == "active")
+                .limit(1)
+            )
+            if unit is not None:
+                return "found", unit, resolved_alias.anchor_index
+
+        ordinal_candidate = await db.scalar(
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == item.id)
+            .where(SourceItemUnit.source_type == SourceType.EPUB.value)
+            .where(SourceItemUnit.unit_index == chapter_index)
+            .where(SourceItemUnit.status == "active")
+            .limit(1)
+        )
+        candidate_id = (
+            parse_source_id(ordinal_candidate.source_id)
+            if ordinal_candidate is not None
+            else None
+        )
+        if (
+            ordinal_candidate is not None
+            and candidate_id is not None
+            and int(candidate_id.unit_model_version or 1)
+            == requested_unit_model_version
+        ):
+            return "found", ordinal_candidate, anchor_index
+
+    return (
+        "unit_missing" if saw_accessible_item else "inaccessible",
+        None,
+        None,
+    )
 
 
 async def _resolve_too_large_local_epub_provider_unit_metadata(
@@ -385,6 +470,7 @@ async def resolve_content_unit_progress_metadata(
     user_id: str,
     source_type: str,
     source_id: str,
+    anchor_index: int | None = None,
 ) -> ContentUnitProgressMetadata:
     if source_type == SourceType.COMIC.value:
         return await _resolve_comic_unit_progress_metadata(
@@ -410,42 +496,57 @@ async def resolve_content_unit_progress_metadata(
             detail=f"Unsupported progress source_type: {source_type}",
         )
 
-    parsed = parse_epub_source_id(source_id)
-    if not parsed:
+    parsed = parse_source_id(source_id)
+    if not parsed or parsed.source_type != SourceType.EPUB.value:
         raise HTTPException(status_code=400, detail="Invalid EPUB source_id")
-    item_id, chapter_index = parsed
+    item_id, chapter_index = parsed.item_id, parsed.unit_index
+    requested_unit_model_version = int(parsed.unit_model_version or 1)
 
-    status, unit = await _resolve_indexed_epub_unit(
+    status, unit, canonical_anchor_index = await _resolve_indexed_epub_unit(
         db,
         user_id=user_id,
         item_reference=item_id,
         chapter_index=chapter_index,
+        requested_source_id=source_id,
+        requested_unit_model_version=requested_unit_model_version,
+        anchor_index=anchor_index,
     )
+    allow_provider_fallback = requested_unit_model_version == EPUB_UNIT_MODEL_VERSION
     if status in {"not_found", "inaccessible"}:
-        fallback_metadata = await _resolve_too_large_local_epub_provider_unit_metadata(
-            db,
-            user_id=user_id,
-            item_reference=item_id,
-            chapter_index=chapter_index,
-        )
-        if fallback_metadata is not None:
-            return fallback_metadata
+        if allow_provider_fallback:
+            fallback_metadata = (
+                await _resolve_too_large_local_epub_provider_unit_metadata(
+                    db,
+                    user_id=user_id,
+                    item_reference=item_id,
+                    chapter_index=chapter_index,
+                )
+            )
+            if fallback_metadata is not None:
+                return fallback_metadata
         raise HTTPException(
             status_code=404,
             detail="EPUB not found or not accessible",
         )
     if unit is None:
-        fallback_metadata = await _resolve_too_large_local_epub_provider_unit_metadata(
-            db,
-            user_id=user_id,
-            item_reference=item_id,
-            chapter_index=chapter_index,
-        )
+        fallback_metadata = None
+        if allow_provider_fallback:
+            fallback_metadata = (
+                await _resolve_too_large_local_epub_provider_unit_metadata(
+                    db,
+                    user_id=user_id,
+                    item_reference=item_id,
+                    chapter_index=chapter_index,
+                )
+            )
         if fallback_metadata is not None:
             return fallback_metadata
         await _trigger_content_index_refresh("reading")
         raise HTTPException(status_code=404, detail="Indexed EPUB unit not ready")
-    return _metadata_from_unit(unit)
+    return _metadata_from_unit(
+        unit,
+        canonical_anchor_index=canonical_anchor_index,
+    )
 
 
 async def _resolve_comic_unit_progress_metadata(
@@ -541,7 +642,10 @@ async def _resolve_plain_text_unit_progress_metadata(
         select(SourceItemUnit, SourceItem, ContentSource)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID)
+        .where(
+            ContentSource.source_id
+            == source_subscription_service.BUILTIN_READING_SOURCE_ID
+        )
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.item_id == parsed.item_id)
@@ -571,7 +675,7 @@ async def _sync_sentence_progress_cursor(
     *,
     user_id: str,
     progress: ContentProgress,
-    total: int,
+    metadata: ContentUnitProgressMetadata,
 ) -> bool:
     if (
         progress.source_type not in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
@@ -580,6 +684,13 @@ async def _sync_sentence_progress_cursor(
         return False
 
     progress_index = max(int(progress.anchor_index or 0), 0)
+    locator_context = dict(metadata.locator_context or {})
+    try:
+        locator_context["physical_sentence_index"] = (
+            int(locator_context["physical_sentence_start"]) + progress_index
+        )
+    except (KeyError, TypeError, ValueError):
+        pass
     await upsert_progress_cursor(
         db,
         user_id=user_id,
@@ -587,13 +698,14 @@ async def _sync_sentence_progress_cursor(
         content_id=progress.source_id,
         track_index=0,
         position_seconds=float(progress_index + 1),
-        duration_seconds=float(total),
-        is_finished=progress_index + 1 >= total,
+        duration_seconds=float(metadata.total),
+        is_finished=progress_index + 1 >= metadata.total,
         last_mode="reading",
         locator=build_sentence_progress_locator(
             progress.source_id,
             progress_index,
-            total,
+            metadata.total,
+            locator_context=locator_context,
         ),
         keep_max_position=True,
     )
@@ -614,10 +726,16 @@ async def save_content_progress(
         user_id=user_id,
         source_type=source_type,
         source_id=source_id,
+        anchor_index=anchor.index,
+    )
+    canonical_anchor_index = (
+        metadata.canonical_anchor_index
+        if metadata.canonical_anchor_index is not None
+        else anchor.index
     )
     validate_anchor_for_unit(
         anchor_kind=anchor.kind,
-        anchor_index=anchor.index,
+        anchor_index=canonical_anchor_index,
         expected_progress_unit=metadata.progress_unit,
         total=metadata.total,
     )
@@ -632,15 +750,17 @@ async def save_content_progress(
         source_type=source_type,
         source_id=metadata.canonical_source_id,
         anchor_kind=anchor.kind,
-        anchor_index=anchor.index,
+        anchor_index=canonical_anchor_index,
         is_completed=is_completed,
         completed_at=now if is_completed else None,
         created_at=now,
+        last_activity_at=now,
         updated_at=now,
     )
     update_values = {
         "anchor_kind": anchor.kind,
-        "anchor_index": anchor.index,
+        "anchor_index": canonical_anchor_index,
+        "last_activity_at": now,
         "updated_at": now,
     }
     if is_page_completion_source:
@@ -683,7 +803,7 @@ async def save_content_progress(
             db,
             user_id=user_id,
             progress=existing,
-            total=metadata.total,
+            metadata=metadata,
         ):
             await db.commit()
             await cache_service.bump_version("content", user_id)
@@ -692,23 +812,10 @@ async def save_content_progress(
         db,
         user_id=user_id,
         progress=progress,
-        total=metadata.total,
+        metadata=metadata,
     )
     await db.commit()
     await cache_service.bump_version("content", user_id)
-    if (
-        source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
-        and metadata.progress_unit == "sentence"
-        and metadata.total > 0
-        and anchor.index + 1 >= metadata.total
-    ):
-        await content_review_service.upsert_reading_chapter_item(
-            db=db,
-            user_id=user_id,
-            source_id=metadata.canonical_source_id,
-            title=metadata.title or metadata.canonical_source_id,
-            total_sentences=metadata.total,
-        )
     return progress
 
 
@@ -719,15 +826,49 @@ def _validate_activity_delta(active_seconds_delta: int) -> None:
 
 def _validate_activity_mode(mode: str) -> None:
     if mode not in SUPPORTED_ACTIVITY_MODES:
-        raise HTTPException(status_code=400, detail=f"Unsupported activity mode: {mode}")
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported activity mode: {mode}"
+        )
 
 
 def _validate_activity_mode_for_source(source_type: str, mode: str) -> None:
     _validate_activity_mode(mode)
+    if source_type == YOUTUBE_ACTIVITY_SOURCE_TYPE:
+        if mode != YOUTUBE_ACTIVITY_MODE:
+            raise HTTPException(
+                status_code=400,
+                detail="YouTube activity supports youtube mode only",
+            )
+        return
+    if mode == YOUTUBE_ACTIVITY_MODE:
+        raise HTTPException(
+            status_code=400,
+            detail="YouTube mode requires youtube source_type",
+        )
     if source_type == SourceType.PDF.value and mode != "reading":
         raise HTTPException(
             status_code=400,
             detail="PDF activity supports reading mode only; Sentence Study is not supported",
+        )
+
+
+def _validate_youtube_activity_identity(
+    *,
+    source_type: str,
+    source_id: str,
+    anchor: ContentAnchor | None,
+) -> None:
+    if source_type != YOUTUBE_ACTIVITY_SOURCE_TYPE:
+        return
+    if source_id != YOUTUBE_ACTIVITY_SOURCE_ID:
+        raise HTTPException(
+            status_code=400,
+            detail="YouTube activity requires the fixed youtube source_id",
+        )
+    if anchor is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="YouTube activity does not accept an anchor",
         )
 
 
@@ -745,18 +886,34 @@ async def record_content_activity(
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
     _validate_activity_delta(active_seconds_delta)
-    metadata = await resolve_content_unit_progress_metadata(
-        db,
-        user_id=user_id,
+    _validate_youtube_activity_identity(
         source_type=source_type,
         source_id=source_id,
+        anchor=anchor,
     )
+    recorded_source_id = source_id
+    metadata: ContentUnitProgressMetadata | None = None
+    canonical_anchor_index: int | None = None
+    if source_type != YOUTUBE_ACTIVITY_SOURCE_TYPE:
+        metadata = await resolve_content_unit_progress_metadata(
+            db,
+            user_id=user_id,
+            source_type=source_type,
+            source_id=source_id,
+            anchor_index=anchor.index if anchor is not None else None,
+        )
+        canonical_anchor_index = (
+            metadata.canonical_anchor_index
+            if metadata.canonical_anchor_index is not None
+            else (anchor.index if anchor is not None else None)
+        )
     now = utc_now()
     word_count_delta = 0
     new_counted_total: int | None = None
     new_counted_anchor_index: int | None = None
     if (
-        source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
+        metadata is not None
+        and source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
         and mode == "reading"
         and anchor is not None
         and anchor.kind == "sentence"
@@ -764,7 +921,7 @@ async def record_content_activity(
     ):
         validate_anchor_for_unit(
             anchor_kind=anchor.kind,
-            anchor_index=anchor.index,
+            anchor_index=int(canonical_anchor_index),
             expected_progress_unit=metadata.progress_unit,
             total=metadata.total,
         )
@@ -780,9 +937,10 @@ async def record_content_activity(
             source_type=source_type,
             source_id=metadata.canonical_source_id,
             anchor_kind=anchor.kind,
-            anchor_index=anchor.index,
+            anchor_index=int(canonical_anchor_index),
             word_counted_total=0,
             created_at=now,
+            last_activity_at=now,
             updated_at=now,
         )
         progress_insert = on_conflict_do_nothing_for_session(
@@ -801,6 +959,8 @@ async def record_content_activity(
             with_for_update_if_supported(progress_stmt, db)
         )
         locked_progress = progress_result.scalar_one_or_none()
+        if locked_progress is not None:
+            locked_progress.last_activity_at = now
         previous_counted_total = int(
             getattr(locked_progress, "word_counted_total", 0) or 0
         )
@@ -812,18 +972,18 @@ async def record_content_activity(
         word_count_delta = calculate_reading_word_delta(
             word_count=int(unit_word_count or 0),
             progress_total=metadata.total,
-            anchor_index=anchor.index,
+            anchor_index=int(canonical_anchor_index),
             previous_counted_total=previous_counted_total,
             active_seconds_delta=active_seconds_delta,
             previous_counted_anchor_index=previous_counted_anchor_index,
         )
         if word_count_delta > 0:
             new_counted_total = previous_counted_total + word_count_delta
-            new_counted_anchor_index = anchor.index
+            new_counted_anchor_index = int(canonical_anchor_index)
     stmt = insert_for_session(db, ContentActivityDaily).values(
         user_id=user_id,
         source_type=source_type,
-        source_id=metadata.canonical_source_id,
+        source_id=recorded_source_id,
         mode=mode,
         local_date=local_date,
         active_seconds=active_seconds_delta,
@@ -847,6 +1007,9 @@ async def record_content_activity(
     result = await db.execute(stmt)
     activity = result.scalar_one()
     if new_counted_total is not None and new_counted_anchor_index is not None:
+        assert metadata is not None
+        assert anchor is not None
+        assert canonical_anchor_index is not None
         await db.execute(
             update(ContentProgress)
             .where(
@@ -858,10 +1021,10 @@ async def record_content_activity(
                 anchor_kind=anchor.kind,
                 anchor_index=case(
                     (
-                        ContentProgress.anchor_index > anchor.index,
+                        ContentProgress.anchor_index > int(canonical_anchor_index),
                         ContentProgress.anchor_index,
                     ),
-                    else_=anchor.index,
+                    else_=int(canonical_anchor_index),
                 ),
                 word_counted_anchor_index=case(
                     (
@@ -878,6 +1041,7 @@ async def record_content_activity(
                     ),
                     else_=new_counted_total,
                 ),
+                last_activity_at=now,
                 updated_at=now,
             )
         )

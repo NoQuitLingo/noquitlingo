@@ -16,7 +16,9 @@ def _load_compute_next_stage():
 
 def _load_build_podcast_signal_seed():
     try:
-        from app.services.learning.content_review_service import build_podcast_signal_seed
+        from app.services.learning.content_review_service import (
+            build_podcast_signal_seed,
+        )
     except Exception as exc:  # pragma: no cover - red phase helper
         pytest.fail(f"build_podcast_signal_seed unavailable: {exc}")
 
@@ -52,133 +54,6 @@ def _load_service_module():
         pytest.fail(f"content_review_service module unavailable: {exc}")
 
     return module
-
-
-@pytest.mark.asyncio
-async def test_reading_review_queue_excludes_page_based_and_unindexed_epub_items(
-    db_session,
-):
-    from app.models.orm import (
-        ContentReviewItem,
-        ContentSource,
-        SourceItem,
-        SourceItemUnit,
-    )
-
-    service = _load_service_module()
-    now = datetime.now(UTC)
-    source = ContentSource(
-        source_id="builtin:reading:local",
-        source_type="reading",
-        title="Reading",
-        status="active",
-    )
-    db_session.add(source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=source.id,
-        item_id="book-id",
-        title="Book",
-        cover_url="https://example.com/book-cover.jpg",
-        item_type="book",
-        status="active",
-        detail_json={
-            "indexed_epub_book_id": "book-id",
-            "local_book_id": "book-id",
-            "cover": {
-                "thumbnail_asset_key": "local-book/book-id/v1-thumb.webp",
-                "version": "v1",
-            },
-        },
-    )
-    db_session.add(item)
-    await db_session.flush()
-    db_session.add_all(
-        [
-            SourceItemUnit(
-                source_item_id=item.id,
-                source_id="epub:book-id:0",
-                source_type="epub",
-                unit_index=0,
-                title="Readable Chapter",
-                progress_unit="sentence",
-                progress_total=12,
-                content_profile="prose",
-                status="active",
-                detail_json={},
-            ),
-            SourceItemUnit(
-                source_item_id=item.id,
-                source_id="epub:book-id:1",
-                source_type="epub",
-                unit_index=1,
-                title="Image Page",
-                progress_unit="page",
-                progress_total=1,
-                content_profile="image_pages",
-                status="active",
-                detail_json={},
-            ),
-        ]
-    )
-    db_session.add_all(
-        [
-            ContentReviewItem(
-                user_id="u1",
-                review_type="reading_chapter",
-                source_type="epub",
-                content_scope_id="epub:book-id:0",
-                title="Readable Chapter",
-                subtitle="book-id",
-                status="active",
-                current_stage=0,
-                next_due_at=now - timedelta(days=1),
-                metadata_json={"total_sentences": 12},
-            ),
-            ContentReviewItem(
-                user_id="u1",
-                review_type="reading_chapter",
-                source_type="epub",
-                content_scope_id="epub:book-id:1",
-                title="Image Page",
-                status="active",
-                current_stage=0,
-                next_due_at=now - timedelta(days=1),
-                metadata_json={"total_sentences": 1},
-            ),
-            ContentReviewItem(
-                user_id="u1",
-                review_type="reading_chapter",
-                source_type="epub",
-                content_scope_id="epub:stale-alias:0",
-                title="Stale Alias",
-                status="active",
-                current_stage=0,
-                next_due_at=now - timedelta(days=1),
-                metadata_json={"total_sentences": 12},
-            ),
-        ]
-    )
-    await db_session.commit()
-
-    items, due_count, total_count = await service.get_due_queue(
-        db=db_session,
-        user_id="u1",
-        review_type="reading_chapter",
-        limit=20,
-    )
-
-    assert [item.content_scope_id for item in items] == ["epub:book-id:0"]
-    assert items[0].subtitle == "Book"
-    assert items[0].metadata_json["image_url"] == (
-        "/api/content/asset?source_id=local-book:book-id:0&path=cover-large&v=v1"
-    )
-    assert items[0].metadata_json["thumbnail_url"] == (
-        "/api/content/asset?source_id=local-book:book-id:0&path=cover-thumb&v=v1"
-    )
-    assert items[0].metadata_json["cover_url"] == "https://example.com/book-cover.jpg"
-    assert due_count == 1
-    assert total_count == 1
 
 
 @pytest.mark.asyncio
@@ -287,35 +162,12 @@ class _FakeDb:
         self.refreshed.append(instance)
 
 
-def test_compute_next_stage_for_reading():
-    compute_next_stage = _load_compute_next_stage()
-
-    assert (
-        compute_next_stage(
-            "reading_chapter", current_stage=0, outcome="completed", signal_count=0
-        )
-        == 1
-    )
-    assert (
-        compute_next_stage(
-            "reading_chapter", current_stage=2, outcome="completed", signal_count=1
-        )
-        == 2
-    )
-    assert (
-        compute_next_stage(
-            "reading_chapter", current_stage=2, outcome="completed", signal_count=3
-        )
-        == 1
-    )
-
-
 def test_compute_next_stage_for_interrupted_session():
     compute_next_stage = _load_compute_next_stage()
 
     assert (
         compute_next_stage(
-            "reading_chapter", current_stage=4, outcome="interrupted", signal_count=0
+            "podcast_episode", current_stage=4, outcome="interrupted", signal_count=0
         )
         == 4
     )
@@ -326,7 +178,7 @@ def test_compute_next_stage_for_abandoned_session():
 
     assert (
         compute_next_stage(
-            "reading_chapter", current_stage=4, outcome="abandoned", signal_count=0
+            "podcast_episode", current_stage=4, outcome="abandoned", signal_count=0
         )
         == 0
     )
@@ -431,14 +283,16 @@ def test_build_review_cover_metadata_prefers_thumbnail_then_cover_url():
     metadata = build_review_cover_metadata(
         existing={"label": "Chapter"},
         cover={
-            "thumbnail_url": "/api/content/cover-asset?cover_id=abc&variant=thumb",
+            "thumbnail_url": "/api/content/asset?source_id=local-book:abc:0&path=cover-thumb",
             "image_url": "https://example.com/full.jpg",
         },
         cover_url="https://example.com/original.jpg",
     )
 
     assert metadata["label"] == "Chapter"
-    assert metadata["thumbnail_url"] == "/api/content/cover-asset?cover_id=abc&variant=thumb"
+    assert metadata["thumbnail_url"] == (
+        "/api/content/asset?source_id=local-book:abc:0&path=cover-thumb"
+    )
     assert metadata["image_url"] == "https://example.com/full.jpg"
     assert metadata["cover_url"] == "https://example.com/original.jpg"
 
@@ -471,70 +325,6 @@ def test_build_session_result_payload_normalizes_naive_result_next_due_at():
 
     assert payload["result_next_due_at"].tzinfo is not None
     assert payload["result_next_due_at"].utcoffset().total_seconds() == 0
-
-
-@pytest.mark.asyncio
-async def test_complete_content_review_session_derives_signal_count_from_signals(
-    monkeypatch,
-):
-    service = _load_service_module()
-    now = datetime.now(UTC)
-    item = SimpleNamespace(
-        id=7,
-        review_type="reading_chapter",
-        current_stage=1,
-        next_due_at=now,
-        last_reviewed_at=None,
-    )
-    session = SimpleNamespace(
-        id=70,
-        review_item_id=7,
-        user_id="u1",
-        status="active",
-        ended_at=None,
-        signal_count=None,
-        result_stage=None,
-        result_next_due_at=None,
-        result_summary=None,
-    )
-    db = _FakeDb([_FakeScalarResult(session)])
-    upsert_calls = []
-
-    async def fake_get_item(*, db, user_id, item_id):
-        assert user_id == "u1"
-        assert item_id == 7
-        return item
-
-    async def fake_upsert(**kwargs):
-        upsert_calls.append(kwargs)
-        return SimpleNamespace(), True
-
-    monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
-    monkeypatch.setattr(service, "upsert_content_review_signal", fake_upsert)
-
-    payload = await service.complete_content_review_session(
-        db=db,
-        user_id="u1",
-        item_id=7,
-        review_session_id=70,
-        signal_count=0,
-        signals=[
-            {
-                "signal_type": "reading_review_token",
-                "signal_key": "epub:book:0:hard",
-                "sentence_index": 2,
-                "sentence_text": "Hard sentence",
-                "signal_text": "hard",
-                "mark_count": 1,
-                "review_fail_count": 0,
-                "metadata": {},
-            }
-        ],
-    )
-
-    assert upsert_calls
-    assert payload["signal_count"] == 1
-    assert item.current_stage == 1
 
 
 @pytest.mark.asyncio
@@ -662,7 +452,7 @@ async def test_start_content_review_session_rejects_unavailable_items(monkeypatc
         return SimpleNamespace(
             id=item_id,
             user_id=user_id,
-            review_type="reading_chapter",
+            review_type="podcast_episode",
             current_stage=0,
             next_due_at=now + timedelta(days=1),
             status="active",
@@ -687,10 +477,10 @@ async def test_start_content_review_session_accepts_sqlite_naive_due_timestamp(
     service = _load_service_module()
     item = ContentReviewItem(
         user_id="u1",
-        review_type="reading_chapter",
-        source_type="epub",
-        content_scope_id="epub:sqlite-book:0",
-        title="SQLite Chapter",
+        review_type="podcast_episode",
+        source_type="podcast",
+        content_scope_id="1",
+        title="SQLite Episode",
         status="active",
         current_stage=0,
         next_due_at=(datetime.now(UTC) - timedelta(minutes=5)).replace(tzinfo=None),
@@ -724,7 +514,7 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
     item = SimpleNamespace(
         id=12,
         user_id="u1",
-        review_type="reading_chapter",
+        review_type="podcast_episode",
         current_stage=0,
         next_due_at=now,
         status="active",
@@ -733,7 +523,7 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
         id=99,
         review_item_id=12,
         user_id="u1",
-        review_type="reading_chapter",
+        review_type="podcast_episode",
         status="active",
         ended_at=None,
         signal_count=None,
@@ -742,11 +532,13 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
         result_summary=None,
         progress_state=None,
     )
-    db = _FakeDb([
-        _FakeScalarResult(None),
-        _FakeScalarResult(None),
-        _FakeScalarResult(existing_session),
-    ])
+    db = _FakeDb(
+        [
+            _FakeScalarResult(None),
+            _FakeScalarResult(None),
+            _FakeScalarResult(existing_session),
+        ]
+    )
     finalize_calls = 0
 
     async def fake_get_item(*, db, user_id, item_id):
@@ -760,7 +552,11 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
     monkeypatch.setattr(service, "_finalize_write", fake_finalize)
 
-    returned_item, returned_session, resumed = await service.start_content_review_session(
+    (
+        returned_item,
+        returned_session,
+        resumed,
+    ) = await service.start_content_review_session(
         db=db,
         user_id="u1",
         item_id=12,
@@ -805,7 +601,11 @@ async def test_start_content_review_session_returns_existing_active_session(
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
 
-    returned_item, returned_session, resumed = await service.start_content_review_session(
+    (
+        returned_item,
+        returned_session,
+        resumed,
+    ) = await service.start_content_review_session(
         db=db,
         user_id="u1",
         item_id=14,
@@ -843,17 +643,23 @@ async def test_start_content_review_session_seeds_new_session_from_interrupted_p
             "completed_signal_keys": ["podcast:15:2"],
         },
     )
-    db = _FakeDb([
-        _FakeScalarResult(None),
-        _FakeScalarResult(interrupted_session),
-    ])
+    db = _FakeDb(
+        [
+            _FakeScalarResult(None),
+            _FakeScalarResult(interrupted_session),
+        ]
+    )
 
     async def fake_get_item(*, db, user_id, item_id):
         return item
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
 
-    returned_item, returned_session, resumed = await service.start_content_review_session(
+    (
+        returned_item,
+        returned_session,
+        resumed,
+    ) = await service.start_content_review_session(
         db=db,
         user_id="u1",
         item_id=15,

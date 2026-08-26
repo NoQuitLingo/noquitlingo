@@ -140,3 +140,9 @@ export function shouldRenderTranscriptSpinner(
 ): boolean {
   return isTranscriptActiveStatus(status);
 }
+
+export function shouldRenderTranscriptBadge(
+  status: TranscriptVisualState,
+): boolean {
+  return status !== "none";
+}

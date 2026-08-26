@@ -6,6 +6,7 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { formatSeconds } from "@lumoralingo/shared";
 
 import { getStudyTimeTooltipPosition } from "./studyTimeTooltipPosition";
 
@@ -17,8 +18,11 @@ interface DailyStudyItem {
   total: number;
   reading: number;
   visual_reading?: number;
+  youtube?: number;
   sentence_study: number;
   voice: number;
+  sentence_review?: number;
+  article_review?: number;
   review?: number;
   podcast?: number;
   podcast_normal?: number;
@@ -44,6 +48,7 @@ type StudyTimeSeriesKey =
   | "reading"
   | "sentence"
   | "visual"
+  | "youtube"
   | "voice"
   | "review"
   | "podcastNormal"
@@ -87,6 +92,13 @@ const STUDY_TIME_SERIES: Array<{
     className: "bg-data-studyTime-visual",
     textClassName: "text-data-studyTime-visual",
     getSeconds: (day) => day.visual_reading || 0,
+  },
+  {
+    key: "youtube",
+    label: "YouTube",
+    className: "bg-data-studyTime-youtube",
+    textClassName: "text-data-studyTime-youtube",
+    getSeconds: (day) => day.youtube ?? 0,
   },
   {
     key: "voice",
@@ -140,23 +152,23 @@ const StudyTimeTooltip = ({
         <div className={`${TOOLTIP_ROW_CLASS} text-text-primary font-bold`}>
           <span className={TOOLTIP_LABEL_CLASS}>TOTAL</span>
           <span className={TOOLTIP_VALUE_CLASS}>
-            {Math.round(day.total / 60)}m
+            {formatSeconds(day.total)}
           </span>
         </div>
         <div className="h-px bg-border w-full" />
-        {STUDY_TIME_SERIES.filter((series) => !hiddenSeries.has(series.key)).map(
-          (series) => (
-            <div
-              key={series.key}
-              className={`${TOOLTIP_ROW_CLASS} ${series.textClassName}`}
-            >
-              <span className={TOOLTIP_LABEL_CLASS}>{series.label}</span>
-              <span className={TOOLTIP_VALUE_CLASS}>
-                {Math.round(series.getSeconds(day) / 60)}m
-              </span>
-            </div>
-          ),
-        )}
+        {STUDY_TIME_SERIES.filter(
+          (series) => !hiddenSeries.has(series.key),
+        ).map((series) => (
+          <div
+            key={series.key}
+            className={`${TOOLTIP_ROW_CLASS} ${series.textClassName}`}
+          >
+            <span className={TOOLTIP_LABEL_CLASS}>{series.label}</span>
+            <span className={TOOLTIP_VALUE_CLASS}>
+              {formatSeconds(series.getSeconds(day))}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   </div>
@@ -259,7 +271,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
     <div className="space-y-6">
       <div className="relative pl-10">
         <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-          {Math.round(maxTime / 60)}m
+          {formatSeconds(maxTime)}
         </div>
         <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
           0m
@@ -337,7 +349,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
               {activeDay.label || activeDay.date}
             </span>
             <span className="font-bold text-text-primary">
-              TOTAL {Math.round(activeDay.total / 60)}m
+              TOTAL {formatSeconds(activeDay.total)}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
@@ -349,7 +361,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                 className={`flex items-center justify-between ${series.textClassName}`}
               >
                 <span>{series.label}</span>
-                <span>{Math.round(series.getSeconds(activeDay) / 60)}m</span>
+                <span>{formatSeconds(series.getSeconds(activeDay))}</span>
               </div>
             ))}
           </div>

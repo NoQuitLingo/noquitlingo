@@ -9,6 +9,9 @@ export const e2eUser = {
   created_at: "2026-06-28T00:00:00.000Z",
 };
 
+export const e2eAccessToken =
+  "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJlMmUtdXNlciIsImVtYWlsIjoiZTJlQGV4YW1wbGUuY29tIiwidXNlcm5hbWUiOiJlMmUiLCJleHAiOjQxMDI0NDQ4MDB9.e2e";
+
 export type ApiRouteHandler = (
   route: Route,
   url: URL,
@@ -39,13 +42,13 @@ export async function readJsonBody<T extends Record<string, unknown>>(
 }
 
 export async function installAuthenticatedSession(page: Page) {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("access_token", "e2e-token");
+  await page.addInitScript((accessToken) => {
+    window.localStorage.setItem("access_token", accessToken);
     window.localStorage.setItem(
       "token_expiry",
       String(Date.now() + 60 * 60 * 1000),
     );
-  });
+  }, e2eAccessToken);
 }
 
 export async function installDeterministicAudio(page: Page) {
@@ -119,7 +122,9 @@ export async function installStrictApiMock(
 
     if (await handler(route, url)) return;
 
-    throw new Error(`Unhandled ${scope} API route: ${request.method()} ${url.pathname}${url.search}`);
+    throw new Error(
+      `Unhandled ${scope} API route: ${request.method()} ${url.pathname}${url.search}`,
+    );
   });
 }
 
@@ -163,6 +168,18 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/learning/highlight-state") {
+    await fulfillJson(route, {
+      schema_version: 2,
+      revision: "v2:e2e-empty-highlight-state",
+      generated_at: "2026-06-28T00:00:00.000Z",
+      wordbook: { words: [], phrases: [] },
+      unfamiliar: { words: [], phrases: [] },
+      mastered: { words: [], phrases: [] },
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/vocabulary/unfamiliar-items") {
     await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
     return true;
@@ -200,9 +217,6 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
           "visual-reading": { count: 0, previews: [] },
         },
       });
-      return true;
-    case "/api/downloads":
-      await fulfillJson(route, { schema_version: "1", items: [] });
       return true;
     case "/api/content/catalog/epub":
     case "/api/content/catalog/comic":
@@ -267,7 +281,7 @@ export async function fulfillDictionaryRoute(route: Route, url: URL) {
     return true;
   }
 
-  if (url.pathname === "/api/tts") {
+  if (url.pathname === "/api/speech-synthesis") {
     await route.fulfill({
       status: 200,
       contentType: "audio/mpeg",

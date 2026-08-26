@@ -31,4 +31,4 @@ def test_vocab_word_queries_do_not_wrap_normalized_word_columns_in_lower():
     combined = "\n".join(path.read_text(encoding="utf-8") for path in paths)
 
     assert "func.lower(VocabLearningLog.word)" not in combined
-    assert "func.lower(WordProficiency.word)" not in combined
+    assert "func.lower(UserMasteredLexicalItem.canonical_text)" not in combined

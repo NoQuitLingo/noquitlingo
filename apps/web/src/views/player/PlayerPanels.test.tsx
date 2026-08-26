@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import {
   areStudyBasketPanelPropsEqual,
@@ -14,6 +14,7 @@ import {
   scheduleStudyBasketActionAfterPaint,
   setStudyBasketScrollMode,
   runStudyBasketSelection,
+  scrollStudyBasketItemIntoView,
   StudyBasketPanel,
 } from "./PlayerPanels";
 
@@ -568,6 +569,21 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(setStudyBasketScrollMode(scrollRoot, false)).toBe(true);
     expect(scrollRoot.dataset.studyBasketScrolling).toBeUndefined();
     expect(setStudyBasketScrollMode(scrollRoot, false)).toBe(false);
+  });
+
+  it("uses smooth scrolling when keyboard navigation reveals an item", () => {
+    const scrollRoot = document.createElement("div");
+    const target = document.createElement("div");
+    target.dataset.studyBasketItemKey = "lookup:lookup-1";
+    target.scrollIntoView = vi.fn();
+    scrollRoot.append(target);
+
+    scrollStudyBasketItemIntoView(scrollRoot, "lookup:lookup-1");
+
+    expect(target.scrollIntoView).toHaveBeenCalledWith({
+      block: "center",
+      behavior: "smooth",
+    });
   });
 
   it("keeps per-item classes stable during drawer scroll", () => {

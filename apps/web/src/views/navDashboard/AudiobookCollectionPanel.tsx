@@ -19,7 +19,7 @@ export function AudiobookCollectionPanel({
   onOpenSource,
   sourceId,
 }: {
-  collectionDescription: string;
+  collectionDescription?: string;
   collectionTitle: string;
   onBack: () => void;
   onNavigateMode: (path: string) => void;

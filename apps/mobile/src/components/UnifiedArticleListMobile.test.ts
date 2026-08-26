@@ -2,18 +2,20 @@ import React from "react";
 import { render, waitFor } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sentenceStudyApi, contentProgressApi, flatListState } = vi.hoisted(() => ({
-  sentenceStudyApi: {
-    getBooks: vi.fn(),
-    getArticles: vi.fn(),
-  },
-  contentProgressApi: {
-    putProgress: vi.fn(),
-  },
-  flatListState: {
-    props: [] as Array<Record<string, any>>,
-  },
-}));
+const { sentenceStudyApi, contentProgressApi, flatListState } = vi.hoisted(
+  () => ({
+    sentenceStudyApi: {
+      getBooks: vi.fn(),
+      getArticles: vi.fn(),
+    },
+    contentProgressApi: {
+      putProgress: vi.fn(),
+    },
+    flatListState: {
+      props: [] as Array<Record<string, any>>,
+    },
+  }),
+);
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -36,9 +38,16 @@ vi.mock("react-native", async () => {
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     FlatList,
     Modal: createHostComponent("Modal"),
+    Pressable: createHostComponent("Pressable"),
     StyleSheet: { create: (styles: unknown) => styles },
     Text: createHostComponent("Text"),
     TouchableOpacity: createHostComponent("TouchableOpacity"),
+    useWindowDimensions: () => ({
+      fontScale: 1,
+      height: 844,
+      scale: 1,
+      width: 390,
+    }),
     View: createHostComponent("View"),
   };
 });
@@ -261,7 +270,9 @@ describe("mobile book availability", () => {
 
 describe("mobileBookDropdownStyles", () => {
   it("keeps long book titles from pushing the dropdown arrow off screen", () => {
-    expect(mobileBookDropdownStyles.trigger).toMatchObject({ maxWidth: "100%" });
+    expect(mobileBookDropdownStyles.trigger).toMatchObject({
+      maxWidth: "100%",
+    });
     expect(mobileBookDropdownStyles.title).toMatchObject({
       flexShrink: 1,
       minWidth: 0,

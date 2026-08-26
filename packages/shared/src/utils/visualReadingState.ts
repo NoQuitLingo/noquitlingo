@@ -31,6 +31,44 @@ export interface VisualReadingProgressInfo {
   pageCount: number;
 }
 
+export interface VisualPageRefLike {
+  index?: number | null;
+  asset_path?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface VisualPageBlockLike {
+  type?: string | null;
+  page_index?: number | null;
+  image_path?: string | null;
+  image_width?: number | null;
+  image_height?: number | null;
+  alt?: string | null;
+}
+
+export interface VisualPageBundleLike {
+  metadata?: {
+    page_refs?: readonly VisualPageRefLike[] | null;
+  } | null;
+  blocks?: readonly VisualPageBlockLike[] | null;
+}
+
+export interface NormalizedVisualPage {
+  index: number;
+  assetPath: string;
+  width?: number | null;
+  height?: number | null;
+  alt?: string | null;
+}
+
+export interface VisualReadingActivityRequestOptions {
+  sourceType: "comic" | "pdf";
+  sourceId: string;
+  localDate: string;
+  activeSecondsDelta: number;
+}
+
 const STATE_RANK: Record<VisualReadingCardState, number> = {
   continue: 0,
   new: 1,
@@ -53,6 +91,57 @@ const getBoundedPageIndex = (index: number, pageCount: number) => {
   if (!Number.isFinite(index) || pageCount <= 0) return 0;
   return Math.max(0, Math.min(Math.floor(index), pageCount - 1));
 };
+
+const hasUsableAssetPath = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0;
+
+const getVisualPageIndex = (value: unknown, fallbackIndex: number) =>
+  typeof value === "number" && Number.isFinite(value) ? value : fallbackIndex;
+
+export const normalizeVisualPages = (
+  bundle: VisualPageBundleLike,
+): NormalizedVisualPage[] => {
+  const pageRefs = (bundle.metadata?.page_refs ?? [])
+    .filter((page) => hasUsableAssetPath(page.asset_path))
+    .map((page, fallbackIndex) => ({
+      index: getVisualPageIndex(page.index, fallbackIndex),
+      assetPath: String(page.asset_path),
+      width: page.width,
+      height: page.height,
+      alt: `Page ${fallbackIndex + 1}`,
+    }));
+
+  if (pageRefs.length > 0) {
+    return pageRefs.sort((a, b) => a.index - b.index);
+  }
+
+  return (bundle.blocks ?? [])
+    .filter(
+      (block) =>
+        block.type === "image" && hasUsableAssetPath(block.image_path),
+    )
+    .map((block, fallbackIndex) => ({
+      index: getVisualPageIndex(block.page_index, fallbackIndex),
+      assetPath: String(block.image_path),
+      width: block.image_width,
+      height: block.image_height,
+      alt: block.alt,
+    }))
+    .sort((a, b) => a.index - b.index);
+};
+
+export const buildVisualReadingActivityRequest = ({
+  sourceType,
+  sourceId,
+  localDate,
+  activeSecondsDelta,
+}: VisualReadingActivityRequestOptions) => ({
+  source_type: sourceType,
+  source_id: sourceId,
+  mode: "reading" as const,
+  local_date: localDate,
+  active_seconds_delta: activeSecondsDelta,
+});
 
 export const getVisualReadingProblemText = (
   item: VisualReadingItemLike,

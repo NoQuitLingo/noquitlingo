@@ -12,10 +12,12 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 import {
   createPodcastPlaylist,
   deletePodcastPlaylist,
+  failPodcastTranscriptionJob,
   getEpisodesBatch,
   getFavoriteEpisodeIds,
   getRecentlyPlayed,
   getSubscriptions,
+  getCategories,
   getPodcastPlaylists,
   getPodcastTranscriptionJobsBatch,
   importPodcastPlaylists,
@@ -24,6 +26,8 @@ import {
   saveTranscriptionJobResult,
   startPodcastTranscriptionJob,
   startListeningSessionV2,
+  getTrendingPodcasts,
+  searchPodcasts,
 } from "./podcast";
 import type { PodcastPlaybackSourceOrder } from "./podcast";
 
@@ -152,6 +156,32 @@ describe("podcast API request dedupe", () => {
     ]);
   });
 
+  it("calls provider-neutral discovery and supplement endpoints", async () => {
+    mockedApiGet
+      .mockResolvedValueOnce([{ id: "education", slug: "education" }])
+      .mockResolvedValueOnce([{ title: "Trending" }])
+      .mockResolvedValueOnce([{ title: "Search result" }]);
+
+    await expect(getCategories()).resolves.toEqual([
+      { id: "education", slug: "education" },
+    ]);
+    await expect(
+      getTrendingPodcasts({ category: "education", limit: 4 }),
+    ).resolves.toEqual([{ title: "Trending" }]);
+    await expect(
+      searchPodcasts("science", { category: "education", limit: 3 }),
+    ).resolves.toEqual([{ title: "Search result" }]);
+    expect(mockedApiGet).toHaveBeenNthCalledWith(1, "/api/podcast/categories");
+    expect(mockedApiGet).toHaveBeenNthCalledWith(
+      2,
+      "/api/podcast/trending?limit=4&country=US&category=education",
+    );
+    expect(mockedApiGet).toHaveBeenNthCalledWith(
+      3,
+      "/api/podcast/search?q=science&limit=3&country=US&category=education",
+    );
+  });
+
   it("calls server-backed playlist endpoints", async () => {
     mockedApiGet.mockResolvedValueOnce([]);
     mockedApiPost.mockResolvedValueOnce({ id: "pl_1", name: "Focus", items: [] });
@@ -207,7 +237,8 @@ describe("podcast API request dedupe", () => {
     mockedApiPost
       .mockResolvedValueOnce({ status: "pending", job_id: "job-42" })
       .mockResolvedValueOnce(batchResponse)
-      .mockResolvedValueOnce({ status: "completed", job_id: "job-42" });
+      .mockResolvedValueOnce({ status: "completed", job_id: "job-42" })
+      .mockResolvedValueOnce({ status: "failed", job_id: "job-42" });
 
     await expect(
       startPodcastTranscriptionJob(42, {
@@ -226,6 +257,9 @@ describe("podcast API request dedupe", () => {
         segments: [{ start_time: 0, end_time: 1, text: "hello world" }],
       }),
     ).resolves.toEqual({ status: "completed", job_id: "job-42" });
+    await expect(
+      failPodcastTranscriptionJob({ jobId: "job-42" }),
+    ).resolves.toEqual({ status: "failed", job_id: "job-42" });
 
     expect(mockedApiPost).toHaveBeenNthCalledWith(
       1,
@@ -243,6 +277,29 @@ describe("podcast API request dedupe", () => {
       {
         full_text: "hello world",
         segments: [{ start_time: 0, end_time: 1, text: "hello world" }],
+      },
+    );
+    expect(mockedApiPost).toHaveBeenNthCalledWith(
+      4,
+      "/api/podcast/transcription-jobs/job-42/failure",
+      {},
+    );
+  });
+
+  it("reports structured desktop transcription failures", async () => {
+    mockedApiPost.mockResolvedValueOnce({ status: "failed", job_id: "job-42" });
+
+    await failPodcastTranscriptionJob({
+      jobId: "job-42",
+      errorCode: "ffmpeg_required_for_audio_recovery",
+      errorMessage: "Install FFmpeg and retry transcription.",
+    });
+
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/transcription-jobs/job-42/failure",
+      {
+        error_code: "ffmpeg_required_for_audio_recovery",
+        error_message: "Install FFmpeg and retry transcription.",
       },
     );
   });

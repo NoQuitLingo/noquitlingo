@@ -44,12 +44,18 @@ describe("platform init", () => {
       autoPronounce: true,
       backendBaseUrl: "http://local-device:8000",
       enabledDictionarySourceIds: [],
+      contextualLookupMaxTurns: 10,
     });
 
     applySyncedPreferencesToSettingsStore({
       autoPronounce: false,
       backendBaseUrl: "https://should-not-sync.example.com",
-      enabledDictionarySourceIds: ["local_collins", "local_collins", "free_ecdict"],
+      enabledDictionarySourceIds: [
+        "local_collins",
+        "local_collins",
+        "free_ecdict",
+      ],
+      contextualLookupMaxTurns: 4,
     });
 
     expect(useSettingsStore.getState().autoPronounce).toBe(false);
@@ -57,6 +63,7 @@ describe("platform init", () => {
       "local_collins",
       "free_ecdict",
     ]);
+    expect(useSettingsStore.getState().contextualLookupMaxTurns).toBe(4);
     expect(useSettingsStore.getState().backendBaseUrl).toBe(
       "http://local-device:8000",
     );

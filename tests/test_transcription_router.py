@@ -1,6 +1,8 @@
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -9,6 +11,7 @@ from fastapi import HTTPException
 from starlette.datastructures import UploadFile
 
 from app.api.routers.content_interfaces import transcription as router
+from app.services.transcription.base import TranscriptionError
 from app.services.transcription.job_limiter import BoundedJobLimiter
 
 
@@ -38,7 +41,9 @@ def _install_captured_create_task(monkeypatch):
         tasks.append(task)
         return task
 
-    monkeypatch.setattr(router, "asyncio", SimpleNamespace(create_task=fake_create_task))
+    monkeypatch.setattr(
+        router, "asyncio", SimpleNamespace(create_task=fake_create_task)
+    )
     return tasks
 
 
@@ -47,8 +52,9 @@ async def _fake_run_job_release(
     audio_input,
     remote_url=None,
     reservation=None,
+    persist_playback_repair=False,
 ):
-    _ = remote_url
+    _ = (remote_url, persist_playback_repair)
     audio_input.cleanup()
     if reservation is not None:
         await reservation.release()
@@ -179,7 +185,179 @@ async def test_run_job_success_and_failure(monkeypatch):
     await router._run_job("j2", cast(Any, audio2))
     assert router._jobs["j2"]["status"] == router._JobStatus.FAILED
     assert "boom" in router._jobs["j2"]["error"]
+    assert router._jobs["j2"]["error_code"] is None
     assert audio2.cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_run_job_preserves_structured_transcription_error(monkeypatch):
+    async def fail_with_recovery_error(func):
+        del func
+        raise TranscriptionError(
+            "Install FFmpeg and retry transcription.",
+            engine="faster-whisper",
+            code="ffmpeg_required_for_audio_recovery",
+        )
+
+    monkeypatch.setattr(router, "run_in_threadpool", fail_with_recovery_error)
+    router._jobs.clear()
+    router._jobs["j-recovery"] = {
+        "job_id": "j-recovery",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+    audio = _DummyAudioInput()
+    await router._run_job("j-recovery", cast(Any, audio))
+
+    assert router._jobs["j-recovery"]["status"] == router._JobStatus.FAILED
+    assert router._jobs["j-recovery"]["error_code"] == (
+        "ffmpeg_required_for_audio_recovery"
+    )
+    assert router._jobs["j-recovery"]["error"] == (
+        "Install FFmpeg and retry transcription."
+    )
+    assert audio.cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_run_job_classifies_unavailable_transcription_runtime(monkeypatch):
+    class _UnavailableEngine:
+        name = "faster-whisper-distil-large-v3"
+
+        def is_available(self):
+            return False
+
+    async def run_tp(func):
+        return func()
+
+    monkeypatch.setattr(
+        router,
+        "get_default_engine",
+        lambda remote_url=None: _UnavailableEngine(),
+    )
+    monkeypatch.setattr(router, "run_in_threadpool", run_tp)
+    router._jobs.clear()
+    router._jobs["j-unavailable"] = {
+        "job_id": "j-unavailable",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+    audio = _DummyAudioInput()
+    await router._run_job("j-unavailable", cast(Any, audio))
+
+    assert router._jobs["j-unavailable"]["status"] == router._JobStatus.FAILED
+    assert router._jobs["j-unavailable"]["error_code"] == (
+        "transcription_runtime_unavailable"
+    )
+    assert "faster-whisper-distil-large-v3" in router._jobs["j-unavailable"]["error"]
+    assert audio.cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_run_job_persists_repaired_playback_audio_before_completing(
+    monkeypatch,
+    tmp_path,
+):
+    source_path = tmp_path / "42_episode.mp3"
+    repaired_path = tmp_path / "42_episode.lumora-repaired.tmp.mp3"
+    source_path.write_bytes(b"source")
+    repaired_path.write_bytes(b"repaired")
+    captured: dict[str, Any] = {}
+
+    class _SourceAudioInput:
+        def to_local_path(self):
+            return source_path
+
+        def cleanup(self):
+            captured["source_cleaned"] = True
+
+    class _Prepared:
+        audio_path = repaired_path
+
+        def commit(self):
+            return SimpleNamespace(
+                to_dict=lambda: {
+                    "source_path": str(source_path),
+                    "repaired_path": str(tmp_path / "42_episode.lumora-repaired.mp3"),
+                    "source_duration_seconds": 7007.5,
+                    "repaired_duration_seconds": 6997.3,
+                    "reason": "duration_mismatch",
+                    "source_size_bytes": 6,
+                    "repaired_size_bytes": 8,
+                }
+            )
+
+    @contextmanager
+    def fake_prepare(path: Path):
+        captured["prepared_source"] = path
+        yield _Prepared()
+
+    class _PreparedAudioInput:
+        def __init__(self, path):
+            self.path = Path(path)
+
+        def cleanup(self):
+            pass
+
+    class _AudioFactory:
+        @staticmethod
+        def from_file(path):
+            return _PreparedAudioInput(path)
+
+    class _Result:
+        def to_dict(self):
+            return {"full_text": "done", "segments": []}
+
+    class _Engine:
+        def is_available(self):
+            return True
+
+        def transcribe(self, audio_input):
+            captured["engine_path"] = audio_input.path
+            return _Result()
+
+    async def run_tp(func):
+        return func()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(
+        router,
+        "prepare_persistent_playback_audio",
+        fake_prepare,
+    )
+    monkeypatch.setattr(router, "get_default_engine", lambda remote_url=None: _Engine())
+    monkeypatch.setattr(router, "run_in_threadpool", run_tp)
+    router._jobs.clear()
+    router._jobs["j-repair"] = {
+        "job_id": "j-repair",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+    await router._run_job(
+        "j-repair",
+        cast(Any, _SourceAudioInput()),
+        persist_playback_repair=True,
+    )
+
+    assert captured["prepared_source"] == source_path
+    assert captured["engine_path"] == repaired_path
+    assert captured["source_cleaned"] is True
+    assert router._jobs["j-repair"]["status"] == router._JobStatus.COMPLETED
+    assert router._jobs["j-repair"]["result"]["playback_audio_repair"] == {
+        "source_path": str(source_path),
+        "repaired_path": str(tmp_path / "42_episode.lumora-repaired.mp3"),
+        "source_duration_seconds": 7007.5,
+        "repaired_duration_seconds": 6997.3,
+        "reason": "duration_mismatch",
+        "source_size_bytes": 6,
+        "repaired_size_bytes": 8,
+    }
 
 
 @pytest.mark.asyncio
@@ -296,7 +474,9 @@ async def test_transcribe_audio_returns_429_and_cleans_upload_when_limiter_full(
     async def fail_run_in_threadpool(func, *args, **kwargs):
         if getattr(func, "__name__", "") == "_save_upload_to_path":
             return func(*args, **kwargs)
-        raise AssertionError("direct transcription should not start when limiter is full")
+        raise AssertionError(
+            "direct transcription should not start when limiter is full"
+        )
 
     monkeypatch.setattr(router, "AudioInput", _AudioInputUpload)
     monkeypatch.setattr(router, "run_in_threadpool", fail_run_in_threadpool)
@@ -508,7 +688,9 @@ async def test_transcribe_audio_file_path_success_and_save_error(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_transcribe_audio_upload_cancellation_cleans_temp_dir(tmp_path, monkeypatch):
+async def test_transcribe_audio_upload_cancellation_cleans_temp_dir(
+    tmp_path, monkeypatch
+):
     temp_dir = tmp_path / "direct_upload_cancel"
     temp_dir.mkdir()
     monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
@@ -557,6 +739,8 @@ async def test_transcribe_audio_engine_unavailable_and_http_passthrough(monkeypa
             return _DummyAudioInput()
 
     class _UnavailableEngine:
+        name = "faster-whisper-test"
+
         def is_available(self):
             return False
 
@@ -573,6 +757,7 @@ async def test_transcribe_audio_engine_unavailable_and_http_passthrough(monkeypa
     with pytest.raises(HTTPException) as exc:
         await router.transcribe_audio(file=None, audio_url="https://ok", api_key="k1")
     assert exc.value.status_code == 503
+    assert "local ASR dependencies" in str(exc.value.detail)
 
 
 @pytest.mark.asyncio
@@ -630,8 +815,10 @@ async def test_submit_job_validation_file_paths_and_status_fallback(
 
     router._jobs["job-file"]["status"] = router._JobStatus.FAILED
     router._jobs["job-file"]["error"] = None
+    router._jobs["job-file"]["error_code"] = "ffmpeg_required_for_audio_recovery"
     failed = await router.get_transcription_job_status("job-file", api_key="k1")
     assert failed["error"] == "Transcription failed"
+    assert failed["error_code"] == "ffmpeg_required_for_audio_recovery"
 
     def boom_copy(_src, _dst):
         raise OSError("copy failed")
@@ -696,7 +883,9 @@ async def test_submit_job_schedule_cancellation_cleans_job_audio_and_reservation
 
     monkeypatch.setattr(router, "AudioInput", _AudioFactory)
     monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-cancel"))
-    monkeypatch.setattr(router, "asyncio", SimpleNamespace(create_task=cancel_create_task))
+    monkeypatch.setattr(
+        router, "asyncio", SimpleNamespace(create_task=cancel_create_task)
+    )
 
     with pytest.raises(asyncio.CancelledError):
         await router.submit_transcription_job(
@@ -775,7 +964,10 @@ async def test_submit_job_upload_save_runs_in_threadpool(tmp_path, monkeypatch):
         file=upload, audio_url=None, api_key="k1"
     )
 
-    assert submitted == {"job_id": "job-threadpool", "status": router._JobStatus.PENDING}
+    assert submitted == {
+        "job_id": "job-threadpool",
+        "status": router._JobStatus.PENDING,
+    }
     assert "_save_upload_to_path" in calls
     assert (temp_dir / "job.wav").exists()
     assert len(created_tasks) == 1
@@ -809,6 +1001,7 @@ async def test_submit_job_accepts_local_file_path_for_loopback_runtime(monkeypat
         audio_url=None,
         api_key=router.LOCAL_RUNTIME_API_KEY_SENTINEL,
         local_file_path="C:/Downloads/podcasts/42.mp3",
+        repair_playback_audio=True,
     )
 
     assert submitted == {"job_id": "job-local", "status": router._JobStatus.PENDING}

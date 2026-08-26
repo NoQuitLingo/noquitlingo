@@ -1,0 +1,1477 @@
+from __future__ import annotations
+
+import hashlib
+import posixpath
+import re
+import unicodedata
+import warnings as warnings_module
+from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+
+from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
+from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
+from lxml import etree
+
+from app.services.content_providers.epub.asset_service import resolve_document_href
+from app.services.content_providers.epub.css_semantics import (
+    CssSemanticResult,
+    StylesheetLoader,
+    resolve_css_semantics,
+)
+from app.services.content_providers.epub.rich_content import (
+    RichBlock,
+    RichDocument,
+    RichEvent,
+    RichInlineSpan,
+    RichSentenceSpan,
+    SourceDisposition,
+    SourceTextRange,
+)
+
+
+_IGNORED_TAGS = {"head", "script", "style", "template", "noscript"}
+_NON_BODY_TEXT_NODES = (Comment, Declaration, Doctype, ProcessingInstruction)
+_BLOCK_TAGS = {
+    "address",
+    "aside",
+    "blockquote",
+    "dd",
+    "details",
+    "div",
+    "dl",
+    "dt",
+    "figcaption",
+    "figure",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "li",
+    "main",
+    "math",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "ul",
+}
+_LEAF_BLOCK_TAGS = {
+    "address",
+    "dd",
+    "dt",
+    "figcaption",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "li",
+    "math",
+    "p",
+    "pre",
+    "td",
+    "th",
+}
+_SEMANTIC_TAGS = {
+    "a": "link",
+    "b": "strong",
+    "blockquote": "blockquote",
+    "br": "hard_break",
+    "code": "code",
+    "em": "emphasis",
+    "figcaption": "figcaption",
+    "figure": "figure",
+    "hr": "horizontal_rule",
+    "i": "emphasis",
+    "img": "image",
+    "image": "image",
+    "li": "list_item",
+    "math": "math",
+    "ol": "ordered_list",
+    "pre": "preformatted",
+    "ruby": "ruby",
+    "rt": "ruby_annotation",
+    "s": "strikethrough",
+    "strong": "strong",
+    "sub": "subscript",
+    "sup": "superscript",
+    "table": "table",
+    "td": "table_cell",
+    "th": "table_header",
+    "tr": "table_row",
+    "u": "underline",
+    "ul": "unordered_list",
+}
+_CSS_INLINE_SEMANTICS = frozenset(
+    {
+        "emphasis",
+        "strong",
+        "underline",
+        "strikethrough",
+        "superscript",
+        "subscript",
+    }
+)
+_INLINE_SEMANTICS = {
+    "a": "link",
+    "b": "strong",
+    "br": "hard_break",
+    "code": "code",
+    "em": "emphasis",
+    "i": "emphasis",
+    "math": "math",
+    "ruby": "ruby",
+    "rt": "ruby_annotation",
+    "s": "strikethrough",
+    "strong": "strong",
+    "sub": "subscript",
+    "sup": "superscript",
+    "u": "underline",
+}
+_CLOSING_PUNCTUATION = "\"'’”)]}»」』】）》〕〗〙〛"
+_SENTENCE_BOUNDARY_RE = re.compile(
+    rf"(?P<ascii_terminal>[.!?]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s+"
+    rf"|(?P<cjk_terminal>[。！？]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s*"
+)
+_TITLE_ABBREVIATIONS = {
+    "capt",
+    "col",
+    "dr",
+    "gen",
+    "jr",
+    "lt",
+    "mr",
+    "mrs",
+    "ms",
+    "mx",
+    "prof",
+    "rev",
+    "sgt",
+    "sr",
+    "st",
+}
+_CORPORATE_ABBREVIATIONS = {"co", "corp", "inc", "ltd"}
+_ALWAYS_PROTECTED_ABBREVIATIONS = {"e.g", "i.e", "vs", "no"}
+_PREVIOUS_UNIT_MODEL_VERSION = 7
+_TRANSPARENT_SPAN_ATTRIBUTES = frozenset({"data-wr-id", "data-wr-co"})
+_SENTENCE_STARTERS = {
+    "a",
+    "afterward",
+    "afterwards",
+    "an",
+    "he",
+    "i",
+    "it",
+    "later",
+    "meanwhile",
+    "next",
+    "she",
+    "suddenly",
+    "that",
+    "the",
+    "there",
+    "they",
+    "this",
+    "tomorrow",
+    "we",
+    "yesterday",
+}
+
+
+@dataclass(frozen=True)
+class ImageProjectionComparison:
+    """Image provenance lost or invented by canonical block projection."""
+
+    unprojected_events: tuple[tuple[str, str], ...]
+    unexpected_blocks: tuple[tuple[str, str], ...]
+
+    @property
+    def conserved(self) -> bool:
+        return not self.unprojected_events and not self.unexpected_blocks
+
+
+@dataclass(frozen=True)
+class _CompactionInvariants:
+    visible_text_sha256: str
+    visible_text_length: int
+    fragments: tuple[tuple[str, str], ...]
+    semantics: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]
+    resources: tuple[tuple[str, tuple[tuple[str, str], ...], str | None], ...]
+
+
+class EpubDocumentCompactionError(RuntimeError):
+    """Raised when neutral-wrapper removal changes retained source evidence."""
+
+
+def compare_image_projection(document: RichDocument) -> ImageProjectionComparison:
+    """Compare retained image events with projected blocks by source provenance."""
+
+    event_identities = Counter(
+        (event.source_path, event.resource)
+        for event in document.events
+        if event.semantic == "image" and event.resource
+    )
+    block_identities = Counter(
+        (block.source_path, block.resource)
+        for block in document.blocks
+        if block.kind == "image" and block.resource
+    )
+
+    def expand(counter: Counter[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            identity
+            for identity, count in sorted(counter.items())
+            for _ in range(count)
+        )
+
+    return ImageProjectionComparison(
+        unprojected_events=expand(event_identities - block_identities),
+        unexpected_blocks=expand(block_identities - event_identities),
+    )
+
+
+def normalize_text(value: Any) -> str:
+    text = unicodedata.normalize("NFC", str(value or ""))
+    text = text.replace("\u00ad", "").replace("\u00a0", " ")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _local_tag_name(tag: Tag | str | None) -> str:
+    """Return the lowercase local name for HTML/XML namespaced tags."""
+
+    raw_name = tag.name if isinstance(tag, Tag) else tag
+    return str(raw_name or "").rsplit("}", 1)[-1].rsplit(":", 1)[-1].lower()
+
+
+def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
+    """Split normalized block text without dropping or duplicating characters."""
+
+    normalized = normalize_text(text)
+    if not normalized:
+        return ()
+    spans: list[RichSentenceSpan] = []
+    start = 0
+    for match in _SENTENCE_BOUNDARY_RE.finditer(normalized):
+        is_cjk_boundary = match.group("cjk_terminal") is not None
+        terminal_group = "cjk_terminal" if is_cjk_boundary else "ascii_terminal"
+        terminal_end = match.end(terminal_group)
+        next_start = match.end()
+        before = normalized[start:terminal_end]
+        after = normalized[next_start:]
+        if not is_cjk_boundary and _is_protected_boundary(before, after):
+            continue
+        spans.append(RichSentenceSpan(start=start, end=terminal_end))
+        start = next_start
+    spans.append(RichSentenceSpan(start=start, end=len(normalized)))
+    return tuple(span for span in spans if span.end > span.start)
+
+
+def _is_protected_boundary(before: str, after: str) -> bool:
+    if not after:
+        return False
+    next_word_match = re.match(
+        rf"[{re.escape(_CLOSING_PUNCTUATION)}“‘\s(\[{{]*([\w’'-]+)",
+        after,
+    )
+    next_word = next_word_match.group(1) if next_word_match else ""
+    terminal = before.rstrip(_CLOSING_PUNCTUATION)
+    if terminal.endswith(("!", "?")):
+        return False
+    if terminal.endswith("..."):
+        return bool(next_word and next_word[0].islower())
+    if next_word and next_word[0].islower():
+        return True
+
+    abbreviation_match = re.search(
+        r"(?:^|[\s(\[{\"'“‘])([A-Za-z](?:[A-Za-z.]*)?)\.$",
+        terminal,
+    )
+    abbreviation = abbreviation_match.group(1).lower() if abbreviation_match else ""
+    if not abbreviation:
+        return False
+    if abbreviation in _ALWAYS_PROTECTED_ABBREVIATIONS:
+        if abbreviation == "no":
+            return next_word.isdigit() or bool(next_word and next_word[0].islower())
+        # These abbreviations introduce material within the same sentence even
+        # when the example begins with a proper noun, acronym, or quotation.
+        return True
+    if abbreviation == "st":
+        # A street suffix ends the sentence even when the following sentence
+        # starts with a name ("on Main St. John arrived"). Keep saint/place
+        # names such as "St. John" and "St. Louis" together.
+        if re.search(
+            r"\b(?i:at|along|down|from|near|on|to|up)\s+"
+            r"(?:[A-Z0-9][A-Za-z0-9-]*\s+){1,3}St\.$",
+            terminal,
+        ):
+            # A following year/number is commonly part of a caption or address
+            # ("on 6th St. 1971"), not the start of a prose sentence.
+            return bool(next_word and next_word[0].isdigit())
+        return next_word.lower() not in _SENTENCE_STARTERS
+    if abbreviation in _TITLE_ABBREVIATIONS:
+        return next_word.lower() not in _SENTENCE_STARTERS
+    if abbreviation in _CORPORATE_ABBREVIATIONS:
+        return bool(next_word and next_word[0].islower())
+    if len(abbreviation) == 1:
+        return bool(next_word and next_word[0].isupper())
+    if re.fullmatch(r"(?:[a-z]\.)+[a-z]?", abbreviation):
+        return True
+    return False
+
+
+def _legacy_v7_inline_hidden_semantics(root: Tag) -> CssSemanticResult:
+    """Reproduce v7's literal inline-style hiding for migration evidence."""
+
+    hidden_tag_ids: set[int] = set()
+    for tag in (root, *root.find_all(True)):
+        style = str(tag.get("style") or "").replace(" ", "").lower()
+        if "display:none" not in style and "visibility:hidden" not in style:
+            continue
+        hidden_tag_ids.add(id(tag))
+        hidden_tag_ids.update(id(descendant) for descendant in tag.find_all(True))
+    return CssSemanticResult(
+        semantic_kinds_by_tag={},
+        display_none_tag_ids=frozenset(hidden_tag_ids),
+        visibility_hidden_tag_ids=frozenset(),
+        protected_tag_ids=frozenset(),
+        property_dispositions=(),
+    )
+
+
+def _extract_v7_sentence_stream(
+    root: Tag,
+    *,
+    document_path: str,
+    legacy_css: CssSemanticResult | None = None,
+) -> tuple[str, ...]:
+    """Project the pre-green-CSS sentence stream used by unit model v7."""
+
+    resolved_legacy_css = legacy_css or _legacy_v7_inline_hidden_semantics(root)
+    raw_blocks = _extract_rich_blocks(
+        root,
+        document_path=document_path,
+        tag_paths=_build_tag_paths(root),
+        css_semantics=resolved_legacy_css,
+    )
+    blocks = _assign_source_ranges(raw_blocks, document_path=document_path)
+    return tuple(sentence for block in blocks for sentence in block.sentences)
+
+
+def _ordered_unique_sentence_pairs(
+    previous: tuple[str, ...], current: tuple[str, ...]
+) -> tuple[tuple[int, int], ...]:
+    """Return unambiguous ordered anchors while allowing removed sentences."""
+
+    if not previous:
+        return ()
+    positions: defaultdict[str, list[int]] = defaultdict(list)
+    for index, sentence in enumerate(current):
+        positions[sentence].append(index)
+
+    forward: dict[int, int] = {}
+    cursor = -1
+    for old_index, sentence in enumerate(previous):
+        choices = positions.get(sentence, [])
+        choice_index = bisect_right(choices, cursor)
+        if choice_index >= len(choices):
+            continue
+        cursor = choices[choice_index]
+        forward[old_index] = cursor
+
+    backward: dict[int, int] = {}
+    cursor = len(current)
+    for old_index in range(len(previous) - 1, -1, -1):
+        choices = positions.get(previous[old_index], [])
+        choice_index = bisect_left(choices, cursor) - 1
+        if choice_index < 0:
+            continue
+        cursor = choices[choice_index]
+        backward[old_index] = cursor
+
+    return tuple(
+        (old_index, new_index)
+        for old_index, new_index in forward.items()
+        if backward.get(old_index) == new_index
+    )
+
+
+def _compact_neutral_spans(
+    root: Tag, *, protected_tag_ids: frozenset[int] = frozenset()
+) -> int:
+    """Unwrap text-only transparent spans with one bottom-up tree scan."""
+
+    tags = list(root.find_all(True))
+    transparent_subtrees: dict[int, bool] = {}
+    candidates: list[Tag] = []
+    for tag in reversed(tags):
+        attributes = {str(key).lower() for key in tag.attrs}
+        is_transparent = (
+            _local_tag_name(tag) == "span"
+            and id(tag) not in protected_tag_ids
+            and attributes <= _TRANSPARENT_SPAN_ATTRIBUTES
+            and all(
+                transparent_subtrees.get(id(child), False)
+                for child in tag.children
+                if isinstance(child, Tag)
+            )
+        )
+        transparent_subtrees[id(tag)] = is_transparent
+        if is_transparent:
+            candidates.append(tag)
+
+    compacted = 0
+    for candidate in candidates:
+        if candidate.parent is None:
+            continue
+        candidate.unwrap()
+        compacted += 1
+    if compacted:
+        root.smooth()
+    return compacted
+
+
+def _compaction_invariants(
+    root: Tag,
+    *,
+    document_path: str,
+    css_semantics: CssSemanticResult | None = None,
+) -> _CompactionInvariants:
+    resolved_css = css_semantics or CssSemanticResult.empty()
+    visible_text = _raw_visible_text(
+        root,
+        include_image_alt=False,
+        css_semantics=resolved_css,
+    )
+    fragments: list[tuple[str, str]] = []
+    semantics: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
+    resources: list[tuple[str, tuple[tuple[str, str], ...], str | None]] = []
+    for tag in root.find_all(True):
+        name = _local_tag_name(tag)
+        fragment = _tag_fragment(tag)
+        if fragment:
+            fragments.append((name, fragment))
+        parent = tag.parent if isinstance(tag.parent, Tag) else None
+        css_kinds = resolved_css.semantics_for(tag) - resolved_css.semantics_for(parent)
+        semantic_kinds = [
+            semantic
+            for semantic in (_SEMANTIC_TAGS.get(name), *sorted(css_kinds))
+            if semantic is not None
+        ]
+        for semantic in dict.fromkeys(semantic_kinds):
+            semantics.append((name, semantic, tuple(sorted(_attributes(tag).items()))))
+        resource_attributes = tuple(
+            (key, str(tag.get(key)))
+            for key in ("src", "href", "xlink:href")
+            if tag.get(key)
+        )
+        if resource_attributes:
+            resources.append(
+                (
+                    name,
+                    resource_attributes,
+                    _resource_value(tag, document_path=document_path),
+                )
+            )
+    return _CompactionInvariants(
+        visible_text_sha256=hashlib.sha256(visible_text.encode("utf-8")).hexdigest(),
+        visible_text_length=len(visible_text),
+        fragments=tuple(fragments),
+        semantics=tuple(semantics),
+        resources=tuple(resources),
+    )
+
+
+def _assert_compaction_invariants(
+    before: _CompactionInvariants,
+    after: _CompactionInvariants,
+) -> None:
+    if (
+        before.visible_text_length != after.visible_text_length
+        or before.visible_text_sha256 != after.visible_text_sha256
+    ):
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: visible text changed"
+        )
+    if before.fragments != after.fragments:
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: fragments changed"
+        )
+    if before.semantics != after.semantics:
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: semantics changed"
+        )
+    if before.resources != after.resources:
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: resources changed"
+        )
+
+
+def parse_epub_document(
+    content: bytes,
+    *,
+    document_path: str,
+    spine_index: int,
+    linear: bool = True,
+    stylesheet_loader: StylesheetLoader | None = None,
+) -> RichDocument:
+    """Parse one physical EPUB document through the canonical parser interface."""
+
+    soup, parser_mode, warnings = _parse_markup(content)
+    title_tag = soup.find("title")
+    document_title = normalize_text(title_tag.get_text(" ") if title_tag else "")
+    root = soup.find("body") or soup
+    css_semantics = resolve_css_semantics(
+        soup,
+        document_path=document_path,
+        stylesheet_loader=stylesheet_loader,
+    )
+
+    # Migration evidence and fragment diagnostics are path-sensitive. Compute
+    # the v7 sentence stream only when green CSS changes text visibility; for
+    # ordinary documents it is identical to the current sentence stream.
+    legacy_v7_css = _legacy_v7_inline_hidden_semantics(root)
+    legacy_hidden_ids = legacy_v7_css.display_none_tag_ids
+    current_hidden_ids = (
+        css_semantics.display_none_tag_ids | css_semantics.visibility_hidden_tag_ids
+    )
+    previous_sentences = (
+        _extract_v7_sentence_stream(
+            root,
+            document_path=document_path,
+            legacy_css=legacy_v7_css,
+        )
+        if legacy_hidden_ids != current_hidden_ids
+        else None
+    )
+    duplicate_fragments = _duplicate_fragments(root)
+    before_compaction = _compaction_invariants(
+        root,
+        document_path=document_path,
+        css_semantics=css_semantics,
+    )
+    _compact_neutral_spans(root, protected_tag_ids=css_semantics.protected_tag_ids)
+    after_compaction = _compaction_invariants(
+        root,
+        document_path=document_path,
+        css_semantics=css_semantics,
+    )
+    _assert_compaction_invariants(before_compaction, after_compaction)
+
+    tag_paths = _build_tag_paths(root)
+    semantic_counts, resources, events, dispositions = _document_events(
+        root,
+        document_path=document_path,
+        tag_paths=tag_paths,
+        css_semantics=css_semantics,
+    )
+    raw_blocks = _extract_rich_blocks(
+        root,
+        document_path=document_path,
+        tag_paths=tag_paths,
+        css_semantics=css_semantics,
+    )
+    source_visible_text = normalize_text(
+        _raw_visible_text(
+            root,
+            include_image_alt=False,
+            css_semantics=css_semantics,
+        )
+    )
+    if source_visible_text and not any(block.get("text") for block in raw_blocks):
+        raw_blocks.append(
+            {
+                "kind": "body",
+                "text": source_visible_text,
+                "source_path": "body",
+                "inline_spans": (),
+                "sentence_spans": split_sentence_spans(source_visible_text),
+                "source_fragment": None,
+            }
+        )
+    blocks = _assign_source_ranges(raw_blocks, document_path=document_path)
+    document_text = " ".join(block.text for block in blocks if block.text)
+    current_sentences = tuple(
+        sentence for block in blocks for sentence in block.sentences
+    )
+    if previous_sentences is None:
+        previous_sentences = current_sentences
+    previous_anchor_pairs = _ordered_unique_sentence_pairs(
+        previous_sentences,
+        current_sentences,
+    )
+    if previous_sentences and len(previous_anchor_pairs) < len(previous_sentences):
+        warnings.append("v7_sentence_map_partial")
+    warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
+    heading_title = next(
+        (
+            block.text
+            for block in blocks
+            if block.heading_level is not None and block.text
+        ),
+        None,
+    )
+    title = heading_title or document_title or None
+    return RichDocument(
+        document_path=document_path,
+        spine_index=spine_index,
+        linear=linear,
+        parser_mode=parser_mode,
+        status="parsed",
+        title=title,
+        text=document_text,
+        blocks=blocks,
+        events=tuple(events),
+        dispositions=tuple(dispositions),
+        semantic_counts=dict(sorted(semantic_counts.items())),
+        resources=tuple(sorted(resources)),
+        css_property_dispositions=css_semantics.property_dispositions,
+        warnings=tuple(warnings),
+        previous_unit_model_version=_PREVIOUS_UNIT_MODEL_VERSION,
+        previous_sentence_count=len(previous_sentences),
+        previous_sentence_anchor_pairs=previous_anchor_pairs,
+    )
+
+
+def failed_document(
+    *,
+    document_path: str,
+    spine_index: int,
+    linear: bool,
+    error: Exception,
+) -> RichDocument:
+    return RichDocument(
+        document_path=document_path,
+        spine_index=spine_index,
+        linear=linear,
+        parser_mode="failed",
+        status="failed",
+        title=None,
+        text="",
+        blocks=(),
+        events=(),
+        dispositions=(
+            SourceDisposition(
+                source_path="body",
+                tag="document",
+                disposition="failed",
+                reason="parse_error",
+            ),
+        ),
+        semantic_counts={},
+        resources=(),
+        warnings=("document_parse_failed",),
+        error=f"{type(error).__name__}: {str(error)[:1000]}",
+    )
+
+
+def _parse_markup(content: bytes) -> tuple[BeautifulSoup, str, list[str]]:
+    warnings: list[str] = []
+    try:
+        parser = etree.XMLParser(
+            recover=False,
+            resolve_entities=False,
+            no_network=True,
+            load_dtd=False,
+            huge_tree=False,
+        )
+        etree.fromstring(content, parser=parser)
+        # BeautifulSoup's XML builder drops indentation-only text nodes inside
+        # <pre>. After strict XML validation, use libxml2's HTML tree adapter:
+        # it preserves those nodes and source order like Calibre's strict
+        # prepared-DOM path. HTML5 tree construction remains the recovery path
+        # only; applying its adoption-agency rules to valid XHTML can move
+        # footnote-bearing paragraphs across their owning chapter.
+        with warnings_module.catch_warnings():
+            warnings_module.simplefilter("ignore", XMLParsedAsHTMLWarning)
+            soup = BeautifulSoup(content, "lxml")
+        if soup.find("body") is None:
+            raise ValueError("strict XHTML document has no body")
+        return soup, "xhtml", warnings
+    except (etree.XMLSyntaxError, ValueError) as exc:
+        warnings.append(f"strict_xhtml_failed:{type(exc).__name__}")
+        # Calibre's viewer preparation uses an HTML5 parser for malformed
+        # XHTML. Match that recovery model (including the adoption-agency
+        # algorithm for misnested links) instead of libxml2's HTML4 recovery.
+        with warnings_module.catch_warnings():
+            warnings_module.simplefilter("ignore", XMLParsedAsHTMLWarning)
+            recovered = BeautifulSoup(content, "html5lib")
+        return recovered, "html5_recovery", warnings
+
+
+def _attributes(tag: Tag) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for key, value in tag.attrs.items():
+        normalized_key = str(key).rsplit(":", 1)[-1].lower()
+        result[normalized_key] = (
+            " ".join(str(part) for part in value)
+            if isinstance(value, list)
+            else str(value)
+        )
+    return result
+
+
+def _exclusion_reason(tag: Tag) -> str | None:
+    name = _local_tag_name(tag)
+    if name in {"script", "noscript"}:
+        return "script"
+    if name == "style" or (
+        name == "link" and "stylesheet" in str(tag.get("rel") or "").lower()
+    ):
+        return "style"
+    if name == "nav":
+        nav_type = " ".join(
+            str(tag.get(key) or "") for key in ("epub:type", "type", "role")
+        ).lower()
+        classes = " ".join(tag.get("class") or []).lower()
+        if "toc" in nav_type or "navigation" in nav_type or "calibre_nav" in classes:
+            return "generated_navigation"
+    attrs = _attributes(tag)
+    if "hidden" in attrs or attrs.get("aria-hidden", "").lower() == "true":
+        return "hidden_content"
+    return None
+
+
+def _build_tag_paths(root: Tag) -> dict[int, str]:
+    paths: dict[int, str] = {id(root): "body"}
+
+    def walk(parent: Tag) -> None:
+        counts: Counter[str] = Counter()
+        for child in parent.children:
+            if not isinstance(child, Tag):
+                continue
+            name = _local_tag_name(child) or "unknown"
+            counts[name] += 1
+            fragment = str(child.get("id") or child.get("xml:id") or "").strip()
+            suffix = f"#{fragment}" if fragment else f":{counts[name]}"
+            paths[id(child)] = f"{paths[id(parent)]}/{name}{suffix}"
+            walk(child)
+
+    walk(root)
+    return paths
+
+
+def _is_body_text_node(node: Any) -> bool:
+    return isinstance(node, NavigableString) and not isinstance(
+        node, _NON_BODY_TEXT_NODES
+    )
+
+
+def _raw_visible_text(
+    tag: Tag,
+    *,
+    include_image_alt: bool = True,
+    css_semantics: CssSemanticResult | None = None,
+) -> str:
+    parts: list[str] = []
+    resolved_css = css_semantics or CssSemanticResult.empty()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, NavigableString):
+            if _is_body_text_node(node) and not resolved_css.is_visibility_hidden(
+                node.parent if isinstance(node.parent, Tag) else None
+            ):
+                parts.append(str(node))
+            return
+        if (
+            not isinstance(node, Tag)
+            or _exclusion_reason(node)
+            or resolved_css.is_display_none(node)
+        ):
+            return
+        name = _local_tag_name(node)
+        if name == "br":
+            if not resolved_css.is_visibility_hidden(node):
+                parts.append("\n")
+            return
+        if name in {"img", "image"}:
+            if include_image_alt and not resolved_css.is_visibility_hidden(node):
+                alt = str(node.get("alt") or "")
+                if alt:
+                    parts.append(alt)
+            return
+        for child in node.children:
+            walk(child)
+
+    walk(tag)
+    return "".join(parts)
+
+
+def _resource_value(tag: Tag, *, document_path: str) -> str | None:
+    for key in ("src", "href", "xlink:href"):
+        value = tag.get(key)
+        if not value:
+            continue
+        try:
+            return resolve_document_href(posixpath.dirname(document_path), str(value))
+        except ValueError:
+            return None
+    return None
+
+
+def _document_events(
+    root: Tag,
+    *,
+    document_path: str,
+    tag_paths: dict[int, str],
+    css_semantics: CssSemanticResult | None = None,
+) -> tuple[Counter[str], set[str], list[RichEvent], list[SourceDisposition]]:
+    resolved_css = css_semantics or CssSemanticResult.empty()
+    semantic_counts: Counter[str] = Counter()
+    resources: set[str] = set()
+    events: list[RichEvent] = []
+    dispositions: list[SourceDisposition] = []
+    text_offset = 0
+
+    def emit(kind: str, path: str, **payload: Any) -> None:
+        events.append(
+            RichEvent(order=len(events), kind=kind, source_path=path, **payload)
+        )
+
+    def walk(node: Any, parent_path: str) -> None:
+        nonlocal text_offset
+        if isinstance(node, NavigableString):
+            if not _is_body_text_node(node):
+                return
+            text = normalize_text(node)
+            if not text:
+                return
+            parent = node.parent if isinstance(node.parent, Tag) else None
+            if resolved_css.is_visibility_hidden(parent):
+                dispositions.append(
+                    SourceDisposition(
+                        source_path=f"{parent_path}/#text",
+                        tag="#text",
+                        disposition="excluded",
+                        reason="css_visibility_hidden",
+                        text_length=len(text),
+                    )
+                )
+                return
+            start = text_offset
+            text_offset += len(text)
+            dispositions.append(
+                SourceDisposition(
+                    source_path=f"{parent_path}/#text",
+                    tag="#text",
+                    disposition="retained",
+                    text_length=len(text),
+                )
+            )
+            emit("TEXT", parent_path, text_start=start, text_end=text_offset)
+            return
+        if not isinstance(node, Tag):
+            return
+        name = _local_tag_name(node)
+        path = tag_paths.get(id(node), f"{parent_path}/{name}")
+        reason = _exclusion_reason(node)
+        if resolved_css.is_display_none(node):
+            reason = "css_display_none"
+        if reason:
+            dispositions.append(
+                SourceDisposition(
+                    source_path=path,
+                    tag=name,
+                    disposition="excluded",
+                    reason=reason,
+                    text_length=len(normalize_text(_raw_visible_text(node))),
+                )
+            )
+            return
+        parent = node.parent if isinstance(node.parent, Tag) else None
+        css_kinds = resolved_css.semantics_for(node) - resolved_css.semantics_for(
+            parent
+        )
+        semantic_kinds = [
+            semantic
+            for semantic in (_SEMANTIC_TAGS.get(name), *sorted(css_kinds))
+            if semantic is not None
+        ]
+        semantic_kinds = list(dict.fromkeys(semantic_kinds))
+        if "image" in semantic_kinds:
+            if resolved_css.is_visibility_hidden(node):
+                dispositions.append(
+                    SourceDisposition(
+                        source_path=path,
+                        tag=name,
+                        disposition="excluded",
+                        reason="css_visibility_hidden",
+                    )
+                )
+                return
+            semantic_counts["image"] += 1
+            resource = _resource_value(node, document_path=document_path)
+            raw_resource = next(
+                (
+                    str(node.get(key))
+                    for key in ("src", "href", "xlink:href")
+                    if node.get(key)
+                ),
+                None,
+            )
+            if raw_resource and resource is None:
+                dispositions.append(
+                    SourceDisposition(
+                        source_path=path,
+                        tag=name,
+                        disposition="excluded",
+                        reason="unsafe_resource",
+                    )
+                )
+            else:
+                dispositions.append(
+                    SourceDisposition(
+                        source_path=path,
+                        tag=name,
+                        disposition="retained",
+                    )
+                )
+            if resource:
+                resources.add(resource)
+            emit("RESOURCE", path, semantic="image", resource=resource)
+            return
+
+        if "horizontal_rule" in semantic_kinds and resolved_css.is_visibility_hidden(
+            node
+        ):
+            dispositions.append(
+                SourceDisposition(
+                    source_path=path,
+                    tag=name,
+                    disposition="excluded",
+                    reason="css_visibility_hidden",
+                )
+            )
+            return
+
+        dispositions.append(
+            SourceDisposition(source_path=path, tag=name, disposition="retained")
+        )
+        for semantic in semantic_kinds:
+            semantic_counts[semantic] += 1
+        if "hard_break" in semantic_kinds:
+            emit("HARD_BREAK", path, semantic="hard_break")
+            return
+        if "horizontal_rule" in semantic_kinds:
+            emit("HORIZONTAL_RULE", path, semantic="horizontal_rule")
+            return
+        for semantic in semantic_kinds:
+            emit("OPEN_SEMANTIC", path, semantic=semantic)
+        if name.startswith("h") and len(name) == 2 and name[1].isdigit():
+            emit("OPEN_HEADING", path, semantic=f"heading_{name[1]}")
+        for child in node.children:
+            walk(child, path)
+        if name.startswith("h") and len(name) == 2 and name[1].isdigit():
+            emit("CLOSE_HEADING", path, semantic=f"heading_{name[1]}")
+        for semantic in reversed(semantic_kinds):
+            emit("CLOSE_SEMANTIC", path, semantic=semantic)
+
+    walk(root, "body")
+    return semantic_counts, resources, events, dispositions
+
+
+def _duplicate_fragments(root: Tag) -> tuple[str, ...]:
+    counts: Counter[str] = Counter()
+    for tag in root.find_all(True):
+        fragment = _tag_fragment(tag)
+        if fragment:
+            counts[fragment] += 1
+    return tuple(sorted(value for value, count in counts.items() if count > 1))
+
+
+def _normalize_raw_with_map(raw: str) -> tuple[str, list[int]]:
+    output: list[str] = []
+    boundaries = [0] * (len(raw) + 1)
+    for index, char in enumerate(raw):
+        boundaries[index] = len(output)
+        if char == "\u00ad":
+            boundaries[index + 1] = len(output)
+            continue
+        char = " " if char == "\u00a0" else char
+        if char.isspace():
+            if output and output[-1] != " ":
+                output.append(" ")
+            boundaries[index + 1] = len(output)
+            continue
+        output.append(char)
+        boundaries[index + 1] = len(output)
+    text = "".join(output).rstrip()
+    limit = len(text)
+    return text, [min(value, limit) for value in boundaries]
+
+
+def _preserve_raw_with_map(raw: str) -> tuple[str, list[int]]:
+    output: list[str] = []
+    boundaries = [0] * (len(raw) + 1)
+    for index, char in enumerate(raw):
+        boundaries[index] = len(output)
+        if char == "\u00ad":
+            boundaries[index + 1] = len(output)
+            continue
+        if char == "\r":
+            if index + 1 < len(raw) and raw[index + 1] == "\n":
+                boundaries[index + 1] = len(output)
+                continue
+            char = "\n"
+        elif char == "\u00a0":
+            char = " "
+        output.append(char)
+        boundaries[index + 1] = len(output)
+    return "".join(output), boundaries
+
+
+def _inline_content(
+    tag: Tag,
+    *,
+    document_path: str,
+    skip_nested_blocks: bool = False,
+    preserve_whitespace: bool = False,
+    css_semantics: CssSemanticResult | None = None,
+) -> tuple[str, tuple[RichInlineSpan, ...]]:
+    resolved_css = css_semantics or CssSemanticResult.empty()
+    raw_parts: list[str] = []
+    raw_length = 0
+    raw_spans: list[tuple[str, int, int, dict[str, str]]] = []
+
+    def append(value: str, *, semantic_kinds: Iterable[str] = ()) -> None:
+        nonlocal raw_length
+        normalized = unicodedata.normalize("NFC", value)
+        start = raw_length
+        raw_parts.append(normalized)
+        raw_length += len(normalized)
+        for semantic in semantic_kinds:
+            raw_spans.append((semantic, start, raw_length, {}))
+
+    def walk(
+        node: Any,
+        *,
+        is_root: bool = False,
+        active_native_semantics: frozenset[str] = frozenset(),
+    ) -> None:
+        nonlocal raw_length
+        if isinstance(node, NavigableString):
+            if not _is_body_text_node(node):
+                return
+            parent = node.parent if isinstance(node.parent, Tag) else None
+            if resolved_css.is_visibility_hidden(parent):
+                return
+            append(
+                str(node),
+                semantic_kinds=(
+                    resolved_css.semantics_for(parent) - active_native_semantics
+                ),
+            )
+            return
+        if (
+            not isinstance(node, Tag)
+            or _exclusion_reason(node)
+            or resolved_css.is_display_none(node)
+        ):
+            return
+        name = _local_tag_name(node)
+        if skip_nested_blocks and not is_root and name in _BLOCK_TAGS:
+            return
+        semantics = [
+            semantic
+            for semantic in (_INLINE_SEMANTICS.get(name),)
+            if semantic is not None
+        ]
+        start = raw_length
+        attributes: dict[str, str] = {}
+        if "link" in semantics:
+            epub_type = str(node.get("epub:type") or node.get("type") or "").strip()
+            role = str(node.get("role") or "").strip()
+            if "noteref" in epub_type.lower() or role.lower() == "doc-noteref":
+                semantics[semantics.index("link")] = "footnote_reference"
+        for attribute in ("href", "title", "role", "epub:type", "lang"):
+            value = node.get(attribute)
+            if value not in (None, ""):
+                attributes[attribute] = str(value)
+        covered_semantics = set(semantics)
+        if "footnote_reference" in covered_semantics:
+            covered_semantics.add("superscript")
+        child_native_semantics = active_native_semantics | frozenset(covered_semantics)
+        if name == "br":
+            if not resolved_css.is_visibility_hidden(node):
+                append("\n")
+        elif name not in {"img", "image"}:
+            for child in node.children:
+                walk(child, active_native_semantics=child_native_semantics)
+        end = raw_length
+        for semantic in semantics:
+            raw_spans.append((semantic, start, end, attributes))
+
+    walk(tag, is_root=True)
+    raw = "".join(raw_parts)
+    text, boundaries = (
+        _preserve_raw_with_map(raw)
+        if preserve_whitespace
+        else _normalize_raw_with_map(raw)
+    )
+    spans: list[RichInlineSpan] = []
+    for kind, raw_start, raw_end, attributes in raw_spans:
+        start = boundaries[min(raw_start, len(raw))]
+        end = boundaries[min(raw_end, len(raw))]
+        if kind != "hard_break" and end <= start:
+            continue
+        spans.append(
+            RichInlineSpan(kind=kind, start=start, end=end, attributes=attributes)
+        )
+    merged_spans: list[RichInlineSpan] = []
+    mergeable: dict[tuple[str, tuple[tuple[str, str], ...]], int] = {}
+    for span in sorted(spans, key=lambda item: (item.start, item.end, item.kind)):
+        if span.kind not in _CSS_INLINE_SEMANTICS:
+            merged_spans.append(span)
+            continue
+        key = (span.kind, tuple(sorted(span.attributes.items())))
+        previous_index = mergeable.get(key)
+        previous = merged_spans[previous_index] if previous_index is not None else None
+        if previous is not None and span.start <= previous.end:
+            merged_spans[previous_index] = RichInlineSpan(
+                kind=previous.kind,
+                start=previous.start,
+                end=max(previous.end, span.end),
+                attributes=previous.attributes,
+            )
+        else:
+            mergeable[key] = len(merged_spans)
+            merged_spans.append(span)
+    merged_spans.sort(key=lambda span: (span.start, -span.end, span.kind))
+    return text, tuple(merged_spans)
+
+
+def _tag_fragment(tag: Tag) -> str | None:
+    for attr in ("id", "xml:id", "name"):
+        value = tag.get(attr)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _extract_fragment(tag: Tag) -> str | None:
+    current: Tag | None = tag
+    while current is not None:
+        fragment = _tag_fragment(current)
+        if fragment:
+            return fragment
+        current = current.parent if isinstance(current.parent, Tag) else None
+
+    descendant = tag.find(
+        lambda candidate: isinstance(candidate, Tag)
+        and _tag_fragment(candidate) is not None
+    )
+    if isinstance(descendant, Tag):
+        return _tag_fragment(descendant)
+
+    # Calibre-generated books frequently place an empty named anchor directly
+    # before the visible heading it identifies. The anchor is not itself a
+    # reading block, so carry its fragment to the next block instead of losing
+    # the TOC boundary.
+    sibling = tag.previous_sibling
+    while sibling is not None:
+        if isinstance(sibling, NavigableString):
+            if _is_body_text_node(sibling) and str(sibling).strip():
+                break
+            sibling = sibling.previous_sibling
+            continue
+        if not isinstance(sibling, Tag):
+            sibling = sibling.previous_sibling
+            continue
+        fragment = _tag_fragment(sibling)
+        if fragment and not normalize_text(_raw_visible_text(sibling)):
+            return fragment
+        break
+    return None
+
+
+def _list_metadata(tag: Tag) -> tuple[str | None, int | None, int | None]:
+    item = tag if _local_tag_name(tag) == "li" else tag.find_parent("li")
+    if item is None:
+        return None, None, None
+    container = item.find_parent(["ol", "ul"])
+    if container is None:
+        return None, None, None
+    level = max(0, len(item.find_parents(["ol", "ul"])) - 1)
+    if _local_tag_name(container) == "ul":
+        return "unordered", level, None
+    try:
+        index = int(container.get("start", 1))
+    except (TypeError, ValueError):
+        index = 1
+    for sibling in container.find_all("li", recursive=False):
+        if sibling.get("value") is not None:
+            try:
+                index = int(sibling.get("value"))
+            except (TypeError, ValueError):
+                pass
+        if sibling is item:
+            break
+        index += 1
+    return "ordered", level, index
+
+
+def _block_semantic_role(tag: Tag, name: str) -> str | None:
+    if name in {
+        "address",
+        "aside",
+        "blockquote",
+        "dd",
+        "dt",
+        "figcaption",
+        "math",
+        "pre",
+        "td",
+        "th",
+    }:
+        return _SEMANTIC_TAGS.get(name, name)
+    for parent in tag.parents:
+        if not isinstance(parent, Tag):
+            continue
+        parent_name = _local_tag_name(parent)
+        if parent_name in {"blockquote", "figure", "table", "aside"}:
+            return _SEMANTIC_TAGS.get(parent_name, parent_name)
+    return None
+
+
+def _has_excluded_ancestor(tag: Tag, *, root: Tag) -> bool:
+    for parent in tag.parents:
+        if not isinstance(parent, Tag):
+            continue
+        if _exclusion_reason(parent):
+            return True
+        if parent is root:
+            break
+    return False
+
+
+def _is_css_display_excluded(
+    tag: Tag,
+    *,
+    root: Tag,
+    css_semantics: CssSemanticResult,
+) -> bool:
+    if css_semantics.is_display_none(tag):
+        return True
+    for parent in tag.parents:
+        if not isinstance(parent, Tag):
+            continue
+        if css_semantics.is_display_none(parent):
+            return True
+        if parent is root:
+            break
+    return False
+
+
+def _first_projected_text_order(
+    tag: Tag,
+    *,
+    dom_order: dict[int, int],
+    skip_nested_blocks: bool,
+) -> int:
+    for descendant in tag.descendants:
+        if not _is_body_text_node(descendant) or not normalize_text(descendant):
+            continue
+        current = descendant.parent
+        excluded = False
+        while isinstance(current, Tag) and current is not tag:
+            name = _local_tag_name(current)
+            if (
+                _exclusion_reason(current)
+                or name in {"img", "image"}
+                or (skip_nested_blocks and name in _BLOCK_TAGS)
+            ):
+                excluded = True
+                break
+            current = current.parent
+        if not excluded and current is tag:
+            return dom_order.get(id(descendant), dom_order.get(id(tag), 0))
+    return dom_order.get(id(tag), 0)
+
+
+def _extract_rich_blocks(
+    root: Tag,
+    *,
+    document_path: str,
+    tag_paths: dict[int, str],
+    css_semantics: CssSemanticResult | None = None,
+) -> list[dict[str, Any]]:
+    resolved_css = css_semantics or CssSemanticResult.empty()
+    result: list[dict[str, Any]] = []
+    dom_order = {id(node): index for index, node in enumerate(root.descendants)}
+    tags = list(root.find_all(True))
+    contains_leaf: set[int] = set()
+    for leaf in tags:
+        if (
+            _local_tag_name(leaf) not in _LEAF_BLOCK_TAGS
+            or _exclusion_reason(leaf)
+            or _has_excluded_ancestor(leaf, root=root)
+            or _is_css_display_excluded(
+                leaf,
+                root=root,
+                css_semantics=resolved_css,
+            )
+        ):
+            continue
+        for parent in leaf.parents:
+            if not isinstance(parent, Tag) or parent is root:
+                break
+            contains_leaf.add(id(parent))
+
+    claimed: set[int] = set()
+    for tag in tags:
+        name = _local_tag_name(tag)
+        if (
+            name in _IGNORED_TAGS
+            or _exclusion_reason(tag)
+            or _has_excluded_ancestor(tag, root=root)
+            or _is_css_display_excluded(
+                tag,
+                root=root,
+                css_semantics=resolved_css,
+            )
+        ):
+            continue
+        # Presentation blocks retain their own source identity even when a
+        # fallback text block owns an ancestor subtree. Otherwise a wrapper's
+        # visible text (including mixed text/image layouts) can suppress the
+        # descendant resource from the canonical projection.
+        if name in {"img", "image"}:
+            if resolved_css.is_visibility_hidden(tag):
+                continue
+            resource = _resource_value(tag, document_path=document_path)
+            if resource:
+                result.append(
+                    {
+                        "kind": "image",
+                        "text": "",
+                        "source_path": tag_paths.get(id(tag), "body/unknown"),
+                        "inline_spans": (),
+                        "sentence_spans": (),
+                        "source_fragment": _extract_fragment(tag),
+                        "resource": resource,
+                        "alt": str(tag.get("alt") or ""),
+                        "caption": _find_caption(tag),
+                        "_dom_order": dom_order.get(id(tag), 0),
+                    }
+                )
+            continue
+        if name == "hr":
+            if resolved_css.is_visibility_hidden(tag):
+                continue
+            result.append(
+                {
+                    "kind": "horizontal_rule",
+                    "text": "",
+                    "source_path": tag_paths.get(id(tag), "body/unknown"),
+                    "inline_spans": (),
+                    "sentence_spans": (),
+                    "source_fragment": _extract_fragment(tag),
+                    "_dom_order": dom_order.get(id(tag), 0),
+                }
+            )
+            claimed.add(id(tag))
+            continue
+        if any(
+            id(parent) in claimed for parent in tag.parents if isinstance(parent, Tag)
+        ):
+            continue
+        is_leaf = name in _LEAF_BLOCK_TAGS
+        has_nested_leaf = id(tag) in contains_leaf
+        is_fallback = name in _BLOCK_TAGS and not has_nested_leaf
+        if not is_leaf and not is_fallback:
+            continue
+        preserve_whitespace = name == "pre"
+        text, inline_spans = _inline_content(
+            tag,
+            document_path=document_path,
+            skip_nested_blocks=is_leaf and has_nested_leaf,
+            preserve_whitespace=preserve_whitespace,
+            css_semantics=resolved_css,
+        )
+        if not text:
+            continue
+        if not has_nested_leaf:
+            claimed.add(id(tag))
+        heading_level = (
+            int(name[1])
+            if name.startswith("h") and len(name) == 2 and name[1].isdigit()
+            else None
+        )
+        list_kind, list_level, list_index = _list_metadata(tag)
+        sentence_spans = (
+            ()
+            if heading_level is not None or preserve_whitespace
+            else split_sentence_spans(text)
+        )
+        result.append(
+            {
+                "kind": name,
+                "text": text,
+                "source_path": tag_paths.get(id(tag), "body/unknown"),
+                "inline_spans": inline_spans,
+                "sentence_spans": sentence_spans,
+                "heading_level": heading_level,
+                "source_fragment": _extract_fragment(tag),
+                "list_kind": list_kind,
+                "list_level": list_level,
+                "list_index": list_index,
+                "semantic_role": _block_semantic_role(tag, name),
+                "white_space": "pre" if preserve_whitespace else "normal",
+                "_dom_order": _first_projected_text_order(
+                    tag,
+                    dom_order=dom_order,
+                    skip_nested_blocks=is_leaf and has_nested_leaf,
+                ),
+            }
+        )
+    result.sort(key=lambda payload: int(payload.get("_dom_order") or 0))
+    for payload in result:
+        payload.pop("_dom_order", None)
+    return result
+
+
+def _assign_source_ranges(
+    raw_blocks: list[dict[str, Any]], *, document_path: str
+) -> tuple[RichBlock, ...]:
+    blocks: list[RichBlock] = []
+    cursor = 0
+    for payload in raw_blocks:
+        text = str(payload.get("text") or "")
+        start = cursor
+        end = start + len(text)
+        source_range = SourceTextRange(document=document_path, start=start, end=end)
+        blocks.append(RichBlock(source_range=source_range, **payload))
+        cursor = end + (1 if text else 0)
+    return tuple(blocks)
+
+
+def _find_caption(image: Tag) -> str | None:
+    figure = image.find_parent("figure")
+    if figure is not None:
+        caption = figure.find("figcaption")
+        if caption is not None:
+            text = normalize_text(_raw_visible_text(caption))
+            if text:
+                return text
+    sibling = image.find_next_sibling()
+    if isinstance(sibling, Tag) and _local_tag_name(sibling) in {"p", "span", "div"}:
+        text = normalize_text(_raw_visible_text(sibling))
+        if 0 < len(text) < 200:
+            return text
+    return None

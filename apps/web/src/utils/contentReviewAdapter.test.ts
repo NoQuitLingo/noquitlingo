@@ -12,7 +12,7 @@ vi.mock("../api/auth", () => authMock);
 import {
   abandonContentReviewSession,
   completeContentReviewSession,
-  getContentReviewQueue,
+  getPodcastContentReviewQueue,
   startContentReviewSession,
 } from "./contentReviewAdapter";
 
@@ -33,7 +33,7 @@ describe("contentReviewAdapter", () => {
       .mockResolvedValueOnce({ status: "abandoned" });
 
     const settings = { desktopRuntimeMode: "local-only" as const };
-    await getContentReviewQueue("reading_chapter", 20, settings);
+    await getPodcastContentReviewQueue(20, settings);
     await startContentReviewSession("12", settings);
     await completeContentReviewSession(
       {
@@ -41,7 +41,7 @@ describe("contentReviewAdapter", () => {
         reviewSessionId: "9",
         signalCount: 1,
         signals: [],
-        resultSummary: { source_id: "epub:book:0" },
+        resultSummary: { episode_id: "12" },
       },
       settings,
     );
@@ -55,7 +55,7 @@ describe("contentReviewAdapter", () => {
     );
 
     expect(authMock.apiGet).toHaveBeenCalledWith(
-      "/api/content-review/reading/queue?limit=20",
+      "/api/content-review/podcast/queue?limit=20",
     );
     expect(authMock.apiPost).toHaveBeenCalledWith(
       "/api/content-review/items/12/sessions",
@@ -67,7 +67,7 @@ describe("contentReviewAdapter", () => {
         review_session_id: "9",
         signal_count: 1,
         signals: [],
-        result_summary: { source_id: "epub:book:0" },
+        result_summary: { episode_id: "12" },
       },
     );
     expect(authMock.apiPost).toHaveBeenCalledWith(
@@ -86,7 +86,7 @@ describe("contentReviewAdapter", () => {
       items: [],
     });
 
-    await getContentReviewQueue("podcast_episode", 5);
+    await getPodcastContentReviewQueue(5);
 
     expect(authMock.apiGet).toHaveBeenCalledWith(
       "/api/content-review/podcast/queue?limit=5",

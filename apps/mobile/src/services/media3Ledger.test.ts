@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MEDIA3_DIAGNOSTIC_EVENT_TYPES,
+  MEDIA3_LEDGER_LOGGED_EVENT_TYPES,
   getContiguousMedia3LedgerAckSeq,
   getMedia3LedgerEventEpisodeId,
   getMedia3LedgerEventPositionSeconds,
@@ -47,8 +49,22 @@ describe("media3Ledger helpers", () => {
       true,
     );
     expect(
+      isActionableMedia3LedgerEvent({ type: "playback_failed" } as any),
+    ).toBe(true);
+    expect(
       isActionableMedia3LedgerEvent({ type: "session_player_command" } as any),
     ).toBe(false);
+  });
+
+  it("keeps native startup recovery visible after the JS thread resumes", () => {
+    expect(MEDIA3_DIAGNOSTIC_EVENT_TYPES.has("startup_stalled")).toBe(true);
+    expect(MEDIA3_DIAGNOSTIC_EVENT_TYPES.has("initial_source_fallback")).toBe(
+      true,
+    );
+    expect(MEDIA3_LEDGER_LOGGED_EVENT_TYPES.has("player_recovery_completed")).toBe(
+      true,
+    );
+    expect(MEDIA3_LEDGER_LOGGED_EVENT_TYPES.has("playback_failed")).toBe(true);
   });
 
   it("normalizes ledger position and episode identifiers", () => {

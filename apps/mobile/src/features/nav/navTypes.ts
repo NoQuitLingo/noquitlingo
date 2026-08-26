@@ -1,4 +1,8 @@
 import { type ComponentType } from "react";
+import type {
+  EpubContinueStackTransition,
+  EpubNextChapterHandoff,
+} from "@lumoralingo/shared";
 import {
   BookOpen,
   Headphones,
@@ -8,7 +12,11 @@ import {
 } from "lucide-react-native";
 
 export type DashboardView = "home" | "collection" | "source";
-export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type CollectionId =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
 export type SourceType = "epub" | "podcast" | "audiobook" | "comic" | "pdf";
 
 export type ContinueApiItem = {
@@ -43,35 +51,11 @@ export type ContinueApiItem = {
   playlist_name?: string | null;
   next_episode_id?: number | null;
   next_episode_title?: string | null;
+  next_chapter_handoff?: EpubNextChapterHandoff | null;
 };
 
 export type ContinueResponse = {
   items?: ContinueApiItem[];
-};
-
-export type EpubCatalogItem = {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-};
-
-export type EpubCatalogResponse = {
-  items?: EpubCatalogItem[];
-};
-
-export type ComicCatalogItem = {
-  id?: string;
-  filename?: string;
-  title?: string;
-  format?: string;
-  page_count?: number;
-  thumbnail_url?: string | null;
-  metadata?: Record<string, unknown> | null;
-};
-
-export type ComicCatalogResponse = {
-  source_type?: "comic" | "pdf";
-  items?: ComicCatalogItem[];
 };
 
 export type UnitItem = {
@@ -85,6 +69,14 @@ export type UnitItem = {
     total?: number | null;
     updated_at?: string | null;
   };
+  last_studied_at?: string | null;
+  study_progress?: {
+    current_index?: number | null;
+    total?: number | null;
+    studied_count?: number | null;
+    clear_count?: number | null;
+    unclear_count?: number | null;
+  } | null;
 };
 
 export type EpubUnitsWithStatusResponse = {
@@ -131,6 +123,9 @@ export type ContinueItem = {
   icon: ComponentType<{ size?: number; color?: string }>;
   sourceCollectionId?: CollectionId;
   sourceId?: string;
+  stackedItems?: ContinueItem[];
+  stackCount?: number;
+  stackTransition?: EpubContinueStackTransition;
 };
 
 export type LearningMode = {
@@ -152,8 +147,8 @@ export const COLLECTION_META: Record<
 > = {
   reading: {
     title: "Reading Sources",
-    subtitle: "EPUB books and articles",
-    description: "Choose a source, then open reading or sentence workflows.",
+    subtitle: "EPUB and PDF books",
+    description: "Choose an EPUB or PDF, then open its reading workflow.",
     icon: BookOpen,
   },
   podcast: {
@@ -170,8 +165,8 @@ export const COLLECTION_META: Record<
   },
   "visual-reading": {
     title: "Visual Reading",
-    subtitle: "PDFs, comics, and image stories",
-    description: "PDFs and image-based stories with saved page progress.",
+    subtitle: "Comics and image stories",
+    description: "Image-based stories with saved page progress.",
     icon: BookOpen,
   },
 };

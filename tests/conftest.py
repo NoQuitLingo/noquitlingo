@@ -1,46 +1,72 @@
-import nest_asyncio
-import sys
-import pytest
 import asyncio
+import os
+from pathlib import Path
+from tempfile import gettempdir
+from typing import AsyncGenerator
 
-# Apply nest_asyncio to allow nested event loops (required for TestClient/AsyncClient on Windows)
-nest_asyncio.apply()
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from typing import AsyncGenerator  # noqa: E402
-from httpx import AsyncClient, ASGITransport  # noqa: E402
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-import os  # noqa: E402
-
-# FORCE Test Database via Environment Variable (Must be done before app imports)
-# Use SQLite for portable testing in CI/Sandbox
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+# FORCE an isolated test database before app imports. A process-specific file keeps
+# concurrent pytest-xdist workers and simultaneous local runs from racing over one
+# SQLite schema while still allowing services with independent engines to share it.
+TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
-from app.core.db import Base, get_db  # noqa: E402
-import app.models.orm  # noqa: E402
-from app.main import app  # noqa: E402
+_PROVIDER_CREDENTIAL_ENV_NAMES = (
+    "DEEPSEEK_API_KEY",
+    "MINIMAX_API_KEY",
+    "GEMINI_API_KEY",
+    "DASHSCOPE_API_KEY",
+)
 
 
-# FORCE Test Database
-# Use SQLite for portable testing in CI/Sandbox
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+def _remove_test_database_files() -> None:
+    for suffix in ("", "-shm", "-wal"):
+        try:
+            Path(f"{TEST_DATABASE_PATH}{suffix}").unlink(missing_ok=True)
+        except OSError:
+            # A separately constructed app engine may still own a Windows handle.
+            # The process-specific temp path prevents that file from being reused.
+            pass
 
-# Handle Windows Event Loop Policy globally
-if sys.platform == "win32":
-    # Use SelectorEventLoop explicitly to avoid Proactor issues with some drivers/tests
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    pass
 
-# Override global settings
-# Override global settings
-# settings.DATABASE_URL = TEST_DATABASE_URL (Already handled via env var)
+_remove_test_database_files()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Keep the external-free gate independent from local provider credentials."""
+
+    mark_expression = config.getoption("markexpr") or ""
+    if "not external" not in mark_expression:
+        return
+    for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
+        os.environ[name] = ""
+
+
+@pytest.fixture
+def fast_aui_streaming(monkeypatch):
+    """Preserve AUI scheduling without paying demo presentation delays."""
+
+    from app.services.aui import timing as aui_timing
+
+    async def skip_delay(_seconds: float) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(aui_timing, "delay", skip_delay)
 
 
 @pytest.fixture(scope="session")
 async def db_engine():
     """Create async engine and tables once per session."""
+    from app.core import db as app_db
+    import app.models.orm  # noqa: F401
+
+    Base = app_db.Base
+
     # SQLite-specific args
     connect_args = {"check_same_thread": False} if "sqlite" in TEST_DATABASE_URL else {}
 
@@ -56,9 +82,12 @@ async def db_engine():
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
-    yield engine
-
-    await engine.dispose()
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+        await app_db.engine.dispose()
+        _remove_test_database_files()
 
 
 @pytest.fixture
@@ -68,12 +97,25 @@ async def db_session(db_engine) -> AsyncGenerator[AsyncSession, None]:
     Rolls back the transaction at the end to ensure isolation.
     """
     connection = await db_engine.connect()
-    transaction = await connection.begin()
+    if db_engine.url.get_backend_name() == "sqlite":
+        # SQLite defers BEGIN until the first write. A nested SAVEPOINT can
+        # otherwise become the outer transaction and commit test data when it
+        # is released. Start the transaction explicitly so fixture rollback
+        # remains authoritative for services that use begin_nested().
+        await connection.exec_driver_sql("BEGIN")
+        transaction = connection.get_transaction()
+        assert transaction is not None
+    else:
+        transaction = await connection.begin()
 
     session_factory = async_sessionmaker(
         bind=connection, class_=AsyncSession, expire_on_commit=False, autoflush=False
     )
     session = session_factory()
+    # Keep the Session transaction aligned with the externally managed
+    # connection transaction. Services can then detect that the caller already
+    # owns a transaction instead of trying to open a second SQLite transaction.
+    await session.begin()
 
     yield session
 
@@ -88,6 +130,8 @@ async def client(db_session) -> AsyncGenerator[AsyncClient, None]:
     """
     FastAPI Test Client with overridden DB dependency.
     """
+    from app.core.db import get_db
+    from app.main import app
 
     async def override_get_db():
         yield db_session

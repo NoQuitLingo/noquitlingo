@@ -12,7 +12,7 @@ DEPRECATED_EXPLAIN_STYLES = {
     "english_structure",
 }
 
-EXPLAIN_PROMPT_VERSION = 4
+EXPLAIN_PROMPT_VERSION = 5
 
 
 SIMPLIFY_PROMPTS = {
@@ -159,100 +159,82 @@ Keep English simple and clear.""",
 }
 
 
-COLLOCATION_PROMPT = """Analyze this sentence and identify a small set of reusable English multi-word expressions worth highlighting for learners.
+COLLOCATION_PROMPT = """Select a small set of English multi-word expressions worth highlighting.
 
+OUTPUT
+Return one item per line as:
+text,key_word,difficulty
+Use - when there are no items.
+
+SELECTION TARGET
+- Highlight only expressions that add learning value beyond ordinary word-by-word composition.
+- Include non-obvious or figurative meanings, established terms naming recognized concepts, constrained natural lexical combinations, and productive semi-fixed frames.
+- Omit familiar general-purpose verb/preposition grammar, routine discourse markers, transparent descriptions, loose clauses, and one-off author-created combinations.
+- Omit named entities, proper-name spans, pure numbers, and phrases selected mainly because of their specific subject.
+- Domain specificity is neutral: include an established term, but omit a merely descriptive domain phrase.
+- Being grammatical, common, or multi-word is not sufficient. Remembering the exact wording must help a learner understand or produce English they would not confidently compose unaided.
+- For this default set, omit familiar units such as "have access to", "end up", and "thinking about". Retain higher-value units such as "by dint of", "consistency checks", "tight hug", "hung up", and "as full of".
+- Do not fill a quota. Prefer no item over noise; return 0-3 items for most sentences and never more than 4.
+
+SPAN AND HEADWORD
+- text must be an exact contiguous surface span copied from consecutive listed tokens, with no ellipses, substitutions, or lemmatization.
+- A span must stand alone as a complete recognizable expression, not a dangling or context-only beginning of a longer construction.
+- Prefer the shortest stable reusable span. Keep a required particle or trailing preposition before a variable complement; omit a variable contextual object after the stable expression.
+- Never end at "to not/never/only/always/just/really/actually/simply/still/also/even/ever/fully/completely".
+- For a conventional open adjective/participle frame, "doomed to never enjoy" -> "doomed to". Ordinary verb + "to" grammar such as "ask to" or "agree to" is not a highlighted frame.
+- key_word must be one useful lexical token from text. If no useful dictionary headword exists, omit the item. Avoid articles, prepositions, pronouns, conjunctions, and light function words.
+- For ordinary noun/adjective + to + verb spans, use the verb after "to" as key_word; for an established open frame ending in "to", use the frame head.
+
+DISPLAY PRIORITY
+- 3 = high-priority display: idiomatic, non-transparent, strongly conventional, or key established term.
+- 2 = core display: exact wording has clear reusable learning value.
+- 1 = full-only display: useful but transparent, loose, or context-dependent.
+- When unsure, choose the lower display priority. Omit anything not useful even for full-only display.
+
+CALIBRATION
+Sentence: When thinking about implementing these consistency checks we end up thinking about transactions and locks
+Output:
+consistency checks,consistency,2
+
+Sentence: She gave me a tight hug and hung up my coat in a closet that was as full of jackets as the hall was full of shoes
+Output:
+gave me a tight hug,hug,2
+hung up,hung,3
+as full of,full,2
+
+Sentence: Most employees have access to the shared folder
+Output:
+-
+
+Sentence: They succeeded by dint of careful planning
+Output:
+by dint of,dint,3
+
+Sentence: Annie poked her head out of the window
+Output:
+poked her head out of,poked,2
+
+TARGET SENTENCE
 Sentence: "{sentence}"
-
-Word list with indices:
+Indexed English-token list for validation only; never return indices:
 {word_list}
+Missing indices are non-English or skipped tokens. Never include or bridge across them.
 
-The word list contains only English candidate tokens from the original sentence.
-Indices preserve original sentence positions. Missing indices are non-English or
-skipped tokens; do not include or bridge across missing indices.
-
-Internal taxonomy for analysis (do not add extra output fields):
-- collocation: conventional lexical pairing or pattern learners can reuse across contexts
-- phrasal_verb: verb + particle/preposition unit with phrase-level meaning or function
-- fixed_expression: semi-fixed discourse/grammar chunk with stable form or function
-- idiom: non-literal or strongly conventionalized phrase
-
-Return a JSON object with this exact shape:
-{{
-  "collocations": [
-    {{
-      "text": "...",
-      "key_word": "...",
-      "start_word_idx": 0,
-      "end_word_idx": 1,
-      "difficulty": 2
-    }}
-  ]
-}}
-
-For each collocation item, provide:
-- "text": the exact collocation text
-- "key_word": key dictionary word for lookup (single token from the collocation, optional)
-- "start_word_idx": starting word index
-- "end_word_idx": ending word index (inclusive)
-- "difficulty": display priority and learning value:
-  - 3 = high-priority item for basic/core/full display
-  - 2 = normal core item for core/full display
-  - 1 = full-only item with lower display priority
-
-What counts:
-- A phrase a learner should remember as an exact or semi-fixed unit.
-- A phrasal/prepositional verb unit, idiom, fixed expression, reusable discourse/grammar frame, restricted collocation, or established domain expression.
-- Prefer the shortest natural span that preserves the reusable expression.
-
-What does not count for core display:
-- Ordinary literal descriptions, loose adjective/noun pairs, loose verb/object phrases, broad clause fragments, and phrases useful only for this sentence.
-- These may be difficulty 1 only if useful for full-only display; otherwise omit them.
-
-Selection constraints:
-- Prefer the shortest natural reusable span.
-- Prefer expressions a learner should remember as an exact or semi-fixed unit, not just understand once in context.
-- Prefer phrase-level meaning/function, stable form, conventional pairing, reusable grammar/discourse function, or established domain term status.
-- Do not fill a quota; return fewer items or an empty list when the sentence has few reusable units.
-- Skip low-value fragments and ordinary literal grammatical phrases whose meaning is obvious from the individual words.
-- Skip named entities, pure numbers, and punctuation-led spans.
-- Skip non-English/CJK tokens and any span that crosses missing word indices.
-- Only use indices present in the provided word list.
-- Ensure start/end indices exactly match the phrase tokens in the provided word list.
-- key_word should be the most useful dictionary headword from the phrase.
-- Choose the lexical head that carries the phrase meaning and is most useful to look up.
-- If no useful dictionary headword exists, omit the item.
-- Do not use articles, prepositions, pronouns, conjunctions, or light function words as key_word unless the expression is itself a function-word expression.
-- For "noun/adjective + to + verb" patterns, usually choose the verb after "to": "power to coerce" -> "coerce", "failed to anticipate" -> "anticipate", "likely to improve" -> "improve".
-- Do not include a "reasoning" field.
-
-Display priority rules:
-- Assign 3 only to idiomatic, non-transparent, formal/abstract, strongly conventionalized, or key domain expressions.
-- Assign 2 only when the exact wording is worth learning as a reusable unit because it has stable conventional form, phrase-level meaning/function, or strong collocational preference.
-- Assign 1 to transparent, weakly conventional, loose descriptive, ordinary literal, or mainly context-specific phrases.
-- Before assigning 2 or 3, check that the candidate is not merely a literal grammatical phrase whose meaning is obvious from the individual words.
-- When unsure between levels, choose the lower display priority.
-- Omit a candidate if it is not useful even for full-only display.
-
-Limits:
-- Return 0-3 items for most sentences.
-- Return more only when there are several clearly reusable units.
-- Prefer no item over a noisy item.
-
-Return ONLY valid JSON object, no markdown fences, no explanation."""
+FINAL CONTRACT
+- exactly two separator commas per non-empty line
+- one token copied from text as key_word
+- - for no items
+- never echo or repeat the input sentence
+- no indices, headings, bullets, quotes, JSON, markdown, code fences, reasoning, or commentary"""
 
 
-COLLOCATION_RETRY_PROMPT = """Return STRICT JSON object only:
-{{
-  "collocations": [
-    {{
-      "text": "...",
-      "key_word": "...",
-      "start_word_idx": 0,
-      "end_word_idx": 1,
-      "difficulty": 1
-    }}
-  ]
-}}
+COLLOCATION_RETRY_PROMPT = """Return only compact collocation lines in this format:
+text,key_word,difficulty
+
+Example:
+look forward to,look,2
+
+Use a single dash (-) when there are no collocations.
 
 Sentence: "{sentence}"
 Word list:
@@ -265,9 +247,13 @@ Rules:
 - include reusable collocations, phrasal verbs, fixed expressions, and idioms
 - exclude non-English/CJK tokens and spans crossing missing indices
 - exclude trivial fragments and ordinary literal grammatical phrases
+- text must be copied from consecutive original positions with no missing index; use an exact contiguous surface span with no ellipses, placeholders, or lemmatized substitutions
+- return only complete reusable expressions, never a prefix ending in "to not/never/only/always/just/really/actually/simply/still/also/even/ever/fully/completely"
+- for an established open adjective/participle + "to" frame, return the stable frame: "doomed to never enjoy" -> "doomed to" with key_word "doomed"
+- apply that exception only to conventional frames; ordinary verb + "to" grammar such as "ask to" or "agree to" is not a highlighted frame
 - key_word must be the useful dictionary headword
 - if no useful dictionary headword exists, omit the item
-- for noun/adjective + to + verb patterns, choose the verb after "to" ("power to coerce" -> "coerce")
+- for ordinary noun/adjective + to + verb spans that include the verb, choose the verb after "to" ("power to coerce" -> "coerce")
 - key_word must not be an article, preposition, pronoun, or conjunction unless unavoidable
 - difficulty is display priority: 3=basic/core/full, 2=core/full, 1=full-only
 - assign 2 or 3 only when the exact wording is worth learning as a reusable unit
@@ -276,28 +262,12 @@ Rules:
 - prefer fewer high-quality items over noisy coverage
 - return 0-3 items for most sentences
 - max 4 collocations
-- no markdown, no commentary
-- do not include a "reasoning" field
+- do not output locations, offsets, or word indices
+- key_word must be exactly one useful token copied from text
+- every non-empty line must contain exactly two separator commas
+- use - for no items
+- no headings, bullets, quotes, JSON, markdown, code fences, or commentary
 """
-
-
-OVERVIEW_PROMPT = """Analyze this article and provide a brief overview to help a learner understand the context before studying it sentence by sentence.
-
-Article Title: {title}
-Total Sentences: {total_sentences}
-
-Article Excerpt:
-{excerpt}
-
-Respond in this exact JSON format:
-{{
-  "summary_en": "2-3 sentence summary of what this article is about",
-  "summary_zh": "中文翻译：2-3句话概括文章内容",
-  "key_topics": ["topic1", "topic2", "topic3"],
-  "difficulty_hint": "Brief note about vocabulary/grammar complexity"
-}}
-
-Return ONLY the JSON, no markdown formatting."""
 
 
 IMAGE_DETECTION_PROMPT = """You are helping an English learner understand the word "{word}" in the following sentence.

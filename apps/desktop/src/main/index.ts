@@ -69,9 +69,10 @@ import { buildManagedBackendContentEnv } from "./managedBackendEnv";
 import { buildManagedDictionaryEnv } from "./managedDictionaryEnv";
 import { createManagedDictionaryServiceController } from "./managedDictionaryService";
 import {
+  createDesktopSettingsStore,
   normalizeDictionaryArtifactDirFromSettings,
   readDesktopSettingsSnapshotFromPath,
-  writeDesktopSettingsSnapshotToPath,
+  type DesktopSettingsStore,
 } from "./desktopSettings";
 import {
   createDesktopProfileStore,
@@ -96,9 +97,9 @@ let isQuitting = false;
 let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
 let desktopProfileStore: DesktopProfileStore | null = null;
+let desktopSettingsStore: DesktopSettingsStore | null = null;
 
-const LINUX_SANDBOX_RUNTIME_REPORT_FILE =
-  "linux-sandbox-runtime-report.json";
+const LINUX_SANDBOX_RUNTIME_REPORT_FILE = "linux-sandbox-runtime-report.json";
 const LINUX_SANDBOX_NAMESPACE_NAMES = [
   "user",
   "pid",
@@ -209,10 +210,32 @@ function resolveMainWindowIconPath(): string | undefined {
 }
 
 function readDesktopSettingsSnapshot() {
-  return readDesktopSettingsSnapshotFromPath(
-    getDesktopSettingsPath(),
-    logDesktop,
+  return (
+    desktopSettingsStore?.readSettingsSnapshot() ??
+    readDesktopSettingsSnapshotFromPath(getDesktopSettingsPath(), logDesktop)
   );
+}
+
+function getDesktopSettingsStore(): DesktopSettingsStore {
+  if (!desktopSettingsStore) {
+    desktopSettingsStore = createDesktopSettingsStore({
+      settingsPath: getDesktopSettingsPath(),
+      logDesktop,
+      onDidCommit: async (previousSettings, nextSettings) => {
+        try {
+          await applyManagedBackendSettingsChange(
+            previousSettings,
+            nextSettings,
+          );
+        } catch (error) {
+          logDesktop(
+            `Desktop settings were committed, but managed services could not apply them: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    });
+  }
+  return desktopSettingsStore;
 }
 
 function getDesktopProfileStore(): DesktopProfileStore {
@@ -276,7 +299,8 @@ function resolveBundledComicArchiveToolPath(): string {
 function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
   const snapshot = readDesktopSettingsSnapshot();
   const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
-  const configuredArtifactDir = normalizeDictionaryArtifactDirFromSettings(snapshot);
+  const configuredArtifactDir =
+    normalizeDictionaryArtifactDirFromSettings(snapshot);
   const localOnlyDefaultArtifactDir =
     snapshot.desktopRuntimeMode === "local-only"
       ? getDesktopLocalDictionaryArtifactsPath()
@@ -788,13 +812,15 @@ async function applyManagedBackendSettingsChange(
   }
 
   if (dictionaryEnvironmentChanged) {
-    const dictionaryMode = managedDictionaryServiceController.getDictionaryMode();
+    const dictionaryMode =
+      managedDictionaryServiceController.getDictionaryMode();
     if (dictionaryMode !== "off" && dictionaryMode !== "external") {
       logDesktop(
         `Desktop dictionary settings changed. Reloading managed dictionary service (${dictionaryMode}) to apply updated artifact environment.`,
       );
       await managedDictionaryServiceController.stop();
-      const startupIssue = await managedDictionaryServiceController.startIfNeeded();
+      const startupIssue =
+        await managedDictionaryServiceController.startIfNeeded();
       if (startupIssue) {
         logDesktop(
           `Managed dictionary restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
@@ -948,12 +974,21 @@ function applyPermissionSecurity(win: BrowserWindow): void {
 
 function getRuntimeInfo(): RuntimeInfo {
   const snapshot = readDesktopSettingsSnapshot();
+  const backendMode = managedBackendController.getBackendMode();
   const backendBaseUrl = getEffectiveBackendBaseUrl();
+  const managedBackendBaseUrl = managedBackendController.getBackendBaseUrl();
+  const localContentBaseUrl =
+    backendMode !== "off" && isLoopbackHttpUrl(managedBackendBaseUrl)
+      ? managedBackendBaseUrl
+      : undefined;
   const dictionaryBaseUrl =
     managedDictionaryServiceController.getDictionaryBaseUrl();
-  const configuredContentRoot = normalizeContentDownloadDirFromSettings(snapshot);
+  const configuredContentRoot =
+    normalizeContentDownloadDirFromSettings(snapshot);
   const inheritedContentRoot =
-    typeof process.env.CONTENT_ROOT === "string" ? process.env.CONTENT_ROOT.trim() : "";
+    typeof process.env.CONTENT_ROOT === "string"
+      ? process.env.CONTENT_ROOT.trim()
+      : "";
   return {
     platform: process.platform,
     appVersion: app.getVersion(),
@@ -961,9 +996,10 @@ function getRuntimeInfo(): RuntimeInfo {
     cloudSyncEnabled: snapshot.cloudSyncEnabled,
     localMergeRequired: snapshot.localMergeRequired,
     recoveryFallback: false,
-    backendMode: managedBackendController.getBackendMode(),
+    backendMode,
     backendBaseUrl,
     backendIsLocal: isLoopbackHttpUrl(backendBaseUrl),
+    localContentBaseUrl,
     contentRoot: configuredContentRoot || inheritedContentRoot || undefined,
     dictionaryMode: managedDictionaryServiceController.getDictionaryMode(),
     dictionaryBaseUrl,
@@ -1336,22 +1372,19 @@ ipcMain.handle(IPC_CHANNELS.localProfileGet, (event) => {
   }
 });
 
-ipcMain.handle(
-  IPC_CHANNELS.localProfileEnsure,
-  (event, request: unknown) => {
-    assertTrustedIpcSender(event, IPC_CHANNELS.localProfileEnsure);
-    try {
-      return getDesktopProfileStore().ensureLocalProfile(
-        isRecord(request) ? request : {},
-      );
-    } catch (error) {
-      logDesktop(
-        `Failed to ensure local profile: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return null;
-    }
-  },
-);
+ipcMain.handle(IPC_CHANNELS.localProfileEnsure, (event, request: unknown) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.localProfileEnsure);
+  try {
+    return getDesktopProfileStore().ensureLocalProfile(
+      isRecord(request) ? request : {},
+    );
+  } catch (error) {
+    logDesktop(
+      `Failed to ensure local profile: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+});
 
 ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
   assertTrustedIpcSender(_event, IPC_CHANNELS.upsertTask);
@@ -1389,29 +1422,36 @@ ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, (event) => {
   return readDesktopSettingsSnapshot();
 });
 
+async function commitDesktopSettingsPatch(rawPatch: unknown) {
+  if (!isRecord(rawPatch)) {
+    return null;
+  }
+
+  try {
+    return await getDesktopSettingsStore().patchSettingsSnapshot(rawPatch);
+  } catch (error) {
+    logDesktop(
+      `Failed to patch desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
+ipcMain.handle(
+  IPC_CHANNELS.patchSettingsSnapshot,
+  async (event, rawPatch: unknown) => {
+    assertTrustedIpcSender(event, IPC_CHANNELS.patchSettingsSnapshot);
+    return commitDesktopSettingsPatch(rawPatch);
+  },
+);
+
+// Compatibility for older preload bundles. Full replacement is intentionally
+// unavailable; all renderer writes merge through the serialized patch store.
 ipcMain.handle(
   IPC_CHANNELS.saveSettingsSnapshot,
-  async (_event, rawSettings: unknown) => {
-    assertTrustedIpcSender(_event, IPC_CHANNELS.saveSettingsSnapshot);
-    if (!isRecord(rawSettings)) {
-      return false;
-    }
-
-    try {
-      const previousSettings = readDesktopSettingsSnapshot();
-      const settingsPath = getDesktopSettingsPath();
-      const nextSettings = await writeDesktopSettingsSnapshotToPath(
-        settingsPath,
-        rawSettings,
-      );
-      await applyManagedBackendSettingsChange(previousSettings, nextSettings);
-      return true;
-    } catch (error) {
-      logDesktop(
-        `Failed to write desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return false;
-    }
+  async (event, rawSettings: unknown) => {
+    assertTrustedIpcSender(event, IPC_CHANNELS.saveSettingsSnapshot);
+    return Boolean(await commitDesktopSettingsPatch(rawSettings));
   },
 );
 

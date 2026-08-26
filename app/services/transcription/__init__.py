@@ -97,7 +97,8 @@ def get_default_engine(
             except ImportError as e:
                 raise ImportError(
                     "Local transcription dependencies (faster-whisper) not found. "
-                    "Please install with 'pip install .[local-asr]' or switch TRANSCRIPTION_LOCAL_ENGINE=sensevoice."
+                    "Please install with 'uv sync --extra local-asr-faster-whisper' "
+                    "or switch TRANSCRIPTION_LOCAL_ENGINE=sensevoice."
                 ) from e
         else:
             try:
@@ -108,7 +109,8 @@ def get_default_engine(
                 # Provide a clear error if optional dependencies are missing
                 raise ImportError(
                     "Local transcription dependencies (funasr, torch) not found. "
-                    "Please install with 'pip install .[local-asr]' or configure a Remote URL."
+                    "Please install with 'uv sync --extra local-asr-sensevoice' "
+                    "or configure a Remote URL."
                 ) from e
 
     return _default_engine

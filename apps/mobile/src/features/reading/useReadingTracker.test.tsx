@@ -1,5 +1,10 @@
 import React from "react";
-import { act, cleanup, render, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  cleanup,
+  render,
+  waitFor,
+} from "@testing-library/react-native/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { contentProgressApi } = vi.hoisted(() => ({
@@ -108,6 +113,37 @@ describe("useReadingTracker", () => {
     contentProgressApi.postActivity.mockResolvedValue({ status: "ok" });
   });
 
+  it("does not start ordinary Reading progress or activity for a Review-owned route", async () => {
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Article Review",
+        sentences: ["A.", "B."],
+        sourceType: "epub",
+        enabled: false,
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    const view = renderHookHarness(Harness);
+    await act(async () => {
+      vi.advanceTimersByTime(65_000);
+      trackerApi.onSentenceView(1, { immediate: true });
+      trackerApi.onWordClick();
+      trackerApi.onInteraction();
+      visibilityCallback?.(false);
+      await flushPromises();
+      view.unmount();
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+    expect(contentProgressApi.postActivity).not.toHaveBeenCalled();
+  });
+
   it("saves sentence anchors through content progress instead of reading sessions", async () => {
     let trackerApi!: ReturnType<typeof useReadingTracker>;
 
@@ -197,7 +233,9 @@ describe("useReadingTracker", () => {
       anchor: { kind: "sentence"; index: number };
       updated_at: string;
     }>();
-    contentProgressApi.putProgress.mockImplementationOnce(() => firstPut.promise);
+    contentProgressApi.putProgress.mockImplementationOnce(
+      () => firstPut.promise,
+    );
     let trackerApi!: ReturnType<typeof useReadingTracker>;
 
     function Harness() {
@@ -263,8 +301,12 @@ describe("useReadingTracker", () => {
 
   it("continues queued writes after a fire-and-forget operation rejects", async () => {
     const firstPut = createDeferred<never>();
-    contentProgressApi.putProgress.mockImplementationOnce(() => firstPut.promise);
-    storageAdapter.setItem.mockRejectedValueOnce(new Error("storage unavailable"));
+    contentProgressApi.putProgress.mockImplementationOnce(
+      () => firstPut.promise,
+    );
+    storageAdapter.setItem.mockRejectedValueOnce(
+      new Error("storage unavailable"),
+    );
     let trackerApi!: ReturnType<typeof useReadingTracker>;
 
     function Harness() {
@@ -512,7 +554,9 @@ describe("useReadingTracker", () => {
 
   it("stores a failed write under its captured source after switching sections", async () => {
     const firstPut = createDeferred<never>();
-    contentProgressApi.putProgress.mockImplementationOnce(() => firstPut.promise);
+    contentProgressApi.putProgress.mockImplementationOnce(
+      () => firstPut.promise,
+    );
     const events: unknown[] = [];
     const unsubscribe = subscribeContentProgressChanged((event) => {
       events.push(event);

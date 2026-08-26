@@ -6,14 +6,12 @@ import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
-import {
-  AppTitlebarBrand,
-  DesktopWindowControls,
-} from "./AppTitlebarChrome";
+import { AppTitlebarBrand, DesktopWindowControls } from "./AppTitlebarChrome";
 import {
   desktopDragRegionStyle,
   desktopNoDragRegionStyle,
   getDesktopWindowControls,
+  isMacDesktopShell,
 } from "./desktopTitlebar";
 
 interface AppTopNavProps {
@@ -64,7 +62,7 @@ export function AppTopNavTabList({
 
   return (
     <div
-      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 lg:flex"
+      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 lg:flex"
       style={desktopNoDragRegionStyle}
     >
       {APP_TOP_NAV_TABS.map((tab) => {
@@ -74,11 +72,12 @@ export function AppTopNavTabList({
           <button
             key={tab.id}
             type="button"
+            aria-current={active ? "page" : undefined}
             onClick={() => onTabClick(tab.id, tab.path)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
               active
-                ? "bg-action-primary-bg text-text-inverse"
-                : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                ? "text-action-primary-bg"
+                : "text-text-muted hover:text-text-primary"
             }`}
           >
             <Icon className="h-4 w-4" />
@@ -97,15 +96,22 @@ export default function AppTopNav({
 }: AppTopNavProps) {
   const navigate = useNavigate();
   const { user } = useAuth() as {
-    user?: { username?: string; email?: string; avatar_url?: string | null } | null;
+    user?: {
+      username?: string;
+      email?: string;
+      avatar_url?: string | null;
+    } | null;
   };
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement | null>(null);
   const userName = user?.username || user?.email?.split("@")[0] || "Learner";
   const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, { accessTokenFallback: "never" })
+    ? resolveBackendResourceUrl(user.avatar_url, {
+        accessTokenFallback: "never",
+      })
     : "";
   const desktopShell = getDesktopWindowControls();
+  const isMacDesktop = isMacDesktopShell();
 
   const goHome = () => {
     if (onHomeClick) {
@@ -152,6 +158,12 @@ export default function AppTopNav({
         return;
       }
 
+      const targetElement =
+        target instanceof Element ? target : target.parentElement;
+      if (targetElement?.closest('[data-lumoralingo-dialog-root="true"]')) {
+        return;
+      }
+
       if (
         desktopUserMenuRef.current &&
         !desktopUserMenuRef.current.contains(target)
@@ -184,7 +196,9 @@ export default function AppTopNav({
         <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">
           <div
             data-lumoralingo-top-nav-brand="true"
-            className="absolute left-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 lg:left-4"
+            className={`absolute top-1/2 inline-flex -translate-y-1/2 items-center gap-2 ${
+              isMacDesktop ? "right-3 lg:right-4" : "left-3 lg:left-4"
+            }`}
             style={desktopNoDragRegionStyle}
           >
             <AppTitlebarBrand ariaLabel="Go home" onClick={goHome} />
@@ -203,32 +217,49 @@ export default function AppTopNav({
 
           <div
             data-lumoralingo-top-nav-account="true"
-            className="absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:right-4 lg:flex"
+            className={`absolute top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:flex ${
+              isMacDesktop ? "right-16 lg:right-20" : "right-3 lg:right-4"
+            }`}
             style={desktopNoDragRegionStyle}
           >
-            <div className="relative" ref={desktopUserMenuRef}>
+            <div
+              className="group/account-control relative"
+              ref={desktopUserMenuRef}
+            >
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 transition-colors duration-200 hover:bg-surface-card"
+                className="inline-flex cursor-pointer items-center overflow-hidden rounded-full border border-transparent bg-transparent p-1.5 transition-[background-color,border-color,padding] duration-200 group-hover/account-control:border-border-default group-hover/account-control:bg-surface-raised group-hover/account-control:px-3 group-focus-within/account-control:border-border-default group-focus-within/account-control:bg-surface-raised group-focus-within/account-control:px-3"
               >
-                <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse">
+                <div
+                  data-lumoralingo-account-avatar="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse ring-1 ring-border-default"
+                >
                   {avatarUrl ? (
-                    <img alt="" src={avatarUrl} className="h-full w-full object-cover" />
+                    <img
+                      alt=""
+                      src={avatarUrl}
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <User className="h-4 w-4" />
                   )}
                 </div>
-                <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
-                  {userName}
+                <span
+                  data-lumoralingo-account-details="true"
+                  className="ml-0 inline-flex min-w-0 max-w-0 translate-x-1 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,margin,opacity,transform] duration-200 ease-out group-hover/account-control:ml-2 group-hover/account-control:max-w-[9.5rem] group-hover/account-control:translate-x-0 group-hover/account-control:opacity-100 group-focus-within/account-control:ml-2 group-focus-within/account-control:max-w-[9.5rem] group-focus-within/account-control:translate-x-0 group-focus-within/account-control:opacity-100 motion-reduce:transition-none"
+                >
+                  <span className="max-w-32 truncate whitespace-nowrap text-sm font-semibold text-text-primary">
+                    {userName}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-text-muted transition-transform duration-200 ${
+                      isDesktopUserMenuOpen ? "rotate-180" : "rotate-0"
+                    }`}
+                  />
                 </span>
-                <ChevronDown
-                  className={`h-4 w-4 text-text-muted transition-transform duration-200 ${
-                    isDesktopUserMenuOpen ? "rotate-180" : "rotate-0"
-                  }`}
-                />
               </button>
 
               {isDesktopUserMenuOpen ? (

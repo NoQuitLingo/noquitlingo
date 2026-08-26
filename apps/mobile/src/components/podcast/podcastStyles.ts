@@ -1,4 +1,4 @@
-import type { ViewStyle } from "react-native";
+import { StyleSheet, type ViewStyle } from "react-native";
 
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
@@ -19,16 +19,8 @@ export const STYLE_TINT_INFO: ViewStyle = {
   backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
 };
 
-export const STYLE_TINT_DANGER_SOFT: ViewStyle = statusToViewStyle("dangerSoft");
-
-export const STYLE_TINT_ACCENT_CARD: ViewStyle = {
-  borderColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.2),
-  backgroundColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.1),
-};
-
-export const STYLE_CURRENT_EPISODE_CARD: ViewStyle = {
-  ...surfaceStyles.podcastCurrentEpisodeCard,
-};
+export const STYLE_TINT_DANGER_SOFT: ViewStyle =
+  statusToViewStyle("dangerSoft");
 
 export const STYLE_BORDER_DEFAULT: ViewStyle = {
   borderColor: colorTokens.border.subtle,
@@ -44,6 +36,16 @@ export const STYLE_BORDER_SUBTLE: ViewStyle = {
 
 export const STYLE_BORDER_PRIMARY: ViewStyle = {
   borderColor: ACCENT_PRIMARY_HEX,
+};
+
+export const STYLE_PODCAST_EPISODE_LIST_ROW: ViewStyle = {
+  backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
+  borderBottomColor: colorTokens.border.subtle,
+  borderBottomWidth: StyleSheet.hairlineWidth,
+};
+
+export const STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT: ViewStyle = {
+  backgroundColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.1),
 };
 
 export const STYLE_PLAYER_FLOATING_SURFACE: ViewStyle = {

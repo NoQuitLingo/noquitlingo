@@ -20,18 +20,13 @@ const collocationLoaderOptions = {
 
 export type MobileUnifiedPlayerPrimarySection = "playback";
 
-export type MobileUnifiedPlayerToolSection =
-  | "loopControls"
-  | "focusUnclear"
-  | "collocations";
+export type MobileUnifiedPlayerToolSection = "loopControls" | "focusUnclear";
 
 export function getMobileUnifiedPlayerLayout({
   sourceType,
-  showSessionTools,
   focusListeningActive = false,
 }: {
   sourceType: UnifiedSourceType;
-  showSessionTools: boolean;
   focusListeningActive?: boolean;
 }): {
   primaryHeaderSections: MobileUnifiedPlayerPrimarySection[];
@@ -43,9 +38,6 @@ export function getMobileUnifiedPlayerLayout({
   showsHeaderModeBadge: boolean;
 } {
   const showFocusLayout = sourceType === "podcast" && focusListeningActive;
-  const toolSections: MobileUnifiedPlayerToolSection[] = showSessionTools
-    ? ["collocations"]
-    : [];
 
   return {
     primaryHeaderSections: ["playback"],
@@ -57,7 +49,7 @@ export function getMobileUnifiedPlayerLayout({
     footerControlRows:
       sourceType === "podcast" && !showFocusLayout ? ["loopControls"] : [],
     inlineToolSections: [],
-    modalToolSections: showFocusLayout ? [] : toolSections,
+    modalToolSections: [],
     footerStatusKind: showFocusLayout ? "playbackOnly" : "statusAndPlayback",
     showsHeaderModeBadge: false,
   };

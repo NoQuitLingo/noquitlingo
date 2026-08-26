@@ -6,6 +6,7 @@ import ReviewHubScreen from "./ReviewHubScreen";
 
 const mockReviewHub = {
   getContentQueue: jest.fn(),
+  getReadingQueue: jest.fn(),
   getSentenceQueue: jest.fn(),
   imageAuthToken: null as string | null,
   setLastReviewMode: jest.fn(),
@@ -14,7 +15,11 @@ const mockReviewHub = {
 
 jest.mock("@lumoralingo/api", () => ({
   contentReviewApi: {
-    getQueue: (...args: unknown[]) => mockReviewHub.getContentQueue(...args),
+    getPodcastQueue: (...args: unknown[]) =>
+      mockReviewHub.getContentQueue(...args),
+  },
+  readingReviewApi: {
+    getQueue: (...args: unknown[]) => mockReviewHub.getReadingQueue(...args),
   },
   reviewApi: {
     getQueue: (...args: unknown[]) => mockReviewHub.getSentenceQueue(...args),
@@ -29,11 +34,16 @@ jest.mock("@lumoralingo/store", () => ({
     }),
 }));
 
-jest.mock("expo-router", () => ({
-  useFocusEffect: (callback: () => void) => callback(),
-  useLocalSearchParams: () => ({ tab: "reading" }),
-  useRouter: () => ({ push: jest.fn() }),
-}));
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
+  return {
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      useEffect(callback, [callback]);
+    },
+    useLocalSearchParams: () => ({ tab: "reading" }),
+    useRouter: () => ({ push: jest.fn() }),
+  };
+});
 
 jest.mock("../../../hooks/useProtectedImageAuthToken", () => ({
   useProtectedImageAuthToken: () => ({
@@ -91,31 +101,31 @@ describe("ReviewHubScreen protected covers", () => {
     mockReviewHub.imageAuthToken = null;
     mockReviewHub.getSentenceQueue.mockReset();
     mockReviewHub.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
+    mockReviewHub.getReadingQueue.mockReset();
+    mockReviewHub.getReadingQueue.mockResolvedValue({
+      due_count: 1,
+      items: [
+        {
+          unit_source_id: "epub:book:0",
+          id: 12,
+          metadata: {
+            image_url:
+              "/api/content/asset?source_id=epub%3Abook%3A0&path=cover-large",
+            source_title: "Current Account Book",
+            thumbnail_url:
+              "/api/content/asset?source_id=epub%3Abook%3A0&path=cover-thumb",
+          },
+          title: "Chapter 1",
+        },
+      ],
+      total_count: 1,
+    });
     mockReviewHub.getContentQueue.mockReset();
-    mockReviewHub.getContentQueue.mockImplementation((type: string) =>
-      Promise.resolve(
-        type === "reading"
-          ? {
-              due_count: 1,
-              items: [
-                {
-                  content_scope_id: "epub:book:0",
-                  id: 12,
-                  metadata: {
-                    image_url:
-                      "/api/content/asset?source_id=epub%3Abook%3A0&path=cover-large",
-                    source_title: "Current Account Book",
-                    thumbnail_url:
-                      "/api/content/asset?source_id=epub%3Abook%3A0&path=cover-thumb",
-                  },
-                  title: "Chapter 1",
-                },
-              ],
-              total_count: 1,
-            }
-          : { due_count: 0, items: [], total_count: 0 },
-      ),
-    );
+    mockReviewHub.getContentQueue.mockResolvedValue({
+      due_count: 0,
+      items: [],
+      total_count: 0,
+    });
     mockReviewHub.setLastReviewMode.mockReset();
     mockReviewHub.syncImageAuthToken.mockReset();
     mockReviewHub.syncImageAuthToken.mockResolvedValue(null);

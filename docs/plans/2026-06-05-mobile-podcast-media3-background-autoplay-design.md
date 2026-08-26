@@ -43,7 +43,7 @@ type AppendQueueResult = {
 };
 ```
 
-The Kotlin service will map appended queue items to `MediaItem`s and call `ExoPlayer.addMediaItems(mediaItems)` on the player/service looper via the service handler. If the player is already at `STATE_ENDED`, the append path will `prepare()` and `play()` so a just-exhausted native queue can recover without recreating the service/player. JS will update `media3NativeQueueEpisodeIds` only when `appended === true`.
+The Kotlin service will map appended queue items to `MediaItem`s and call `ExoPlayer.addMediaItems(mediaItems)` on the player/service looper via the service handler. The append path must capture `STATE_ENDED`, `playWhenReady`, and the old queue size before mutating the timeline. If an intended-playing queue was exhausted, it seeks to the first newly appended index, then prepares and plays so recovery neither remains stopped nor replays the completed item. JS will update `media3NativeQueueEpisodeIds` only when `appended === true`.
 
 Queue append is a recovery and top-up path. The primary protection remains seeding enough items at startup so episode boundaries do not depend on JS while the app is backgrounded. Append must not become the normal per-boundary continuation path.
 

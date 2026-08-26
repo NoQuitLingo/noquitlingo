@@ -344,7 +344,7 @@ Expected: pass.
 
 **Files:**
 - Modify: `docs/playbooks/content-source-subscriptions-v1.md`
-- Modify: `docs/playbooks/deployment-script-operations.md` if production runbook detail should be discoverable there.
+- Modify: `docs/playbooks/self-host-release.md` if production runbook detail should be discoverable there.
 
 **Step 1: Update content subscription playbook**
 

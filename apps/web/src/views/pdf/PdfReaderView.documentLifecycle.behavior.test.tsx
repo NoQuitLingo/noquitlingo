@@ -1,0 +1,334 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const pdfApiMocks = vi.hoisted(() => ({
+  getPdfBundle: vi.fn(),
+  getPdfProgress: vi.fn(),
+  putPdfProgress: vi.fn(),
+  getPdfOcrStatus: vi.fn(),
+  scanPdfOcrPage: vi.fn(),
+}));
+
+const mediaUrlMocks = vi.hoisted(() => ({
+  buildContentAssetUrl: vi.fn(
+    (sourceId: string, assetPath: string) =>
+      `/asset/${encodeURIComponent(sourceId)}/${encodeURIComponent(assetPath)}`,
+  ),
+}));
+
+const sharedMocks = vi.hoisted(() => ({
+  handleWordClick: vi.fn(),
+  closeInspector: vi.fn(),
+}));
+
+const highlightStateMocks = vi.hoisted(() => ({
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+}));
+
+const apiClientMocks = vi.hoisted(() => ({
+  invalidateUnfamiliarItemsCache: vi.fn(),
+}));
+
+const authApiMocks = vi.hoisted(() => ({
+  apiPut: vi.fn(),
+}));
+
+const pdfDocumentLoaderMocks = vi.hoisted(() => ({
+  loadPdfDocument: vi.fn(),
+  destroyPdfDocument: vi.fn(),
+}));
+
+const pdfTextLayerMocks = vi.hoisted(() => ({
+  renderPdfTextLayer: vi.fn(),
+}));
+
+const contentAnnotationMocks = vi.hoisted(() => ({
+  getContentAnnotations: vi.fn(),
+  createContentAnnotation: vi.fn(),
+  deleteContentAnnotation: vi.fn(),
+}));
+
+const clipboardMocks = vi.hoisted(() => ({
+  writeText: vi.fn(),
+}));
+
+vi.mock("../../api/pdf", () => pdfApiMocks);
+
+vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+
+vi.mock("../../api/client", () => apiClientMocks);
+
+vi.mock("../../api/auth", () => authApiMocks);
+
+vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
+
+vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
+
+vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+
+vi.mock("../../hooks/useWordExplainer", () => ({
+  useWordExplainer: () => ({
+    selectedWord: "opaque",
+    isPhrase: false,
+    inspectorData: { found: true },
+    isInspecting: false,
+    contextExplanation: "",
+    isExplaining: false,
+    explainStyle: "default",
+    currentSentenceContext: "The rule was opaque.",
+    handleWordClick: sharedMocks.handleWordClick,
+    openLookup: sharedMocks.handleWordClick,
+    contextualLookupSession: null,
+    conversation: undefined,
+    closeInspector: sharedMocks.closeInspector,
+    changeExplainStyle: vi.fn(),
+    generatedImage: null,
+    isGeneratingImage: false,
+    imagePrompt: null,
+    generateImage: vi.fn(),
+  }),
+}));
+
+vi.mock("../../hooks/useHighlightState", () => ({
+  useHighlightState: () => highlightStateMocks,
+}));
+
+vi.mock("../../components/reading/WordInspector", () => ({
+  default: (props: {
+    selectedWord: string | null;
+    onMarkAsKnown: (word: string) => void | Promise<void>;
+    lookupSourceMeta?: { sourceType?: string; sourceId?: string | null };
+  }) => (
+    <aside aria-label="Word inspector">
+      <span>{props.selectedWord}</span>
+      <span>{props.lookupSourceMeta?.sourceType}</span>
+      <span>{props.lookupSourceMeta?.sourceId}</span>
+      <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
+        Mark known
+      </button>
+    </aside>
+  ),
+}));
+
+vi.mock("../../components/layout/AppTopNav", () => ({
+  default: () => <nav aria-label="Primary navigation" />,
+}));
+
+import {
+  renderReader,
+  createPdfDocumentMock,
+  createPdfBundleMock,
+  findPdfTextLayerText,
+  getPdfOverlay,
+} from "./pdfReaderTestHarness";
+
+describe("PdfReaderView document lifecycle and progress", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  beforeEach(() => {
+    highlightStateMocks.studyWordSet = new Set();
+    highlightStateMocks.studyPhraseSet = new Set();
+    highlightStateMocks.wordbookWordSet = new Set();
+    highlightStateMocks.wordbookPhraseSet = new Set();
+    highlightStateMocks.masteredWordSet = new Set();
+    highlightStateMocks.masteredPhraseSet = new Set();
+    window.localStorage.clear();
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: vi.fn(() => ({ canvas: document.createElement("canvas") })),
+    });
+    window.getSelection()?.removeAllRanges();
+    pdfApiMocks.getPdfBundle.mockReset();
+    pdfApiMocks.getPdfProgress.mockReset();
+    pdfApiMocks.putPdfProgress.mockReset();
+    pdfApiMocks.getPdfOcrStatus.mockReset();
+    pdfApiMocks.scanPdfOcrPage.mockReset();
+    mediaUrlMocks.buildContentAssetUrl.mockClear();
+    sharedMocks.handleWordClick.mockClear();
+    sharedMocks.closeInspector.mockClear();
+    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
+    authApiMocks.apiPut.mockReset();
+    authApiMocks.apiPut.mockResolvedValue({});
+    pdfDocumentLoaderMocks.loadPdfDocument.mockReset();
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(
+      createPdfDocumentMock(2),
+    );
+    pdfDocumentLoaderMocks.destroyPdfDocument.mockReset();
+    pdfDocumentLoaderMocks.destroyPdfDocument.mockImplementation(
+      async (
+        documentProxy: { destroy?: () => void | Promise<void> } | null,
+      ) => {
+        await documentProxy?.destroy?.();
+      },
+    );
+    pdfTextLayerMocks.renderPdfTextLayer.mockReset();
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(
+      async ({ container, textContentSource }) => {
+        container.replaceChildren();
+        const span = document.createElement("span");
+        span.textContent = textContentSource.items
+          .map((item: { str: string }) => item.str)
+          .join(" ");
+        container.append(span);
+        return { promise: Promise.resolve(), cancel: vi.fn() };
+      },
+    );
+    contentAnnotationMocks.getContentAnnotations.mockReset();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValue({
+      items: [],
+    });
+    contentAnnotationMocks.createContentAnnotation.mockReset();
+    contentAnnotationMocks.createContentAnnotation.mockImplementation(
+      async (payload) => ({
+        id: 42,
+        user_id: "u1",
+        created_at: "2026-06-21T00:00:00Z",
+        updated_at: "2026-06-21T00:00:00Z",
+        ...payload,
+      }),
+    );
+    contentAnnotationMocks.deleteContentAnnotation.mockReset();
+    contentAnnotationMocks.deleteContentAnnotation.mockResolvedValue({
+      status: "ok",
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: clipboardMocks.writeText.mockResolvedValue(undefined),
+      },
+    });
+    clipboardMocks.writeText.mockClear();
+
+    pdfApiMocks.getPdfBundle.mockResolvedValue(createPdfBundleMock());
+    pdfApiMocks.getPdfProgress.mockResolvedValue({
+      source_type: "pdf",
+      source_id: "pdf:sample-pdf:0",
+      anchor: { kind: "page", index: 0 },
+      updated_at: null,
+    });
+    pdfApiMocks.putPdfProgress.mockResolvedValue({
+      source_type: "pdf",
+      source_id: "pdf:sample-pdf:0",
+      anchor: { kind: "page", index: 1 },
+      updated_at: null,
+    });
+    pdfApiMocks.getPdfOcrStatus.mockResolvedValue({
+      status: "missing",
+      source_id: "pdf:sample-pdf:0",
+    });
+  });
+
+  it("fetches the PDF bundle and renders the first page image", async () => {
+    renderReader();
+
+    expect(
+      await screen.findByRole("heading", { name: "Sample PDF" }),
+    ).toBeVisible();
+    expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:sample-pdf:0");
+
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(await findPdfTextLayerText("opaque")).toHaveClass("textLayer");
+    expect(getPdfOverlay()).not.toBeNull();
+    expect(screen.getByText("Page 1 of 2")).toBeVisible();
+  });
+
+  it("loads the PDF.js document asset from bundle metadata", async () => {
+    renderReader();
+
+    await screen.findByRole("heading", { name: "Sample PDF" });
+
+    await waitFor(() =>
+      expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        "document",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
+  });
+
+  it("destroys the loaded PDF.js document when leaving the reader", async () => {
+    const pdfDocument = createPdfDocumentMock(2);
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(pdfDocument);
+    const view = renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    view.unmount();
+
+    await waitFor(() => expect(pdfDocument.destroy).toHaveBeenCalledOnce());
+  });
+
+  it("does not flash the fallback page image while the PDF.js document is loading", async () => {
+    pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(
+      new Promise(() => undefined),
+    );
+
+    renderReader();
+
+    expect(
+      await screen.findByRole("heading", { name: "Sample PDF" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalled(),
+    );
+
+    expect(screen.queryByLabelText("Page 1")).toBeNull();
+    expect(
+      document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]'),
+    ).toBeNull();
+    expect(screen.getByText("Loading PDF document...")).toBeVisible();
+  });
+
+  it("moves between pages and persists PDF page progress", async () => {
+    const user = userEvent.setup();
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+      ),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(screen.getByText("Page 2 of 2")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        0,
+      ),
+    );
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+  });
+
+  it("restores saved PDF page progress when opening reading mode directly", async () => {
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(60),
+    );
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce(createPdfBundleMock(60));
+    pdfApiMocks.getPdfProgress.mockResolvedValueOnce({
+      source_type: "pdf",
+      source_id: "pdf:sample-pdf:0",
+      anchor: { kind: "page", index: 49 },
+      updated_at: null,
+    });
+
+    renderReader();
+
+    expect(await screen.findByLabelText("PDF page 50 canvas")).toBeVisible();
+    expect(screen.getByText("Page 50 of 60")).toBeVisible();
+  });
+});

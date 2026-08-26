@@ -3,25 +3,25 @@ from typing import Optional
 from fastapi import Depends
 
 from app.api.security.auth_deps import (
+    AuthenticatedPrincipal,
     get_current_user as _get_current_user,
     get_current_user_id as _get_current_user_id,
     get_current_user_id_with_access_or_refresh as _get_current_user_id_with_access_or_refresh,
     get_optional_current_user_id as _get_optional_current_user_id,
     require_current_user as _require_current_user,
 )
-from app.models.orm import User
 
 
 async def get_current_user(
-    user: Optional[User] = Depends(_get_current_user),
-) -> Optional[User]:
-    return user
+    principal: Optional[AuthenticatedPrincipal] = Depends(_get_current_user),
+) -> Optional[AuthenticatedPrincipal]:
+    return principal
 
 
 async def require_current_user(
-    user: User = Depends(_require_current_user),
-) -> User:
-    return user
+    principal: AuthenticatedPrincipal = Depends(_require_current_user),
+) -> AuthenticatedPrincipal:
+    return principal
 
 
 async def get_current_user_id(

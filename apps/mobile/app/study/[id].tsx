@@ -4,7 +4,6 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -13,13 +12,16 @@ import {
   usePathname,
   Stack,
 } from "expo-router";
-import { proficiencyApi } from "@lumoralingo/api";
-import { useSentenceStudy } from "@lumoralingo/shared";
+import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
+import {
+  createFocusedSentenceLearningContextSurface,
+  useSentenceStudy,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import {
   ChevronLeft,
-  Play,
   CheckCircle,
   HelpCircle,
   Sparkles,
@@ -28,9 +30,11 @@ import {
   Brain,
 } from "lucide-react-native";
 import { filterCollocationsByLevel } from "@lumoralingo/shared";
+import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
+import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
-import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
@@ -40,78 +44,7 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
-
-const OverviewView = ({ data, isLoading, onStart }: any) => {
-  // data.overview can be:
-  // 1. An object with {summary_en, summary_zh, key_topics, difficulty_hint}
-  // 2. data.overviewStream is raw JSON being streamed (not displayable)
-  const overview = data?.overview;
-  const hasOverview = overview && (overview.summary_en || overview.summary_zh);
-
-  return (
-    <View className="flex-1 p-6">
-      <Text className="text-2xl font-serif font-bold text-text-primary mb-4">
-        Overview
-      </Text>
-      <ScrollView
-        className="flex-1 mb-6 bg-surface-card p-4 rounded-xl border border-border-default"
-        style={nativeWindFallbacks.borderDefault}
-      >
-        {isLoading && !hasOverview ? (
-          <View className="items-center py-8">
-            <ActivityIndicator color={colorTokens.text.primary} size="large" />
-            <Text className="text-text-muted mt-4 text-sm">
-              Generating overview...
-            </Text>
-          </View>
-        ) : hasOverview ? (
-          <View>
-            <Text className="text-text-primary leading-relaxed text-base font-serif mb-4">
-              {overview.summary_en}
-            </Text>
-            {overview.summary_zh && (
-              <Text className="text-text-secondary leading-relaxed text-sm font-serif mb-4">
-                {overview.summary_zh}
-              </Text>
-            )}
-            {overview.key_topics && overview.key_topics.length > 0 && (
-              <View className="flex-row flex-wrap gap-2 mt-2">
-                {overview.key_topics.map((topic: string, i: number) => (
-                  <View
-                    key={i}
-                    className="bg-action-primary-bg/10 px-3 py-1 rounded-full"
-                  >
-                    <Text className="text-action-primary-bg text-xs">{topic}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-            {overview.difficulty_hint && (
-              <Text className="text-text-muted text-xs mt-4 italic">
-                {overview.difficulty_hint}
-              </Text>
-            )}
-          </View>
-        ) : (
-          <Text className="text-text-secondary leading-relaxed text-base font-serif">
-            Loading article overview...
-          </Text>
-        )}
-      </ScrollView>
-      <TouchableOpacity
-        className="bg-action-primary-bg py-4 rounded-full flex-row items-center justify-center"
-        onPress={onStart}
-        disabled={isLoading}
-        style={{ opacity: isLoading ? 0.5 : 1 }}
-      >
-        <Play size={20} color={colorTokens.text.inverse} fill={colorTokens.text.inverse} />
-        <Text className="text-action-primary-fg font-bold ml-2 text-lg">
-          START STUDYING
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-};
+import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
 
 const STAGE_CONFIG: any = {
   1: {
@@ -162,7 +95,10 @@ const MobileExplanationCard = ({
   return (
     <View
       className="mt-6 rounded-xl overflow-hidden border"
-      style={[nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgSurface80]}
+      style={[
+        nativeWindFallbacks.whiteBorder10,
+        nativeWindFallbacks.bgSurface80,
+      ]}
     >
       {/* Header */}
       <View
@@ -177,7 +113,9 @@ const MobileExplanationCard = ({
             className={`p-2 rounded-lg border ${config.bgColor}`}
             style={[
               nativeWindFallbacks.whiteBorder05,
-              { backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.05) },
+              {
+                backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.05),
+              },
             ]}
           >
             <Icon size={16} color={getColorHex(config.color)} />
@@ -204,7 +142,9 @@ const MobileExplanationCard = ({
       {/* Content */}
       <View className="p-4 min-h-[100px]">
         {simplifiedText ? (
-          <SimpleMarkdown style={{ color: colorTokens.text.primary, fontSize: 16 }}>
+          <SimpleMarkdown
+            style={{ color: colorTokens.text.primary, fontSize: 16 }}
+          >
             {simplifiedText}
           </SimpleMarkdown>
         ) : (
@@ -228,13 +168,14 @@ const MobileExplanationCard = ({
             onPress={() => onSimplifiedResponse(false)}
             disabled={simplifyStage >= 4}
             className={`flex-1 py-3 px-4 rounded-lg border flex-row justify-center items-center ${
-              simplifyStage < 4
-                ? ""
-                : "bg-transparent opacity-50"
+              simplifyStage < 4 ? "" : "bg-transparent opacity-50"
             }`}
             style={
               simplifyStage < 4
-                ? [nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgBase20]
+                ? [
+                    nativeWindFallbacks.whiteBorder10,
+                    nativeWindFallbacks.bgBase20,
+                  ]
                 : nativeWindFallbacks.whiteBorder05
             }
           >
@@ -260,7 +201,11 @@ const MobileExplanationCard = ({
             onPress={() => onSimplifiedResponse(true)}
             className={`flex-1 py-3 px-4 rounded-lg flex-row justify-center items-center ${config.bgColor}`}
           >
-            <CheckCircle size={16} color={colorTokens.text.primary} style={{ marginRight: 8 }} />
+            <CheckCircle
+              size={16}
+              color={colorTokens.text.primary}
+              style={{ marginRight: 8 }}
+            />
             <Text className="font-bold uppercase text-xs text-action-primary-fg">
               {simplifyStage === 4 ? "Understood" : "Got it"}
             </Text>
@@ -273,68 +218,43 @@ const MobileExplanationCard = ({
 
 // Helper to extract hex color from tailwind class (approximate)
 const getColorHex = (className: string) => {
-  if (className.includes("status-success-fg")) return colorTokens.status.success;
-  if (className.includes("category-sentenceStudy-bg")) return colorTokens.status.info;
-  if (className.includes("category-review-bg")) return colorTokens.action.infoBg;
-  if (className.includes("category-podcast-bg")) return colorTokens.status.error;
+  if (className.includes("status-success-fg"))
+    return colorTokens.status.success;
+  if (className.includes("category-sentenceStudy-bg"))
+    return colorTokens.status.info;
+  if (className.includes("category-review-bg"))
+    return colorTokens.action.infoBg;
+  if (className.includes("category-podcast-bg"))
+    return colorTokens.status.error;
   return colorTokens.text.primary;
 };
 
-const RenderedSentence = ({ text, collocations, onWordClick }: any) => {
-  const words = text?.split(" ") || [];
-
-  // Build a map of word index to collocation object
-  const wordCollocationMap = new Array(words.length).fill(null);
-
-  if (collocations && collocations.length > 0) {
-    // Sort by length (descending) to prioritize longer phrases if needed,
-    // or just follow order. Web prioritizes first encountered.
-    // We'll follow web logic: strict no-overlap, first come first served.
-    const usedIndices = new Set();
-
-    collocations.forEach((col: any) => {
-      // Check for overlap
-      let overlap = false;
-      for (let i = col.start_word_idx; i <= col.end_word_idx; i++) {
-        if (usedIndices.has(i)) {
-          overlap = true;
-          break;
-        }
-      }
-
-      if (!overlap) {
-        for (let i = col.start_word_idx; i <= col.end_word_idx; i++) {
-          if (i >= 0 && i < words.length) {
-            wordCollocationMap[i] = col;
-            usedIndices.add(i);
-          }
-        }
-      }
-    });
-  }
-
-  return (
-    <Text className="text-xl font-serif leading-relaxed text-text-primary">
-      {words.map((word: string, i: number) => {
-        const col = wordCollocationMap[i];
-
-        return (
-          <Text
-            key={i}
-            onPress={() => onWordClick(col ? col.text : word, col?.key_word)}
-            className={`${
-              col
-                ? "text-status-warning-fg underline decoration-dashed decoration-status-warning-fg"
-                : "active:text-action-primary-bg active:bg-action-primary-bg/10"
-            }`}
-          >
-            {word}{" "}
-          </Text>
-        );
-      })}
-    </Text>
-  );
-};
+const RenderedSentence = ({
+  text,
+  sentenceIndex,
+  collocations,
+  wordbookWordSet,
+  studyWordSet,
+  studyPhraseSet,
+  wordbookPhraseSet,
+  knownWords,
+  onWordClick,
+}: any) => (
+  <NativeSentence
+    text={text || ""}
+    sentenceIndex={sentenceIndex}
+    showHighlights={true}
+    highlightSet={wordbookWordSet}
+    studyWordSet={studyWordSet}
+    studyPhraseSet={studyPhraseSet}
+    wordbookPhraseSet={wordbookPhraseSet}
+    knownWords={knownWords}
+    collocations={collocations}
+    onWordPress={(word, _sentence, _index, keyWord) =>
+      onWordClick(word, keyWord)
+    }
+  />
+);
 
 const StudyingView = ({
   sentence,
@@ -348,8 +268,11 @@ const StudyingView = ({
   simplifyStage,
   onUnclearResponse,
   collocations, // Add prop
-  collocationDisplayLevel,
-  onChangeCollocationDisplayLevel,
+  wordbookWordSet,
+  studyWordSet,
+  studyPhraseSet,
+  wordbookPhraseSet,
+  knownWords,
 }: any) => {
   const scrollViewRef = useRef<ScrollView>(null);
 
@@ -377,16 +300,6 @@ const StudyingView = ({
         </View>
       </View>
 
-      <View
-        className="px-6 py-2 border-b"
-        style={nativeWindFallbacks.whiteBottomBorder05}
-      >
-        <CollocationLevelSwitch
-          value={collocationDisplayLevel}
-          onChange={onChangeCollocationDisplayLevel}
-        />
-      </View>
-
       <ScrollView
         ref={scrollViewRef}
         className="flex-1"
@@ -405,7 +318,13 @@ const StudyingView = ({
           >
             <RenderedSentence
               text={sentence?.text}
+              sentenceIndex={index}
               collocations={collocations}
+              wordbookWordSet={wordbookWordSet}
+              studyWordSet={studyWordSet}
+              studyPhraseSet={studyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
+              knownWords={knownWords}
               onWordClick={onWordClick}
             />
           </View>
@@ -431,7 +350,11 @@ const StudyingView = ({
               style={nativeWindFallbacks.borderDefault}
               onPress={onUnclear}
             >
-              <HelpCircle size={20} color={colorTokens.text.primary} className="mr-2" />
+              <HelpCircle
+                size={20}
+                color={colorTokens.text.primary}
+                className="mr-2"
+              />
               <Text className="text-text-primary font-bold uppercase text-sm">
                 Unclear
               </Text>
@@ -440,7 +363,11 @@ const StudyingView = ({
               className="flex-1 bg-action-primary-bg py-4 rounded-xl items-center flex-row justify-center"
               onPress={onClear}
             >
-              <CheckCircle size={20} color={colorTokens.text.primary} className="mr-2" />
+              <CheckCircle
+                size={20}
+                color={colorTokens.text.primary}
+                className="mr-2"
+              />
               <Text className="text-action-primary-fg font-bold uppercase text-sm">
                 Clear
               </Text>
@@ -591,119 +518,6 @@ function useStreamingSimplify() {
   };
 }
 
-// --- Streaming Overview Hook using react-native-sse ---
-function useStreamingOverview() {
-  const [overviewStream, setOverviewStream] = useState("");
-  const [overview, setOverview] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const eventSourceRef = useRef<EventSource | null>(null);
-  const overviewRef = useRef("");
-
-  const fetchOverview = useCallback(
-    async (
-      title: string,
-      fullText: string,
-      totalSentences: number,
-      onUpdate: (stream: string, done: boolean) => void,
-    ) => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.removeAllEventListeners();
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
-
-      setIsLoading(true);
-      overviewRef.current = "";
-      setOverviewStream("");
-      setOverview(null);
-
-      const url = `${getApiBaseUrl()}/api/sentence-study/overview`;
-
-      const es = new EventSource(
-        url,
-        await buildAuthenticatedSseOptions({
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-          },
-          body: JSON.stringify({
-            title,
-            full_text: fullText,
-            total_sentences: totalSentences,
-          }),
-          pollingInterval: 0,
-        }),
-      );
-
-      eventSourceRef.current = es;
-
-      es.addEventListener("message", (event) => {
-        const data = event.data;
-        if (!data) return;
-
-        try {
-          const parsed = JSON.parse(data);
-
-          if (parsed.type === "chunk") {
-            const newText = (overviewRef.current || "") + parsed.content;
-            overviewRef.current = newText;
-            setOverviewStream(newText);
-            onUpdate(newText, false);
-          } else if (parsed.type === "done") {
-            // parsed.overview is the full object {summary_en, summary_zh, ...}
-            if (parsed.overview) {
-              setOverview({ overview: parsed.overview });
-            }
-            setIsLoading(false);
-            onUpdate(overviewRef.current, true);
-            // Close connection after done
-            if (eventSourceRef.current) {
-              eventSourceRef.current.close();
-            }
-          } else if (parsed.type === "error") {
-            console.error("[streaming-overview] Server error:", parsed.message);
-            setIsLoading(false);
-          }
-        } catch (e) {
-          console.error("[streaming-overview] Parse error:", e, "data:", data);
-          setIsLoading(false);
-        }
-      });
-
-      es.addEventListener("error", (event: any) => {
-        console.error("[streaming-overview] Error:", event.message);
-        setIsLoading(false);
-      });
-
-      es.addEventListener("close" as any, () => {
-        setIsLoading(false);
-      });
-    },
-    [],
-  );
-
-  const reset = useCallback(() => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.removeAllEventListeners();
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
-    overviewRef.current = "";
-    setOverviewStream("");
-    setOverview(null);
-    setIsLoading(false);
-  }, []);
-
-  return {
-    overviewStream,
-    overview,
-    isLoading,
-    fetchOverview,
-    reset,
-  };
-}
-
 export default function StudyScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
@@ -727,7 +541,10 @@ export default function StudyScreen() {
 
   if (!sourceId) {
     return (
-      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas"
+        style={surfaceStyles.page}
+      >
         <View className="flex-1 justify-center items-center p-6">
           <Text className="text-status-warning-fg text-center mb-4">
             Missing article ID
@@ -739,10 +556,14 @@ export default function StudyScreen() {
             className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
             style={nativeWindFallbacks.primarySoft}
             onPress={() =>
-              router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+              router.replace(
+                mobileRoutes.tabSources({ tab: "library" }) as never,
+              )
             }
           >
-            <Text className="text-action-primary-bg font-bold">Go to Sources</Text>
+            <Text className="text-action-primary-bg font-bold">
+              Go to Sources
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -755,18 +576,41 @@ export default function StudyScreen() {
     currentSentence,
     currentIndex,
     totalSentences,
-    startStudying,
     handleClear,
     studyHighlights,
     collocations,
     errorMessage,
   } = useSentenceStudy(sourceId);
+  const highlightState = useEffectiveHighlightSets();
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionLearningWords, setSessionLearningWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const effectiveStudyWordSet = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionLearningWords.forEach((word) => next.add(word));
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords, sessionLearningWords]);
+  const effectiveKnownWords = useMemo(() => {
+    const next = new Set([
+      ...highlightState.masteredWordSet,
+      ...highlightState.masteredPhraseSet,
+      ...sessionKnownWords,
+    ]);
+    sessionLearningWords.forEach((word) => next.delete(word));
+    return next;
+  }, [
+    highlightState.masteredPhraseSet,
+    highlightState.masteredWordSet,
+    sessionKnownWords,
+    sessionLearningWords,
+  ]);
 
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel,
-  );
-  const setCollocationDisplayLevel = useSettingsStore(
-    (state) => state.setCollocationDisplayLevel,
   );
 
   const filteredCollocations = useMemo(() => {
@@ -778,6 +622,67 @@ export default function StudyScreen() {
 
   // Use mobile-specific word explainer
   const explainer = useWordExplainer();
+  const sentenceStudySentences = useMemo(() => {
+    if (Array.isArray(article?.blocks)) {
+      return article.blocks.flatMap((block: any) =>
+        block?.type === "paragraph" && Array.isArray(block.sentences)
+          ? block.sentences
+          : [],
+      );
+    }
+    return Array.isArray(article?.sentences)
+      ? article.sentences.map((sentence: any) =>
+          typeof sentence === "string" ? sentence : sentence?.text || "",
+        )
+      : [];
+  }, [article?.blocks, article?.sentences]);
+  const sentenceStudyLearningContextSurface = useMemo(
+    () =>
+      sourceId && sentenceStudySentences.length > 0
+        ? createFocusedSentenceLearningContextSurface({
+            id: "mobile:sentence-study",
+            platform: "mobile",
+            kind: "sentence_study",
+            title: article?.title || "Sentence Study",
+            priority: 50,
+            resource: {
+              type: "article",
+              id: sourceId,
+              title: article?.title,
+            },
+            sentences: sentenceStudySentences,
+            currentSentenceIndex: currentIndex,
+            selectedLookup: explainer.selectedWord
+              ? {
+                  term: explainer.selectedWord,
+                  sentenceIndex: currentIndex,
+                  sentenceText: currentSentence?.text,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      article?.title,
+      currentIndex,
+      currentSentence?.text,
+      explainer.selectedWord,
+      sentenceStudySentences,
+      sourceId,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:sentence-study",
+    sentenceStudyLearningContextSurface
+      ? {
+          surface: sentenceStudyLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}`,
+        }
+      : null,
+  );
 
   const {
     simplifiedText,
@@ -787,50 +692,14 @@ export default function StudyScreen() {
     reset: resetSimplify,
   } = useStreamingSimplify();
 
-  const {
-    overviewStream,
-    overview: streamingOverview,
-    isLoading: isLoadingOverview,
-    fetchOverview: streamOverview,
-  } = useStreamingOverview();
-
   const [modalVisible, setModalVisible] = useState(false);
+  const trackedStudySourceRef = useRef<string | null>(null);
 
-  // Fetch overview when entering OVERVIEW view
-  const overviewRequested = useRef(false);
   useEffect(() => {
-    if (view === "OVERVIEW" && article?.title && article?.full_text) {
-      if (!overviewRequested.current) {
-        overviewRequested.current = true;
-        streamOverview(
-          article.title,
-          article.full_text,
-          totalSentences || 0,
-          () => {},
-        );
-      }
-    } else if (view !== "OVERVIEW") {
-      overviewRequested.current = false;
+    if (view !== "STUDYING" || trackedStudySourceRef.current === sourceId) {
+      return;
     }
-  }, [
-    view,
-    article?.title,
-    article?.full_text,
-    totalSentences,
-    streamOverview,
-  ]);
-
-  const onWordClickWrapper = (word: string, keyWord?: string) => {
-    explainer.handleWordClick(word, currentSentence?.text || "", keyWord);
-    setModalVisible(true);
-  };
-
-  const handleCloseModal = () => {
-    setModalVisible(false);
-    explainer.closeInspector();
-  };
-
-  const handleStartStudying = useCallback(() => {
+    trackedStudySourceRef.current = sourceId;
     trackEvent({
       event_name: "sentence_study_start",
       module: "sentence_study",
@@ -838,33 +707,159 @@ export default function StudyScreen() {
       source_type: "sentence_study",
       content_id: sourceId,
     });
-    startStudying();
-  }, [sourceId, startStudying]);
+  }, [sourceId, view]);
+
+  const openStudyLookup = useCallback(
+    async (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
+      const sentence = currentSentence?.text || "";
+      const cleanWord = word.toLowerCase().trim();
+      if (sourceId && sentence && cleanWord) {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: sourceId,
+            sentence_index: currentIndex,
+            sentence_text: sentence,
+            reason: "lookup",
+            highlighted_items: [cleanWord],
+            difficulty_type: "vocabulary",
+          });
+        } catch (error) {
+          console.error(
+            "[StudyScreen] Failed to persist lookup review evidence:",
+            error,
+          );
+          await showNativeAlert({
+            title: "Review save failed",
+            message: "Could not save this review item. Please try again.",
+          });
+          return;
+        }
+      }
+      const contextStart = Math.max(0, currentIndex - 1);
+      explainer.setExtraContext({
+        prevSentence:
+          currentIndex > 0
+            ? sentenceStudySentences[currentIndex - 1] || null
+            : null,
+        nextSentence:
+          currentIndex < sentenceStudySentences.length - 1
+            ? sentenceStudySentences[currentIndex + 1] || null
+            : null,
+      });
+      explainer.openLookup({
+        text: word,
+        sentence,
+        keyWord,
+        sceneKind: "sentence_study",
+        source: {
+          sourceType: "sentence_study",
+          resourceId: sourceId || null,
+          sourceId: sourceId ? `${sourceId}:${currentIndex}` : null,
+          sourceTitle: article?.title || null,
+        },
+        location: { sentenceIndex: currentIndex },
+        contextWindow: sentenceStudySentences
+          .slice(contextStart, currentIndex + 2)
+          .map((text, offset) => ({
+            text: String(text),
+            index: contextStart + offset,
+          })),
+        lookupOrigin,
+      });
+      setModalVisible(true);
+    },
+    [
+      article?.title,
+      currentIndex,
+      currentSentence?.text,
+      explainer,
+      sentenceStudySentences,
+      sourceId,
+    ],
+  );
+
+  const onWordClickWrapper = (word: string, keyWord?: string) => {
+    openStudyLookup(word, keyWord);
+  };
+
+  const handleCloseModal = () => {
+    setModalVisible(false);
+    explainer.closeInspector();
+  };
 
   const handleMarkAsKnown = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase();
     try {
-      await proficiencyApi.updateWordStatus(lowerWord, "mastered");
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: true,
+      });
+      const canonicalText = mastery.canonical_text;
+      setSessionLearningWords((previous) => {
+        const next = new Set(previous);
+        next.delete(canonicalText);
+        return next;
+      });
+      setSessionKnownWords((previous) =>
+        new Set(previous).add(canonicalText),
+      );
       handleCloseModal();
     } catch (e) {
       console.error("Failed to mark as known", e);
-      Alert.alert("Error", "Failed to mark word as known");
+      void showNativeAlert({
+        title: "Word update failed",
+        message: "Failed to mark word as known.",
+      });
     }
   }, []);
 
   const handleAddToReview = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase();
     try {
-      await proficiencyApi.updateWordStatus(lowerWord, "learning");
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: false,
+      });
+      const canonicalText = mastery.canonical_text;
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(canonicalText);
+        return next;
+      });
+      setSessionLearningWords((previous) =>
+        new Set(previous).add(canonicalText),
+      );
       handleCloseModal();
     } catch (e) {
       console.error("Failed to add word to review", e);
-      Alert.alert("Error", "Failed to add word to review");
+      void showNativeAlert({
+        title: "Review update failed",
+        message: "Failed to add word to review.",
+      });
     }
   }, []);
 
-  const handleUnclear = useCallback(() => {
+  const handleUnclear = useCallback(async () => {
     if (!currentSentence) return;
+
+    try {
+      await sentenceStudyApi.recordReviewEvidence({
+        source_id: sourceId,
+        sentence_index: currentIndex,
+        sentence_text: currentSentence.text,
+        reason: "sentence_unclear",
+        highlighted_items: [],
+        difficulty_type: "meaning",
+      });
+    } catch (error) {
+      console.error(
+        "[StudyScreen] Failed to persist unclear review evidence:",
+        error,
+      );
+      await showNativeAlert({
+        title: "Review save failed",
+        message: "Could not save this review item. Please try again.",
+      });
+      return;
+    }
 
     // If no simplification yet (stage 0), start at stage 1
     // Otherwise, go to next stage
@@ -887,7 +882,7 @@ export default function StudyScreen() {
       content_id: sourceId,
       count: nextStage,
     });
-  }, [currentSentence, simplifyStage, sourceId, streamSimplify]);
+  }, [currentIndex, currentSentence, simplifyStage, sourceId, streamSimplify]);
 
   // Wrapped handleClear to reset simplification state
   const handleClearWithReset = useCallback(async () => {
@@ -917,14 +912,17 @@ export default function StudyScreen() {
           console.error("[StudyScreen] handleClear failed:", e);
         }
       } else {
-        handleUnclear();
+        await handleUnclear();
       }
     },
     [handleClear, handleUnclear, resetSimplify],
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
@@ -959,20 +957,16 @@ export default function StudyScreen() {
               className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
               style={nativeWindFallbacks.primarySoft}
               onPress={() =>
-                router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+                router.replace(
+                  mobileRoutes.tabSources({ tab: "library" }) as never,
+                )
               }
             >
-              <Text className="text-action-primary-bg font-bold">Go to Sources</Text>
+              <Text className="text-action-primary-bg font-bold">
+                Go to Sources
+              </Text>
             </TouchableOpacity>
           </View>
-        )}
-
-        {view === "OVERVIEW" && (
-          <OverviewView
-            data={streamingOverview || { overviewStream }}
-            isLoading={isLoadingOverview}
-            onStart={handleStartStudying}
-          />
         )}
 
         {view === "STUDYING" && (
@@ -988,8 +982,11 @@ export default function StudyScreen() {
             simplifyStage={simplifyStage}
             onUnclearResponse={handleUnclearResponse}
             collocations={filteredCollocations}
-            collocationDisplayLevel={collocationDisplayLevel}
-            onChangeCollocationDisplayLevel={setCollocationDisplayLevel}
+            wordbookWordSet={highlightState.wordbookWordSet}
+            studyWordSet={effectiveStudyWordSet}
+            studyPhraseSet={highlightState.studyPhraseSet}
+            wordbookPhraseSet={highlightState.wordbookPhraseSet}
+            knownWords={effectiveKnownWords}
           />
         )}
 
@@ -997,7 +994,9 @@ export default function StudyScreen() {
           <CompletedView
             stats={studyHighlights}
             onFinish={() =>
-              router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+              router.replace(
+                mobileRoutes.tabSources({ tab: "library" }) as never,
+              )
             }
           />
         )}
@@ -1021,10 +1020,12 @@ export default function StudyScreen() {
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={handleAddToReview}
         onPlayAudio={() => {}}
-        onLookupTerm={(term) =>
-          explainer.handleWordClick(term, explainer.currentSentenceContext || "", term)
-        }
+        onLookupTerm={(term, origin) => openStudyLookup(term, term, origin)}
         currentSentenceContext={explainer.currentSentenceContext}
+        contextualLookupSessionKey={explainer.contextualLookupSession?.key}
+        conversation={
+          explainer.contextualLookupSession ? explainer.conversation : undefined
+        }
       />
     </SafeAreaView>
   );

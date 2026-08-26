@@ -68,7 +68,9 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://voice"
 - extendedWaitUntil:
-    visible: "NEURAL LINK|Voice|CONNECT|disconnected"
+    visible: "VOICE PRACTICE|Voice conversation|Connect"
     timeout: 30000
 - assertVisible:
-    text: "CONNECT|START READING MODE"
+    text: "VOICE PRACTICE"
+- assertVisible:
+    text: "Connect"

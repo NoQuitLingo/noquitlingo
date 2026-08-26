@@ -117,5 +117,5 @@ export function resolveAuthedWsUrl(
 
 export function buildVoiceWsUrl(baseOrigin: string): string {
   const resolver = createBackendResolver(baseOrigin);
-  return resolver.resolveWsUrl("/ws/voice");
+  return resolver.resolveWsUrl("/api/voice/conversation/ws");
 }

@@ -20,6 +20,9 @@ from app.services.content.podcast.podcast_progress_service import (
 )
 
 
+PODCAST_RESUME_MIN_POSITION_SECONDS = 5.0
+
+
 def _build_feed_artwork(feed: PodcastFeed) -> Dict[str, Optional[str]] | None:
     if not feed.image_url:
         return None
@@ -120,7 +123,9 @@ class PodcastPlaybackStateService:
         return await podcast_progress_service.get_progress(db, user_id, episode_id)
 
     async def get_position_state(self, db: AsyncSession, user_id: str, episode_id: int):
-        return await podcast_progress_service.get_position_state(db, user_id, episode_id)
+        return await podcast_progress_service.get_position_state(
+            db, user_id, episode_id
+        )
 
     async def sync_completion_position(
         self,
@@ -191,7 +196,9 @@ class PodcastPlaybackStateService:
                 PodcastEpisodeProgress.user_id == user_id,
                 PodcastEpisodeProgress.device_id.isnot(None),
             )
-            .group_by(PodcastEpisodeProgress.device_id, PodcastEpisodeProgress.device_type)
+            .group_by(
+                PodcastEpisodeProgress.device_id, PodcastEpisodeProgress.device_type
+            )
         )
 
         result = await db.execute(stmt)
@@ -234,7 +241,8 @@ class PodcastPlaybackStateService:
             )
             .where(
                 PodcastEpisodeProgress.is_finished.is_(False),
-                PodcastEpisodeProgress.position_seconds > 1,
+                PodcastEpisodeProgress.position_seconds
+                > PODCAST_RESUME_MIN_POSITION_SECONDS,
                 or_(
                     effective_duration <= 0,
                     PodcastEpisodeProgress.position_seconds

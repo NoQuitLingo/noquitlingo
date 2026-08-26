@@ -13,7 +13,6 @@ type WebReaderModeInput = {
 export interface WebReaderChromeState {
   readerMode: EpubClientReaderMode;
   showTextLearningControls: boolean;
-  showCollocationControls: boolean;
   canUseSentenceTracker: boolean;
 }
 
@@ -51,7 +50,6 @@ export function getWebReaderChromeState(
   return {
     readerMode,
     showTextLearningControls: showProseControls,
-    showCollocationControls: showProseControls,
     canUseSentenceTracker: showProseControls,
   };
 }

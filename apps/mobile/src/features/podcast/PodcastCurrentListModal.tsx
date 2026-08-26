@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
-  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -25,16 +23,10 @@ import {
   type PodcastPlaybackContext,
 } from "@lumoralingo/api";
 
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_FLOATING_SURFACE,
-} from "../../components/podcast/podcastStyles";
+import { STYLE_BORDER_DEFAULT } from "../../components/podcast/podcastStyles";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
-
-const STYLE_MODAL_BACKDROP: ViewStyle = {
-  backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.55),
-};
 
 const STYLE_PLAYING_INDICATOR: ViewStyle = {
   alignItems: "center",
@@ -76,8 +68,7 @@ const PLAYING_BAR_ANIMATION_CONFIGS = [
   },
 ];
 
-type PlayingBarAnimationConfig =
-  (typeof PLAYING_BAR_ANIMATION_CONFIGS)[number];
+type PlayingBarAnimationConfig = (typeof PLAYING_BAR_ANIMATION_CONFIGS)[number];
 
 function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
   const { duration, maxScale, minScale, phase } = config;
@@ -102,8 +93,7 @@ function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
   }, [duration, progress]);
 
   const animatedStyle = useAnimatedStyle(() => {
-    const wave =
-      0.5 + 0.5 * Math.sin(progress.get() * Math.PI * 2 + phase);
+    const wave = 0.5 + 0.5 * Math.sin(progress.get() * Math.PI * 2 + phase);
     const scale = minScale + (maxScale - minScale) * wave;
 
     return {
@@ -127,7 +117,9 @@ function CurrentPlayingBarsIcon() {
 export function buildPodcastPlaybackContextFromCurrentList(
   list: PodcastCurrentListResponse,
 ): PodcastPlaybackContext {
-  const queue = getPodcastCurrentListModalItems(list).map((item) => item.episode);
+  const queue = getPodcastCurrentListModalItems(list).map(
+    (item) => item.episode,
+  );
 
   if (list.source_type === "playlist" && list.source_id) {
     return {
@@ -163,6 +155,31 @@ export function getPodcastCurrentListModalItems(
   return list.items?.length
     ? list.items
     : [list.current_episode, ...list.upcoming];
+}
+
+type PodcastCurrentListPlaybackService = {
+  playEpisode: (
+    episode: PodcastCurrentListItem["episode"],
+    startPosition: number | undefined,
+    listeningMode: "normal",
+    playbackContext: PodcastPlaybackContext,
+  ) => void | Promise<void>;
+};
+
+export function playPodcastCurrentListItem(
+  service: PodcastCurrentListPlaybackService,
+  item: PodcastCurrentListItem,
+  list: PodcastCurrentListResponse,
+) {
+  // Leaving the explicit start undefined lets AudioService restore
+  // position_seconds (or its compatible current_position fallback). Passing 0
+  // here discards the selected episode's saved progress before Media3 starts.
+  return service.playEpisode(
+    item.episode,
+    undefined,
+    "normal",
+    buildPodcastPlaybackContextFromCurrentList(list),
+  );
 }
 
 interface PodcastCurrentListModalProps {
@@ -230,108 +247,131 @@ export function PodcastCurrentListModal({
       ? "Single episode"
       : "Current podcast list";
 
-  const handleSelect = async (item: PodcastCurrentListItem) => {
+  const handleSelect = (item: PodcastCurrentListItem) => {
     if (!currentList) return;
-    await onSelectItem(item, currentList);
+
+    // Commit the sheet dismissal before audio startup. Starting a different
+    // Media3 item publishes several store updates and removes the old native
+    // session; doing that in the press event can delay the Modal commit even
+    // when onClose() is called first.
     onClose();
+    const selectItem = () => {
+      void onSelectItem(item, currentList);
+    };
+    const deferSelection = () => {
+      setTimeout(selectItem, 0);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(deferSelection);
+      });
+    } else {
+      setTimeout(selectItem, 32);
+    }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 justify-end px-4 pb-6" style={STYLE_MODAL_BACKDROP}>
-        <Pressable
-          testID="current-list-backdrop"
-          accessibilityRole="button"
-          accessibilityLabel="Close current podcast list"
-          onPress={onClose}
-          className="absolute inset-0"
-        />
-        <View
-          className="max-h-[70%] rounded-3xl border bg-surface-card p-4"
-          style={STYLE_PLAYER_FLOATING_SURFACE}
-        >
-          <View className="mb-4 flex-row items-start justify-between gap-3">
-            <View className="flex-1">
-              <Text className="text-text-primary text-lg font-bold">
-                Current podcast list
-              </Text>
-              <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
-                {sourceLabel}
-              </Text>
-            </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Close current podcast list"
-              onPress={onClose}
-              className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
-            >
-              <X size={18} color={colorTokens.text.muted} />
-            </TouchableOpacity>
+    <NativeBottomSheet
+      visible={visible}
+      onDismiss={onClose}
+      snapPoints={["55%", "100%"]}
+      backdropTestID="current-list-backdrop"
+      testID="current-list-sheet"
+    >
+      <View className="flex-1 bg-surface-card p-4">
+        <View className="mb-4 flex-row items-start justify-between gap-3">
+          <View className="flex-1">
+            <Text className="text-text-primary text-lg font-bold">
+              Current podcast list
+            </Text>
+            <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
+              {sourceLabel}
+            </Text>
           </View>
-
-          {isLoading ? (
-            <View className="items-center rounded-2xl border bg-surface-canvas px-4 py-8" style={STYLE_BORDER_DEFAULT}>
-              <ActivityIndicator size="small" color={colorTokens.text.primary} />
-              <Text className="mt-3 text-text-muted text-sm">
-                Loading current list...
-              </Text>
-            </View>
-          ) : error ? (
-            <View className="rounded-2xl border bg-surface-canvas px-4 py-5" style={STYLE_BORDER_DEFAULT}>
-              <Text className="text-status-error-fg text-sm font-semibold">
-                {error}
-              </Text>
-            </View>
-          ) : items.length > 0 ? (
-            <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
-              <View className="gap-2 pb-1">
-                {items.map((item) => {
-                  const isCurrent = item.episode.id === currentEpisodeId;
-                  return (
-                    <TouchableOpacity
-                      key={item.episode.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isCurrent }}
-                      onPress={() => {
-                        void handleSelect(item);
-                      }}
-                      className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
-                      style={STYLE_BORDER_DEFAULT}
-                    >
-                      {isCurrent ? (
-                        <CurrentPlayingBarsIcon />
-                      ) : (
-                        <ListMusic size={17} color={colorTokens.text.muted} />
-                      )}
-                      <View className="ml-3 flex-1">
-                        <Text
-                          className="text-text-primary text-sm font-semibold"
-                          numberOfLines={1}
-                        >
-                          {item.episode.title}
-                        </Text>
-                        <Text className="text-text-muted mt-0.5 text-xs" numberOfLines={1}>
-                          {item.feed.title}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-          ) : (
-            <View className="items-center rounded-2xl border bg-surface-canvas px-4 py-8" style={STYLE_BORDER_DEFAULT}>
-              <ListMusic size={34} color={colorTokens.text.muted} />
-              <Text className="mt-3 text-text-primary text-sm font-bold">
-                No upcoming episodes
-              </Text>
-              <Text className="mt-1 text-center text-text-muted text-xs leading-5">
-                This source only has the current episode ready to play.
-              </Text>
-            </View>
-          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Close current podcast list"
+            onPress={onClose}
+            className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
+          >
+            <X size={18} color={colorTokens.text.muted} />
+          </TouchableOpacity>
         </View>
+
+        {isLoading ? (
+          <View
+            className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
+            style={STYLE_BORDER_DEFAULT}
+          >
+            <ActivityIndicator size="small" color={colorTokens.text.primary} />
+            <Text className="mt-3 text-text-muted text-sm">
+              Loading current list...
+            </Text>
+          </View>
+        ) : error ? (
+          <View
+            className="rounded-2xl border bg-surface-canvas px-4 py-5"
+            style={STYLE_BORDER_DEFAULT}
+          >
+            <Text className="text-status-error-fg text-sm font-semibold">
+              {error}
+            </Text>
+          </View>
+        ) : items.length > 0 ? (
+          <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
+            <View className="gap-2 pb-1">
+              {items.map((item) => {
+                const isCurrent = item.episode.id === currentEpisodeId;
+                return (
+                  <TouchableOpacity
+                    key={item.episode.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isCurrent }}
+                    onPress={() => {
+                      void handleSelect(item);
+                    }}
+                    className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
+                    style={STYLE_BORDER_DEFAULT}
+                  >
+                    {isCurrent ? (
+                      <CurrentPlayingBarsIcon />
+                    ) : (
+                      <ListMusic size={17} color={colorTokens.text.muted} />
+                    )}
+                    <View className="ml-3 flex-1">
+                      <Text
+                        className="text-text-primary text-sm font-semibold"
+                        numberOfLines={1}
+                      >
+                        {item.episode.title}
+                      </Text>
+                      <Text
+                        className="text-text-muted mt-0.5 text-xs"
+                        numberOfLines={1}
+                      >
+                        {item.feed.title}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+        ) : (
+          <View
+            className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
+            style={STYLE_BORDER_DEFAULT}
+          >
+            <ListMusic size={34} color={colorTokens.text.muted} />
+            <Text className="mt-3 text-text-primary text-sm font-bold">
+              No upcoming episodes
+            </Text>
+            <Text className="mt-1 text-center text-text-muted text-xs leading-5">
+              This source only has the current episode ready to play.
+            </Text>
+          </View>
+        )}
       </View>
-    </Modal>
+    </NativeBottomSheet>
   );
 }

@@ -1,20 +1,30 @@
 import re
+from dataclasses import dataclass
 from typing import Optional, cast
 
 from fastapi import Cookie, Depends, Header, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.config import settings
-from app.core.db import get_db
+from app.core.db import (
+    AsyncSessionFactory,
+    get_async_session_factory,
+    open_async_session,
+)
 from app.db.local_schema import is_desktop_local_sqlite_database
 from app.models.orm import User
-from app.services.core.auth import get_user_by_id, verify_token
+from app.services.core.auth import verify_token
 
 # OAuth2 scheme for token extraction from Authorization header
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
 LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id"
 _LOCAL_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticatedPrincipal:
+    user_id: int
 
 
 def _is_local_profile_auth_enabled() -> bool:
@@ -40,8 +50,8 @@ def _local_profile_user_id(local_profile_id: str | None) -> str | None:
 
 async def get_current_user(
     token: Optional[str] = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
-) -> Optional[User]:
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> Optional[AuthenticatedPrincipal]:
     """
     Get the current authenticated user from JWT token.
     Returns None if not authenticated (for optional auth).
@@ -64,30 +74,41 @@ async def get_current_user(
     if token_user_id is None:
         return None
 
-    user = await get_user_by_id(db, cast(int, token_user_id))
-    if not user or not user.is_active:
+    async with open_async_session(session_factory) as db:
+        result = await db.execute(
+            select(User.id, User.is_active, User.token_version).where(
+                User.id == cast(int, token_user_id)
+            )
+        )
+        row = result.one_or_none()
+
+    if (
+        row is None
+        or not row.is_active
+        or int(row.token_version or 0) != token_data.token_version
+    ):
         return None
 
-    return user
+    return AuthenticatedPrincipal(user_id=row.id)
 
 
 async def require_current_user(
-    user: Optional[User] = Depends(get_current_user),
-) -> User:
+    principal: Optional[AuthenticatedPrincipal] = Depends(get_current_user),
+) -> AuthenticatedPrincipal:
     """
     Require authentication. Raises 401 if not logged in.
     """
-    if not user:
+    if not principal:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return user
+    return principal
 
 
 async def get_current_user_id(
-    user: Optional[User] = Depends(get_current_user),
+    principal: Optional[AuthenticatedPrincipal] = Depends(get_current_user),
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
 ) -> str:
     """
@@ -95,8 +116,8 @@ async def get_current_user_id(
     Requires JWT authentication, or a Desktop Local-Only profile header when
     the sidecar is running against the local SQLite database.
     """
-    if user:
-        return str(user.id)
+    if principal:
+        return str(principal.user_id)
 
     local_user_id = _local_profile_user_id(local_profile_id)
     if local_user_id:
@@ -110,11 +131,11 @@ async def get_current_user_id(
 
 
 async def get_optional_current_user_id(
-    user: Optional[User] = Depends(get_current_user),
+    principal: Optional[AuthenticatedPrincipal] = Depends(get_current_user),
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
 ) -> str | None:
-    if user:
-        return str(user.id)
+    if principal:
+        return str(principal.user_id)
     return _local_profile_user_id(local_profile_id)
 
 
@@ -125,7 +146,7 @@ async def get_current_user_id_with_access_or_refresh(
     local_profile_id_query: Optional[str] = Query(None, alias="local_profile_id"),
     refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
-    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> str:
     """
     Resolve user id from access token header/query, or fallback to refresh-token cookie.
@@ -167,12 +188,27 @@ async def get_current_user_id_with_access_or_refresh(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user = await get_user_by_id(db, cast(int, token_user_id))
-    if not user or not user.is_active:
+    async with open_async_session(session_factory) as db:
+        result = await db.execute(
+            select(User.id, User.is_active, User.token_version).where(
+                User.id == cast(int, token_user_id)
+            )
+        )
+        row = result.one_or_none()
+
+    if (
+        row is None
+        or not row.is_active
+        or int(row.token_version or 0) != token_data.token_version
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    return str(user.id)
+    return str(row.id)
+
+
+get_optional_authenticated_principal = get_current_user
+require_authenticated_principal = require_current_user

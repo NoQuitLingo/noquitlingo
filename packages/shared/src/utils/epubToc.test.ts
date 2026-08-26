@@ -62,6 +62,59 @@ describe("epubToc helpers", () => {
     });
   });
 
+  it("treats TOC fragments for the same source as one navigable section", () => {
+    const tocWithFragmentHeadings: EpubTocItem[] = [
+      {
+        id: "chapter-1-heading-1",
+        title: "Chapter 1 heading 1",
+        source_id: "epub:book@u7:0",
+        fragment: "heading-1",
+      },
+      {
+        id: "chapter-1-heading-2",
+        title: "Chapter 1 heading 2",
+        source_id: "epub:book@u7:0",
+        fragment: "heading-2",
+      },
+      {
+        id: "chapter-1-heading-3",
+        title: "Chapter 1 heading 3",
+        source_id: "epub:book@u7:0",
+        fragment: "heading-3",
+      },
+      {
+        id: "chapter-2",
+        title: "Chapter 2",
+        source_id: "epub:book@u7:1",
+      },
+    ];
+
+    expect(
+      getAdjacentNavigableEpubTocItems(
+        tocWithFragmentHeadings,
+        "epub:book@u7:0",
+      ),
+    ).toEqual({
+      previous: null,
+      next: {
+        item: tocWithFragmentHeadings[3],
+        sourceId: "epub:book@u7:1",
+      },
+    });
+    expect(
+      getAdjacentNavigableEpubTocItems(
+        tocWithFragmentHeadings,
+        "epub:book@u7:1",
+      ),
+    ).toEqual({
+      previous: {
+        item: tocWithFragmentHeadings[0],
+        sourceId: "epub:book@u7:0",
+      },
+      next: null,
+    });
+  });
+
   it("nests parsed reading units under the official TOC section that covers their index range", () => {
     const officialToc: EpubTocItem[] = [
       {

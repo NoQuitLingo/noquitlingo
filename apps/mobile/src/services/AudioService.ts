@@ -7,6 +7,8 @@ import {
   usePodcastStore,
   useDownloadStore,
   useSettingsStore,
+  isPodcastPlaybackErrorCategory,
+  type PodcastPlaybackErrorCategory,
 } from "@lumoralingo/store";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import {
@@ -14,13 +16,11 @@ import {
   podcastApi,
   type ListeningMode,
   type ListeningSnapshotReason,
-  type PodcastCurrentListResponse,
   type PodcastEpisode,
   type PodcastPlaybackContext,
   type PodcastPositionState,
   type PositionSyncResponse,
 } from "@lumoralingo/api";
-import { getInfoAsync } from "expo-file-system/legacy";
 import * as Crypto from "expo-crypto";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
@@ -29,7 +29,6 @@ import {
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
 import { mobileStorageAsync } from "../lib/mmkvStorage";
-import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurrentListLoader";
 import {
   isMedia3AudioAvailable,
@@ -37,6 +36,7 @@ import {
   getPendingMedia3PodcastProgressSnapshots,
   startMedia3PcmTap,
   startMedia3Audio,
+  type Media3AudioEvent,
   type Media3PlaybackLedgerEvent,
   type Media3PcmPlaybackStatus,
   type Media3AudioSession,
@@ -50,16 +50,15 @@ import type {
   MobileLiveCaptionSampleSubscription,
 } from "../features/podcast/mobileLiveCaptionController";
 import {
-  buildPodcastBackendProxyPlaybackUri,
-  buildPodcastBackendProxyPlaybackUriMap,
-} from "../utils/podcastProxyUrl";
-import {
   buildLockScreenMetadata,
+  buildMedia3PodcastMetadata,
   buildPodcastMetadataFingerprint,
+  cleanMetadataText,
   getDurationMillis,
   getPodcastPositionStorageKey,
   getStoredPositionSeconds,
   normalizePlaybackRate,
+  withPodcastChannelTitle,
 } from "./audioServiceHelpers";
 import {
   ExpoAudioPodcastBackend,
@@ -70,8 +69,14 @@ import {
 } from "./podcastPlaybackBackend";
 import {
   buildPodcastPlaybackPlan,
+  repairMedia3AutoplayPlaybackPlan,
+  type Media3AutoplayQueueUnderSeedReason,
   type PodcastPlaybackPlan,
 } from "./podcastPlaybackPlan";
+import {
+  resolvePodcastPlaybackSource,
+  resolvePodcastPlaybackSourceMap,
+} from "./podcastPlaybackSourceResolver";
 import {
   MEDIA3_DIAGNOSTIC_EVENT_TYPES,
   MEDIA3_LEDGER_LOGGED_EVENT_TYPES,
@@ -99,6 +104,13 @@ const MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES = 10;
 const MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES =
   MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES + 1;
 const MEDIA3_LEDGER_RECONCILE_INTERVAL_MS = 5000;
+const MEDIA3_SEEK_CONFIRMATION_TOLERANCE_SECONDS = 2;
+
+function normalizeMedia3PlaybackErrorCategory(
+  value: unknown,
+): PodcastPlaybackErrorCategory {
+  return isPodcastPlaybackErrorCategory(value) ? value : "unknown";
+}
 
 type SessionSyncRequest = {
   episodeId: number | null;
@@ -117,22 +129,15 @@ type SessionSyncOptions = {
   syncPosition?: boolean;
 };
 
-type Media3AutoplayQueueUnderSeedReason =
-  | "current_list_missing_current"
-  | "source_exhausted"
-  | "uri_resolution_failed";
-
-type Media3AutoplayQueueRepairResult = {
-  playbackPlan: PodcastPlaybackPlan;
-  underSeedReason?: Media3AutoplayQueueUnderSeedReason;
-};
-
 type PlayEpisodeOptions = {
+  allowProxyDirectFallback?: boolean;
   bypassProxy?: boolean;
+  preservePlaybackErrorUntilSuccess?: boolean;
 };
 
 type InitialPlaybackProbe = {
   episode: PodcastEpisode;
+  allowProxyDirectFallback: boolean;
   hardTimer: ReturnType<typeof setTimeout> | null;
   isProxyUri: boolean;
   listeningMode: ListeningMode;
@@ -149,13 +154,11 @@ function getInitialPlaybackQueueEpisodes(context: PodcastPlaybackContext) {
   return context.queue ?? [];
 }
 
-function getUniqueEpisodeIds(episodes: PodcastEpisode[]) {
-  return Array.from(
-    new Set(
-      episodes
-        .map((episode) => Number(episode.id))
-        .filter((episodeId) => Number.isFinite(episodeId) && episodeId > 0),
-    ),
+function getPlaybackChannelTitle(context: PodcastPlaybackContext) {
+  if (context.mode !== "channel") return undefined;
+  return (
+    cleanMetadataText(context.feedTitle) ||
+    cleanMetadataText(context.sourceName)
   );
 }
 
@@ -206,13 +209,20 @@ class AudioService {
   private media3PlaybackDurationSeconds = 0;
   private media3PlaybackGeneration = 0;
   private media3PlaybackPositionSeconds = 0;
+  private media3PendingSeek: {
+    episodeId: number | null;
+    playbackGeneration: number;
+    targetSeconds: number;
+  } | null = null;
+  private media3StatusUpdateSequence = 0;
   private media3PlaybackSession: Media3AudioSession | null = null;
   private media3PlaybackSyncScopeId: string | null = null;
   private media3NativeQueueEpisodesById = new Map<number, PodcastEpisode>();
   private media3NativeQueueEpisodeIds: number[] = [];
   private media3PlaybackSourceGeneration: number | null = null;
   private media3LedgerReconciliationInFlight: Promise<void> | null = null;
-  private media3NativeProgressReconciliationInFlight: Promise<void> | null = null;
+  private media3NativeProgressReconciliationInFlight: Promise<void> | null =
+    null;
   private media3NativeProgressReconciliationQueued = false;
   private processedMedia3CompletionKeys = new Set<string>();
   private lastMedia3LedgerReconcileAtMs = 0;
@@ -240,11 +250,14 @@ class AudioService {
     }
 
     if (!this.appStateSubscription) {
-      this.appStateSubscription = AppState.addEventListener("change", (nextAppState) => {
-        if (nextAppState === "active") {
-          void this.checkpoint();
-        }
-      });
+      this.appStateSubscription = AppState.addEventListener(
+        "change",
+        (nextAppState) => {
+          if (nextAppState === "active") {
+            void this.checkpoint();
+          }
+        },
+      );
     }
   }
 
@@ -253,14 +266,16 @@ class AudioService {
       const androidAudioUri =
         this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
       if (this.media3PlaybackSession) {
-        return Boolean(this.isLoaded && androidAudioUri && isMedia3AudioAvailable());
+        return Boolean(
+          this.isLoaded && androidAudioUri && isMedia3AudioAvailable(),
+        );
       }
       if (ENABLE_ANDROID_MEDIA3_PCM_TAP_CC) {
         return Boolean(
           this.player &&
-            this.isLoaded &&
-            androidAudioUri &&
-            isMedia3AudioAvailable(),
+          this.isLoaded &&
+          androidAudioUri &&
+          isMedia3AudioAvailable(),
         );
       }
       return false;
@@ -309,7 +324,11 @@ class AudioService {
     audioUri?: string | null,
     _captionLookaheadSeconds?: number,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
-    if (Platform.OS === "android" && this.media3PlaybackSession && this.isLoaded) {
+    if (
+      Platform.OS === "android" &&
+      this.media3PlaybackSession &&
+      this.isLoaded
+    ) {
       return this.startMedia3PlaybackLiveCaptionSampleStream(listener);
     }
 
@@ -427,7 +446,10 @@ class AudioService {
             });
             return;
           }
-          if (event.type === "tap_worker_error" || event.type === "player_error") {
+          if (
+            event.type === "tap_worker_error" ||
+            event.type === "player_error"
+          ) {
             console.warn("[AudioService] Media3 PCM tap event:", event);
           }
         },
@@ -532,9 +554,7 @@ class AudioService {
     return null;
   }
 
-  private clearMedia3TapLiveCaptionState(
-    controls: Media3AudioSession | null,
-  ) {
+  private clearMedia3TapLiveCaptionState(controls: Media3AudioSession | null) {
     if (controls && this.media3TapLiveCaptionControls !== controls) {
       return;
     }
@@ -550,7 +570,10 @@ class AudioService {
   ) {
     this.runDeferredAudioCommand(async () => {
       if (player !== this.player || !this.isLoaded) return;
-      if (typeof positionSeconds === "number" && Number.isFinite(positionSeconds)) {
+      if (
+        typeof positionSeconds === "number" &&
+        Number.isFinite(positionSeconds)
+      ) {
         await player.seekTo(Math.max(0, positionSeconds));
       }
       if (shouldPlay) {
@@ -589,11 +612,10 @@ class AudioService {
         savedPosition,
         savedDuration,
       );
-    const resolvedStartPosition =
-      hasExplicitStartPosition
-        ? Math.max(0, startPosition)
-        : shouldReplayFinishedFromBeginning
-          ? 0
+    const resolvedStartPosition = hasExplicitStartPosition
+      ? Math.max(0, startPosition)
+      : shouldReplayFinishedFromBeginning
+        ? 0
         : Math.max(0, Number.isFinite(savedPosition) ? savedPosition : 0);
 
     // If playing same episode, just toggle or ensure playing
@@ -611,11 +633,7 @@ class AudioService {
         buildPodcastMetadataFingerprint(store.currentEpisode)
       ) {
         store.setEpisode(episode);
-        if (this.player) {
-          this.updateEpisodeMetadata(episode);
-        }
-        // Media3 currently accepts metadata only at session start; keep store
-        // metadata fresh, but do not imply native lock-screen metadata changed.
+        this.updateEpisodeMetadata(episode);
       }
       if (!store.isPlaying) {
         void this.resume();
@@ -636,16 +654,20 @@ class AudioService {
     this.media3PlaybackSyncScopeId = null;
     store.setRate(playbackRate);
 
-    // Update Store
-    store.setEpisode(episode);
+    // Publish the episode and its timing together so subscribers can never
+    // render the new episode with progress left over from the previous one.
     const initialDurationMillis = getDurationMillis(episode.duration_seconds);
     const initialPositionMillis = resolvedStartPosition * 1000;
-    store.setProgress(
+    store.setEpisodeProgress(
+      episode,
       initialDurationMillis > 0
         ? Math.min(initialPositionMillis, initialDurationMillis)
         : 0,
       initialDurationMillis > 0 ? initialDurationMillis : 1,
     );
+    if (!options.preservePlaybackErrorUntilSuccess) {
+      store.setPlaybackError(null);
+    }
     store.setBuffering(true);
     store.setIsPlaying(false);
     this.pendingInitialPlayback = true;
@@ -663,58 +685,36 @@ class AudioService {
     );
     if (playbackGeneration !== this.playerGeneration) return;
 
-    await this.deferNativeAudioWork();
-    if (playbackGeneration !== this.playerGeneration) return;
-
+    // Resolve sources and queue metadata while navigation is in flight. Only
+    // Expo Audio player creation needs to wait for React Native interactions;
+    // Media3 starts in its Android service and must not be starved by a slow
+    // player-route transition.
     this.pendingInitialPlayback = true;
 
     // Determine URI (Local vs Network)
-    let uri = episode.audio_url;
-    let localAudioUri: string | null = null;
-    let proxyPlaybackUriMap = new Map<number, string>();
-    let playbackUriKind: "direct" | "local" | "proxy" = "direct";
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
     if (playbackGeneration !== this.playerGeneration) return;
     this.currentPlaybackScopeId = downloadScope.scopeId;
-    const download = getScopedPodcastDownload(
-      downloadState.downloads,
-      episode.id,
-      downloadScope.scopeId,
-    );
-
-    if (download) {
-      const fileInfo = await getInfoAsync(download.localPath);
-      if (playbackGeneration !== this.playerGeneration) return;
-      if (fileInfo.exists) {
-        console.log("Playing from local cache:", download.localPath);
-        uri = download.localPath;
-        localAudioUri = download.localPath;
-        playbackUriKind = "local";
-      }
-    }
-
+    const proxyPlaybackUriMap = new Map<number, string>();
     const proxyPlaybackEnabled =
-      useSettingsStore.getState().podcastProxyPlaybackEnabled;
-    const shouldUseProxyPlayback =
-      !localAudioUri && proxyPlaybackEnabled && !options.bypassProxy;
-    if (shouldUseProxyPlayback) {
-      const explicitQueueEpisodes = getInitialPlaybackQueueEpisodes(
-        initialPlaybackContext,
-      );
-      const proxyEpisodeIds = getUniqueEpisodeIds([
+      useSettingsStore.getState().podcastProxyPlaybackEnabled &&
+      !options.bypassProxy;
+    const playbackSource = await resolvePodcastPlaybackSource({
+      downloadScopeId: downloadScope.scopeId,
+      downloads: downloadState.downloads,
+      episode,
+      proxyPlaybackEnabled,
+      proxyPlaybackUriMap,
+      proxyPrefetchEpisodes: [
         episode,
-        ...explicitQueueEpisodes,
-      ]);
-      proxyPlaybackUriMap = await buildPodcastBackendProxyPlaybackUriMap(
-        proxyEpisodeIds,
-      );
-      if (playbackGeneration !== this.playerGeneration) return;
-      uri =
-        proxyPlaybackUriMap.get(episode.id) ||
-        (await buildPodcastBackendProxyPlaybackUri(episode.id));
-      if (playbackGeneration !== this.playerGeneration) return;
-      playbackUriKind = "proxy";
+        ...getInitialPlaybackQueueEpisodes(initialPlaybackContext),
+      ],
+    });
+    if (playbackGeneration !== this.playerGeneration) return;
+    const { kind: playbackUriKind, localAudioUri, uri } = playbackSource;
+    if (localAudioUri) {
+      console.log("Playing from local cache:", localAudioUri);
     }
 
     // Guard against null/undefined URI
@@ -741,23 +741,39 @@ class AudioService {
               )
           : undefined,
       initialContext: initialPlaybackContext,
-      resolveEpisodeUri: (queuedEpisode) =>
-        this.resolveQueuedPodcastPlaybackUri(
-          queuedEpisode,
-          downloadState,
-          downloadScope.scopeId,
-          proxyPlaybackUriMap,
-        ),
+      resolveEpisodeUri: async (queuedEpisode) =>
+        (
+          await resolvePodcastPlaybackSource({
+            downloadScopeId: downloadScope.scopeId,
+            downloads: downloadState.downloads,
+            episode: queuedEpisode,
+            proxyPlaybackEnabled:
+              useSettingsStore.getState().podcastProxyPlaybackEnabled,
+            proxyPlaybackUriMap,
+          })
+        ).uri,
       resolveEpisodeUris: (queuedEpisodes) =>
-        this.resolveQueuedPodcastPlaybackUriMap(
-          queuedEpisodes,
-          downloadState,
-          downloadScope.scopeId,
+        resolvePodcastPlaybackSourceMap({
+          downloadScopeId: downloadScope.scopeId,
+          downloads: downloadState.downloads,
+          episodes: queuedEpisodes,
+          proxyPlaybackEnabled:
+            useSettingsStore.getState().podcastProxyPlaybackEnabled,
           proxyPlaybackUriMap,
-        ),
+        }),
     });
     if (playbackGeneration !== this.playerGeneration) return;
     this.playbackContext = playbackPlan.playbackContext;
+    const playbackEpisode = withPodcastChannelTitle(
+      episode,
+      getPlaybackChannelTitle(playbackPlan.playbackContext),
+    );
+    if (
+      playbackEpisode !== episode &&
+      usePodcastStore.getState().currentEpisode?.id === playbackEpisode.id
+    ) {
+      store.setEpisode(playbackEpisode);
+    }
 
     // Reset Session State
     this.sessionId = null;
@@ -766,25 +782,57 @@ class AudioService {
     this.lastApiSyncTimestamp = Date.now();
 
     if (this.shouldUseMedia3PodcastBackend()) {
-      const repairResult = await this.repairMedia3AutoplayPlaybackPlan(
+      const repairResult = await repairMedia3AutoplayPlaybackPlan({
+        currentEpisode: episode,
+        fetchCurrentList: (limit) =>
+          loadPodcastCurrentListWithRetry(
+            (currentListLimit) =>
+              podcastApi.session.getCurrentList(currentListLimit),
+            limit,
+          ),
+        fetchCurrentListNext: (episodeId) =>
+          podcastApi.session.getCurrentListNext(episodeId),
+        maxSeedItems: MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES,
+        onRepairError: (stage, error) => {
+          const source =
+            stage === "current_list" ? "current-list" : "current-list-next";
+          console.warn(
+            `[AudioService] Failed to repair Media3 autoplay queue from ${source}:`,
+            this.describeSyncError(error),
+          );
+        },
         playbackPlan,
-        episode,
-        downloadState,
-        downloadScope.scopeId,
-      );
+        resolveEpisodeUri: (candidateEpisode) =>
+          this.resolveQueuedPodcastPlaybackUri(
+            candidateEpisode,
+            downloadState,
+            downloadScope.scopeId,
+          ),
+      });
       if (playbackGeneration !== this.playerGeneration) return;
       const media3PlaybackPlan = repairResult.playbackPlan;
       this.playbackContext = media3PlaybackPlan.playbackContext;
-      const nativeQueue = this.buildMedia3NativeQueueFromPlan(media3PlaybackPlan);
+      const nativeQueue =
+        this.buildMedia3NativeQueueFromPlan(media3PlaybackPlan);
       this.warnIfMedia3AutoplayQueueUnderSeeded(
         episode,
         media3PlaybackPlan,
         nativeQueue,
         repairResult.underSeedReason,
       );
+      const directAudioUri =
+        typeof episode.audio_url === "string" ? episode.audio_url.trim() : "";
+      const initialFallbackUri =
+        options.allowProxyDirectFallback !== false &&
+        playbackUriKind === "proxy" &&
+        directAudioUri.length > 0 &&
+        directAudioUri !== uri
+          ? directAudioUri
+          : undefined;
 
       const startedMedia3 = await this.startMedia3PodcastPlayback({
-        episode,
+        episode: playbackEpisode,
+        initialFallbackUri,
         listeningMode,
         localAudioUri,
         nativeQueue,
@@ -795,15 +843,6 @@ class AudioService {
       });
       if (startedMedia3) {
         if (playbackGeneration !== this.playerGeneration) return;
-        this.startInitialPlaybackProbe({
-          episode,
-          isProxyUri: playbackUriKind === "proxy",
-          listeningMode,
-          playbackContext: this.playbackContext,
-          playbackGeneration,
-          startPosition: resolvedStartPosition,
-          uri,
-        });
         return;
       }
       if (playbackGeneration !== this.playerGeneration) {
@@ -811,9 +850,12 @@ class AudioService {
       }
     }
 
+    await this.deferNativeAudioWork();
+    if (playbackGeneration !== this.playerGeneration) return;
+
     try {
       const startedExpo = await this.startExpoAudioPodcastPlayback({
-        episode,
+        episode: playbackEpisode,
         localAudioUri,
         playbackGeneration,
         playbackRate,
@@ -823,7 +865,8 @@ class AudioService {
       if (!startedExpo || playbackGeneration !== this.playerGeneration) return;
 
       this.startInitialPlaybackProbe({
-        episode,
+        episode: playbackEpisode,
+        allowProxyDirectFallback: options.allowProxyDirectFallback !== false,
         isProxyUri: playbackUriKind === "proxy",
         listeningMode,
         playbackContext: this.playbackContext,
@@ -833,7 +876,7 @@ class AudioService {
       });
 
       await this.startPodcastListeningSession({
-        episode,
+        episode: playbackEpisode,
         listeningMode,
         playbackGeneration,
         resolvedStartPosition,
@@ -851,159 +894,14 @@ class AudioService {
   private buildMedia3NativeQueueFromPlan(
     plan: PodcastPlaybackPlan,
   ): PodcastPlaybackQueueItem[] | undefined {
+    const channelTitle = getPlaybackChannelTitle(plan.playbackContext);
     const queueItems = plan.items
       .slice(0, MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES)
-      .map((item) => ({ episode: item.episode, uri: item.uri }));
+      .map((item) => ({
+        episode: withPodcastChannelTitle(item.episode, channelTitle),
+        uri: item.uri,
+      }));
     return queueItems.length > 1 ? queueItems : undefined;
-  }
-
-  private async repairMedia3AutoplayPlaybackPlan(
-    playbackPlan: PodcastPlaybackPlan,
-    episode: PodcastEpisode,
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-  ): Promise<Media3AutoplayQueueRepairResult> {
-    if (playbackPlan.items.length >= 3) {
-      return { playbackPlan };
-    }
-
-    const repairedItems = [...playbackPlan.items];
-    const seenEpisodeIds = new Set(
-      repairedItems.map((item) => item.episode.id),
-    );
-    let underSeedReason: Media3AutoplayQueueUnderSeedReason = "source_exhausted";
-
-    try {
-      const currentList = await loadPodcastCurrentListWithRetry(
-        (limit) => podcastApi.session.getCurrentList(limit),
-        MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES,
-      );
-      const currentListEpisodes = this.getCurrentListEpisodes(currentList);
-      const currentIndex = currentListEpisodes.findIndex(
-        (item) => item.id === episode.id,
-      );
-      if (currentIndex >= 0) {
-        await this.appendResolvableMedia3QueueEpisodes(
-          repairedItems,
-          currentListEpisodes.slice(currentIndex + 1),
-          seenEpisodeIds,
-          downloadState,
-          downloadScopeId,
-        );
-      } else {
-        underSeedReason = "current_list_missing_current";
-      }
-    } catch (error) {
-      console.warn(
-        "[AudioService] Failed to repair Media3 autoplay queue from current-list:",
-        this.describeSyncError(error),
-      );
-    }
-
-    if (repairedItems.length < 3) {
-      try {
-        const nextReason = await this.appendCurrentListNextMedia3QueueEpisodes(
-          repairedItems,
-          seenEpisodeIds,
-          downloadState,
-          downloadScopeId,
-        );
-        underSeedReason = nextReason ?? underSeedReason;
-      } catch (error) {
-        console.warn(
-          "[AudioService] Failed to repair Media3 autoplay queue from current-list-next:",
-          this.describeSyncError(error),
-        );
-      }
-    }
-
-    const repairedPlaybackPlan =
-      repairedItems.length === playbackPlan.items.length
-        ? playbackPlan
-        : this.createRepairedMedia3PlaybackPlan(playbackPlan, repairedItems);
-
-    return repairedItems.length >= 3
-      ? { playbackPlan: repairedPlaybackPlan }
-      : { playbackPlan: repairedPlaybackPlan, underSeedReason };
-  }
-
-  private getCurrentListEpisodes(list: PodcastCurrentListResponse) {
-    const items = list.items?.length
-      ? list.items
-      : [list.current_episode, ...list.upcoming];
-    return items.map((item) => item.episode);
-  }
-
-  private async appendResolvableMedia3QueueEpisodes(
-    queueItems: PodcastPlaybackQueueItem[],
-    candidateEpisodes: PodcastEpisode[],
-    seenEpisodeIds: Set<number>,
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-  ) {
-    for (const candidateEpisode of candidateEpisodes) {
-      if (queueItems.length >= MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES) return;
-      if (seenEpisodeIds.has(candidateEpisode.id)) continue;
-      const uri = await this.resolveQueuedPodcastPlaybackUri(
-        candidateEpisode,
-        downloadState,
-        downloadScopeId,
-      );
-      if (!uri) continue;
-      seenEpisodeIds.add(candidateEpisode.id);
-      queueItems.push({ episode: candidateEpisode, uri });
-    }
-  }
-
-  private async appendCurrentListNextMedia3QueueEpisodes(
-    queueItems: PodcastPlaybackQueueItem[],
-    seenEpisodeIds: Set<number>,
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-  ): Promise<Media3AutoplayQueueUnderSeedReason | null> {
-    while (
-      queueItems.length < 3 &&
-      queueItems.length < MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES
-    ) {
-      const lastEpisodeId = queueItems.at(-1)?.episode.id;
-      if (!lastEpisodeId) return "source_exhausted";
-      const nextItem = await podcastApi.session.getCurrentListNext(lastEpisodeId);
-      const nextEpisode = nextItem?.episode;
-      if (!nextEpisode) return "source_exhausted";
-      if (seenEpisodeIds.has(nextEpisode.id)) return "source_exhausted";
-      const uri = await this.resolveQueuedPodcastPlaybackUri(
-        nextEpisode,
-        downloadState,
-        downloadScopeId,
-      );
-      if (!uri) return "uri_resolution_failed";
-      seenEpisodeIds.add(nextEpisode.id);
-      queueItems.push({ episode: nextEpisode, uri });
-    }
-
-    return null;
-  }
-
-  private createRepairedMedia3PlaybackPlan(
-    playbackPlan: PodcastPlaybackPlan,
-    items: PodcastPlaybackQueueItem[],
-  ): PodcastPlaybackPlan {
-    const episodes = items.map((item) => item.episode);
-    const playbackContext =
-      playbackPlan.playbackContext.mode === "playlist" ||
-      playbackPlan.playbackContext.mode === "channel"
-        ? { ...playbackPlan.playbackContext, queue: episodes }
-        : playbackPlan.playbackContext;
-    const generatedAtMs = Date.now();
-
-    return {
-      ...playbackPlan,
-      autoplayNext: items.length > 1,
-      generatedAtMs,
-      items,
-      playbackContext,
-      planId: `${playbackPlan.planId}:repaired:${generatedAtMs}`,
-    };
   }
 
   private warnIfMedia3AutoplayQueueUnderSeeded(
@@ -1033,78 +931,16 @@ class AudioService {
     downloadScopeId: string,
     proxyPlaybackUriMap: Map<number, string> = new Map(),
   ) {
-    const download = getScopedPodcastDownload(
-      downloadState.downloads,
-      episode.id,
-      downloadScopeId,
-    );
-    if (download) {
-      const fileInfo = await getInfoAsync(download.localPath);
-      if (fileInfo.exists) {
-        return download.localPath;
-      }
-    }
-
-    if (useSettingsStore.getState().podcastProxyPlaybackEnabled) {
-      const proxyUri = proxyPlaybackUriMap.get(episode.id);
-      if (proxyUri) return proxyUri;
-      return buildPodcastBackendProxyPlaybackUri(episode.id);
-    }
-
-    return episode.audio_url || null;
-  }
-
-  private async resolveQueuedPodcastPlaybackUriMap(
-    episodes: PodcastEpisode[],
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-    proxyPlaybackUriMap: Map<number, string> = new Map(),
-  ) {
-    const uris = new Map<number, string>();
-    const remoteProxyEpisodeIds: number[] = [];
-    const proxyPlaybackEnabled =
-      useSettingsStore.getState().podcastProxyPlaybackEnabled;
-
-    for (const episode of episodes) {
-      const download = getScopedPodcastDownload(
-        downloadState.downloads,
-        episode.id,
+    return (
+      await resolvePodcastPlaybackSource({
         downloadScopeId,
-      );
-      if (download) {
-        const fileInfo = await getInfoAsync(download.localPath);
-        if (fileInfo.exists) {
-          uris.set(episode.id, download.localPath);
-          continue;
-        }
-      }
-
-      if (proxyPlaybackEnabled) {
-        const proxyUri = proxyPlaybackUriMap.get(episode.id);
-        if (proxyUri) {
-          uris.set(episode.id, proxyUri);
-        } else {
-          remoteProxyEpisodeIds.push(episode.id);
-        }
-        continue;
-      }
-
-      if (episode.audio_url) {
-        uris.set(episode.id, episode.audio_url);
-      }
-    }
-
-    if (remoteProxyEpisodeIds.length > 0) {
-      const fetchedProxyUris = await buildPodcastBackendProxyPlaybackUriMap(
-        remoteProxyEpisodeIds,
-      );
-      for (const [episodeId, proxyUri] of fetchedProxyUris) {
-        uris.set(episodeId, proxyUri);
-        proxyPlaybackUriMap.set(episodeId, proxyUri);
-      }
-    }
-
-    return uris;
+        downloads: downloadState.downloads,
+        episode,
+        proxyPlaybackEnabled:
+          useSettingsStore.getState().podcastProxyPlaybackEnabled,
+        proxyPlaybackUriMap,
+      })
+    ).uri;
   }
 
   private async startExpoAudioPodcastPlayback({
@@ -1181,6 +1017,7 @@ class AudioService {
 
   private async startMedia3PodcastPlayback({
     episode,
+    initialFallbackUri,
     listeningMode,
     localAudioUri,
     nativeQueue,
@@ -1190,6 +1027,7 @@ class AudioService {
     uri,
   }: {
     episode: PodcastEpisode;
+    initialFallbackUri?: string;
     listeningMode: ListeningMode;
     localAudioUri: string | null;
     nativeQueue?: PodcastPlaybackQueueItem[];
@@ -1224,7 +1062,9 @@ class AudioService {
       contextMode: this.playbackContext.mode,
       episodeId: episode.id,
       nativeQueueLength: nativeQueue?.length ?? 0,
-      nativeQueueEpisodeIds: nativeQueue?.slice(0, 5).map((item) => item.episode.id),
+      nativeQueueEpisodeIds: nativeQueue
+        ?.slice(0, 5)
+        .map((item) => item.episode.id),
       uriKind: localAudioUri ? "local" : "remote",
     });
     let handle: PodcastPlaybackHandle | null;
@@ -1252,7 +1092,9 @@ class AudioService {
     try {
       handle = await backend.start({
         episode,
+        initialFallbackUri,
         onEvent: (event) => {
+          this.onMedia3PlaybackEvent(event, playbackGeneration);
           if (this.isMedia3CacheProbeEvent(event.type)) {
             console.log("[AudioService] Media3 playback cache", {
               sourceGeneration: event.sourceGeneration,
@@ -1260,7 +1102,10 @@ class AudioService {
             });
             return;
           }
-          if (event.type === "tap_worker_error" || event.type === "player_error") {
+          if (
+            event.type === "tap_worker_error" ||
+            event.type === "player_error"
+          ) {
             console.warn("[AudioService] Media3 playback event:", event);
             return;
           }
@@ -1275,6 +1120,7 @@ class AudioService {
           );
         },
         playbackRate,
+        playbackGeneration,
         queue: nativeQueue,
         replayRunId,
         startPositionSeconds: resolvedStartPosition,
@@ -1293,10 +1139,13 @@ class AudioService {
 
     if (!handle) {
       this.clearPendingMedia3PlaybackStartup(playbackGeneration);
-      console.warn("[AudioService] Media3 podcast backend returned no handle; falling back to Expo", {
-        episodeId: episode.id,
-        nativeQueueLength: nativeQueue?.length ?? 0,
-      });
+      console.warn(
+        "[AudioService] Media3 podcast backend returned no handle; falling back to Expo",
+        {
+          episodeId: episode.id,
+          nativeQueueLength: nativeQueue?.length ?? 0,
+        },
+      );
       return false;
     }
 
@@ -1314,6 +1163,8 @@ class AudioService {
 
     this.playbackHandle = handle;
     this.media3PlaybackSession = session;
+    this.media3PendingSeek = null;
+    this.media3StatusUpdateSequence += 1;
     this.media3PlaybackPositionSeconds = resolvedStartPosition;
     this.media3PlaybackDurationSeconds = Math.max(
       this.media3PlaybackDurationSeconds,
@@ -1323,6 +1174,10 @@ class AudioService {
     this.currentPlaybackAudioUri = uri;
     this.isLoaded = true;
     this.player = null;
+    const latestEpisode = usePodcastStore.getState().currentEpisode;
+    if (latestEpisode?.id === episode.id) {
+      this.updateEpisodeMetadata(latestEpisode);
+    }
 
     await this.startPodcastListeningSession({
       episode,
@@ -1446,8 +1301,140 @@ class AudioService {
     );
   }
 
+  private onMedia3PlaybackEvent(
+    event: Media3AudioEvent,
+    playbackGeneration: number,
+  ) {
+    if (playbackGeneration !== this.media3PlaybackGeneration) return;
+
+    const store = usePodcastStore.getState();
+    if (
+      event.type === "player_recovery_scheduled" ||
+      event.type === "player_recovery_started"
+    ) {
+      store.setIsPlaying(false);
+      store.setBuffering(true);
+      this.pendingInitialPlayback = true;
+      this.playbackIntent = true;
+      this.clearMedia3ResumeProbe();
+      return;
+    }
+
+    if (event.type === "player_recovery_completed") {
+      return;
+    }
+
+    if (event.type !== "playback_failed") return;
+
+    const reportedPositionMillis =
+      typeof event.positionMs === "number" && Number.isFinite(event.positionMs)
+        ? Math.max(0, event.positionMs)
+        : Math.max(0, this.media3PlaybackPositionSeconds * 1000);
+    const knownDurationMillis =
+      this.media3PlaybackDurationSeconds > 0
+        ? this.media3PlaybackDurationSeconds * 1000
+        : store.duration > 1
+          ? store.duration
+          : Math.max(reportedPositionMillis, 1);
+    const positionMillis = Math.min(
+      reportedPositionMillis,
+      knownDurationMillis,
+    );
+    const category = normalizeMedia3PlaybackErrorCategory(event.category);
+    const recoverable =
+      typeof event.recoverable === "boolean"
+        ? event.recoverable
+        : category === "network_timeout" ||
+          category === "network_unavailable" ||
+          category === "http_status";
+    const mediaId =
+      typeof event.mediaId === "string" && event.mediaId.trim()
+        ? event.mediaId
+        : undefined;
+    const errorCodeName =
+      typeof event.errorCodeName === "string" && event.errorCodeName.trim()
+        ? event.errorCodeName
+        : undefined;
+
+    this.media3PlaybackPositionSeconds = positionMillis / 1000;
+    this.media3PendingSeek = null;
+    this.media3StatusUpdateSequence += 1;
+    this.pendingInitialPlayback = false;
+    this.playbackIntent = null;
+    this.clearResumeProbe();
+    this.clearMedia3ResumeProbe();
+    this.clearInitialPlaybackProbe();
+    store.setProgress(positionMillis, knownDurationMillis);
+    store.setIsPlaying(false);
+    store.setBuffering(false);
+    store.setPlaybackError({
+      category,
+      recoverable,
+      positionMillis,
+      ...(mediaId ? { mediaId } : {}),
+      ...(errorCodeName ? { errorCodeName } : {}),
+    });
+    this.saveLocalPodcastPosition(store.currentEpisode, positionMillis / 1000);
+    this.scheduleSessionSync(positionMillis / 1000, "pause", false);
+  }
+
   updateEpisodeMetadata(episode: PodcastEpisode) {
     const currentEpisode = usePodcastStore.getState().currentEpisode;
+    if (currentEpisode?.id !== episode.id) {
+      return;
+    }
+
+    if (this.media3PlaybackSession) {
+      const session = this.media3PlaybackSession;
+      const playbackGeneration = this.media3PlaybackGeneration;
+      const updateMetadata =
+        this.playbackHandle?.updateCurrentMetadata ??
+        session.updateCurrentMetadata;
+      if (!updateMetadata) {
+        return;
+      }
+
+      const metadata = buildMedia3PodcastMetadata(episode);
+      void (async () => {
+        try {
+          const result = await updateMetadata({
+            ...metadata,
+            episodeId: String(episode.id),
+            ...(playbackGeneration > 0 ? { playbackGeneration } : {}),
+          });
+          if (
+            this.media3PlaybackSession !== session ||
+            this.media3PlaybackGeneration !== playbackGeneration ||
+            usePodcastStore.getState().currentEpisode?.id !== episode.id
+          ) {
+            return;
+          }
+          if (
+            !result.updated &&
+            result.reason !== "not_current" &&
+            result.reason !== "player_missing"
+          ) {
+            console.warn("[AudioService] Media3 metadata update declined", {
+              episodeId: episode.id,
+              reason: result.reason,
+            });
+          }
+        } catch (error) {
+          if (
+            this.media3PlaybackSession !== session ||
+            this.media3PlaybackGeneration !== playbackGeneration
+          ) {
+            return;
+          }
+          console.warn(
+            "[AudioService] Failed to update Media3 metadata:",
+            this.describeSyncError(error),
+          );
+        }
+      })();
+      return;
+    }
+
     if (
       !this.shouldUseExpoLockScreenControls() ||
       this.lockScreenControlsUnavailable ||
@@ -1481,7 +1468,11 @@ class AudioService {
       store.setIsPlaying(false);
       store.setBuffering(false);
       this.media3PlaybackSession.pause();
-      this.scheduleSessionSync(this.media3PlaybackPositionSeconds, "pause", false);
+      this.scheduleSessionSync(
+        this.media3PlaybackPositionSeconds,
+        "pause",
+        false,
+      );
       return;
     }
 
@@ -1532,6 +1523,34 @@ class AudioService {
   async resume() {
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
+
+    if (currentEpisode && store.playbackError) {
+      if (!store.playbackError.recoverable) {
+        return;
+      }
+      const failurePositionSeconds = Math.max(
+        0,
+        store.playbackError.positionMillis / 1000,
+      );
+      store.setBuffering(true);
+      store.setIsPlaying(false);
+      if (this.media3PlaybackSession) {
+        this.media3PlaybackPositionSeconds = failurePositionSeconds;
+        await this.rebuildMedia3PlaybackAfterStaleResume("terminal_failure");
+      } else {
+        await this.playEpisode(
+          currentEpisode,
+          failurePositionSeconds,
+          "normal",
+          this.playbackContext,
+          {
+            allowProxyDirectFallback: false,
+            preservePlaybackErrorUntilSuccess: true,
+          },
+        );
+      }
+      return;
+    }
 
     if (currentEpisode) {
       const playbackPositionSeconds = this.media3PlaybackSession
@@ -1701,7 +1720,9 @@ class AudioService {
     return Number(stats.sourceGeneration || 0) <= 0;
   }
 
-  private async rebuildMedia3PlaybackAfterStaleResume() {
+  private async rebuildMedia3PlaybackAfterStaleResume(
+    reason: "stale_session" | "terminal_failure" = "stale_session",
+  ) {
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
     if (!currentEpisode) {
@@ -1712,13 +1733,18 @@ class AudioService {
       return;
     }
 
-    const startPosition = this.media3PlaybackPositionSeconds > 0
-      ? this.media3PlaybackPositionSeconds
-      : getStoredPositionSeconds(store.position);
-    console.warn("[AudioService] Rebuilding stale Media3 playback session on resume", {
-      episodeId: currentEpisode.id,
-      startPosition,
-    });
+    const startPosition =
+      this.media3PlaybackPositionSeconds > 0
+        ? this.media3PlaybackPositionSeconds
+        : getStoredPositionSeconds(store.position);
+    console.warn(
+      "[AudioService] Rebuilding Media3 playback session on resume",
+      {
+        episodeId: currentEpisode.id,
+        reason,
+        startPosition,
+      },
+    );
     await this.unload();
     if (usePodcastStore.getState().currentEpisode?.id !== currentEpisode.id) {
       return;
@@ -1728,6 +1754,12 @@ class AudioService {
       startPosition,
       "normal",
       this.playbackContext,
+      reason === "terminal_failure"
+        ? {
+            allowProxyDirectFallback: false,
+            preservePlaybackErrorUntilSuccess: true,
+          }
+        : undefined,
     );
   }
 
@@ -1737,11 +1769,21 @@ class AudioService {
       const durationMillis =
         this.media3PlaybackDurationSeconds * 1000 ||
         (currentStore.duration > 1 ? currentStore.duration : 0);
-      const safeMillis = durationMillis > 0
-        ? Math.max(0, Math.min(millis, durationMillis))
-        : Math.max(0, millis);
+      const safeMillis =
+        durationMillis > 0
+          ? Math.max(0, Math.min(millis, durationMillis))
+          : Math.max(0, millis);
       const safeSeconds = safeMillis / 1000;
+      this.media3StatusUpdateSequence += 1;
+      this.media3PendingSeek = {
+        episodeId: currentStore.currentEpisode?.id ?? null,
+        playbackGeneration: this.media3PlaybackGeneration,
+        targetSeconds: safeSeconds,
+      };
       this.media3PlaybackPositionSeconds = safeSeconds;
+      // Keep seek-aware UI pinned to the released target until Media3 emits
+      // a status that confirms the requested position.
+      currentStore.setBuffering(true);
       this.media3PlaybackSession.seek(safeSeconds);
       currentStore.setProgress(
         durationMillis > 0 ? safeMillis : 0,
@@ -1757,7 +1799,10 @@ class AudioService {
       const safeSeconds = safeMillis / 1000;
       this.media3TapLiveCaptionPositionSeconds = safeSeconds;
       this.media3TapLiveCaptionControls.seek(safeSeconds);
-      currentStore.setProgress(safeMillis, Math.max(durationMillis, safeMillis, 1));
+      currentStore.setProgress(
+        safeMillis,
+        Math.max(durationMillis, safeMillis, 1),
+      );
       return;
     }
 
@@ -1795,6 +1840,10 @@ class AudioService {
       const shouldEndSession = Boolean(this.sessionId);
       const finalPosition = this.media3PlaybackPositionSeconds;
       this.clearPendingSessionSync();
+      // Native removal is asynchronous and may emit one final status. Reject
+      // that status before yielding so it cannot overwrite a new episode's
+      // freshly published progress while playEpisode awaits this unload.
+      this.media3PlaybackGeneration = 0;
       if (this.playbackHandle?.id === "media3") {
         await this.playbackHandle.remove();
       } else {
@@ -1802,6 +1851,8 @@ class AudioService {
       }
       this.playbackHandle = null;
       this.media3PlaybackSession = null;
+      this.media3PendingSeek = null;
+      this.media3StatusUpdateSequence += 1;
       this.media3PlaybackSyncScopeId = null;
       this.media3PlaybackDurationSeconds = 0;
       this.media3PlaybackGeneration = 0;
@@ -1824,7 +1875,9 @@ class AudioService {
       if (shouldEndSession) {
         await this.endSession(finalPosition, false);
       }
-      await this.reconcileMedia3NativeProgressSnapshots("media3-unload-after-stop");
+      await this.reconcileMedia3NativeProgressSnapshots(
+        "media3-unload-after-stop",
+      );
       return;
     }
 
@@ -1863,7 +1916,10 @@ class AudioService {
 
     if (this.media3PlaybackSession && this.isLoaded) {
       try {
-        await this.reconcileMedia3PlaybackLedger(this.media3PlaybackGeneration, true);
+        await this.reconcileMedia3PlaybackLedger(
+          this.media3PlaybackGeneration,
+          true,
+        );
         if (this.sessionId) {
           await this.syncSession(this.media3PlaybackPositionSeconds);
         }
@@ -1940,7 +1996,8 @@ class AudioService {
       const reportedPositionMillis = status.currentTime * 1000;
       const reportedDurationMillis = getDurationMillis(status.duration);
       const fallbackDurationMillis = store.duration > 1 ? store.duration : 0;
-      const knownDurationMillis = reportedDurationMillis || fallbackDurationMillis;
+      const knownDurationMillis =
+        reportedDurationMillis || fallbackDurationMillis;
       const positionMillis = knownDurationMillis
         ? Math.min(reportedPositionMillis, knownDurationMillis)
         : 0;
@@ -1963,10 +2020,13 @@ class AudioService {
       }
       store.setProgress(positionMillis, durationMillis);
       store.setIsPlaying(effectiveIsPlaying);
+      if (effectiveIsPlaying || status.didJustFinish) {
+        store.setPlaybackError(null);
+      }
       store.setBuffering(
         Boolean(
           (status.isBuffering || isWaitingForInitialPlayback) &&
-            !effectiveIsPlaying,
+          !effectiveIsPlaying,
         ),
       );
 
@@ -1993,7 +2053,10 @@ class AudioService {
         }
       } else {
         if (wasPlaying && !effectiveIsPlaying) {
-          this.saveLocalPodcastPosition(store.currentEpisode, status.currentTime);
+          this.saveLocalPodcastPosition(
+            store.currentEpisode,
+            status.currentTime,
+          );
           this.scheduleSessionSync(status.currentTime, "pause", false);
         }
       }
@@ -2001,10 +2064,14 @@ class AudioService {
       // Mark as finished if very close to end (3-second buffer for playback rate edge cases)
       // This prevents 95% stuck issue when using 1.5x or 2x speed
       const positionSec = status.currentTime;
-      const durationSec = knownDurationMillis > 0 ? knownDurationMillis / 1000 : 0;
+      const durationSec =
+        knownDurationMillis > 0 ? knownDurationMillis / 1000 : 0;
       const isNearEnd = durationSec > 0 && positionSec >= durationSec - 3;
       const shouldFinishFromNearEnd = Boolean(
-        isNearEnd && effectiveIsPlaying && status.playing && !status.isBuffering,
+        isNearEnd &&
+        effectiveIsPlaying &&
+        status.playing &&
+        !status.isBuffering,
       );
       const finishedPositionSec = durationSec || positionSec;
 
@@ -2020,7 +2087,9 @@ class AudioService {
             await this.endSession(finishedPositionSec, true);
           }
           if (playerGeneration !== this.playerGeneration) return;
-          if (usePodcastStore.getState().currentEpisode?.id !== finishedEpisodeId) {
+          if (
+            usePodcastStore.getState().currentEpisode?.id !== finishedEpisodeId
+          ) {
             return;
           }
           if (finishedEpisodeId) {
@@ -2037,9 +2106,12 @@ class AudioService {
   ) => {
     if (playerGeneration !== this.media3PlaybackGeneration) return;
     if (!this.isMedia3StatusScopeCurrent(status)) {
-      void this.reconcileMedia3NativeProgressSnapshots("media3-status-scope-mismatch");
+      void this.reconcileMedia3NativeProgressSnapshots(
+        "media3-status-scope-mismatch",
+      );
       return;
     }
+    const statusUpdateSequence = ++this.media3StatusUpdateSequence;
     if (typeof status.sourceGeneration === "number") {
       this.media3PlaybackSourceGeneration = status.sourceGeneration;
     }
@@ -2048,9 +2120,37 @@ class AudioService {
     const store = usePodcastStore.getState();
     const nativeEpisodeId = getMedia3StatusEpisodeId(status);
     const wasPlaying = store.isPlaying;
-    const positionSeconds = Number.isFinite(status.currentTime)
+    const reportedPositionSeconds = Number.isFinite(status.currentTime)
       ? Math.max(0, status.currentTime)
       : 0;
+    const pendingSeek = this.media3PendingSeek;
+    const pendingSeekMatchesPlayback = Boolean(
+      pendingSeek &&
+      pendingSeek.playbackGeneration === playerGeneration &&
+      (pendingSeek.episodeId === null ||
+        nativeEpisodeId === null ||
+        pendingSeek.episodeId === nativeEpisodeId),
+    );
+    if (pendingSeek && !pendingSeekMatchesPlayback) {
+      this.media3PendingSeek = null;
+    }
+    const hasConfirmedPendingSeek = Boolean(
+      pendingSeekMatchesPlayback &&
+      pendingSeek &&
+      !status.isBuffering &&
+      Math.abs(reportedPositionSeconds - pendingSeek.targetSeconds) <=
+        MEDIA3_SEEK_CONFIRMATION_TOLERANCE_SECONDS,
+    );
+    if (hasConfirmedPendingSeek) {
+      this.media3PendingSeek = null;
+    }
+    const isWaitingForSeekConfirmation = Boolean(
+      pendingSeekMatchesPlayback && pendingSeek && !hasConfirmedPendingSeek,
+    );
+    const positionSeconds =
+      isWaitingForSeekConfirmation && pendingSeek
+        ? pendingSeek.targetSeconds
+        : reportedPositionSeconds;
     const reportedDurationSeconds = Number.isFinite(status.duration)
       ? Math.max(0, status.duration)
       : 0;
@@ -2060,16 +2160,20 @@ class AudioService {
     const durationSeconds = reportedDurationSeconds || fallbackDurationSeconds;
     const reportedPositionMillis = positionSeconds * 1000;
     const durationMillis = durationSeconds > 0 ? durationSeconds * 1000 : 1;
-    const positionMillis = durationSeconds > 0
-      ? Math.min(reportedPositionMillis, durationMillis)
-      : 0;
+    const positionMillis =
+      durationSeconds > 0
+        ? Math.min(reportedPositionMillis, durationMillis)
+        : 0;
+    const effectiveDidJustFinish =
+      status.didJustFinish && !isWaitingForSeekConfirmation;
     const isInitialPlaybackPending =
-      this.pendingInitialPlayback && !status.didJustFinish;
+      this.pendingInitialPlayback && !effectiveDidJustFinish;
     const hasConfirmedInitialPlayback =
       this.pendingInitialPlayback &&
-      (status.didJustFinish || (status.playing && !status.isBuffering));
-    const effectiveIsPlaying =
-      isInitialPlaybackPending && !hasConfirmedInitialPlayback
+      (effectiveDidJustFinish || (status.playing && !status.isBuffering));
+    const effectiveIsPlaying = isWaitingForSeekConfirmation
+      ? false
+      : isInitialPlaybackPending && !hasConfirmedInitialPlayback
         ? false
         : this.getEffectiveIsPlaying(status.playing);
     const isWaitingForInitialPlayback =
@@ -2082,16 +2186,23 @@ class AudioService {
       this.clearInitialPlaybackProbe();
     }
 
-    const previousMedia3PlaybackPositionSeconds = this.media3PlaybackPositionSeconds;
+    const previousMedia3PlaybackPositionSeconds =
+      this.media3PlaybackPositionSeconds;
     this.media3PlaybackPositionSeconds = positionSeconds;
-    const didReconcileNativeQueueTransition = await this.reconcileMedia3NativeQueueTransition(
-      status,
-      positionSeconds,
-      playerGeneration,
-      previousMedia3PlaybackPositionSeconds,
-    );
+    const didReconcileNativeQueueTransition =
+      await this.reconcileMedia3NativeQueueTransition(
+        status,
+        positionSeconds,
+        playerGeneration,
+        previousMedia3PlaybackPositionSeconds,
+      );
+    if (
+      playerGeneration !== this.media3PlaybackGeneration ||
+      statusUpdateSequence !== this.media3StatusUpdateSequence
+    ) {
+      return;
+    }
     void this.reconcileMedia3PlaybackLedger(playerGeneration);
-    if (playerGeneration !== this.media3PlaybackGeneration) return;
 
     if (durationSeconds > 0) {
       this.media3PlaybackDurationSeconds = durationSeconds;
@@ -2100,17 +2211,24 @@ class AudioService {
     const activeStoreEpisodeId = activeStore.currentEpisode?.id;
     const isNativeEpisodeReconciled = Boolean(
       !nativeEpisodeId ||
-        didReconcileNativeQueueTransition ||
-        nativeEpisodeId === activeStoreEpisodeId ||
-        nativeEpisodeId === this.sessionEpisodeId,
+      didReconcileNativeQueueTransition ||
+      nativeEpisodeId === activeStoreEpisodeId ||
+      nativeEpisodeId === this.sessionEpisodeId,
     );
     const trustedNativeEpisodeId = isNativeEpisodeReconciled
       ? nativeEpisodeId
       : null;
     activeStore.setProgress(positionMillis, durationMillis);
     activeStore.setIsPlaying(effectiveIsPlaying);
+    if (effectiveIsPlaying || effectiveDidJustFinish) {
+      activeStore.setPlaybackError(null);
+    }
     activeStore.setBuffering(
-      Boolean((status.isBuffering || isWaitingForInitialPlayback) && !effectiveIsPlaying),
+      Boolean(
+        isWaitingForSeekConfirmation ||
+        ((status.isBuffering || isWaitingForInitialPlayback) &&
+          !effectiveIsPlaying),
+      ),
     );
     const statusSessionSyncOptions: SessionSyncOptions = {
       ...(durationSeconds > 0 ? { durationSeconds } : {}),
@@ -2133,10 +2251,14 @@ class AudioService {
         this.lastApiSyncTimestamp = now;
       }
 
-      if (isNativeEpisodeReconciled && now - this.lastLocalSaveTimestamp > 1000) {
+      if (
+        isNativeEpisodeReconciled &&
+        now - this.lastLocalSaveTimestamp > 1000
+      ) {
         this.saveLocalPodcastPosition(
           this.findPodcastEpisodeForMedia3EpisodeId(
-            trustedNativeEpisodeId ?? usePodcastStore.getState().currentEpisode?.id,
+            trustedNativeEpisodeId ??
+              usePodcastStore.getState().currentEpisode?.id,
           ),
           positionSeconds,
         );
@@ -2146,7 +2268,8 @@ class AudioService {
       if (isNativeEpisodeReconciled) {
         this.saveLocalPodcastPosition(
           this.findPodcastEpisodeForMedia3EpisodeId(
-            trustedNativeEpisodeId ?? usePodcastStore.getState().currentEpisode?.id,
+            trustedNativeEpisodeId ??
+              usePodcastStore.getState().currentEpisode?.id,
           ),
           positionSeconds,
         );
@@ -2159,18 +2282,19 @@ class AudioService {
       }
     }
 
-    const isNearEnd = durationSeconds > 0 && positionSeconds >= durationSeconds - 3;
+    const isNearEnd =
+      durationSeconds > 0 && positionSeconds >= durationSeconds - 3;
     const currentStoreEpisodeId = usePodcastStore.getState().currentEpisode?.id;
     const finishedEpisodeId = nativeEpisodeId ?? currentStoreEpisodeId;
     const isCurrentStoreEpisode = finishedEpisodeId === currentStoreEpisodeId;
     const shouldFinishFromNearEnd = Boolean(
       isNearEnd &&
-        effectiveIsPlaying &&
-        status.playing &&
-        !status.isBuffering &&
-        !this.hasMedia3QueuedSuccessor(finishedEpisodeId),
+      effectiveIsPlaying &&
+      status.playing &&
+      !status.isBuffering &&
+      !this.hasMedia3QueuedSuccessor(finishedEpisodeId),
     );
-    if (status.didJustFinish || shouldFinishFromNearEnd) {
+    if (effectiveDidJustFinish || shouldFinishFromNearEnd) {
       const alreadyMarkedFinished =
         isCurrentStoreEpisode && this.hasMarkedCurrentEpisodeFinished;
       if (!alreadyMarkedFinished) {
@@ -2234,19 +2358,23 @@ class AudioService {
     const nextEpisode = this.findPlaybackContextEpisode(nativeEpisodeId);
     if (!nextEpisode) return false;
 
-    await this.reconcileMedia3NativeProgressSnapshots("media3-native-queue-transition");
+    await this.reconcileMedia3NativeProgressSnapshots(
+      "media3-native-queue-transition",
+    );
     if (playerGeneration !== this.media3PlaybackGeneration) return false;
 
     const shouldEndPreviousSession = Boolean(
       this.sessionId &&
-        (this.sessionEpisodeId === null || this.sessionEpisodeId === currentEpisode.id),
+      (this.sessionEpisodeId === null ||
+        this.sessionEpisodeId === currentEpisode.id),
     );
     if (shouldEndPreviousSession) {
-      const previousSessionPositionSeconds = this.getPreviousEpisodeTransitionPosition(
-        currentEpisode,
-        store,
-        previousPlaybackPositionSeconds,
-      );
+      const previousSessionPositionSeconds =
+        this.getPreviousEpisodeTransitionPosition(
+          currentEpisode,
+          store,
+          previousPlaybackPositionSeconds,
+        );
       await this.endSession(previousSessionPositionSeconds, false);
       if (playerGeneration !== this.media3PlaybackGeneration) return false;
     }
@@ -2298,7 +2426,7 @@ class AudioService {
     if (
       !force &&
       now - this.lastMedia3LedgerReconcileAtMs <
-      MEDIA3_LEDGER_RECONCILE_INTERVAL_MS
+        MEDIA3_LEDGER_RECONCILE_INTERVAL_MS
     ) {
       return;
     }
@@ -2357,7 +2485,10 @@ class AudioService {
     };
 
     for (const event of events) {
-      if (isActiveLedgerEventScope(event) && !isActiveLedgerEventSource(event)) {
+      if (
+        isActiveLedgerEventScope(event) &&
+        !isActiveLedgerEventSource(event)
+      ) {
         markSkippable(event);
       }
     }
@@ -2381,10 +2512,15 @@ class AudioService {
     }
 
     if (latestTransitionEvent) {
-      const nextEpisodeId = getMedia3LedgerEventEpisodeId(latestTransitionEvent);
+      const nextEpisodeId = getMedia3LedgerEventEpisodeId(
+        latestTransitionEvent,
+      );
       if (nextEpisodeId) {
         const didProcess = await this.reconcileMedia3NativeQueueTransition(
-          this.toMedia3StatusFromLedgerEvent(latestTransitionEvent, nextEpisodeId),
+          this.toMedia3StatusFromLedgerEvent(
+            latestTransitionEvent,
+            nextEpisodeId,
+          ),
           getMedia3LedgerEventPositionSeconds(latestTransitionEvent),
           playerGeneration,
         );
@@ -2406,7 +2542,10 @@ class AudioService {
       }
     }
 
-    const latestProgressByEpisode = new Map<number, Media3PlaybackLedgerEvent>();
+    const latestProgressByEpisode = new Map<
+      number,
+      Media3PlaybackLedgerEvent
+    >();
     for (const event of activeEvents) {
       if (event.type !== "progress_checkpoint") continue;
       const episodeId = getMedia3LedgerEventEpisodeId(event);
@@ -2418,11 +2557,54 @@ class AudioService {
       latestProgressByEpisode.set(episodeId, event);
     }
     for (const event of latestProgressByEpisode.values()) {
-      const didProcess = await this.reconcileMedia3LedgerProgressCheckpoint(event);
+      const didProcess =
+        await this.reconcileMedia3LedgerProgressCheckpoint(event);
       if (session !== this.media3PlaybackSession) return;
       if (playerGeneration !== this.media3PlaybackGeneration) return;
       if (didProcess) {
         markProcessed(event);
+      }
+    }
+
+    let latestPlaybackFailure: Media3PlaybackLedgerEvent | null = null;
+    for (const event of activeEvents) {
+      if (event.type !== "playback_failed") continue;
+      if (latestPlaybackFailure) {
+        markSkippable(latestPlaybackFailure);
+      }
+      latestPlaybackFailure = event;
+    }
+    if (latestPlaybackFailure) {
+      const failureSeq = getMedia3LedgerSeq(latestPlaybackFailure);
+      const hasNewerPlayingEvent = activeEvents.some((event) => {
+        const eventSeq = getMedia3LedgerSeq(event);
+        return (
+          event.isPlaying === true &&
+          failureSeq !== null &&
+          eventSeq !== null &&
+          eventSeq > failureSeq
+        );
+      });
+      if (hasNewerPlayingEvent) {
+        usePodcastStore.getState().setPlaybackError(null);
+        markSkippable(latestPlaybackFailure);
+      } else {
+        this.onMedia3PlaybackEvent(
+          {
+            type: latestPlaybackFailure.type,
+            category: latestPlaybackFailure.category,
+            recoverable: latestPlaybackFailure.recoverable,
+            positionMs: latestPlaybackFailure.positionMs,
+            mediaId:
+              latestPlaybackFailure.mediaId ??
+              latestPlaybackFailure.currentMediaId,
+            errorCodeName: latestPlaybackFailure.errorCodeName,
+            sourceGeneration: latestPlaybackFailure.sourceGeneration,
+            timestampMs: latestPlaybackFailure.atWallClockMs ?? Date.now(),
+          },
+          playerGeneration,
+        );
+        markProcessed(latestPlaybackFailure);
       }
     }
 
@@ -2491,12 +2673,12 @@ class AudioService {
     event: Media3PlaybackLedgerEvent,
     episodeId: number,
   ) {
-    const nativeRunId = typeof event.nativeRunId === "string"
-      ? event.nativeRunId
-      : "unknown-run";
-    const sourceGeneration = typeof event.sourceGeneration === "number"
-      ? event.sourceGeneration
-      : "unknown-generation";
+    const nativeRunId =
+      typeof event.nativeRunId === "string" ? event.nativeRunId : "unknown-run";
+    const sourceGeneration =
+      typeof event.sourceGeneration === "number"
+        ? event.sourceGeneration
+        : "unknown-generation";
     const nativeSeq = Number.isFinite(event.nativeSeq)
       ? event.nativeSeq
       : "unknown-seq";
@@ -2507,16 +2689,20 @@ class AudioService {
     status: Media3PcmPlaybackStatus,
     episodeId: number,
   ) {
-    const sourceGeneration = typeof status.sourceGeneration === "number"
-      ? status.sourceGeneration
-      : this.media3PlaybackSourceGeneration ?? "unknown-generation";
-    const mediaItemIndex = typeof status.mediaItemIndex === "number"
-      ? status.mediaItemIndex
-      : "unknown-index";
+    const sourceGeneration =
+      typeof status.sourceGeneration === "number"
+        ? status.sourceGeneration
+        : (this.media3PlaybackSourceGeneration ?? "unknown-generation");
+    const mediaItemIndex =
+      typeof status.mediaItemIndex === "number"
+        ? status.mediaItemIndex
+        : "unknown-index";
     return `status:${sourceGeneration}:${mediaItemIndex}:${episodeId}`;
   }
 
-  private getMedia3LedgerEventDurationSeconds(event: Media3PlaybackLedgerEvent) {
+  private getMedia3LedgerEventDurationSeconds(
+    event: Media3PlaybackLedgerEvent,
+  ) {
     const durationMs = Number(event.durationMs ?? 0);
     return Number.isFinite(durationMs) ? Math.max(0, durationMs / 1000) : 0;
   }
@@ -2539,7 +2725,9 @@ class AudioService {
     useDownloadStore.getState().updateDownloadEpisode(
       episodeId,
       {
-        ...(safeDurationSeconds > 0 ? { duration_seconds: safeDurationSeconds } : {}),
+        ...(safeDurationSeconds > 0
+          ? { duration_seconds: safeDurationSeconds }
+          : {}),
         position_seconds: positionSeconds,
         ...(safeDurationSeconds > 0
           ? {
@@ -2580,13 +2768,13 @@ class AudioService {
       return this.media3NativeProgressReconciliationInFlight;
     }
 
-    const reconciliation = this.drainMedia3NativeProgressSnapshots(reason).finally(
-      () => {
-        if (this.media3NativeProgressReconciliationInFlight === reconciliation) {
-          this.media3NativeProgressReconciliationInFlight = null;
-        }
-      },
-    );
+    const reconciliation = this.drainMedia3NativeProgressSnapshots(
+      reason,
+    ).finally(() => {
+      if (this.media3NativeProgressReconciliationInFlight === reconciliation) {
+        this.media3NativeProgressReconciliationInFlight = null;
+      }
+    });
     this.media3NativeProgressReconciliationInFlight = reconciliation;
     return reconciliation;
   }
@@ -2639,7 +2827,9 @@ class AudioService {
     if (!acks.length) return;
     try {
       const results = await ackMedia3PodcastProgressSnapshots(acks);
-      const failedResults = results.filter((result) => result.status === "failed");
+      const failedResults = results.filter(
+        (result) => result.status === "failed",
+      );
       if (failedResults.length) {
         console.warn("[AudioService] Media3 native snapshot ack failed", {
           failedCount: failedResults.length,
@@ -2671,8 +2861,12 @@ class AudioService {
         positionSeconds,
         completion.episodeId,
       );
-      const playbackRate = this.safeNativeFactPlaybackRate(completion.playbackRate);
-      const preflight = await podcastApi.getPositionPreflight(completion.episodeId);
+      const playbackRate = this.safeNativeFactPlaybackRate(
+        completion.playbackRate,
+      );
+      const preflight = await podcastApi.getPositionPreflight(
+        completion.episodeId,
+      );
       const catchupSynced = await this.recordNativeListeningCatchup(
         completion,
         preflight.position_seconds,
@@ -2687,17 +2881,20 @@ class AudioService {
       );
       if (!catchupSynced) return false;
 
-      const response = await podcastApi.syncCompletionPosition(completion.episodeId, {
-        position_seconds: positionSeconds,
-        duration_seconds: durationSeconds,
-        timestamp: this.safeNativeFactTimestamp(
-          completion.completedAtMs,
-          completion.updatedAtMs,
-        ),
-        device_id: await this.getDeviceId(),
-        device_type: "android",
-        playback_rate: playbackRate,
-      });
+      const response = await podcastApi.syncCompletionPosition(
+        completion.episodeId,
+        {
+          position_seconds: positionSeconds,
+          duration_seconds: durationSeconds,
+          timestamp: this.safeNativeFactTimestamp(
+            completion.completedAtMs,
+            completion.updatedAtMs,
+          ),
+          device_id: await this.getDeviceId(),
+          device_type: "android",
+          playback_rate: playbackRate,
+        },
+      );
       if (!this.isDurableCompletionSyncProof(response)) return false;
 
       this.markPodcastEpisodeFinishedLocally(
@@ -2724,7 +2921,9 @@ class AudioService {
     if (progress.syncScopeId !== syncScopeId) return false;
 
     try {
-      const preflight = await podcastApi.getPositionPreflight(progress.episodeId);
+      const preflight = await podcastApi.getPositionPreflight(
+        progress.episodeId,
+      );
       if (this.isNativeProgressSnapshotObsolete(progress, preflight)) {
         return true;
       }
@@ -2740,7 +2939,9 @@ class AudioService {
         positionSeconds,
         progress.episodeId,
       );
-      const playbackRate = this.safeNativeFactPlaybackRate(progress.playbackRate);
+      const playbackRate = this.safeNativeFactPlaybackRate(
+        progress.playbackRate,
+      );
       const catchupSynced = await this.recordNativeListeningCatchup(
         progress,
         preflight.position_seconds,
@@ -2768,7 +2969,10 @@ class AudioService {
       );
 
       if (this.isDurableProgressSyncProof(response)) {
-        this.markPodcastEpisodeProgressLocally(progress.episodeId, response.state);
+        this.markPodcastEpisodeProgressLocally(
+          progress.episodeId,
+          response.state,
+        );
         return true;
       }
 
@@ -2826,14 +3030,17 @@ class AudioService {
     if (toPosition <= fromPosition) return true;
 
     try {
-      const response = await podcastApi.recordNativeListeningCatchup(fact.episodeId, {
-        idempotency_key: this.buildNativeListeningCatchupKey(fact),
-        from_position_seconds: fromPosition,
-        to_position_seconds: toPosition,
-        occurred_at: this.safeNativeFactTimestamp(occurredAtMs, occurredAtMs),
-        playback_rate: playbackRate,
-        listening_mode: "normal",
-      });
+      const response = await podcastApi.recordNativeListeningCatchup(
+        fact.episodeId,
+        {
+          idempotency_key: this.buildNativeListeningCatchupKey(fact),
+          from_position_seconds: fromPosition,
+          to_position_seconds: toPosition,
+          occurred_at: this.safeNativeFactTimestamp(occurredAtMs, occurredAtMs),
+          playback_rate: playbackRate,
+          listening_mode: "normal",
+        },
+      );
       return response.accepted !== false;
     } catch (error) {
       console.warn(
@@ -2874,16 +3081,16 @@ class AudioService {
   private isDurableCompletionSyncProof(response: PositionSyncResponse) {
     return Boolean(
       response?.success &&
-        response.state?.is_finished &&
-        (response.applied || response.equivalent),
+      response.state?.is_finished &&
+      (response.applied || response.equivalent),
     );
   }
 
   private isDurableProgressSyncProof(response: PositionSyncResponse) {
     return Boolean(
       response?.success &&
-        !response.conflict &&
-        (response.applied || response.equivalent),
+      !response.conflict &&
+      (response.applied || response.equivalent),
     );
   }
 
@@ -2897,9 +3104,9 @@ class AudioService {
     const factTimestamp = Number(progress.updatedAtMs);
     return Boolean(
       Number.isFinite(serverTimestamp) &&
-        Number.isFinite(factTimestamp) &&
-        serverTimestamp >= factTimestamp &&
-        state.position_seconds >= progress.positionSeconds,
+      Number.isFinite(factTimestamp) &&
+      serverTimestamp >= factTimestamp &&
+      state.position_seconds >= progress.positionSeconds,
     );
   }
 
@@ -2928,7 +3135,8 @@ class AudioService {
     episodeId: number,
   ) {
     const episodeDuration = Number(
-      this.findPodcastEpisodeForMedia3EpisodeId(episodeId)?.duration_seconds || 0,
+      this.findPodcastEpisodeForMedia3EpisodeId(episodeId)?.duration_seconds ||
+        0,
     );
     const duration = Number.isFinite(value) ? Number(value) : 0;
     return Math.max(0, duration, positionSeconds, episodeDuration);
@@ -2936,7 +3144,8 @@ class AudioService {
 
   private safeNativeFactTimestamp(...values: Array<number | undefined>) {
     const timestamp = values.find(
-      (value) => typeof value === "number" && Number.isFinite(value) && value > 0,
+      (value) =>
+        typeof value === "number" && Number.isFinite(value) && value > 0,
     );
     return timestamp ?? Date.now();
   }
@@ -2955,9 +3164,10 @@ class AudioService {
       positionSeconds,
       episodeId,
     );
-    const progressPercent = durationSeconds > 0
-      ? Math.max(0, Math.min(100, (positionSeconds / durationSeconds) * 100))
-      : undefined;
+    const progressPercent =
+      durationSeconds > 0
+        ? Math.max(0, Math.min(100, (positionSeconds / durationSeconds) * 100))
+        : undefined;
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
     if (currentEpisode?.id === episodeId) {
@@ -2966,10 +3176,14 @@ class AudioService {
         duration_seconds: durationSeconds || currentEpisode.duration_seconds,
         is_finished: state.is_finished,
         position_seconds: positionSeconds,
-        ...(progressPercent !== undefined ? { progress_percent: progressPercent } : {}),
+        ...(progressPercent !== undefined
+          ? { progress_percent: progressPercent }
+          : {}),
       });
       store.setProgress(
-        durationSeconds > 0 ? Math.min(positionSeconds, durationSeconds) * 1000 : 0,
+        durationSeconds > 0
+          ? Math.min(positionSeconds, durationSeconds) * 1000
+          : 0,
         durationSeconds > 0 ? durationSeconds * 1000 : 1,
       );
     }
@@ -2982,7 +3196,9 @@ class AudioService {
         ...(durationSeconds > 0 ? { duration_seconds: durationSeconds } : {}),
         is_finished: state.is_finished,
         position_seconds: positionSeconds,
-        ...(progressPercent !== undefined ? { progress_percent: progressPercent } : {}),
+        ...(progressPercent !== undefined
+          ? { progress_percent: progressPercent }
+          : {}),
       },
       this.currentPlaybackScopeId || undefined,
     );
@@ -2995,7 +3211,8 @@ class AudioService {
   ) {
     const sessionId = this.sessionId;
     const sessionToken = this.sessionToken;
-    if (!sessionId || !sessionToken || this.sessionEpisodeId !== episodeId) return;
+    if (!sessionId || !sessionToken || this.sessionEpisodeId !== episodeId)
+      return;
 
     await this.commitListeningSnapshot(
       "end",
@@ -3038,7 +3255,8 @@ class AudioService {
     const finishedEpisode = contextEpisode
       ? {
           ...contextEpisode,
-          duration_seconds: safeDurationSeconds || contextEpisode.duration_seconds,
+          duration_seconds:
+            safeDurationSeconds || contextEpisode.duration_seconds,
           position_seconds: safePositionSeconds,
           progress_percent: 100,
           is_finished: true,
@@ -3108,11 +3326,15 @@ class AudioService {
     if (!episodeId) return null;
     const currentEpisode = usePodcastStore.getState().currentEpisode;
     if (currentEpisode?.id === episodeId) return currentEpisode;
-    return this.findPlaybackContextEpisode(episodeId) ?? ({ id: episodeId } as PodcastEpisode);
+    return (
+      this.findPlaybackContextEpisode(episodeId) ??
+      ({ id: episodeId } as PodcastEpisode)
+    );
   }
 
   private hasMedia3QueuedSuccessor(episodeId: number | null | undefined) {
-    if (!episodeId || this.media3NativeQueueEpisodeIds.length <= 1) return false;
+    if (!episodeId || this.media3NativeQueueEpisodeIds.length <= 1)
+      return false;
     const currentIndex = this.media3NativeQueueEpisodeIds.indexOf(episodeId);
     return (
       currentIndex >= 0 &&
@@ -3181,9 +3403,8 @@ class AudioService {
     }
 
     try {
-      const nextItem = await podcastApi.session.getCurrentListNext(
-        finishedEpisodeId,
-      );
+      const nextItem =
+        await podcastApi.session.getCurrentListNext(finishedEpisodeId);
       if (!nextItem?.episode) {
         return;
       }
@@ -3234,6 +3455,7 @@ class AudioService {
 
   private startInitialPlaybackProbe({
     episode,
+    allowProxyDirectFallback,
     isProxyUri,
     listeningMode,
     playbackContext,
@@ -3247,6 +3469,7 @@ class AudioService {
 
     const probe: InitialPlaybackProbe = {
       episode,
+      allowProxyDirectFallback,
       hardTimer: null,
       isProxyUri,
       listeningMode,
@@ -3271,9 +3494,10 @@ class AudioService {
 
   private getInitialPlaybackRetryStartPosition(fallbackStartPosition: number) {
     const store = usePodcastStore.getState();
-    const playerPosition = this.player && this.isLoaded
-      ? this.getPlayerPositionSeconds(this.player)
-      : 0;
+    const playerPosition =
+      this.player && this.isLoaded
+        ? this.getPlayerPositionSeconds(this.player)
+        : 0;
     const media3Position = this.media3PlaybackSession
       ? this.media3PlaybackPositionSeconds
       : 0;
@@ -3308,7 +3532,12 @@ class AudioService {
       typeof probe.episode.audio_url === "string"
         ? probe.episode.audio_url.trim()
         : "";
-    if (probe.isProxyUri && directUri && directUri !== probe.uri) {
+    if (
+      probe.allowProxyDirectFallback &&
+      probe.isProxyUri &&
+      directUri &&
+      directUri !== probe.uri
+    ) {
       const retryStartPosition = this.getInitialPlaybackRetryStartPosition(
         probe.startPosition,
       );
@@ -3386,7 +3615,8 @@ class AudioService {
     const currentTime = status.currentTime;
     if (
       Number.isFinite(currentTime) &&
-      currentTime > probe.initialPosition + RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS
+      currentTime >
+        probe.initialPosition + RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS
     ) {
       probe.sawAdvancement = true;
       this.clearMedia3ResumeProbe();
@@ -3473,7 +3703,8 @@ class AudioService {
     const currentTime = status.currentTime;
     if (
       Number.isFinite(currentTime) &&
-      currentTime > probe.initialPosition + RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS
+      currentTime >
+        probe.initialPosition + RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS
     ) {
       probe.sawAdvancement = true;
       this.clearResumeProbe();
@@ -3483,7 +3714,10 @@ class AudioService {
   private handleResumeProbeSoftCheck(
     probe: NonNullable<typeof this.resumeProbe>,
   ) {
-    if (probe.commandId !== this.audioCommandId || probe.player !== this.player) {
+    if (
+      probe.commandId !== this.audioCommandId ||
+      probe.player !== this.player
+    ) {
       this.clearResumeProbe();
       return;
     }
@@ -3500,13 +3734,19 @@ class AudioService {
     // Player is alive but producing nothing (no advance, never buffered) -
     // rebuild from a fresh native session.
     this.clearResumeProbe();
-    void this.rebuildCurrentEpisodeAfterStaleResume(probe.commandId, probe.player);
+    void this.rebuildCurrentEpisodeAfterStaleResume(
+      probe.commandId,
+      probe.player,
+    );
   }
 
   private handleResumeProbeHardTimeout(
     probe: NonNullable<typeof this.resumeProbe>,
   ) {
-    if (probe.commandId !== this.audioCommandId || probe.player !== this.player) {
+    if (
+      probe.commandId !== this.audioCommandId ||
+      probe.player !== this.player
+    ) {
       this.clearResumeProbe();
       return;
     }
@@ -3545,7 +3785,9 @@ class AudioService {
     const storedPositionSeconds = getStoredPositionSeconds(store.position);
     const startPosition =
       preferredStartPosition ??
-      (playerPositionSeconds > 0 ? playerPositionSeconds : storedPositionSeconds);
+      (playerPositionSeconds > 0
+        ? playerPositionSeconds
+        : storedPositionSeconds);
 
     await this.unload();
     if (commandId !== this.audioCommandId) {
@@ -3645,7 +3887,10 @@ class AudioService {
     player: AudioPlayer,
     episode: PodcastEpisode,
   ) {
-    if (!this.shouldUseExpoLockScreenControls() || this.lockScreenControlsUnavailable) {
+    if (
+      !this.shouldUseExpoLockScreenControls() ||
+      this.lockScreenControlsUnavailable
+    ) {
       return;
     }
     try {
@@ -3775,7 +4020,9 @@ class AudioService {
 
     const request: SessionSyncRequest = {
       episodeId:
-        options.episodeId ?? usePodcastStore.getState().currentEpisode?.id ?? null,
+        options.episodeId ??
+        usePodcastStore.getState().currentEpisode?.id ??
+        null,
       isPlaying,
       options,
       position,

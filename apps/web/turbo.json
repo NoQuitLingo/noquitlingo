@@ -1,0 +1,51 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": ["HTTPS", "STORYBOOK", "VITE_*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.local",
+        ".env.production",
+        ".env.production.local",
+        "!.env.example",
+        "!.env.https",
+        "!.env.*.example"
+      ]
+    },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"]
+    },
+    "test": {
+      "env": ["CI", "VITE_*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.local",
+        ".env.test",
+        ".env.test.local",
+        "!.env.example",
+        "!.env.https",
+        "!.env.*.example"
+      ]
+    },
+    "test:ui": {
+      "env": ["CI", "VITE_*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.local",
+        ".env.test",
+        ".env.test.local",
+        "!.env.example",
+        "!.env.https",
+        "!.env.*.example"
+      ]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"]
+    }
+  }
+}

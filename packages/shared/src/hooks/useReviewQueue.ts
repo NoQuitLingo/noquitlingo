@@ -1,36 +1,29 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { authService, apiGet, apiPost } from "@lumoralingo/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  authService,
+  reviewApi,
+  type CompleteReviewResponse,
+  type ReviewQueueItem,
+  type ReviewStats,
+  type SentenceReviewAction,
+} from "@lumoralingo/api";
 import { parseJSONSSEStream } from "../utils/sseParser";
 
-export interface ReviewItem {
-  id: number;
-  sentence_text: string;
-  highlighted_items: string[];
-  source_id: string;
-  source_title?: string | null;
-  chapter_title?: string | null;
-  cover_url?: string | null;
-  thumbnail_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-  } | null;
-  difficulty_type: string;
-  repetition: number;
-  interval_days: number;
-  review_log_id?: number; // For undo
-}
-
-export interface ReviewStats {
-  total_items: number;
-  due_items: number;
-  total_reviews: number;
-}
+export type ReviewItem = ReviewQueueItem;
+export type { ReviewStats, SentenceReviewAction };
 
 export interface ReviewQueueOptions {
   limit?: number;
   randomMode?: boolean;
   streamExplanation?: ReviewExplanationStreamer;
+  onAnswerAccepted?: (event: ReviewAnswerAcceptedEvent) => void;
+}
+
+export interface ReviewAnswerAcceptedEvent {
+  kind: "answer" | "correction";
+  action: SentenceReviewAction;
+  durationMs: number;
+  result: CompleteReviewResponse;
 }
 
 export interface ReviewExplanationRequest {
@@ -58,13 +51,14 @@ export type ReviewExplanationStreamer = (
   | Promise<void | ReviewExplanationCleanup>;
 
 export interface ContextData {
-  previous_sentence?: string;
+  previous_sentence?: string | null;
   target_sentence: string;
-  next_sentence?: string;
+  next_sentence?: string | null;
+  source_title?: string | null;
+  chapter_title?: string | null;
 }
 
 export function useReviewQueue(options: ReviewQueueOptions = {}) {
-  // Queue State
   const [queue, setQueue] = useState<ReviewItem[]>([]);
   const [stats, setStats] = useState<ReviewStats>({
     total_items: 0,
@@ -75,25 +69,19 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRandomMode, setIsRandomMode] = useState(!!options.randomMode);
-  const [lastResult, setLastResult] = useState<any>(null);
+  const [lastResult, setLastResult] = useState<CompleteReviewResponse | null>(
+    null,
+  );
+  const [selectedAction, setSelectedAction] =
+    useState<SentenceReviewAction | null>(null);
+  const [submissionError, setSubmissionError] = useState<unknown>(null);
 
-  // Undo State
-  const [undoState, setUndoState] = useState<{
-    mode: "undo" | "redo";
-    itemId: number;
-    quality: number;
-    durationMs: number;
-    restoredByInsertion?: boolean;
-  } | null>(null);
-
-  // Context State
   const [contextData, setContextData] = useState<ContextData | null>(null);
   const [showContext, setShowContext] = useState(false);
   const [loadingContext, setLoadingContext] = useState(false);
   const contextRequestIdRef = useRef(0);
   const activeReviewItemIdRef = useRef<number | null>(null);
 
-  // Help/Explanation State
   const [showHelpPanel, setShowHelpPanel] = useState(false);
   const [helpStage, setHelpStage] = useState(1);
   const [helpContent, setHelpContent] = useState("");
@@ -101,11 +89,22 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const helpRequestIdRef = useRef(0);
   const helpCleanupRef = useRef<ReviewExplanationCleanup | null>(null);
 
-  // Timer
-  const [startTime, setStartTime] = useState(Date.now());
-
-  // Current Item
+  const startTimeRef = useRef(Date.now());
   const currentItem = queue[currentIndex];
+
+  const resetItemState = useCallback(() => {
+    setLastResult(null);
+    setSelectedAction(null);
+    setSubmissionError(null);
+    setContextData(null);
+    setShowContext(false);
+    setLoadingContext(false);
+    setShowHelpPanel(false);
+    setHelpStage(1);
+    setHelpContent("");
+    setIsLoadingHelp(false);
+    startTimeRef.current = Date.now();
+  }, []);
 
   useEffect(() => {
     activeReviewItemIdRef.current = currentItem?.id ?? null;
@@ -113,18 +112,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     helpRequestIdRef.current += 1;
     helpCleanupRef.current?.();
     helpCleanupRef.current = null;
-
-    if (currentItem) {
-      setStartTime(Date.now());
-      // Reset Item-specific state
-      setContextData(null);
-      setShowContext(false);
-      setLoadingContext(false);
-      setShowHelpPanel(false);
-      setHelpStage(1);
-      setHelpContent("");
-    }
-  }, [currentItem?.id]);
+    resetItemState();
+  }, [currentItem?.id, resetItemState]);
 
   useEffect(() => {
     return () => {
@@ -134,170 +123,118 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     };
   }, []);
 
-  // Load Queue
   const fetchQueue = useCallback(
-    async (isRandom = false) => {
+    async (random = false) => {
       setLoading(true);
       try {
-        const endpoint = isRandom ? "/api/review/random" : "/api/review/queue";
         const limit = options.limit || 20;
-
         const [queueData, statsData] = await Promise.all([
-          apiGet(`${endpoint}?limit=${limit}`),
-          apiGet("/api/review/stats"),
+          random ? reviewApi.getRandom(limit) : reviewApi.getQueue(limit),
+          reviewApi.getStats(),
         ]);
-
         setQueue(queueData.items || []);
         setStats(statsData);
         setCurrentIndex(0);
-        setIsRandomMode(isRandom);
-        setLastResult(null);
-        setUndoState(null);
-      } catch (e) {
-        console.error("Failed to load queue:", e);
+        setIsRandomMode(random);
+        resetItemState();
+      } catch (error) {
+        console.error("Failed to load review queue:", error);
       } finally {
         setLoading(false);
       }
     },
-    [options.limit],
+    [options.limit, resetItemState],
   );
 
-  // Initial Load
   useEffect(() => {
-    fetchQueue(options.randomMode);
-  }, []);
+    void fetchQueue(!!options.randomMode);
+  }, [fetchQueue, options.randomMode]);
 
   const refreshQueue = useCallback(() => fetchQueue(false), [fetchQueue]);
   const startRandomReview = useCallback(() => fetchQueue(true), [fetchQueue]);
 
-  // Submit Review
-  const handleRating = useCallback(
-    async (quality: number) => {
-      if (!currentItem || isSubmitting) return;
+  const handleAction = useCallback(
+    async (action: SentenceReviewAction): Promise<boolean> => {
+      if (!currentItem || isSubmitting) return false;
+      if (selectedAction === "forgot" && action !== "forgot") return false;
 
       setIsSubmitting(true);
+      setSubmissionError(null);
+      const durationMs = Date.now() - startTimeRef.current;
       try {
         if (isRandomMode) {
-          // Random mode logic
-          await new Promise((r) => setTimeout(r, 300));
-          if (currentIndex < queue.length - 1) {
-            setCurrentIndex((p) => p + 1);
-          } else {
-            setQueue([]); // Finished
-          }
-          return;
+          setSelectedAction(action);
+          return true;
         }
 
-        const duration = Date.now() - startTime;
-        const result = await apiPost("/api/review/complete", {
-          item_id: currentItem.id,
-          quality,
-          duration_ms: duration,
-        });
+        const kind = lastResult ? "correction" : "answer";
+        const result = lastResult
+          ? await reviewApi.correct(
+              currentItem.id,
+              lastResult.transition_id,
+              action,
+            )
+          : await reviewApi.complete(currentItem.id, action);
 
         setLastResult(result);
-
-        // Save undo state
-        setUndoState({
-          mode: "undo",
-          itemId: currentItem.id,
-          quality,
-          durationMs: duration,
-        });
-
-        // Move next
-        if (currentIndex < queue.length - 1) {
-          setCurrentIndex((p) => p + 1);
-        } else {
-          // Finished batch, reload
-          await fetchQueue(false);
+        setSelectedAction(action);
+        if (kind === "answer") {
+          setStats((current) => ({
+            ...current,
+            due_items: Math.max(0, current.due_items - 1),
+            total_reviews: current.total_reviews + 1,
+          }));
         }
-      } catch (e) {
-        console.error("Submit error:", e);
+        try {
+          options.onAnswerAccepted?.({ kind, action, durationMs, result });
+        } catch (telemetryError) {
+          console.error(
+            "Failed to record accepted Sentence Review action:",
+            telemetryError,
+          );
+        }
+        return true;
+      } catch (error) {
+        console.error("Failed to submit Sentence Review action:", error);
+        setSubmissionError(error);
+        return false;
       } finally {
         setIsSubmitting(false);
       }
     },
     [
       currentItem,
-      currentIndex,
-      queue.length,
-      isSubmitting,
       isRandomMode,
-      startTime,
-      fetchQueue,
+      isSubmitting,
+      lastResult,
+      options,
+      selectedAction,
     ],
   );
 
-  // Undo/Redo
-  const handleUndoRedo = useCallback(async () => {
-    if (!undoState || isSubmitting) return;
-    setIsSubmitting(true);
-
-    try {
-      if (undoState.mode === "undo") {
-        const restoredItem = (await apiPost(
-          "/api/review/undo",
-          {},
-        )) as ReviewItem;
-        const existingIndex = queue.findIndex(
-          (item) => item.id === restoredItem.id,
-        );
-        if (existingIndex >= 0) {
-          setCurrentIndex(existingIndex);
-          setUndoState((prev) =>
-            prev ? { ...prev, mode: "redo", restoredByInsertion: false } : null,
-          );
-        } else {
-          setQueue((prev) => [restoredItem, ...prev]);
-          setCurrentIndex(0);
-          setUndoState((prev) =>
-            prev ? { ...prev, mode: "redo", restoredByInsertion: true } : null,
-          );
-        }
-        setLastResult(null);
-
-        setStats((prev) => ({
-          ...prev,
-          due_items: prev.due_items + 1,
-          total_reviews: Math.max(0, prev.total_reviews - 1),
-        }));
-      } else {
-        const result = await apiPost("/api/review/complete", {
-          item_id: undoState.itemId,
-          quality: undoState.quality,
-          duration_ms: undoState.durationMs,
-        });
-
-        setLastResult(result);
-
-        if (undoState.restoredByInsertion) {
-          setQueue((prev) => prev.slice(1));
-          setCurrentIndex(0);
-        } else {
-          setCurrentIndex((prev) => Math.min(queue.length - 1, prev + 1));
-        }
-        setUndoState((prev) =>
-          prev ? { ...prev, mode: "undo", restoredByInsertion: false } : null,
-        );
-
-        setStats((prev) => ({
-          ...prev,
-          due_items: Math.max(0, prev.due_items - 1),
-          total_reviews: prev.total_reviews + 1,
-        }));
-      }
-    } catch (e) {
-      console.error("Undo/Redo error", e);
-    } finally {
-      setIsSubmitting(false);
+  const handleNext = useCallback(async () => {
+    if (!selectedAction || isSubmitting) return;
+    if (currentIndex < queue.length - 1) {
+      setCurrentIndex((index) => index + 1);
+      return;
     }
-  }, [undoState, isSubmitting, queue]);
+    if (isRandomMode) {
+      setQueue([]);
+      setCurrentIndex(0);
+      return;
+    }
+    await fetchQueue(false);
+  }, [
+    currentIndex,
+    fetchQueue,
+    isRandomMode,
+    isSubmitting,
+    queue.length,
+    selectedAction,
+  ]);
 
-  // Context Logic
   const toggleContext = useCallback(async () => {
     if (!currentItem) return;
-
     if (showContext) {
       setShowContext(false);
       return;
@@ -306,11 +243,12 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setShowContext(true);
       return;
     }
+
     const requestId = ++contextRequestIdRef.current;
     const requestItemId = currentItem.id;
     setLoadingContext(true);
     try {
-      const data = await apiGet(`/api/review/context/${requestItemId}`);
+      const data = await reviewApi.getContext(requestItemId);
       if (
         contextRequestIdRef.current !== requestId ||
         activeReviewItemIdRef.current !== requestItemId
@@ -319,16 +257,15 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       }
       setContextData(data);
       setShowContext(true);
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error("Failed to load Sentence Review context:", error);
     } finally {
       if (contextRequestIdRef.current === requestId) {
         setLoadingContext(false);
       }
     }
-  }, [showContext, contextData, currentItem]);
+  }, [contextData, currentItem, showContext]);
 
-  // Explanation Logic
   const streamExplanation = useCallback(
     async (stage: number) => {
       if (!currentItem) return;
@@ -337,7 +274,6 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setIsLoadingHelp(true);
       setHelpContent("");
       setHelpStage(stage);
-
       const request = buildExplanationRequest(currentItem, stage);
       let isCustomStreamer = false;
 
@@ -346,14 +282,10 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           helpRequestIdRef.current === currentRequestId &&
           activeReviewItemIdRef.current === currentItem.id;
         const onChunk = (content: string) => {
-          if (isCurrent()) {
-            setHelpContent((prev) => prev + content);
-          }
+          if (isCurrent()) setHelpContent((current) => current + content);
         };
         const onDone = () => {
-          if (isCurrent()) {
-            setIsLoadingHelp(false);
-          }
+          if (isCurrent()) setIsLoadingHelp(false);
         };
         const onError = (error: unknown) => {
           console.error(error);
@@ -371,30 +303,24 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
             onDone,
             onError,
           });
-          if (isCurrent() && cleanup) {
+          if (isCurrent() && typeof cleanup === "function") {
             helpCleanupRef.current = cleanup;
-          } else if (cleanup) {
+          } else if (typeof cleanup === "function") {
             cleanup();
           }
           return;
         }
 
-        let res: Response;
-        res = await authService.authFetch(request.endpoint, {
+        const response = await authService.authFetch(request.endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(request.payload),
         });
-
         if (helpRequestIdRef.current !== currentRequestId) return;
-        if (!res.ok) throw new Error("Failed to fetch explanation");
-
-        await parseJSONSSEStream(res, {
-          onChunk,
-          onError,
-        });
-      } catch (e) {
-        console.error("Stream explanation error:", e);
+        if (!response.ok) throw new Error("Failed to fetch explanation");
+        await parseJSONSSEStream(response, { onChunk, onError });
+      } catch (error) {
+        console.error("Failed to stream Sentence Review help:", error);
         if (helpRequestIdRef.current === currentRequestId) {
           setHelpContent("Loading failed. Please try again.");
         }
@@ -404,30 +330,41 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         }
       }
     },
-    [currentItem, options.streamExplanation],
+    [currentItem, options],
   );
 
-  const handleForgot = useCallback(() => {
+  const ensureForgotBeforeAnswerHelp = useCallback(async () => {
+    if (selectedAction === "forgot") return true;
+    return handleAction("forgot");
+  }, [handleAction, selectedAction]);
+
+  const handleForgot = useCallback(async () => {
+    const accepted =
+      selectedAction === "forgot" ? true : await handleAction("forgot");
+    if (!accepted) return;
     setShowHelpPanel(true);
-    streamExplanation(1);
-  }, [streamExplanation]);
+    await streamExplanation(1);
+  }, [handleAction, selectedAction, streamExplanation]);
 
   const handleHelpResponse = useCallback(
-    async (remembered: boolean) => {
-      if (remembered) {
-        await handleRating(2); // Hard/Remembered
-      } else if (helpStage < 4) {
-        streamExplanation(helpStage + 1);
-      } else {
-        await handleRating(1); // Forgot
+    async (understood: boolean) => {
+      if (understood || helpStage >= 4) {
+        await handleNext();
+        return;
       }
+      await streamExplanation(helpStage + 1);
     },
-    [helpStage, handleRating, streamExplanation],
+    [handleNext, helpStage, streamExplanation],
   );
 
   const handleSkipHelp = useCallback(async () => {
-    await handleRating(1);
-  }, [handleRating]);
+    await handleNext();
+  }, [handleNext]);
+
+  const retryHelp = useCallback(() => streamExplanation(helpStage), [
+    helpStage,
+    streamExplanation,
+  ]);
 
   return {
     queue,
@@ -438,17 +375,17 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     isSubmitting,
     isRandomMode,
     lastResult,
-    undoState,
+    selectedAction,
+    submissionError,
     refreshQueue,
     startRandomReview,
-    handleRating,
-    handleUndoRedo,
-    // Context
+    handleAction,
+    handleNext,
+    ensureForgotBeforeAnswerHelp,
     showContext,
     contextData,
     loadingContext,
     toggleContext,
-    // Help
     showHelpPanel,
     helpContent,
     helpStage,
@@ -456,6 +393,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     handleForgot,
     handleHelpResponse,
     handleSkipHelp,
+    retryHelp,
   };
 }
 
@@ -463,9 +401,7 @@ function buildExplanationRequest(
   currentItem: ReviewItem,
   stage: number,
 ): ReviewExplanationRequest {
-  const hasHighlights =
-    currentItem.highlighted_items && currentItem.highlighted_items.length > 0;
-
+  const hasHighlights = currentItem.highlighted_items.length > 0;
   if (hasHighlights) {
     return {
       item: currentItem,

@@ -1,0 +1,103 @@
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+
+import { colorTokens, rgbaToken } from "../../styles/tokens";
+import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
+
+export function NativeBottomSheet({
+  visible,
+  onDismiss,
+  children,
+  snapPoints,
+  dismissible = true,
+  maxDynamicHeightRatio,
+  showDragIndicator = true,
+  backgroundColor = colorTokens.surface.card,
+  testID,
+  backdropTestID,
+}: NativeBottomSheetProps) {
+  const { height: windowHeight } = useWindowDimensions();
+  const requestsFullHeight = snapPoints?.some(
+    (point) => point === "100%" || point === 1,
+  );
+  const maxHeight =
+    maxDynamicHeightRatio == null
+      ? undefined
+      : windowHeight * Math.min(Math.max(maxDynamicHeightRatio, 0.4), 0.94);
+
+  return (
+    <Modal
+      animationType="none"
+      onRequestClose={dismissible ? onDismiss : undefined}
+      transparent
+      visible={visible}
+    >
+      <View accessibilityViewIsModal style={styles.root}>
+        <Pressable
+          accessibilityLabel={dismissible ? "Close sheet" : undefined}
+          accessibilityRole={dismissible ? "button" : undefined}
+          disabled={!dismissible}
+          onPress={dismissible ? onDismiss : undefined}
+          style={styles.backdrop}
+          testID={backdropTestID}
+        />
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor },
+            maxHeight == null ? null : { maxHeight },
+            requestsFullHeight ? styles.fullSheet : null,
+          ]}
+          testID={testID}
+        >
+          {showDragIndicator ? (
+            <View style={styles.handleArea}>
+              <View style={styles.handle} />
+            </View>
+          ) : null}
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+  },
+  sheet: {
+    borderColor: colorTokens.border.default,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    maxHeight: "85%",
+    minHeight: 120,
+    overflow: "hidden",
+  },
+  fullSheet: {
+    height: "94%",
+    maxHeight: "94%",
+  },
+  handleArea: {
+    alignItems: "center",
+    minHeight: 24,
+    paddingTop: 8,
+  },
+  handle: {
+    backgroundColor: colorTokens.border.strong,
+    borderRadius: 999,
+    height: 4,
+    width: 38,
+  },
+});

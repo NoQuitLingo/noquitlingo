@@ -1,8 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { ComicReaderShell, type ComicOcrOverlayResult } from "./ComicReaderView";
+import {
+  ComicReaderShell,
+  type ComicOcrOverlayResult,
+} from "./ComicReaderView";
 
 const fakeOcr: ComicOcrOverlayResult = {
   sourceId: "comic:comic-id:0",
@@ -61,6 +64,67 @@ const baseProps = {
 };
 
 describe("ComicReaderView OCR behavior", () => {
+  it("uses the icon-only header action for normal back navigation", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const onBackToLibrary = vi.fn();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        onBack={onBack}
+        onBackToLibrary={onBackToLibrary}
+      />,
+    );
+
+    const backButton = screen.getByRole("button", { name: "Back" });
+    const header = backButton.closest("header");
+
+    expect(header).not.toBeNull();
+    expect(within(header as HTMLElement).getByText("Demo Comic")).toBeVisible();
+    expect(screen.queryByText(/^Back$/)).not.toBeInTheDocument();
+
+    await user.click(backButton);
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onBackToLibrary).not.toHaveBeenCalled();
+  });
+
+  it("keeps one header action for terminal error recovery", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const onBackToLibrary = vi.fn();
+
+    render(
+      <ComicReaderShell
+        {...baseProps}
+        error="The comic archive is missing."
+        onBack={onBack}
+        onBackToLibrary={onBackToLibrary}
+      />,
+    );
+
+    const backButton = screen.getByRole("button", {
+      name: "Back to Visual Reading",
+    });
+    const header = backButton.closest("header");
+
+    expect(header).not.toBeNull();
+    expect(within(header as HTMLElement).getByText("Demo Comic")).toBeVisible();
+    expect(
+      screen.queryByText("Back to Visual Reading"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Back$/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Comic could not be opened")).toBeVisible();
+
+    await user.click(backButton);
+
+    expect(onBackToLibrary).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
   it("starts an OCR scan when no overlay result is available", async () => {
     const user = userEvent.setup();
     const onRequestOcrScan = vi.fn();
@@ -120,7 +184,9 @@ describe("ComicReaderView OCR behavior", () => {
 
     await user.click(screen.getByRole("button", { name: /ocr off/i }));
 
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
     await user.click(screen.getByRole("button", { name: /^hello$/i }));
 
     expect(onOcrTokenLookup).toHaveBeenCalledWith({
@@ -145,7 +211,9 @@ describe("ComicReaderView OCR behavior", () => {
     expect(
       screen.queryByRole("button", { name: /ocr region hello from ocr/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /ocr on/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /ocr on/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens token chooser from OCR overlay without turning the page", async () => {
@@ -163,7 +231,9 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
 
     expect(onGoToPage).not.toHaveBeenCalled();
     expect(onOcrTokenLookup).not.toHaveBeenCalled();
@@ -192,7 +262,9 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
 
     expect(screen.getByTestId("comic-ocr-text-panel")).toHaveTextContent(
       "Hello from OCR.",
@@ -219,7 +291,9 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
 
     expect(screen.queryByText(/recognized text/i)).not.toBeInTheDocument();
 
@@ -251,7 +325,9 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
 
     const hello = screen.getByRole("button", { name: /^hello$/i });
     expect(hello).toHaveClass("study-highlight");
@@ -280,7 +356,9 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
 
     const panel = screen.getByTestId("comic-ocr-text-panel");
     expect(panel).toHaveTextContent("Hello from OCR.");
@@ -305,7 +383,9 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    const region = screen.getByRole("button", { name: /ocr region hello from ocr/i });
+    const region = screen.getByRole("button", {
+      name: /ocr region hello from ocr/i,
+    });
     expect(region.className).toContain("outline-offset-[1px]");
     expect(region.className).not.toContain(" border ");
   });
@@ -348,7 +428,9 @@ describe("ComicReaderView OCR behavior", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /ocr off/i }));
-    await user.click(screen.getByRole("button", { name: /ocr region hello from ocr/i }));
+    await user.click(
+      screen.getByRole("button", { name: /ocr region hello from ocr/i }),
+    );
     await user.click(screen.getByRole("button", { name: /^hello$/i }));
 
     expect(onOcrTokenLookup).toHaveBeenCalledWith({

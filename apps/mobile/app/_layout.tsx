@@ -31,6 +31,8 @@ import {
   initializePlatformAdapters,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
+import { NativeDialogHost, NativeNoticeHost } from "../src/components/ui";
+import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
@@ -188,13 +190,12 @@ function RootContent() {
         screenOptions={{ headerShown: false, contentStyle: surfaceStyles.page }}
       >
         <Stack.Screen name="nav" />
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(tabs)" dangerouslySingular />
         <Stack.Screen name="auth" />
         <Stack.Screen name="reading" />
         <Stack.Screen name="podcast" />
         <Stack.Screen name="audiobook" />
         <Stack.Screen name="performance" />
-        {/* Deprecated Voice Mode route retained for direct-link compatibility. */}
         <Stack.Screen name="voice" />
         <Stack.Screen name="voice-lab" />
         <Stack.Screen name="sources" />
@@ -206,13 +207,14 @@ function RootContent() {
         <Stack.Screen name="review-queue" />
         <Stack.Screen name="weak-points" />
         <Stack.Screen name="debug/design-system" />
-        <Stack.Screen name="debug/voice" />
-        <Stack.Screen name="debug/voice-lab" />
         <Stack.Screen name="study/[id]" />
         <Stack.Screen name="books" />
         <Stack.Screen name="books/[filename]" />
         <Stack.Screen name="player/[sourceType]/[contentId]" />
       </Stack>
+      <PodcastPlaybackErrorAlert />
+      <NativeDialogHost />
+      <NativeNoticeHost />
       <PlayerBar />
     </View>
   );

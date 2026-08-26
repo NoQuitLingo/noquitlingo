@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { getContentReviewQueue } from "../../utils/contentReviewAdapter";
+import { getPodcastContentReviewQueue } from "../../utils/contentReviewAdapter";
+import { getReadingReviewQueue } from "../../utils/readingReviewAdapter";
 import {
   getReviewQueue,
   shouldUseDesktopLocalLearning,
@@ -8,6 +9,7 @@ import {
 import {
   mergeReviewWorkspaceData,
   type ContentReviewWorkspaceItem,
+  type ReadingReviewWorkspaceItem,
   type ReviewWorkspaceData,
   type SentencePreviewItem,
 } from "./workspaceData";
@@ -55,7 +57,7 @@ export function useReviewWorkspaceData(
       if (localOnly) {
         const [sentence, reading] = await Promise.all([
           getReviewQueue(4),
-          getContentReviewQueue("reading_chapter", 20),
+          getReadingReviewQueue(20),
         ]);
         if (cancelled) return;
         setData(
@@ -84,12 +86,12 @@ export function useReviewWorkspaceData(
           count?: number;
           items?: SentencePreviewItem[];
         }>,
-        getContentReviewQueue("reading_chapter", 20) as Promise<{
+        getReadingReviewQueue(20) as Promise<{
           due_count?: number;
           total_count?: number;
-          items?: ContentReviewWorkspaceItem[];
+          items?: ReadingReviewWorkspaceItem[];
         }>,
-        getContentReviewQueue("podcast_episode", 20) as Promise<{
+        getPodcastContentReviewQueue(20) as Promise<{
           due_count?: number;
           total_count?: number;
           items?: ContentReviewWorkspaceItem[];

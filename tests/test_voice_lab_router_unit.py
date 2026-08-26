@@ -9,10 +9,6 @@ from app.api.routers.voice_interfaces import voice_lab as router
 
 
 class _Provider:
-    async def tts(self, text, voice_id, model):
-        yield b"a"
-        yield b"b"
-
     async def stt(self, content):
         return "transcribed"
 
@@ -41,29 +37,9 @@ async def test_get_config_and_error(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_tts_stt_assess_llm_endpoints(monkeypatch):
+async def test_stt_assess_llm_endpoints(monkeypatch):
     svc = SimpleNamespace(get_provider=lambda provider: _Provider())
     monkeypatch.setattr(router, "get_voice_lab_service", lambda: svc)
-
-    tts_resp = await router.tts_endpoint(
-        provider="mock",
-        text="hello",
-        voice_id="v1",
-        model="default",
-    )
-    chunks = []
-    async for chunk in tts_resp.body_iterator:
-        chunks.append(chunk)
-    assert chunks == [b"a", b"b"]
-    assert tts_resp.media_type == "audio/mpeg"
-
-    tts_google = await router.tts_endpoint(
-        provider="google",
-        text="hello",
-        voice_id="v1",
-        model="default",
-    )
-    assert tts_google.media_type == "audio/wav"
 
     upload = UploadFile(filename="a.wav", file=BytesIO(b"abc"))
     stt = await router.stt_endpoint(provider="mock", file=upload)
@@ -93,10 +69,6 @@ async def test_tts_stt_assess_llm_endpoints(monkeypatch):
 @pytest.mark.asyncio
 async def test_voice_lab_error_branches(monkeypatch):
     class _BadProvider:
-        async def tts(self, text, voice_id, model):
-            raise RuntimeError("tts boom")
-            yield b""
-
         async def stt(self, content):
             raise RuntimeError("stt boom")
 
@@ -105,13 +77,6 @@ async def test_voice_lab_error_branches(monkeypatch):
 
     svc = SimpleNamespace(get_provider=lambda provider: _BadProvider())
     monkeypatch.setattr(router, "get_voice_lab_service", lambda: svc)
-
-    # tts streaming errors are swallowed after stream starts; endpoint still returns response.
-    tts = await router.tts_endpoint(provider="mock", text="x", voice_id="v", model="d")
-    chunks = []
-    async for chunk in tts.body_iterator:
-        chunks.append(chunk)
-    assert chunks == []
 
     with pytest.raises(HTTPException):
         await router.stt_endpoint(

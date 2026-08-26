@@ -25,6 +25,8 @@ from lumoralingo_dictionary.compilers.html_artifact import (
 )
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
+    DictionaryRuntimeStatus,
+    DictionarySourceSummary,
     validate_source_id,
 )
 from lumoralingo_dictionary.schemas.entry import DictionaryEntry
@@ -1019,4 +1021,55 @@ def test_dictionary_artifact_validation_collects_failed_coverage() -> None:
             "entry_count": 1,
             "threshold": 1.0,
         }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_self_host_registry_requires_complete_root_registry(tmp_path: Path) -> None:
+    (tmp_path / "orphan-artifact").mkdir()
+    registry = DictionarySourceRegistry(tmp_path, require_registry=True)
+
+    with pytest.raises(ValueError, match="registry.json is required"):
+        await registry.list_sources()
+
+
+@pytest.mark.asyncio
+async def test_self_host_registry_accepts_an_empty_artifact_directory(
+    tmp_path: Path,
+) -> None:
+    registry = DictionarySourceRegistry(tmp_path, require_registry=True)
+
+    response = await registry.list_sources()
+
+    assert response.items == []
+    assert response.runtime.state == "unconfigured"
+
+
+def test_dictionary_runtime_is_invalid_when_any_registered_source_is_missing() -> None:
+    runtime = DictionaryRuntimeStatus.from_sources(
+        [
+            DictionarySourceSummary(
+                source_id="free_ecdict",
+                display_name="Free ECDICT",
+                kind="free",
+                format="sqlite",
+                capabilities=["entry"],
+                status="ready",
+            ),
+            DictionarySourceSummary(
+                source_id="local_ldoce",
+                display_name="Local LDOCE",
+                kind="local",
+                format="sqlite",
+                capabilities=["entry"],
+                status="missing",
+            ),
+        ]
+    )
+
+    assert runtime.state == "invalid"
+    assert runtime.source_count == 2
+    assert runtime.queryable_source_count == 1
+    assert [issue.code for issue in runtime.issues] == [
+        "dictionary_artifacts_invalid"
     ]

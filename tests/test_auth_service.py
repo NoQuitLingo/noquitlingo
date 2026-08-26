@@ -1,19 +1,30 @@
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 import jwt
 import pytest
 
 from app.config import settings
+from app.models.auth.auth_schemas import TokenData
 from app.models.orm import User
 from app.services.core.auth import (
     authenticate_user,
     create_token_pair,
     create_user,
+    get_active_user_for_token,
     get_password_hash,
     get_user_by_email,
     migrate_default_user_data,
     verify_token,
 )
+
+
+def _session_factory(db_session):
+    @asynccontextmanager
+    async def context():
+        yield db_session
+
+    return context
 
 
 @pytest.mark.asyncio
@@ -42,7 +53,11 @@ async def test_authenticate_user_wrong_password_increments_failures(db_session):
     db_session.add(user)
     await db_session.commit()
 
-    result = await authenticate_user(db_session, "auth@example.com", "WrongPass")
+    result = await authenticate_user(
+        _session_factory(db_session),
+        "auth@example.com",
+        "WrongPass",
+    )
     assert result is None
 
     refreshed = await get_user_by_email(db_session, "auth@example.com")
@@ -59,7 +74,11 @@ async def test_authenticate_user_success_resets_failures_and_sets_login_time(
     db_session.add(user)
     await db_session.commit()
 
-    result = await authenticate_user(db_session, "ok@example.com", "RightPass1")
+    result = await authenticate_user(
+        _session_factory(db_session),
+        "ok@example.com",
+        "RightPass1",
+    )
 
     assert result is not None
     refreshed = await get_user_by_email(db_session, "ok@example.com")
@@ -85,13 +104,43 @@ def test_verify_token_rejects_non_numeric_sub():
 
 
 @pytest.mark.asyncio
+async def test_get_active_user_for_token_rejects_revoked_version(db_session):
+    user = User(
+        email="versioned@example.com",
+        hashed_password="x",
+        token_version=2,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    revoked = await get_active_user_for_token(
+        db_session,
+        TokenData(user_id=user.id, token_version=1),
+    )
+    current = await get_active_user_for_token(
+        db_session,
+        TokenData(user_id=user.id, token_version=2),
+    )
+
+    assert revoked is None
+    assert current is not None
+    assert current.id == user.id
+
+
+@pytest.mark.asyncio
 async def test_migrate_default_user_data_no_rows_returns_zero(db_session):
     updated_tables = await migrate_default_user_data(db_session, new_user_id=123)
     assert updated_tables == 0
 
 
-def test_create_token_pair_shape_and_expiry():
-    user = User(id=42, email="pair@example.com", hashed_password="x", role="admin")
+def test_create_token_pair_shape_expiry_and_version():
+    user = User(
+        id=42,
+        email="pair@example.com",
+        hashed_password="x",
+        role="admin",
+        token_version=7,
+    )
 
     payload = create_token_pair(user)
 
@@ -99,3 +148,9 @@ def test_create_token_pair_shape_and_expiry():
     assert isinstance(payload["access_token"], str)
     assert isinstance(payload["refresh_token"], str)
     assert payload["expires_in"] > 0
+    access_token_data = verify_token(payload["access_token"])
+    refresh_token_data = verify_token(payload["refresh_token"], expected_type="refresh")
+    assert access_token_data is not None
+    assert refresh_token_data is not None
+    assert access_token_data.token_version == 7
+    assert refresh_token_data.token_version == 7

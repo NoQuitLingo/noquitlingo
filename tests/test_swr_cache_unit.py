@@ -98,3 +98,32 @@ async def test_swr_cache_returns_deep_copies():
     cached, _ = await cache.get("k")
 
     assert cached == {"items": [1]}
+
+
+@pytest.mark.asyncio
+async def test_swr_cache_evict_expired_removes_all_dead_entries():
+    now = 100.0
+    cache = SwrCache(time_fn=lambda: now)
+    await cache.set("expired", {"value": 1}, fresh_seconds=5, stale_seconds=10)
+    await cache.set("live", {"value": 2}, fresh_seconds=20, stale_seconds=30)
+
+    now = 111.0
+    removed = await cache.evict_expired()
+
+    assert removed == 1
+    assert await cache.get("expired") == (None, "miss")
+    assert await cache.get("live") == ({"value": 2}, "fresh")
+
+
+@pytest.mark.asyncio
+async def test_swr_cache_rejects_values_larger_than_byte_budget():
+    cache = SwrCache(max_entries=10, max_bytes=1)
+
+    await cache.set(
+        "v1:content:summary:1", {"value": "large"}, fresh_seconds=10, stale_seconds=30
+    )
+
+    assert await cache.get("v1:content:summary:1") == (None, "miss")
+    stats = await cache.stats()
+    assert stats["oversize_rejections"] == 1
+    assert stats["entries"] == 0

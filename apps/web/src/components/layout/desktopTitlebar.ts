@@ -18,6 +18,13 @@ export const desktopNoDragRegionStyle: DragRegionStyle = {
   WebkitAppRegion: "no-drag",
 };
 
+export function isMacDesktopShell(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.lumoraDesktop?.platform === "darwin"
+  );
+}
+
 export function getDesktopWindowControls(): DesktopWindowControlsApi | null {
   if (typeof window === "undefined") {
     return null;
@@ -37,4 +44,11 @@ export function getDesktopWindowControls(): DesktopWindowControlsApi | null {
     toggleMaximizeWindow: desktopApi.toggleMaximizeWindow,
     closeWindow: desktopApi.closeWindow,
   };
+}
+
+export function getCustomDesktopWindowControls(): DesktopWindowControlsApi | null {
+  if (isMacDesktopShell()) {
+    return null;
+  }
+  return getDesktopWindowControls();
 }

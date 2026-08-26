@@ -14,10 +14,14 @@ from app.models.content.content_schemas import (
     ContentSentence,
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content_providers.comic.library_repository import ComicLibraryRepository
+from app.services.content_providers.comic.library_repository import (
+    ComicLibraryRepository,
+)
 from app.services.content_providers import epub_provider as epub_provider_module
-from app.services.content_providers.epub_provider import EpubProvider
-from app.services.content.reading import remote_reading_cover_cache_service
+from app.services.content_providers.epub_provider import (
+    EpubArtifactConsistencyError,
+    EpubProvider,
+)
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,
@@ -95,6 +99,7 @@ async def _seed_indexed_pdf_source_item(
         capabilities_json={"reading": "native", "sentence_study": "unsupported"},
         detail_json={
             "filename": filename,
+            "local_book_id": item_id,
             "source_format": "pdf",
             "index_status": "indexed",
             "indexed_pdf_item_id": item_id,
@@ -222,6 +227,9 @@ class _ExecResult:
     def fetchall(self):
         return list(self._rows)
 
+    def all(self):
+        return list(self._rows)
+
     def first(self):
         return self._rows[0] if self._rows else None
 
@@ -293,6 +301,29 @@ def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
     assert payload["full_text"] == "First sentence. Second sentence."
 
 
+def test_core_bundle_payload_preserves_list_presentation_metadata():
+    bundle = ContentBundle(
+        id="epub:book:1",
+        source_type="epub",
+        title="Chapter",
+        blocks=[
+            ContentBlock(
+                type="paragraph",
+                sentences=["A nested ordered item."],
+                list_kind="ordered",
+                list_level=1,
+                list_index=3,
+            )
+        ],
+    )
+
+    payload = router._build_core_bundle_payload(bundle, include_sentences=False)
+
+    assert payload["blocks"][0]["list_kind"] == "ordered"
+    assert payload["blocks"][0]["list_level"] == 1
+    assert payload["blocks"][0]["list_index"] == 3
+
+
 def test_core_bundle_payload_omits_flat_sentences_but_counts_fallback_sentences():
     bundle = ContentBundle(
         id="epub:book:1",
@@ -341,6 +372,7 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
     )
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert _kwargs == {"source_id": "epub:book:1"}
         _ = user_id, item_reference
         return "book.epub"
 
@@ -348,6 +380,15 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
 
     async def _build_core(**_kwargs):
@@ -390,9 +431,7 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
     )
 
     assert result["study_highlights"] == ["overlayword"]
-    assert result["unclear_sentences"] == [
-        {"sentence_index": 0, "reason": "unclear"}
-    ]
+    assert result["unclear_sentences"] == [{"sentence_index": 0, "reason": "unclear"}]
     assert result["metadata"]["resume_anchor"] == {"kind": "sentence", "index": 0}
     assert core_payload["study_highlights"] == []
     assert "unclear_sentences" not in core_payload
@@ -424,6 +463,7 @@ async def test_get_content_asset_validates_and_dispatches(monkeypatch):
     )
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert _kwargs == {"source_id": "epub:book:1"}
         _ = user_id
         return item_reference
 
@@ -449,7 +489,9 @@ async def test_get_content_bundle_rejects_unindexed_comic_without_provider_scan(
 
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            raise AssertionError("unindexed comic bundle must not scan provider catalog")
+            raise AssertionError(
+                "unindexed comic bundle must not scan provider catalog"
+            )
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
@@ -672,7 +714,9 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_supports_indexed_pdf_document(db_session, monkeypatch, tmp_path):
+async def test_get_content_asset_supports_indexed_pdf_document(
+    db_session, monkeypatch, tmp_path
+):
     await _seed_indexed_pdf_source_item(db_session)
     pdf_path = tmp_path / "sample.pdf"
     pdf_bytes = b"%PDF-1.7\n0123456789\n%%EOF\n"
@@ -797,7 +841,9 @@ async def test_get_content_asset_rejects_pdf_non_page_asset(db_session, monkeypa
 
     class _Provider:
         def get_page_image(self, *_args, **_kwargs):
-            raise AssertionError("invalid PDF asset path must be rejected before render")
+            raise AssertionError(
+                "invalid PDF asset path must be rejected before render"
+            )
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
@@ -949,7 +995,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         source_type="epub",
         title="Chapter 1",
         full_text="alpha beta gamma",
-        metadata={"k": "v"},
+        metadata={"k": "v", "artifact_key": "a" * 64},
         blocks=[
             ContentBlock(type="heading", text="H1"),
             ContentBlock(type="paragraph", text="P1", sentences=["S1", "S2"]),
@@ -957,9 +1003,12 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         ],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         assert filename == "book"
         assert chapter_index == 0
+        assert expected_artifact_key == "a" * 64
         return bundle
 
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
@@ -973,6 +1022,15 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
 
     import app.services.learning.word_list_service as word_list_module
@@ -999,7 +1057,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                         )
                     ]
                 ),
-                _ExecResult([("masteredword",), ("masteredlookup",)]),
+                _ExecResult([("word", "masteredword"), ("word", "masteredlookup")]),
                 _ExecResult(
                     [
                         SimpleNamespace(
@@ -1037,24 +1095,39 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeypatch):
+async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypatch):
     bundle = ContentBundle(
-        id="epub:stable-book@u2:2",
+        id="epub:stable-book@u4:9",
         source_type="epub",
         title="Logical Chapter",
         full_text="alpha beta gamma",
-        metadata={"unit_model_version": 2},
+        metadata={"unit_model_version": 3, "artifact_key": "a" * 64},
         blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         assert filename == "resolved.epub"
-        assert chapter_index == 2
+        assert chapter_index == 9
+        assert expected_artifact_key == "a" * 64
         return bundle
+
+    async def _resolve_progress(_db, **_kwargs):
+        return SimpleNamespace(canonical_source_id="epub:stable-book@u4:9")
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         assert item_reference == "stable-book"
         return "resolved.epub"
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
+    )
 
     cache_get_keys = []
 
@@ -1080,6 +1153,11 @@ async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeyp
 
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
     monkeypatch.setattr(
+        router.content_progress_service,
+        "resolve_content_unit_progress_metadata",
+        _resolve_progress,
+    )
+    monkeypatch.setattr(
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
@@ -1103,9 +1181,12 @@ async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeyp
         db=_FakeDB([]),
     )
 
-    assert out["id"] == "epub:stable-book@u2:2"
+    assert out["id"] == "epub:stable-book@u4:9"
     core_keys = [key for key in cache_get_keys if "bundle_core" in key]
-    assert any("epub:stable-book@u2:2" in key for key in core_keys)
+    assert any("epub:stable-book@u4:9" in key for key in core_keys)
+    assert all("schema|3" in key for key in core_keys)
+    assert all(f"artifact|{'a' * 64}" in key for key in core_keys)
+    assert not any("epub:stable-book@u2:2" in key for key in core_keys)
     assert not any("epub:resolved.epub:2" in key for key in core_keys)
 
 
@@ -1120,14 +1201,17 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
         source_type="epub",
         title="Logical Chapter",
         full_text="alpha beta gamma",
-        metadata={"unit_model_version": 2},
+        metadata={"unit_model_version": 2, "artifact_key": "a" * 64},
         blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         nonlocal build_calls
         assert filename == "resolved.epub"
         assert chapter_index == 2
+        assert expected_artifact_key == "a" * 64
         build_calls += 1
         build_started.set()
         await release_build.wait()
@@ -1136,6 +1220,12 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         assert item_reference == "stable-book"
         return "resolved.epub"
+
+    async def _resolve_progress(_db, **_kwargs):
+        return SimpleNamespace(canonical_source_id="epub:stable-book@u2:2")
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
 
     class _Cache:
         def __init__(self):
@@ -1161,9 +1251,19 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
 
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
     monkeypatch.setattr(
+        router.content_progress_service,
+        "resolve_content_unit_progress_metadata",
+        _resolve_progress,
+    )
+    monkeypatch.setattr(
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
     monkeypatch.setattr(router, "cache_service", _Cache())
     monkeypatch.setattr(
@@ -1308,13 +1408,17 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
         id="epub:book:1",
         source_type="epub",
         title="Chapter 2",
+        metadata={"artifact_key": "a" * 64},
         blocks=[],
         sentences=[ContentSentence(text="A"), ContentSentence(text="B")],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         assert filename == "book"
         assert chapter_index == 1
+        assert expected_artifact_key == "a" * 64
         return bundle
 
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))
@@ -1328,6 +1432,15 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
 
     import app.services.learning.word_list_service as word_list_module
@@ -1356,11 +1469,149 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
 
 
 @pytest.mark.asyncio
+async def test_get_article_content_requires_active_artifact_without_building_candidate(
+    monkeypatch,
+):
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
+
+    async def _resolve(*_args, **_kwargs):
+        return "book.epub"
+
+    async def _missing_key(*_args, **_kwargs):
+        return None
+
+    async def _no_blocker(*_args, **_kwargs):
+        return None
+
+    triggered: list[str] = []
+
+    async def _trigger(reason: str):
+        triggered.append(reason)
+
+    async def _must_not_build(*_args, **_kwargs):
+        raise AssertionError("bundle request must not build or activate a candidate")
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _missing_key,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_migration_blocker",
+        _no_blocker,
+    )
+    monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
+    monkeypatch.setattr(router.content_service, "get_content", _must_not_build)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_article_content(
+            "epub:book:0", user_id="u1", db=cast(Any, object())
+        )
+
+    assert exc.value.status_code == 409
+    assert triggered == ["missing_active_epub_artifact"]
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_surfaces_terminal_migration_blocker_without_reindex(
+    monkeypatch,
+):
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
+
+    async def _resolve(*_args, **_kwargs):
+        return "book.epub"
+
+    async def _missing_key(*_args, **_kwargs):
+        return None
+
+    blocker = {
+        "code": "epub_migration_blocked",
+        "message": "This book's learning positions could not be migrated safely.",
+        "item_id": "book",
+        "index_status": "migration_blocked",
+        "error": "EPUB reference migration cannot commit",
+    }
+
+    async def _resolve_blocker(*_args, **_kwargs):
+        return blocker
+
+    triggered: list[str] = []
+
+    async def _trigger(reason: str):
+        triggered.append(reason)
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _missing_key,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_migration_blocker",
+        _resolve_blocker,
+    )
+    monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_article_content(
+            "epub:book:0", user_id="u1", db=cast(Any, object())
+        )
+
+    assert exc.value.status_code == 422
+    assert exc.value.detail == blocker
+    assert triggered == []
+
+
+@pytest.mark.asyncio
+async def test_core_bundle_rejects_bundle_from_different_artifact(monkeypatch):
+    bundle = ContentBundle(
+        id="epub:book:0",
+        source_type="epub",
+        title="Chapter",
+        metadata={"artifact_key": "b" * 64},
+    )
+
+    async def _get_content(*_args, **_kwargs):
+        return bundle
+
+    monkeypatch.setattr(router.content_service, "get_content", _get_content)
+
+    with pytest.raises(EpubArtifactConsistencyError, match="active index"):
+        await router._build_epub_core_bundle_payload(
+            core_cache_key="unused",
+            resolved_filename="book.epub",
+            chapter_index=0,
+            include_sentences=False,
+            can_use_cache=False,
+            expected_artifact_key="a" * 64,
+        )
+
+
+@pytest.mark.asyncio
 async def test_get_article_content_error_mapping(monkeypatch):
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
+    )
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: None)
     with pytest.raises(HTTPException) as exc:
         await router.get_article_content("bad", user_id="u1", db=cast(Any, object()))
-    assert exc.value.status_code == 500
+    assert exc.value.status_code == 400
     assert "Invalid source_id format" in str(exc.value.detail)
 
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))
@@ -1443,7 +1694,10 @@ async def test_get_content_asset_serves_local_book_cover(monkeypatch):
     monkeypatch.setattr(
         router,
         "get_local_book_cover_asset",
-        lambda item_id, asset_path, *, cover_metadata=None: (b"cover-bytes", "image/jpeg"),
+        lambda item_id, asset_path, *, cover_metadata=None: (
+            b"cover-bytes",
+            "image/jpeg",
+        ),
         raising=False,
     )
 
@@ -1508,7 +1762,9 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 
     class _Provider:
         def __init__(self):
-            raise AssertionError("ComicProvider must not be used for indexed cover-thumb")
+            raise AssertionError(
+                "ComicProvider must not be used for indexed cover-thumb"
+            )
 
     monkeypatch.setattr(
         router,
@@ -1524,9 +1780,7 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 
     assert response.body == b"indexed-thumb"
     assert response.media_type == "image/webp"
-    assert response.headers["cache-control"] == (
-        "private, max-age=31536000, immutable"
-    )
+    assert response.headers["cache-control"] == ("private, max-age=31536000, immutable")
 
 
 @pytest.mark.asyncio
@@ -1647,229 +1901,6 @@ async def test_get_content_asset_denies_inaccessible_local_book_cover(monkeypatc
         )
 
     assert exc.value.status_code == 404
-
-
-@pytest.mark.asyncio
-async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnail(
-    db_session,
-    client,
-    monkeypatch,
-    tmp_path,
-):
-    from app.models.orm import ContentSource, DownloadRecord, SourceItem
-
-    monkeypatch.setattr(
-        remote_reading_cover_cache_service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
-    source = ContentSource(
-        source_id="remote-reading:source",
-        source_type="reading",
-        title="Remote Reading",
-        status="active",
-    )
-    db_session.add(source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=source.id,
-        item_id="remote-book.epub",
-        title="Remote Book",
-        item_type="book",
-        status="active",
-        detail_json={},
-    )
-    db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="default_user",
-            source_db_id=source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
-
-    import base64
-    from io import BytesIO
-
-    from PIL import Image
-
-    output = BytesIO()
-    Image.new("RGB", (320, 480), "green").save(output, format="JPEG")
-    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
-        item_db_id=item.id,
-        cover_url=data_uri,
-        existing_metadata=None,
-    )
-    assert metadata is not None
-    item.detail_json = {"cover": metadata}
-    await db_session.commit()
-
-    response = await router.get_content_cover_asset(
-        cover_id=metadata["cover_id"],
-        variant="thumb",
-        v=metadata["version"],
-        user_id="default_user",
-        db=db_session,
-    )
-
-    assert response.headers["content-type"] == "image/webp"
-    assert response.headers["cache-control"] == (
-        "private, max-age=31536000, immutable"
-    )
-
-
-@pytest.mark.asyncio
-async def test_get_content_cover_asset_allows_completed_download_after_subscription_disabled(
-    db_session,
-    monkeypatch,
-    tmp_path,
-):
-    from app.models.orm import ContentSource, DownloadRecord, SourceItem
-
-    monkeypatch.setattr(
-        remote_reading_cover_cache_service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
-    source = ContentSource(
-        source_id="remote-reading:source-disabled",
-        source_type="reading",
-        title="Remote Reading Disabled",
-        status="active",
-    )
-    db_session.add(source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=source.id,
-        item_id="remote-book-disabled.epub",
-        title="Remote Book Disabled",
-        item_type="book",
-        status="active",
-        detail_json={},
-    )
-    db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="default_user",
-            source_db_id=source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
-
-    import base64
-    from io import BytesIO
-
-    from PIL import Image
-
-    output = BytesIO()
-    Image.new("RGB", (320, 480), "blue").save(output, format="JPEG")
-    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
-        item_db_id=item.id,
-        cover_url=data_uri,
-        existing_metadata=None,
-    )
-    assert metadata is not None
-    item.detail_json = {"cover": metadata}
-    await db_session.commit()
-
-    response = await router.get_content_cover_asset(
-        cover_id=metadata["cover_id"],
-        variant="thumb",
-        v=metadata["version"],
-        user_id="default_user",
-        db=db_session,
-    )
-
-    assert response.headers["content-type"] == "image/webp"
-
-
-@pytest.mark.asyncio
-async def test_get_content_cover_asset_repairs_missing_remote_thumbnail_cache(
-    db_session,
-    monkeypatch,
-    tmp_path,
-):
-    from app.models.orm import ContentSource, DownloadRecord, SourceItem
-
-    monkeypatch.setattr(
-        remote_reading_cover_cache_service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
-    source = ContentSource(
-        source_id="remote-reading:source-repair",
-        source_type="reading",
-        title="Remote Reading",
-        status="active",
-    )
-    db_session.add(source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=source.id,
-        item_id="remote-book-repair.epub",
-        title="Remote Book Repair",
-        item_type="book",
-        status="active",
-        detail_json={},
-    )
-    db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="default_user",
-            source_db_id=source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
-
-    import base64
-    from io import BytesIO
-
-    from PIL import Image
-
-    output = BytesIO()
-    Image.new("RGB", (320, 480), "purple").save(output, format="JPEG")
-    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
-        item_db_id=item.id,
-        cover_url=data_uri,
-        existing_metadata=None,
-    )
-    assert metadata is not None
-    cached_path = (
-        remote_reading_cover_cache_service.content_paths.cover_cache
-        / metadata["thumbnail_asset_key"]
-    )
-    assert cached_path.is_file()
-    cached_path.unlink()
-    item.detail_json = {"cover": metadata, "original_cover_url": data_uri}
-    await db_session.commit()
-
-    response = await router.get_content_cover_asset(
-        cover_id=metadata["cover_id"],
-        variant="thumb",
-        v=metadata["version"],
-        user_id="default_user",
-        db=db_session,
-    )
-
-    assert response.headers["content-type"] == "image/webp"
-    repaired_detail = item.detail_json
-    assert repaired_detail["cover"]["thumbnail_asset_key"]
-    assert (
-        remote_reading_cover_cache_service.content_paths.cover_cache
-        / repaired_detail["cover"]["thumbnail_asset_key"]
-    ).is_file()
 
 
 def test_get_epub_image_success_not_found_and_error(monkeypatch):

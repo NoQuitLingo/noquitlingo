@@ -20,6 +20,11 @@ import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import {
+  getNativeInlineSemanticStyle,
+  type NativeInteractiveLookupScope,
+} from "./NativeSentence";
+import { buildNativeInlineTextRuns } from "./inlineSemantics";
+import {
   ReadingContinuationFooter,
   useReadingContinuation,
   type ReadingContinuationLink,
@@ -51,6 +56,9 @@ interface NativePinnedReadingRendererProps {
   baseUrl?: string;
   accessToken?: string;
   showHighlights?: boolean;
+  interactiveLookupScope?: NativeInteractiveLookupScope;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -266,6 +274,9 @@ export const NativePinnedReadingRenderer = forwardRef<
     baseUrl = "",
     accessToken,
     showHighlights = true,
+    interactiveLookupScope = "all",
+    emphasizedStudyWordSet,
+    emphasizedStudyPhraseSet,
     highlightSet,
     studyWordSet,
     studyPhraseSet,
@@ -360,6 +371,10 @@ export const NativePinnedReadingRenderer = forwardRef<
   const scheduledAppendCancelRef = useRef<(() => void) | null>(null);
   const scheduledAppendTargetRef = useRef<number | null>(null);
   const scheduledAppendReasonRef = useRef(pinnedChunkReason);
+  // A scheduled transition updates mountedChunkRangeRef before React commits the
+  // matching tree. Without this gate, repeated layout/scroll callbacks can use
+  // that speculative range to queue every remaining chunk into one commit.
+  const appendAwaitingCommitRef = useRef(false);
   const appendedChunksRef = useRef<Set<number>>(new Set());
   const pendingPrependCompensationRef =
     useRef<PendingPrependCompensation | null>(null);
@@ -420,6 +435,7 @@ export const NativePinnedReadingRenderer = forwardRef<
 
   useEffect(() => {
     mountedChunkRangeRef.current = mountedChunkRange;
+    appendAwaitingCommitRef.current = false;
   }, [mountedChunkRange]);
 
   const setScrollActivity = useCallback(
@@ -646,7 +662,7 @@ export const NativePinnedReadingRenderer = forwardRef<
 
   const scheduleAppendChunksThrough = useCallback(
     (chunkIndex: number, reason = pinnedChunkReason) => {
-      if (!plan.chunks.length) {
+      if (!plan.chunks.length || appendAwaitingCommitRef.current) {
         return;
       }
 
@@ -682,6 +698,7 @@ export const NativePinnedReadingRenderer = forwardRef<
           return;
         }
 
+        appendAwaitingCommitRef.current = true;
         startTransition(() => {
           appendChunksThrough(target, pendingReason);
         });
@@ -871,7 +888,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       return;
     }
 
-    const targetY = Math.max(
+    const desiredTargetY = Math.max(
       0,
       pendingJump.align === "center"
         ? sentenceLayout.y -
@@ -879,6 +896,44 @@ export const NativePinnedReadingRenderer = forwardRef<
             sentenceLayout.height / 2
         : sentenceLayout.y,
     );
+    const contentHeight = contentHeightRef.current;
+    const maxReachableY = Math.max(
+      0,
+      contentHeight - viewportHeightRef.current,
+    );
+    const targetBottomY = sentenceLayout.y + sentenceLayout.height;
+
+    // React can report the newly mounted target layout before native
+    // ScrollView publishes its larger contentSize. A scroll issued in that
+    // window is clamped to the old bottom, so keep the jump pending and retry
+    // from onContentSizeChange instead of falsely settling it.
+    if (contentHeight + 1 < targetBottomY) {
+      const coarseTargetY = Math.min(desiredTargetY, maxReachableY);
+      if (coarseTargetY > scrollOffsetRef.current + 1) {
+        pendingJumpRef.current = {
+          ...pendingJump,
+          coarseScrolled: true,
+          expiresAt: getNow() + 5000,
+        };
+        scrollRef.current?.scrollTo({
+          y: coarseTargetY,
+          animated: pendingJump.animated,
+        });
+        scrollOffsetRef.current = coarseTargetY;
+        emitBenchmarkEvent({
+          type: "jump",
+          phase: "coarse",
+          sentenceIndex: pendingJump.sentenceIndex,
+          itemIndex: sentenceToNodeIndex[pendingJump.sentenceIndex] ?? null,
+          offsetY: coarseTargetY,
+          animated: pendingJump.animated,
+          align: pendingJump.align,
+        });
+      }
+      return;
+    }
+
+    const targetY = Math.min(desiredTargetY, maxReachableY);
     pendingJumpRef.current = null;
     scrollRef.current?.scrollTo({ y: targetY, animated: pendingJump.animated });
     scrollOffsetRef.current = targetY;
@@ -975,6 +1030,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     sentenceLocalLayoutsRef.current.clear();
     itemIndexToSentenceIndicesRef.current.clear();
     pendingPrependCompensationRef.current = null;
+    appendAwaitingCommitRef.current = false;
     mountedChunkRangeRef.current = initialChunkRange;
     setMountedChunkRange(initialChunkRange);
     emitBenchmarkEvent({
@@ -1095,8 +1151,13 @@ export const NativePinnedReadingRenderer = forwardRef<
         layout: localLayout,
       });
       const chunkLayout = chunkLayoutsRef.current.get(chunkIndex);
+      // Child layout can arrive before its chunk wrapper. Keep only the local
+      // measurement until the ancestor position makes this coordinate absolute.
+      if (!chunkLayout) {
+        return;
+      }
       recordItemLayout(node, itemIndex, {
-        y: (chunkLayout?.y ?? 0) + localLayout.y,
+        y: chunkLayout.y + localLayout.y,
         height: localLayout.height,
       });
     },
@@ -1106,29 +1167,34 @@ export const NativePinnedReadingRenderer = forwardRef<
   const handleSentenceLayout = useCallback(
     (sentenceIndex: number, localY: number, height = 0) => {
       const itemIndex = sentenceToNodeIndex[sentenceIndex];
-      if (typeof itemIndex === "number") {
-        let ownedSentenceIndices =
-          itemIndexToSentenceIndicesRef.current.get(itemIndex);
-        if (!ownedSentenceIndices) {
-          ownedSentenceIndices = new Set();
-          itemIndexToSentenceIndicesRef.current.set(
-            itemIndex,
-            ownedSentenceIndices,
-          );
-        }
-        ownedSentenceIndices.add(sentenceIndex);
-        sentenceLocalLayoutsRef.current.set(sentenceIndex, {
-          itemIndex,
-          localY,
-          height,
-        });
+      if (typeof itemIndex !== "number") {
+        return;
       }
-      const itemLayout =
-        typeof itemIndex === "number"
-          ? itemLayoutsRef.current.get(itemIndex)
-          : null;
+
+      let ownedSentenceIndices =
+        itemIndexToSentenceIndicesRef.current.get(itemIndex);
+      if (!ownedSentenceIndices) {
+        ownedSentenceIndices = new Set();
+        itemIndexToSentenceIndicesRef.current.set(
+          itemIndex,
+          ownedSentenceIndices,
+        );
+      }
+      ownedSentenceIndices.add(sentenceIndex);
+      sentenceLocalLayoutsRef.current.set(sentenceIndex, {
+        itemIndex,
+        localY,
+        height,
+      });
+
+      const itemLayout = itemLayoutsRef.current.get(itemIndex);
+      // A pending jump may settle as soon as sentenceLayoutsRef is populated,
+      // so never publish a paragraph-local y value as an absolute sentence y.
+      if (!itemLayout) {
+        return;
+      }
       sentenceLayoutsRef.current.set(sentenceIndex, {
-        y: (itemLayout?.y ?? 0) + localY,
+        y: itemLayout.y + localY,
         height,
       });
       tryPendingJump();
@@ -1155,6 +1221,9 @@ export const NativePinnedReadingRenderer = forwardRef<
           node={node}
           itemIndex={itemIndex}
           showHighlights={showHighlights}
+          interactiveLookupScope={interactiveLookupScope}
+          emphasizedStudyWordSet={emphasizedStudyWordSet}
+          emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
           lightweight={false}
           isScrolling={false}
           highlightSet={highlightSet}
@@ -1174,6 +1243,48 @@ export const NativePinnedReadingRenderer = forwardRef<
       );
     }
 
+    if (node.kind === "horizontal-rule") {
+      return <View testID={node.nodeId} style={styles.horizontalRule} />;
+    }
+
+    if (node.kind === "non-sentence") {
+      const runs = buildNativeInlineTextRuns(
+        node.text,
+        node.inlineSpans,
+        node.nodeId,
+      );
+      const isPreformatted =
+        node.whiteSpace === "pre" || node.semanticRole === "preformatted";
+      return (
+        <View
+          style={[
+            styles.nonSentence,
+            node.semanticRole === "blockquote" ? styles.blockquote : undefined,
+            isPreformatted ? styles.preformatted : undefined,
+          ]}
+        >
+          <Text
+            style={[
+              styles.nonSentenceText,
+              node.semanticRole === "blockquote"
+                ? styles.blockquoteText
+                : undefined,
+              isPreformatted ? styles.preformattedText : undefined,
+            ]}
+          >
+            {runs.map((run) => (
+              <Text
+                key={run.key}
+                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+              >
+                {run.hardBreak ? "\n" : run.text}
+              </Text>
+            ))}
+          </Text>
+        </View>
+      );
+    }
+
     if (node.kind === "image") {
       const imageUrl = buildReadingAssetUrl({
         baseUrl,
@@ -1185,7 +1296,6 @@ export const NativePinnedReadingRenderer = forwardRef<
         <NativeImageBlock
           node={node}
           imageUrl={imageUrl}
-          resolveMissingDimensions={false}
           onPressImage={onImagePress}
         />
       );
@@ -1198,7 +1308,18 @@ export const NativePinnedReadingRenderer = forwardRef<
             node.kind === "subtitle" ? styles.subtitleText : styles.headingText
           }
         >
-          {node.text}
+          {buildNativeInlineTextRuns(
+            node.text,
+            node.inlineSpans,
+            node.nodeId,
+          ).map((run) => (
+            <Text
+              key={run.key}
+              style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+            >
+              {run.hardBreak ? "\n" : run.text}
+            </Text>
+          ))}
         </Text>
       </View>
     );
@@ -1255,6 +1376,12 @@ export const NativePinnedReadingRenderer = forwardRef<
             event.nativeEvent;
           const nextOffsetY = contentOffset.y;
           const previousOffsetY = scrollOffsetRef.current;
+          // Scroll events can carry geometry from before an appended chunk was
+          // measured. Do not let that stale height trigger another append.
+          const latestContentHeight = Math.max(
+            contentHeightRef.current,
+            contentSize.height,
+          );
           scrollDirectionRef.current =
             nextOffsetY > previousOffsetY + 2
               ? "down"
@@ -1264,9 +1391,9 @@ export const NativePinnedReadingRenderer = forwardRef<
           scrollOffsetRef.current = nextOffsetY;
           lastScrollEventAtRef.current = getNow();
           viewportHeightRef.current = layoutMeasurement.height;
-          contentHeightRef.current = contentSize.height;
+          contentHeightRef.current = latestContentHeight;
           continuation.updateScrollGeometry({
-            contentHeight: contentSize.height,
+            contentHeight: latestContentHeight,
             offsetY: nextOffsetY,
             viewportHeight: layoutMeasurement.height,
           });
@@ -1276,7 +1403,7 @@ export const NativePinnedReadingRenderer = forwardRef<
 
           if (
             nextOffsetY + layoutMeasurement.height >=
-            contentSize.height -
+            latestContentHeight -
               Math.max(
                 appendThresholdMinPx,
                 layoutMeasurement.height * appendThresholdViewportMultiplier,
@@ -1307,7 +1434,7 @@ export const NativePinnedReadingRenderer = forwardRef<
               offsetY: nextOffsetY,
               direction: scrollDirectionRef.current,
               viewportHeight: layoutMeasurement.height,
-              contentHeight: contentSize.height,
+              contentHeight: latestContentHeight,
               activeSentenceIndex: lastVisibleSentenceRef.current,
               eventTimeMs: now,
             });
@@ -1445,6 +1572,42 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontStyle: "italic",
     lineHeight: 28,
+  },
+  horizontalRule: {
+    backgroundColor: colorTokens.border.subtle,
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    marginVertical: 16,
+  },
+  nonSentence: {
+    borderLeftColor: "transparent",
+    borderLeftWidth: 0,
+    marginHorizontal: 20,
+    marginVertical: 8,
+  },
+  nonSentenceText: {
+    color: colorTokens.text.primary,
+    fontFamily: "Merriweather",
+    fontSize: 18,
+    lineHeight: 32,
+  },
+  blockquote: {
+    borderLeftColor: colorTokens.border.default,
+    borderLeftWidth: 3,
+    paddingLeft: 12,
+  },
+  blockquoteText: {
+    fontStyle: "italic",
+  },
+  preformatted: {
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.06),
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  preformattedText: {
+    fontFamily: "monospace",
+    fontSize: 14,
+    lineHeight: 22,
   },
 });
 

@@ -1,105 +1,63 @@
-import pytest
-import base64
 import time
+
+import pytest
 from fastapi.testclient import TestClient
+
 from app.main import app
 from app.services.core.auth import create_access_token
-from tests.verification.utils import get_or_create_reference_audio
+from tests.verification.utils import (
+    REFERENCE_AUDIO_PATH,
+    chunk_pcm_audio,
+    load_wav_as_pcm,
+)
 
 pytestmark = [pytest.mark.manual, pytest.mark.external]
 
 
 @pytest.mark.asyncio
-async def test_realtime_session_flow():
-    """
-    Simulates a full Voice Session:
-    1. Validate Token Endpoint.
-    2. Connect WebSocket.
-    3. Handshake.
-    4. Send Audio.
-    5. Receive Transcript/Audio.
-    """
+async def test_realtime_conversation_flow():
+    """Exercise the canonical backend-proxied conversation route."""
+
     client = TestClient(app)
-
-    # 1. Get Token (Optional, but good verification)
-    response = client.post(
-        "/api/voice/token",
-        json={
-            "topic": "Verification",
-            "mission_context": "Testing connection",
-            "tense": "Present",
-        },
-    )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["url"] == "/ws/voice"
-
-    # 2. Connect WebSocket
-    # Note: TestClient.websocket_connect is a context manager
     token, _ = create_access_token({"sub": "1", "email": "test@example.com"})
-    with client.websocket_connect(f"/ws/voice?token={token}") as websocket:
-        # 3. Handshake: Client sends Config
-        config_payload = {
-            "voiceName": "Puck",
-            "systemInstruction": "You are a helpful verification assistant. If you hear 'verification test', say 'Verification Confirmed'.",
-        }
-        websocket.send_json(config_payload)
-
-        # Expect 'server_ready'
-        # Provide a timeout mechanism
-        start_time = time.time()
-        server_ready = False
-        while time.time() - start_time < 10:  # 10s timeout for connection
-            try:
-                msg = websocket.receive_json()
-                print(f"Received: {msg.get('type')}")
-                if msg.get("type") == "server_ready":
-                    server_ready = True
-                    break
-            except Exception:
-                time.sleep(0.1)
-
-        assert server_ready, "Did not receive 'server_ready' from VoiceSession"
-
-        # 4. Send Audio
-        # Load reference audio
-        audio_data = await get_or_create_reference_audio()
-        b64_audio = base64.b64encode(audio_data).decode("utf-8")
-
-        # Send in chunks ideally, but one big chunk is fine for verification
-        websocket.send_json({"type": "audio", "data": b64_audio})
-
-        # 5. Wait for Response (Transcript or Audio)
-        # We expect detailed transcript "Verification test" or response "Confirmed"
-        received_response = False
-        start_time = time.time()
-
-        while time.time() - start_time < 15:  # 15s timeout for processing
-            try:
-                msg = websocket.receive_json()
-                msg_type = msg.get("type")
-
-                if msg_type == "transcript":
-                    text = msg.get("text", "")
-                    print(f"Transcript: {text}")
-                    # If we see anything relevant, we pass
-                    if text:
-                        received_response = True
-                        break
-
-                elif msg_type == "audio":
-                    # Receiving audio is also a success indicator
-                    print("Received Audio Chunk")
-                    received_response = True
-                    break
-
-            except Exception:
-                # Socket might be empty for a bit
-                time.sleep(0.1)
-
-        assert received_response, (
-            "Did not receive any transcript or audio response from Gemini"
+    with client.websocket_connect(
+        f"/api/voice/conversation/ws?token={token}"
+    ) as websocket:
+        websocket.send_json(
+            {
+                "type": "session.start",
+                "protocol_version": 1,
+                "system_instruction": (
+                    "If you hear 'verification test', say 'Verification Confirmed'."
+                ),
+            }
         )
 
-        # Close cleanly
-        websocket.close()
+        turn_id = None
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            message = websocket.receive_json()
+            if message.get("type") == "input.ready":
+                turn_id = message["turn_id"]
+                break
+        assert turn_id, "Did not receive input.ready from the conversation module"
+
+        audio_data = load_wav_as_pcm(REFERENCE_AUDIO_PATH, target_sample_rate=16_000)
+        for chunk in chunk_pcm_audio(audio_data):
+            websocket.send_bytes(chunk)
+        websocket.send_json({"type": "input.end", "turn_id": turn_id})
+
+        received_response = False
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            message = websocket.receive()
+            if message.get("bytes"):
+                received_response = True
+                break
+            text = message.get("text")
+            if text and '"type":"transcript.delta"' in text.replace(" ", ""):
+                received_response = True
+                break
+        assert received_response, "No transcript or audio arrived from Gemini"
+
+        websocket.send_json({"type": "session.close"})

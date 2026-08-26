@@ -8,6 +8,10 @@ uv sync
 ./scripts/dev.ps1
 ```
 
+Electron 42+ leaves its platform runtime for the first desktop launch. The
+desktop preflight downloads or repairs the pinned runtime through Electron's
+documented `install-electron` bin; no separate setup command is required.
+
 ## Workspace Boundaries
 
 - `app/`: FastAPI backend.
@@ -27,7 +31,7 @@ pnpm turbo dev --filter=@lumoralingo/web
 pnpm turbo dev --filter=@lumoralingo/backend
 pnpm dev:desktop
 pnpm test:ci
-uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
 ## Documentation Map

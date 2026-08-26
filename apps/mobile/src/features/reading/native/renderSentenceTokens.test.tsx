@@ -6,6 +6,38 @@ const getLookupSpans = (
 ) => spans.filter((span) => span.lookupText);
 
 describe("buildNativeSentenceTokenSpans", () => {
+  it("reuses compiled token patterns across study phrases", () => {
+    const NativeRegExp = globalThis.RegExp;
+    let runtimeCompilationCount = 0;
+    const RegExpProxy = new Proxy(NativeRegExp, {
+      apply(target, thisArg, argumentsList) {
+        runtimeCompilationCount += 1;
+        return Reflect.apply(target, thisArg, argumentsList);
+      },
+      construct(target, argumentsList, newTarget) {
+        runtimeCompilationCount += 1;
+        return Reflect.construct(target, argumentsList, newTarget);
+      },
+    });
+
+    globalThis.RegExp = RegExpProxy as RegExpConstructor;
+    try {
+      buildNativeSentenceTokenSpans({
+        text: "Focus on the big deal today.",
+        studyPhraseSet: new Set([
+          "big deal",
+          "focus on",
+          "take care of",
+          "come to the conclusion",
+        ]),
+      });
+    } finally {
+      globalThis.RegExp = NativeRegExp;
+    }
+
+    expect(runtimeCompilationCount).toBe(0);
+  });
+
   it("keeps Wordbook phrase styling distinct from study phrases", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({
@@ -252,6 +284,41 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
   });
 
+  it("does not promote a collocation when it is only a substring of a longer study entry", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Who and how many participate in the market?",
+        showHighlights: true,
+        studyPhraseSet: new Set([
+          "large language models have revolutionized how many of us work",
+        ]),
+        collocations: [
+          {
+            text: "how many",
+            start_word_idx: 2,
+            end_word_idx: 3,
+            key_word: "how",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lookupText: "how many",
+          variant: "collocation",
+        }),
+      ]),
+    );
+    expect(spans).not.toContainEqual(
+      expect.objectContaining({
+        lookupText: "how many",
+        variant: "study-phrase",
+      }),
+    );
+  });
+
   it("can render collocations as one phrase span for player transcript parity", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({
@@ -414,6 +481,38 @@ describe("buildNativeSentenceTokenSpans", () => {
         lookupText: "deal",
         variant: "word",
       }),
+    );
+  });
+
+  it("ignores collocations whose word range extends past the sentence", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus.",
+        showHighlights: true,
+        collocations: [
+          {
+            text: "focus missing",
+            start_word_idx: 0,
+            end_word_idx: 1,
+            key_word: "focus",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "Focus",
+          lookupText: "focus",
+          variant: "word",
+        }),
+      ]),
+    );
+    expect(spans).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ lookupText: "focus missing" }),
+      ]),
     );
   });
 });

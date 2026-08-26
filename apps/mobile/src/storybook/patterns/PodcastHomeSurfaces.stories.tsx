@@ -118,8 +118,8 @@ export const ActiveDownloadRows = {
 
 export const FavoriteEpisodeRows = {
   render: () => (
-    <SurfaceCard variant="default" className="gap-2 p-4">
-      <Text className="text-text-primary text-base font-bold">Favorites</Text>
+    <View className="bg-surface-canvas p-4">
+      <Text className="mb-2 text-text-primary text-base font-bold">Favorites</Text>
       <PodcastHomeFavoriteEpisodeRow
         title="Favorite Episode Available Online"
         feedTitle="English Field Notes"
@@ -134,6 +134,8 @@ export const FavoriteEpisodeRows = {
         title="Favorite Episode Already Saved For Offline Review"
         feedTitle="Slow English Lab"
         artworkUris={[localArtworkDataUri]}
+        isCurrent
+        isCurrentAndPlaying
         isOffline
         onPress={noop}
         onRemoveFavorite={noop}
@@ -141,7 +143,7 @@ export const FavoriteEpisodeRows = {
         onOpenIntensive={noop}
         onToggleDownload={noop}
       />
-    </SurfaceCard>
+    </View>
   ),
 };
 

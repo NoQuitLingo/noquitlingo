@@ -34,7 +34,6 @@ const typeOptions: { value: UnfamiliarItemType; label: string }[] = [
 const sortOptions: { value: UnfamiliarSortType; label: string }[] = [
   { value: "recent", label: "Most Recent" },
   { value: "count", label: "Most Seen" },
-  { value: "difficulty", label: "Most Difficult" },
 ];
 
 const getItemKey = (item: UnfamiliarItem) => `${item.item_type}:${item.text}`;
@@ -492,20 +491,15 @@ export const WeakPointsSurface = ({
                           {new Date(item.last_seen_at).toLocaleDateString()}
                         </span>
                       )}
-                      {item.difficulty_score != null && (
-                        <span className="font-mono">
-                          Difficulty: {item.difficulty_score.toFixed(2)}
-                        </span>
-                      )}
                     </div>
                   </div>
 
                   <div className="text-xs text-text-secondary text-right shrink-0 flex flex-col items-end gap-1">
-                    <p className="font-mono">Rep: {item.review_repetition}</p>
-                    {item.next_review_at && (
+                    <p className="font-mono">Reviews: {item.review_count}</p>
+                    {item.next_due_at && (
                       <p className="font-mono">
                         Next:{" "}
-                        {new Date(item.next_review_at).toLocaleDateString()}
+                        {new Date(item.next_due_at).toLocaleDateString()}
                       </p>
                     )}
                     <span className="inline-flex items-center gap-1 text-[10px] text-text-secondary">

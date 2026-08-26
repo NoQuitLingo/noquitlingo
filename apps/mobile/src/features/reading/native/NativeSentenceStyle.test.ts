@@ -19,10 +19,37 @@ vi.mock("react-native", async () => {
 });
 
 import {
+  getNativeInlineSemanticStyle,
   getNativeSentenceTokenJoinStyle,
   getNativeSentenceTokenStyle,
+  isNativeSentenceStudyHighlightEmphasized,
 } from "./NativeSentence";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+
+describe("getNativeInlineSemanticStyle", () => {
+  it("renders every approved EPUB CSS semantic with native styles", () => {
+    expect(
+      getNativeInlineSemanticStyle([
+        "emphasis",
+        "strong",
+        "underline",
+        "strikethrough",
+      ]),
+    ).toMatchObject({
+      fontStyle: "italic",
+      fontWeight: "700",
+      textDecorationLine: "underline line-through",
+    });
+    expect(getNativeInlineSemanticStyle(["superscript"])).toMatchObject({
+      fontSize: 12,
+      transform: [{ translateY: -5 }],
+    });
+    expect(getNativeInlineSemanticStyle(["subscript"])).toMatchObject({
+      fontSize: 12,
+      transform: [{ translateY: 4 }],
+    });
+  });
+});
 
 describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried study-word highlights visible with an orange native border", () => {
@@ -37,6 +64,63 @@ describe("getNativeSentenceTokenStyle", () => {
     expect(getNativeSentenceTokenStyle("study-word")).not.toHaveProperty(
       "textDecorationLine",
     );
+  });
+
+  it("deepens study highlights only when review emphasis is enabled", () => {
+    expect(getNativeSentenceTokenStyle("study-word", true)).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.28),
+    });
+    expect(getNativeSentenceTokenStyle("study-phrase", true)).toMatchObject({
+      backgroundColor: rgbaToken(
+        colorTokens.learning.phraseHighlightBgRgb,
+        0.28,
+      ),
+    });
+    expect(getNativeSentenceTokenStyle("vocab", true)).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
+    });
+  });
+
+  it("enables stronger emphasis only for current review targets", () => {
+    const targetWords = new Set(["opaque"]);
+    const targetPhrases = new Set(["big deal"]);
+
+    expect(
+      isNativeSentenceStudyHighlightEmphasized(
+        {
+          key: "opaque",
+          text: "opaque",
+          lookupText: "opaque",
+          variant: "study-word",
+        },
+        targetWords,
+        targetPhrases,
+      ),
+    ).toBe(true);
+    expect(
+      isNativeSentenceStudyHighlightEmphasized(
+        {
+          key: "legacy",
+          text: "legacy",
+          lookupText: "legacy",
+          variant: "study-word",
+        },
+        targetWords,
+        targetPhrases,
+      ),
+    ).toBe(false);
+    expect(
+      isNativeSentenceStudyHighlightEmphasized(
+        {
+          key: "big-deal",
+          text: "big deal",
+          lookupText: "a big deal today",
+          variant: "study-phrase",
+        },
+        targetWords,
+        targetPhrases,
+      ),
+    ).toBe(true);
   });
 
   it("keeps vocab and collocation emphasis distinct", () => {
@@ -79,7 +163,10 @@ describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried phrase highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
       paddingHorizontal: 2,
-      backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.1),
+      backgroundColor: rgbaToken(
+        colorTokens.learning.phraseHighlightBgRgb,
+        0.1,
+      ),
       borderBottomColor: colorTokens.learning.phraseHighlightBorder,
       borderBottomWidth: 1.5,
       borderRadius: 4,

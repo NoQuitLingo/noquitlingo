@@ -52,7 +52,6 @@ describe("sourceLibraryAdapter", () => {
       });
 
     await sourceLibraryAdapter.getLocalSourceLibrary({ itemsLimit: 0 });
-    await sourceLibraryAdapter.listDownloads();
     await sourceLibraryAdapter.getContentIndexStatus({ scope: "reading" });
     await sourceLibraryAdapter.refreshContentIndex({
       scope: "reading",
@@ -66,7 +65,6 @@ describe("sourceLibraryAdapter", () => {
     expect(authApiMock.apiGet).toHaveBeenCalledWith(
       "/api/content/local-source-library?items_limit=0",
     );
-    expect(authApiMock.apiGet).toHaveBeenCalledWith("/api/downloads");
     expect(authApiMock.apiGet).toHaveBeenCalledWith(
       "/api/content/index/status?scope=reading",
     );
@@ -83,5 +81,20 @@ describe("sourceLibraryAdapter", () => {
   it("does not expose local text import methods from the source library", () => {
     expect("canImportLocalTextContent" in sourceLibraryAdapter).toBe(false);
     expect("importLocalTextContent" in sourceLibraryAdapter).toBe(false);
+  });
+
+  it("passes a shelf search query to the shared source API", async () => {
+    authApiMock.apiGet.mockResolvedValue({ schema_version: "1.0", sources: [] });
+
+    await sourceLibraryAdapter.getLocalSourceLibrary({
+      sourceId: "builtin:reading:local",
+      searchQuery: "Course 101",
+      itemsLimit: 36,
+      itemsOffset: 0,
+    });
+
+    expect(authApiMock.apiGet).toHaveBeenCalledWith(
+      "/api/content/local-source-library?source_id=builtin%3Areading%3Alocal&search_query=Course+101&items_limit=36&items_offset=0",
+    );
   });
 });

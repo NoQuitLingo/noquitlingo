@@ -33,10 +33,11 @@ async def test_get_generated_image_success_and_404(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_generate_image_success_and_error(monkeypatch):
-    async def fake_get_or_generate_image(word, sentence, image_prompt, db):
+    async def fake_get_or_generate_image(word, sentence, image_prompt, session_factory):
         assert word == "pivot"
         assert "plan" in sentence
         assert image_prompt == "draw it"
+        assert session_factory is factory
 
     monkeypatch.setattr(
         router.image_service,
@@ -50,7 +51,8 @@ async def test_generate_image_success_and_error(monkeypatch):
         sentence="We pivot to a new plan.",
         image_prompt="draw it",
     )
-    response = await router.generate_image(request, db=object())
+    factory = object()
+    response = await router.generate_image(request, session_factory=factory)
     assert response["image_url"].endswith("context_hash=h1")
 
     async def boom(*_args, **_kwargs):
@@ -58,6 +60,6 @@ async def test_generate_image_success_and_error(monkeypatch):
 
     monkeypatch.setattr(router.image_service, "get_or_generate_image", boom)
     with pytest.raises(HTTPException) as exc:
-        await router.generate_image(request, db=object())
+        await router.generate_image(request, session_factory=factory)
     assert exc.value.status_code == 500
     assert "image failed" in exc.value.detail

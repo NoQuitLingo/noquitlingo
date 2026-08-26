@@ -195,9 +195,11 @@ describe("Local-Only route capability registry", () => {
     expect(capability.requiresCloudAuth).toBe(false);
     expect(canUseLocalOnlyRoute("/performance")).toBe(true);
 
-    const debugCapability = getLocalOnlyRouteCapability("/performance/debug");
-    expect(debugCapability.featureId).toBe("unknown");
+    const debugCapability = getLocalOnlyRouteCapability(
+      "/debug/analytics-tracker",
+    );
+    expect(debugCapability.featureId).toBe("debug");
     expect(debugCapability.state).toBe("requires_cloud_or_self_hosted");
-    expect(canUseLocalOnlyRoute("/performance/debug")).toBe(false);
+    expect(canUseLocalOnlyRoute("/debug/analytics-tracker")).toBe(false);
   });
 });

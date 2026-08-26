@@ -1,9 +1,8 @@
 """Shared helpers for fetching podcast audio from upstream CDNs.
 
-Used by both the `/episode/{id}/download` route and the read-ahead disk
-cache service. Lives at the service layer so cache and router can both
-import from it without violating the "service must not import routers"
-boundary in CLAUDE.md.
+Used by the direct-development download fallback and the bounded Nginx slice
+data plane. It lives at the service layer so both paths share one timeout,
+retry, normalization, and safe-logging contract.
 """
 
 from __future__ import annotations
@@ -13,32 +12,48 @@ import logging
 import re
 import time
 from typing import Tuple
-from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import (
+    parse_qsl,
+    unquote,
+    urlencode,
+    urljoin,
+    urlsplit,
+    urlunsplit,
+)
 
 import httpx
 from fastapi import HTTPException
 
 from app.config import settings
+from app.services.content.podcast.podcast_http_client import (
+    create_podcast_http_client,
+)
+from app.services.content.podcast.podcast_outbound import (
+    send_pinned_podcast_request,
+)
+from app.services.content.podcast.url_policy import UnsafePodcastUrlError
 
 logger = logging.getLogger(__name__)
 
-# Standard User-Agent to avoid blocking by CDNs (Cloudflare, etc.). Defined
-# here so the cache service can import without crossing into router code;
-# `podcast_common.py` re-exports for legacy callers.
+# Standard User-Agent to avoid blocking by CDNs (Cloudflare, etc.).
+# `podcast_common.py` re-exports it for legacy callers.
 BROWSER_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
 )
 
 PODCAST_MEDIA_TIMEOUT = httpx.Timeout(
-    connect=15.0,
-    read=60.0,
-    write=15.0,
+    connect=10.0,
+    read=20.0,
+    write=10.0,
     pool=5.0,
 )
-PODCAST_RETRY_DELAYS: Tuple[float, ...] = (0.25, 0.75)
+PODCAST_FIRST_BYTE_DEADLINE_SECONDS = 30.0
+PODCAST_RETRY_DELAYS: Tuple[float, ...] = (0.25,)
 PODCAST_RETRYABLE_STATUS_CODES = {429, 502, 503, 504}
 PODCAST_EXPOSED_HEADERS = "Content-Length, Content-Range, Accept-Ranges"
+_AUDIO_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+_AUDIO_MAX_REDIRECTS = 5
 
 CONTENT_RANGE_TOTAL_RE = re.compile(r"^bytes\s+\d+-\d+/(\d+|\*)$", re.IGNORECASE)
 _SPOTIFY_MEGAPHONE_MEDIA_RE = re.compile(
@@ -79,6 +94,26 @@ _SENSITIVE_QUERY_KEYS = {
 }
 
 
+class _UpstreamTraceTimings:
+    """Collect TCP connect timing from httpcore without logging request URLs."""
+
+    def __init__(self) -> None:
+        self._connect_started_at: float | None = None
+        self.connect_latency_ms: int | None = None
+
+    async def __call__(self, event_name: str, _event_info: dict) -> None:
+        if event_name.endswith(("connect_tcp.started", "connect_unix_socket.started")):
+            self._connect_started_at = time.monotonic()
+            return
+        if event_name.endswith(
+            ("connect_tcp.complete", "connect_unix_socket.complete")
+        ):
+            if self._connect_started_at is not None:
+                self.connect_latency_ms = int(
+                    (time.monotonic() - self._connect_started_at) * 1000
+                )
+
+
 def redact_url_for_log(url: str) -> str:
     try:
         parts = urlsplit(url)
@@ -111,6 +146,12 @@ def get_header(headers, name: str) -> str | None:
         if key.lower() == lower:
             return header_value
     return None
+
+
+def is_identity_content_encoding(value: str | None) -> bool:
+    """Return whether byte offsets and body bytes share the same representation."""
+
+    return not value or value.strip().lower() == "identity"
 
 
 def upstream_host(audio_url: str) -> str:
@@ -280,17 +321,16 @@ def should_bypass_proxy_for_audio_url(audio_url: str) -> bool:
     return host in _PROXY_BYPASS_HOSTS
 
 
+def proxy_for_audio_url(audio_url: str) -> str | None:
+    if should_bypass_proxy_for_audio_url(audio_url):
+        return None
+    return settings.PROXY_URL or None
+
+
 def build_upstream_client(audio_url: str) -> httpx.AsyncClient:
-    proxy = (
-        None
-        if should_bypass_proxy_for_audio_url(audio_url)
-        else (settings.PROXY_URL or None)
-    )
-    return httpx.AsyncClient(
+    return create_podcast_http_client(
         timeout=PODCAST_MEDIA_TIMEOUT,
-        follow_redirects=True,
-        proxy=proxy,
-        verify=settings.OUTBOUND_SSL_VERIFY,
+        proxy_url=proxy_for_audio_url(audio_url),
     )
 
 
@@ -321,18 +361,18 @@ def _log_upstream_retry(
     if len(range_value) > 96:
         range_value = f"{range_value[:93]}..."
     status_part = f" status={status_code}" if status_code is not None else ""
-    error_part = f" error_type={error_type}" if error_type is not None else ""
     logger.warning(
-        "Podcast upstream retry: episode_id=%s host=%s range=%s "
-        "attempt=%s/%s elapsed_ms=%s%s%s",
+        "Podcast upstream retry: episode_id=%s upstream_host=%s "
+        "requested_range=%s upstream_attempt=%s/%s connect_latency_ms=-1 "
+        "first_byte_latency_ms=%s error_class=%s%s",
         episode_id,
         upstream_host(audio_url),
         range_value,
         attempt,
         attempts,
         elapsed_ms,
+        error_type or "UpstreamStatus",
         status_part,
-        error_part,
     )
 
 
@@ -345,14 +385,87 @@ async def send_upstream_request_with_retry(
 ) -> tuple[httpx.AsyncClient, httpx.Response]:
     attempts = len(PODCAST_RETRY_DELAYS) + 1
     range_header = headers.get("Range")
+    first_byte_deadline = time.monotonic() + PODCAST_FIRST_BYTE_DEADLINE_SECONDS
 
     for attempt_index in range(attempts):
         attempt = attempt_index + 1
+        remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
+        if remaining_first_byte_seconds <= 0:
+            raise HTTPException(
+                status_code=504,
+                detail=upstream_error_detail(504),
+            )
+
         client = build_upstream_client(audio_url)
-        req = client.build_request(method, audio_url, headers=headers)
+        client_proxy_url = proxy_for_audio_url(audio_url)
+        current_url = audio_url
+        trace_timings = _UpstreamTraceTimings()
         started_at = time.monotonic()
         try:
-            response = await client.send(req, stream=True)
+            for redirect_count in range(_AUDIO_MAX_REDIRECTS + 1):
+                remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
+                if remaining_first_byte_seconds <= 0:
+                    raise TimeoutError
+                proxy_url = proxy_for_audio_url(current_url)
+                if proxy_url != client_proxy_url:
+                    await client.aclose()
+                    client = build_upstream_client(current_url)
+                    client_proxy_url = proxy_url
+                pinned = await asyncio.wait_for(
+                    send_pinned_podcast_request(
+                        client,
+                        method,
+                        current_url,
+                        headers=headers,
+                        proxy_url=proxy_url,
+                        request_extensions={"trace": trace_timings},
+                    ),
+                    timeout=remaining_first_byte_seconds,
+                )
+                response = pinned.response
+                if response.status_code not in _AUDIO_REDIRECT_CODES:
+                    break
+
+                location = get_header(response.headers, "Location")
+                await response.aclose()
+                if not location:
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Upstream podcast audio redirect omitted Location",
+                    )
+                if redirect_count >= _AUDIO_MAX_REDIRECTS:
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Upstream podcast audio redirected too often",
+                    )
+                current_url = urljoin(pinned.logical_url, location)
+            else:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Upstream podcast audio redirected too often",
+                )
+        except TimeoutError as exc:
+            elapsed_ms = int((time.monotonic() - started_at) * 1000)
+            await client.aclose()
+            _log_upstream_retry(
+                episode_id=episode_id,
+                audio_url=audio_url,
+                range_header=range_header,
+                attempt=attempt,
+                attempts=attempts,
+                elapsed_ms=elapsed_ms,
+                error_type="FirstByteDeadlineExceeded",
+            )
+            raise HTTPException(
+                status_code=504,
+                detail=upstream_error_detail(504),
+            ) from exc
+        except UnsafePodcastUrlError as exc:
+            await client.aclose()
+            raise HTTPException(
+                status_code=502,
+                detail="Upstream podcast audio URL is not allowed",
+            ) from exc
         except _RETRYABLE_UPSTREAM_EXCEPTIONS as exc:
             elapsed_ms = int((time.monotonic() - started_at) * 1000)
             await client.aclose()
@@ -371,8 +484,22 @@ async def send_upstream_request_with_retry(
                     status_code=status_code,
                     detail=upstream_error_detail(status_code),
                 ) from exc
-            await asyncio.sleep(PODCAST_RETRY_DELAYS[attempt_index])
+            remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
+            if remaining_first_byte_seconds <= 0:
+                raise HTTPException(
+                    status_code=504,
+                    detail=upstream_error_detail(504),
+                ) from exc
+            await asyncio.sleep(
+                min(
+                    PODCAST_RETRY_DELAYS[attempt_index],
+                    remaining_first_byte_seconds,
+                )
+            )
             continue
+        except HTTPException:
+            await client.aclose()
+            raise
         except Exception:
             await client.aclose()
             raise
@@ -396,9 +523,36 @@ async def send_upstream_request_with_retry(
                     status_code=status_code,
                     detail=upstream_error_detail(status_code),
                 )
-            await asyncio.sleep(PODCAST_RETRY_DELAYS[attempt_index])
+            remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
+            if remaining_first_byte_seconds <= 0:
+                raise HTTPException(
+                    status_code=504,
+                    detail=upstream_error_detail(504),
+                )
+            await asyncio.sleep(
+                min(
+                    PODCAST_RETRY_DELAYS[attempt_index],
+                    remaining_first_byte_seconds,
+                )
+            )
             continue
 
+        first_byte_latency_ms = int((time.monotonic() - started_at) * 1000)
+        logger.info(
+            "Podcast upstream response: episode_id=%s upstream_host=%s "
+            "requested_range=%s upstream_attempt=%s/%s connect_latency_ms=%s "
+            "first_byte_latency_ms=%s status_code=%s error_class=none",
+            episode_id,
+            upstream_host(audio_url),
+            range_header or "none",
+            attempt,
+            attempts,
+            trace_timings.connect_latency_ms
+            if trace_timings.connect_latency_ms is not None
+            else -1,
+            first_byte_latency_ms,
+            response.status_code,
+        )
         return client, response
 
     raise HTTPException(

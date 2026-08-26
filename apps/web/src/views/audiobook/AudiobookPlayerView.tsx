@@ -6,6 +6,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -18,24 +19,28 @@ import {
 } from "../../components/content";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import {
+  createMediaLearningContextSurface,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import { useToast } from "../../components/ui/Toast";
 import {
+  buildAudiobookSourceId,
   getAudiobook,
   getAudiobookProgress,
+  normalizeAudiobookContentOrigin,
   saveAudiobookProgress,
   transcribeAudiobook,
 } from "../../api/audiobook";
-import { apiPut } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import { useGlobalState } from "../../context/GlobalContext";
-import { getUnfamiliarItems } from "../../api/client";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
+import { useLearningContextSource } from "../../utils/learningContext";
 
 export interface AudiobookTrack {
   index: number;
@@ -46,6 +51,13 @@ export interface AudiobookTrack {
 export interface AudiobookBundle {
   id?: string;
   title?: string;
+  blocks?: Array<{
+    type?: string;
+    text?: string;
+    sentences?: string[];
+    start_time?: number;
+    end_time?: number;
+  }>;
   metadata?: {
     tracks?: AudiobookTrack[];
     track_count?: number;
@@ -59,7 +71,12 @@ interface RendererLike {
     studyWordSet?: Set<string>;
     studyPhraseSet?: Set<string>;
     knownWords?: Set<string>;
-    onWordClick: (word: string, sentence: string) => void;
+    onWordClick: (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      segmentIndex?: number,
+    ) => void;
     onTranscribe: () => void;
     isTranscribing: boolean;
   }) => ReactNode;
@@ -90,22 +107,31 @@ export default function AudiobookPlayerView() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const currentTrack = parseInt(searchParams.get("track") || "0", 10);
+  const contentOrigin = useMemo(
+    () => normalizeAudiobookContentOrigin(searchParams.get("origin")),
+    [searchParams],
+  );
 
   const [bundle, setBundle] = useState<AudiobookBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
-  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
-    new Set(),
-  );
-  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
-    new Set(),
-  );
+  const highlightState = useHighlightState();
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
-  const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
+  const globalStudyWordSet = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords]);
+  const globalStudyPhraseSet = useMemo(() => {
+    const next = new Set(highlightState.studyPhraseSet);
+    sessionKnownWords.forEach((phrase) => next.delete(phrase));
+    return next;
+  }, [highlightState.studyPhraseSet, sessionKnownWords]);
+  const inspectorAudioSessionRef = useRef(new TtsPlaybackSession());
   const { addToast } = useToast();
   const {
     state: { settings },
@@ -121,13 +147,87 @@ export default function AudiobookPlayerView() {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick: hookHandleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup: hookOpenLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
     isGeneratingImage,
     generateImage,
   } = useWordExplainer();
+  const [learningContextSegmentIndex, setLearningContextSegmentIndex] =
+    useState(0);
+  const audiobookSourceId = useMemo(
+    () =>
+      bookId
+        ? buildAudiobookSourceId(bookId, currentTrack, contentOrigin)
+        : null,
+    [bookId, contentOrigin, currentTrack],
+  );
+  const audiobookLearningSegments = useMemo(
+    () =>
+      (bundle?.blocks || [])
+        .filter((block) => block.type === "audio_segment")
+        .map((block, index) => ({
+          index,
+          text: block.text || (block.sentences || []).filter(Boolean).join(" "),
+          startSeconds: block.start_time,
+          endSeconds: block.end_time,
+        }))
+        .filter((segment) => segment.text.trim().length > 0),
+    [bundle?.blocks],
+  );
+  const audiobookLearningContextSurface = useMemo(
+    () =>
+      audiobookSourceId
+        ? createMediaLearningContextSurface({
+            id: "web:audiobook-player",
+            platform: "web",
+            title: bundle?.title || "Audiobook",
+            priority: 50,
+            resource: {
+              type: "audiobook_chapter",
+              id: audiobookSourceId,
+              title: bundle?.title,
+              sourceId: bookId,
+            },
+            sourceType: "audiobook",
+            playback: { isPlaying: false },
+            activeSegmentIndex: learningContextSegmentIndex,
+            segments: audiobookLearningSegments,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceIndex: learningContextSegmentIndex,
+                  sentenceText: currentSentenceContext,
+                  sourceId: audiobookSourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      audiobookLearningSegments,
+      audiobookSourceId,
+      bookId,
+      bundle?.title,
+      currentSentenceContext,
+      learningContextSegmentIndex,
+      selectedWord,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:audiobook-player",
+    audiobookLearningContextSurface
+      ? {
+          surface: audiobookLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${audiobookSourceId || ""}:${learningContextSegmentIndex}:${selectedWord || ""}`,
+        }
+      : null,
+  );
 
   // Fetch audiobook content
   useEffect(() => {
@@ -136,7 +236,7 @@ export default function AudiobookPlayerView() {
       setIsLoading(true);
       setError(null);
       try {
-        const data = await getAudiobook(bookId, currentTrack);
+        const data = await getAudiobook(bookId, currentTrack, contentOrigin);
         setBundle(data);
       } catch (err: unknown) {
         if (err instanceof Error) {
@@ -152,76 +252,89 @@ export default function AudiobookPlayerView() {
     if (bookId) {
       fetchAudiobook();
     }
-  }, [bookId, currentTrack]);
+  }, [bookId, contentOrigin, currentTrack]);
 
   useEffect(() => {
-    let cancelled = false;
     setSessionKnownWords(new Set());
-
-    void getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-
-        const nextWords = new Set<string>();
-        const nextPhrases = new Set<string>();
-
-        (response.items || []).forEach((item) => {
-          const normalized = (item.text || "").toLowerCase().trim();
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhrases.add(normalized);
-            return;
-          }
-          nextWords.add(normalized);
-        });
-
-        setGlobalStudyWordSet(nextWords);
-        setGlobalStudyPhraseSet(nextPhrases);
-      })
-      .catch((fetchError) => {
-        if (cancelled) return;
-        console.error(
-          "[AudiobookPlayer] Failed to load global highlights:",
-          fetchError,
-        );
-        setGlobalStudyWordSet(new Set());
-        setGlobalStudyPhraseSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [bookId, currentTrack]);
+    setLearningContextSegmentIndex(0);
+  }, [bookId, contentOrigin, currentTrack]);
 
   // Handle word click
   const handleWordClick = useCallback(
-    (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      segmentIndex?: number,
+      lookupOrigin?: LookupOrigin,
+    ) => {
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
-      const sourceId = bookId ? `audiobook:${bookId}:${currentTrack}` : null;
-      hookHandleWordClick(cleanWord, sentence, undefined, {
-        sourceType: "audiobook",
-        sourceId,
-      }, lookupOrigin);
+      const resolvedSegmentIndex =
+        typeof segmentIndex === "number" && Number.isFinite(segmentIndex)
+          ? Math.max(0, Math.floor(segmentIndex))
+          : learningContextSegmentIndex;
+      setLearningContextSegmentIndex(resolvedSegmentIndex);
+      const activeSegment =
+        audiobookLearningSegments.find(
+          (segment) => segment.index === resolvedSegmentIndex,
+        ) || audiobookLearningSegments[resolvedSegmentIndex];
+      const segmentPosition = Math.max(
+        0,
+        audiobookLearningSegments.findIndex(
+          (segment) => segment.index === resolvedSegmentIndex,
+        ),
+      );
+      hookOpenLookup({
+        text: cleanWord,
+        sentence,
+        keyWord,
+        sceneKind: "audiobook",
+        source: {
+          sourceType: "audiobook",
+          resourceId: audiobookSourceId,
+          sourceId: audiobookSourceId
+            ? `${audiobookSourceId}:${resolvedSegmentIndex}`
+            : null,
+          sourceTitle: bundle?.title || null,
+        },
+        location: {
+          segmentIndex: resolvedSegmentIndex,
+          startSeconds: activeSegment?.startSeconds,
+          endSeconds: activeSegment?.endSeconds,
+        },
+        contextWindow: audiobookLearningSegments
+          .slice(Math.max(0, segmentPosition - 3), segmentPosition + 4)
+          .map((segment) => ({
+            text: segment.text,
+            index: segment.index,
+            startSeconds: segment.startSeconds,
+            endSeconds: segment.endSeconds,
+          })),
+        lookupOrigin,
+      });
     },
-    [bookId, currentTrack, hookHandleWordClick],
+    [
+      audiobookLearningSegments,
+      audiobookSourceId,
+      bundle?.title,
+      hookOpenLookup,
+      learningContextSegmentIndex,
+    ],
   );
 
   const handlePlayInspectorAudio = useCallback((text: string) => {
     if (!text) return;
-    playAuthenticatedTts(text, inspectorAudioRef.current)
-      .then((handle) => {
-        inspectorAudioRef.current = handle;
-      })
+    inspectorAudioSessionRef.current!.play(text)
       .catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
         console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
       });
   }, []);
 
   useEffect(() => {
     return () => {
-      stopAndReleaseTts(inspectorAudioRef.current);
-      inspectorAudioRef.current = null;
+      inspectorAudioSessionRef.current?.stop();
     };
   }, []);
 
@@ -231,25 +344,13 @@ export default function AudiobookPlayerView() {
       if (!normalizedWord) return;
 
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalizedWord,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.add(normalizedWord);
-          return next;
-        });
-        setGlobalStudyWordSet((prev) => {
-          if (!prev.has(normalizedWord)) return prev;
-          const next = new Set(prev);
-          next.delete(normalizedWord);
-          return next;
-        });
-        setGlobalStudyPhraseSet((prev) => {
-          if (!prev.has(normalizedWord)) return prev;
-          const next = new Set(prev);
-          next.delete(normalizedWord);
           return next;
         });
         addToast(`Marked "${word}" as known`, "success");
@@ -287,6 +388,7 @@ export default function AudiobookPlayerView() {
         currentTrack,
         true,
         settings.transcriptionRemoteUrl,
+        contentOrigin,
       );
       addToast(
         "Transcription started. This may take a few minutes.",
@@ -302,7 +404,14 @@ export default function AudiobookPlayerView() {
     } finally {
       setIsTranscribing(false);
     }
-  }, [bookId, currentTrack, bundle, addToast, settings.transcriptionRemoteUrl]);
+  }, [
+    bookId,
+    currentTrack,
+    bundle,
+    addToast,
+    settings.transcriptionRemoteUrl,
+    contentOrigin,
+  ]);
 
   useEffect(() => {
     if (!bookId) return;
@@ -310,20 +419,33 @@ export default function AudiobookPlayerView() {
     let cancelled = false;
     const markCasualMode = async () => {
       try {
-        const progress = (await getAudiobookProgress(bookId)) as {
+        const progress = (await getAudiobookProgress(
+          bookId,
+          contentOrigin,
+        )) as {
           position_seconds?: number;
           duration_seconds?: number;
           is_finished?: boolean;
         };
         if (cancelled) return;
 
-        await saveAudiobookProgress(bookId, {
-          track_index: currentTrack,
-          position_seconds: Math.max(0, Number(progress.position_seconds || 0)),
-          duration_seconds: Math.max(0, Number(progress.duration_seconds || 0)),
-          is_finished: Boolean(progress.is_finished),
-          last_mode: "casual",
-        });
+        await saveAudiobookProgress(
+          bookId,
+          {
+            track_index: currentTrack,
+            position_seconds: Math.max(
+              0,
+              Number(progress.position_seconds || 0),
+            ),
+            duration_seconds: Math.max(
+              0,
+              Number(progress.duration_seconds || 0),
+            ),
+            is_finished: Boolean(progress.is_finished),
+            last_mode: "casual",
+          },
+          contentOrigin,
+        );
       } catch (error) {
         console.warn("[AudiobookPlayer] Failed to mark casual mode:", error);
       }
@@ -334,7 +456,7 @@ export default function AudiobookPlayerView() {
     return () => {
       cancelled = true;
     };
-  }, [bookId, currentTrack]);
+  }, [bookId, contentOrigin, currentTrack]);
 
   // Get renderer for the bundle
   const renderer = bundle
@@ -377,7 +499,13 @@ export default function AudiobookPlayerView() {
       onPlayAudio={handlePlayInspectorAudio}
       onMarkAsKnown={handleMarkWordAsKnown}
       onLookupTerm={(term, origin) =>
-        handleWordClick(term, currentSentenceContext || "", origin)
+        handleWordClick(
+          term,
+          currentSentenceContext || "",
+          term,
+          learningContextSegmentIndex,
+          origin,
+        )
       }
       currentSentenceContext={currentSentenceContext}
       contextExplanation={contextExplanation}
@@ -388,6 +516,8 @@ export default function AudiobookPlayerView() {
       generatedImage={generatedImage}
       isGeneratingImage={isGeneratingImage}
       onGenerateImage={generateImage}
+      contextualLookupSessionKey={contextualLookupSession?.key}
+      conversation={contextualLookupSession ? conversation : undefined}
     />
   ) : null;
 

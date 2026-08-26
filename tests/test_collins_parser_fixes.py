@@ -74,3 +74,40 @@ class TestCollinsParserFixes:
         assert result.found is True
         assert len(result.entry.senses) == 1
         assert result.entry.senses[0].index == 1  # Should be 1, not 0
+
+    def test_bilingual_note_belongs_only_to_adjacent_sense(self):
+        html = """
+        <div class="word_entry">
+            <span class="word_key">paranoid</span>
+        </div>
+        <div class="collins_content">
+            <div class="collins_en_cn example">
+                <div class="caption">
+                    <span class="num">1</span>
+                    <span class="st">ADJ-GRADED</span>
+                    Suspicious and afraid of other people.
+                    <span class="def_cn"><span class="chinese-text">极端疑惧的</span></span>
+                </div>
+            </div>
+            <div class="collins_en_cn example">
+                <div class="caption">
+                    <span class="num">2</span>
+                    <span class="st">ADJ</span>
+                    Suffering from paranoia.
+                    <span class="def_cn"><span class="chinese-text">患妄想症的</span></span>
+                </div>
+            </div>
+            <div class="note type-sense example hide_cn">
+                A <b>paranoid</b> is someone who is paranoid.
+                <span class="def_cn"><span class="chinese-text">偏执狂患者；妄想症患者</span></span>
+            </div>
+        </div>
+        """
+
+        result = collins_parser.parse(html, "paranoid")
+
+        assert result.found is True
+        assert len(result.entry.senses) == 2
+        assert result.entry.senses[0].note is None
+        assert result.entry.senses[1].note == "A paranoid is someone who is paranoid."
+        assert result.entry.senses[1].note_translation == "偏执狂患者；妄想症患者"

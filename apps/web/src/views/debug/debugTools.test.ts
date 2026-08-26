@@ -7,8 +7,6 @@ describe("debugTools", () => {
     expect(
       getVisibleDebugTools(true).map((tool: DebugTool) => tool.path),
     ).toEqual([
-      "/debug/review-schedule",
-      "/debug/memory-curve",
       "/debug/analytics-tracker",
       "/debug/voxtral-realtime",
       "/debug/voice-lab",

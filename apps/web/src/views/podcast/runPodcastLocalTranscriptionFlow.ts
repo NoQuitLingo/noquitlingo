@@ -2,15 +2,59 @@ import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
 } from "../../utils/desktopBridge";
-import { saveTranscriptionResult } from "../../api/podcast";
+import {
+  failPodcastTranscriptionJob,
+  saveTranscriptionResult,
+} from "../../api/podcast";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
 import {
   forgetDesktopLocalTranscriptionJob,
   getDesktopLocalTranscriptionJobRecords,
   rememberDesktopLocalTranscriptionJob,
 } from "./podcastTranscriptionJobs";
+import {
+  applyPodcastPlaybackAudioRepair,
+  type PodcastPlaybackAudioRepair,
+} from "./applyPodcastPlaybackAudioRepair";
 
 const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
+const FFMPEG_RECOVERY_REQUIRED_CODE = "ffmpeg_required_for_audio_recovery";
+const FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE =
+  "ffmpeg_required_for_playback_repair";
+const TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE =
+  "transcription_runtime_unavailable";
+const TRANSCRIPTION_RUNTIME_UNAVAILABLE_MESSAGE =
+  "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart LumoraLingo, and retry.";
+const FFMPEG_INSTALL_GUIDANCE =
+  "Install FFmpeg on this device, restart LumoraLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
+const FFMPEG_RECOVERY_REQUIRED_MESSAGE = `This audio contains decode errors that require FFmpeg. ${FFMPEG_INSTALL_GUIDANCE}`;
+const FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE = `This audio has an inconsistent playback timeline or decode errors and requires FFmpeg repair. ${FFMPEG_INSTALL_GUIDANCE}`;
+
+class PodcastLocalTranscriptionError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "PodcastLocalTranscriptionError";
+  }
+}
+
+function createPodcastLocalTranscriptionError(
+  code: string | undefined,
+  fallbackMessage: string | undefined,
+): PodcastLocalTranscriptionError {
+  let message =
+    fallbackMessage || "Couldn't generate transcript from local audio.";
+  if (code === TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE) {
+    message = TRANSCRIPTION_RUNTIME_UNAVAILABLE_MESSAGE;
+  } else if (code === FFMPEG_RECOVERY_REQUIRED_CODE) {
+    message = FFMPEG_RECOVERY_REQUIRED_MESSAGE;
+  } else if (code === FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE) {
+    message = FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE;
+  }
+  return new PodcastLocalTranscriptionError(message, code);
+}
 
 export type PodcastLocalTranscriptionStage =
   | "downloading"
@@ -20,6 +64,7 @@ export type PodcastLocalTranscriptionStage =
 export interface PodcastLocalTranscriptionResult {
   fullText: string;
   segments: Record<string, unknown>[];
+  playbackAudioRepair?: PodcastPlaybackAudioRepair;
 }
 
 interface RunPodcastLocalTranscriptionFlowInput {
@@ -70,6 +115,24 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function reportDesktopLocalTranscriptionFailure(
+  jobId: string | null | undefined,
+  error?: unknown,
+): Promise<void> {
+  if (!jobId) {
+    return;
+  }
+  const structuredError =
+    error instanceof PodcastLocalTranscriptionError && error.code
+      ? { errorCode: error.code, errorMessage: error.message }
+      : {};
+  try {
+    await failPodcastTranscriptionJob({ jobId, ...structuredError });
+  } catch {
+    // Preserve the local executor error when the active backend is also unreachable.
+  }
+}
+
 function isLoopbackHost(hostname: string): boolean {
   const normalized = hostname
     .trim()
@@ -105,6 +168,62 @@ export async function assertPodcastLocalTranscriptionCanPersist(
   void persistTranscriptionResult;
 }
 
+function parsePlaybackAudioRepair(
+  value: unknown,
+): PodcastPlaybackAudioRepair | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (typeof value !== "object") {
+    throw new Error(
+      "Local transcription returned invalid repaired audio metadata.",
+    );
+  }
+
+  const raw = value as Record<string, unknown>;
+  const sourcePath =
+    typeof raw.source_path === "string" ? raw.source_path.trim() : "";
+  const repairedPath =
+    typeof raw.repaired_path === "string" ? raw.repaired_path.trim() : "";
+  const sourceDurationSeconds = Number(raw.source_duration_seconds);
+  const repairedDurationSeconds = Number(raw.repaired_duration_seconds);
+  const sourceSizeBytes = Number(raw.source_size_bytes);
+  const repairedSizeBytes = Number(raw.repaired_size_bytes);
+  const reason = raw.reason;
+  const validReason =
+    reason === "decode_error" ||
+    reason === "duration_mismatch" ||
+    reason === "decode_error_and_duration_mismatch";
+
+  if (
+    !sourcePath ||
+    !repairedPath ||
+    !Number.isFinite(sourceDurationSeconds) ||
+    sourceDurationSeconds <= 0 ||
+    !Number.isFinite(repairedDurationSeconds) ||
+    repairedDurationSeconds <= 0 ||
+    !Number.isFinite(sourceSizeBytes) ||
+    sourceSizeBytes < 0 ||
+    !Number.isFinite(repairedSizeBytes) ||
+    repairedSizeBytes <= 0 ||
+    !validReason
+  ) {
+    throw new Error(
+      "Local transcription returned invalid repaired audio metadata.",
+    );
+  }
+
+  return {
+    sourcePath,
+    repairedPath,
+    sourceDurationSeconds,
+    repairedDurationSeconds,
+    reason,
+    sourceSizeBytes: Math.floor(sourceSizeBytes),
+    repairedSizeBytes: Math.floor(repairedSizeBytes),
+  };
+}
+
 async function pollLocalTranscriptionJob(
   runtimeOrigin: string,
   jobId: string,
@@ -126,24 +245,31 @@ async function pollLocalTranscriptionJob(
     const payload = (await response.json()) as {
       status?: string;
       error?: string;
+      error_code?: string;
       result?: {
         full_text?: string;
         segments?: Record<string, unknown>[];
+        playback_audio_repair?: unknown;
       };
     };
 
     if (payload.status === "completed" && payload.result) {
+      const playbackAudioRepair = parsePlaybackAudioRepair(
+        payload.result.playback_audio_repair,
+      );
       return {
         fullText: payload.result.full_text || "",
         segments: Array.isArray(payload.result.segments)
           ? payload.result.segments
           : [],
+        ...(playbackAudioRepair ? { playbackAudioRepair } : {}),
       };
     }
 
     if (payload.status === "failed") {
-      throw new Error(
-        payload.error || "Couldn't generate transcript from local audio.",
+      throw createPodcastLocalTranscriptionError(
+        payload.error_code,
+        payload.error,
       );
     }
 
@@ -162,6 +288,7 @@ export async function runDesktopLocalTranscription(
 
   const formData = new FormData();
   formData.append("local_file_path", localFilePath);
+  formData.append("repair_playback_audio", "true");
   const remoteUrl = transcriptionRemoteUrl?.trim();
   if (remoteUrl) {
     formData.append("remote_url", remoteUrl);
@@ -194,7 +321,8 @@ export async function runDesktopLocalTranscription(
 }
 
 export async function resumePendingPodcastLocalTranscriptionJobs({
-  resolveLocalFilePath: resolveLocalFilePathForResume = resolveTranscriptLocalFilePath,
+  resolveLocalFilePath:
+    resolveLocalFilePathForResume = resolveTranscriptLocalFilePath,
   runLocalTranscription = runDesktopLocalTranscription,
   saveTranscriptionResult: persistTranscriptionResult = saveTranscriptionResult,
   onCompleted,
@@ -227,7 +355,8 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
           localAsrJobId && runtimeOrigin
             ? await pollLocalTranscriptionJob(runtimeOrigin, localAsrJobId)
             : await (async () => {
-                const localFilePath = await resolveLocalFilePathForResume(episodeId);
+                const localFilePath =
+                  await resolveLocalFilePathForResume(episodeId);
                 if (!localFilePath) {
                   return null;
                 }
@@ -241,6 +370,12 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
         if (!result) {
           return;
         }
+        if (result.playbackAudioRepair) {
+          await applyPodcastPlaybackAudioRepair({
+            episodeId,
+            repair: result.playbackAudioRepair,
+          });
+        }
         await persistTranscriptionResult({
           episodeId,
           jobId: record.podcastJobId,
@@ -250,6 +385,10 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
         onCompleted?.(episodeId);
       } catch (error) {
+        await reportDesktopLocalTranscriptionFailure(
+          record.podcastJobId,
+          error,
+        );
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
         onFailed?.(episodeId, error);
       } finally {
@@ -299,6 +438,13 @@ export async function runPodcastLocalTranscriptionFlow({
           ? await runLocalTranscription(localFilePath, remoteUrl)
           : await runLocalTranscription(localFilePath);
 
+    if (result.playbackAudioRepair) {
+      await applyPodcastPlaybackAudioRepair({
+        episodeId,
+        repair: result.playbackAudioRepair,
+      });
+    }
+
     onStage?.("saving");
     await persistTranscriptionResult({
       episodeId,
@@ -309,6 +455,9 @@ export async function runPodcastLocalTranscriptionFlow({
     forgetDesktopLocalTranscriptionJob(jobId);
 
     return result;
+  } catch (error) {
+    await reportDesktopLocalTranscriptionFailure(jobId, error);
+    throw error;
   } finally {
     if (jobId) {
       activeLocalTranscriptionFlowJobIds.delete(jobId);

@@ -1,21 +1,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft,
-  ArrowDown,
-  ArrowUp,
-  X,
-} from "lucide-react";
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  type DragEndEvent,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { ArrowLeft, GripVertical, X } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
+import {
+  PODCAST_EPISODE_ACTION_BUTTON_CLASS,
+  PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
+  PODCAST_EPISODE_COVER_ICON_CLASS,
+  PODCAST_EPISODE_COVER_SIZE_CLASS,
+  PODCAST_EPISODE_CURRENT_CARD_CLASS,
+  PODCAST_EPISODE_IDLE_CARD_CLASS,
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import * as podcastApi from "../../api/podcast";
 import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
   getPlaylistById,
-  moveEpisodeInPlaylist,
   pruneMissingEpisodesFromPlaylist,
+  reorderEpisodeInPlaylist,
   removeEpisodeFromPlaylist,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
@@ -23,6 +45,7 @@ import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 
 interface EpisodeBatchItem {
   episode: {
@@ -74,6 +97,122 @@ function sortEpisodeBatchItems(
   );
 }
 
+interface SortablePlaylistEpisodeRowProps {
+  index: number;
+  isCurrent: boolean;
+  isCurrentAndPlaying: boolean;
+  isReordering: boolean;
+  item: EpisodeBatchItem;
+  itemCount: number;
+  onPlay: (
+    item: EpisodeBatchItem,
+    startPosition?: number | null,
+  ) => Promise<void>;
+  onRemove: (episodeId: number) => Promise<void>;
+}
+
+function SortablePlaylistEpisodeRow({
+  index,
+  isCurrent,
+  isCurrentAndPlaying,
+  isReordering,
+  item,
+  itemCount,
+  onPlay,
+  onRemove,
+}: SortablePlaylistEpisodeRowProps) {
+  const hasReorderTarget = itemCount > 1;
+  const canReorder = hasReorderTarget && !isReordering;
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: item.episode.id, disabled: !canReorder });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 1 : undefined,
+  };
+  const handleProps = canReorder ? { ...attributes, ...listeners } : {};
+  const coverImageUrl =
+    resolveListCoverImageUrl(item.episode) ||
+    resolveListCoverImageUrl(item.feed);
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      data-episode-id={item.episode.id}
+      aria-current={isCurrent ? "true" : undefined}
+      className={`${PODCAST_EPISODE_ROW_CONTENT_CLASS} rounded-lg border transition-colors ${
+        isCurrent
+          ? PODCAST_EPISODE_CURRENT_CARD_CLASS
+          : PODCAST_EPISODE_IDLE_CARD_CLASS
+      } ${isDragging ? "relative opacity-70 shadow-sm" : ""}`}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        aria-label={`Reorder ${item.episode.title}`}
+        disabled={!canReorder}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} touch-none text-text-muted hover:text-text-primary ${
+          hasReorderTarget
+            ? "cursor-grab opacity-100 active:cursor-grabbing"
+            : "cursor-not-allowed opacity-20"
+        }`}
+        title="Drag to reorder"
+        {...handleProps}
+      >
+        <GripVertical className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
+      </button>
+
+      <span
+        className={`w-6 shrink-0 text-center text-xs ${
+          isCurrent ? "text-action-primary-bg" : "text-text-muted"
+        }`}
+      >
+        {index + 1}
+      </span>
+
+      <PodcastCoverPlayButton
+        imageUrl={coverImageUrl}
+        isCurrent={isCurrent}
+        isPlaying={isCurrentAndPlaying}
+        onClick={() => void onPlay(item, 0)}
+        sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
+        iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
+        fallbackIconClassName={PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS}
+      />
+
+      <div className="flex-1 min-w-0">
+        <p
+          className={`line-clamp-2 text-sm font-medium leading-snug sm:text-base ${
+            isCurrent ? "text-action-primary-bg" : "text-text-primary"
+          }`}
+        >
+          {item.episode.title}
+        </p>
+        <p className="truncate text-xs text-text-muted">{item.feed.title}</p>
+      </div>
+
+      <button
+        type="button"
+        aria-label={`Remove ${item.episode.title}`}
+        onClick={() => void onRemove(item.episode.id)}
+        disabled={isReordering}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-35`}
+        title="Remove"
+      >
+        <X className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
+      </button>
+    </div>
+  );
+}
+
 export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
   const navigate = useNavigate();
@@ -83,7 +222,10 @@ export default function PodcastPlaylistDetailView() {
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isReordering, setIsReordering] = useState(false);
+  const showLoading = useDelayedLoading(!playlistLoaded || loading);
   const loadedEpisodeDataKeyRef = useRef<string | null>(null);
+  const reorderInFlightRef = useRef(false);
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     isDesktopRuntime() &&
@@ -98,6 +240,14 @@ export default function PodcastPlaylistDetailView() {
   const playbackQueue = useMemo(
     () => items.map((item) => ({ episode: item.episode, feed: item.feed })),
     [items],
+  );
+  const playlistSortSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   );
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
@@ -182,7 +332,7 @@ export default function PodcastPlaylistDetailView() {
   ]);
 
   async function handleRemoveEpisode(episodeId: number) {
-    if (!playlist) return;
+    if (!playlist || reorderInFlightRef.current) return;
     const updatedPlaylist = await removeEpisodeFromPlaylist(
       playlist.id,
       episodeId,
@@ -196,39 +346,99 @@ export default function PodcastPlaylistDetailView() {
     addToast("Episode removed", "info");
   }
 
-  async function handleMove(episodeId: number, direction: "up" | "down") {
-    if (!playlist) return;
-    const updatedPlaylist = await moveEpisodeInPlaylist(
-      playlist.id,
-      episodeId,
-      direction,
-    );
-    const updatedEpisodeIds = updatedPlaylist.items.map(
-      (item) => item.episodeId,
-    );
-    setPlaylist(updatedPlaylist);
-    setItems((current) =>
-      sortEpisodeBatchItems(current, updatedEpisodeIds),
-    );
-  }
+  const handleEpisodeDragEnd = useCallback(
+    async ({ active, over }: DragEndEvent) => {
+      if (
+        !playlist ||
+        reorderInFlightRef.current ||
+        !over ||
+        active.id === over.id
+      ) {
+        return;
+      }
 
-  const handlePlayFromItem = useCallback(async (
-    item: EpisodeBatchItem,
-    startPosition: number | null = 0,
-  ) => {
-    if (!playlist) return;
-    await playEpisode(item.episode, item.feed, startPosition, playbackQueue, {
-      mode: "playlist",
-      playlistId: playlist.id,
-      playlistName: playlist.name,
-      sourceName: playlist.name,
-    });
-  }, [playEpisode, playbackQueue, playlist]);
+      const fromIndex = items.findIndex(
+        (item) => item.episode.id === active.id,
+      );
+      const toIndex = items.findIndex((item) => item.episode.id === over.id);
+      const movedItem = items[fromIndex];
+      if (fromIndex < 0 || toIndex < 0 || !movedItem) return;
+
+      const previousPlaylist = playlist;
+      const previousItems = items;
+      const nextItems = arrayMove(items, fromIndex, toIndex);
+      reorderInFlightRef.current = true;
+      setIsReordering(true);
+      setItems(nextItems);
+
+      try {
+        const updatedPlaylist = await reorderEpisodeInPlaylist(
+          previousPlaylist,
+          movedItem.episode.id,
+          fromIndex,
+          toIndex,
+        );
+        const updatedEpisodeIds = updatedPlaylist.items.map(
+          (item) => item.episodeId,
+        );
+        loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
+          localOnlyMode,
+          updatedEpisodeIds,
+        );
+        setPlaylist(updatedPlaylist);
+        setItems((current) =>
+          sortEpisodeBatchItems(current, updatedEpisodeIds),
+        );
+      } catch (error: unknown) {
+        let restoredPlaylist = previousPlaylist;
+        try {
+          restoredPlaylist =
+            (await getPlaylistById(previousPlaylist.id)) ?? previousPlaylist;
+        } catch {
+          // Keep the pre-drag snapshot when the server order cannot be reloaded.
+        }
+        const restoredEpisodeIds = restoredPlaylist.items.map(
+          (item) => item.episodeId,
+        );
+        loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
+          localOnlyMode,
+          restoredEpisodeIds,
+        );
+        setPlaylist(restoredPlaylist);
+        setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
+        addToast(
+          "Failed to reorder episode: " + getErrorMessage(error),
+          "error",
+        );
+      } finally {
+        reorderInFlightRef.current = false;
+        setIsReordering(false);
+      }
+    },
+    [addToast, items, localOnlyMode, playlist],
+  );
+
+  const handlePlayFromItem = useCallback(
+    async (item: EpisodeBatchItem, startPosition: number | null = 0) => {
+      if (!playlist) return;
+      await playEpisode(item.episode, item.feed, startPosition, playbackQueue, {
+        mode: "playlist",
+        playlistId: playlist.id,
+        playlistName: playlist.name,
+        sourceName: playlist.name,
+      });
+    },
+    [playEpisode, playbackQueue, playlist],
+  );
 
   if (!playlistLoaded) {
     return (
       <PodcastLayout title="Playlist">
-        <div className="text-text-muted">Loading...</div>
+        <div className="min-h-5" aria-live="polite">
+          {showLoading ? (
+            <span className="text-text-muted">Loading...</span>
+          ) : null}
+        </div>
       </PodcastLayout>
     );
   }
@@ -261,93 +471,47 @@ export default function PodcastPlaylistDetailView() {
         </button>
       </div>
 
-      {loading ? (
-        <div className="text-text-muted">Loading...</div>
+      {loading && items.length === 0 ? (
+        <div className="min-h-5" aria-live="polite">
+          {showLoading ? (
+            <span className="text-text-muted">Loading...</span>
+          ) : null}
+        </div>
       ) : items.length === 0 ? (
         <div className="py-16 text-center text-text-muted">
           This playlist is empty.
         </div>
       ) : (
-        <div className="divide-y divide-border-subtle border-y border-border-default">
-          {items.map((item, index) => {
-            const isCurrent = currentEpisode?.id === item.episode.id;
-            const isCurrentAndPlaying = isCurrent && isPlaying;
-            const coverImageUrl =
-              resolveListCoverImageUrl(item.episode) ||
-              resolveListCoverImageUrl(item.feed);
-
-            return (
-              <div
-                key={item.episode.id}
-                data-episode-id={item.episode.id}
-                aria-current={isCurrent ? "true" : undefined}
-                className={`group/item flex items-center gap-3 px-2 py-2.5 transition-colors ${
-                  isCurrent
-                    ? "bg-action-primary-bg/10"
-                    : "bg-surface-canvas/40 hover:bg-surface-raised/60"
-                }`}
-              >
-                <span
-                  className={`w-6 text-center text-xs ${
-                    isCurrent ? "text-action-primary-bg" : "text-text-muted"
-                  }`}
-                >
-                  {index + 1}
-                </span>
-                <PodcastCoverPlayButton
-                  imageUrl={coverImageUrl}
-                  isCurrent={isCurrent}
-                  isPlaying={isCurrentAndPlaying}
-                  onClick={() => void handlePlayFromItem(item, 0)}
-                  sizeClassName="w-12 h-12"
-                  iconClassName="w-3.5 h-3.5"
-                  fallbackIconClassName="w-4 h-4"
-                />
-
-                <div className="flex-1 min-w-0">
-                  <p
-                    className={`truncate text-sm ${
-                      isCurrent ? "text-action-primary-bg" : "text-text-primary"
-                    }`}
-                  >
-                    {item.episode.title}
-                  </p>
-                  <p className="truncate text-xs text-text-muted">
-                    {item.feed.title}
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => void handleMove(item.episode.id, "up")}
-                  disabled={index === 0}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20"
-                  title="Move up"
-                >
-                  <ArrowUp className="w-4 h-4" />
-                </button>
-
-                <button
-                  onClick={() => void handleMove(item.episode.id, "down")}
-                  disabled={index === items.length - 1}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20"
-                  title="Move down"
-                >
-                  <ArrowDown className="w-4 h-4" />
-                </button>
-
-                <button
-                  onClick={() => void handleRemoveEpisode(item.episode.id)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center bg-transparent text-text-muted transition-colors hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50"
-                  title="Remove"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
+        <DndContext
+          sensors={playlistSortSensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => void handleEpisodeDragEnd(event)}
+        >
+          <SortableContext
+            items={items.map((item) => item.episode.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="space-y-2">
+              {items.map((item, index) => {
+                const isCurrent = currentEpisode?.id === item.episode.id;
+                return (
+                  <SortablePlaylistEpisodeRow
+                    key={item.episode.id}
+                    index={index}
+                    isCurrent={isCurrent}
+                    isCurrentAndPlaying={isCurrent && isPlaying}
+                    isReordering={isReordering}
+                    item={item}
+                    itemCount={items.length}
+                    onPlay={handlePlayFromItem}
+                    onRemove={handleRemoveEpisode}
+                  />
+                );
+              })}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
-
     </PodcastLayout>
   );
 }

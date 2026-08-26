@@ -4,11 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
-from app.models.orm import (
-    ContentProgress,
-    SentenceLearningRecord,
-    VocabLearningLog,
-    WordProficiency,
+from app.models.orm import ContentProgress, SentenceLearningRecord, VocabLearningLog
+from app.services.learning.lexical_item import canonicalize_unique_lexical_items
+from app.services.learning.lexical_mastery_service import (
+    get_mastered_lexical_item_keys,
 )
 
 
@@ -28,27 +27,29 @@ async def build_study_overlay_for_source(
     ).limit(max_scan_rows)
     global_records = await db.execute(global_words_stmt)
 
-    all_words = set()
-    all_phrases = set()
+    all_words: set[str] = set()
+    all_phrases: set[str] = set()
     for row in global_records.fetchall():
         word_clicks, phrase_clicks = row
-        if word_clicks:
-            all_words.update(word_clicks)
-        if phrase_clicks:
-            all_phrases.update(phrase_clicks)
+        for identity in canonicalize_unique_lexical_items(
+            [*(word_clicks or []), *(phrase_clicks or [])]
+        ):
+            target = all_phrases if identity.item_type == "phrase" else all_words
+            target.add(identity.canonical_text)
 
     lookup_stmt = (
         select(VocabLearningLog.word)
         .where(VocabLearningLog.user_id == user_id)
         .where(VocabLearningLog.source_id == source_id)
-        .order_by(VocabLearningLog.created_at.desc())
+        .order_by(VocabLearningLog.last_looked_up_at.desc())
         .limit(max_scan_rows)
     )
     lookup_result = await db.execute(lookup_stmt)
     all_lookup_words = {
-        (row[0] or "").strip()
-        for row in lookup_result.fetchall()
-        if (row[0] or "").strip()
+        identity.canonical_text
+        for identity in canonicalize_unique_lexical_items(
+            row[0] for row in lookup_result.fetchall()
+        )
     }
 
     unclear_stmt = (
@@ -84,15 +85,11 @@ async def build_study_overlay_for_source(
 
     all_study_words = all_words | all_phrases | all_lookup_words
     if all_study_words:
-        mastered_stmt = (
-            select(WordProficiency.word)
-            .where(WordProficiency.user_id == user_id)
-            .where(WordProficiency.status == "mastered")
-        )
-        mastered_result = await db.execute(mastered_stmt)
-        mastered_words = {row[0].lower() for row in mastered_result.fetchall()}
+        mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
         all_study_words = {
-            word for word in all_study_words if word.lower() not in mastered_words
+            identity.canonical_text
+            for identity in canonicalize_unique_lexical_items(all_study_words)
+            if identity.key not in mastered_keys
         }
 
     return {

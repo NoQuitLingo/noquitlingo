@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Text,
   TouchableOpacity,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -15,13 +14,17 @@ import { ChevronLeft } from "lucide-react-native";
 import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import {
   addEpisodeToPlaylist,
+  createPlaylistWithEpisode,
   getPlaylists,
+  type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
+import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -30,6 +33,13 @@ export default function PodcastPreviewScreen() {
   const router = useRouter();
   const [progressFilter, setProgressFilter] =
     useState<PodcastEpisodeProgressFilter>("all");
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
+    number | null
+  >(null);
+  const [playlistSaving, setPlaylistSaving] = useState(false);
+  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
+  const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey: podcastScopeKey, enabled: Boolean(podcastScopeKey) }),
@@ -71,37 +81,46 @@ export default function PodcastPreviewScreen() {
         mobileRoutes.podcastFeed(feed.id, { title: feed.title }) as never,
       );
     } catch (error) {
-      Alert.alert(
-        "Couldn't subscribe",
-        getPodcastSubscriptionErrorMessage(error, "subscribe"),
-      );
+      void showNativeAlert({
+        title: "Couldn't subscribe",
+        message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+      });
     }
   };
 
   const handleAddToPlaylist = async (episodeId: number) => {
-    const playlists = await getPlaylists();
-    if (playlists.length === 0) {
-      Alert.alert(
-        "No playlists",
-        "Create a playlist first from Podcast > Playlists.",
-      );
-      return;
-    }
+    setPlaylistTargetEpisodeId(episodeId);
+    setPlaylistFeedback(null);
+    setPlaylists(await getPlaylists());
+    setPlaylistModalOpen(true);
+  };
 
-    Alert.alert(
-      "Add to playlist",
-      "Choose destination",
-      [
-        ...playlists.slice(0, 6).map((playlist) => ({
-          text: playlist.name,
-          onPress: async () => {
-            await addEpisodeToPlaylist(playlist.id, episodeId);
-          },
-        })),
-        { text: "Cancel", style: "cancel" as const },
-      ],
-      { cancelable: true },
-    );
+  const handleSelectPlaylist = async (playlistId: string) => {
+    if (playlistSaving || playlistTargetEpisodeId == null) return;
+    try {
+      setPlaylistSaving(true);
+      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedback(null);
+    } catch {
+      setPlaylistFeedback("Could not add this episode. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
+  };
+
+  const handleCreatePlaylist = async (name: string) => {
+    if (playlistSaving || playlistTargetEpisodeId == null) return;
+    try {
+      setPlaylistSaving(true);
+      await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedback(null);
+    } catch {
+      setPlaylistFeedback("Could not create the playlist. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
   };
 
   return (
@@ -142,6 +161,20 @@ export default function PodcastPreviewScreen() {
           });
         }}
         onAddToPlaylist={handleAddToPlaylist}
+      />
+      <PodcastPlaylistModal
+        visible={playlistModalOpen}
+        episodeId={playlistTargetEpisodeId ?? undefined}
+        playlists={playlists}
+        isSaving={playlistSaving}
+        feedbackMessage={playlistFeedback}
+        feedbackTone="error"
+        onClose={() => {
+          setPlaylistFeedback(null);
+          setPlaylistModalOpen(false);
+        }}
+        onCreatePlaylist={handleCreatePlaylist}
+        onSelectPlaylist={handleSelectPlaylist}
       />
     </SafeAreaView>
   );

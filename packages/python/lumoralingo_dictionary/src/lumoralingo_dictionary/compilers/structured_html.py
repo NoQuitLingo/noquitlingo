@@ -258,7 +258,9 @@ class StructuredHtmlArtifactCompiler:
         entry_id: int,
         record: HtmlDictionaryRecord,
     ) -> dict[str, bool]:
-        html = record.html if isinstance(record.html, str) else record.html.decode("utf-8")
+        html = (
+            record.html if isinstance(record.html, str) else record.html.decode("utf-8")
+        )
         html_payload = html.encode("utf-8")
         source_record_hash = _html_record_hash(record.word, html_payload)
         redirect_to = _extract_redirect_target(html)
@@ -608,7 +610,7 @@ class MDXStructuredArtifactCompiler:
         mdd_path: str | Path | None = None,
         mdd_paths: Iterable[str | Path] | None = None,
         sidecar_paths: Iterable[str | Path] | None = None,
-        compiler_version: str = "mdx-structured.v1",
+        compiler_version: str = "mdx-structured.v2",
         batch_size: int = 1000,
         include_html: bool = True,
     ):
@@ -740,4 +742,6 @@ def _extract_redirect_target(html: str) -> str | None:
 
 
 def _html_record_hash(word: str, html_payload: bytes) -> str:
-    return hashlib.sha256(word.lower().encode("utf-8") + b"\0" + html_payload).hexdigest()
+    return hashlib.sha256(
+        word.lower().encode("utf-8") + b"\0" + html_payload
+    ).hexdigest()

@@ -5,6 +5,7 @@ import {
   buildReadingContentReviewRoute,
   getNextReadingContentReviewRoute,
   normalizeInitialReadingBookId,
+  shouldUsePinnedReadingRendererForRoute,
 } from "./readingEntryRoute";
 
 describe("reading entry route helpers", () => {
@@ -13,6 +14,36 @@ describe("reading entry route helpers", () => {
       "the-economist-2026",
     );
     expect(normalizeInitialReadingBookId(["first", "second"])).toBe("first");
+  });
+
+  it("keeps homepage resume requests on the virtualized prose renderer", () => {
+    expect(
+      shouldUsePinnedReadingRendererForRoute({
+        isPageReader: false,
+        requestedRenderer: undefined,
+        isContinueResumeRequest: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("allows the pinned renderer only when explicitly requested", () => {
+    expect(
+      shouldUsePinnedReadingRendererForRoute({
+        isPageReader: false,
+        requestedRenderer: "pinned",
+        isContinueResumeRequest: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("never selects the pinned renderer for page content", () => {
+    expect(
+      shouldUsePinnedReadingRendererForRoute({
+        isPageReader: true,
+        requestedRenderer: "pinned",
+        isContinueResumeRequest: true,
+      }),
+    ).toBe(false);
   });
 
   it("builds the mobile reading detail route from a source id", () => {
@@ -31,7 +62,7 @@ describe("reading entry route helpers", () => {
     expect(
       buildReadingContentReviewRoute({
         id: 42,
-        content_scope_id: "epub:book id:12",
+        unit_source_id: "epub:book id:12",
       }),
     ).toBe(
       "/reading/epub%3Abook%20id%3A12?review_item_id=42&review_mode=content_review",
@@ -42,8 +73,8 @@ describe("reading entry route helpers", () => {
     expect(
       getNextReadingContentReviewRoute(
         [
-          { id: 42, content_scope_id: "epub:book:1" },
-          { id: 43, content_scope_id: "epub:book:2" },
+          { id: 42, unit_source_id: "epub:book:1" },
+          { id: 43, unit_source_id: "epub:book:2" },
         ],
         42,
         "/(tabs)?tab=reading",
@@ -56,7 +87,7 @@ describe("reading entry route helpers", () => {
   it("falls back to the reading review tab when there is no next item", () => {
     expect(
       getNextReadingContentReviewRoute(
-        [{ id: 42, content_scope_id: "epub:book:1" }],
+        [{ id: 42, unit_source_id: "epub:book:1" }],
         42,
         "/(tabs)?tab=reading",
       ),

@@ -2,8 +2,7 @@
 
 import logging
 from fastapi import APIRouter, HTTPException, Depends
-from typing import List, Optional
-from pydantic import BaseModel
+from typing import Optional
 from app.models.ai_tools.voice_practice_schemas import (
     VoicePracticeRequest,
     VoicePracticeResponse,
@@ -12,21 +11,12 @@ from app.models.ai_tools.voice_practice_schemas import (
 )
 from app.services.ai_tools.voice_practice_service import voice_practice_service
 from app.services.content.core.content_feeder import content_feeder, FeedContent
-from app.services.learning.proficiency_service import proficiency_service
 from app.core.utils import validate_input
 from app.api.deps.auth import get_current_user_id
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/voice-practice", tags=["voice-practice"])
-
-
-class WordProficiencyResponse(BaseModel):
-    word: str
-    exposure_count: int
-    huh_count: int
-    difficulty_score: float
-    status: str
 
 
 @router.post("/interact", response_model=VoicePracticeResponse, deprecated=True)
@@ -99,40 +89,6 @@ async def get_next_content(
         raise
     except Exception:
         logger.exception("ContentFeeder Error")
-        raise HTTPException(status_code=500, detail="Internal Server Error")
-
-
-@router.get(
-    "/difficult-words",
-    response_model=List[WordProficiencyResponse],
-    deprecated=True,
-)
-async def get_difficult_words(
-    limit: int = 20, user_id: str = Depends(get_current_user_id)
-):
-    """
-    Get the user's most difficult words (highest HUH? rate).
-
-    Returns:
-        List of words sorted by difficulty score.
-    """
-    _ = user_id
-    try:
-        words = await proficiency_service.get_difficult_words(limit=limit)
-        return [
-            WordProficiencyResponse(
-                word=w.word,
-                exposure_count=w.exposure_count,
-                huh_count=w.huh_count,
-                difficulty_score=w.difficulty_score,
-                status=w.status,
-            )
-            for w in words
-        ]
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Proficiency Error")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 

@@ -22,12 +22,16 @@ class _RowsResult:
 
 class _IndexedTitleDb:
     def __init__(self, *, owner_user_id=None):
-        detail_json = (
-            {"owner_user_id": owner_user_id} if owner_user_id is not None else {}
-        )
+        detail_json = {
+            "local_book_id": "stable-book",
+            "source_format": "epub",
+        }
+        if owner_user_id is not None:
+            detail_json["owner_user_id"] = owner_user_id
         self._item = SimpleNamespace(
             id=10,
             title="Example Book",
+            item_type="book",
             detail_json=detail_json,
         )
         self._source = SimpleNamespace(
@@ -75,7 +79,7 @@ async def test_resolve_epub_source_title_from_persisted_index():
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_source_title_respects_source_item_owner():
+async def test_resolve_epub_source_title_ignores_legacy_instance_book_owner():
     title = await source_title_service.resolve_source_title(
         db=_IndexedTitleDb(owner_user_id="u2"),
         user_id="u1",
@@ -83,7 +87,7 @@ async def test_resolve_epub_source_title_respects_source_item_owner():
         source_id="epub:stable-book:1",
     )
 
-    assert title == "stable book"
+    assert title == "Chapter Two"
 
 
 def test_request_title_service_never_parses_epub_files():

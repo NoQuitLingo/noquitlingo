@@ -76,7 +76,7 @@ Use CDP to inspect the native module surface:
     isAvailable: m?.isAvailable?.(),
     keys: m ? Object.keys(m).sort() : null,
   };
-})()
+})();
 ```
 
 Expected methods for the current Media3 path include `start`, `stop`, `pause`, `resume`, `seekTo`, `setPlaybackRate`, `getStats`, `getPlaybackCacheInfo`, `getPlaybackLedgerEventsSince`, and `ackPlaybackLedgerEvents`.
@@ -121,6 +121,35 @@ Evidence to capture:
 - `dumpsys media_session` contains `androidx.media3.session.id.lumora-media3-audio`.
 - Media session queue size is greater than 1 for auto-next verification.
 - `LumoraMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
+
+## Runtime Interpretation Rules
+
+- Internal Preview/Release builds may be non-debuggable, so `run-as` and CDP are optional capabilities rather than prerequisites. Static `versionCode` or `versionName` values do not prove a native revision; use trusted build provenance plus `lastUpdateTime` or an externally visible revision/fix marker.
+- Correlate Android runtime states before assigning cause. MediaSession `STOPPED` can represent natural ExoPlayer `STATE_ENDED`; `mWakefulness=Dozing` can coexist with a physical display state of `OFF`; audio-focus abandonment after stop is an effect unless an earlier competing UID requested focus.
+- Before dispatching system media keys, confirm the current `Media button session` belongs to `com.lumoralingo.practice`; dispatch targets the system-selected session when multiple apps expose active sessions.
+- Queue-boundary controls are stateful user actions: Next, fast-forward-to-end, and natural completion may persist progress, completion, and the current episode. Prefer disposable content; on a real account disclose the mutation and finish with playback paused.
+
+## Proxy Timeout And Recovery Evidence
+
+- Remote Media3 playback must construct `DefaultHttpDataSource.Factory` with 15-second connect and 45-second read-idle timeouts, then wrap it in the existing `CacheDataSource`/`SimpleCache` path.
+- The per-device cache key is `podcast_episode:{episodeId}`. Rotating `media_token` query values must not create a new L1 namespace.
+- One retriable native failure may emit `player_recovery_scheduled`, `player_recovery_started`, and `player_recovery_completed`. A second failure, a non-retriable failure, or a rebuild exception emits exactly one terminal `playback_failed`.
+- Terminal payload evidence includes `category`, `recoverable`, `positionMs`, `mediaId`, `errorCodeName`, and `sourceGeneration`. Network timeout/unavailable/HTTP failures are retryable; decoder and permanent source failures are not.
+- Notification/lock-screen Play after a recoverable terminal failure must rebuild from the native terminal snapshot even if React Native JS is suspended. The rebuild must reuse the live `MediaSession`; if synchronous player setup fails, restore the previous player/session binding so lock-screen controls remain attached. Non-recoverable decoder or permanent-source failures must reject Play instead of starting another rebuild. In-app Retry additionally refreshes the proxy token and preserves the terminal notice until a playing status confirms success.
+- A terminal proxy retry must not emit the old “retrying direct audio” path. Search logs for both recovery events and any accidental direct fallback:
+
+```powershell
+adb logcat -d -v time --pid=<APP_PID> | findstr /I "player_recovery playback_failed player_manual_retry Initial proxy playback direct audio cache_enabled"
+```
+
+- Changes to the timeout factory, terminal snapshot, or lock-screen rebuild are native changes and require a new preview APK; EAS Update alone is insufficient.
+
+Native unit gate after an Android prebuild:
+
+```powershell
+cd apps/mobile/android
+.\gradlew.bat :lumora-media3-audio:testDebugUnitTest --no-daemon
+```
 
 ## Current-List And Lookahead
 
@@ -230,20 +259,28 @@ Use CDP diagnostics when available:
   globalThis.__media3Diag = { pending: true };
 
   Promise.all([
-    Promise.resolve(m.getPlaybackCacheInfo()).then((value) => ({ name: "cacheInfo", value })),
-    Promise.resolve(m.getPlaybackLedgerEventsSince(0)).then((value) => ({ name: "ledgerEventsSince0", value })),
+    Promise.resolve(m.getPlaybackCacheInfo()).then((value) => ({
+      name: "cacheInfo",
+      value,
+    })),
+    Promise.resolve(m.getPlaybackLedgerEventsSince(0)).then((value) => ({
+      name: "ledgerEventsSince0",
+      value,
+    })),
     Promise.resolve(m.getStats()).then((value) => ({ name: "stats", value })),
   ]).then((items) => {
     globalThis.__media3Diag = { isAvailable: m.isAvailable?.(), items };
   });
 
   return { started: true };
-})()
+})();
 ```
 
 ## Background Completion And Foreground Reconciliation
 
 Android Media3 can finish a seeded native queue while React Native JS is suspended or no longer has an active podcast session token. Treat foreground return as a reconciliation boundary, not merely a UI resume event.
+
+A queue top-up may arrive just after the final native item reaches `STATE_ENDED`. The append path must capture the ended state and old queue size **before** `addMediaItems`, then seek to the first newly appended index and resume it. Checking `playbackState` only after `addMediaItems` is unreliable because the timeline mutation can change the observable state; calling Play/prepare without selecting the appended index can replay the completed item. Device evidence for this race is `STOPPED` at the old final index, followed by `queue_appended` and a larger queue that remains `STOPPED`.
 
 Evidence that background completion survived JS suspension:
 
@@ -270,6 +307,7 @@ When testing updated JS in an installed dev-client, do not assume `curl http://1
 
 ## Pitfalls
 
+- Do not claim visual responsiveness from Router, podcast-store, or Media3 timestamps alone. Use painted milestones and the attribution rules in [Mobile React Profiler](mobile-react-profiler.md).
 - Do not use ADB screenshots during automated agent flows.
 - Do not clear app data to make a route easier to reach.
 - Do not rebuild or prebuild while doing verification-only work.

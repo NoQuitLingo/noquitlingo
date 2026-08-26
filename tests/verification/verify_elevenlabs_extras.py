@@ -7,6 +7,7 @@ sys.path.insert(0, os.getcwd())
 
 from app.services.voice.voice_lab import get_voice_lab_service
 from app.config import settings
+from tests.verification.utils import REFERENCE_AUDIO_PATH
 
 
 async def verify_elevenlabs_extras():
@@ -39,20 +40,15 @@ async def verify_elevenlabs_extras():
         print(f"SFX Failed: {e}")
 
     # 2. Test Speech to Speech (Voice Changer)
-    # We need an input audio file. We can use the SFX we just generated if it exists,
-    # or generate a quick TTS one. Let's start with a quick TTS for clear speech.
+    # Use the tracked clear-speech fixture; Voice Lab no longer owns TTS.
     print("\n2. Preparing audio for Voice Changer...")
     input_audio = None
     try:
-        tts_chunks = []
-        async for chunk in provider.tts(
-            "This is the original voice.", "21m00Tcm4TlvDq8ikWAM", "eleven_turbo_v2_5"
-        ):
-            tts_chunks.append(chunk)
-        input_audio = b"".join(tts_chunks)
-        print(f"Generated input TTS audio: {len(input_audio)} bytes.")
+        with open(REFERENCE_AUDIO_PATH, "rb") as audio_file:
+            input_audio = audio_file.read()
+        print(f"Loaded input fixture audio: {len(input_audio)} bytes.")
     except Exception as e:
-        print(f"Prerequisite TTS Failed: {e}")
+        print(f"Input fixture load failed: {e}")
 
     if input_audio:
         print("3. Testing Speech to Speech (Target: 'Fin')...")

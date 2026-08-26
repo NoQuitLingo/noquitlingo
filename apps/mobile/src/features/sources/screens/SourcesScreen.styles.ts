@@ -8,18 +8,6 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colorTokens.surface.canvas,
   },
-  backgroundGradientTop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colorTokens.surface.card,
-  },
-  backgroundGradientMiddle: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: "25%",
-    bottom: 0,
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.92),
-  },
   foregroundLayer: {
     flex: 1,
   },
@@ -43,24 +31,11 @@ export const styles = StyleSheet.create({
   sourceSelectorSection: {
     marginBottom: 14,
   },
-  sourceSummaryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 8,
-  },
   collectionFilterSection: {
     marginBottom: 14,
   },
-  collectionFilterTitle: {
-    color: colorTokens.text.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    marginBottom: 8,
-    textTransform: "uppercase",
-  },
   collectionFilterContent: {
+    alignItems: "center",
     gap: 8,
     paddingRight: 16,
   },
@@ -80,6 +55,36 @@ export const styles = StyleSheet.create({
   },
   collectionFilterChipInactive: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+  },
+  librarySearchSection: {
+    marginBottom: 14,
+  },
+  librarySearchShell: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    borderColor: colorTokens.border.default,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: "row",
+    minHeight: 44,
+    paddingHorizontal: 13,
+    ...shadowTokens.soft,
+  },
+  librarySearchInput: {
+    color: colorTokens.text.primary,
+    flex: 1,
+    fontSize: 14,
+    minHeight: 42,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+  },
+  librarySearchClearButton: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 999,
+    height: 28,
+    justifyContent: "center",
+    width: 28,
   },
   sourceSegmentedControl: {
     flexDirection: "row",
@@ -142,10 +147,17 @@ export const styles = StyleSheet.create({
   },
   libraryGridRow: {
     columnGap: 12,
+    flexDirection: "row",
+    marginBottom: 12,
+    width: "100%",
   },
   libraryGridCell: {
-    width: "100%",
-    marginBottom: 12,
+    flex: 1,
+    minWidth: 0,
+  },
+  libraryGridSpacer: {
+    flex: 1,
+    minWidth: 0,
   },
   libraryItemShell: {
     overflow: "visible",

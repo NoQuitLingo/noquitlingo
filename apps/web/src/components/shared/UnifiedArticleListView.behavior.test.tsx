@@ -58,7 +58,6 @@ describe("UnifiedArticleListView", () => {
             selectedBookId="book-one"
             onBookSelect={vi.fn()}
             onArticleSelect={vi.fn()}
-            showRecommend={false}
           />
         </MemoryRouter>
       </ToastProvider>,
@@ -77,5 +76,8 @@ describe("UnifiedArticleListView", () => {
       within(tradeOffsSection).getByText("TRADE-OFFS AND OPPORTUNITY COST"),
     ).toBeVisible();
     expect(screen.queryByText("Chapter 1")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /recommend/i }),
+    ).not.toBeInTheDocument();
   });
 });

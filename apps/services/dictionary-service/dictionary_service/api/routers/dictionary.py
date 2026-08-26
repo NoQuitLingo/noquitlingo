@@ -8,6 +8,8 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryMultiLookupResponse,
+    DictionaryRuntimeIssue,
+    DictionaryRuntimeStatus,
     DictionarySourceDetail,
     DictionarySourceListResponse,
     is_valid_source_id,
@@ -16,6 +18,7 @@ from lumoralingo_dictionary.schemas.artifact import (
 from ...security import require_dictionary_service_key
 from ...services.local_import_service import (
     LocalDictionaryImportService,
+    LocalImportBuildToolchainUnavailableError,
     LocalImportBusyError,
     LocalImportJobConflictError,
     LocalImportCapabilitiesResponse,
@@ -40,7 +43,18 @@ router = APIRouter(
 
 @router.get("/sources", response_model=DictionarySourceListResponse)
 async def list_dictionary_sources() -> DictionarySourceListResponse:
-    return await dictionary_source_registry.list_sources()
+    try:
+        return await dictionary_source_registry.list_sources()
+    except Exception:
+        return DictionarySourceListResponse(
+            items=[],
+            runtime=DictionaryRuntimeStatus(
+                state="invalid",
+                issues=[
+                    DictionaryRuntimeIssue(code="dictionary_artifacts_invalid")
+                ],
+            ),
+        )
 
 
 @router.get("/sources/lookup/{word}", response_model=DictionaryMultiLookupResponse)
@@ -185,6 +199,8 @@ async def start_local_dictionary_import_job(
         raise HTTPException(
             status_code=403, detail="Local dictionary import is disabled"
         )
+    except LocalImportBuildToolchainUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except LocalImportValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except LocalImportBusyError as exc:
@@ -251,6 +267,8 @@ async def retry_local_dictionary_import_job(
         raise HTTPException(
             status_code=403, detail="Local dictionary import is disabled"
         )
+    except LocalImportBuildToolchainUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except LocalImportJobNotFoundError:
         raise HTTPException(
             status_code=404, detail="Local dictionary import job not found"

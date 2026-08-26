@@ -4,7 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import type { SourceCard } from "../navTypes";
 import { NavSourceGrid } from "./NavSourceGrid";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 jest.mock("../../../components/nav/NavCards", () => ({
   CoverCard: () => null,
@@ -36,6 +35,44 @@ describe("NavSourceGrid behavior", () => {
 
     expect(screen.getAllByText("Book 1").length).toBeGreaterThan(0);
     expect(screen.getByText("Local EPUB Library")).toBeTruthy();
+  });
+
+  it("reports and reapplies the collection scroll offset", () => {
+    const onScrollOffsetChange = jest.fn();
+    const { unmount } = render(
+      <NavSourceGrid
+        sources={[makeSource(1)]}
+        sourceCardWidth={160}
+        resolveRenderCoverUri={(uri) => uri}
+        onOpenSource={jest.fn()}
+        onScrollOffsetChange={onScrollOffsetChange}
+      />,
+    );
+
+    fireEvent.scroll(screen.getByTestId("nav-source-grid"), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 560 },
+        contentSize: { width: 320, height: 1_200 },
+        layoutMeasurement: { width: 320, height: 640 },
+      },
+    });
+    expect(onScrollOffsetChange).toHaveBeenCalledWith(560);
+
+    unmount();
+    render(
+      <NavSourceGrid
+        initialScrollOffset={560}
+        sources={[makeSource(1)]}
+        sourceCardWidth={160}
+        resolveRenderCoverUri={(uri) => uri}
+        onOpenSource={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("nav-source-grid").props.contentOffset).toEqual({
+      x: 0,
+      y: 560,
+    });
   });
 
   it("uses a custom source card renderer", () => {
@@ -80,35 +117,41 @@ describe("NavSourceGrid behavior", () => {
     expect(screen.getByText("FAILED")).toBeTruthy();
     expect(screen.queryByText("Conversion failed")).toBeNull();
     expect(
-      screen.queryByText("AZW3 conversion failed. Import a DRM-free EPUB instead."),
+      screen.queryByText(
+        "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+      ),
     ).toBeNull();
 
-    const failureBadge = screen.getByTestId("source-problem-badge-epub-local-book-1");
+    const failureBadge = screen.getByTestId(
+      "source-problem-badge-epub-local-book-1",
+    );
     expect(failureBadge.props.style).toMatchObject({ elevation: 6 });
     fireEvent.press(failureBadge);
 
     expect(screen.getByText("Conversion failed")).toBeTruthy();
     expect(
-      screen.getByText("AZW3 conversion failed. Import a DRM-free EPUB instead."),
+      screen.getByText(
+        "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+      ),
     ).toBeTruthy();
   });
 
-  it("uses the Source Library translucent style for cover action buttons", () => {
+  it("shows a single source action directly on the cover", () => {
     render(
       <NavSourceGrid
         sources={[makeSource(1)]}
         sourceCardWidth={160}
         resolveRenderCoverUri={(uri) => uri}
         onOpenSource={jest.fn()}
-        renderCoverActions={() => <Text>Download</Text>}
+        renderCoverActions={(source) => (
+          <TouchableOpacity accessibilityLabel={`Download ${source.title}`}>
+            <Text>Download</Text>
+          </TouchableOpacity>
+        )}
       />,
     );
 
-    expect(screen.getByLabelText("Actions for Book 1").props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
-      borderRadius: 999,
-      borderWidth: 1,
-    });
+    expect(screen.getByLabelText("Download Book 1")).toBeTruthy();
+    expect(screen.queryByLabelText("Actions for Book 1")).toBeNull();
   });
 });

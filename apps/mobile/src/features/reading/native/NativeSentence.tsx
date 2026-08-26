@@ -6,9 +6,20 @@ import {
   View,
   type GestureResponderEvent,
 } from "react-native";
-import type { Collocation } from "@lumoralingo/shared";
+import {
+  isReadingLookupEligible,
+  normalizeReadingLookupText,
+  resolveReadingLookupText,
+  type Collocation,
+  type ContentInlineSpan,
+} from "@lumoralingo/shared";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
+import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
+import {
+  applyInlineSemanticsToNativeTokens,
+  buildNativeInlineTextRuns,
+} from "./inlineSemantics";
 import type {
   NativeReadingBenchmarkEvent,
   NativeSentenceTokenSpan,
@@ -21,14 +32,18 @@ type NativeReadingTapBenchmarkEvent = Extract<
   { type: "tap" }
 >;
 
+export type NativeInteractiveLookupScope = "all" | "highlighted";
+
 interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
+  compactSpacing?: boolean;
   rich?: boolean;
   renderMode?: NativeSentenceRenderMode;
   allowLookupInVisualRich?: boolean;
   resolveLookupText?: (payload: {
     fallbackLookupText: string;
+    lookupVariant: NativeSentenceTokenVariant;
     sentence: string;
     sentenceIndex: number;
     wordIndex?: number;
@@ -37,6 +52,9 @@ interface NativeSentenceProps {
     charEnd?: number;
   }) => string | null | undefined;
   showHighlights?: boolean;
+  interactiveLookupScope?: NativeInteractiveLookupScope;
+  emphasizedStudyWordSet?: Set<string>;
+  emphasizedStudyPhraseSet?: Set<string>;
   lightweight?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
@@ -44,6 +62,7 @@ interface NativeSentenceProps {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   collocations?: Collocation[];
+  inlineSpans?: ContentInlineSpan[];
   onSentenceLayout?: (
     sentenceIndex: number,
     localY: number,
@@ -88,6 +107,16 @@ const studyPhraseHighlightStyle = {
   borderStyle: "solid",
 };
 
+const emphasizedStudyWordHighlightStyle = {
+  ...studyWordHighlightStyle,
+  backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.28),
+};
+
+const emphasizedStudyPhraseHighlightStyle = {
+  ...studyPhraseHighlightStyle,
+  backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.28),
+};
+
 const sentenceTextStyle = {
   color: colorTokens.text.primary,
   fontSize: 18,
@@ -112,7 +141,56 @@ const sentenceTokenRowStyle = {
   flexWrap: "wrap" as const,
 };
 
+const cjkNoBreakUnitStyle = {
+  alignItems: "baseline" as const,
+  flexDirection: "row" as const,
+  flexShrink: 0,
+  maxWidth: "100%" as const,
+};
+
 const sentenceContainerStyle = { marginBottom: 18 };
+const hardBreakStyle = { height: 0, width: "100%" as const };
+// This subtree only uses explicit React Native styles. NativeWind otherwise
+// inserts a CssInterop component around every token-level Text/View, doubling
+// the hottest fiber path during long-chapter mounts without adding styling.
+const disableCssInteropProps = { cssInterop: false } as const;
+
+export const getNativeInlineSemanticStyle = (
+  semantics: string[] | undefined,
+): Record<string, unknown> => {
+  if (!semantics?.length) return {};
+  const style: Record<string, unknown> = {};
+  if (
+    semantics.includes("superscript") ||
+    semantics.includes("footnote_reference")
+  ) {
+    style.fontSize = 12;
+    style.lineHeight = 18;
+    style.transform = [{ translateY: -5 }];
+  }
+  if (semantics.includes("subscript")) {
+    style.fontSize = 12;
+    style.lineHeight = 18;
+    style.transform = [{ translateY: 4 }];
+  }
+  if (semantics.includes("strong")) style.fontWeight = "700";
+  if (semantics.includes("emphasis")) style.fontStyle = "italic";
+  if (semantics.includes("code") || semantics.includes("math")) {
+    style.fontFamily = "monospace";
+    style.backgroundColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.08);
+  }
+  const decorations: string[] = [];
+  if (semantics.includes("underline")) decorations.push("underline");
+  if (semantics.includes("strikethrough")) decorations.push("line-through");
+  if (decorations.length) style.textDecorationLine = decorations.join(" ");
+  if (semantics.includes("link")) style.color = colorTokens.action.primaryBg;
+  if (semantics.includes("ruby_annotation")) {
+    style.fontSize = 10;
+    style.lineHeight = 14;
+  }
+  return style;
+};
+const compactSentenceContainerStyle = { marginBottom: 4 };
 const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
 // Keep this tighter than ScrollView's drag threshold: fast micro-drags may not
@@ -200,6 +278,22 @@ const getDragState = (
   return "active";
 };
 
+const hasScrollGestureSignalSince = (
+  state: ReadingTouchState | null,
+  startedAt: number,
+  now: number,
+): boolean => {
+  const happenedSince = (elapsedMs: number | null | undefined) =>
+    typeof elapsedMs === "number" &&
+    Number.isFinite(elapsedMs) &&
+    now - Math.max(0, elapsedMs) >= startedAt;
+
+  return (
+    happenedSince(state?.sinceLastScrollEventMs) ||
+    (Boolean(state?.isDragging) && happenedSince(state?.sinceDragStartMs))
+  );
+};
+
 const markerHighlightListeners = new Set<
   (event: NativeSentenceMarkerHighlightEvent) => void
 >();
@@ -281,19 +375,33 @@ export const broadcastReadingMarkerHighlightRemoval = (lookupText: string) => {
   scheduleMarkerHighlightBroadcast({ kind: "remove", lookupText });
 };
 
+const isVisibleLookupHighlightVariant = (
+  variant: NativeSentenceTokenVariant,
+): boolean =>
+  variant === "study-word" ||
+  variant === "study-phrase" ||
+  variant === "wordbook-phrase" ||
+  variant === "vocab" ||
+  variant === "collocation";
+
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
+  emphasizeStudyHighlight = false,
 ): Record<string, unknown> => {
   switch (variant) {
     case "study-word":
       return {
         ...baseInteractiveTokenStyle,
-        ...studyWordHighlightStyle,
+        ...(emphasizeStudyHighlight
+          ? emphasizedStudyWordHighlightStyle
+          : studyWordHighlightStyle),
       };
     case "study-phrase":
       return {
         ...baseInteractiveTokenStyle,
-        ...studyPhraseHighlightStyle,
+        ...(emphasizeStudyHighlight
+          ? emphasizedStudyPhraseHighlightStyle
+          : studyPhraseHighlightStyle),
       };
     case "wordbook-phrase":
       return {
@@ -326,26 +434,90 @@ export const getNativeSentenceTokenStyle = (
   }
 };
 
+const containsNormalizedPhrase = (
+  container: string,
+  target: string,
+): boolean => {
+  const containerTokens = container.split(" ").filter(Boolean);
+  const targetTokens = target.split(" ").filter(Boolean);
+  if (
+    targetTokens.length === 0 ||
+    targetTokens.length > containerTokens.length
+  ) {
+    return false;
+  }
+
+  for (
+    let startIndex = 0;
+    startIndex <= containerTokens.length - targetTokens.length;
+    startIndex += 1
+  ) {
+    if (
+      targetTokens.every(
+        (token, offset) => containerTokens[startIndex + offset] === token,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export const isNativeSentenceStudyHighlightEmphasized = (
+  span: NativeSentenceTokenSpan,
+  emphasizedStudyWordSet?: Set<string>,
+  emphasizedStudyPhraseSet?: Set<string>,
+): boolean => {
+  const normalizedLookup = normalizeReadingLookupText(
+    span.lookupText || span.text,
+  );
+  if (!normalizedLookup) return false;
+
+  if (span.variant === "study-word") {
+    return Boolean(emphasizedStudyWordSet?.has(normalizedLookup));
+  }
+  if (span.variant !== "study-phrase") return false;
+
+  return Array.from(emphasizedStudyPhraseSet || []).some((target) => {
+    const normalizedTarget = normalizeReadingLookupText(target);
+    return (
+      normalizedTarget === normalizedLookup ||
+      containsNormalizedPhrase(normalizedLookup, normalizedTarget)
+    );
+  });
+};
+
 export const getNativeSentenceTokenJoinStyle = (
   span: NativeSentenceTokenSpan,
 ): Record<string, unknown> => {
   const isJoinedVariant =
     span.variant === "collocation" || span.variant === "study-phrase";
-  if (!isJoinedVariant) {
+  const joinsFromPrevious =
+    Boolean(span.layoutContinuesFromPrevious) ||
+    (isJoinedVariant && Boolean(span.continuesFromPrevious));
+  const joinsToNext =
+    Boolean(span.layoutContinuesToNext) ||
+    (isJoinedVariant && Boolean(span.continuesToNext));
+  if (!joinsFromPrevious && !joinsToNext && !isJoinedVariant) {
     return {};
   }
 
   const style: Record<string, unknown> = {};
 
-  if (span.continuesFromPrevious) {
+  if (joinsFromPrevious) {
     style.marginLeft = -1;
     style.borderTopLeftRadius = 0;
     style.borderBottomLeftRadius = 0;
   }
 
-  if (span.continuesToNext) {
+  if (joinsToNext) {
     style.borderTopRightRadius = 0;
     style.borderBottomRightRadius = 0;
+  }
+
+  if (span.layoutContinuesFromPrevious || span.layoutContinuesToNext) {
+    style.paddingLeft = span.layoutContinuesFromPrevious ? 0 : 2;
+    style.paddingRight = span.layoutContinuesToNext ? 0 : 2;
   }
 
   if (!/\S/.test(span.text)) {
@@ -358,7 +530,11 @@ export const getNativeSentenceTokenJoinStyle = (
 export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
+  compactSpacing = false,
   showHighlights = true,
+  interactiveLookupScope = "all",
+  emphasizedStudyWordSet,
+  emphasizedStudyPhraseSet,
   lightweight = false,
   highlightSet,
   studyWordSet,
@@ -366,6 +542,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   wordbookPhraseSet,
   knownWords,
   collocations,
+  inlineSpans,
   resolveLookupText,
   getScrollTouchState,
   onLookupTouchStart,
@@ -382,12 +559,28 @@ export const NativeSentence = React.memo(function NativeSentence({
   >(() => new Set());
   const pendingTokenPressRef = React.useRef<PendingTokenPress | null>(null);
   const canceledTokenPressRef = React.useRef<CanceledTokenPress | null>(null);
-  const pendingFallbackCommitRef =
-    React.useRef<PendingFallbackCommit | null>(null);
+  const pendingFallbackCommitRef = React.useRef<PendingFallbackCommit | null>(
+    null,
+  );
   const lastTokenCommitRef = React.useRef<{
     spanKey: string;
     committedAt: number;
   } | null>(null);
+  const reviewTokenTreeStateRef = React.useRef({
+    text,
+    sentenceIndex,
+    hydrated: false,
+  });
+  if (
+    reviewTokenTreeStateRef.current.text !== text ||
+    reviewTokenTreeStateRef.current.sentenceIndex !== sentenceIndex
+  ) {
+    reviewTokenTreeStateRef.current = {
+      text,
+      sentenceIndex,
+      hydrated: false,
+    };
+  }
 
   const cancelPendingFallbackCommit = React.useCallback(() => {
     const pending = pendingFallbackCommitRef.current;
@@ -481,7 +674,13 @@ export const NativeSentence = React.memo(function NativeSentence({
     return () => {
       markerHighlightListeners.delete(listener);
     };
-  }, [addLocalMarkerHighlight, lightweight, removeLocalMarkerHighlight, sentenceIndex, text]);
+  }, [
+    addLocalMarkerHighlight,
+    lightweight,
+    removeLocalMarkerHighlight,
+    sentenceIndex,
+    text,
+  ]);
 
   const effectiveStudyWordSet = React.useMemo(() => {
     if (localStudyWordSet.size === 0) {
@@ -526,7 +725,8 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? span.wordIndex
             : null,
         tokenIndex:
-          typeof span.tokenIndex === "number" && Number.isFinite(span.tokenIndex)
+          typeof span.tokenIndex === "number" &&
+          Number.isFinite(span.tokenIndex)
             ? span.tokenIndex
             : null,
         durationMs: details.durationMs ?? null,
@@ -547,20 +747,28 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   const handleLookupPress = React.useCallback(
     (span: NativeSentenceTokenSpan) => {
-      if (!span.lookupText) {
+      const fallbackLookupText = resolveReadingLookupText(
+        span.text,
+        span.lookupText,
+      );
+      if (!fallbackLookupText) {
         return;
       }
 
-      const lookupText =
-        resolveLookupText?.({
-          fallbackLookupText: span.lookupText,
-          sentence: text,
-          sentenceIndex,
-          wordIndex: span.wordIndex,
-          tokenIndex: span.tokenIndex,
-          charStart: span.charStart,
-          charEnd: span.charEnd,
-        }) || span.lookupText;
+      const resolvedLookupText = resolveLookupText?.({
+        fallbackLookupText,
+        lookupVariant: span.variant,
+        sentence: text,
+        sentenceIndex,
+        wordIndex: span.wordIndex,
+        tokenIndex: span.tokenIndex,
+        charStart: span.charStart,
+        charEnd: span.charEnd,
+      });
+      let lookupText = fallbackLookupText;
+      if (resolvedLookupText && isReadingLookupEligible(resolvedLookupText)) {
+        lookupText = normalizeReadingLookupText(resolvedLookupText);
+      }
 
       addLocalMarkerHighlight(lookupText);
       scheduleMarkerHighlightBroadcast({
@@ -642,7 +850,10 @@ export const NativeSentence = React.memo(function NativeSentence({
         return false;
       }
 
-      if (getNow() - canceled.canceledAt <= TOKEN_CANCELED_PRESS_SUPPRESSION_MS) {
+      if (
+        getNow() - canceled.canceledAt <=
+        TOKEN_CANCELED_PRESS_SUPPRESSION_MS
+      ) {
         return true;
       }
 
@@ -666,7 +877,8 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? span.wordIndex
             : null,
         tokenIndex:
-          typeof span.tokenIndex === "number" && Number.isFinite(span.tokenIndex)
+          typeof span.tokenIndex === "number" &&
+          Number.isFinite(span.tokenIndex)
             ? span.tokenIndex
             : null,
         startedAt: getNow(),
@@ -723,17 +935,26 @@ export const NativeSentence = React.memo(function NativeSentence({
       const movePx = Math.hypot(moveX, moveY);
       const state = getScrollTouchState?.() || null;
       const dragState = getDragState(state);
+      // Do not use the age of the latest scroll event as proof that a drag is
+      // over. A long render can delay press-out until that event looks stale,
+      // even though the drag began after this token press.
+      const scrollGestureSignalSincePress = hasScrollGestureSignalSince(
+        state,
+        pending.startedAt,
+        now,
+      );
       const shouldCommitFallback =
         durationMs <= TOKEN_FALLBACK_MAX_DURATION_MS &&
         movePx < TOKEN_FALLBACK_CANCEL_MOVE_PX &&
-        dragState !== "active";
+        dragState !== "active" &&
+        !scrollGestureSignalSincePress;
 
       const cancelReason =
         durationMs > TOKEN_FALLBACK_MAX_DURATION_MS
           ? "duration"
           : movePx >= TOKEN_FALLBACK_CANCEL_MOVE_PX
             ? "moved"
-            : dragState === "active"
+            : dragState === "active" || scrollGestureSignalSincePress
               ? "dragging"
               : undefined;
 
@@ -753,16 +974,23 @@ export const NativeSentence = React.memo(function NativeSentence({
           pendingFallbackCommitRef.current = null;
           const latestState = getScrollTouchState?.() || null;
           const latestDragState = getDragState(latestState);
+          const latestNow = getNow();
           const scrollSignalArrivedDuringDefer =
             typeof latestState?.sinceLastScrollEventMs === "number" &&
             Number.isFinite(latestState.sinceLastScrollEventMs) &&
             latestState.sinceLastScrollEventMs <=
               TOKEN_FALLBACK_COMMIT_DEFER_MS;
+          const scrollGestureSignalSincePress = hasScrollGestureSignalSince(
+            latestState,
+            pending.startedAt,
+            latestNow,
+          );
 
           if (
             latestDragState === "active" ||
             latestState?.isMomentum ||
-            scrollSignalArrivedDuringDefer
+            scrollSignalArrivedDuringDefer ||
+            scrollGestureSignalSincePress
           ) {
             canceledTokenPressRef.current = {
               spanKey: spanForTimer.key,
@@ -801,97 +1029,207 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
+  const hadHydratedReviewTokenTree =
+    interactiveLookupScope === "highlighted" &&
+    reviewTokenTreeStateRef.current.hydrated;
+  const shouldBuildTokenSpans = !lightweight || hadHydratedReviewTokenTree;
   const spans = React.useMemo(
     () =>
-      lightweight
-        ? []
-        : buildNativeSentenceTokenSpans({
-            text,
-            showHighlights,
-            highlightSet,
-            studyWordSet: effectiveStudyWordSet,
-            studyPhraseSet: effectiveStudyPhraseSet,
-            wordbookPhraseSet,
-            knownWords,
-            collocations,
-            preserveWordBoundaries: true,
-          }),
+      shouldBuildTokenSpans
+        ? applyInlineSemanticsToNativeTokens(
+            buildNativeSentenceTokenSpans({
+              text,
+              showHighlights,
+              highlightSet,
+              studyWordSet: effectiveStudyWordSet,
+              studyPhraseSet: effectiveStudyPhraseSet,
+              wordbookPhraseSet,
+              knownWords,
+              collocations,
+              preserveWordBoundaries: true,
+            }),
+            inlineSpans,
+          )
+        : [],
     [
       collocations,
       effectiveStudyPhraseSet,
       effectiveStudyWordSet,
       highlightSet,
+      inlineSpans,
       knownWords,
-      lightweight,
+      shouldBuildTokenSpans,
       showHighlights,
       text,
       wordbookPhraseSet,
     ],
   );
 
-  const sentenceBody = lightweight ? (
-    <Text style={sentenceTextStyle}>{text}</Text>
-  ) : (
-    <View style={sentenceTokenRowStyle}>
-      {spans.map((span) => {
-        // Whitespace spacers inside a collocation/phrase carry the phrase's
-        // lookupText; keeping them pressable removes dead zones between the
-        // words of a long phrase.
-        const canPress = Boolean(span.lookupText);
-        const shouldUseTokenBox =
-          canPress || (span.variant !== "plain" && span.variant !== "word");
-        const tokenBoxStyle = shouldUseTokenBox
-          ? [
-              getNativeSentenceTokenStyle(span.variant),
-              getNativeSentenceTokenJoinStyle(span),
-            ]
-          : undefined;
-
-        return (
-          <Text
-            key={span.key}
-            testID={
-              canPress && span.lookupText
-                ? `token-${sentenceIndex}-${span.lookupText}`
-                : undefined
-            }
-            style={[tokenTextStyle, ...(tokenBoxStyle || [])]}
-            onPressIn={
-              canPress
-                ? (event: GestureResponderEvent) => handleTokenPressIn(span, event)
-                : undefined
-            }
-            onPressOut={
-              canPress
-                ? (event: GestureResponderEvent) => handleTokenPressOut(span, event)
-                : undefined
-            }
-            onPress={
-              canPress
-                ? (event?: GestureResponderEvent) => {
-                    event?.stopPropagation?.();
-                    if (shouldSuppressCanceledTokenPress(span)) {
-                      return;
-                    }
-                    if (pendingTokenPressRef.current?.spanKey === span.key) {
-                      return;
-                    }
-                    if (pendingFallbackCommitRef.current?.spanKey === span.key) {
-                      return;
-                    }
-                    commitLookupOnce(span);
-                  }
-                : undefined
-            }
-            pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
-            suppressHighlighting={canPress ? true : undefined}
-          >
-            {span.text}
-          </Text>
-        );
-      })}
-    </View>
+  const lightweightRuns = React.useMemo(
+    () =>
+      buildNativeInlineTextRuns(text, inlineSpans, `sentence:${sentenceIndex}`),
+    [inlineSpans, sentenceIndex, text],
   );
+
+  // Article Review only exposes visible reinforcement highlights to lookup.
+  // Sentences without one do not need the expensive word/space/punctuation
+  // host tree; reuse the proven lightweight inline renderer until a target or
+  // filtered collocation becomes visible. Once hydrated, keep the stable
+  // per-token flex renderer even during a paragraph-level lightweight pass so
+  // phrase wrapping and FlatList geometry cannot oscillate between layouts.
+  const hasVisibleLookupHighlight = spans.some((span) =>
+    isVisibleLookupHighlightVariant(span.variant),
+  );
+  if (interactiveLookupScope === "highlighted" && hasVisibleLookupHighlight) {
+    reviewTokenTreeStateRef.current.hydrated = true;
+  }
+  const preserveHydratedReviewTokenTree =
+    interactiveLookupScope === "highlighted" &&
+    reviewTokenTreeStateRef.current.hydrated;
+  const useLookupScopedPlainText =
+    interactiveLookupScope === "highlighted" &&
+    !preserveHydratedReviewTokenTree;
+  const useLightweightPlainText =
+    lightweight && !preserveHydratedReviewTokenTree;
+
+  const layoutUnits = React.useMemo(
+    () =>
+      useLookupScopedPlainText ? [] : buildNativeCjkFlexLayoutUnits(spans),
+    [spans, useLookupScopedPlainText],
+  );
+
+  const renderSpan = (span: NativeSentenceTokenSpan) => {
+    if (span.hardBreak) {
+      return (
+        <View
+          {...disableCssInteropProps}
+          key={span.key}
+          testID={`hard-break-${sentenceIndex}-${span.charStart ?? 0}`}
+          style={hardBreakStyle}
+        />
+      );
+    }
+    // Whitespace spacers inside a collocation/phrase carry the phrase's
+    // lookupText; keeping them pressable removes dead zones between the
+    // words of a long phrase.
+    const isHighlightedLookup = isVisibleLookupHighlightVariant(span.variant);
+    const canPress =
+      Boolean(span.lookupText) &&
+      isReadingLookupEligible(span.lookupText || "") &&
+      (interactiveLookupScope === "all" || isHighlightedLookup);
+    const shouldUseTokenBox =
+      canPress || (span.variant !== "plain" && span.variant !== "word");
+    const tokenBoxStyle = shouldUseTokenBox
+      ? [
+          getNativeSentenceTokenStyle(
+            span.variant,
+            isNativeSentenceStudyHighlightEmphasized(
+              span,
+              emphasizedStudyWordSet,
+              emphasizedStudyPhraseSet,
+            ),
+          ),
+          getNativeSentenceTokenJoinStyle(span),
+        ]
+      : undefined;
+
+    return (
+      <Text
+        {...disableCssInteropProps}
+        key={span.key}
+        testID={
+          canPress && span.lookupText
+            ? `token-${sentenceIndex}-${span.lookupText}`
+            : undefined
+        }
+        style={[
+          tokenTextStyle,
+          ...(tokenBoxStyle || []),
+          getNativeInlineSemanticStyle(span.inlineSemantics),
+        ]}
+        onPressIn={
+          canPress
+            ? (event: GestureResponderEvent) => handleTokenPressIn(span, event)
+            : undefined
+        }
+        onPressOut={
+          canPress
+            ? (event: GestureResponderEvent) => handleTokenPressOut(span, event)
+            : undefined
+        }
+        onPress={
+          canPress
+            ? (event?: GestureResponderEvent) => {
+                event?.stopPropagation?.();
+                if (shouldSuppressCanceledTokenPress(span)) {
+                  return;
+                }
+                if (pendingTokenPressRef.current?.spanKey === span.key) {
+                  return;
+                }
+                if (pendingFallbackCommitRef.current?.spanKey === span.key) {
+                  return;
+                }
+                commitLookupOnce(span);
+              }
+            : undefined
+        }
+        pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
+        suppressHighlighting={canPress ? true : undefined}
+      >
+        {span.text}
+      </Text>
+    );
+  };
+
+  const renderedUnits = layoutUnits.map((unit) => {
+    if (unit.spans.length === 1) return renderSpan(unit.spans[0]);
+    return (
+      <View
+        {...disableCssInteropProps}
+        key={unit.key}
+        style={cjkNoBreakUnitStyle}
+      >
+        {unit.spans.map(renderSpan)}
+      </View>
+    );
+  });
+
+  const sentenceBody =
+    useLightweightPlainText || useLookupScopedPlainText ? (
+      <Text
+        {...disableCssInteropProps}
+        testID={
+          useLookupScopedPlainText
+            ? `native-review-plain-flow-${sentenceIndex}`
+            : undefined
+        }
+        style={sentenceTextStyle}
+      >
+        {lightweightRuns.map((run) => (
+          <React.Fragment key={run.key}>
+            {run.hardBreak ? (
+              "\n"
+            ) : (
+              <Text
+                {...disableCssInteropProps}
+                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+              >
+                {run.text}
+              </Text>
+            )}
+          </React.Fragment>
+        ))}
+      </Text>
+    ) : (
+      <View
+        {...disableCssInteropProps}
+        testID={`native-token-row-${sentenceIndex}`}
+        style={sentenceTokenRowStyle}
+      >
+        {renderedUnits}
+      </View>
+    );
 
   const handleContainerLayout = (event: {
     nativeEvent: { layout: { y: number; height: number } };
@@ -905,10 +1243,15 @@ export const NativeSentence = React.memo(function NativeSentence({
   if (onSentencePress) {
     return (
       <Pressable
+        {...disableCssInteropProps}
         testID={`sentence-${sentenceIndex}`}
         onLayout={handleContainerLayout}
         onPress={() => onSentencePress(text, sentenceIndex)}
-        style={sentenceContainerStyle}
+        style={
+          compactSpacing
+            ? compactSentenceContainerStyle
+            : sentenceContainerStyle
+        }
       >
         {sentenceBody}
       </Pressable>
@@ -917,9 +1260,12 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   return (
     <View
+      {...disableCssInteropProps}
       testID={`sentence-${sentenceIndex}`}
       onLayout={handleContainerLayout}
-      style={sentenceContainerStyle}
+      style={
+        compactSpacing ? compactSentenceContainerStyle : sentenceContainerStyle
+      }
     >
       {sentenceBody}
     </View>

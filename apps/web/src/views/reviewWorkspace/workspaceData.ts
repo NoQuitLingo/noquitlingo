@@ -16,27 +16,35 @@ export interface SentenceQueueData {
   items: SentencePreviewItem[];
 }
 
-export interface ContentReviewWorkspaceItem {
+interface ReviewWorkspaceMediaItem {
   id: ContentReviewEntityId;
   title: string;
   subtitle?: string | null;
-  content_scope_id: string;
-  current_stage: number;
-  next_due_at: string;
   metadata?: Record<string, unknown>;
   metadata_json?: Record<string, unknown>;
 }
 
-export interface ContentQueueData {
+export interface ReadingReviewWorkspaceItem extends ReviewWorkspaceMediaItem {
+  unit_source_id: string;
+  due_at: string;
+}
+
+export interface ContentReviewWorkspaceItem extends ReviewWorkspaceMediaItem {
+  content_scope_id: string;
+  current_stage: number;
+  next_due_at: string;
+}
+
+export interface ContentQueueData<TItem extends ReviewWorkspaceMediaItem> {
   dueCount: number;
   totalCount: number;
-  items: ContentReviewWorkspaceItem[];
+  items: TItem[];
 }
 
 export interface ReviewWorkspaceData {
   sentence: SentenceQueueData;
-  reading: ContentQueueData;
-  podcast: ContentQueueData;
+  reading: ContentQueueData<ReadingReviewWorkspaceItem>;
+  podcast: ContentQueueData<ContentReviewWorkspaceItem>;
 }
 
 export const REVIEW_MODE_ORDER: ReviewModeId[] = [
@@ -101,8 +109,8 @@ export const selectReviewWorkspaceMode = (
   return getFirstDueMode(data);
 };
 
-export const buildReadingReviewHref = (item: ContentReviewWorkspaceItem) =>
-  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
+export const buildReadingReviewHref = (item: ReadingReviewWorkspaceItem) =>
+  `/reading?source_id=${encodeURIComponent(item.unit_source_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
 
 export const buildReviewWorkspaceTabHref = (mode: ReviewModeId) =>
   `/review?tab=${mode}`;

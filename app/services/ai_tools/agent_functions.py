@@ -4,7 +4,7 @@ Agent Functions for Deepgram Voice Agent
 Provides custom function calling support for the Voice Agent.
 Functions are executed on the backend when the LLM decides to call them.
 
-Reference: docs/voice/deepgram/examples/common/agent_functions.py
+The function schemas sent to Deepgram are defined near the end of this module.
 """
 
 import logging

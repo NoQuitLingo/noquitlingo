@@ -1,6 +1,16 @@
+import { createRef } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Mic, Radio, Sparkles, TriangleAlert } from "lucide-react";
 
+import {
+  ConversationLoopSurface,
+  type ConversationLoopLog,
+  type ConversationLoopStatus,
+  type ConversationLoopSurfaceState,
+} from "../../components/VoiceLab/ConversationLoopSurface";
+import {
+  TTSPanelSurface,
+  type TTSPanelSurfaceState,
+} from "../../components/VoiceLab/TTSPanelSurface";
 import { ScaffoldPanel } from "../../components/voice/ScaffoldPanel";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -13,32 +23,119 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const noop = () => {};
+const audioRef = createRef<HTMLAudioElement>();
+const generatedAudioUrl =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 
-function VoiceStateCard({
-  title,
-  detail,
-  icon: Icon,
-  tone,
-}: {
-  title: string;
-  detail: string;
-  icon: typeof Mic;
-  tone: "idle" | "active" | "error";
-}) {
-  const toneClass =
-    tone === "active"
-      ? "border-action-info-bg/40 bg-action-info-bg/10 text-action-info-bg"
-      : tone === "error"
-        ? "border-status-error-fg/40 bg-status-error-fg/10 text-status-error-fg"
-        : "border-border bg-surface-card text-text-secondary";
+function TTSFixture({ state }: { state: TTSPanelSurfaceState }) {
+  return (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <TTSPanelSurface
+        actions={{
+          changeText: noop,
+          generate: noop,
+          replay: noop,
+        }}
+        audioRef={audioRef}
+        downloadName="storybook-speech.wav"
+        state={state}
+        text="Clear speech depends on rhythm, reductions, and the listener's ability to anticipate meaning from context."
+        textId="storybook-tts-input"
+      />
+    </div>
+  );
+}
+
+const conversationLogs: Record<
+  Exclude<ConversationLoopStatus, "idle">,
+  ConversationLoopLog[]
+> = {
+  recording: [
+    { time: "10:14:02", message: "Started recording...", type: "info" },
+  ],
+  transcribing: [
+    { time: "10:14:02", message: "Started recording...", type: "info" },
+    {
+      time: "10:14:08",
+      message: "Transcribing audio via deepgram...",
+      type: "process",
+    },
+  ],
+  thinking: [
+    {
+      time: "10:14:08",
+      message:
+        'Transcript: "How can I follow fast speech without translating every word?"',
+      type: "success",
+    },
+    { time: "10:14:09", message: "Sending to LLM...", type: "process" },
+  ],
+  synthesizing: [
+    {
+      time: "10:14:09",
+      message:
+        'AI Response: "Listen for stressed content words first, then use context to recover the reduced words."',
+      type: "success",
+    },
+    {
+      time: "10:14:10",
+      message: "Synthesizing audio via the configured product provider...",
+      type: "process",
+    },
+  ],
+  playing: [
+    {
+      time: "10:14:09",
+      message:
+        'AI Response: "Listen for stressed content words first, then use context to recover the reduced words."',
+      type: "success",
+    },
+    { time: "10:14:12", message: "Playing response...", type: "info" },
+  ],
+  error: [
+    {
+      time: "10:14:08",
+      message: "Error: Speech transcription is temporarily unavailable",
+      type: "error",
+    },
+  ],
+};
+
+const transcript =
+  "How can I follow fast speech without translating every word?";
+const response =
+  "Listen for stressed content words first, then use context to recover the reduced words.";
+
+function ConversationFixture({ status }: { status: ConversationLoopStatus }) {
+  const isRecording = status === "recording";
+  const isProcessing =
+    status === "transcribing" ||
+    status === "thinking" ||
+    status === "synthesizing" ||
+    status === "playing";
+  const state: ConversationLoopSurfaceState = {
+    isProcessing,
+    isRecording,
+    logs: status === "idle" ? [] : conversationLogs[status],
+    response: status === "synthesizing" || status === "playing" ? response : "",
+    status,
+    sttProvider: "deepgram",
+    transcript:
+      status === "thinking" || status === "synthesizing" || status === "playing"
+        ? transcript
+        : "",
+  };
 
   return (
-    <div className={`rounded-2xl border p-5 ${toneClass}`}>
-      <div className="flex items-center gap-3">
-        <Icon className="h-5 w-5" />
-        <h3 className="font-serif text-lg font-bold text-text-primary">{title}</h3>
-      </div>
-      <p className="mt-3 text-sm leading-6 text-text-secondary">{detail}</p>
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <ConversationLoopSurface
+        actions={{
+          changeSttProvider: noop,
+          toggleRecording: noop,
+        }}
+        audioPlayerRef={audioRef}
+        state={state}
+      />
     </div>
   );
 }
@@ -52,7 +149,9 @@ export const ScaffoldStates: Story = {
       >
         <StoryGrid>
           <div className="rounded-2xl border border-border bg-surface-raised p-5">
-            <h3 className="text-sm font-semibold text-text-primary">Hidden assistance</h3>
+            <h3 className="text-sm font-semibold text-text-primary">
+              Hidden assistance
+            </h3>
             <ScaffoldPanel
               definition="To respond thoughtfully after listening to the full prompt."
               showDefinition={false}
@@ -63,7 +162,9 @@ export const ScaffoldStates: Story = {
             />
           </div>
           <div className="rounded-2xl border border-border bg-surface-raised p-5">
-            <h3 className="text-sm font-semibold text-text-primary">Definition visible</h3>
+            <h3 className="text-sm font-semibold text-text-primary">
+              Definition visible
+            </h3>
             <ScaffoldPanel
               definition="A concise cue that helps the learner produce a complete spoken response."
               showDefinition
@@ -74,7 +175,9 @@ export const ScaffoldStates: Story = {
             />
           </div>
           <div className="rounded-2xl border border-border bg-surface-raised p-5">
-            <h3 className="text-sm font-semibold text-text-primary">Long bilingual support</h3>
+            <h3 className="text-sm font-semibold text-text-primary">
+              Long bilingual support
+            </h3>
             <ScaffoldPanel
               definition="A longer definition that checks wrapping, spacing, and the way the panel behaves when learners need a more detailed clue before recording."
               showDefinition
@@ -90,37 +193,44 @@ export const ScaffoldStates: Story = {
   ),
 };
 
-export const VoiceLoopStates: Story = {
+export const TTSIdle: Story = {
+  render: () => <TTSFixture state={{ phase: "idle" }} />,
+};
+
+export const TTSGenerating: Story = {
+  render: () => <TTSFixture state={{ phase: "generating" }} />,
+};
+
+export const TTSGeneratedOutput: Story = {
   render: () => (
-    <div className="min-h-screen bg-surface-canvas p-6">
-      <StorySection title="Voice loop states">
-        <StoryGrid>
-          <VoiceStateCard
-            icon={Mic}
-            title="Ready to record"
-            detail="The learner has a prompt and can start speaking."
-            tone="idle"
-          />
-          <VoiceStateCard
-            icon={Radio}
-            title="Listening"
-            detail="Recording is active and the UI needs a clear live state without layout shift."
-            tone="active"
-          />
-          <VoiceStateCard
-            icon={Sparkles}
-            title="Thinking"
-            detail="The answer has been submitted and the coach response is being generated."
-            tone="active"
-          />
-          <VoiceStateCard
-            icon={TriangleAlert}
-            title="Recording unavailable"
-            detail="Microphone permission or browser capture failed."
-            tone="error"
-          />
-        </StoryGrid>
-      </StorySection>
-    </div>
+    <TTSFixture state={{ phase: "ready", audioUrl: generatedAudioUrl }} />
   ),
+};
+
+export const ConversationIdle: Story = {
+  render: () => <ConversationFixture status="idle" />,
+};
+
+export const ConversationRecording: Story = {
+  render: () => <ConversationFixture status="recording" />,
+};
+
+export const ConversationTranscribing: Story = {
+  render: () => <ConversationFixture status="transcribing" />,
+};
+
+export const ConversationThinking: Story = {
+  render: () => <ConversationFixture status="thinking" />,
+};
+
+export const ConversationSynthesizing: Story = {
+  render: () => <ConversationFixture status="synthesizing" />,
+};
+
+export const ConversationPlaying: Story = {
+  render: () => <ConversationFixture status="playing" />,
+};
+
+export const ConversationError: Story = {
+  render: () => <ConversationFixture status="error" />,
 };

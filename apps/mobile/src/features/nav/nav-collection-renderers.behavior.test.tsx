@@ -1,4 +1,5 @@
 import React from "react";
+import { FlatList } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -15,12 +16,18 @@ import NavScreen from "./screens/NavScreen";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const navScreenMocks = vi.hoisted(() => ({
+  currentUser: { id: "user-1" },
   push: vi.fn(),
   replace: vi.fn(),
+  refetchQueries: vi.fn(),
   searchParams: {} as { collection?: string },
   refetch: vi.fn(),
   getComicOcrItemJob: vi.fn(),
   startComicOcrItemJob: vi.fn(),
+  readingCollectionDataEnabled: false,
+  readingHasNextPage: false,
+  readingIsFetchingNextPage: false,
+  fetchNextReadingPage: vi.fn(),
   visualReadingDataEnabled: false,
   sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
   trackEvent: vi.fn(),
@@ -66,7 +73,20 @@ const sourceSummary = {
       ],
     },
     audiobook: { count: 1, previews: [] },
-    "visual-reading": { count: 1, previews: [] },
+    "visual-reading": {
+      count: 1,
+      previews: [
+        {
+          id: "comic:book-one",
+          source_type: "comic",
+          item_id: "book-one",
+          title: "Book One",
+          subtitle: "CBZ",
+          summary: "Image-based story with saved page progress.",
+          stat: "10 pages",
+        },
+      ],
+    },
   },
 };
 
@@ -99,6 +119,28 @@ vi.mock("react-native-safe-area-context", async () => {
   const { createSafeAreaContextMock } =
     await import("../../test/reactNativeTestingMocks");
   return createSafeAreaContextMock(React);
+});
+
+vi.mock("@legendapp/list/react-native", async () => {
+  const React = await import("react");
+  const LegendList = React.forwardRef<unknown, Record<string, any>>(
+    (props, ref) => {
+      const { data, keyExtractor, renderItem, ...rest } = props;
+      return React.createElement(
+        "LegendList",
+        { ...rest, ref },
+        Array.from(data ?? []).map((item, index) =>
+          React.createElement(
+            React.Fragment,
+            { key: keyExtractor?.(item, index) ?? index },
+            renderItem?.({ item, index }),
+          ),
+        ),
+      );
+    },
+  );
+  LegendList.displayName = "LegendList";
+  return { LegendList };
 });
 
 vi.mock("react-native-svg", async () => {
@@ -147,12 +189,20 @@ vi.mock("../visual-reading/comicApi", () => ({
 }));
 
 vi.mock("@lumoralingo/store", () => ({
-  useCurrentUser: () => ({ id: "user-1" }),
+  useCurrentUser: () => navScreenMocks.currentUser,
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({
+    refetchQueries: navScreenMocks.refetchQueries,
+  }),
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
   canOpenSentenceStudySourceMode: () => false,
   hasSentenceStudyCapableUnits: () => false,
+  groupEpubContinueItems: <T extends object>(_records: unknown[], items: T[]) =>
+    items,
   pickRandomPreviewSources: <T,>(items: T[], count: number) =>
     items.slice(0, count),
   releaseQueuedProtectedCovers: vi.fn(),
@@ -176,6 +226,9 @@ vi.mock("./navCoverCache", () => ({
 }));
 
 vi.mock("./queries", () => ({
+  mobileNavQueryKeys: {
+    base: (scopeKey: string) => ["mobile-nav", scopeKey],
+  },
   useMobileNavContinueQuery: () => ({
     data: [],
     error: null,
@@ -188,6 +241,47 @@ vi.mock("./queries", () => ({
     isLoading: false,
     refetch: navScreenMocks.refetch,
   }),
+  useMobileNavReadingSourcesQuery: (
+    _scopeKey: string | null,
+    enabled: boolean,
+  ) => ({
+    data:
+      enabled && navScreenMocks.readingCollectionDataEnabled
+        ? {
+            pages: [
+              {
+                offset: 0,
+                source: {
+                  source_db_id: 901,
+                  source_id: "builtin:reading:local",
+                  source_type: "reading",
+                  title: "Local Reading Library",
+                  items: sourceSummary.collections.reading.previews.map(
+                    (item, index) => ({
+                      item_db_id: index + 1,
+                      item_id: item.item_id,
+                      title: item.title,
+                      item_type: "book",
+                      mode_capabilities: { reading: "native" },
+                      source_format: "epub",
+                    }),
+                  ),
+                  item_count: sourceSummary.collections.reading.count,
+                  items_limit: 36,
+                  items_offset: 0,
+                  has_more_items: false,
+                },
+              },
+            ],
+          }
+        : undefined,
+    error: null,
+    isLoading: Boolean(enabled && !navScreenMocks.readingCollectionDataEnabled),
+    hasNextPage: navScreenMocks.readingHasNextPage,
+    isFetchingNextPage: navScreenMocks.readingIsFetchingNextPage,
+    fetchNextPage: navScreenMocks.fetchNextReadingPage,
+    refetch: navScreenMocks.refetch,
+  }),
   useMobileNavCollectionSourcesQuery: (
     _scopeKey: string | null,
     collectionId: string | null,
@@ -196,28 +290,13 @@ vi.mock("./queries", () => ({
       collectionId === "visual-reading" &&
       navScreenMocks.visualReadingDataEnabled
         ? {
-            subscriptions: [],
-            downloads: [],
-            shelfBySubscription: {},
             podcastFeeds: [],
-            epubCoverByItemId: {},
-            epubCatalogMetaByItemId: {},
-            comicCatalogItems: [
-              {
-                id: "book-one",
-                title: "Book One",
-                format: "cbz",
-                page_count: 10,
-                thumbnail_url: null,
-                metadata: {},
-              },
-            ],
-            sourceSummary: null,
+            sourceSummary,
           }
         : undefined,
     error: null,
     isLoading:
-      Boolean(collectionId) &&
+      Boolean(collectionId && collectionId !== "reading") &&
       !(
         collectionId === "visual-reading" &&
         navScreenMocks.visualReadingDataEnabled
@@ -230,9 +309,9 @@ vi.mock("lucide-react-native", () => {
   const Icon = (props: Record<string, unknown>) =>
     React.createElement("Icon", props);
   return {
-    ArrowLeft: Icon,
     ArrowRight: Icon,
     BookOpen: Icon,
+    ChevronLeft: Icon,
     Compass: Icon,
     Download: Icon,
     Headphones: Icon,
@@ -251,8 +330,14 @@ describe("mobile nav collection renderers", () => {
   beforeEach(() => {
     navScreenMocks.push.mockReset();
     navScreenMocks.replace.mockReset();
+    navScreenMocks.refetchQueries.mockReset();
     navScreenMocks.searchParams = {};
     navScreenMocks.refetch.mockReset();
+    navScreenMocks.readingCollectionDataEnabled = false;
+    navScreenMocks.readingHasNextPage = false;
+    navScreenMocks.readingIsFetchingNextPage = false;
+    navScreenMocks.fetchNextReadingPage.mockReset();
+    navScreenMocks.fetchNextReadingPage.mockResolvedValue(undefined);
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.sourceSummaryOverride = undefined;
     navScreenMocks.getComicOcrItemJob.mockReset();
@@ -334,26 +419,58 @@ describe("mobile nav collection renderers", () => {
   };
 
   it.each([
-    ["Reading Sources", "Loading reading sources"],
-    ["Audiobook Sources", "Loading audiobook sources"],
-    ["Visual Reading", "Loading visual reading sources"],
-  ])("shows %s collection-specific loading", async (title, loadingLabel) => {
-    await renderNavScreen();
+    [
+      "Reading Sources",
+      "Loading reading sources",
+      [
+        "EPUB and PDF books",
+        "Choose an EPUB or PDF, then open its reading workflow.",
+      ],
+    ],
+    [
+      "Audiobook Sources",
+      "Loading audiobook sources",
+      [
+        "Narrated books",
+        "Use one source for casual listening and timeline study.",
+      ],
+    ],
+    [
+      "Visual Reading",
+      "Loading visual reading sources",
+      [
+        "Comics and image stories",
+        "Image-based stories with saved page progress.",
+      ],
+    ],
+  ])(
+    "shows %s collection-specific loading with a title-only header",
+    async (title, loadingLabel, hiddenHeaderCopy) => {
+      await renderNavScreen();
 
-    const collectionCard = await screen.findByText(title);
-    await act(async () => {
-      fireEvent.press(collectionCard);
-    });
+      const collectionCard = await screen.findByText(title);
+      await act(async () => {
+        fireEvent.press(collectionCard);
+      });
 
-    expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
-    expect(screen.queryByLabelText("Loading source collections")).toBeNull();
-    expect(
-      screen.getAllByTestId("nav-source-grid-skeleton-card").length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.queryByTestId("nav-home-collection-skeleton-card"),
-    ).toBeNull();
-  });
+      expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
+      expect(screen.getByLabelText("Back to Home")).toBeTruthy();
+      expect(
+        screen.getByTestId("nav-collection-header").props.className,
+      ).toContain("items-center");
+      expect(screen.queryByText("Back to Collections")).toBeNull();
+      for (const copy of hiddenHeaderCopy) {
+        expect(screen.queryByText(copy)).toBeNull();
+      }
+      expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+      expect(
+        screen.getAllByTestId("nav-source-grid-skeleton-card").length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByTestId("nav-home-collection-skeleton-card"),
+      ).toBeNull();
+    },
+  );
 
   it("opens the Reading Sources collection from the route parameter", async () => {
     navScreenMocks.searchParams = { collection: "reading" };
@@ -362,6 +479,89 @@ describe("mobile nav collection renderers", () => {
 
     expect(screen.getByLabelText("Loading reading sources")).toBeTruthy();
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+  });
+
+  it("restores the Reading Sources scroll position after returning from a book", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    fireEvent.scroll(sourceList, {
+      nativeEvent: { contentOffset: { x: 0, y: 560 } },
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getAllByText("Book One")[0]);
+      await flushNavScreenMount();
+    });
+    expect(screen.getByLabelText("Back to Sources")).toBeTruthy();
+    expect(screen.queryByText("Back to Sources")).toBeNull();
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Back to Sources"));
+      await flushNavScreenMount();
+    });
+
+    expect(screen.UNSAFE_getByType(FlatList).props.contentOffset).toEqual({
+      x: 0,
+      y: 560,
+    });
+  });
+
+  it("loads the next Reading Sources page when the grid reaches the end", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      sourceList.props.onEndReached();
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.fetchNextReadingPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("guards rapid duplicate Reading page fetches", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.fetchNextReadingPage.mockReturnValue(
+      new Promise(() => undefined),
+    );
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      sourceList.props.onEndReached();
+      sourceList.props.onEndReached();
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.fetchNextReadingPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Reading pagination progress while loading the next page", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.readingIsFetchingNextPage = true;
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    expect(screen.getByLabelText("Loading more reading sources")).toBeTruthy();
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      sourceList.props.onEndReached();
+      await flushNavScreenMount();
+    });
+
+    expect(navScreenMocks.fetchNextReadingPage).not.toHaveBeenCalled();
   });
 
   it("routes Podcast Sources to the podcast hub without source skeletons", async () => {
@@ -392,6 +592,9 @@ describe("mobile nav collection renderers", () => {
     expect(screen.queryByText("Explore Collections")).toBeNull();
     expect(screen.getByText("Reading Sources")).toBeTruthy();
     expect(screen.getByText("2 sources")).toBeTruthy();
+    expect(
+      screen.getByTestId("mobile-home-collections").props.className,
+    ).toContain("mt-4");
     expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Book Two").length).toBeGreaterThan(0);
     const readingStrip = screen.getByTestId(
@@ -404,11 +607,17 @@ describe("mobile nav collection renderers", () => {
       screen.getByTestId("mobile-home-collection-header-reading").props
         .className ?? "",
     ).not.toContain("px-4");
+    const readingRail = screen.getByTestId(
+      "mobile-home-collection-rail-reading",
+    );
+    expect(readingRail.props.contentContainerStyle).toEqual(
+      expect.objectContaining({ paddingLeft: 0 }),
+    );
+    expect(readingRail.props.maintainVisibleContentPosition).toBe(false);
+    expect(readingRail.props.initialContainerPoolRatio).toBeUndefined();
     expect(
-      screen.getByTestId("mobile-home-collection-rail-reading").props
-        .contentContainerStyle,
-    ).toEqual(expect.objectContaining({ paddingLeft: 0 }));
-    expect(findAncestorWidth(screen.getByLabelText("Open Book One"))).toBe(112);
+      findAncestorWidth(screen.getAllByLabelText("Open Book One")[0]),
+    ).toBe(112);
     expect(
       screen.getByTestId("mobile-home-collection-strip-podcast").props
         .className,
@@ -463,10 +672,12 @@ describe("mobile nav collection renderers", () => {
 
     await renderNavScreen();
 
-    expect(screen.getByText(/Add an EPUB or reading source/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Add an EPUB for reading and sentence study/i),
+    ).toBeTruthy();
     expect(screen.getByText(/Find a podcast channel/i)).toBeTruthy();
     expect(screen.getByText(/Add an audiobook/i)).toBeTruthy();
-    expect(screen.getByText(/Add PDFs, comics, or image-page EPUBs/i)).toBeTruthy();
+    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeTruthy();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {
@@ -668,7 +879,7 @@ describe("mobile nav collection renderers", () => {
     await renderNavScreen();
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Open Book One"));
+      fireEvent.press(screen.getAllByLabelText("Open Book One")[0]);
       await flushNavScreenMount();
     });
 
@@ -689,7 +900,6 @@ describe("mobile nav collection renderers", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
     });
-    fireEvent.press(screen.getByLabelText("Actions for Book One"));
     const ocrButton = screen.getByLabelText("Start OCR for Book One");
     expect(ocrButton.props.style).toMatchObject({
       backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),

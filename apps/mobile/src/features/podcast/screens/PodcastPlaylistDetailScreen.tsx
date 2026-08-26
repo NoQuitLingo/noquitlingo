@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   View,
   Text,
   TouchableOpacity,
@@ -51,6 +50,8 @@ import {
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
+import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
@@ -175,19 +176,21 @@ export default function PodcastPlaylistDetailScreen() {
           getEpisodeMembershipKey(orderedEpisodeIds);
         if (removedCount > 0) {
           setPlaylist(prunedPlaylist);
-          Alert.alert(
-            "Playlist updated",
-            `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed.`,
-          );
+          showNativeNotice({
+            title: "Playlist updated",
+            message: `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed.`,
+            tone: "info",
+          });
         }
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error) {
-        Alert.alert(
-          "Unable to load playlist",
-          error instanceof Error
-            ? error.message
-            : "Could not load playlist episodes.",
-        );
+        void showNativeAlert({
+          title: "Unable to load playlist",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Could not load playlist episodes.",
+        });
       } finally {
         setItemsLoading(false);
       }
@@ -212,12 +215,13 @@ export default function PodcastPlaylistDetailScreen() {
           current.filter((item) => item.episode.id !== episodeId),
         );
       } catch (error) {
-        Alert.alert(
-          "Remove failed",
-          error instanceof Error
-            ? error.message
-            : "Could not remove this episode.",
-        );
+        void showNativeAlert({
+          title: "Remove failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Could not remove this episode.",
+        });
       }
     },
     [playlist],
@@ -240,12 +244,13 @@ export default function PodcastPlaylistDetailScreen() {
       setRenameValue(renamedPlaylist.name);
       setIsEditingName(false);
     } catch (error) {
-      Alert.alert(
-        "Rename failed",
-        error instanceof Error
-          ? error.message
-          : "Could not rename this playlist.",
-      );
+      void showNativeAlert({
+        title: "Rename failed",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Could not rename this playlist.",
+      });
     } finally {
       setIsRenaming(false);
     }
@@ -311,12 +316,13 @@ export default function PodcastPlaylistDetailScreen() {
           getEpisodeMembershipKey(restoredEpisodeIds);
         setPlaylist(restoredPlaylist);
         setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
-        Alert.alert(
-          "Reorder failed",
-          error instanceof Error
-            ? error.message
-            : "Could not reorder this episode.",
-        );
+        void showNativeAlert({
+          title: "Reorder failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Could not reorder this episode.",
+        });
       } finally {
         reorderInFlightRef.current = false;
         setIsReordering(false);

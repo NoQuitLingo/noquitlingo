@@ -37,20 +37,44 @@ export function buildPodcastEpisodeArtworkPath(
   return `/api/podcast/episode/${episodeId}/artwork?variant=${variant}`;
 }
 
-export interface ItunesSearchResult {
-  itunes_id?: number;
-  title: string;
-  author?: string;
-  rss_url?: string;
-  artwork_url?: string;
-  genre?: string;
-  episode_count?: number;
-  is_subscribed: boolean;
+export interface PodcastDiscoveryCategory {
+  slug: string;
+  name: string;
 }
 
+export interface PodcastArtworkResource {
+  thumbnail_url?: string | null;
+  image_url?: string | null;
+  version?: string | null;
+}
+
+export interface PodcastDiscoveryEntry {
+  title: string;
+  rss_url: string;
+  author?: string | null;
+  artwork_url?: string | null;
+  artwork?: PodcastArtworkResource | null;
+  description?: string | null;
+  categories: PodcastDiscoveryCategory[];
+  language?: string | null;
+  episode_count?: number | null;
+  explicit?: boolean | null;
+  is_subscribed: boolean;
+  /** @deprecated Discovery identity is rss_url. */
+  itunes_id?: number | null;
+  /** @deprecated Use categories. */
+  genre?: string | null;
+}
+
+/** @deprecated Use PodcastDiscoveryEntry. Keep legacy callers permissive. */
+export type ItunesSearchResult = Partial<PodcastDiscoveryEntry> &
+  Pick<PodcastDiscoveryEntry, "title">;
+
 export interface PodcastCategory {
-  id: string;
+  slug: string;
   name: string;
+  /** @deprecated Use slug. */
+  id: string;
 }
 
 export interface PodcastFeed {
@@ -69,6 +93,7 @@ export interface PodcastEpisode {
   id: number;
   guid: string;
   title: string;
+  feed_title?: string;
   description?: string;
   audio_url: string;
   duration_seconds?: number;
@@ -88,6 +113,7 @@ export interface FeedDetailResponse {
 }
 
 export interface PodcastPlayerSegment {
+  type: "audio_segment";
   text: string;
   start_time: number;
   end_time: number;
@@ -195,10 +221,7 @@ export interface StartMobileTranscriptionJobOptions {
 
 export type ListeningMode = "normal" | "intensive";
 
-export type PodcastEpisodeProgressFilter =
-  | "all"
-  | "unfinished"
-  | "finished";
+export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
 
 export interface PodcastPlaybackSourceOrder {
   progress_filter?: PodcastEpisodeProgressFilter;
@@ -287,10 +310,7 @@ function normalizePlaybackSourceOrder(context: PodcastPlaybackContext) {
   if (!sourceOrder) return undefined;
 
   const payload: PodcastPlaybackSourceOrder = {};
-  if (
-    sourceOrder.progress_filter &&
-    sourceOrder.progress_filter !== "all"
-  ) {
+  if (sourceOrder.progress_filter && sourceOrder.progress_filter !== "all") {
     payload.progress_filter = sourceOrder.progress_filter;
   }
   const query = sourceOrder.query?.trim();
@@ -417,6 +437,23 @@ interface EpisodeBatchItem {
   };
 }
 
+function withPodcastFeedTitle(
+  episode: PodcastEpisode,
+  feed?: { title?: string | null } | null,
+): PodcastEpisode {
+  const feedTitle = feed?.title?.trim();
+  return feedTitle ? { ...episode, feed_title: feedTitle } : episode;
+}
+
+function withCurrentListFeedTitle(
+  item: PodcastCurrentListItem,
+): PodcastCurrentListItem {
+  return {
+    ...item,
+    episode: withPodcastFeedTitle(item.episode, item.feed),
+  };
+}
+
 function parseApiErrorMessage(text: string, fallback: string) {
   if (!text) return fallback;
   try {
@@ -440,9 +477,9 @@ export const podcastApi = {
     if (category) {
       params.set("category", category);
     }
-    return apiGet(
-      `/api/podcast/search?${params.toString()}`,
-    ) as Promise<ItunesSearchResult[]>;
+    return apiGet(`/api/podcast/search?${params.toString()}`) as Promise<
+      PodcastDiscoveryEntry[]
+    >;
   },
 
   async getTrending(limit = 20, category?: string | null) {
@@ -451,7 +488,7 @@ export const podcastApi = {
       params.set("category", category);
     }
     return apiGet(`/api/podcast/trending?${params.toString()}`) as Promise<
-      ItunesSearchResult[]
+      PodcastDiscoveryEntry[]
     >;
   },
 
@@ -481,9 +518,15 @@ export const podcastApi = {
     if (progressFilter !== "all") {
       params.set("progress_filter", progressFilter);
     }
-    return apiGet(
+    const detail = (await apiGet(
       `/api/podcast/feed/${feedId}?${params.toString()}`,
-    ) as Promise<FeedDetailResponse>;
+    )) as FeedDetailResponse;
+    return {
+      ...detail,
+      episodes: detail.episodes.map((episode) =>
+        withPodcastFeedTitle(episode, detail.feed),
+      ),
+    };
   },
 
   async getEpisode(episodeId: number) {
@@ -496,15 +539,19 @@ export const podcastApi = {
     // Backend returns nested {episode: {...}, feed: {...}}
     const item = data[0] as EpisodeBatchItem;
     return {
-      ...item.episode,
+      ...withPodcastFeedTitle(item.episode, item.feed),
       image_url: item.episode.image_url || item.feed?.image_url || undefined,
     } as PodcastEpisode;
   },
 
   async getEpisodesBatch(episodeIds: number[]) {
-    return apiPost("/api/podcast/episodes/batch", {
+    const items = (await apiPost("/api/podcast/episodes/batch", {
       episode_ids: episodeIds,
-    }) as Promise<EpisodeBatchItem[]>;
+    })) as EpisodeBatchItem[];
+    return items.map((item) => ({
+      ...item,
+      episode: withPodcastFeedTitle(item.episode, item.feed),
+    }));
   },
 
   async preview(rssUrl: string) {
@@ -622,13 +669,18 @@ export const podcastApi = {
   },
 
   async renamePlaylist(playlistId: string, name: string) {
-    return apiPatch(`/api/podcast/playlists/${encodeURIComponent(playlistId)}`, {
-      name,
-    }) as Promise<PodcastPlaylist>;
+    return apiPatch(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
+      {
+        name,
+      },
+    ) as Promise<PodcastPlaylist>;
   },
 
   async deletePlaylist(playlistId: string) {
-    return apiDelete(`/api/podcast/playlists/${encodeURIComponent(playlistId)}`);
+    return apiDelete(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
+    );
   },
 
   async importPlaylists(playlists: PodcastPlaylist[]) {
@@ -719,9 +771,10 @@ export const podcastApi = {
     return response.json() as Promise<PodcastTranscriptionJobResponse>;
   },
 
-  async getPlayerContent(episodeId: number) {
+  async getPlayerContent(episodeId: number, options?: RequestInit) {
     return apiGet(
       `/api/content/player/podcast/${episodeId}`,
+      options,
     ) as Promise<PodcastPlayerBundle>;
   },
 
@@ -756,47 +809,56 @@ export const podcastApi = {
     episodeId: number,
     payload: PodcastCompletionSyncPayload,
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/position/completion-sync`, {
-      sync_kind: "completion",
-      is_finished: true,
-      position_seconds: payload.position_seconds,
-      duration_seconds: payload.duration_seconds,
-      timestamp: payload.timestamp,
-      device_id: payload.device_id,
-      device_type: payload.device_type ?? "mobile",
-      playback_rate: payload.playback_rate ?? 1,
-    }) as Promise<PositionSyncResponse>;
+    return apiPost(
+      `/api/podcast/episode/${episodeId}/position/completion-sync`,
+      {
+        sync_kind: "completion",
+        is_finished: true,
+        position_seconds: payload.position_seconds,
+        duration_seconds: payload.duration_seconds,
+        timestamp: payload.timestamp,
+        device_id: payload.device_id,
+        device_type: payload.device_type ?? "mobile",
+        playback_rate: payload.playback_rate ?? 1,
+      },
+    ) as Promise<PositionSyncResponse>;
   },
 
   async repairPositionConditional(
     episodeId: number,
     payload: PodcastProgressRepairPayload,
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/position/progress-repair`, {
-      sync_kind: "progress_repair",
-      position_seconds: payload.position_seconds,
-      duration_seconds: payload.duration_seconds,
-      device_id: payload.device_id,
-      device_type: payload.device_type ?? "mobile",
-      playback_rate: payload.playback_rate ?? 1,
-      progress_update_policy: "repair_if_unchanged",
-      expected: payload.expected,
-    }) as Promise<PositionSyncResponse>;
+    return apiPost(
+      `/api/podcast/episode/${episodeId}/position/progress-repair`,
+      {
+        sync_kind: "progress_repair",
+        position_seconds: payload.position_seconds,
+        duration_seconds: payload.duration_seconds,
+        device_id: payload.device_id,
+        device_type: payload.device_type ?? "mobile",
+        playback_rate: payload.playback_rate ?? 1,
+        progress_update_policy: "repair_if_unchanged",
+        expected: payload.expected,
+      },
+    ) as Promise<PositionSyncResponse>;
   },
 
   async recordNativeListeningCatchup(
     episodeId: number,
     payload: NativeListeningCatchupPayload,
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/listening/native-catchup`, {
-      sync_kind: "native_listening_catchup",
-      idempotency_key: payload.idempotency_key,
-      from_position_seconds: payload.from_position_seconds,
-      to_position_seconds: payload.to_position_seconds,
-      occurred_at: payload.occurred_at,
-      playback_rate: payload.playback_rate ?? 1,
-      listening_mode: payload.listening_mode ?? "normal",
-    }) as Promise<NativeListeningCatchupResponse>;
+    return apiPost(
+      `/api/podcast/episode/${episodeId}/listening/native-catchup`,
+      {
+        sync_kind: "native_listening_catchup",
+        idempotency_key: payload.idempotency_key,
+        from_position_seconds: payload.from_position_seconds,
+        to_position_seconds: payload.to_position_seconds,
+        occurred_at: payload.occurred_at,
+        playback_rate: payload.playback_rate ?? 1,
+        listening_mode: payload.listening_mode ?? "normal",
+      },
+    ) as Promise<NativeListeningCatchupResponse>;
   },
 
   // Session Management
@@ -806,7 +868,10 @@ export const podcastApi = {
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
     ) {
-      const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
+      const contextPayload = toSessionPlaybackPayload(
+        episodeId,
+        playbackContext,
+      );
       return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,
@@ -815,14 +880,27 @@ export const podcastApi = {
     },
 
     async getCurrentList(limit = 20) {
-      return apiGet(`/api/podcast/current-list?limit=${limit}`) as Promise<PodcastCurrentListResponse>;
+      const list = (await apiGet(
+        `/api/podcast/current-list?limit=${limit}`,
+      )) as PodcastCurrentListResponse;
+      return {
+        ...list,
+        current_episode: withCurrentListFeedTitle(list.current_episode),
+        upcoming: list.upcoming.map(withCurrentListFeedTitle),
+        ...(list.items
+          ? { items: list.items.map(withCurrentListFeedTitle) }
+          : {}),
+      };
     },
 
     async getCurrentListNext(finishedEpisodeId?: number) {
       const suffix = finishedEpisodeId
         ? `?finished_episode_id=${finishedEpisodeId}`
         : "";
-      return apiGet(`/api/podcast/current-list/next${suffix}`) as Promise<PodcastCurrentListItem | null>;
+      const item = (await apiGet(
+        `/api/podcast/current-list/next${suffix}`,
+      )) as PodcastCurrentListItem | null;
+      return item ? withCurrentListFeedTitle(item) : null;
     },
 
     async ingestV2(payload: ListeningSnapshotIngestV2Request) {

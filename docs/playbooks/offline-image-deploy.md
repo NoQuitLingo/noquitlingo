@@ -1,81 +1,77 @@
 ---
 name: offline-image-deploy
-description: Use when deploying to servers with unstable network by building the app image locally, transferring it over SCP/rsync, loading it on the server, and running compose without server-side builds.
+description: Deploy locally built App and Gateway images to a single Linux host over SSH without a registry.
 ---
 
-# offline-image-deploy
+# Offline Image Deploy
 
-Deploy without server-side image builds. Build once on a stable machine, transfer the image artifact, load it on the server, then run `deploy/scripts/deploy.sh` in no-build mode.
+The local-image transport uses one gzip-compressed `docker save` archive plus a
+small Release descriptor. It does not create an all-in-one Bundle and does not
+transfer PostgreSQL on ordinary updates.
 
-## When to Use
+Use an authenticated transport such as SSH. Treat the manifest/bootstrap pair
+as trusted Release metadata and transfer the two files generated together.
 
-- Production server frequently times out on `apt`, `pip`, or `uv` during Docker build.
-- You can SSH/SCP into the server.
-- You need predictable, repeatable releases with minimal server network dependency.
+See [Single-host Deployment](self-host-release.md) for lifecycle and data
+ownership contracts.
 
-## Required Config (Server)
+## Build
 
-In `deploy/.env.build`:
-
-```env
-DEPLOY_BUILD_ON_SERVER=false
-DEPLOY_APP_IMAGE=deploy-app
-DEPLOY_APP_TAG=latest
-DEPLOY_RUNTIME_ENV_FILE=.env
+```powershell
+./scripts/build-self-host-release.ps1 `
+  -Version v0.2.0 `
+  -Platform linux/amd64 `
+  -PreviousManifest previous-release-manifest.json
 ```
 
-If you use custom tags (for example `lumoralingo/app:prod`), keep local build tag and server config identical.
+Output:
 
-## Local: Build and Export
+```text
+dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
+  release-manifest.json
+  release-bootstrap.env
+  images/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+```
 
-Build for server architecture (Linux amd64 typical):
+## Install Runtime
+
+Copy the small host Runtime once, or whenever `runtime-version` changes:
 
 ```bash
-docker buildx build --platform linux/amd64 -t deploy-app:latest --load .
+scp -r deploy/self-host root@<server-ip>:/root/lumora-runtime
+ssh root@<server-ip> \
+  'bash /root/lumora-runtime/install-runtime.sh /root/lumora-runtime'
 ```
 
-Export image archive:
+## Transfer And Install
 
 ```bash
-docker save deploy-app:latest | zstd -T0 -19 -o deploy-app_latest.tar.zst
+scp \
+  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/release-{manifest.json,bootstrap.env} \
+  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/images/*.tar.gz \
+  root@<server-ip>:/root/lumora-release/
 ```
 
-Transfer to server:
+On first install:
 
 ```bash
-scp deploy-app_latest.tar.zst root@<server-ip>:/root/
+cp /root/lumora-runtime/.env.example /root/lumora.env
+# Configure secrets and absolute protected-data paths.
+sudo lumora install /root/lumora-release/release-manifest.json \
+  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
+  --env-file /root/lumora.env
+sudo lumora status
 ```
 
-## Server: Load and Deploy
-
-Load archive:
+For update:
 
 ```bash
-zstd -dc /root/deploy-app_latest.tar.zst | docker load
+sudo lumora update /root/lumora-release/release-manifest.json \
+  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+sudo lumora status
 ```
 
-Deploy (no build):
-
-```bash
-cd ~/Desktop/nce-english-practices/deploy
-./scripts/deploy.sh
-```
-
-`deploy.sh` defaults to no-build mode and validates that `${DEPLOY_APP_IMAGE}:${DEPLOY_APP_TAG}` exists locally.
-
-## Verification
-
-```bash
-docker compose --env-file .env config --images
-docker compose --env-file .env ps
-./scripts/health-check.sh
-```
-
-## Rollback
-
-Keep prior image archives (or local tags). To roll back:
-
-1. Load previous archive with `docker load`
-2. Run `./scripts/deploy.sh`
-
-No server rebuild is required for rollback.
+`lumora` loads the archive once and verifies the loaded App/Gateway image IDs
+against the manifest. Future registry transport uses the same manifest and
+lifecycle commands while omitting `--image-archive`. `install` is only for an
+empty host; every later App Release uses `update`.

@@ -1,18 +1,31 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react-native/pure";
+import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const routerMocks = vi.hoisted(() => ({
+  dismissTo: vi.fn(),
   params: { tab: "downloads" } as Record<string, string | undefined>,
   push: vi.fn(),
   setParams: vi.fn(),
 }));
 
 const podcastDiscoveryMocks = vi.hoisted(() => ({
-  categories: [] as Array<{ id: string; name: string }>,
+  categories: [] as Array<{ id: string; slug: string; name: string }>,
   searchLimit: null as number | null,
   trending: [] as Array<Record<string, unknown>>,
   trendingLimit: null as number | null,
+}));
+
+const podcastHomeMocks = vi.hoisted(() => ({
+  focusEffects: new Set<() => void | (() => void)>(),
+  getRecentlyPlayed: vi.fn(),
+  refetchSubscriptions: vi.fn(),
 }));
 
 vi.hoisted(() => {
@@ -21,14 +34,17 @@ vi.hoisted(() => {
 
 vi.mock("react-native", async () => {
   const ReactModule = (await import("react")).default;
-  const { createHostComponent, createReactNativeMock } = await import(
-    "../../test/reactNativeTestingMocks"
-  );
+  const { createHostComponent, createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(ReactModule);
   const unset = Symbol("unset");
 
   const renderOptionalComponent = (
-    component: React.ComponentType<unknown> | React.ReactElement | null | undefined,
+    component:
+      | React.ComponentType<unknown>
+      | React.ReactElement
+      | null
+      | undefined,
   ) => {
     if (!component) return null;
     return typeof component === "function"
@@ -85,10 +101,21 @@ vi.mock("expo-router", async () => {
   const ReactModule = (await import("react")).default;
   return {
     useFocusEffect: (callback: () => void | (() => void)) => {
-      ReactModule.useEffect(callback, [callback]);
+      const callbackRef = ReactModule.useRef(callback);
+      callbackRef.current = callback;
+      ReactModule.useEffect(() => {
+        const invoke = () => callbackRef.current();
+        podcastHomeMocks.focusEffects.add(invoke);
+        const cleanup = invoke();
+        return () => {
+          podcastHomeMocks.focusEffects.delete(invoke);
+          if (typeof cleanup === "function") cleanup();
+        };
+      }, []);
     },
     useLocalSearchParams: () => routerMocks.params,
     useRouter: () => ({
+      dismissTo: routerMocks.dismissTo,
       push: routerMocks.push,
       setParams: routerMocks.setParams,
     }),
@@ -115,10 +142,7 @@ vi.mock("@lumoralingo/shared", () => ({
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
   }),
-  usePodcastSearch: (
-    _query: string,
-    options: { limit?: number } = {},
-  ) => {
+  usePodcastSearch: (_query: string, options: { limit?: number } = {}) => {
     podcastDiscoveryMocks.searchLimit = options.limit ?? null;
     return { results: [], isLoading: false, error: null };
   },
@@ -126,7 +150,7 @@ vi.mock("@lumoralingo/shared", () => ({
     feeds: [],
     isLoading: false,
     error: null,
-    refetch: vi.fn(),
+    refetch: podcastHomeMocks.refetchSubscriptions,
   }),
   useTrendingPodcasts: (limit: number) => {
     podcastDiscoveryMocks.trendingLimit = limit;
@@ -140,7 +164,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("@lumoralingo/api", () => ({
   podcastApi: {
     getEpisodesBatch: vi.fn(async () => []),
-    getRecentlyPlayed: vi.fn(() => new Promise<never>(() => undefined)),
+    getRecentlyPlayed: podcastHomeMocks.getRecentlyPlayed,
   },
 }));
 
@@ -155,11 +179,13 @@ vi.mock("@lumoralingo/store", () => {
     isBuffering: false,
     isPlaying: false,
   };
-  const useDownloadStore = (selector?: (state: typeof downloadState) => unknown) =>
-    selector ? selector(downloadState) : downloadState;
+  const useDownloadStore = (
+    selector?: (state: typeof downloadState) => unknown,
+  ) => (selector ? selector(downloadState) : downloadState);
   useDownloadStore.getState = () => downloadState;
-  const usePodcastStore = (selector?: (state: typeof podcastState) => unknown) =>
-    selector ? selector(podcastState) : podcastState;
+  const usePodcastStore = (
+    selector?: (state: typeof podcastState) => unknown,
+  ) => (selector ? selector(podcastState) : podcastState);
 
   return {
     selectCurrentEpisode: (state: typeof podcastState) => state.currentEpisode,
@@ -203,7 +229,11 @@ vi.mock("../../services/DownloadService", () => ({
 
 vi.mock("../../utils/podcastPlaylists", () => ({
   addEpisodeToPlaylist: vi.fn(async () => undefined),
-  createPlaylist: vi.fn(async () => ({ id: "playlist-1", name: "Playlist", items: [] })),
+  createPlaylist: vi.fn(async () => ({
+    id: "playlist-1",
+    name: "Playlist",
+    items: [],
+  })),
   deletePlaylist: vi.fn(async () => undefined),
   getPlaylists: vi.fn(() => new Promise<never>(() => undefined)),
 }));
@@ -220,7 +250,7 @@ vi.mock("../../utils/podcastFeedAccess", () => ({
 vi.mock("../../navigation/routes", () => ({
   mobileRoutes: {
     podcastFromNavSource: () => "/podcast?from=nav&collection=podcast",
-    tabHome: () => "/",
+    tabHome: () => "/(tabs)/nav",
   },
 }));
 
@@ -269,12 +299,111 @@ import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 describe("PodcastHomeScreen FlatList layout", () => {
   beforeEach(() => {
     routerMocks.params = { tab: "downloads" };
+    routerMocks.dismissTo.mockClear();
     routerMocks.push.mockClear();
     routerMocks.setParams.mockClear();
     podcastDiscoveryMocks.categories = [];
     podcastDiscoveryMocks.searchLimit = null;
     podcastDiscoveryMocks.trending = [];
     podcastDiscoveryMocks.trendingLimit = null;
+    podcastHomeMocks.focusEffects.clear();
+    podcastHomeMocks.getRecentlyPlayed.mockReset();
+    podcastHomeMocks.getRecentlyPlayed.mockImplementation(
+      () => new Promise<never>(() => undefined),
+    );
+    podcastHomeMocks.refetchSubscriptions.mockReset();
+    podcastHomeMocks.refetchSubscriptions.mockResolvedValue(undefined);
+  });
+
+  it("refreshes Continue Listening when the library regains focus", async () => {
+    routerMocks.params = {};
+    podcastHomeMocks.getRecentlyPlayed
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 42,
+            title: "Newly advanced episode",
+            duration_seconds: 600,
+            position_seconds: 30,
+            is_finished: false,
+          },
+          feed: { id: 7, title: "Test Feed" },
+        },
+      ]);
+
+    render(<PodcastHomeScreen />);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      for (const focusEffect of podcastHomeMocks.focusEffects) {
+        focusEffect();
+      }
+      await Promise.resolve();
+    });
+
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Newly advanced episode")).toBeTruthy();
+  });
+
+  it("keeps Continue Listening visible until a library refresh replaces it", async () => {
+    routerMocks.params = {};
+    let resolveRefresh: ((value: unknown[]) => void) | undefined;
+    podcastHomeMocks.getRecentlyPlayed
+      .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 42,
+            title: "Previously loaded episode",
+            duration_seconds: 600,
+            position_seconds: 30,
+            is_finished: false,
+          },
+          feed: { id: 7, title: "Existing Feed" },
+        },
+      ])
+      .mockImplementationOnce(
+        () =>
+          new Promise<unknown[]>((resolve) => {
+            resolveRefresh = resolve;
+          }),
+      );
+
+    render(<PodcastHomeScreen />);
+    expect(await screen.findByText("Previously loaded episode")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Refresh podcast library"));
+      await Promise.resolve();
+    });
+
+    expect(podcastHomeMocks.refetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Previously loaded episode")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+
+    await act(async () => {
+      resolveRefresh?.([
+        {
+          episode: {
+            id: 43,
+            title: "Manually refreshed episode",
+            duration_seconds: 600,
+            position_seconds: 45,
+            is_finished: false,
+          },
+          feed: { id: 8, title: "Refresh Feed" },
+        },
+      ]);
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText("Previously loaded episode")).toBeNull();
+    expect(await screen.findByText("Manually refreshed episode")).toBeTruthy();
   });
 
   it("remounts the list when switching from downloads to the library grid", async () => {
@@ -287,11 +416,44 @@ describe("PodcastHomeScreen FlatList layout", () => {
     });
   });
 
+  it("returns nav podcast sources through the compact header arrow", () => {
+    routerMocks.params = { from: "nav", collection: "podcast" };
+
+    render(<PodcastHomeScreen />);
+
+    expect(screen.queryByText("Back to Podcast Source")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Back to Home"));
+    expect(routerMocks.dismissTo).toHaveBeenCalledWith("/(tabs)/nav");
+    expect(routerMocks.push).not.toHaveBeenCalled();
+  });
+
+  it("switches favorite views without a black selected border", () => {
+    routerMocks.params = { tab: "favorites" };
+
+    render(<PodcastHomeScreen />);
+
+    const byFavoriteTime = screen.getByLabelText("By favorite time");
+    const groupByChannel = screen.getByLabelText("Group by channel");
+    expect(byFavoriteTime.props.accessibilityState.selected).toBe(true);
+    expect(StyleSheet.flatten(byFavoriteTime.props.style).borderColor).toBe(
+      "transparent",
+    );
+    expect(groupByChannel.props.accessibilityState.selected).toBe(false);
+
+    fireEvent.press(groupByChannel);
+
+    const selectedGroupByChannel = screen.getByLabelText("Group by channel");
+    expect(selectedGroupByChannel.props.accessibilityState.selected).toBe(true);
+    expect(
+      StyleSheet.flatten(selectedGroupByChannel.props.style).borderColor,
+    ).toBe("transparent");
+  });
+
   it("matches web discovery structure without duplicate footer actions", () => {
     routerMocks.params = { tab: "search" };
     podcastDiscoveryMocks.categories = [
-      { id: "1304", name: "Education" },
-      { id: "1318", name: "Technology" },
+      { id: "education", slug: "education", name: "Education" },
+      { id: "technology", slug: "technology", name: "Technology" },
     ];
     podcastDiscoveryMocks.trending = [
       {
@@ -301,6 +463,7 @@ describe("PodcastHomeScreen FlatList layout", () => {
         episode_count: 88,
         is_subscribed: false,
         rss_url: "https://example.com/slow-english.xml",
+        categories: [],
       },
     ];
 
@@ -309,9 +472,7 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.getByText("Trending Podcasts")).toBeTruthy();
     expect(screen.getByText("All")).toBeTruthy();
     expect(screen.getByText("Education")).toBeTruthy();
-    expect(
-      screen.getByLabelText("Subscribe to Slow English Lab"),
-    ).toBeTruthy();
+    expect(screen.getByLabelText("Subscribe to Slow English Lab")).toBeTruthy();
     expect(screen.queryByText("Import OPML")).toBeNull();
     expect(screen.getAllByText("Downloads")).toHaveLength(1);
     expect(podcastDiscoveryMocks.trendingLimit).toBe(100);

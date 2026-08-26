@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +14,6 @@ import SourceLibraryView from "./SourceLibraryView";
 const sourcesApiMocks = vi.hoisted(() => ({
   getLocalSourceLibrary: vi.fn(),
   getContentIndexStatus: vi.fn(),
-  listDownloads: vi.fn(),
   openItem: vi.fn(),
   refreshContentIndex: vi.fn(),
 }));
@@ -105,14 +110,15 @@ const localReadingLibraryWithCollections = () => ({
 
 function LocationProbe() {
   const location = useLocation();
-  return <output data-testid="current-location">{`${location.pathname}${location.search}`}</output>;
+  return (
+    <output data-testid="current-location">{`${location.pathname}${location.search}`}</output>
+  );
 }
 
 describe("SourceLibraryView", () => {
   beforeEach(() => {
     sourcesApiMocks.getLocalSourceLibrary.mockReset();
     sourcesApiMocks.getContentIndexStatus.mockReset();
-    sourcesApiMocks.listDownloads.mockReset();
     sourcesApiMocks.openItem.mockReset();
     sourcesApiMocks.refreshContentIndex.mockReset();
     routerMocks.navigate.mockReset();
@@ -128,8 +134,10 @@ describe("SourceLibraryView", () => {
       last_error: null,
       stats: {},
     });
-    sourcesApiMocks.listDownloads.mockResolvedValue({ items: [] });
-    sourcesApiMocks.openItem.mockResolvedValue({ path: "/reading", query: { book_id: "local-book" } });
+    sourcesApiMocks.openItem.mockResolvedValue({
+      path: "/reading",
+      query: { book_id: "local-book" },
+    });
     sourcesApiMocks.refreshContentIndex.mockResolvedValue({
       schema_version: "1.0",
       scope: "reading",
@@ -151,7 +159,10 @@ describe("SourceLibraryView", () => {
               item_id: "local-book",
               title: "Local Book",
               item_type: "book",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               resources: { native: [{ download_url: "/local-book.epub" }] },
             },
           ],
@@ -181,7 +192,7 @@ describe("SourceLibraryView", () => {
         {
           source_id: "builtin:audiobook:local",
           source_type: "audiobook",
-          title: "Local Audiobook Library",
+          title: "Audiobook Library",
           summary: "Local audiobooks",
           items: [
             {
@@ -211,13 +222,19 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("heading", { name: "Local Library" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Local Library" }),
+    ).toBeVisible();
     expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
 
-    const sourceSwitcher = screen.getByRole("group", { name: /source shelves/i });
+    const sourceSwitcher = screen.getByRole("group", {
+      name: /source shelves/i,
+    });
     expect(sourceSwitcher).toBeVisible();
     expect(sourceSwitcher.className).not.toContain("grid-cols-3");
-    expect(screen.queryByRole("tablist", { name: /source shelves/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tablist", { name: /source shelves/i }),
+    ).not.toBeInTheDocument();
 
     const booksButton = screen.getByRole("button", { name: /books/i });
     expect(booksButton).toBeVisible();
@@ -249,21 +266,58 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.queryByText("Open In")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/downloaded|local source/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Reading" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/downloaded|local source/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Reading" }),
+    ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Open Local Book details" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open Local Book details" }),
+    );
 
-    expect(screen.getByRole("button", { name: /back to library/i })).toBeVisible();
+    const backButton = screen.getByRole("button", {
+      name: /back to library/i,
+    });
+    const detailHeader = screen
+      .getByRole("heading", { name: "Local Book" })
+      .closest("header");
+
+    expect(backButton).toBeVisible();
+    expect(backButton.closest("header")).toBeNull();
+    expect(detailHeader).not.toBeNull();
+    expect(
+      within(detailHeader as HTMLElement).getByRole("heading", {
+        name: "Local Book",
+      }),
+    ).toBeVisible();
+    const detailSummary = screen.getByText(
+      "Local library item ready for learning.",
+    );
+    expect(detailSummary).toBeVisible();
+    expect(detailSummary.parentElement).toBe(detailHeader);
+    expect(screen.queryByText("Back to Library")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Study Modes" })).toBeVisible();
+
     await user.click(screen.getByRole("button", { name: /Sentence Study/i }));
 
     expect(sourcesApiMocks.openItem).toHaveBeenCalledWith(11, "sentence_study");
     await waitFor(() =>
-      expect(routerMocks.navigate).toHaveBeenCalledWith("/reading?book_id=local-book"),
+      expect(routerMocks.navigate).toHaveBeenCalledWith(
+        "/reading?book_id=local-book",
+      ),
     );
+
+    await user.click(backButton);
+
+    expect(
+      screen.getByRole("heading", { name: "Local Library" }),
+    ).toBeVisible();
   });
 
   it("opens local comic items directly in the visual reader", async () => {
@@ -279,9 +333,14 @@ describe("SourceLibraryView", () => {
     await user.click(screen.getByRole("button", { name: /comics/i }));
     await user.click(screen.getByRole("button", { name: "Open Comic One" }));
 
-    expect(sourcesApiMocks.openItem).not.toHaveBeenCalledWith(13, expect.anything());
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalledWith(
+      13,
+      expect.anything(),
+    );
     expect(routerMocks.navigate).toHaveBeenCalledWith("/comic/comic-one");
-    expect(screen.queryByRole("heading", { name: "Study Modes" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Study Modes" }),
+    ).not.toBeInTheDocument();
   });
 
   it("filters local shelf items by library collection", async () => {
@@ -362,9 +421,13 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
-    expect(screen.getByRole("group", { name: /library collections/i })).toBeVisible();
+    expect(
+      screen.getByRole("group", { name: /library collections/i }),
+    ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "英语" }));
 
@@ -377,6 +440,102 @@ describe("SourceLibraryView", () => {
     expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
   });
 
+  it("searches the full shelf and renders one stable result page", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 126,
+            has_more_items: true,
+            items: [
+              {
+                item_db_id: 21,
+                item_id: "the-long-way-home",
+                title: "The Long Way Home",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+              {
+                item_db_id: 22,
+                item_id: "small-things",
+                title: "Small Things Like These",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 5,
+            has_more_items: false,
+            items: Array.from({ length: 5 }, (_, index) => ({
+              item_db_id: 101 + index,
+              item_id: `course-101-volume-${index + 1}`,
+              title: `Course 101 Volume ${index + 1}`,
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            })),
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    const search = await screen.findByRole("searchbox", {
+      name: "Search books",
+    });
+    expect(screen.getAllByText("The Long Way Home").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Small Things Like These").length,
+    ).toBeGreaterThan(0);
+
+    await user.type(search, "101");
+
+    await waitFor(() =>
+      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenLastCalledWith({
+        collectionKey: null,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        searchQuery: "101",
+        sourceId: "builtin:reading:local",
+      }),
+    );
+    expect(
+      screen.getAllByRole("button", {
+        name: /Open Course 101 Volume \d details/,
+      }),
+    ).toHaveLength(5);
+    expect(screen.queryByText("The Long Way Home")).not.toBeInTheDocument();
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+
+    await user.click(
+      screen.getByRole("button", { name: "Clear library search" }),
+    );
+
+    expect(screen.getAllByText("The Long Way Home").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Small Things Like These").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/Course 101 Volume/)).not.toBeInTheDocument();
+  });
 
   it("loads local shelf items in pages automatically", async () => {
     let triggerIntersection: () => void = () => {
@@ -480,8 +639,12 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("First Book")).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText("Pending Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("First Book")).length).toBeGreaterThan(
+      0,
+    );
+    expect((await screen.findAllByText("Pending Book")).length).toBeGreaterThan(
+      0,
+    );
     expect(
       screen.getByRole("button", { name: "Books shelf, 236 items" }),
     ).toBeInTheDocument();
@@ -501,7 +664,9 @@ describe("SourceLibraryView", () => {
       expect(screen.getAllByText("Second Book").length).toBeGreaterThan(0);
     });
     expect(
-      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
     ).toEqual(["First Book", "Pending Book", "Second Book"]);
     expect(screen.getAllByText("First Book").length).toBeGreaterThan(0);
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
@@ -510,7 +675,9 @@ describe("SourceLibraryView", () => {
       itemsOffset: 2,
       sourceId: "builtin:reading:local",
     });
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Load more" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the all collections count when loading a collection page", async () => {
@@ -610,17 +777,23 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("General Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("General Book")).length).toBeGreaterThan(
+      0,
+    );
     await user.click(screen.getByRole("button", { name: "English" }));
 
     await waitFor(() => {
       expect(screen.getAllByText("English Book").length).toBeGreaterThan(0);
     });
 
-    expect(within(screen.getByRole("button", { name: "All collections" })).getByText("236"))
-      .toBeInTheDocument();
-    expect(within(screen.getByRole("button", { name: "English" })).getByText("12"))
-      .toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: "All collections" })).getByText(
+        "236",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: "English" })).getByText("12"),
+    ).toBeInTheDocument();
   });
 
   it("persists the selected library collection in the URL", async () => {
@@ -636,7 +809,9 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(
+      0,
+    );
 
     await user.click(screen.getByRole("button", { name: "英语" }));
 
@@ -665,7 +840,9 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("English Book")).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.queryByText("UX Book")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "英语" })).toHaveAttribute(
       "aria-pressed",
@@ -673,9 +850,95 @@ describe("SourceLibraryView", () => {
     );
   });
 
+  it("filters AI library collections by stable item ids", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          item_count: 2,
+          library_collections: [
+            {
+              collection_db_id: 100,
+              collection_key: "intent:technology",
+              title: "Technology",
+              summary: "Software and systems",
+              item_count: 1,
+              origin: "intent_llm",
+              pinned_home: false,
+              home_sort_order: null,
+              match_rules: {
+                folder_keys: [],
+                folder_prefixes: [],
+                item_ids: ["technology-book"],
+              },
+            },
+          ],
+          classification_status: {
+            status: "completed",
+            pending_item_count: 0,
+          },
+          items: [
+            {
+              item_db_id: 41,
+              item_id: "technology-book",
+              title: "Technology Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            },
+            {
+              item_db_id: 42,
+              item_id: "general-book",
+              title: "General Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(
+      (await screen.findAllByText("Technology Book")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("General Book").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Library collections")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Describe how you want these books grouped, then review the result before applying it.",
+      ),
+    ).not.toBeInTheDocument();
+
+    const collectionGroup = screen.getByRole("group", {
+      name: "Library collections",
+    });
+    const collectionButtons = within(collectionGroup).getAllByRole("button");
+    expect(collectionButtons).toHaveLength(3);
+    expect(collectionButtons[0]).toHaveAccessibleName("All collections");
+    expect(collectionButtons[1]).toHaveAccessibleName("Technology");
+    expect(collectionButtons[2]).toHaveAccessibleName("Reorganize with AI");
+    expect(collectionButtons[2]).not.toHaveTextContent(/\S/);
+
+    await user.click(screen.getByRole("button", { name: "Technology" }));
+
+    expect(screen.getAllByText("Technology Book").length).toBeGreaterThan(0);
+    expect(screen.queryByText("General Book")).not.toBeInTheDocument();
+  });
+
   it("filters local shelf items by generated library collections", async () => {
     const user = userEvent.setup();
-    const seriesRoot = "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）";
+    const seriesRoot =
+      "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）";
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
       schema_version: "1.0",
       sources: [
@@ -711,7 +974,10 @@ describe("SourceLibraryView", () => {
                 root_kind: "folder",
                 folder_key: `${seriesRoot}/01 Dinosaurs Before Dark`,
                 rel_path: `${seriesRoot}/01 Dinosaurs Before Dark/book.epub`,
-                parent_dirs: [...seriesRoot.split("/"), "01 Dinosaurs Before Dark"],
+                parent_dirs: [
+                  ...seriesRoot.split("/"),
+                  "01 Dinosaurs Before Dark",
+                ],
               },
             },
             {
@@ -724,7 +990,10 @@ describe("SourceLibraryView", () => {
                 root_kind: "folder",
                 folder_key: `${seriesRoot}/02 The Knight at Dawn`,
                 rel_path: `${seriesRoot}/02 The Knight at Dawn/book.epub`,
-                parent_dirs: [...seriesRoot.split("/"), "02 The Knight at Dawn"],
+                parent_dirs: [
+                  ...seriesRoot.split("/"),
+                  "02 The Knight at Dawn",
+                ],
               },
             },
             {
@@ -751,10 +1020,16 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("01 Dinosaurs Before Dark")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("02 The Knight at Dawn").length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText("01 Dinosaurs Before Dark")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("02 The Knight at Dawn").length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getAllByText("Standalone Book").length).toBeGreaterThan(0);
-    expect(screen.getByRole("group", { name: /library collections/i })).toBeVisible();
+    expect(
+      screen.getByRole("group", { name: /library collections/i }),
+    ).toBeVisible();
     expect(
       screen.getByRole("button", {
         name: "Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）",
@@ -772,8 +1047,12 @@ describe("SourceLibraryView", () => {
       }),
     );
 
-    expect(screen.getAllByText("01 Dinosaurs Before Dark").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("02 The Knight at Dawn").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("01 Dinosaurs Before Dark").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("02 The Knight at Dawn").length).toBeGreaterThan(
+      0,
+    );
     expect(screen.queryByText("Standalone Book")).not.toBeInTheDocument();
   });
 
@@ -843,17 +1122,27 @@ describe("SourceLibraryView", () => {
       scope: "reading",
       wait: false,
     });
-    expect(screen.queryByText(/refreshing shelf in background/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/refreshing shelf in background/i),
+    ).not.toBeInTheDocument();
 
-    await vi.waitFor(() => expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
+    );
     expect(screen.getAllByText("Fresh Book").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Indexing shelf" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Indexing shelf" }),
+    ).toBeDisabled();
 
     await vi.advanceTimersByTimeAsync(2500);
 
-    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1));
     await vi.waitFor(() =>
-      expect(screen.getByRole("button", { name: /refresh shelf/i })).toBeEnabled(),
+      expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1),
+    );
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /refresh shelf/i }),
+      ).toBeEnabled(),
     );
   });
 
@@ -1072,7 +1361,9 @@ describe("SourceLibraryView", () => {
 
     await vi.advanceTimersByTimeAsync(2500);
 
-    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1),
+    );
     expect(screen.getByRole("button", { name: "Indexing shelf" })).toBe(button);
     expect(screen.getByTestId("shelf-refresh-spinner")).toBe(spinner);
   });
@@ -1119,16 +1410,22 @@ describe("SourceLibraryView", () => {
     );
 
     await vi.waitFor(() =>
-      expect(screen.getAllByText("Steady Indexing Book").length).toBeGreaterThan(0),
+      expect(
+        screen.getAllByText("Steady Indexing Book").length,
+      ).toBeGreaterThan(0),
     );
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(2500);
-    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1),
+    );
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(2000);
-    await vi.waitFor(() => expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(2),
+    );
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
   });
 
@@ -1190,9 +1487,9 @@ describe("SourceLibraryView", () => {
         screen.getByRole("button", { name: "Indexing 2/46 · Big EPUB" }),
       ).toBeVisible(),
     );
-    expect(screen.getByRole("button", { name: "Indexing 2/46 · Big EPUB" })).toHaveTextContent(
-      "Indexing 2/46",
-    );
+    expect(
+      screen.getByRole("button", { name: "Indexing 2/46 · Big EPUB" }),
+    ).toHaveTextContent("Indexing 2/46");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
@@ -1260,7 +1557,9 @@ describe("SourceLibraryView", () => {
     await vi.advanceTimersByTimeAsync(2500);
 
     expect(sourcesApiMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Indexing 0/3 · Periodic Book")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Indexing 0/3 · Periodic Book"),
+    ).not.toBeInTheDocument();
 
     await vi.advanceTimersByTimeAsync(10000);
 
@@ -1354,40 +1653,48 @@ describe("SourceLibraryView", () => {
     await vi.waitFor(() =>
       expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
     );
-    expect(screen.getAllByText("New Book").length).toBeGreaterThan(0);
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("New Book").length).toBeGreaterThan(0),
+    );
   });
 
   it("shows per-book indexing status and disables study actions while indexing", async () => {
     const user = userEvent.setup();
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local EPUB Library",
-            summary: "Local books",
-            items: [
-              {
-                item_db_id: 51,
-                item_id: "indexing-book",
-                title: "Indexing Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native", sentence_study: "native" },
-                index_status: "indexing",
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 51,
+              item_id: "indexing-book",
+              title: "Indexing Book",
+              item_type: "book",
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
               },
-              {
-                item_db_id: 52,
-                item_id: "queued-book",
-                title: "Queued Book",
-                item_type: "book",
-                mode_capabilities: { reading: "native", sentence_study: "native" },
-                index_status: "queued",
+              index_status: "indexing",
+            },
+            {
+              item_db_id: 52,
+              item_id: "queued-book",
+              title: "Queued Book",
+              item_type: "book",
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
               },
-            ],
-          },
-        ],
-      });
+              index_status: "queued",
+            },
+          ],
+        },
+      ],
+    });
 
     render(
       <MemoryRouter initialEntries={["/sources"]}>
@@ -1395,23 +1702,95 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect((await screen.findAllByText("Indexing Book")).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText("Indexing Book")).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Indexing")).toBeVisible();
     expect(
-      within(screen.getByRole("button", { name: "Open Queued Book details" })).getByLabelText(
-        "Index status: Queued",
-      ),
+      within(
+        screen.getByRole("button", { name: "Open Queued Book details" }),
+      ).getByLabelText("Index status: Queued"),
     ).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Open Indexing Book details" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open Indexing Book details" }),
+    );
 
-    expect(screen.getByText("Generating reading units. This book will be available when indexing finishes.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Generating reading units. This book will be available when indexing finishes.",
+      ),
+    ).toBeVisible();
     const readingButton = screen.getByRole("button", { name: /Reading/i });
-    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    const sentenceStudyButton = screen.getByRole("button", {
+      name: /Sentence Study/i,
+    });
     expect(readingButton).toBeDisabled();
     expect(sentenceStudyButton).toBeDisabled();
 
     await user.click(sentenceStudyButton);
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
+  });
+
+  it("blocks migration-pending books without losing their learning-data context", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 60,
+              item_id: "migration-book",
+              title: "Migration Book",
+              item_type: "book",
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
+              index_status: "migration_blocked",
+              index_error: "EPUB reference migration cannot commit",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(
+      (await screen.findAllByText("Migration Book")).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByLabelText("Index status: Learning migration"),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "Open Migration Book details" }),
+    );
+
+    expect(screen.getByText("Learning migration")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.",
+      ),
+    ).toBeVisible();
+    const readingButton = screen.getByRole("button", { name: /Reading/i });
+    const sentenceStudyButton = screen.getByRole("button", {
+      name: /Sentence Study/i,
+    });
+    expect(readingButton).toBeDisabled();
+    expect(sentenceStudyButton).toBeDisabled();
+
+    await user.click(readingButton);
     expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
   });
 
@@ -1431,7 +1810,10 @@ describe("SourceLibraryView", () => {
               item_id: "drm-book",
               title: "DRM Book",
               item_type: "book",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               index_status: "failed",
               index_error: "ebook-convert failed: DRMError",
               source_format: "azw3",
@@ -1465,21 +1847,31 @@ describe("SourceLibraryView", () => {
 
     expect((await screen.findAllByText("DRM Book")).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Index status: DRM blocked")).toBeVisible();
-    expect(screen.queryByLabelText("Index status: Index failed")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Index status: Index failed"),
+    ).not.toBeInTheDocument();
     const indexingBadge = screen.getByLabelText("Index status: Indexing");
     expect(indexingBadge).toHaveClass("text-text-inverse");
     expect(indexingBadge).toHaveClass("py-1");
-    expect(indexingBadge.querySelector('[aria-hidden="true"]')).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Index status: Too large")).toHaveClass("text-text-inverse");
+    expect(
+      indexingBadge.querySelector('[aria-hidden="true"]'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Index status: Too large")).toHaveClass(
+      "text-text-inverse",
+    );
 
-    await user.click(screen.getByRole("button", { name: "Open DRM Book details" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open DRM Book details" }),
+    );
 
     expect(screen.getByText("DRM blocked")).toBeVisible();
     expect(
       screen.getByText("AZW3 DRM blocked. Import a DRM-free EPUB instead."),
     ).toBeVisible();
     const readingButton = screen.getByRole("button", { name: /Reading/i });
-    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    const sentenceStudyButton = screen.getByRole("button", {
+      name: /Sentence Study/i,
+    });
     expect(readingButton).toBeDisabled();
     expect(sentenceStudyButton).toBeDisabled();
 
@@ -1503,7 +1895,10 @@ describe("SourceLibraryView", () => {
               item_id: "pdf-book",
               title: "PDF Book",
               item_type: "book",
-              mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+              mode_capabilities: {
+                reading: "unsupported",
+                sentence_study: "unsupported",
+              },
               index_status: "pending_materialization",
               source_format: "pdf",
             },
@@ -1522,7 +1917,9 @@ describe("SourceLibraryView", () => {
     expect(screen.getByLabelText("Index status: Unsupported")).toBeVisible();
     expect(screen.queryByText("Not ready")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Open PDF Book details" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open PDF Book details" }),
+    );
 
     expect(screen.getByText("Unsupported")).toBeVisible();
     expect(screen.getByText("PDF reading is not supported yet.")).toBeVisible();
@@ -1545,7 +1942,10 @@ describe("SourceLibraryView", () => {
               item_id: "pdf-book",
               title: "PDF Book",
               item_type: "book",
-              mode_capabilities: { reading: "native", sentence_study: "unsupported" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "unsupported",
+              },
               index_status: "indexed",
               source_format: "pdf",
             },
@@ -1561,12 +1961,18 @@ describe("SourceLibraryView", () => {
     );
 
     expect((await screen.findAllByText("PDF Book")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("PDF reading is not supported yet.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("PDF reading is not supported yet."),
+    ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Open PDF Book details" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open PDF Book details" }),
+    );
 
     expect(screen.getByRole("button", { name: /^Reading/i })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /Sentence Study/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Sentence Study/i }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^Reading/i }));
 
@@ -1589,7 +1995,10 @@ describe("SourceLibraryView", () => {
               item_id: "pdf-book",
               title: "PDF Book",
               item_type: "book",
-              mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+              mode_capabilities: {
+                reading: "unsupported",
+                sentence_study: "unsupported",
+              },
               index_status: "pending_materialization",
               source_format: "pdf",
             },
@@ -1598,7 +2007,10 @@ describe("SourceLibraryView", () => {
               item_id: "ready-book",
               title: "Ready Book",
               item_type: "book",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               index_status: "indexed",
             },
             {
@@ -1606,7 +2018,10 @@ describe("SourceLibraryView", () => {
               item_id: "drm-book",
               title: "DRM Book",
               item_type: "book",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               index_status: "failed",
               index_error: "ebook-convert failed: DRMError",
               source_format: "azw3",
@@ -1623,7 +2038,9 @@ describe("SourceLibraryView", () => {
     );
 
     await vi.waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^Open .* details$/ })).toHaveLength(3),
+      expect(
+        screen.getAllByRole("button", { name: /^Open .* details$/ }),
+      ).toHaveLength(3),
     );
     const shelfButtons = screen
       .getAllByRole("button")
@@ -1653,7 +2070,9 @@ describe("SourceLibraryView", () => {
       await screen.findByRole("heading", { name: "No local library sources" }),
     ).toBeVisible();
 
-    expect(screen.queryByRole("button", { name: /import local text/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /import local text/i }),
+    ).toBeNull();
   });
 
   it("allows Reading but keeps Sentence Study disabled for too-large books", async () => {
@@ -1672,7 +2091,10 @@ describe("SourceLibraryView", () => {
               item_id: "large-book",
               title: "Large Book",
               item_type: "book",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               index_status: "too_many_units",
               index_error: "1822 units exceeds limit 1000",
               indexed_units: 1822,
@@ -1688,9 +2110,13 @@ describe("SourceLibraryView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByLabelText("Index status: Too large")).toBeVisible();
+    expect(
+      await screen.findByLabelText("Index status: Too large"),
+    ).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Open Large Book details" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open Large Book details" }),
+    );
 
     expect(screen.getByText("Too large")).toBeVisible();
     expect(
@@ -1699,7 +2125,9 @@ describe("SourceLibraryView", () => {
       ),
     ).toBeVisible();
     const readingButton = screen.getByRole("button", { name: /Reading/i });
-    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    const sentenceStudyButton = screen.getByRole("button", {
+      name: /Sentence Study/i,
+    });
     expect(readingButton).toBeEnabled();
     expect(sentenceStudyButton).toBeDisabled();
 

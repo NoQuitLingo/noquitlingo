@@ -5,6 +5,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
 
+jest.mock("react-native-gesture-handler", () =>
+  require("../../../test/reactNativeGestureHandlerMock"),
+);
+
 const initialSafeAreaMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 24, right: 0, bottom: 24, left: 0 },
@@ -123,6 +127,89 @@ describe("ReadingLookupSheet under Jest", () => {
 
     fireEvent.press(screen.getByTestId("lookup-backdrop"));
 
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("provides a gesture-handler root inside the native modal", () => {
+    renderWithSafeArea(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={[]}
+        onClose={jest.fn()}
+        onJumpToSentence={jest.fn()}
+        onDeleteItem={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("lookup-gesture-root")).toBeTruthy();
+  });
+
+  it("keeps the sheet open after a short downward drag", () => {
+    const onClose = jest.fn();
+    renderWithSafeArea(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={[]}
+        onClose={onClose}
+        onJumpToSentence={jest.fn()}
+        onDeleteItem={jest.fn()}
+      />,
+    );
+
+    const dragArea = screen.getByTestId("lookup-drag-area");
+    const gesture = dragArea.props.gesture as {
+      __handlers: {
+        onStart?: () => void;
+        onUpdate: (event: { translationY: number }) => void;
+        onEnd: (event: { translationY: number; velocityY: number }) => void;
+        onFinalize?: () => void;
+      };
+    };
+
+    act(() => {
+      gesture.__handlers.onStart?.();
+      gesture.__handlers.onUpdate({ translationY: 40 });
+      gesture.__handlers.onEnd({ translationY: 40, velocityY: 100 });
+      gesture.__handlers.onFinalize?.();
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("lookup-modal")).toBeTruthy();
+  });
+
+  it("closes once after a downward drag crosses the threshold", () => {
+    const onClose = jest.fn();
+    renderWithSafeArea(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={[]}
+        onClose={onClose}
+        onJumpToSentence={jest.fn()}
+        onDeleteItem={jest.fn()}
+      />,
+    );
+
+    const dragArea = screen.getByTestId("lookup-drag-area");
+    const gesture = dragArea.props.gesture as {
+      __handlers: {
+        onStart?: () => void;
+        onUpdate: (event: { translationY: number }) => void;
+        onEnd: (event: { translationY: number; velocityY: number }) => void;
+      };
+    };
+
+    act(() => {
+      gesture.__handlers.onStart?.();
+      gesture.__handlers.onUpdate({ translationY: 120 });
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => {
+      gesture.__handlers.onEnd({ translationY: 120, velocityY: 0 });
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

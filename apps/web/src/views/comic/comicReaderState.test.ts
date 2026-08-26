@@ -17,6 +17,7 @@ import {
   getComicSourceId,
   getComicScrollTargetTop,
   getInitialComicReaderMode,
+  normalizeComicPages,
   shouldRefreshComicScrollLoadWindow,
   shouldFlushComicProgress,
 } from "./comicReaderState";
@@ -24,6 +25,43 @@ import {
 describe("comicReaderState", () => {
   it("builds canonical comic source ids from catalog item ids", () => {
     expect(getComicSourceId("sample-id")).toBe("comic:sample-id:0");
+  });
+
+  it("uses canonical page refs ahead of Comic compatibility blocks", () => {
+    expect(
+      normalizeComicPages({
+        id: "comic:sample-id:0",
+        source_type: "comic",
+        title: "Sample",
+        metadata: {
+          page_refs: [
+            {
+              index: 0,
+              asset_path: "canonical/pages/0",
+              width: 1200,
+              height: 1800,
+            },
+          ],
+        },
+        blocks: [
+          {
+            type: "image",
+            page_index: 0,
+            image_path: "compatibility/pages/0",
+            image_width: 600,
+            image_height: 900,
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        index: 0,
+        assetPath: "canonical/pages/0",
+        width: 1200,
+        height: 1800,
+        alt: "Page 1",
+      },
+    ]);
   });
 
   it("bounds page indexes to available page range", () => {

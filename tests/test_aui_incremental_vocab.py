@@ -7,6 +7,8 @@ import pytest
 from app.services.aui import aui_streaming_service
 from app.services.aui.aui_events import AUIEventType
 
+pytestmark = pytest.mark.usefixtures("fast_aui_streaming")
+
 
 @pytest.mark.asyncio
 async def test_vocabulary_stream_generates_state_deltas():

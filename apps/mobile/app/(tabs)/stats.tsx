@@ -1,6 +1,5 @@
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -33,6 +32,9 @@ import {
   writeAsStringAsync,
 } from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
@@ -45,6 +47,7 @@ import {
   type PodcastChannelEntry,
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
+import { useLargestMeasuredHeight } from "../../src/features/performance/useLargestMeasuredHeight";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
@@ -52,6 +55,11 @@ import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
 interface StudyTimeDetailData {
   daily: DailyStudyEntry[];
   podcast_channels: PodcastChannelEntry[];
+}
+
+interface GranularStudyTimeDetail {
+  granularity: PerformanceGranularity;
+  data: StudyTimeDetailData;
 }
 
 const styles = StyleSheet.create({
@@ -87,6 +95,7 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
     "Total (min)",
     "Reading (min)",
     "Visual Reading (min)",
+    "YouTube (min)",
     "Sentence (min)",
     "Voice (min)",
     "Review (min)",
@@ -97,7 +106,8 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
     d.label || d.date,
     Math.round(d.total / 60),
     Math.round(d.reading / 60),
-    Math.round((d.visual_reading || 0) / 60),
+    Math.round((d.visual_reading ?? 0) / 60),
+    Math.round((d.youtube ?? 0) / 60),
     Math.round(d.sentence_study / 60),
     Math.round(d.voice / 60),
     Math.round((d.review || 0) / 60),
@@ -110,18 +120,19 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
 
 export default function StatsScreen() {
   const router = useRouter();
-  const [granularity, setGranularity] =
-    useState<PerformanceGranularity>("day");
+  const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
   const { stats, profile, isLoading, refetch } = usePerformanceStats(
     days,
     granularity,
   );
-  const [studyTimeDetail, setStudyTimeDetail] =
-    useState<StudyTimeDetailData | null>(null);
+  const [granularStudyTimeDetail, setGranularStudyTimeDetail] =
+    useState<GranularStudyTimeDetail | null>(null);
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
   const [exportingTrends, setExportingTrends] = useState(false);
+  const [trendContentHeight, handleTrendContentLayout] =
+    useLargestMeasuredHeight();
   const hasHandledInitialFocusRef = useRef(false);
 
   const userTimezone = useMemo(
@@ -129,45 +140,51 @@ export default function StatsScreen() {
     [],
   );
 
-  const fetchStudyDetails = useCallback(async (
-    windowDays: number,
-    selectedGranularity: PerformanceGranularity,
-  ) => {
-    try {
-      const [detail, yearly] = await Promise.all([
-        apiGet(
-          `/api/performance/study-time?days=${windowDays}&granularity=${selectedGranularity}&tz=${encodeURIComponent(userTimezone)}`,
-        ),
-        apiGet(
-          `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
-        ),
-      ]);
+  const fetchStudyDetails = useCallback(
+    async (windowDays: number, selectedGranularity: PerformanceGranularity) => {
+      try {
+        const [detail, yearly] = await Promise.all([
+          apiGet(
+            `/api/performance/study-time?days=${windowDays}&granularity=${selectedGranularity}&tz=${encodeURIComponent(userTimezone)}`,
+          ),
+          apiGet(
+            `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
+          ),
+        ]);
 
-      const normalizedDetail = detail as Partial<StudyTimeDetailData>;
-      const normalizedYearly = yearly as Partial<StudyTimeDetailData>;
+        const normalizedDetail = detail as Partial<StudyTimeDetailData>;
+        const normalizedYearly = yearly as Partial<StudyTimeDetailData>;
 
-      setStudyTimeDetail({
-        daily: Array.isArray(normalizedDetail.daily)
-          ? normalizedDetail.daily
-          : [],
-        podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
-          ? normalizedDetail.podcast_channels
-          : [],
-      });
-      setYearlyStudyDetail({
-        daily: Array.isArray(normalizedYearly.daily)
-          ? normalizedYearly.daily
-          : [],
-        podcast_channels: Array.isArray(normalizedYearly.podcast_channels)
-          ? normalizedYearly.podcast_channels
-          : [],
-      });
-    } catch (error) {
-      console.error("Failed to load study-time details:", error);
-      setStudyTimeDetail({ daily: [], podcast_channels: [] });
-      setYearlyStudyDetail({ daily: [], podcast_channels: [] });
-    }
-  }, [userTimezone]);
+        setGranularStudyTimeDetail({
+          granularity: selectedGranularity,
+          data: {
+            daily: Array.isArray(normalizedDetail.daily)
+              ? normalizedDetail.daily
+              : [],
+            podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
+              ? normalizedDetail.podcast_channels
+              : [],
+          },
+        });
+        setYearlyStudyDetail({
+          daily: Array.isArray(normalizedYearly.daily)
+            ? normalizedYearly.daily
+            : [],
+          podcast_channels: Array.isArray(normalizedYearly.podcast_channels)
+            ? normalizedYearly.podcast_channels
+            : [],
+        });
+      } catch (error) {
+        console.error("Failed to load study-time details:", error);
+        setGranularStudyTimeDetail({
+          granularity: selectedGranularity,
+          data: { daily: [], podcast_channels: [] },
+        });
+        setYearlyStudyDetail({ daily: [], podcast_channels: [] });
+      }
+    },
+    [userTimezone],
+  );
 
   useEffect(() => {
     trackScreenView("stats", { window_days: days, granularity });
@@ -201,6 +218,10 @@ export default function StatsScreen() {
   }
 
   const { study_time, reading_stats } = stats;
+  const studyTimeDetail =
+    granularStudyTimeDetail?.granularity === granularity
+      ? granularStudyTimeDetail.data
+      : null;
   const isStudyTimeDetailLoading = studyTimeDetail === null;
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];
@@ -220,11 +241,18 @@ export default function StatsScreen() {
           mimeType: "text/csv",
           dialogTitle: "Export Learning Trends",
         });
-      } else {
-        Alert.alert("Exported", `CSV saved to ${fileUri}`);
       }
+      showNativeNotice({
+        title: "CSV exported",
+        message: `Saved to ${fileUri}`,
+        tone: "success",
+        durationMs: 6000,
+      });
     } catch (error: any) {
-      Alert.alert("Export failed", error?.message || "Unknown error");
+      void showNativeAlert({
+        title: "Export failed",
+        message: error?.message || "Unknown error",
+      });
     } finally {
       setExportingTrends(false);
     }
@@ -277,35 +305,37 @@ export default function StatsScreen() {
 
           {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
             <View className="mt-3 flex-row gap-3">
-            <TouchableOpacity onPress={() => router.push("/performance/debug")}>
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                Algo
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => router.push("/performance/memory-debug")}
-            >
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                Curve
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => router.push("/performance/analytics-debug")}
-            >
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                Events
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => router.push("/debug/voice")}>
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                Voice
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => router.push("/performance/analytics-debug")}
+              >
+                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                  Events
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel="Open Voice Practice"
+                onPress={() => router.push(mobileRoutes.voice())}
+              >
+                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                  Voice Practice
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel="Open Voice Lab"
+                onPress={() => router.push(mobileRoutes.voiceLab())}
+              >
+                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                  Voice Lab
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : null}
         </View>
 
-        <View testID="stats-kpi-strip" className="flex-row flex-wrap gap-2 mb-6">
+        <View
+          testID="stats-kpi-strip"
+          className="flex-row flex-wrap gap-2 mb-6"
+        >
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
@@ -429,7 +459,12 @@ export default function StatsScreen() {
           {isStudyTimeDetailLoading ? (
             <View
               testID="stats-learning-trends-loading"
-              style={styles.trendLoadingContainer}
+              style={[
+                styles.trendLoadingContainer,
+                trendContentHeight === null
+                  ? null
+                  : { minHeight: trendContentHeight },
+              ]}
             >
               <ActivityIndicator size="small" color={CHART_COLORS.reading} />
               <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
@@ -437,19 +472,20 @@ export default function StatsScreen() {
               </Text>
             </View>
           ) : (
-            <DailyTrendChart dailyData={dayData} />
+            <View
+              testID="stats-learning-trends-content"
+              onLayout={handleTrendContentLayout}
+            >
+              <DailyTrendChart dailyData={dayData} />
+            </View>
           )}
         </SectionCard>
 
-        <SectionCard
-          title="Learning Activity"
-        >
+        <SectionCard title="Learning Activity">
           <LearningActivityHeatmap dailyData={yearlyDayData} />
         </SectionCard>
 
-        <SectionCard
-          title="Podcast Listening Ranking"
-        >
+        <SectionCard title="Podcast Listening Ranking">
           <PodcastRanking channels={podcastChannels} />
         </SectionCard>
       </ScrollView>

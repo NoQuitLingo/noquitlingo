@@ -107,8 +107,22 @@ useEffect(() => {
 ### Key Files
 
 - `packages/shared/src/hooks/useCollocationLoader.ts` - Frontend hook
-- `app/api/routers/sentence_study.py` - `/detect-collocations-batch` endpoint
-- `app/services/sentence_study_service.py` - Collocation detection logic
+- `app/api/routers/learning/sentence_study.py` - `/detect-collocations-batch` endpoint
+- `app/services/learning/sentence_study_service.py` - Collocation generation, validation, and span resolution
+
+### Detection Output Contract
+
+The LLM returns plain text rather than a JSON tool call. Each non-empty line is
+`text,key_word,difficulty`; a single `-` means no collocations. The parser uses a
+right split so punctuation commas inside copied `text` do not shift the final two
+fields. Malformed or wholly unmatched output gets one strict retry. Transitional
+JSON model output and legacy indexed cache payloads remain accepted.
+
+The model does not return word indices. The backend validates that `text` is an
+exact contiguous sentence phrase, repairs unusable headwords, derives
+`start_word_idx` and `end_word_idx`, deduplicates rows, and expands a repeated
+phrase to every matching occurrence. Web/Mobile still receive the existing
+indexed API shape for rendering.
 
 ### Cache Reset After Prompt/Schema Changes
 
@@ -121,8 +135,9 @@ uv run python scripts/clear_collocation_cache.py --yes
 If running in Docker production:
 
 ```bash
-docker exec -it deploy-app-1 sh -lc 'cd /app && uv run python scripts/clear_collocation_cache.py --yes'
-docker restart deploy-app-1
+sudo lumora compose exec -T app python scripts/clear_collocation_cache.py --yes
+sudo lumora compose restart app
+sudo lumora status
 ```
 
 ## Common Pitfalls
@@ -250,6 +265,7 @@ Reading study highlights use a two-layer model:
 
 1. **Global baseline** from `bundle.study_highlights` (aggregated Sentence Study `word_clicks`/`phrase_clicks`).
 2. **Source-scoped overlay** from `/api/vocabulary/logs?source_id=...` (for per-article lookup history/sidebar actions).
+   Web and mobile use `scope=current_book` for strict EPUB artifact IDs, then retain the exact current unit plus prior-model rows whose context sentence resolves uniquely in the current unit; same-model sibling units and other artifacts stay excluded.
 
 Implication:
 

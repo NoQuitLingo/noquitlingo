@@ -1,3 +1,5 @@
+import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
+
 interface CoverCardItem {
   id?: string;
   itemId?: string;
@@ -73,24 +75,32 @@ export const CoverArtwork = ({
   className,
   loading = "lazy",
   fetchPriority,
+  queued = false,
 }: {
   src: string;
   alt?: string;
   className: string;
   loading?: "eager" | "lazy";
   fetchPriority?: "auto" | "high" | "low";
-}) => (
-  <img
-    src={sanitizeCoverUrl(src)}
-    alt={alt}
-    loading={loading}
-    fetchPriority={fetchPriority}
-    decoding="async"
-    referrerPolicy="no-referrer"
-    draggable={false}
-    className={className}
-  />
-);
+  queued?: boolean;
+}) => {
+  const imageProps = {
+    src: sanitizeCoverUrl(src),
+    alt,
+    loading,
+    fetchPriority,
+    decoding: "async" as const,
+    referrerPolicy: "no-referrer" as const,
+    draggable: false,
+    className,
+  };
+
+  return queued ? (
+    <PodcastArtworkImage {...imageProps} />
+  ) : (
+    <img {...imageProps} />
+  );
+};
 
 export const CoverCard = ({
   item,
@@ -128,6 +138,7 @@ export const CoverCard = ({
           className="absolute inset-0 h-full w-full object-cover"
           loading={imagePriority === "high" ? "eager" : "lazy"}
           fetchPriority={imagePriority}
+          queued={isPodcast}
         />
       ) : useAudiobookMockCover ? (
         <>
@@ -159,9 +170,7 @@ export const CoverCard = ({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        <div className={normalCoverBadgeClass}>
-          {label}
-        </div>
+        <div className={normalCoverBadgeClass}>{label}</div>
         {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
             {problemLabel ? (
@@ -170,14 +179,10 @@ export const CoverCard = ({
               </span>
             ) : null}
             {item.modeBadge ? (
-              <span className={normalCoverBadgeClass}>
-                {item.modeBadge}
-              </span>
+              <span className={normalCoverBadgeClass}>{item.modeBadge}</span>
             ) : null}
             {item.chapterBadge ? (
-              <span className={normalCoverBadgeClass}>
-                {item.chapterBadge}
-              </span>
+              <span className={normalCoverBadgeClass}>{item.chapterBadge}</span>
             ) : null}
           </div>
         ) : null}

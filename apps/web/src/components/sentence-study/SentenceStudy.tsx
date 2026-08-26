@@ -19,10 +19,10 @@ import sentenceStudyApi, {
   getSentenceStudyItemId,
   getSentenceStudySourceType,
 } from "./api";
-import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import {
+  createFocusedSentenceLearningContextSurface,
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
@@ -30,18 +30,14 @@ import {
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
+import { useHighlightState } from "../../hooks/useHighlightState";
+import { parseJSONSSEStream } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
+import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
-  extractCustomWordbookHighlights,
-  toCustomWordbookSet,
-} from "../../utils/customWordbook";
-import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 import {
   getLocalDateString,
@@ -49,12 +45,12 @@ import {
   type SentenceStudyContentProgress,
 } from "./progressSync";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
+import { useLearningContextSource } from "../../utils/learningContext";
 
 // View components
 import {
   BookShelfView,
   ArticleListView,
-  OverviewView,
   StudyingView,
   CompletedView,
 } from "./views";
@@ -116,59 +112,6 @@ interface StudyHighlights {
   clear_count?: number;
 }
 
-interface OverviewData {
-  summary_en?: string;
-  summary_zh?: string;
-  key_topics?: string[];
-  difficulty_hint?: string;
-}
-
-const buildOverviewFallback = (errorMessage?: string): OverviewData => {
-  const isContentRisk = /content exists risk/i.test(errorMessage || "");
-
-  if (isContentRisk) {
-    return {
-      summary_en:
-        "Overview is unavailable because this article was flagged by content safety checks. You can still start sentence study now.",
-      summary_zh:
-        "Content safety blocked overview generation. You can still start sentence-by-sentence study.",
-      key_topics: [],
-      difficulty_hint:
-        "Overview skipped due to content risk. Continue with sentence-by-sentence practice.",
-    };
-  }
-
-  return {
-    summary_en:
-      "Overview is temporarily unavailable. You can still start sentence study and learn from each sentence directly.",
-    summary_zh:
-      "Overview is temporarily unavailable. You can still start sentence-by-sentence study.",
-    key_topics: [],
-    difficulty_hint:
-      "Overview failed to generate. Continue with sentence-by-sentence practice.",
-  };
-};
-
-const tryParseOverviewJSON = (raw: string): OverviewData | null => {
-  if (!raw) return null;
-  try {
-    const data = JSON.parse(raw);
-    if (!data || typeof data !== "object") return null;
-    const hasSummary =
-      typeof data.summary_en === "string" ||
-      typeof data.summary_zh === "string";
-    if (!hasSummary) return null;
-    return {
-      summary_en: data.summary_en,
-      summary_zh: data.summary_zh,
-      key_topics: Array.isArray(data.key_topics) ? data.key_topics : [],
-      difficulty_hint: data.difficulty_hint,
-    };
-  } catch {
-    return null;
-  }
-};
-
 interface LastSession {
   source_id?: string;
 }
@@ -215,15 +158,10 @@ const SentenceStudy = () => {
   const [simplifyStage, setSimplifyStage] = useState(1);
   const [isSimplifying, setIsSimplifying] = useState(false);
 
-  // Overview state
-  const [overview, setOverview] = useState<OverviewData | null>(null);
-
-  const [overviewStreamContent, setOverviewStreamContent] = useState("");
-
   // Global difficult words (for highlighting)
-  const [globalDifficultWords, setGlobalDifficultWords] = useState<Set<string>>(
-    new Set(),
-  );
+  const [sessionDifficultItems, setSessionDifficultItems] = useState<
+    Set<string>
+  >(new Set());
   // Session known words explicitly remove highlights from the generated study set.
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
@@ -248,7 +186,9 @@ const SentenceStudy = () => {
     isGeneratingImage,
     imagePrompt,
     generateImage,
-    handleWordClick: baseHandleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup: baseOpenLookup,
     closeInspector,
     changeExplainStyle,
     setExtraContext,
@@ -260,16 +200,43 @@ const SentenceStudy = () => {
   const {
     state: { settings },
   } = useGlobalState();
+  const highlightState = useHighlightState();
 
-  const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(settings.activeWordbookWords),
-    [settings.activeWordbookWords],
+  const activeWordbookSet = highlightState.wordbookWordSet;
+  const globalDifficultWords = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionDifficultItems.forEach((item) => {
+      if (!item.includes(" ")) next.add(item);
+    });
+    sessionKnownWords.forEach((item) => next.delete(item));
+    return next;
+  }, [highlightState.studyWordSet, sessionDifficultItems, sessionKnownWords]);
+  const globalDifficultPhrases = useMemo(() => {
+    const next = new Set(highlightState.studyPhraseSet);
+    sessionDifficultItems.forEach((item) => {
+      if (item.includes(" ")) next.add(item);
+    });
+    sessionKnownWords.forEach((item) => next.delete(item));
+    return next;
+  }, [highlightState.studyPhraseSet, sessionDifficultItems, sessionKnownWords]);
+  const effectiveKnownWords = useMemo(
+    () =>
+      new Set([
+        ...sessionKnownWords,
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
+    [
+      highlightState.masteredPhraseSet,
+      highlightState.masteredWordSet,
+      sessionKnownWords,
+    ],
   );
 
   const { addToast } = useToast();
 
   // Refs
-  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ttsSessionRef = useRef(new TtsPlaybackSession());
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
   const contentProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -286,7 +253,6 @@ const SentenceStudy = () => {
   const sessionEpochRef = useRef(0);
   const simplifyEpochRef = useRef(0);
   const collocationEpochRef = useRef(0);
-  const overviewAbortRef = useRef<AbortController | null>(null);
   const simplifyAbortRef = useRef<AbortController | null>(null);
   const startStudyingRef = useRef<(sourceId: string) => Promise<void>>(
     async () => {},
@@ -294,11 +260,6 @@ const SentenceStudy = () => {
   const advanceToNextRef = useRef<
     (result: "clear" | "unclear") => Promise<void>
   >(async () => {});
-
-  const cancelOverviewRequest = useCallback(() => {
-    overviewAbortRef.current?.abort();
-    overviewAbortRef.current = null;
-  }, []);
 
   const cancelSimplifyRequest = useCallback(() => {
     simplifyAbortRef.current?.abort();
@@ -391,9 +352,8 @@ const SentenceStudy = () => {
 
   const nextSessionEpoch = useCallback(() => {
     sessionEpochRef.current += 1;
-    cancelOverviewRequest();
     return sessionEpochRef.current;
-  }, [cancelOverviewRequest]);
+  }, []);
 
   const nextSimplifyEpoch = useCallback(() => {
     simplifyEpochRef.current += 1;
@@ -406,6 +366,59 @@ const SentenceStudy = () => {
     if (!currentArticle?.blocks?.length) return [];
     return extractSentencesFromBlocks(currentArticle.blocks) as FlatSentence[];
   }, [currentArticle]);
+  const sentenceStudyLearningContextSurface = useMemo(
+    () =>
+      currentArticle?.id && flatSentences.length > 0
+        ? createFocusedSentenceLearningContextSurface({
+            id: "web:sentence-study",
+            platform: "web",
+            kind: "sentence_study",
+            title: currentArticle.title,
+            priority: 50,
+            resource: {
+              type: "article",
+              id: currentArticle.id,
+              title: currentArticle.title,
+            },
+            sentences: flatSentences.map((sentence, index) => ({
+              index,
+              text: sentence.text,
+            })),
+            currentSentenceIndex: currentIndex,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceIndex: currentIndex,
+                  sentenceText: flatSentences[currentIndex]?.text,
+                  sourceId: currentArticle.id,
+                }
+              : undefined,
+          })
+        : null,
+    [currentArticle, currentIndex, flatSentences, selectedWord],
+  );
+  const sentenceStudyLearningContextSignature = useMemo(
+    () =>
+      [
+        currentArticle?.id || "",
+        currentIndex,
+        selectedWord || "",
+        flatSentences.length,
+      ].join(":"),
+    [currentArticle?.id, currentIndex, flatSentences.length, selectedWord],
+  );
+
+  useLearningContextSource(
+    "web:sentence-study",
+    sentenceStudyLearningContextSurface
+      ? {
+          surface: sentenceStudyLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: sentenceStudyLearningContextSignature,
+        }
+      : null,
+  );
 
   const collectArticleSentences = useCallback((article: CurrentArticle) => {
     if (Array.isArray(article.sentences) && article.sentences.length > 0) {
@@ -499,21 +512,6 @@ const SentenceStudy = () => {
           preferredBookId,
           sentenceIndex,
         } = resolveSentenceStudyBootstrapTarget(window.location.search);
-
-        // Fetch global unfamiliar items in parallel (all sources).
-        void getUnfamiliarItems("all", "recent", 500, 0)
-          .then((data) => {
-            const words = new Set<string>();
-            (data.items || []).forEach((item) => {
-              const normalized = (item.text || "").toLowerCase().trim();
-              if (!normalized) return;
-              words.add(normalized);
-            });
-            setGlobalDifficultWords(words);
-          })
-          .catch((e) =>
-            console.error("Failed to load global unfamiliar items:", e),
-          );
 
         const [booksData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks(),
@@ -687,15 +685,9 @@ const SentenceStudy = () => {
       sessionEpochRef.current += 1;
       simplifyEpochRef.current += 1;
       collocationEpochRef.current += 1;
-      cancelOverviewRequest();
       cancelSimplifyRequest();
     };
-  }, [
-    cancelOverviewRequest,
-    cancelSimplifyRequest,
-    flushContentProgress,
-    flushStudyActivity,
-  ]);
+  }, [cancelSimplifyRequest, flushContentProgress, flushStudyActivity]);
 
   useEffect(() => {
     if (view !== VIEW_STATES.STUDYING || !currentArticle?.id) {
@@ -808,17 +800,16 @@ const SentenceStudy = () => {
 
   const playAudio = useCallback((text: string) => {
     if (!text) return;
-    playAuthenticatedTts(text, ttsPlaybackRef.current)
-      .then((handle) => {
-        ttsPlaybackRef.current = handle;
-      })
-      .catch(console.error);
+    ttsSessionRef.current!.play(text).catch((error) => {
+      if (error instanceof Error && error.name === "AbortError") return;
+      console.error(error);
+    });
   }, []);
 
   useEffect(() => {
+    const ttsSession = ttsSessionRef.current;
     return () => {
-      stopAndReleaseTts(ttsPlaybackRef.current);
-      ttsPlaybackRef.current = null;
+      ttsSession.stop();
     };
   }, []);
 
@@ -846,8 +837,6 @@ const SentenceStudy = () => {
         setCurrentArticle(null);
         setCurrentIndex(0);
         setWordClicks([]);
-        setOverviewStreamContent("");
-        setOverview(null);
         setView(VIEW_STATES.ARTICLE_LIST);
         addToast(
           "This content is not available for Sentence Study. Open it in Reading instead.",
@@ -866,8 +855,6 @@ const SentenceStudy = () => {
       });
       setWordClicks([]);
       // setSimplifiedText(null);
-      setOverviewStreamContent("");
-      setOverview(null);
 
       const initialIndex = resolveSentenceStudyInitialIndex({
         totalSentences,
@@ -897,121 +884,8 @@ const SentenceStudy = () => {
       }
 
       setCurrentIndex(initialIndex);
-      setView(VIEW_STATES.OVERVIEW);
-
-      // Stream overview
-      const overviewController = new AbortController();
-      overviewAbortRef.current = overviewController;
-      const res = await sentenceStudyApi.getOverview(
-        article.title,
-        article.full_text,
-        totalSentences,
-        overviewController.signal,
-      );
-
-      if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
-        return;
-      }
-
-      if (!res.ok && !isSSEResponse(res)) {
-        let errorMessage = "";
-        try {
-          const errorData = await res.json();
-          errorMessage =
-            errorData?.error?.message ||
-            errorData?.detail ||
-            errorData?.message ||
-            "";
-        } catch {
-          try {
-            errorMessage = await res.text();
-          } catch {
-            errorMessage = "";
-          }
-        }
-
-        setOverview(buildOverviewFallback(errorMessage));
-        addToast(
-          /content exists risk/i.test(errorMessage)
-            ? "Article overview blocked by content risk. You can start study directly."
-            : "Failed to generate article overview. You can start study directly.",
-          "warning",
-        );
-        return;
-      }
-
-      if (isSSEResponse(res)) {
-        let streamContent = "";
-        let hasDoneOverview = false;
-        let streamErrorMessage = "";
-
-        await parseJSONSSEStream(res, {
-          onChunk: (content) => {
-            streamContent += content;
-            setOverviewStreamContent((prev) => prev + content);
-          },
-          onDone: (data) => {
-            if (
-              isUnmountedRef.current ||
-              sessionEpoch !== sessionEpochRef.current
-            ) {
-              return;
-            }
-            if (data?.overview) {
-              hasDoneOverview = true;
-              setOverview((data.overview || null) as OverviewData);
-            }
-          },
-          onError: (error) => {
-            if (
-              isUnmountedRef.current ||
-              sessionEpoch !== sessionEpochRef.current
-            ) {
-              return;
-            }
-            streamErrorMessage = error.message || "";
-            setOverview(buildOverviewFallback(streamErrorMessage));
-            addToast(
-              /content exists risk/i.test(streamErrorMessage)
-                ? "Article overview blocked by content risk. You can start study directly."
-                : "Failed to generate article overview. You can start study directly.",
-              "warning",
-            );
-          },
-        });
-
-        if (!hasDoneOverview && !streamErrorMessage) {
-          if (
-            isUnmountedRef.current ||
-            sessionEpoch !== sessionEpochRef.current
-          ) {
-            return;
-          }
-          const parsedOverview = tryParseOverviewJSON(streamContent);
-          setOverview(parsedOverview || buildOverviewFallback());
-        }
-      } else {
-        const data = await res.json();
-        if (
-          isUnmountedRef.current ||
-          sessionEpoch !== sessionEpochRef.current
-        ) {
-          return;
-        }
-        if (data?.summary_en || data?.summary_zh) {
-          setOverview(data as OverviewData);
-        } else {
-          const errorMessage =
-            data?.error?.message || data?.detail || data?.message || "";
-          setOverview(buildOverviewFallback(errorMessage));
-          addToast(
-            /content exists risk/i.test(errorMessage)
-              ? "Article overview blocked by content risk. You can start study directly."
-              : "Failed to generate article overview. You can start study directly.",
-            "warning",
-          );
-        }
-      }
+      setStartTime(Date.now());
+      setView(VIEW_STATES.STUDYING);
     } catch (e) {
       if (
         e instanceof Error &&
@@ -1021,7 +895,9 @@ const SentenceStudy = () => {
         return;
       }
       console.error("Failed to load article:", e);
-      setOverview(buildOverviewFallback(String(e)));
+      setCurrentArticle(null);
+      setView(VIEW_STATES.ARTICLE_LIST);
+      addToast("Failed to load this Sentence Study article.", "error");
     } finally {
       if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
         setLoading(false);
@@ -1030,11 +906,6 @@ const SentenceStudy = () => {
   }
 
   startStudyingRef.current = startStudying;
-
-  const startSentenceStudy = useCallback(() => {
-    setStartTime(Date.now());
-    setView(VIEW_STATES.STUDYING);
-  }, []);
 
   // Track word/phrase clicks and delegate to hook
   const handleWordClick = useCallback(
@@ -1048,14 +919,10 @@ const SentenceStudy = () => {
       const cleanWord = word.toLowerCase().trim();
       if (cleanWord.length < 2) return;
 
-      if (settings.autoPronounce) {
-        playAudio(cleanWord);
-      }
-
       const hasMultipleWords = cleanWord.includes(" ");
 
       // Immediately mark as "difficult"/highlighted for this session
-      setGlobalDifficultWords((prev) => {
+      setSessionDifficultItems((prev) => {
         const next = new Set(prev);
         next.add(cleanWord);
         return next;
@@ -1071,27 +938,66 @@ const SentenceStudy = () => {
           setWordClicks((prev) => [...prev, cleanWord]);
       }
 
-      // Delegate to shared hook for inspector logic
-      baseHandleWordClick(
-        cleanWord,
-        sentence || flatSentences[currentIndex]?.text || "",
-        keyWord,
-        {
-          sourceType: getSentenceStudySourceType(currentArticle?.id),
-          sourceId: currentArticle?.id || null,
-        },
-        lookupOrigin,
-      );
+      // Delegate with an explicit frozen three-sentence study window.
+      const sentenceText = sentence || flatSentences[currentIndex]?.text || "";
+      if (!currentArticle?.id || !sentenceText) return;
+
+      void (async () => {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: currentArticle.id,
+            sentence_index: currentIndex,
+            sentence_text: sentenceText,
+            reason: "lookup",
+            highlighted_items: [cleanWord],
+            difficulty_type: "vocabulary",
+          });
+        } catch (error) {
+          console.error(
+            "[SentenceStudy] Failed to persist lookup review evidence:",
+            error,
+          );
+          addToast("Could not save this review item. Please try again.", "error");
+          return;
+        }
+
+        if (settings.autoPronounce) {
+          playAudio(cleanWord);
+        }
+        const contextWindow = flatSentences
+          .slice(Math.max(0, currentIndex - 1), currentIndex + 2)
+          .map((item, offset) => ({
+            text: item.text,
+            index: Math.max(0, currentIndex - 1) + offset,
+          }));
+        baseOpenLookup({
+          text: cleanWord,
+          sentence: sentenceText,
+          keyWord,
+          sceneKind: "sentence_study",
+          source: {
+            sourceType: getSentenceStudySourceType(currentArticle.id),
+            resourceId: currentArticle.id,
+            sourceId: `${currentArticle.id}:${currentIndex}`,
+            sourceTitle: currentArticle.title || null,
+          },
+          location: { sentenceIndex: currentIndex },
+          contextWindow,
+          lookupOrigin,
+        });
+      })();
     },
     [
       wordClicks,
       phraseClicks,
-      baseHandleWordClick,
+      baseOpenLookup,
       flatSentences,
       currentIndex,
       currentArticle?.id,
+      currentArticle?.title,
       playAudio,
       settings.autoPronounce,
+      addToast,
     ],
   );
 
@@ -1206,10 +1112,39 @@ const SentenceStudy = () => {
     [currentIndex, flatSentences, nextSimplifyEpoch],
   );
 
-  const handleUnclear = useCallback(() => {
+  const handleUnclear = useCallback(async () => {
+    const sentenceText = flatSentences[currentIndex]?.text || "";
+    if (currentArticle?.id && sentenceText) {
+      try {
+        await sentenceStudyApi.recordReviewEvidence({
+          source_id: currentArticle.id,
+          sentence_index: currentIndex,
+          sentence_text: sentenceText,
+          reason: "sentence_unclear",
+          highlighted_items: [...wordClicks, ...phraseClicks],
+          difficulty_type: "meaning",
+        });
+      } catch (error) {
+        console.error(
+          "[SentenceStudy] Failed to persist unclear review evidence:",
+          error,
+        );
+        addToast("Could not save this review item. Please try again.", "error");
+        return;
+      }
+    }
+
     // Start directly with Stage 1 (Vocabulary)
-    handleDifficultyChoice("meaning", 1);
-  }, [handleDifficultyChoice]);
+    await handleDifficultyChoice("meaning", 1);
+  }, [
+    currentArticle?.id,
+    addToast,
+    currentIndex,
+    flatSentences,
+    handleDifficultyChoice,
+    phraseClicks,
+    wordClicks,
+  ]);
 
   const handleSimplifiedResponse = useCallback(
     async (gotIt: boolean) => {
@@ -1306,11 +1241,7 @@ const SentenceStudy = () => {
   const handleBack = useCallback(async () => {
     nextSessionEpoch();
     nextSimplifyEpoch();
-    if (
-      view === VIEW_STATES.STUDYING ||
-      view === VIEW_STATES.OVERVIEW ||
-      view === VIEW_STATES.COMPLETED
-    ) {
+    if (view === VIEW_STATES.STUDYING || view === VIEW_STATES.COMPLETED) {
       await flushContentProgress();
       await flushStudyActivity();
       setView(VIEW_STATES.ARTICLE_LIST);
@@ -1360,7 +1291,7 @@ const SentenceStudy = () => {
       // 1. Optimistic UI update: Remove highlight & close modal immediately
       const lowerWord = word.toLowerCase();
 
-      setGlobalDifficultWords((prev) => {
+      setSessionDifficultItems((prev) => {
         const next = new Set(prev);
         next.delete(lowerWord);
         next.delete(word);
@@ -1411,16 +1342,6 @@ const SentenceStudy = () => {
             onSelectBook={selectBook}
           />
         );
-      case VIEW_STATES.OVERVIEW:
-        return (
-          <OverviewView
-            article={currentArticle}
-            overview={overview}
-            overviewStreamContent={overviewStreamContent}
-            onBack={handleBack}
-            onStartStudying={startSentenceStudy}
-          />
-        );
       case VIEW_STATES.COMPLETED:
         return (
           <CompletedView
@@ -1445,7 +1366,9 @@ const SentenceStudy = () => {
             analyticsSourceId={currentArticle?.id}
             highlightSet={currentArticle?.highlightSet}
             globalDifficultWords={globalDifficultWords}
-            knownWords={sessionKnownWords}
+            globalDifficultPhrases={globalDifficultPhrases}
+            wordbookPhraseSet={highlightState.wordbookPhraseSet}
+            knownWords={effectiveKnownWords}
             collocations={collocations}
             wordClicks={wordClicks}
             simplifiedText={simplifiedText || undefined}
@@ -1494,6 +1417,8 @@ const SentenceStudy = () => {
           isGeneratingImage={isGeneratingImage}
           canGenerateImage={!!imagePrompt}
           onGenerateImage={generateImage}
+          contextualLookupSessionKey={contextualLookupSession?.key}
+          conversation={contextualLookupSession ? conversation : undefined}
         />
       )}
     </>

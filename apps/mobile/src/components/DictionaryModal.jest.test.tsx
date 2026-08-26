@@ -1,6 +1,19 @@
 import React from "react";
-import { StyleSheet, Text } from "react-native";
 import {
+  AccessibilityInfo,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+} from "react-native";
+import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import { Puzzle } from "lucide-react-native";
+import {
+  act,
   fireEvent,
   render,
   screen,
@@ -16,8 +29,20 @@ import {
   DictionaryModalHeader,
   DictionaryTabBar,
   getLoopedDictionaryTabs,
+  getSourceIcon,
   getSourceTabScrollX,
 } from "./DictionaryModal";
+import {
+  DictionaryConversationComposer,
+  DictionaryConversationSection,
+} from "./DictionaryConversationSection";
+import { SimpleMarkdown } from "./SimpleMarkdown";
+import { showNativeAlert } from "./ui/nativeDialog";
+import { colorTokens } from "../styles/tokens";
+
+jest.mock("./ui/nativeDialog", () => ({
+  showNativeAlert: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
@@ -27,9 +52,16 @@ jest.mock("lucide-react-native", () => ({
   Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
+  Puzzle: () => null,
+  RefreshCw: () => null,
+  Send: () => null,
   Sparkles: () => null,
   Volume2: () => null,
   X: () => null,
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
 jest.mock("@lumoralingo/api", () => ({
@@ -38,6 +70,46 @@ jest.mock("@lumoralingo/api", () => ({
     getUsages: jest.fn(),
   },
 }));
+
+const makeConversation = (
+  overrides: Partial<ContextualLookupConversationViewModel["data"]> = {},
+): ContextualLookupConversationViewModel => ({
+  data: {
+    messages: [],
+    status: "idle",
+    error: null,
+    canSubmit: true,
+    remainingTurns: 10,
+    maxTurns: 10,
+    ...overrides,
+  },
+  actions: {
+    submit: jest.fn(),
+    retry: jest.fn(),
+    cancel: jest.fn(),
+    reset: jest.fn(),
+  },
+});
+
+const contextualModalProps = {
+  visible: true,
+  onClose: jest.fn(),
+  inspectorData: { found: false },
+  contextExplanation: "Original contextual explanation.",
+  isInspecting: false,
+  isExplaining: false,
+  selectedWord: "tenacious",
+  isPhrase: false,
+  explainStyle: "default",
+  generatedImage: null,
+  isGeneratingImage: false,
+  imagePrompt: null,
+  onExplainStyle: jest.fn(),
+  onGenerateImage: jest.fn(),
+  onMarkAsKnown: jest.fn(),
+  onPlayAudio: jest.fn(),
+  currentSentenceContext: "She remained tenacious during practice.",
+};
 
 const expectMemoComponent = (component: unknown) => {
   expect((component as { $$typeof?: symbol }).$$typeof).toBe(
@@ -52,10 +124,53 @@ describe("DictionaryModal memo sections", () => {
     expectMemoComponent(DictionaryTabBar);
     expectMemoComponent(DictionaryBodySection);
     expectMemoComponent(DictionaryActionFooter);
+    expectMemoComponent(DictionaryConversationSection);
+    expectMemoComponent(DictionaryConversationComposer);
+  });
+});
+
+describe("DictionaryModal review actions", () => {
+  it("hides vocabulary mutation actions during a review lookup", () => {
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+    const view = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        showVocabularyActions={false}
+      />,
+    );
+
+    try {
+      expect(screen.queryByText("Mark Known")).toBeNull();
+      expect(screen.queryByText("Add to Review")).toBeNull();
+    } finally {
+      view.unmount();
+    }
   });
 });
 
 describe("DictionaryBodySection fallback states", () => {
+  it("shows the shared unavailable message when the dictionary is not configured", () => {
+    render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        dictionaryState="unconfigured"
+        effectiveTab="source:dictionary"
+        selectedWord="clarity"
+        dictionaryTabs={[]}
+        history={[]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(screen.getByText("暂无可用词典")).toBeOnTheScreen();
+    expect(screen.queryByText("Word not found")).toBeNull();
+  });
+
   it("does not show direct phrase misses before fallback content settles", () => {
     render(
       <DictionaryBodySection
@@ -74,6 +189,72 @@ describe("DictionaryBodySection fallback states", () => {
 
     expect(screen.queryByText("Word not found")).toBeNull();
     expect(screen.queryByText("Failed to load definition")).toBeNull();
+  });
+});
+
+describe("Dictionary history presentation", () => {
+  it("uses the extension puzzle icon for browser-extension history", () => {
+    expect(getSourceIcon("browser_extension")).toBe(Puzzle);
+  });
+
+  it("shows both the book and chapter for reading lookup history", () => {
+    render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        effectiveTab="HISTORY"
+        selectedWord="perennial"
+        dictionaryTabs={[]}
+        history={[
+          {
+            id: 2,
+            source_type: "epub",
+            source_id: "epub:book-a@u2:3",
+            source_title: "A Test Book",
+            chapter_title: "Chapter 2",
+            context_sentence: "These perennial plants return every spring.",
+            created_at: "2026-08-20T12:30:51.255Z",
+          },
+        ]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(screen.getByText("A Test Book")).toBeOnTheScreen();
+    expect(screen.getByText("Chapter 2")).toBeOnTheScreen();
+  });
+
+  it("renders the selected collocation as Markdown strong emphasis", () => {
+    const { UNSAFE_getByType } = render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        effectiveTab="HISTORY"
+        selectedWord="take care"
+        dictionaryTabs={[]}
+        history={[
+          {
+            id: 1,
+            source_type: "browser_extension",
+            source_id: "https://example.com/article",
+            source_title: "Example article",
+            context_sentence: "Please take care when crossing the road.",
+            created_at: "2026-08-20T10:00:00.000Z",
+          },
+        ]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(UNSAFE_getByType(SimpleMarkdown).props.children).toBe(
+      "Please **take care** when crossing the road.",
+    );
   });
 });
 
@@ -101,6 +282,33 @@ describe("DictionaryExplanationSection layout", () => {
     });
 
     expect(markdownLine).toBeTruthy();
+  });
+
+  it("uses the web-aligned neutral explanation surface", () => {
+    render(
+      <DictionaryExplanationSection
+        contextExplanation={"A short context note."}
+        isExplaining={false}
+        isPhrase={false}
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    const sectionStyle = StyleSheet.flatten(
+      screen.getByTestId("dictionary-explanation-section").props.style,
+    );
+
+    expect(sectionStyle).toMatchObject({
+      backgroundColor: colorTokens.surface.card,
+      borderColor: colorTokens.border.default,
+    });
   });
 
   it("uses web-aligned progressive explanation labels", () => {
@@ -158,6 +366,60 @@ describe("DictionaryTabBar layout", () => {
     expect(screen.getByText("History (0)")).toBeTruthy();
   });
 
+  it("shares the tab bar evenly when exactly one dictionary has results", () => {
+    const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
+      <DictionaryTabBar
+        selectedWord="tenacious"
+        dictionaryTabs={[
+          {
+            key: "source:free_ecdict",
+            label: "Free ECDICT",
+            entries: [{}],
+          },
+        ]}
+        effectiveTab="source:free_ecdict"
+        usagesCount={2}
+        historyCount={1}
+        onTabChange={jest.fn()}
+      />,
+    );
+
+    expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+
+    const tabs = UNSAFE_getAllByType(TouchableOpacity);
+    expect(tabs).toHaveLength(3);
+    tabs.forEach((tab) => {
+      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
+        flex: 1,
+        minWidth: 0,
+      });
+    });
+  });
+
+  it("splits the tab bar between usages and history when every dictionary misses", () => {
+    const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
+      <DictionaryTabBar
+        selectedWord="dysmorphia"
+        dictionaryTabs={[]}
+        effectiveTab="source:dictionary"
+        usagesCount={0}
+        historyCount={0}
+        onTabChange={jest.fn()}
+      />,
+    );
+
+    expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+
+    const utilityTabs = UNSAFE_getAllByType(TouchableOpacity);
+    expect(utilityTabs).toHaveLength(2);
+    utilityTabs.forEach((tab) => {
+      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
+        flex: 1,
+        minWidth: 0,
+      });
+    });
+  });
+
   it("repeats the first dictionary after the last source for circular switching", () => {
     const dictionaryTabs = [
       { key: "source:first", label: "First", entries: [{}] },
@@ -175,6 +437,448 @@ describe("DictionaryTabBar layout", () => {
     expect(getSourceTabScrollX(0)).toBe(0);
     expect(getSourceTabScrollX(1)).toBe(120);
     expect(getSourceTabScrollX(3)).toBe(360);
+  });
+});
+
+describe("DictionaryModal contextual conversation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it("renders keyboard avoidance, persistent taps, accessible input, and send", () => {
+    const conversation = makeConversation();
+    const { UNSAFE_getByType } = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    expect(UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe(
+      "padding",
+    );
+    expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe(
+      "handled",
+    );
+    const input = screen.getByLabelText("Ask a follow-up question");
+    const send = screen.getByLabelText("Send follow-up question");
+    expect(input.props.placeholder).toBe("Ask about this word or phrase…");
+    expect(StyleSheet.flatten(input.props.style)).toEqual(
+      expect.objectContaining({
+        minHeight: 24,
+        paddingVertical: 2,
+        fontSize: 16,
+        lineHeight: 22,
+        alignSelf: "center",
+        textAlignVertical: "center",
+      }),
+    );
+    expect(StyleSheet.flatten(send.props.style)).toEqual(
+      expect.objectContaining({ width: 34, height: 34 }),
+    );
+    expect(screen.queryByText("10 questions remaining")).toBeNull();
+    expect(send.props.accessibilityRole).toBe("button");
+
+    fireEvent.changeText(input, "What tone is this?");
+    fireEvent.press(send);
+    expect(conversation.actions.submit).toHaveBeenCalledWith(
+      "What tone is this?",
+    );
+  });
+
+  it("dismisses the keyboard after sending a valid follow-up", () => {
+    const dismissSpy = jest
+      .spyOn(Keyboard, "dismiss")
+      .mockImplementation(() => undefined);
+
+    try {
+      const conversation = makeConversation();
+      render(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={conversation}
+        />,
+      );
+
+      fireEvent.changeText(
+        screen.getByLabelText("Ask a follow-up question"),
+        "What tone is this?",
+      );
+      fireEvent.press(screen.getByLabelText("Send follow-up question"));
+
+      expect(conversation.actions.submit).toHaveBeenCalledWith(
+        "What tone is this?",
+      );
+      expect(dismissSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      dismissSpy.mockRestore();
+    }
+  });
+
+  it("drops Android keyboard padding after Back dismisses the IME", () => {
+    const originalPlatform = Platform.OS;
+    const keyboardListeners = new Map<string, (event: unknown) => void>();
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+    const addListenerSpy = jest
+      .spyOn(Keyboard, "addListener")
+      .mockImplementation((eventName, listener) => {
+        keyboardListeners.set(eventName, listener as (event: unknown) => void);
+        return {
+          remove: jest.fn(),
+        } as unknown as ReturnType<typeof Keyboard.addListener>;
+      });
+
+    try {
+      const { UNSAFE_getByType, unmount } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation()}
+        />,
+      );
+
+      expect(UNSAFE_getByType(KeyboardAvoidingView).props.enabled).toBe(false);
+
+      act(() => {
+        keyboardListeners.get("keyboardDidShow")?.({
+          endCoordinates: { screenY: 519, height: 269 },
+        });
+      });
+      expect(UNSAFE_getByType(KeyboardAvoidingView).props.enabled).toBe(true);
+
+      act(() => {
+        keyboardListeners.get("keyboardDidHide")?.({
+          endCoordinates: { screenY: 751.33, height: 0 },
+        });
+      });
+      expect(UNSAFE_getByType(KeyboardAvoidingView).props.enabled).toBe(false);
+      unmount();
+    } finally {
+      addListenerSpy.mockRestore();
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
+  });
+
+  it("scrolls each typed follow-up to the newest user turn", () => {
+    jest.useFakeTimers();
+    let scrollToSpy: jest.SpyInstance | undefined;
+
+    try {
+      const { UNSAFE_getByType, rerender } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation()}
+        />,
+      );
+      const scrollView = UNSAFE_getByType(ScrollView).instance as ScrollView;
+      scrollToSpy = jest.spyOn(scrollView, "scrollTo");
+      fireEvent(
+        screen.getByTestId("dictionary-conversation-scroll-anchor"),
+        "layout",
+        {
+          nativeEvent: {
+            layout: { x: 0, y: 420, width: 360, height: 0 },
+          },
+        },
+      );
+
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-1",
+                role: "user",
+                content: "first question",
+                status: "complete",
+              },
+              {
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+            ],
+          })}
+        />,
+      );
+      fireEvent(screen.getByLabelText("Follow-up conversation"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 120 } },
+      });
+      fireEvent(screen.getByTestId("dictionary-latest-user-turn"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 40, width: 320, height: 30 } },
+      });
+      act(() => jest.advanceTimersByTime(0));
+      expect(scrollToSpy).toHaveBeenLastCalledWith({ y: 460, animated: true });
+
+      scrollToSpy.mockClear();
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-1",
+                role: "user",
+                content: "first question",
+                status: "complete",
+              },
+              {
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+              {
+                id: "user-2",
+                role: "user",
+                content: "second question",
+                status: "complete",
+              },
+              {
+                id: "assistant-2",
+                role: "assistant",
+                content: "",
+                status: "streaming",
+              },
+            ],
+          })}
+        />,
+      );
+      fireEvent(screen.getByLabelText("Follow-up conversation"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 260 } },
+      });
+      fireEvent(screen.getByTestId("dictionary-latest-user-turn"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 180, width: 320, height: 30 } },
+      });
+      act(() => jest.advanceTimersByTime(0));
+
+      expect(scrollToSpy).toHaveBeenLastCalledWith({ y: 600, animated: true });
+      expect(scrollToSpy).not.toHaveBeenCalledWith({ y: 420, animated: true });
+    } finally {
+      scrollToSpy?.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("does not show follow-up controls for standalone dictionary lookups", () => {
+    render(
+      <DictionaryModal {...contextualModalProps} contextExplanation={null} />,
+    );
+
+    expect(screen.queryByLabelText("Ask a follow-up question")).toBeNull();
+    expect(screen.queryByLabelText("Send follow-up question")).toBeNull();
+  });
+
+  it("streams presets in the original explanation without creating turns", () => {
+    const conversation = makeConversation({ canSubmit: false });
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    const simpler = screen.getByText("Simpler");
+    const deepDive = screen.getByText("Deep Dive (CN)");
+    expect(simpler.parent?.props.disabled).toBeFalsy();
+    expect(deepDive.parent?.props.disabled).toBeFalsy();
+    fireEvent.press(simpler);
+    fireEvent.press(deepDive);
+
+    expect(screen.getByText("Original contextual explanation.")).toBeTruthy();
+    expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
+      1,
+      "simple",
+    );
+    expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
+      2,
+      "chinese_deep",
+    );
+    expect(conversation.actions.submit).not.toHaveBeenCalled();
+  });
+
+  it("alerts once when the configured limit is reached", () => {
+    const conversation = makeConversation({
+      status: "streaming",
+      canSubmit: false,
+      remainingTurns: 1,
+      maxTurns: 4,
+    });
+    const { rerender, unmount } = render(
+      <DictionaryConversationSection conversation={conversation} />,
+    );
+
+    rerender(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+    rerender(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+    unmount();
+    render(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+
+    expect(showNativeAlert).toHaveBeenCalledTimes(1);
+    expect(showNativeAlert).toHaveBeenCalledWith({
+      title: "Follow-up limit reached",
+      message: "This lookup reached the 4-question limit.",
+      dedupeKey: "contextual-lookup-limit-reached",
+    });
+    expect(
+      screen.queryByText("This lookup reached the 4-question limit."),
+    ).toBeNull();
+  });
+
+  it("gives long assistant answers a stable readable width", () => {
+    const answer =
+      "This longer assistant answer should wrap by words instead of one character per line.";
+    const conversation = makeConversation({
+      messages: [
+        {
+          id: "assistant-long",
+          role: "assistant",
+          content: answer,
+          status: "complete",
+        },
+      ],
+    });
+    const { UNSAFE_getByType } = render(
+      <DictionaryConversationSection conversation={conversation} />,
+    );
+
+    const markdown = UNSAFE_getByType(SimpleMarkdown);
+    expect(StyleSheet.flatten(markdown.parent?.props.style)).toEqual(
+      expect.objectContaining({ width: "90%" }),
+    );
+  });
+
+  it("announces completion without rendering a visible footer status", () => {
+    const announceSpy = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibility")
+      .mockImplementation(() => {});
+    const streamingConversation = makeConversation({
+      status: "streaming",
+      canSubmit: false,
+      messages: [
+        {
+          id: "assistant-completion",
+          role: "assistant",
+          content: "A complete answer.",
+          status: "streaming",
+        },
+      ],
+    });
+    const { rerender } = render(
+      <DictionaryConversationSection conversation={streamingConversation} />,
+    );
+
+    rerender(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "idle",
+          messages: [
+            {
+              id: "assistant-completion",
+              role: "assistant",
+              content: "A complete answer.",
+              status: "complete",
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(announceSpy).toHaveBeenCalledWith("Follow-up answer complete.");
+    expect(screen.queryByText("Follow-up answer complete.")).toBeNull();
+    announceSpy.mockRestore();
+  });
+
+  it("keeps partial errors and exposes an accessible retry", () => {
+    const conversation = makeConversation({
+      status: "error",
+      messages: [
+        {
+          id: "user-1",
+          role: "user",
+          content: "Can I replace it?",
+          status: "complete",
+        },
+        {
+          id: "assistant-1",
+          role: "assistant",
+          content: "Only in",
+          status: "error",
+          error: {
+            code: "upstream_error",
+            message: "Please retry.",
+            retryable: true,
+          },
+        },
+      ],
+      error: {
+        code: "upstream_error",
+        message: "Please retry.",
+        retryable: true,
+      },
+    });
+    render(<DictionaryConversationSection conversation={conversation} />);
+
+    expect(screen.getByText("Only in")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Retry follow-up answer"));
+    expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
+  });
+
+  it("routes backdrop and Android back close through the owner cleanup", () => {
+    const onClose = jest.fn();
+    const { UNSAFE_getByType } = render(
+      <DictionaryModal {...contextualModalProps} onClose={onClose} />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Close dictionary popup"));
+    UNSAFE_getByType(Modal).props.onRequestClose();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -17,12 +17,26 @@ import {
 const STORAGE_KEY_BASE = "desktop_exported_audio_map";
 const DESKTOP_AUDIO_MAP_FILE_BASE = "desktop_exported_audio_map";
 
+export type DesktopAudioRepair = {
+  sourcePath: string;
+  repairedPath: string;
+  sourceDurationSeconds: number;
+  repairedDurationSeconds: number;
+  reason:
+    | "decode_error"
+    | "duration_mismatch"
+    | "decode_error_and_duration_mismatch";
+  sourceSizeBytes: number;
+  repairedSizeBytes: number;
+};
+
 export type DesktopAudioRecord = {
   path: string;
   size: number;
   mtimeMs: number;
   updatedAt: string;
   sourceTitle?: string;
+  repair?: DesktopAudioRepair;
 };
 
 type LegacyDesktopAudioMap = Record<string, string | DesktopAudioRecord>;
@@ -60,6 +74,53 @@ async function getDesktopMapFilePath(
   );
   cachedDesktopMapFilePathByScope.set(scopeHash, filePath);
   return filePath;
+}
+
+function normalizeRepair(value: unknown): DesktopAudioRepair | undefined {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  const raw = value as Record<string, unknown>;
+  const sourcePath =
+    typeof raw.sourcePath === "string" ? raw.sourcePath.trim() : "";
+  const repairedPath =
+    typeof raw.repairedPath === "string" ? raw.repairedPath.trim() : "";
+  const sourceDurationSeconds = Number(raw.sourceDurationSeconds);
+  const repairedDurationSeconds = Number(raw.repairedDurationSeconds);
+  const sourceSizeBytes = Number(raw.sourceSizeBytes);
+  const repairedSizeBytes = Number(raw.repairedSizeBytes);
+  const reason = raw.reason;
+  const validReason =
+    reason === "decode_error" ||
+    reason === "duration_mismatch" ||
+    reason === "decode_error_and_duration_mismatch";
+
+  if (
+    !sourcePath ||
+    !repairedPath ||
+    !Number.isFinite(sourceDurationSeconds) ||
+    sourceDurationSeconds <= 0 ||
+    !Number.isFinite(repairedDurationSeconds) ||
+    repairedDurationSeconds <= 0 ||
+    !Number.isFinite(sourceSizeBytes) ||
+    sourceSizeBytes < 0 ||
+    !Number.isFinite(repairedSizeBytes) ||
+    repairedSizeBytes <= 0 ||
+    !validReason
+  ) {
+    return undefined;
+  }
+
+  return {
+    sourcePath,
+    repairedPath,
+    sourceDurationSeconds,
+    repairedDurationSeconds,
+    reason,
+    sourceSizeBytes: Math.floor(sourceSizeBytes),
+    repairedSizeBytes: Math.floor(repairedSizeBytes),
+  };
 }
 
 function normalizeRecord(value: unknown): DesktopAudioRecord | null {
@@ -104,6 +165,7 @@ function normalizeRecord(value: unknown): DesktopAudioRecord | null {
       typeof raw.sourceTitle === "string" && raw.sourceTitle.trim()
         ? raw.sourceTitle.trim()
         : undefined,
+    repair: normalizeRepair(raw.repair),
   };
 }
 
@@ -292,7 +354,12 @@ async function listPodcastSearchDirectories(): Promise<string[]> {
 export function setDesktopExportedAudioPath(
   episodeId: number,
   filePath: string,
-  metadata?: { size?: number; mtimeMs?: number; sourceTitle?: string },
+  metadata?: {
+    size?: number;
+    mtimeMs?: number;
+    sourceTitle?: string;
+    repair?: DesktopAudioRepair;
+  },
 ): Promise<void> {
   const map = readMap();
   map[String(episodeId)] = {
@@ -301,6 +368,7 @@ export function setDesktopExportedAudioPath(
     mtimeMs: normalizeStatNumber(metadata?.mtimeMs),
     updatedAt: new Date().toISOString(),
     sourceTitle: metadata?.sourceTitle?.trim() || undefined,
+    repair: metadata?.repair,
   };
   writeMap(map);
   return persistDesktopMap(map);
@@ -334,6 +402,70 @@ export async function getDesktopExportedAudioPathAsync(
 ): Promise<string | null> {
   const record = await getDesktopExportedAudioRecordAsync(episodeId);
   return record?.path || null;
+}
+
+function normalizePathForComparison(filePath: string): string {
+  const normalized = filePath.trim().replace(/\\/g, "/").replace(/\/+$/g, "");
+  return /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized;
+}
+
+export async function registerDesktopRepairedAudio(
+  episodeId: number,
+  repair: DesktopAudioRepair,
+): Promise<void> {
+  const current = await getDesktopExportedAudioRecordAsync(episodeId);
+  if (!current) {
+    throw new Error("Cannot register repaired audio without an indexed source.");
+  }
+
+  const currentPath = normalizePathForComparison(current.path);
+  const sourcePath = normalizePathForComparison(repair.sourcePath);
+  const repairedPath = normalizePathForComparison(repair.repairedPath);
+  const alreadyRegistered =
+    currentPath === repairedPath &&
+    normalizePathForComparison(current.repair?.sourcePath || "") === sourcePath;
+  if (alreadyRegistered) {
+    return;
+  }
+  if (currentPath !== sourcePath) {
+    throw new Error("Repaired audio source does not match the indexed source.");
+  }
+
+  const stat = await statDesktopPath(repair.repairedPath);
+  if (!stat?.exists || stat.isDirectory || stat.size <= 0) {
+    throw new Error("Repaired audio file is unavailable.");
+  }
+  const repairedSize = normalizeStatNumber(stat.size);
+  if (
+    repair.repairedSizeBytes > 0 &&
+    repairedSize > 0 &&
+    repair.repairedSizeBytes !== repairedSize
+  ) {
+    throw new Error("Repaired audio file size does not match the repair result.");
+  }
+
+  await setDesktopExportedAudioPath(episodeId, repair.repairedPath, {
+    size: repairedSize,
+    mtimeMs: stat.mtimeMs,
+    sourceTitle: current.sourceTitle,
+    repair,
+  });
+}
+
+export function getDesktopAudioPathsForRemoval(
+  record: DesktopAudioRecord,
+): string[] {
+  const paths = [record.path, record.repair?.sourcePath].filter(
+    (value): value is string => Boolean(value?.trim()),
+  );
+  return paths.filter(
+    (path, index) =>
+      paths.findIndex(
+        (candidate) =>
+          normalizePathForComparison(candidate) ===
+          normalizePathForComparison(path),
+      ) === index,
+  );
 }
 
 export async function listDesktopExportedAudioEpisodeIdsAsync(): Promise<
@@ -497,6 +629,8 @@ export async function getValidatedDesktopExportedAudioPath(
     await setDesktopExportedAudioPath(episodeId, record.path, {
       size: statSize,
       mtimeMs: statMtimeMs,
+      sourceTitle: record.sourceTitle,
+      repair: record.repair,
     });
   }
 

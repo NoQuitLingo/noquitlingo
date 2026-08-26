@@ -3,6 +3,7 @@ import { CheckCircle2, Eye, HelpCircle, RotateCcw } from "lucide-react-native";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
+import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../../styles/tokens";
 
@@ -188,23 +189,17 @@ export function PodcastReviewBody({
   onSaveSchedule: () => void;
   onAbandon: () => void;
 }) {
-  const [abandonArmed, setAbandonArmed] = useState(false);
   const abandonDisabled = submitting || !sessionReady;
 
-  useEffect(() => {
-    if (abandonDisabled) {
-      setAbandonArmed(false);
-    }
-  }, [abandonDisabled]);
-
-  const handleAbandon = () => {
+  const handleAbandon = async () => {
     if (abandonDisabled) return;
-    if (!abandonArmed) {
-      setAbandonArmed(true);
-      return;
-    }
-    setAbandonArmed(false);
-    onAbandon();
+    const confirmed = await confirmNativeDialog({
+      title: "Abandon review?",
+      message: "Your current review progress will not be scheduled.",
+      confirmLabel: "Abandon",
+      role: "destructive",
+    });
+    if (confirmed) onAbandon();
   };
 
   return (
@@ -239,28 +234,18 @@ export function PodcastReviewBody({
       <TouchableOpacity
         testID="podcast-review-abandon"
         className="mt-4 rounded-2xl bg-surface-card border border-border-default px-4 py-4 flex-row items-center justify-center"
-        style={[
-          nativeWindFallbacks.borderDefault,
-          abandonArmed
-            ? {
-                borderColor: colorTokens.status.error,
-                backgroundColor: colorTokens.status.error,
-              }
-            : null,
-        ]}
-        onPress={handleAbandon}
+        style={nativeWindFallbacks.borderDefault}
+        onPress={() => void handleAbandon()}
         disabled={abandonDisabled}
       >
         <RotateCcw
           size={14}
-          color={abandonArmed ? colorTokens.text.inverse : colorTokens.text.muted}
+          color={colorTokens.text.muted}
         />
         <Text
-          className={`ml-2 text-xs font-bold uppercase tracking-widest ${
-            abandonArmed ? "text-text-inverse" : "text-text-secondary"
-          }`}
+          className="ml-2 text-xs font-bold uppercase tracking-widest text-text-secondary"
         >
-          {abandonArmed ? "Confirm Abandon Review" : "Abandon Review"}
+          Abandon Review
         </Text>
       </TouchableOpacity>
     </ScrollView>

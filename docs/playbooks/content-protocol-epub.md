@@ -9,13 +9,19 @@ Use this playbook when changing provider-facing content contracts, especially EP
 
 ## EPUB Provider Boundary
 
-- Provider: `app/services/content_providers/epub_provider.py`
+- Provider facade: `app/services/content_providers/epub_provider.py`
+- Canonical document parser: `app/services/content_providers/epub/document_parser.py`
+- Whole-book artifact builder and codec: `app/services/content_providers/epub/{artifact,artifact_codec}.py`
+- Optional indexed-gzip access codec: `app/services/content_providers/epub/artifact_access.py`
+- Persistent artifact store: `app/services/content_providers/epub/artifact_store.py`
+- Deterministic logical-unit planning: `app/services/content_providers/epub/logical_units.py`
 
 ### Public methods for callers
 
 - `list_books()`
 - `resolve_filename(filename_or_id)`
 - `get_articles(filename_or_id)`
+- `get_articles_for_indexing(filename_or_id)` (index-candidate worker only)
 - `get_block_sentence_count(article)`
 - `split_sentences(text)`
 
@@ -24,9 +30,57 @@ Use this playbook when changing provider-facing content contracts, especially EP
 Callers should not access private EPUB internals outside the provider:
 
 - `_load_epub`
-- `_cached_articles`
+- `_extract_articles_with_report`
+- `_plan_logical_articles`
 - `_split_sentences_lenient`
 - `_extract_structured_blocks`
+
+### Logical-unit planning
+
+- `plan_logical_units(...)` is the single planning entry. It returns completed `(units, parse_report)` values and does not own provider or cache state.
+- The planner owns official TOC-range merging, TOC-fragment and heading segmentation, spine fallback, candidate scoring, visible-unit filtering, and parse-quality reporting.
+- Heading and TOC-fragment strategies must use the same concrete segment builder so sentence ranges, anchors, profiles, image projections, and migration metadata cannot drift.
+- Physical XHTML crosses `parse_epub_document(...)` once per artifact build. The planner consumes projected canonical blocks and must never reparse serialized HTML.
+
+### Load and cache concurrency
+
+- `EpubProvider` is used from thread-pool request paths. Never add provider-instance “current book” package, article, filename, or parse-report state.
+- Full production index-candidate builds are CPU- and memory-heavy and must not run in an API-process thread. The Reading indexer runs each build in one fresh spawned child process, returns only `EpubIndexCandidate`, and recycles the child after that candidate so GIL stalls, provider caches, and parser working memory cannot accumulate in the API process. Database reads, migration, and activation remain in the parent process.
+- Build a complete per-file `EpubLoadResult` in local variables and pass it through each operation. Publish it only after package reading, article extraction, and parse reporting complete.
+- Failed parse-quality results may be returned to the current caller for diagnostics, but must not enter the load cache; a same-file retry must parse again.
+- Module-level load, identity, cover, and catalog caches share one synchronization boundary. Slow misses use per-key single-flight locks rather than holding the global cache lock while parsing.
+- Load-cache identity includes normalized resolved path, modification time, and file size. A filename alone is never a cache identity.
+- Catalog signature and payload are one snapshot. Never publish them through separate cache assignments.
+- Candidate caches use the source file version; active bundle caches use the artifact key. A filename alone never identifies an active parser generation.
+- Bundle and asset request paths must resolve the exact active `SourceItemUnit.source_id` first, then other persisted local-book identities through the accessible `SourceItem`, before falling back to `EpubProvider.resolve_filename()`. Alias fallback includes `item_id`, `local_book_id`, `indexed_epub_book_id`, `book_id`, and stored EPUB filenames because current unit source ids use the indexed book id. A cold provider-id lookup computes byte-derived identities across the EPUB library and must not sit ahead of either indexed database path.
+
+### Persisted artifact lifecycle
+
+- `ParsedEpubArtifact` is the one whole-book parser result used by both index and bundle projections. Its key is the SHA-256 of canonical semantic JSON; filesystem paths and the key itself are excluded from that hash.
+- Persisted gzip artifacts live under `content_paths.parsed_epub_artifacts` (`cache/epub-artifacts`) and are immutable. Publication uses a complete temporary file plus create-if-absent atomic publication so concurrent workers converge without exposing partial bytes.
+- `source_items.active_epub_artifact_key` is the database-owned active pointer. Indexed EPUB unit details and bundle metadata must carry exactly that key.
+- Build and persist a candidate before opening the index/reference-migration transaction. Unit replacement, strict reference migration, and pointer activation commit together; a failure leaves the previous pointer and units active.
+- Bundle requests resolve the active key from the database and may only load that artifact. Missing bytes may be repaired from current source bytes only when the rebuilt content hash equals the expected active key. Mismatch or corruption returns a consistency failure and schedules reindexing; request paths never activate candidates.
+- Before replacing an active pointer, refresh the previous artifact's retirement timestamp. Garbage collection must protect all database-active keys and retain unprotected keys for the configured in-flight grace period.
+- Candidate failures must not make an existing active local-book artifact unreadable. Keep the active index status and record candidate diagnostics separately.
+- An active-artifact candidate blocked by reference migration is terminal for the same source/schema fingerprint and migration-policy version. Persist a stable failure code, fingerprint, and policy version, and skip periodic rebuilds until one changes. An explicit manual index refresh may force one retry; ordinary startup, periodic, and metadata-miss scans must not repeatedly parse the same unchanged blocked EPUB.
+- `app/services/content/reading/epub_index_builder.py` owns the canonical `EpubIndexCandidate` interface. It returns one artifact source-item identity, article count, immutable entries, parse-quality status, and parse report even when no entries are eligible. Runtime indexers and benchmark gates must consume this interface instead of reconstructing projection rules.
+- Parsed articles with zero index entries are a failed candidate, not a missing-source-id condition. Record article count, quality, and `useful_unit_count`; preserve an active artifact/index when present, and mark a first-time candidate failed without activating an empty index.
+- A per-book parser, candidate, child-process, or reference-migration failure is isolated. The scan continues, records `failed`, and reports `completed_with_failures`; it does not make backend startup unavailable.
+
+### Indexed-gzip access sidecars
+
+- The canonical `<artifact-key>.json.gz` remains the sole content authority. Its bytes, key, envelope, schemas, active database pointer, logical units, locators, and learning references do not depend on random access.
+- A fresh candidate build publishes one disposable sibling `<artifact-key>.access.zip` containing exactly `manifest.json` and `seek.gzidx`. Sidecar creation is best effort and must never block canonical publication or artifact activation.
+- After content indexing and database cleanup are persisted, startup, periodic, and manual Reading scans automatically backfill missing sidecars for database-active artifact keys. This is a sidecar-only operation: it loads and verifies the existing canonical artifact, runs one key at a time in a bounded disposable process, never reparses source EPUBs, and never changes units, active pointers, or learning state. Missing canonicals, unavailable native support, worker limits, and publication failures are reported separately from content-index failures and retried by a later scan.
+- Access ZIPs are private backend cache files. Clients receive projected Content bundles through the authenticated API; they do not need or receive filesystem or HTTP access to sidecars.
+- The versioned manifest binds the sidecar to the exact canonical gzip SHA-256 and size, build fingerprint, source identity, indexed-gzip version, envelope bounds, and SHA-256 of every independently readable package, report, and article fragment. Imported indexes disable full-stream CRC checking, so both exact gzip binding and selected-fragment hashing are mandatory.
+- `EpubProvider.fetch_sync()` may use the sidecar only for a concrete database-active `expected_artifact_key` and only when `ENABLE_EPUB_INDEXED_GZIP_READS=true`, which is the default. Candidate reads and requests without an active key keep the whole-artifact path; setting the flag to `false` is the immediate fallback-only rollback.
+- Missing, corrupt, incompatible, oversized, or native-unavailable access data falls back to the existing whole-artifact loader. A missing sidecar alone does not schedule content reindexing or change database state, and the legacy path remains a permanent compatibility path. Active-key request repair uses canonical-only save; only candidate builds or the post-index sidecar-backfill phase publish access data.
+- Descriptor caching is bounded by retained bytes and file version, keeps no native file handle, and uses one indexed-gzip reader per operation. Fast-path bundle projection must decode only the package plus selected article; lightweight descriptors may represent other articles for TOC and source-id construction.
+- Canonical retention, deletion, and garbage collection own the sibling sidecar lifecycle. Protect active keys and grace-period pairs together, delete a sidecar with its canonical artifact, delete expired orphan sidecars regardless of byte-budget pressure, and sweep stale temporary ZIPs.
+- `indexed-gzip` is pinned but optional at import time. Desktop PyInstaller builds must include `indexed_gzip.indexed_gzip`; release probes must exercise index build, import, and `pread`, not merely inspect package contents.
+- Rollback is configuration-only: set `ENABLE_EPUB_INDEXED_GZIP_READS=false`. Canonical artifacts and active pointers remain untouched; inert access ZIPs may be retained or collected later.
 
 ## EPUB Contract
 
@@ -35,6 +89,14 @@ Callers should not access private EPUB internals outside the provider:
 - EPUB resources should resolve by normalized manifest href.
 - EPUB resources should be read lazily from the EPUB container.
 - `/api/content/asset` must preserve the same EPUB access checks as bundle reads.
+- EPUB list items remain learnable `paragraph` blocks and carry additive `list_kind`, `list_level`, and `list_index` presentation metadata. Parsers must preserve `<ol start>` and `<li value>` while clients keep sentence interactions and progress behavior unchanged.
+- Every retained safe image semantic event must survive as a projected image block with matching document/source provenance, or carry an explicit unsupported/excluded disposition. Resource/event counts alone are not evidence that Reading can render or index the image.
+- Image `alt` is accessibility metadata. It must not turn an image-only wrapper into prose, contribute to `document.text`, or create sentence anchors.
+- XML/HTML comments, declarations, doctypes, and processing instructions are non-rendered metadata. Their payload must not contribute to document text, block text, sentence anchors, or source ranges.
+- Sentence spans recognize `.?!。！？`, repeated terminal punctuation, and common closing punctuation. CJK terminals may end a sentence without following whitespace; English abbreviation, domain, and decimal protections remain stricter. Spans must stay ordered, non-overlapping, and reconstructable.
+- Resolve author CSS once per physical document into the bounded canonical contract: emphasis, strong, underline, strikethrough, superscript, subscript, `display:none`, and inherited/restorable `visibility`. Standard linked, embedded, and inline `text/css` participate; non-CSS stylesheet MIME types are reported but do not execute.
+- Project supported CSS as existing semantic spans and never pass arbitrary declarations to clients. Reader-owned presentation, deferred structural behavior, unsupported properties, non-screen rules, unmatched selectors, and invalid CSS remain explicit artifact/parse-report dispositions for later refinement.
+- Native semantic elements remain semantic; literal source text such as `~~text~~` is plain text unless the EPUB itself supplies a supported semantic element or CSS declaration.
 
 ## EPUB Profile And Progress Contract
 
@@ -46,6 +108,29 @@ Callers should not access private EPUB internals outside the provider:
 - EPUB bundles may expose stable anchors such as `block_id`, `anchor_id`, and per-block sentence coordinates.
 - New Reading and Sentence Study progress writes should include typed `content_progress_cursors.locator` data while preserving legacy sentence progress fields.
 - OCR may be advertised additively under `metadata.capabilities.ocr` for image-backed profiles only; it must not replace EPUB prose extraction, content assets, or progress locator semantics.
+
+### EPUB Unit Identity And Migration
+
+- The current logical-unit identity is v8 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u8:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy. The v7-to-v8 transition removes author-CSS-hidden text; retain sparse exact sentence-anchor pairs for visible sentences and proportionally migrate anchors that pointed into removed text.
+- When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
+- Changing persisted unit ids, boundaries, order, or sentence-anchor semantics is a data migration, not merely a parser refactor. Increment `EPUB_UNIT_MODEL_VERSION` before a parser-driven identity change.
+- Bump `EPUB_INDEX_SCHEMA_VERSION` when the persisted index projection contract changes. Parser/artifact/document schema bumps already invalidate parser-derived projections; do not bump the index schema solely for a parser implementation change when the index shape is unchanged. If sentence-anchor identity changes, bump `EPUB_UNIT_MODEL_VERSION` and retain migration evidence.
+- Never resolve a legacy id to a current unit by ordinal alone. Snapshot old physical ranges and stable locators, persist `epub_unit_aliases`, and perform reindex mutation only through `migrate_epub_unit_references_or_raise` in the same transaction as unit replacement.
+- Reference migration is exact-first. Use stable physical ranges and explicit previous-anchor pairs wherever available. The current policy may fill unmatched anchors proportionally only inside one uniquely matched logical unit; ambiguous unit correspondence remains unmapped and fails closed. Within the resolved target unit, a Sentence Review may prefer one unique normalized sentence-text match over its proportional position.
+- Every persisted learning reference is an activation gate. Unmapped or conflicting Sentence Reviews, content-review rows, progress rows, or cursors abort activation without deleting the legacy units or references. Progress/cursor merges preserve the newer position, and completed/finished state is monotonic and maps to the end of the target unit.
+- `content_progress.last_activity_at` and `content_progress_cursors.last_activity_at` are the user-activity clocks used by Continue, catalog, and last-read projections. Real progress writes advance them; parser reindexing, unit-id migration, locator repair, and other technical maintenance must preserve them. `updated_at` remains a technical row timestamp and must not be used as a recency signal.
+- A production repair of migration-polluted activity times must be generated from a pre-migration backup, mapped through the persisted `epub_unit_aliases`, restricted to the observed pollution window, and applied with optimistic checks for both timestamp and current position. Each repair also needs either matching progress/cursor transaction timestamps or an exact parser-migration timestamp confirmed from logs; pass confirmed standalone-row times as repeatable `--pollution-marker` values. Use `scripts/repair_epub_progress_activity.py`; never blanket-rewrite all EPUB timestamps.
+- If a reviewed historical backup predates the retained aliases, the repair tool may use the explicit `--allow-created-at-state-fallback` exception only for source ids whose alias payload is completely absent. It requires an exact stable EPUB item id, `created_at`, position, and completion-state match; the identity must be unique on both backup and target sides, and no alias-mapped row may consume the same target. An alias payload that exists but cannot resolve remains a hard failure. Preserve the generated plan as evidence, inspect its `mapping_method`, and retain the normal pollution-window, corroboration, and optimistic-apply checks.
+- Migration blockers carry `epub_reference_migration_policy_version`. A blocker from an older policy is eligible for one new indexing attempt; a blocker produced by the current policy is terminal until policy or data changes. When no active artifact exists, unit and bundle APIs return structured `422 epub_migration_blocked` for that terminal state instead of scheduling another reindex loop; recoverable missing-artifact states continue to return `409` and may schedule indexing.
+- Reader clients must bound recoverable retries and must not retry a known terminal migration blocker. Collection surfaces keep blocked books discoverable, label them as a learning-migration problem, explain that learning data is preserved, and disable Reading and Sentence Study entry actions.
+- Release tests for a unit-identity change must rehearse production-style persisted legacy units populated with Sentence Reviews, content-review rows, progress rows, and typed cursors. Parser-only migration fixtures do not cover activation safety.
+- A same-version rebuild compares persisted identity fields before any unit upsert or stale-unit cleanup. Identity drift without a model-version bump aborts; presentation, parse-report, capability, artwork, word-count, and timestamp changes do not require a bump.
+- Sentence cursor locators should carry the canonical source id plus available `document_path`, fragment fields, and `physical_sentence_index`, so later unit-model migrations can recover the same reading position.
+- When the latest finished EPUB cursor has no other unfinished unit in its book and a later unstarted unit exists, `/api/content/continue` projects one atomic next-chapter item with `next_chapter_handoff` metadata. The item path and primary copy always belong to the next unit; clients may render the completed unit as a transient stacked-card layer but must never make it the click target. Do not project a handoff for the final unit or when another unit in the book is already in progress.
+- Persist sentence-anchor digests on units and merged `document_spans`. Same-version rebuilds use them to reject semantic drift even when sentence counts stay unchanged; migrations leave changed physical documents unmapped instead of shifting anchors by ordinal.
+- V6 entries persist ordered `[old_index, new_index]` `previous_sentence_anchor_pairs` for exact, unambiguous v5-to-v6 correspondence and retain `previous_sentence_anchor_map` as a compatibility projection. Pairs use whole-physical-document ordinals so split and merged logical-unit spans can filter them by physical range. If pair order, uniqueness, declared model, or span evidence is invalid, fail closed; never synthesize an ordinal fallback.
+- V7 adds CJK sentence boundaries and corrected image projection. Image-page locators remain stable across v6-to-v7 migration. CJK sentence expansion may require the existing uniquely matched-unit proportional fallback; tests must characterize this approximation explicitly rather than claiming exact anchor equivalence.
+- Runtime old-id resolution continues to use persisted aliases. A normal same-model reindex must not discard them.
 
 ### EPUB OCR Reservation
 

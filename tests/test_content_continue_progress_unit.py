@@ -97,7 +97,9 @@ async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatc
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(
         db=db_session,
@@ -108,7 +110,7 @@ async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatc
     item = items[0]
     assert item["source_id"] == "epub:book:2"
     assert item["progress_percent"] == 56
-    assert item["updated_at"] == updated_at.replace(tzinfo=None).isoformat()
+    assert item["updated_at"] == updated_at.isoformat()
     assert item["path"] == "/reading?source_id=epub%3Abook%3A2"
 
 
@@ -134,6 +136,7 @@ async def test_daily_study_data_buckets_content_activity_by_local_date():
             _ExecResult([(date(2026, 4, 29), 30)]),
             _ExecResult([(date(2026, 4, 30), 60)]),
             _ExecResult([(date(2026, 4, 30), 45)]),
+            _ExecResult([(date(2026, 4, 30), 15)]),
             _ExecResult([]),
             _ExecResult([]),
             _ExecResult([]),
@@ -155,7 +158,10 @@ async def test_daily_study_data_buckets_content_activity_by_local_date():
             "sentence_study": 30,
             "reading": 0,
             "visual_reading": 0,
+            "youtube": 0,
             "voice": 0,
+            "sentence_review": 0,
+            "article_review": 0,
             "review": 0,
             "podcast_normal": 0,
             "podcast_intensive": 0,
@@ -167,12 +173,15 @@ async def test_daily_study_data_buckets_content_activity_by_local_date():
             "sentence_study": 0,
             "reading": 60,
             "visual_reading": 45,
+            "youtube": 15,
             "voice": 0,
+            "sentence_review": 0,
+            "article_review": 0,
             "review": 0,
             "podcast_normal": 0,
             "podcast_intensive": 0,
             "podcast": 0,
-            "total": 105,
+            "total": 120,
         },
     ]
     assert payload["meta"]["content_activity_date_source"] == "client_local_date"

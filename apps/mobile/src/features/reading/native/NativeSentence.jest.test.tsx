@@ -16,10 +16,254 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
+  it("keeps CJK border highlights in the flex-safe token row", () => {
+    const text =
+      "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        studyWordSet={new Set(["拜此之赐"])}
+      />,
+    );
+
+    expect(screen.getByTestId("native-token-row-0")).toBeTruthy();
+    expect(screen.queryByTestId("native-inline-flow-0")).toBeNull();
+
+    const studiedFragments = [
+      screen.getByText("拜此"),
+      screen.getByText("之赐"),
+    ];
+    studiedFragments.forEach((fragment) => {
+      expect(flattenStyle(fragment.props.style)).toMatchObject({
+        borderBottomWidth: 1.5,
+        lineHeight: 22,
+      });
+    });
+  });
+
+  it("does not open lookup when pressing Han text", () => {
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text="甲，乙丙，丁"
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("乙丙"));
+
+    expect(onWordPress).not.toHaveBeenCalled();
+  });
+
+  it("queries only the Latin run when it is adjacent to Han text", () => {
+    const text = "使用ChatGPT生成";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("ChatGPT"));
+
+    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+  });
+
+  it("queries only visible highlights in highlighted lookup scope", () => {
+    const text = "This opaque rule was a big deal.";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        interactiveLookupScope="highlighted"
+        studyWordSet={new Set(["opaque"])}
+        collocations={[
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    expect(screen.queryByTestId("token-0-this")).toBeNull();
+    fireEvent.press(screen.getByText("This"));
+    expect(onWordPress).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId("token-0-opaque"));
+    fireEvent.press(screen.getAllByTestId("token-0-big deal")[0]);
+
+    expect(onWordPress).toHaveBeenNthCalledWith(
+      1,
+      "opaque",
+      text,
+      0,
+      undefined,
+    );
+    expect(onWordPress).toHaveBeenNthCalledWith(2, "big deal", text, 0, "deal");
+  });
+
+  it("uses plain text for highlighted-only sentences without visible lookups", () => {
+    const text = "Ordinary review prose stays non-interactive.";
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={4}
+        interactiveLookupScope="highlighted"
+      />,
+    );
+
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByTestId("native-review-plain-flow-4")).toBeTruthy();
+    expect(screen.queryByTestId("native-token-row-4")).toBeNull();
+  });
+
+  it("keeps a hydrated review token tree through lightweight passes", () => {
+    const text = "An ordinary sentence becomes a big deal.";
+    const { rerender } = render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={5}
+        interactiveLookupScope="highlighted"
+      />,
+    );
+
+    expect(screen.getByTestId("native-review-plain-flow-5")).toBeTruthy();
+
+    rerender(
+      <NativeSentence
+        text={text}
+        sentenceIndex={5}
+        interactiveLookupScope="highlighted"
+        collocations={[
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByTestId("native-review-plain-flow-5")).toBeNull();
+    expect(screen.getByTestId("native-token-row-5")).toBeTruthy();
+    expect(screen.getAllByTestId("token-5-big deal")).toHaveLength(3);
+
+    rerender(
+      <NativeSentence
+        text={text}
+        sentenceIndex={5}
+        interactiveLookupScope="highlighted"
+        lightweight
+      />,
+    );
+
+    expect(screen.queryByTestId("native-review-plain-flow-5")).toBeNull();
+    expect(screen.getByTestId("native-token-row-5")).toBeTruthy();
+    expect(screen.getByText("An")).toBeTruthy();
+  });
+
+  it("queries the Latin word inside a decorated mixed-script phrase", () => {
+    const text = "使用 ChatGPT 生成";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        studyPhraseSet={new Set(["使用 ChatGPT 生成"])}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("ChatGPT"));
+
+    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+  });
+
+  it("falls back to the Latin token when a late lookup target contains Han", () => {
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text="ChatGPT works."
+        sentenceIndex={0}
+        resolveLookupText={() => "ChatGPT 中文"}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("token-0-chatgpt"));
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "chatgpt",
+      "ChatGPT works.",
+      0,
+      undefined,
+    );
+  });
+
+  it("keeps punctuation inside a pure-Latin collocation lookup", () => {
+    const text = "rock & roll";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        collocations={[
+          {
+            text,
+            key_word: "roll",
+            start_word_idx: 0,
+            end_word_idx: 1,
+          },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("rock"));
+
+    expect(onWordPress).toHaveBeenCalledWith("rock & roll", text, 0, "roll");
+  });
+
+  it("does not make an unsplit foreign-script suffix part of a Latin target", () => {
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text="ChatGPTРусский"
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("ChatGPTРусский"));
+
+    expect(onWordPress).not.toHaveBeenCalled();
+  });
+
   it("keeps semantic token underlines close while preserving sentence line height", () => {
     render(<NativeSentence text="Focus on clarity." sentenceIndex={0} />);
 
-    const tokenStyle = flattenStyle(screen.getByTestId("token-0-focus").props.style);
+    const tokenStyle = flattenStyle(
+      screen.getByTestId("token-0-focus").props.style,
+    );
 
     expect(tokenStyle.fontSize).toBe(18);
     expect(tokenStyle.lineHeight).toBe(22);
@@ -28,7 +272,39 @@ describe("NativeSentence", () => {
     ).toBe(34);
   });
 
-  it("commits a token lookup when drag state is stale after background loading", () => {
+  it("renders EPUB superscripts and hard breaks without losing lookup", () => {
+    const onWordPress = jest.fn();
+    render(
+      <NativeSentence
+        text="Area is x2 then."
+        sentenceIndex={0}
+        inlineSpans={[
+          { kind: "superscript", start: 9, end: 10 },
+          { kind: "hard_break", start: 10, end: 11 },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    const x2Tokens = screen.getAllByTestId("token-0-x2");
+    const superscript = x2Tokens.find((token) => token.props.children === "2");
+    expect(superscript).toBeDefined();
+    expect(flattenStyle(superscript?.props.style)).toMatchObject({
+      fontSize: 12,
+      lineHeight: 18,
+    });
+    expect(screen.getByTestId("hard-break-0-10")).toBeTruthy();
+
+    fireEvent.press(superscript!);
+    expect(onWordPress).toHaveBeenCalledWith(
+      "x2",
+      "Area is x2 then.",
+      0,
+      undefined,
+    );
+  });
+
+  it("commits a token lookup when a stale drag predates the press", () => {
     jest.useFakeTimers();
     try {
       const onWordPress = jest.fn();
@@ -46,6 +322,7 @@ describe("NativeSentence", () => {
             sinceScrollEndMs: null,
             sinceMomentumEndMs: null,
             sinceLastScrollEventMs: 220,
+            sinceDragStartMs: 500,
           })}
         />,
       );
@@ -72,6 +349,67 @@ describe("NativeSentence", () => {
         }),
       );
       expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "lookup-handler-start" }),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("cancels a lag-delayed drag when its scroll signal looks stale", () => {
+    jest.useFakeTimers();
+    try {
+      const onWordPress = jest.fn();
+      const onBenchmarkEvent = jest.fn();
+      let touchState = {
+        isScrollActive: false,
+        isDragging: false,
+        isMomentum: false,
+        sinceScrollEndMs: null as number | null,
+        sinceMomentumEndMs: null as number | null,
+        sinceLastScrollEventMs: null as number | null,
+        sinceDragStartMs: null as number | null,
+      };
+      render(
+        <NativeSentence
+          text="Focus on clarity."
+          sentenceIndex={0}
+          onWordPress={onWordPress}
+          onBenchmarkEvent={onBenchmarkEvent}
+          getScrollTouchState={() => touchState}
+        />,
+      );
+
+      const token = screen.getByTestId("token-0-focus");
+      fireEvent(token, "pressIn", touchEvent(10, 20));
+      act(() => {
+        jest.advanceTimersByTime(400);
+      });
+      touchState = {
+        isScrollActive: true,
+        isDragging: true,
+        isMomentum: false,
+        sinceScrollEndMs: null,
+        sinceMomentumEndMs: null,
+        sinceLastScrollEventMs: 200,
+        sinceDragStartMs: 350,
+      };
+      fireEvent(token, "pressOut", touchEvent(11, 20));
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+
+      expect(onWordPress).not.toHaveBeenCalled();
+      expect(onBenchmarkEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "tap",
+          phase: "press-out-cancel",
+          dragState: "stale",
+          cancelReason: "dragging",
+          sinceLastScrollEventMs: 200,
+        }),
+      );
+      expect(onBenchmarkEvent).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: "lookup-handler-start" }),
       );
     } finally {

@@ -25,6 +25,12 @@ export type PodcastPlaybackPlan = {
   sourceType: PodcastPlaybackPlanSourceType;
 };
 
+type PodcastCurrentListEpisodeWindow = {
+  current_episode: { episode: PodcastEpisode };
+  items?: Array<{ episode: PodcastEpisode }> | null;
+  upcoming: Array<{ episode: PodcastEpisode }>;
+};
+
 type BuildPodcastPlaybackPlanOptions = {
   currentEpisode: PodcastEpisode;
   currentUri: string;
@@ -47,11 +53,16 @@ function uniqueEpisodesFromCurrent(
   currentEpisode: PodcastEpisode,
   desiredLookahead: number,
 ) {
-  const currentIndex = episodes.findIndex((episode) => episode.id === currentEpisode.id);
+  const currentIndex = episodes.findIndex(
+    (episode) => episode.id === currentEpisode.id,
+  );
   if (currentIndex < 0) return [currentEpisode];
 
   const seen = new Set<number>();
-  const window = episodes.slice(currentIndex, currentIndex + desiredLookahead + 1);
+  const window = episodes.slice(
+    currentIndex,
+    currentIndex + desiredLookahead + 1,
+  );
   return window.filter((episode) => {
     if (seen.has(episode.id)) return false;
     seen.add(episode.id);
@@ -59,7 +70,7 @@ function uniqueEpisodesFromCurrent(
   });
 }
 
-function getCurrentListEpisodes(list: PodcastCurrentListResponse) {
+function getCurrentListEpisodes(list: PodcastCurrentListEpisodeWindow) {
   const items = list.items?.length
     ? list.items
     : [list.current_episode, ...list.upcoming];
@@ -220,7 +231,10 @@ export async function buildPodcastPlaybackPlan({
         }
       }
     } catch (error) {
-      console.warn("[PodcastPlaybackPlan] Failed to resolve current-list plan:", error);
+      console.warn(
+        "[PodcastPlaybackPlan] Failed to resolve current-list plan:",
+        error,
+      );
     }
   }
 
@@ -230,4 +244,175 @@ export async function buildPodcastPlaybackPlan({
     playbackContext: initialContext,
     sourceType: "single_fallback",
   });
+}
+
+export type Media3AutoplayQueueUnderSeedReason =
+  | "current_list_missing_current"
+  | "source_exhausted"
+  | "uri_resolution_failed";
+
+export type Media3AutoplayQueueRepairResult = {
+  playbackPlan: PodcastPlaybackPlan;
+  underSeedReason?: Media3AutoplayQueueUnderSeedReason;
+};
+
+type Media3AutoplayRepairStage = "current_list" | "current_list_next";
+
+type RepairMedia3AutoplayPlaybackPlanOptions = {
+  currentEpisode: PodcastEpisode;
+  fetchCurrentList: (limit: number) => Promise<PodcastCurrentListEpisodeWindow>;
+  fetchCurrentListNext: (
+    episodeId: number,
+  ) => Promise<{ episode: PodcastEpisode } | null | undefined>;
+  maxSeedItems: number;
+  minimumSeedItems?: number;
+  onRepairError?: (stage: Media3AutoplayRepairStage, error: unknown) => void;
+  playbackPlan: PodcastPlaybackPlan;
+  resolveEpisodeUri: (episode: PodcastEpisode) => Promise<string | null>;
+};
+
+async function appendResolvableMedia3QueueEpisodes({
+  candidateEpisodes,
+  maxSeedItems,
+  queueItems,
+  resolveEpisodeUri,
+  seenEpisodeIds,
+}: {
+  candidateEpisodes: PodcastEpisode[];
+  maxSeedItems: number;
+  queueItems: PodcastPlaybackPlanItem[];
+  resolveEpisodeUri: (episode: PodcastEpisode) => Promise<string | null>;
+  seenEpisodeIds: Set<number>;
+}) {
+  for (const candidateEpisode of candidateEpisodes) {
+    if (queueItems.length >= maxSeedItems) return;
+    if (seenEpisodeIds.has(candidateEpisode.id)) continue;
+    const uri = await resolveEpisodeUri(candidateEpisode);
+    if (!uri) continue;
+    seenEpisodeIds.add(candidateEpisode.id);
+    queueItems.push({ episode: candidateEpisode, uri });
+  }
+}
+
+async function appendCurrentListNextMedia3QueueEpisodes({
+  fetchCurrentListNext,
+  maxSeedItems,
+  minimumSeedItems,
+  queueItems,
+  resolveEpisodeUri,
+  seenEpisodeIds,
+}: {
+  fetchCurrentListNext: (
+    episodeId: number,
+  ) => Promise<{ episode: PodcastEpisode } | null | undefined>;
+  maxSeedItems: number;
+  minimumSeedItems: number;
+  queueItems: PodcastPlaybackPlanItem[];
+  resolveEpisodeUri: (episode: PodcastEpisode) => Promise<string | null>;
+  seenEpisodeIds: Set<number>;
+}): Promise<Media3AutoplayQueueUnderSeedReason | null> {
+  while (
+    queueItems.length < minimumSeedItems &&
+    queueItems.length < maxSeedItems
+  ) {
+    const lastEpisodeId = queueItems.at(-1)?.episode.id;
+    if (!lastEpisodeId) return "source_exhausted";
+    const nextItem = await fetchCurrentListNext(lastEpisodeId);
+    const nextEpisode = nextItem?.episode;
+    if (!nextEpisode) return "source_exhausted";
+    if (seenEpisodeIds.has(nextEpisode.id)) return "source_exhausted";
+    const uri = await resolveEpisodeUri(nextEpisode);
+    if (!uri) return "uri_resolution_failed";
+    seenEpisodeIds.add(nextEpisode.id);
+    queueItems.push({ episode: nextEpisode, uri });
+  }
+
+  return null;
+}
+
+function createRepairedMedia3PlaybackPlan(
+  playbackPlan: PodcastPlaybackPlan,
+  items: PodcastPlaybackPlanItem[],
+): PodcastPlaybackPlan {
+  const episodes = items.map((item) => item.episode);
+  const playbackContext =
+    playbackPlan.playbackContext.mode === "playlist" ||
+    playbackPlan.playbackContext.mode === "channel"
+      ? { ...playbackPlan.playbackContext, queue: episodes }
+      : playbackPlan.playbackContext;
+  const generatedAtMs = Date.now();
+
+  return {
+    ...playbackPlan,
+    autoplayNext: items.length > 1,
+    generatedAtMs,
+    items,
+    playbackContext,
+    planId: `${playbackPlan.planId}:repaired:${generatedAtMs}`,
+  };
+}
+
+export async function repairMedia3AutoplayPlaybackPlan({
+  currentEpisode,
+  fetchCurrentList,
+  fetchCurrentListNext,
+  maxSeedItems,
+  minimumSeedItems = 3,
+  onRepairError,
+  playbackPlan,
+  resolveEpisodeUri,
+}: RepairMedia3AutoplayPlaybackPlanOptions): Promise<Media3AutoplayQueueRepairResult> {
+  if (playbackPlan.items.length >= minimumSeedItems) {
+    return { playbackPlan };
+  }
+
+  const repairedItems = [...playbackPlan.items];
+  const seenEpisodeIds = new Set(repairedItems.map((item) => item.episode.id));
+  let underSeedReason: Media3AutoplayQueueUnderSeedReason = "source_exhausted";
+
+  try {
+    const currentList = await fetchCurrentList(maxSeedItems);
+    const currentListEpisodes = getCurrentListEpisodes(currentList);
+    const currentIndex = currentListEpisodes.findIndex(
+      (item) => item.id === currentEpisode.id,
+    );
+    if (currentIndex >= 0) {
+      await appendResolvableMedia3QueueEpisodes({
+        candidateEpisodes: currentListEpisodes.slice(currentIndex + 1),
+        maxSeedItems,
+        queueItems: repairedItems,
+        resolveEpisodeUri,
+        seenEpisodeIds,
+      });
+    } else {
+      underSeedReason = "current_list_missing_current";
+    }
+  } catch (error) {
+    onRepairError?.("current_list", error);
+  }
+
+  if (repairedItems.length < minimumSeedItems) {
+    try {
+      const nextReason = await appendCurrentListNextMedia3QueueEpisodes({
+        fetchCurrentListNext,
+        maxSeedItems,
+        minimumSeedItems,
+        queueItems: repairedItems,
+        resolveEpisodeUri,
+        seenEpisodeIds,
+      });
+      underSeedReason = nextReason ?? underSeedReason;
+    } catch (error) {
+      onRepairError?.("current_list_next", error);
+    }
+  }
+
+  const repairedPlaybackPlan =
+    repairedItems.length === playbackPlan.items.length
+      ? playbackPlan
+      : createRepairedMedia3PlaybackPlan(playbackPlan, repairedItems);
+
+  return repairedItems.length >= minimumSeedItems
+    ? { playbackPlan: repairedPlaybackPlan }
+    : { playbackPlan: repairedPlaybackPlan, underSeedReason };
 }

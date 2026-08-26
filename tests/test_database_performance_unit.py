@@ -44,10 +44,13 @@ class _FakeSession:
 
 @pytest.mark.asyncio
 async def test_get_performance_data_success_and_none_row():
-    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 30)
+    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 1500, 30)
     session = _FakeSession(results=[_ExecResult(first=row)])
     out = await performance.get_performance_data(days=7, user_id="u1", db=session)
-    assert out["study_time"]["total_seconds"] == 5 + 60 + 90 + 3 + 30
+    assert out["study_time"]["total_seconds"] == 5 + 60 + 90 + 4 + 30
+    assert out["study_time"]["breakdown"]["sentence_review"] == 3
+    assert out["study_time"]["breakdown"]["article_review"] == 1
+    assert out["study_time"]["breakdown"]["review"] == 4
     assert out["reading_stats"]["total_words"] == 200
     assert out["reading_stats"]["articles_count"] == 3
 
@@ -59,7 +62,7 @@ async def test_get_performance_data_success_and_none_row():
 
 @pytest.mark.asyncio
 async def test_get_performance_data_exposes_visual_reading_page_stats():
-    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 30, 40, 12, 1)
+    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 1500, 30, 40, 12, 1)
     session = _FakeSession(results=[_ExecResult(first=row)])
 
     out = await performance.get_performance_data(days=7, user_id="u1", db=session)
@@ -70,8 +73,20 @@ async def test_get_performance_data_exposes_visual_reading_page_stats():
 
 
 @pytest.mark.asyncio
+async def test_get_performance_data_includes_youtube_without_changing_reading_stats():
+    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 1500, 30, 40, 12, 1, 75)
+    session = _FakeSession(results=[_ExecResult(first=row)])
+
+    out = await performance.get_performance_data(days=7, user_id="u1", db=session)
+
+    assert out["study_time"]["breakdown"]["youtube"] == 75
+    assert out["study_time"]["total_seconds"] == 5 + 60 + 90 + 4 + 30 + 40 + 75
+    assert out["reading_stats"]["total_words"] == 200
+
+
+@pytest.mark.asyncio
 async def test_overall_totals_query_uses_daily_reading_word_delta():
-    session = _FakeSession(results=[_ExecResult(first=(0,) * 13)])
+    session = _FakeSession(results=[_ExecResult(first=(0,) * 15)])
 
     await performance_aggregations.fetch_overall_totals(
         session=session,
@@ -101,8 +116,9 @@ async def test_get_daily_study_time_and_channels_success():
             _ExecResult(rows=[(date(2026, 1, 1), 3000), (date(2026, 1, 2), 2000)]),
             _ExecResult(rows=[(date(2026, 1, 1), 60)]),
             _ExecResult(rows=[(date(2026, 1, 2), 45)]),
+            _ExecResult(rows=[(date(2026, 1, 1), 120)]),
             _ExecResult(rows=[(d2, 30)]),
-            _ExecResult(rows=[(d1, 2000)]),
+            _ExecResult(rows=[(d1, "sentence", 2000), (d1, "article", 1500)]),
             _ExecResult(rows=[(d2, 100)]),
             _ExecResult(rows=[(d2, 20)]),
             _ExecResult(
@@ -124,7 +140,10 @@ async def test_get_daily_study_time_and_channels_success():
     assert len(out["daily"]) == 2
     assert out["daily"][0]["date"] == "2026-01-01"
     assert out["daily"][0]["sentence_study"] == 3000
-    assert out["daily"][0]["review"] == 2
+    assert out["daily"][0]["sentence_review"] == 2
+    assert out["daily"][0]["article_review"] == 1
+    assert out["daily"][0]["review"] == 3
+    assert out["daily"][0]["youtube"] == 120
     assert out["daily"][1]["visual_reading"] == 45
     assert out["daily"][1]["voice"] == 30
     assert out["total_seconds"] == sum(day["total"] for day in out["daily"])
@@ -166,8 +185,15 @@ async def test_daily_study_time_sqlite_buckets_event_rows_by_user_timezone():
             _ExecResult(rows=[]),
             _ExecResult(rows=[]),
             _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
             _ExecResult(rows=[(event_time, 30)]),
-            _ExecResult(rows=[(event_time, 1500), (event_time, 700)]),
+            _ExecResult(
+                rows=[
+                    (event_time, None, 1500),
+                    (event_time, "sentence", 700),
+                    (event_time, "article", 1700),
+                ]
+            ),
             _ExecResult(rows=[(event_time, "normal", 40)]),
             _ExecResult(rows=[(event_time, "intensive", 20)]),
             _ExecResult(rows=[]),
@@ -187,12 +213,71 @@ async def test_daily_study_time_sqlite_buckets_event_rows_by_user_timezone():
             "sentence_study": 0,
             "reading": 0,
             "visual_reading": 0,
+            "youtube": 0,
             "voice": 30,
-            "review": 2,
+            "sentence_review": 2,
+            "article_review": 1,
+            "review": 3,
             "podcast_normal": 40,
             "podcast_intensive": 20,
             "podcast": 60,
-            "total": 92,
+            "total": 93,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_weekly_review_buckets_floor_raw_milliseconds_after_kind_aggregation():
+    first = datetime(2026, 1, 5, 12, tzinfo=dt_timezone.utc)
+    second = datetime(2026, 1, 6, 12, tzinfo=dt_timezone.utc)
+    session = _FakeSession(
+        dialect_name="sqlite",
+        results=[
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(
+                rows=[
+                    (first, "sentence", 600),
+                    (second, None, 600),
+                    (first, "article", 600),
+                    (second, "article", 600),
+                ]
+            ),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+        ],
+    )
+
+    out = await performance_aggregations.fetch_daily_study_data(
+        session=session,
+        cutoff=datetime(2026, 1, 1, tzinfo=dt_timezone.utc),
+        user_id="u1",
+        timezone="UTC",
+        granularity="week",
+    )
+
+    assert out["daily"] == [
+        {
+            "date": "2026-01-05",
+            "label": "2026-01-05",
+            "period_start": "2026-01-05",
+            "period_end": "2026-01-11",
+            "sentence_study": 0,
+            "reading": 0,
+            "visual_reading": 0,
+            "youtube": 0,
+            "voice": 0,
+            "sentence_review": 1,
+            "article_review": 1,
+            "review": 2,
+            "podcast_normal": 0,
+            "podcast_intensive": 0,
+            "podcast": 0,
+            "total": 2,
         }
     ]
 
@@ -206,24 +291,6 @@ async def test_get_daily_study_time_exception_path():
     assert out["total_seconds"] == 0
     assert out["podcast_channels"] == []
     assert out["meta"]["db_error"] is True
-
-
-@pytest.mark.asyncio
-async def test_get_memory_curve_data_success_and_exception():
-    # Buckets: [day1_total, day1_success, day6_total, day6_success, ...]
-    row = (10, 8, 6, 3, 0, 0, 4, 2)
-    session = _FakeSession(results=[_ExecResult(one=row)])
-    out = await performance.get_memory_curve_data(user_id="u1", db=session)
-    assert out["actual"][0] == {"day": 1, "retention": 0.8, "sample_size": 10}
-    assert out["actual"][2]["retention"] is None
-    assert out["total_words_analyzed"] == 20
-    assert out["successful_recalls"] == 13
-    assert len(out["ebbinghaus"]) == 4
-
-    out_error = await performance.get_memory_curve_data(
-        db=_FakeSession(error=RuntimeError("db"))
-    )
-    assert out_error == {"actual": [], "ebbinghaus": [], "total_words_analyzed": 0}
 
 
 @pytest.mark.asyncio

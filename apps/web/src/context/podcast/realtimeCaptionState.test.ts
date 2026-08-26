@@ -69,6 +69,40 @@ describe("realtimeCaptionState", () => {
     expect(state.partialText.length).toBeLessThanOrEqual(180);
   });
 
+  it("stores synchronized prepared transcript captions", () => {
+    const state = reduceLiveCaptionState(createInitialLiveCaptionState(), {
+      type: "prepared-sync",
+      status: "synced",
+      partialText: "current prepared caption",
+      recentSegments: ["older caption", "previous caption"],
+    });
+
+    expect(state).toMatchObject({
+      status: "synced",
+      source: "prepared",
+      partialText: "current prepared caption",
+      recentSegments: ["older caption", "previous caption"],
+    });
+  });
+
+  it("preserves state identity when the prepared caption has not changed", () => {
+    const state = reduceLiveCaptionState(createInitialLiveCaptionState(), {
+      type: "prepared-sync",
+      status: "synced",
+      partialText: "current prepared caption",
+      recentSegments: ["previous caption"],
+    });
+
+    const unchanged = reduceLiveCaptionState(state, {
+      type: "prepared-sync",
+      status: "synced",
+      partialText: "current prepared caption",
+      recentSegments: ["previous caption"],
+    });
+
+    expect(unchanged).toBe(state);
+  });
+
   it("sets error state", () => {
     const state = reduceLiveCaptionState(createInitialLiveCaptionState(), {
       type: "error",

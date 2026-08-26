@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListRange, VirtuosoHandle } from "react-virtuoso";
 
@@ -92,6 +92,238 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     }
   };
 
+  it("renders list markers while keeping sentence anchors", () => {
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:list"
+        title="List Chapter"
+        sentenceCount={1}
+        blocks={[
+          {
+            type: "paragraph",
+            sentences: ["A nested ordered item."],
+            list_kind: "ordered",
+            list_level: 1,
+            list_index: 3,
+          },
+        ]}
+        trackerRef={{ current: null }}
+        onWordClick={() => undefined}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    const marker = screen.getByText("3.");
+    const item = marker.closest("[data-list-kind='ordered']");
+    if (!item) throw new Error("Expected ordered list item wrapper");
+    expect(item).toHaveAttribute("data-list-level", "1");
+    expect(item.querySelector("[data-sentence-idx='0']")).not.toBeNull();
+    expect(item).toHaveClass("mb-1");
+    expect(item.querySelector("[data-sentence-idx='0'] p")).toHaveClass("mb-1");
+  });
+
+  it("does not open lookup when clicking Han text", () => {
+    const onWordClick = vi.fn();
+
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:han"
+        title="Han Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: ["甲，乙丙，丁"] }]}
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("乙丙"));
+
+    expect(onWordClick).not.toHaveBeenCalled();
+  });
+
+  it("queries only the Latin run when it is adjacent to Han text", () => {
+    const text = "使用ChatGPT生成";
+    const onWordClick = vi.fn();
+
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:mixed-script"
+        title="Mixed Script Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: [text] }]}
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("ChatGPT"));
+
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
+  });
+
+  it("queries only visible highlights in highlighted lookup scope", () => {
+    const text = "This opaque rule was a big deal.";
+    const onWordClick = vi.fn();
+
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:review"
+        title="Review Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: [text] }]}
+        studyWordSet={new Set(["opaque"])}
+        getCollocations={() => [
+          {
+            text: "big deal",
+            key_word: "deal",
+            start_word_idx: 5,
+            end_word_idx: 6,
+          },
+        ]}
+        interactiveLookupScope="highlighted"
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("This"));
+    expect(onWordClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("opaque"));
+    fireEvent.click(screen.getByText("big deal"));
+
+    expect(onWordClick).toHaveBeenNthCalledWith(1, "opaque", text, undefined);
+    expect(onWordClick).toHaveBeenNthCalledWith(2, "big deal", text, "deal");
+  });
+
+  it("queries only the Latin word inside a studied mixed-script phrase", () => {
+    const text = "使用 ChatGPT 生成";
+    const onWordClick = vi.fn();
+    const { container } = render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:mixed-study-phrase"
+        title="Mixed Study Phrase Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: [text] }]}
+        studyPhraseSet={new Set(["使用 ChatGPT 生成"])}
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    const phrase = container.querySelector("[data-study-phrase='true']");
+    expect(phrase).not.toHaveAttribute("data-word");
+    expect(phrase).not.toHaveClass("cursor-pointer");
+
+    fireEvent.click(screen.getByText("使用"));
+    expect(onWordClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("ChatGPT"));
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
+  });
+
+  it("keeps a mixed-script collocation highlight while only Latin is clickable", () => {
+    const text = "中文 ChatGPT";
+    const onWordClick = vi.fn();
+    const { container } = render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:mixed-collocation"
+        title="Mixed Collocation Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: [text] }]}
+        getCollocations={() => [
+          {
+            text,
+            key_word: "ChatGPT",
+            start_word_idx: 0,
+            end_word_idx: 1,
+          },
+        ]}
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    const collocation = container.querySelector("[data-collocation='true']");
+    expect(collocation).not.toHaveAttribute("data-word");
+    expect(collocation).not.toHaveClass("cursor-pointer");
+
+    fireEvent.click(screen.getByText("中文"));
+    expect(onWordClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("ChatGPT"));
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, "ChatGPT");
+  });
+
+  it("keeps punctuation inside a pure-Latin collocation lookup", () => {
+    const text = "rock & roll";
+    const onWordClick = vi.fn();
+    const { container } = render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:punctuated-collocation"
+        title="Punctuated Collocation Chapter"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: [text] }]}
+        getCollocations={() => [
+          {
+            text,
+            key_word: "roll",
+            start_word_idx: 0,
+            end_word_idx: 1,
+          },
+        ]}
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    fireEvent.click(container.querySelector("[data-collocation='true']")!);
+
+    expect(onWordClick).toHaveBeenCalledWith("rock & roll", text, "roll");
+  });
+
+  it("resolves a mixed-script Latin target through rich inline markup", () => {
+    const text = "使用ChatGPT生成";
+    const onWordClick = vi.fn();
+    const onSentenceClick = vi.fn();
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:rich-mixed-script"
+        title="Rich Mixed Script Chapter"
+        sentenceCount={1}
+        blocks={[
+          {
+            type: "paragraph",
+            text,
+            sentences: [text],
+            sentence_spans: [{ start: 0, end: text.length }],
+            inline_spans: [{ kind: "strong", start: 2, end: 9 }],
+          },
+        ]}
+        unclearSentenceMap={{
+          0: { sentence_index: 0, unclear_choice: "vocabulary" },
+        }}
+        trackerRef={{ current: null }}
+        onWordClick={onWordClick}
+        onSentenceClick={onSentenceClick}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    const formattedTarget = screen.getByText("ChatGPT");
+    expect(formattedTarget.tagName).toBe("STRONG");
+    fireEvent.click(formattedTarget);
+
+    expect(onWordClick).toHaveBeenCalledWith("chatgpt", text, undefined);
+    expect(onSentenceClick).not.toHaveBeenCalled();
+  });
+
   it("republishes the final visible anchor after resume settles without scrolling", () => {
     const tracker: ReadingTrackerRef = {
       setAnchor: vi.fn(),
@@ -104,6 +336,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
       onInteraction: vi.fn(),
     };
     const trackerRef = { current: tracker };
+    const onInitialPositionReady = vi.fn();
 
     render(
       <ReadingVirtualizedRenderer
@@ -113,6 +346,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
         blocks={[{ type: "paragraph", sentences: ["First.", "Final."] }]}
         initialSentenceIndex={1}
         trackerRef={trackerRef}
+        onInitialPositionReady={onInitialPositionReady}
         onWordClick={() => undefined}
         onImageClick={() => undefined}
       />,
@@ -142,6 +376,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
       flushFrames();
     });
     expect(tracker.setAnchor).not.toHaveBeenCalled();
+    expect(onInitialPositionReady).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(180);
@@ -149,6 +384,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     });
 
     expect(tracker.setProgressSuppressed).toHaveBeenCalledWith(false);
+    expect(onInitialPositionReady).toHaveBeenCalledTimes(1);
     expect(tracker.setAnchor).toHaveBeenLastCalledWith({
       kind: "sentence",
       index: 1,

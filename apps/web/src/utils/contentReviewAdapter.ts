@@ -1,11 +1,11 @@
 import { apiGet, apiPost } from "../api/auth";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
-export type ContentReviewType = "reading_chapter" | "podcast_episode";
+export type ContentReviewType = "podcast_episode";
 export type ContentReviewEntityId = number | string;
 
 export type ContentReviewSignalUpsert = {
-  signal_type: "reading_review_token" | "podcast_unclear_sentence" | string;
+  signal_type: "podcast_unclear_sentence" | string;
   signal_key: string;
   sentence_index: number;
   sentence_text: string;
@@ -79,16 +79,10 @@ export async function shouldUseDesktopLocalContentReview(
   return false;
 }
 
-const reviewTypeToRemoteQueuePath = (reviewType: ContentReviewType) =>
-  reviewType === "podcast_episode"
-    ? "/api/content-review/podcast/queue"
-    : "/api/content-review/reading/queue";
-
 const endpointId = (id: ContentReviewEntityId) =>
   encodeURIComponent(String(id));
 
-export async function getContentReviewQueue(
-  reviewType: ContentReviewType,
+export async function getPodcastContentReviewQueue(
   limit = 20,
   settings?: DesktopSettingsSnapshot | null,
 ): Promise<ContentReviewQueueResponse> {
@@ -97,7 +91,7 @@ export async function getContentReviewQueue(
 
   const params = new URLSearchParams({ limit: String(boundedLimit) });
   return apiGet(
-    `${reviewTypeToRemoteQueuePath(reviewType)}?${params.toString()}`,
+    `/api/content-review/podcast/queue?${params.toString()}`,
   ) as Promise<ContentReviewQueueResponse>;
 }
 

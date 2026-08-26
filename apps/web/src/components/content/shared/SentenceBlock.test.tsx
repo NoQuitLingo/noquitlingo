@@ -23,6 +23,29 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain("study-highlight");
   });
 
+  it("adds stronger emphasis only to current review targets", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="The opaque legacy became a big deal and an old phrase."
+        showHighlights={true}
+        studyWordSet={new Set(["opaque", "legacy"])}
+        studyPhraseSet={new Set(["big deal", "old phrase"])}
+        emphasizedStudyWordSet={new Set(["opaque"])}
+        emphasizedStudyPhraseSet={new Set(["big deal"])}
+      />,
+    );
+
+    const opaque = html.match(/<span[^>]*data-word="opaque"[^>]*>/)?.[0];
+    const legacy = html.match(/<span[^>]*data-word="legacy"[^>]*>/)?.[0];
+    const bigDeal = html.match(/<span[^>]*data-word="big deal"[^>]*>/)?.[0];
+    const oldPhrase = html.match(/<span[^>]*data-word="old phrase"[^>]*>/)?.[0];
+
+    expect(opaque).toContain("study-highlight-emphasized");
+    expect(bigDeal).toContain("study-highlight-emphasized");
+    expect(legacy).not.toContain("study-highlight-emphasized");
+    expect(oldPhrase).not.toContain("study-highlight-emphasized");
+  });
+
   it("does not render collocation highlight for known phrases", () => {
     const html = renderToString(
       <SentenceBlock
@@ -176,6 +199,63 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain('data-collocation="true"');
     expect(html).toContain(">building up<");
     expect(html).not.toContain(">and building<");
+  });
+
+  it("renders superscripts and hard breaks without losing word interaction", () => {
+    const text = "Area is x2 then continues.";
+    const html = renderToString(
+      <SentenceBlock
+        text={text}
+        inlineSpans={[
+          { kind: "superscript", start: 9, end: 10 },
+          { kind: "hard_break", start: 10, end: 11 },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("<sup>2</sup>");
+    expect(html).toContain('data-epub-hard-break="true"');
+    expect(html).toContain('data-word="area"');
+    expect(html.match(/data-epub-hard-break/g)).toHaveLength(1);
+    expect(html).not.toContain("</sup> then");
+  });
+
+  it("renders every approved EPUB CSS inline semantic", () => {
+    const text = "italic bold under strike x2 H2O";
+    const html = renderToString(
+      <SentenceBlock
+        text={text}
+        inlineSpans={[
+          { kind: "emphasis", start: 0, end: 6 },
+          { kind: "strong", start: 7, end: 11 },
+          { kind: "underline", start: 12, end: 17 },
+          { kind: "strikethrough", start: 18, end: 24 },
+          { kind: "superscript", start: 26, end: 27 },
+          { kind: "subscript", start: 29, end: 30 },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("<em>italic</em>");
+    expect(html).toContain("<strong>bold</strong>");
+    expect(html).toContain("<u>under</u>");
+    expect(html).toContain("<s>strike</s>");
+    expect(html).toContain("<sup>2</sup>");
+    expect(html).toContain("<sub>2</sub>");
+  });
+
+  it("renders source strikethrough while retaining word interaction", () => {
+    const text = "A crossed-out thought remains readable.";
+    const html = renderToString(
+      <SentenceBlock
+        text={text}
+        inlineSpans={[{ kind: "strikethrough", start: 2, end: 21 }]}
+      />,
+    );
+
+    expect(html).toContain("<s>");
+    expect(html).toContain("crossed-out thought");
+    expect(html).toContain('data-word="thought"');
   });
 
   it("removes word hover affordance when words are not interactive", () => {

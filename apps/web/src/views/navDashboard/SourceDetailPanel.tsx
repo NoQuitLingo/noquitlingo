@@ -1,12 +1,74 @@
-import type { ComponentType } from "react";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { useEffect, useState, type ComponentType } from "react";
+import { ArrowRight, Loader2 } from "lucide-react";
 
-import {
-  backButtonClass,
-  CoverCard,
-  elevatedCardClass,
-} from "./coverCard";
+import { BackIconButton } from "../../components/ui";
+import { CoverCard, elevatedCardClass } from "./coverCard";
 import type { LearningMode, SourceCard } from "./types";
+
+const RESUME_DOCK_AUTO_COLLAPSE_MS = 1600;
+
+function SourceResumeFloatingDock({
+  mode,
+  onNavigate,
+}: {
+  mode: LearningMode;
+  onNavigate: (path: string) => void;
+}) {
+  const [autoCollapsed, setAutoCollapsed] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const ResumeIcon = mode.icon;
+  const expanded = !autoCollapsed || hovered || focused;
+
+  useEffect(() => {
+    const collapseTimer = window.setTimeout(
+      () => setAutoCollapsed(true),
+      RESUME_DOCK_AUTO_COLLAPSE_MS,
+    );
+    return () => window.clearTimeout(collapseTimer);
+  }, []);
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-5 z-[70] mx-auto w-full max-w-6xl px-5 lg:px-10"
+      data-testid="source-resume-dock-frame"
+    >
+      <button
+        type="button"
+        aria-label={mode.title}
+        data-expanded={expanded}
+        data-testid="source-resume-dock"
+        onBlur={() => setFocused(false)}
+        onClick={() => onNavigate(mode.path)}
+        onFocus={() => setFocused(true)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        className={`pointer-events-auto ml-auto flex h-12 items-center overflow-hidden rounded-full border border-border-strong bg-surface-inverse p-1.5 text-left text-text-inverse shadow-float transition-[width] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${
+          expanded ? "w-[260px] max-w-full" : "w-12"
+        }`}
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
+          <ResumeIcon className="h-4 w-4" />
+        </span>
+        <span
+          aria-hidden={!expanded}
+          className={`min-w-0 overflow-hidden transition-[max-width,margin,opacity,transform] duration-300 ease-out ${
+            expanded
+              ? "ml-3 max-w-[250px] translate-x-0 opacity-100"
+              : "ml-0 max-w-0 translate-x-2 opacity-0"
+          }`}
+        >
+          <span className="block whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.13em] text-text-inverse/65">
+            Continue session
+          </span>
+          <span className="mt-0.5 block truncate whitespace-nowrap text-sm font-bold">
+            {mode.title}
+          </span>
+        </span>
+      </button>
+    </div>
+  );
+}
 
 export function SourceDetailPanel({
   activeSource,
@@ -36,19 +98,22 @@ export function SourceDetailPanel({
   if (!activeSource) {
     return (
       <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
-        <button
-          type="button"
-          onClick={onBack}
-          className={`${backButtonClass} mb-6`}
-        >
-          <ChevronLeft className="h-4 w-4" />
-          <span>Back to Sources</span>
-        </button>
+        <header className="mb-6 grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
+          <BackIconButton label="Back to Sources" onClick={onBack} />
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
+              Collection
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+              {collectionTitle}
+            </h1>
+          </div>
+        </header>
 
         {loading && !sourcesLoaded ? (
           <LoadingSkeleton />
         ) : error && !sourcesLoaded ? (
-          <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl sm:max-w-md">
+          <div className="max-w-md rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
             <p className="text-sm font-semibold text-text-primary">
               Sources unavailable
             </p>
@@ -67,7 +132,8 @@ export function SourceDetailPanel({
               Source not found
             </p>
             <p className="mt-2 text-sm leading-relaxed text-text-muted">
-              This source may have been removed or is not available in the current collection.
+              This source may have been removed or is not available in the
+              current collection.
             </p>
           </div>
         )}
@@ -78,83 +144,137 @@ export function SourceDetailPanel({
   const sourceProblemDetail = activeSource.isProblem
     ? activeSource.problemDetail || activeSource.summary
     : null;
+  const resumeMode = sourceModes.find((mode) => mode.id === "resume-last");
+  const studyModes = sourceModes.filter((mode) => mode.id !== "resume-last");
+  const modePickerDescription =
+    activeSource.sourceType === "epub"
+      ? "Choose a study path for this book."
+      : "Choose a study path for this source.";
 
   return (
-    <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
-      <button type="button" onClick={onBack} className={`${backButtonClass} mb-6`}>
-        <ChevronLeft className="h-4 w-4" />
-        <span>Back to Sources</span>
-      </button>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
-        <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
-          <CoverCard
-            item={activeSource}
-            imagePriority={activeSource.coverImage ? "high" : undefined}
-          />
+    <>
+      <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-32 pt-8 lg:px-10">
+        <div className="mb-3 sm:mb-4">
+          <BackIconButton label="Back to Sources" onClick={onBack} />
         </div>
-        <div>
-          <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-            {collectionTitle}
-          </p>
-          <h1 className="mb-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
-            {activeSource.title}
-          </h1>
-          <p className="mb-4 text-sm text-text-muted sm:mb-5 sm:text-lg">
-            {activeSource.subtitle}
-          </p>
-          <p className="mb-6 max-w-2xl text-sm leading-relaxed text-text-secondary line-clamp-2 sm:mb-8 sm:text-base sm:line-clamp-none">
-            {activeSource.summary}
-          </p>
-
-          {sourceProblemDetail ? (
-            <div className="rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 p-4 shadow-soft backdrop-blur-xl">
-              <p className="text-sm font-bold text-text-primary">
-                Source unavailable
-              </p>
-              <p className="mt-1 text-sm leading-relaxed text-text-secondary">
-                {sourceProblemDetail}
-              </p>
+        <section className="mx-auto max-w-4xl" data-testid="source-detail-hero">
+          <div className="grid items-center gap-6 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-8 md:grid-cols-[240px_minmax(0,1fr)] md:gap-10">
+            <div
+              className="mx-auto w-[180px] overflow-hidden rounded-xl sm:w-full"
+              data-testid="source-detail-cover"
+            >
+              <CoverCard
+                item={activeSource}
+                imagePriority={activeSource.coverImage ? "high" : undefined}
+              />
             </div>
-          ) : (
-            <>
-              <div className="mb-3 flex items-center justify-between sm:mb-4">
-                <h2 className="text-lg font-bold text-text-primary">Study Modes</h2>
-                <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                  Select to start
-                </span>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {sourceModes.map((mode) => {
-                  const ModeIcon = mode.icon;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => onNavigateMode(mode.path)}
-                      className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card"
-                    >
-                      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
-                        <ModeIcon className="h-5 w-5" />
-                      </div>
-                      <p className="mb-1 font-bold text-text-primary">{mode.title}</p>
-                      <p className="text-sm text-text-muted">{mode.description}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          {activeSource.sourceType === "epub" && epubDetailLoading && !sourceProblemDetail ? (
-            <div className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Loading chapter status...
+            <div className="min-w-0" data-testid="source-detail-copy">
+              <header>
+                <div className="min-w-0 text-left">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
+                    {collectionTitle} · {activeSource.sourceType} ·{" "}
+                    {activeSource.stat}
+                  </p>
+                  <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
+                    {activeSource.title}
+                  </h1>
+                </div>
+                <div
+                  className="mt-2 text-left"
+                  data-testid="source-detail-secondary"
+                >
+                  <p className="text-sm font-semibold leading-6 text-text-secondary sm:text-base">
+                    {activeSource.subtitle}
+                  </p>
+                  <p className="mt-5 text-sm leading-7 text-text-muted">
+                    {activeSource.summary}
+                  </p>
+                </div>
+              </header>
             </div>
-          ) : null}
-        </div>
-      </div>
-    </main>
+          </div>
+        </section>
+
+        {sourceProblemDetail ? (
+          <div className="mx-auto mt-5 max-w-2xl rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 p-4 shadow-soft backdrop-blur-xl">
+            <p className="text-sm font-bold text-text-primary">
+              Source unavailable
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+              {sourceProblemDetail}
+            </p>
+          </div>
+        ) : (
+          <section className="mt-6" data-testid="source-mode-picker">
+            <div className="flex items-end justify-between gap-4 border-b border-border-strong pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-text-primary sm:text-xl">
+                  Study Modes
+                </h2>
+                <p className="mt-1 text-xs text-text-muted sm:text-sm">
+                  {modePickerDescription}
+                </p>
+              </div>
+              <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
+                {studyModes.length} {studyModes.length === 1 ? "mode" : "modes"}
+              </span>
+            </div>
+
+            <div className="grid border-b border-border-strong sm:grid-cols-2">
+              {studyModes.map((mode, index) => {
+                const ModeIcon = mode.icon;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-label={mode.title}
+                    onClick={() => onNavigateMode(mode.path)}
+                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-left transition-colors hover:bg-surface-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
+                      index > 0
+                        ? "border-t border-border-default sm:border-l sm:border-t-0"
+                        : ""
+                    }`}
+                  >
+                    <span className="flex w-full items-center justify-between">
+                      <span className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-text-muted">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <ModeIcon className="h-5 w-5 text-action-primary-bg" />
+                      </span>
+                      <ArrowRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-1 group-hover:text-action-primary-bg" />
+                    </span>
+                    <span className="mt-5 block text-base font-bold text-text-primary transition-colors group-hover:text-action-primary-bg">
+                      {mode.title}
+                    </span>
+                    <span className="mt-1.5 block text-sm leading-6 text-text-muted">
+                      {mode.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {activeSource.sourceType === "epub" &&
+        epubDetailLoading &&
+        !sourceProblemDetail ? (
+          <div className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Loading chapter status...
+          </div>
+        ) : null}
+      </main>
+
+      {resumeMode && !sourceProblemDetail ? (
+        <SourceResumeFloatingDock
+          key={resumeMode.path}
+          mode={resumeMode}
+          onNavigate={onNavigateMode}
+        />
+      ) : null}
+    </>
   );
 }

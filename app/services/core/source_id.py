@@ -1,5 +1,12 @@
+import re
 from dataclasses import dataclass
 from typing import Optional
+
+
+EPUB_UNIT_MODEL_VERSION = 8
+EPUB_INDEX_SCHEMA_VERSION = 5
+_EPUB_UNIT_MARKER_RE = re.compile(r"^(?P<item_id>.+)@u(?P<version>[1-9]\d*)$")
+_EPUB_ARTIFACT_HASH_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
 @dataclass(frozen=True)
@@ -7,6 +14,32 @@ class ParsedSourceId:
     source_type: str
     item_id: str
     unit_index: int
+    unit_model_version: int | None = None
+
+
+def _normalize_item_id(source_type: str, item_id: str) -> tuple[str, int | None]:
+    if source_type != "epub":
+        return item_id, None
+    match = _EPUB_UNIT_MARKER_RE.fullmatch(item_id)
+    if match is None:
+        return item_id, 1
+    return match.group("item_id"), int(match.group("version"))
+
+
+def build_epub_source_id(
+    item_id: str,
+    unit_index: int,
+    *,
+    unit_model_version: int = EPUB_UNIT_MODEL_VERSION,
+) -> str:
+    normalized_item_id = str(item_id or "").strip()
+    if not normalized_item_id:
+        raise ValueError("EPUB item_id must not be empty")
+    version = int(unit_model_version)
+    if version < 1:
+        raise ValueError("EPUB unit_model_version must be positive")
+    marker = "" if version == 1 else f"@u{version}"
+    return f"epub:{normalized_item_id}{marker}:{int(unit_index)}"
 
 
 def parse_source_id(source_id: str) -> Optional[ParsedSourceId]:
@@ -17,14 +50,14 @@ def parse_source_id(source_id: str) -> Optional[ParsedSourceId]:
     source_type, item_id, unit_index_raw = parts[0], parts[1], parts[2]
     if not source_type or not item_id:
         return None
-    if source_type == "epub" and item_id.endswith("@u2"):
-        item_id = item_id[: -len("@u2")]
+    item_id, unit_model_version = _normalize_item_id(source_type, item_id)
 
     try:
         return ParsedSourceId(
             source_type=source_type,
             item_id=item_id,
             unit_index=int(unit_index_raw),
+            unit_model_version=unit_model_version,
         )
     except (TypeError, ValueError):
         return None
@@ -38,17 +71,46 @@ def parse_strict_source_id(source_id: str) -> Optional[ParsedSourceId]:
     source_type, item_id, unit_index_raw = parts
     if not source_type or not item_id:
         return None
-    if source_type == "epub" and item_id.endswith("@u2"):
-        item_id = item_id[: -len("@u2")]
+    item_id, unit_model_version = _normalize_item_id(source_type, item_id)
 
     try:
         return ParsedSourceId(
             source_type=source_type,
             item_id=item_id,
             unit_index=int(unit_index_raw),
+            unit_model_version=unit_model_version,
         )
     except (TypeError, ValueError):
         return None
+
+
+def derive_epub_artifact_key(source_id: str) -> Optional[str]:
+    parsed = parse_strict_source_id(source_id)
+    if (
+        parsed is None
+        or parsed.source_type != "epub"
+        or parsed.unit_index < 0
+        or parsed.unit_model_version is None
+    ):
+        return None
+
+    version = parsed.unit_model_version
+    if _EPUB_ARTIFACT_HASH_RE.fullmatch(parsed.item_id) is None:
+        return None
+    if version < 1:
+        return None
+
+    if (
+        build_epub_source_id(
+            parsed.item_id,
+            parsed.unit_index,
+            unit_model_version=version,
+        )
+        != source_id
+    ):
+        return None
+    return f"epub:{parsed.item_id}"
+
 
 def get_source_type(
     source_id: Optional[str],
@@ -66,10 +128,7 @@ def parse_epub_source_id(source_id: str) -> Optional[tuple[str, int]]:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != "epub":
         return None
-    item_id = parsed.item_id
-    if item_id.endswith("@u2"):
-        item_id = item_id[: -len("@u2")]
-    return item_id, parsed.unit_index
+    return parsed.item_id, parsed.unit_index
 
 
 def parse_podcast_episode_source_id(source_id: Optional[str]) -> Optional[int]:

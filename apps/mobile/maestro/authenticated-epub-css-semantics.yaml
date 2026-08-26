@@ -1,0 +1,74 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://reading"
+- extendedWaitUntil:
+    visible: "Mobile E2E Reading Fixture"
+    timeout: 30000
+- tapOn:
+    text: "Mobile E2E Reading Fixture"
+- extendedWaitUntil:
+    visible: "seeded|reader|third|catalog"
+    timeout: 30000
+
+- scrollUntilVisible:
+    element:
+      id: "token-3-strike"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "token-3-italic"
+- assertVisible:
+    id: "token-3-bold"
+- assertVisible:
+    id: "token-3-underline"
+- assertVisible:
+    id: "token-3-strike"
+- assertNotVisible: "CSS HIDDEN LEAK MARKER"
+- assertNotVisible: "CSS INVISIBLE LEAK MARKER"
+
+- scrollUntilVisible:
+    element:
+      id: "token-4-h2o"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "token-4-x2"
+- assertVisible:
+    id: "token-4-h2o"
+- assertNotVisible: "CSS HIDDEN LEAK MARKER"
+- assertNotVisible: "CSS INVISIBLE LEAK MARKER"

@@ -115,6 +115,35 @@ describe("analyticsTracker", () => {
     tracker.dispose();
   });
 
+  it("preserves original source identity in the analytics envelope", async () => {
+    const tracker = createAnalyticsTracker({
+      flushIntervalMs: 5000,
+      maxBatchSize: 10,
+    });
+
+    tracker.trackEvent({
+      event_name: "review_active_delta",
+      module: "review",
+      action: "active_delta",
+      source_type: "review",
+      source_id: "epub:book@u7:4",
+      content_id: "321",
+    });
+
+    await tracker.flushNow();
+
+    expect(batchEventsMock).toHaveBeenCalledWith({
+      events: [
+        expect.objectContaining({
+          source_type: "review",
+          source_id: "epub:book@u7:4",
+          content_id: "321",
+        }),
+      ],
+    });
+    tracker.dispose();
+  });
+
   it("drains multiple batches during explicit flush", async () => {
     const tracker = createAnalyticsTracker({
       flushIntervalMs: 5000,

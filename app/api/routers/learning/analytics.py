@@ -74,6 +74,14 @@ async def get_events(
             action=row.action,
             source=row.source,
             source_type=row.source_type,
+            source_id=(
+                row.source_id
+                or (
+                    row.attributes.get("source_id")
+                    if isinstance(row.attributes, dict)
+                    else None
+                )
+            ),
             content_id=row.content_id,
             session_id=row.session_id,
             duration_ms=row.duration_ms,

@@ -5,19 +5,24 @@
   "private": true,
   "packageManager": "pnpm@11.0.9",
   "scripts": {
+    "argent:worktree": "node scripts/create-argent-worktree.mjs",
     "build": "turbo build",
     "dev": "turbo dev",
-    "test": "turbo test",
+    "test": "node scripts/run-turbo-tests.mjs",
     "test:web-e2e": "pnpm --filter @lumoralingo/web test:e2e",
-    "test:ci:full": "pnpm test:ci && pnpm test:web-e2e",
+    "test:ci:full": "node scripts/run-test-ci.mjs --full",
     "dev:desktop": "pnpm --filter @lumoralingo/desktop dev:full",
     "desktop": "pnpm --filter @lumoralingo/desktop dev",
     "build:desktop": "pnpm --filter @lumoralingo/desktop build",
     "storybook:web": "pnpm --filter @lumoralingo/web storybook",
     "storybook:web:build": "pnpm --filter @lumoralingo/web build-storybook",
+    "storybook:web:capture": "pnpm --filter @lumoralingo/web storybook:capture",
+    "storybook:web:capture:running": "pnpm --filter @lumoralingo/web storybook:capture:running",
     "storybook:mobile": "pnpm --filter @lumoralingo/mobile storybook",
+    "storybook:mobile:preflight": "pnpm --filter @lumoralingo/mobile storybook:preflight",
+    "storybook:mobile:capture": "pnpm --filter @lumoralingo/mobile storybook:capture",
     "test:storybook": "pnpm --filter @lumoralingo/web build-storybook && pnpm --filter @lumoralingo/mobile storybook:check-generated",
-    "test:ci": "pnpm lint:design-system && pnpm --filter @lumoralingo/web test && pnpm --filter @lumoralingo/web test:ui && pnpm --filter @lumoralingo/mobile test && pnpm --filter @lumoralingo/mobile run test:jest && pnpm --filter @lumoralingo/web typecheck && pnpm --filter @lumoralingo/mobile typecheck && pnpm --filter @lumoralingo/web lint && pnpm --filter @lumoralingo/mobile lint",
+    "test:ci": "node scripts/run-test-ci.mjs",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
     "test:desktop:podcast-intensive": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive",
@@ -33,16 +38,20 @@
     "lint:design-system": "pnpm tokens:validate && pnpm --filter @lumoralingo/ui-tokens test:tokens && pnpm tokens:check-generated && pnpm --filter @lumoralingo/ui-tokens lint:colors && pnpm --filter @lumoralingo/mobile lint:styles",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",
-    "gen:types": "turbo gen:types",
+    "gen:types": "node scripts/generate-api-types.mjs",
+    "check:api-types": "node scripts/generate-api-types.mjs --check",
+    "format:staged": "node scripts/format-staged.mjs --write",
+    "format:staged:check": "node scripts/format-staged.mjs --check",
     "hooks:install": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
+    "openapi-typescript": "^7.10.1",
     "prettier": "^3.2.5",
-    "turbo": "^2.3.3"
+    "turbo": "2.10.9"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "dependencies": {
     "react": "19.2.3",

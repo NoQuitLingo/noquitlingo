@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatLookupButtonLabel,
   formatReadingMetaLine,
+  getReadingDisplayFilename,
   getReadingLookupTriggerStyle,
 } from "./readingHeader";
 
@@ -19,6 +20,22 @@ describe("formatReadingMetaLine", () => {
 
   it("omits missing fields", () => {
     expect(formatReadingMetaLine({ sentenceCount: 1 })).toBe("1 sentence");
+  });
+
+  it("never exposes internal local-cache artifact names", () => {
+    expect(
+      formatReadingMetaLine({
+        filename: "local-cache/anatomy-101.epub",
+        sentenceCount: 12,
+        wordCount: 240,
+      }),
+    ).toBe("12 sentences · 240 words");
+    expect(
+      getReadingDisplayFilename("Local cache: Anatomy 101.epub"),
+    ).toBeNull();
+    expect(getReadingDisplayFilename("TheEconomist.2026.04.epub")).toBe(
+      "TheEconomist.2026.04.epub",
+    );
   });
 });
 

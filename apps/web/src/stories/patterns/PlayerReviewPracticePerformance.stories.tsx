@@ -9,7 +9,11 @@ import MemoryCurveChart from "../../components/performance/widgets/MemoryCurveCh
 import PodcastChannelRanking from "../../components/performance/widgets/PodcastChannelRanking";
 import StudyContributionGraph from "../../components/performance/widgets/StudyContributionGraph";
 import StudyTimeChart from "../../components/performance/widgets/StudyTimeChart";
-import { HotkeyHelpModal, QuickJumpOverlay, StudyBasketPanel } from "../../views/player/PlayerPanels";
+import {
+  HotkeyHelpModal,
+  QuickJumpOverlay,
+  StudyBasketPanel,
+} from "../../views/player/PlayerPanels";
 import PlayerToolbar from "../../views/player/PlayerToolbar";
 import PracticeStepper from "../../views/practice/PracticeStepper";
 import PracticeToday from "../../views/practice/PracticeToday";
@@ -58,28 +62,14 @@ function PlayerToolbarFixture() {
         onAdjustSubtitleOffset={noop}
         onResetSubtitleOffset={noop}
         showSessionSettings={showSessionSettings}
-        onToggleSessionSettings={() => setShowSessionSettings((value) => !value)}
+        onToggleSessionSettings={() =>
+          setShowSessionSettings((value) => !value)
+        }
         showHotkeyHelp={showHotkeyHelp}
         onToggleHotkeyHelp={() => setShowHotkeyHelp((value) => !value)}
         keymapMode={keymapMode}
         onSetKeymapMode={setKeymapMode}
         focusReplayNotice="Replay window armed: next unclear mark will rewind 4s."
-        collocationDifficultySwitch={
-          <div className="inline-flex h-7 items-center rounded-md border border-border bg-surface-card p-0.5">
-            {([
-              ["B", false],
-              ["C", true],
-              ["F", false],
-            ] as const).map(([label, active]) => (
-              <span
-                key={String(label)}
-                className={`rounded px-2 text-[10px] ${active ? "border border-action-primary-bg/40 bg-action-primary-bg/20 text-action-primary-bg" : "border border-transparent text-text-muted"}`}
-              >
-                {label}
-              </span>
-            ))}
-          </div>
-        }
       />
     </div>
   );
@@ -104,7 +94,8 @@ const studyBasketItems: Pick<
       key: "look-2",
       kind: "phrase",
       text: "pick up on",
-      sentence: "Native listeners pick up on the stress pattern before every word is clear.",
+      sentence:
+        "Native listeners pick up on the stress pattern before every word is clear.",
       sentenceIndex: 13,
       sourceId: "storybook:podcast:episode-1",
       count: 1,
@@ -122,14 +113,15 @@ const studyBasketItems: Pick<
   sortedUnclearMarks: [
     {
       key: "unclear-1",
-      sentence: "The reduced forms are small, but the rhythm gives you the clue.",
+      sentence:
+        "The reduced forms are small, but the rhythm gives you the clue.",
       sentenceIndex: 18,
       sourceId: "storybook:podcast:episode-1",
       markedAtTime: 183,
       startTime: 179,
       endTime: 191,
       markCount: 2,
-      jumpCount: 4,
+      jumpCount: 12,
       lastMarkedAt: "2026-05-31T08:15:00Z",
       autoReplayCountUsed: 2,
     },
@@ -140,9 +132,9 @@ function StudyBasketFixture() {
   return (
     <div className="relative h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
       <div className="mx-auto max-w-xl p-8 text-center text-sm leading-6 text-text-secondary">
-        Player content stays behind the fixed study basket drawers. The story pins
-        both desktop and mobile controls so density, selection, and review CTA
-        states can be inspected without loading an audio route.
+        Player content stays behind the fixed study basket drawers. The story
+        pins both desktop and mobile controls so density, selection, and review
+        CTA states can be inspected without loading an audio route.
       </div>
       <StudyBasketPanel
         showStudySidebarDesktop
@@ -176,6 +168,10 @@ function StudyBasketFixture() {
   );
 }
 
+export const StudyBasketDesktop: Story = {
+  render: () => <StudyBasketFixture />,
+};
+
 export const PlayerControlsAndPanels: Story = {
   render: () => (
     <div className="space-y-5">
@@ -198,12 +194,40 @@ export const PlayerControlsAndPanels: Story = {
             quickJumpInput="st"
             selectedWord={null}
             quickJumpBadges={[
-              { id: "a", label: "A", x: 90, y: 64, isSelected: true, isCollocation: false },
-              { id: "b", label: "B", x: 230, y: 120, isSelected: false, isCollocation: true },
-              { id: "c", label: "C", x: 420, y: 88, isSelected: false, isCollocation: false },
+              {
+                id: "a",
+                label: "A",
+                centerX: 90,
+                y: 64,
+                width: 18,
+                isSelected: true,
+                isCollocation: false,
+              },
+              {
+                id: "b",
+                label: "B",
+                centerX: 230,
+                y: 120,
+                width: 18,
+                isSelected: false,
+                isCollocation: true,
+              },
+              {
+                id: "c",
+                label: "C",
+                centerX: 420,
+                y: 88,
+                width: 18,
+                isSelected: false,
+                isCollocation: false,
+              },
             ]}
           />
-          <HotkeyHelpModal showHotkeyHelp setShowHotkeyHelp={noop} keymapMode="vim" />
+          <HotkeyHelpModal
+            showHotkeyHelp
+            setShowHotkeyHelp={noop}
+            keymapMode="vim"
+          />
         </div>
       </StorySection>
     </div>
@@ -216,7 +240,8 @@ const reviewFixture = {
     items: [
       {
         id: 1,
-        sentence_text: "I can follow the topic, but I miss the small linking words.",
+        sentence_text:
+          "I can follow the topic, but I miss the small linking words.",
         source_id: "storybook:sentence-review",
       },
     ],
@@ -229,9 +254,8 @@ const reviewFixture = {
         id: 21,
         title: "How attention changes when reading slowly",
         subtitle: "Article review",
-        content_scope_id: "storybook:reading:attention",
-        current_stage: 2,
-        next_due_at: "2026-05-31T10:00:00Z",
+        unit_source_id: "storybook:reading:attention",
+        due_at: "2026-05-31T10:00:00Z",
       },
     ],
   },
@@ -327,8 +351,7 @@ const reviewQueueItem: ReviewQueueItem = {
   sentence_text:
     "Although the proposal sounded straightforward, the team hesitated because the timeline depended on several uncertain approvals.",
   highlighted_items: ["straightforward", "hesitated", "depended on"],
-  repetition: 3,
-  interval_days: 6.4,
+  is_first_review: false,
 };
 
 const reviewQueueContext: ReviewContextData = {
@@ -343,12 +366,12 @@ const reviewQueueCallbacks = {
   onBack: noop,
   onPlayAudio: noop,
   onToggleContext: noop,
-  onUndoRedo: noop,
   onRefreshQueue: noop,
   onStartRandomReview: noop,
   onWordClick: noop,
   onForgot: noop,
-  onRate: noop,
+  onAction: noop,
+  onNext: noop,
   onHelpResponse: noop,
   onRetryHelp: noop,
   onSkipHelp: noop,
@@ -381,7 +404,6 @@ export const ReviewQueueSurfaces: Story = {
             queueLength={7}
             showTopNavSlot={false}
             collocations={reviewQueueCollocations}
-            undoMode="undo"
           />
         </div>
       </StorySection>
@@ -397,7 +419,6 @@ export const ReviewQueueSurfaces: Story = {
             collocations={reviewQueueCollocations}
             contextData={reviewQueueContext}
             showContext
-            undoMode="redo"
           />
         </div>
       </StorySection>
@@ -412,6 +433,7 @@ export const ReviewQueueSurfaces: Story = {
             showTopNavSlot={false}
             collocations={reviewQueueCollocations}
             showHelpPanel
+            selectedAction="forgot"
             helpStage={2}
             helpContent={
               "**Structure:** The main contrast is between a simple-sounding proposal and the team's hesitation.\n\nFocus on **because**: it explains the real reason the team did not agree immediately."
@@ -425,7 +447,11 @@ export const ReviewQueueSurfaces: Story = {
           <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
             <ReviewQueueSurface
               {...reviewQueueCallbacks}
-              currentItem={{ ...reviewQueueItem, id: 902, repetition: 0, interval_days: 0 }}
+              currentItem={{
+                ...reviewQueueItem,
+                id: 902,
+                is_first_review: true,
+              }}
               currentIndex={0}
               queueLength={3}
               showTopNavSlot={false}
@@ -518,7 +544,8 @@ const activeSession: PracticeSession = {
     makeStep(3, "ai_feedback", {
       ai_response: {
         positive_note: "Clear reason and next step.",
-        one_priority_fix: "Use 'so that' when the second clause explains the purpose.",
+        one_priority_fix:
+          "Use 'so that' when the second clause explains the purpose.",
         natural_version:
           "I moved the meeting to tomorrow so that we can check the numbers once the report is ready.",
         revision_prompt: "Try one cleaner version using 'so that'.",
@@ -629,12 +656,14 @@ const studyTimeData = Array.from({ length: 18 }, (_, index) => {
   const review = index % 2 === 0 ? 180 : 60;
   const voice = index % 6 === 0 ? 600 : 120;
   const visual = index % 7 === 0 ? 360 : 0;
+  const youtube = index % 5 === 0 ? 480 : 120;
   return {
     date: `2026-05-${String(day).padStart(2, "0")}`,
     label: `May ${day}`,
-    total: reading + sentence + podcast + review + voice + visual,
+    total: reading + sentence + podcast + review + voice + visual + youtube,
     reading,
     visual_reading: visual,
+    youtube,
     sentence_study: sentence,
     voice,
     review,
@@ -650,6 +679,7 @@ const contributionData = Array.from({ length: 42 }, (_, index) => {
     date: date.toISOString().slice(0, 10),
     total: ((index * 7) % 43) * 60,
     reading: ((index * 3) % 18) * 60,
+    youtube: ((index * 6) % 15) * 60,
     sentence_study: ((index * 5) % 14) * 60,
     voice: ((index * 2) % 8) * 60,
     review: ((index * 4) % 9) * 60,
@@ -689,9 +719,24 @@ export const PerformanceWidgets: Story = {
       <Card title="Podcast Channels" icon={Headphones}>
         <PodcastChannelRanking
           channels={[
-            { feed_id: 1, title: "Plain English", total_seconds: 8640, total_minutes: 144 },
-            { feed_id: 2, title: "WorkLife English", total_seconds: 5520, total_minutes: 92 },
-            { feed_id: 3, title: "Slow News Lab", total_seconds: 3180, total_minutes: 53 },
+            {
+              feed_id: 1,
+              title: "Plain English",
+              total_seconds: 8640,
+              total_minutes: 144,
+            },
+            {
+              feed_id: 2,
+              title: "WorkLife English",
+              total_seconds: 5520,
+              total_minutes: 92,
+            },
+            {
+              feed_id: 3,
+              title: "Slow News Lab",
+              total_seconds: 3180,
+              total_minutes: 53,
+            },
           ]}
         />
       </Card>

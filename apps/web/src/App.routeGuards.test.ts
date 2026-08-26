@@ -21,8 +21,6 @@ describe("App route guardrails", () => {
   it("protects every development debug view route behind authentication", () => {
     for (const routePath of [
       "/debug",
-      "/debug/review-schedule",
-      "/debug/memory-curve",
       "/debug/analytics-tracker",
       "/debug/voxtral-realtime",
       "/debug/voice-lab",

@@ -1,30 +1,18 @@
-import base64
 from datetime import datetime
-from io import BytesIO
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
-from PIL import Image
-
 from app.api.routers.content_interfaces import content_catalog as router
 from app.models.orm import (
     ContentSource,
     ContentProgress,
-    DownloadRecord,
     SourceItem,
     SourceItemUnit,
 )
-from app.services.content.reading import remote_reading_cover_cache_service
 from app.services.content_providers.comic import provider as comic_provider
-
-
-def _data_image_uri(color: str = "blue") -> str:
-    output = BytesIO()
-    Image.new("RGB", (800, 1200), color).save(output, format="JPEG")
-    return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
 
 
 class _ExecResult:
@@ -59,11 +47,25 @@ def _patch_epub_provider(monkeypatch, provider_cls):
     monkeypatch.setattr(epub_provider_module, "EpubProvider", provider_cls)
 
 
+@pytest.fixture(autouse=True)
+def _stub_instance_book_materialization(monkeypatch):
+    import app.services.content.subscription.source_subscription_service as service
+
+    async def _materialize(_db, item, **_kwargs):
+        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        return str(
+            detail.get("epub_filename") or detail.get("filename") or item.item_id
+        )
+
+    monkeypatch.setattr(service, "materialize_local_book_epub", _materialize)
+
+
 async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
+    del user_id
     source = ContentSource(
-        source_id="reading:indexed",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Indexed Reading",
+        title="Local Books",
         status="active",
     )
     db_session.add(source)
@@ -78,20 +80,12 @@ async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
         detail_json={
             "filename": "book-1.epub",
             "indexed_epub_book_id": "stable-book",
+            "local_book_id": "stable-book",
             "source_format": "epub",
         },
     )
     db_session.add(item)
     await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id=user_id,
-            source_db_id=source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     if include_unit:
         db_session.add(
             SourceItemUnit(
@@ -121,10 +115,11 @@ async def _seed_indexed_epub_with_item_id(
     stable_book_id: str,
     user_id: str = "u1",
 ):
+    del user_id
     source = ContentSource(
-        source_id="reading:indexed",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Indexed Reading",
+        title="Local Books",
         status="active",
     )
     db_session.add(source)
@@ -138,20 +133,12 @@ async def _seed_indexed_epub_with_item_id(
         detail_json={
             "filename": item_id,
             "indexed_epub_book_id": stable_book_id,
+            "local_book_id": stable_book_id,
             "source_format": "epub",
         },
     )
     db_session.add(item)
     await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id=user_id,
-            source_db_id=source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -257,6 +244,7 @@ async def _seed_indexed_pdf(db_session):
         cover_url="/thumb.jpg",
         detail_json={
             "filename": "sample.pdf",
+            "local_book_id": "pdf-item",
             "source_format": "pdf",
             "indexed_pdf_item_id": "pdf-item",
             "index_status": "indexed",
@@ -403,42 +391,6 @@ async def test_epub_catalog_omits_inline_cover_url_without_thumbnail_metadata(
     item_payload = catalog["items"][0]
     assert item_payload["cover_url"] is None
     assert item_payload["thumbnail_url"] is None
-
-
-@pytest.mark.asyncio
-async def test_epub_catalog_backfills_inline_cover_thumbnail_metadata(
-    db_session, monkeypatch, tmp_path
-):
-    monkeypatch.setattr(
-        remote_reading_cover_cache_service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
-    item = await _seed_indexed_epub(db_session, user_id="u_inline_cover_backfill")
-    item.cover_url = _data_image_uri()
-    item.detail_json = {**item.detail_json}
-    await db_session.flush()
-
-    class _ProviderBoom:
-        def __init__(self):
-            pass
-
-        list_books = _boom
-        get_articles = _boom
-        resolve_filename = _boom
-
-    _patch_epub_provider(monkeypatch, _ProviderBoom)
-
-    catalog = await router.get_content_catalog(
-        "epub", "u_inline_cover_backfill", db_session
-    )
-
-    item_payload = catalog["items"][0]
-    assert item_payload["cover_url"] is None
-    assert item_payload["thumbnail_url"].startswith("/api/content/cover-asset?")
-    assert "data:image" not in str(catalog)
-    assert item.cover_url is None
-    assert item.detail_json["cover"]["thumbnail_mime"] == "image/webp"
 
 
 @pytest.mark.asyncio
@@ -610,6 +562,8 @@ async def test_units_query_endpoint_paginates_lightweight_reading_payload(db_ses
                     "filename": "book-1.epub",
                     "sentence_count": 6,
                     "epub_parse_report": {"large": "x" * 4096},
+                    "topics": ["retired-topic"],
+                    "difficulty_hint": "retired hint",
                 },
                 status="active",
                 indexed_generation=1,
@@ -665,6 +619,8 @@ async def test_units_query_endpoint_paginates_lightweight_reading_payload(db_ses
     assert [unit["title"] for unit in payload["units"]] == ["Unit B", "Unit C"]
     assert payload["units"][0]["status"] == "in_progress"
     assert "epub_parse_report" not in payload["units"][0]
+    assert "topics" not in payload["units"][0]
+    assert "difficulty_hint" not in payload["units"][0]
 
 
 @pytest.mark.asyncio
@@ -1523,20 +1479,9 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     _patch_epub_provider(monkeypatch, _Provider)
 
-    import app.services.content.core.content_analysis as analysis_module
-
-    class _AnalysisService:
-        async def get_cached_overviews(self, _titles):
-            import hashlib
-
-            h = hashlib.md5("B".encode("utf-8")).hexdigest()
-            return {h: {"key_topics": ["topic-b"], "difficulty_hint": "medium"}}
-
-    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
-
     study_rows = [
         SimpleNamespace(
-            source_id="epub:book-1:1",
+            source_id="epub:book-1@u8:1",
             studied_count=2,
             clear_count=1,
             unclear_count=1,
@@ -1544,7 +1489,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             last_studied_at=datetime(2026, 1, 2, 9, 0, 0),
         ),
         SimpleNamespace(
-            source_id="epub:book-1:3",
+            source_id="epub:book-1@u8:3",
             studied_count=6,
             clear_count=6,
             unclear_count=0,
@@ -1554,16 +1499,16 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     ]
     progress_rows = [
         SimpleNamespace(
-            source_id="epub:book-1:2",
+            source_id="epub:book-1@u8:2",
             anchor_kind="sentence",
             anchor_index=3,
-            updated_at=datetime(2026, 1, 4, 9, 0, 0),
+            last_activity_at=datetime(2026, 1, 4, 9, 0, 0),
         ),
         SimpleNamespace(
-            source_id="epub:book-1:3",
+            source_id="epub:book-1@u8:3",
             anchor_kind="sentence",
             anchor_index=1,
-            updated_at=datetime(2026, 1, 5, 9, 0, 0),
+            last_activity_at=datetime(2026, 1, 5, 9, 0, 0),
         ),
     ]
 
@@ -1587,8 +1532,8 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert statuses["E"] == "not_started"
 
     b = next(a for a in result["articles"] if a["title"] == "B")
-    assert b["topics"] == ["topic-b"]
-    assert b["difficulty_hint"] == "medium"
+    assert "topics" not in b
+    assert "difficulty_hint" not in b
     assert "reading_sessions" not in b
 
     c = next(a for a in result["articles"] if a["title"] == "C")
@@ -1598,9 +1543,6 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
         "total": 4,
         "updated_at": "2026-01-04T09:00:00",
     }
-    assert c["topics"] == []
-    assert c["difficulty_hint"] == ""
-
     d = next(a for a in result["articles"] if a["title"] == "D")
     assert d["content_progress"]["current_index"] == 2
     assert d["content_progress"]["total"] == 6
@@ -1639,14 +1581,6 @@ async def test_list_epub_articles_with_status_uses_cached_preview_sentence(monke
             return []
 
     _patch_epub_provider(monkeypatch, _Provider)
-
-    import app.services.content.core.content_analysis as analysis_module
-
-    class _AnalysisService:
-        async def get_cached_overviews(self, _titles):
-            return {}
-
-    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
 
     db = cast(Any, _FakeDB([_ExecResult([]), _ExecResult([])]))
     result = await router.list_epub_articles_with_status("book-1", "u1", db)
@@ -1699,14 +1633,6 @@ async def test_list_epub_articles_with_status_empty_404_and_500(monkeypatch):
             return ["A"]
 
     _patch_epub_provider(monkeypatch, _ProviderError)
-
-    import app.services.content.core.content_analysis as analysis_module
-
-    class _AnalysisService:
-        async def get_cached_overviews(self, _titles):
-            return {}
-
-    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
 
     class _ExplodingDB:
         async def execute(self, _stmt):
@@ -1774,7 +1700,13 @@ async def test_get_article_status_success_and_errors(monkeypatch):
             updated_at=datetime(2026, 1, 7, 11, 0, 0),
         ),
     ]
-    review_rows = [SimpleNamespace(source_id="epub:book.epub:0", review_count=3)]
+    review_rows = [
+        SimpleNamespace(
+            source_id="epub:book.epub:0",
+            highlighted_items=[],
+            enrollment_reasons=["legacy"],
+        )
+    ]
 
     db = cast(
         Any,
@@ -1783,6 +1715,7 @@ async def test_get_article_status_success_and_errors(monkeypatch):
                 _ExecResult(study_rows),
                 _ExecResult(progress_rows),
                 _ExecResult(review_rows),
+                _ExecResult([]),
             ]
         ),
     )
@@ -1818,3 +1751,81 @@ async def test_get_article_status_success_and_errors(monkeypatch):
     with pytest.raises(HTTPException) as exc2:
         await router.get_article_status("book.epub", "u1", cast(Any, _FakeDB([])))
     assert exc2.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_instance_library_epub_catalog_and_units_are_shared_across_users(
+    db_session,
+):
+    item = await _seed_indexed_epub(db_session, user_id="owner-user")
+    item.detail_json = {**item.detail_json, "owner_user_id": "owner-user"}
+    await db_session.flush()
+
+    owner_catalog = await router.get_content_catalog("epub", "owner-user", db_session)
+    other_catalog = await router.get_content_catalog("epub", "other-user", db_session)
+    owner_units = await router.get_content_units(
+        "epub", "book-1.epub", "owner-user", db_session
+    )
+    other_units = await router.get_content_units(
+        "epub", "book-1.epub", "other-user", db_session
+    )
+
+    assert owner_catalog == other_catalog
+    assert owner_catalog["items"][0]["id"] == item.item_id
+    assert owner_units == other_units
+    assert owner_units["units"][0]["source_id"] == "epub:stable-book:0"
+
+
+@pytest.mark.asyncio
+async def test_plain_text_catalog_and_units_remain_owner_private(db_session):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Books",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="private-notes",
+        title="Private Notes",
+        item_type="book",
+        status="active",
+        detail_json={
+            "filename": "private-notes.txt",
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="plain_text:private-notes:0",
+            source_type="plain_text",
+            unit_index=0,
+            title="Private Notes",
+            progress_unit="sentence",
+            progress_total=1,
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    await db_session.flush()
+
+    owner_catalog = await router.get_content_catalog(
+        "plain_text", "owner-user", db_session
+    )
+    other_catalog = await router.get_content_catalog(
+        "plain_text", "other-user", db_session
+    )
+
+    assert [entry["id"] for entry in owner_catalog["items"]] == ["private-notes"]
+    assert other_catalog["items"] == []
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_units(
+            "plain_text", "private-notes", "other-user", db_session
+        )
+    assert exc.value.status_code == 404

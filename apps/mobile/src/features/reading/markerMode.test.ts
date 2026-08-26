@@ -102,33 +102,31 @@ describe("openReadingDictionaryTap", () => {
     const calls: string[] = [];
     const openModal = vi.fn(() => calls.push("modal"));
     const primeSseHeader = vi.fn(() => calls.push("prime"));
-    const explainWordClick = vi.fn(() => calls.push("lookup"));
+    const openLookup = vi.fn(() => calls.push("lookup"));
+    const lookup = {
+      text: "big deal",
+      sentence: "This is a big deal.",
+      sceneKind: "reading" as const,
+      source: {
+        sourceType: "epub",
+        resourceId: "epub:book:1",
+        sourceId: "epub:book:1:4",
+        sourceTitle: "Example Book",
+        chapterTitle: "Chapter Two",
+      },
+      location: { sentenceIndex: 4 },
+    };
 
     openReadingDictionaryTap({
       accessToken: "token-1",
-      explainWordClick,
+      openLookup,
       openModal,
       primeSseHeader,
-      sentence: "This is a big deal.",
-      sourceId: "epub:book:1",
-      sourceTitle: "Example Book",
-      chapterTitle: "Chapter Two",
-      word: "big deal",
+      lookup,
     });
 
     expect(calls.indexOf("modal")).toBeLessThan(calls.indexOf("lookup"));
     expect(primeSseHeader).toHaveBeenCalledWith("token-1");
-    expect(explainWordClick).toHaveBeenCalledWith(
-      "big deal",
-      "This is a big deal.",
-      undefined,
-      {
-        sourceType: "epub",
-        sourceId: "epub:book:1",
-        sourceTitle: "Example Book",
-        chapterTitle: "Chapter Two",
-      },
-      undefined,
-    );
+    expect(openLookup).toHaveBeenCalledWith(lookup);
   });
 });

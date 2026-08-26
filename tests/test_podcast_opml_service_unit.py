@@ -4,7 +4,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from sqlalchemy import select
 
-from app.models.content.podcast_orm import PodcastFeed
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.podcast.podcast_service import PodcastService
 
 
@@ -39,6 +39,7 @@ def _parsed_feed_payload(rss_url: str) -> dict:
                 "audio_url": "https://example.com/audio.mp3",
                 "file_size": 1234,
                 "duration_seconds": 300,
+                "chapters": [{"start": "00:00:00", "title": "Opening"}],
                 "image_url": "https://example.com/episode.jpg",
                 "published_at": datetime(2026, 7, 1, tzinfo=timezone.utc),
             }
@@ -76,6 +77,11 @@ async def test_opml_import_export_persists_local_subscription_metadata(db_sessio
     assert parsed_urls == [rss_url]
     assert persisted_feed is not None
     assert persisted_feed.episode_count == 1
+    persisted_episode = await db_session.scalar(
+        select(PodcastEpisode).where(PodcastEpisode.feed_id == persisted_feed.id)
+    )
+    assert persisted_episode is not None
+    assert persisted_episode.chapters == [{"start": "00:00:00", "title": "Opening"}]
 
     exported = await service.export_opml(db_session, user_id="local-profile-1")
     root = ET.fromstring(exported)

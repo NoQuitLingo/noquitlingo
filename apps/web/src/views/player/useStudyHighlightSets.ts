@@ -1,58 +1,34 @@
-import { useEffect, useState } from "react";
-import { getUnfamiliarItems } from "../../api/client";
+import { useMemo, useState } from "react";
+
+import { useHighlightState } from "../../hooks/useHighlightState";
 
 export function useStudyHighlightSets(
-  sourceType: string | undefined,
-  contentId: string | undefined,
+  _sourceType: string | undefined,
+  _contentId: string | undefined,
 ) {
-  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
+  const effective = useHighlightState();
+  const [sessionStudyWords, setSessionStudyWords] = useState<Set<string>>(
     new Set(),
   );
-  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
+  const [sessionStudyPhrases, setSessionStudyPhrases] = useState<Set<string>>(
     new Set(),
   );
 
-  useEffect(() => {
-    let cancelled = false;
-
-    void getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-        const nextWords = new Set<string>();
-        const nextPhrases = new Set<string>();
-
-        (response.items || []).forEach((item) => {
-          const normalized = (item.text || "").toLowerCase().trim();
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhrases.add(normalized);
-            return;
-          }
-          nextWords.add(normalized);
-        });
-
-        setGlobalStudyWordSet(nextWords);
-        setGlobalStudyPhraseSet(nextPhrases);
-      })
-      .catch((fetchError) => {
-        if (cancelled) return;
-        console.error(
-          "[UnifiedPlayer] Failed to load global highlights:",
-          fetchError,
-        );
-        setGlobalStudyWordSet(new Set());
-        setGlobalStudyPhraseSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceType, contentId]);
+  const globalStudyWordSet = useMemo(
+    () => new Set([...effective.studyWordSet, ...sessionStudyWords]),
+    [effective.studyWordSet, sessionStudyWords],
+  );
+  const globalStudyPhraseSet = useMemo(
+    () => new Set([...effective.studyPhraseSet, ...sessionStudyPhrases]),
+    [effective.studyPhraseSet, sessionStudyPhrases],
+  );
 
   return {
     globalStudyWordSet,
     globalStudyPhraseSet,
-    setGlobalStudyWordSet,
-    setGlobalStudyPhraseSet,
+    globalWordbookWordSet: effective.wordbookWordSet,
+    globalWordbookPhraseSet: effective.wordbookPhraseSet,
+    setGlobalStudyWordSet: setSessionStudyWords,
+    setGlobalStudyPhraseSet: setSessionStudyPhrases,
   };
 }

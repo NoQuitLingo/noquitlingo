@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
@@ -23,6 +23,9 @@ from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeedSubscription,
     PodcastTranscriptionJob,
+)
+from app.services.content.podcast.podcast_upstream import (
+    send_upstream_request_with_retry,
 )
 from app.services.transcription import AudioInput
 from app.services.transcription.job_limiter import (
@@ -104,6 +107,10 @@ class TranscriptionJobNotFoundError(ValueError):
     pass
 
 
+class InvalidTranscriptionJobTransitionError(ValueError):
+    pass
+
+
 def select_current_transcription_job(*, user_id: str, episode_id: int):
     return (
         select(PodcastTranscriptionJob)
@@ -124,6 +131,10 @@ async def get_current_transcription_job(
         user_id=user_id,
         episode_id=episode_id,
     )
+    await mark_stale_transcription_jobs_interrupted(
+        db=db,
+        episode_ids=[episode_id],
+    )
     result = await db.execute(
         select_current_transcription_job(user_id=user_id, episode_id=episode_id)
     )
@@ -142,6 +153,10 @@ async def list_current_transcription_jobs(
     )
     if not accessible_episode_ids:
         return []
+    await mark_stale_transcription_jobs_interrupted(
+        db=db,
+        episode_ids=accessible_episode_ids,
+    )
     result = await db.execute(
         select(PodcastTranscriptionJob).where(
             PodcastTranscriptionJob.user_id == user_id,
@@ -163,6 +178,12 @@ async def get_transcription_job(
         user_id=user_id,
         episode_id=job.episode_id,
     )
+    interrupted_count = await mark_stale_transcription_jobs_interrupted(
+        db=db,
+        episode_ids=[job.episode_id],
+    )
+    if interrupted_count:
+        await db.refresh(job)
     return job
 
 
@@ -209,28 +230,124 @@ async def create_or_reuse_transcription_job(
     return job
 
 
+async def _repair_episode_statuses_after_stale_jobs(
+    *,
+    db: AsyncSession,
+    episode_ids: Sequence[int],
+) -> None:
+    normalized_episode_ids = list(dict.fromkeys(int(value) for value in episode_ids))
+    if not normalized_episode_ids:
+        return
+
+    active_result = await db.execute(
+        select(
+            PodcastTranscriptionJob.episode_id,
+            PodcastTranscriptionJob.status,
+        ).where(
+            PodcastTranscriptionJob.episode_id.in_(normalized_episode_ids),
+            PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
+        )
+    )
+    running_episode_ids: set[int] = set()
+    queued_episode_ids: set[int] = set()
+    for active_episode_id, active_status in active_result.all():
+        normalized_id = int(active_episode_id)
+        if active_status == "running":
+            running_episode_ids.add(normalized_id)
+            queued_episode_ids.discard(normalized_id)
+        elif normalized_id not in running_episode_ids:
+            queued_episode_ids.add(normalized_id)
+
+    artifact_result = await db.execute(
+        select(
+            PodcastEpisode.id,
+            PodcastEpisode.transcript_text.is_not(None),
+            PodcastEpisode.transcript_segments.is_not(None),
+        ).where(PodcastEpisode.id.in_(normalized_episode_ids))
+    )
+    status_episode_ids: dict[str, list[int]] = {
+        "pending": [],
+        "processing": [],
+        "completed": [],
+        "failed": [],
+    }
+    for current_episode_id, has_text, has_segments in artifact_result.all():
+        normalized_id = int(current_episode_id)
+        if normalized_id in running_episode_ids:
+            status = "processing"
+        elif normalized_id in queued_episode_ids:
+            status = "pending"
+        elif has_text and has_segments:
+            status = "completed"
+        else:
+            status = "failed"
+        status_episode_ids[status].append(normalized_id)
+
+    for status, matching_episode_ids in status_episode_ids.items():
+        if not matching_episode_ids:
+            continue
+        await db.execute(
+            update(PodcastEpisode)
+            .where(
+                PodcastEpisode.id.in_(matching_episode_ids),
+                PodcastEpisode.transcript_status.in_(("pending", "processing")),
+            )
+            .values(transcript_status=status)
+        )
+
+
 async def mark_stale_transcription_jobs_interrupted(
-    *, db: AsyncSession, stale_after_seconds: int | None = None
+    *,
+    db: AsyncSession,
+    stale_after_seconds: int | None = None,
+    user_id: str | None = None,
+    episode_ids: Sequence[int] | None = None,
 ) -> int:
     threshold = utc_now() - timedelta(
         seconds=stale_after_seconds or settings.TRANSCRIPTION_JOB_STALE_AFTER_SECONDS
     )
+    conditions = [
+        PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
+        PodcastTranscriptionJob.updated_at < threshold,
+    ]
+    if user_id is not None:
+        conditions.append(PodcastTranscriptionJob.user_id == user_id)
+    normalized_episode_ids = (
+        list(dict.fromkeys(int(value) for value in episode_ids))
+        if episode_ids is not None
+        else None
+    )
+    if normalized_episode_ids == []:
+        return 0
+    if normalized_episode_ids is not None:
+        conditions.append(
+            PodcastTranscriptionJob.episode_id.in_(normalized_episode_ids)
+        )
+
+    now = utc_now()
     result = await db.execute(
         update(PodcastTranscriptionJob)
-        .where(
-            PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
-            PodcastTranscriptionJob.updated_at < threshold,
-        )
+        .where(*conditions)
         .values(
             status="interrupted",
             error_code="stale",
             error_message="Transcription job stopped reporting progress.",
-            completed_at=utc_now(),
-            updated_at=utc_now(),
+            completed_at=now,
+            updated_at=now,
         )
+        .returning(PodcastTranscriptionJob.episode_id)
+        .execution_options(synchronize_session="fetch")
+    )
+    affected_episode_ids = [int(value) for value in result.scalars().all()]
+    if not affected_episode_ids:
+        return 0
+
+    await _repair_episode_statuses_after_stale_jobs(
+        db=db,
+        episode_ids=affected_episode_ids,
     )
     await db.commit()
-    return int(result.rowcount or 0)
+    return len(affected_episode_ids)
 
 
 async def save_transcription_job_result(
@@ -255,6 +372,46 @@ async def save_transcription_job_result(
     job.error_message = None
     job.completed_at = now
     job.updated_at = now
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def fail_desktop_local_transcription_job(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    job_id: str,
+    error_code: str | None = None,
+    error_message: str | None = None,
+) -> PodcastTranscriptionJob:
+    job = await get_transcription_job(db=db, user_id=user_id, job_id=job_id)
+    if job.trigger != "desktop_local":
+        raise InvalidTranscriptionJobTransitionError(
+            "Only desktop-local transcription jobs accept client failure reports"
+        )
+    if job.status in TERMINAL_JOB_STATUSES:
+        return job
+    if job.status not in ACTIVE_JOB_STATUSES:
+        raise InvalidTranscriptionJobTransitionError(
+            "Transcription job cannot transition to failed"
+        )
+
+    episode = await db.get(PodcastEpisode, job.episode_id)
+    if episode is None:
+        raise EpisodeNotFoundError("Episode not found")
+
+    now = utc_now()
+    normalized_error_code = (error_code or "").strip()
+    normalized_error_message = (error_message or "").strip()
+    job.status = "failed"
+    job.error_code = normalized_error_code or "desktop_local_executor_failed"
+    job.error_message = normalized_error_message or (
+        "Desktop local transcription failed before saving a result."
+    )
+    job.completed_at = now
+    job.updated_at = now
+    episode.transcript_status = "failed"
     await db.commit()
     await db.refresh(job)
     return job
@@ -641,7 +798,6 @@ async def run_transcription_job(
     job_reservation: JobReservation | None = None,
     job_id: str | None = None,
 ) -> None:
-    import httpx
     from urllib.parse import urlparse
 
     audio_input: Optional[AudioInput] = None
@@ -726,23 +882,35 @@ async def run_transcription_job(
             original_ext = Path(parsed_url.path).suffix or ".mp3"
             audio_path = temp_dir / f"audio{original_ext}"
 
-            proxies = settings.PROXY_URL if settings.PROXY_URL else None
-            async with httpx.AsyncClient(
-                timeout=300.0,
-                follow_redirects=True,
-                proxy=proxies,
-                headers={"User-Agent": BROWSER_USER_AGENT},
-            ) as client:
+            upstream_client = None
+            upstream_response = None
+            try:
                 await run_in_threadpool_fn(audio_path.write_bytes, b"")
-                async with client.stream("GET", audio_url) as response:
-                    response.raise_for_status()
-                    async for chunk in response.aiter_bytes():
-                        if chunk:
-                            await run_in_threadpool_fn(
-                                _append_bytes_to_file,
-                                audio_path,
-                                chunk,
-                            )
+                (
+                    upstream_client,
+                    upstream_response,
+                ) = await send_upstream_request_with_retry(
+                    method="GET",
+                    audio_url=audio_url,
+                    headers={
+                        "Accept-Encoding": "identity",
+                        "User-Agent": BROWSER_USER_AGENT,
+                    },
+                    episode_id=episode_id,
+                )
+                upstream_response.raise_for_status()
+                async for chunk in upstream_response.aiter_bytes():
+                    if chunk:
+                        await run_in_threadpool_fn(
+                            _append_bytes_to_file,
+                            audio_path,
+                            chunk,
+                        )
+            finally:
+                if upstream_response is not None:
+                    await upstream_response.aclose()
+                if upstream_client is not None:
+                    await upstream_client.aclose()
             logger.info(
                 "Episode %s downloaded audio to %s (%d bytes)",
                 episode_id,

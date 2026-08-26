@@ -160,7 +160,38 @@ describe("LoginPage behavior", () => {
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 
-  it("omits the decorative footer to keep the login card within the viewport", () => {
+  it("uses the native macOS window buttons and moves the brand away from them", () => {
+    window.lumoraDesktop = {
+      platform: "darwin",
+      minimizeWindow: vi.fn().mockResolvedValue(true),
+      toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
+      closeWindow: vi.fn().mockResolvedValue(true),
+    } as typeof window.lumoraDesktop;
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Minimize window" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Maximize window" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Close window" }),
+    ).not.toBeInTheDocument();
+
+    const brandRail = screen
+      .getByRole("button", { name: "LumoraLingo" })
+      .closest("[data-lumoralingo-top-nav-brand]");
+    expect(brandRail?.className ?? "").toContain("right-3");
+    expect(brandRail?.className ?? "").not.toContain("left-3");
+  });
+
+  it("omits redundant branding and the decorative footer", () => {
     render(
       <MemoryRouter>
         <LoginPage />
@@ -170,6 +201,7 @@ describe("LoginPage behavior", () => {
     expect(
       screen.queryByText("LumoraLingo English Platform"),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/^LumoraLingo$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
   });
 
@@ -316,6 +348,7 @@ describe("LoginPage behavior", () => {
       name: /signed in on this device/i,
     });
     const root = savedAccountsHeading.closest(".relative.flex");
+    const cardWrapper = savedAccountsHeading.closest(".max-w-md");
 
     await user.click(savedAccountsHeading);
 
@@ -327,6 +360,7 @@ describe("LoginPage behavior", () => {
     expect(root?.className).toContain("custom-scrollbar");
     expect(root).toHaveStyle({ scrollbarGutter: "stable" });
     expect(root?.className).not.toContain("min-h-screen");
+    expect(cardWrapper?.className).toContain("my-auto");
 
     const accountList = screen
       .getByText("reader-3@test.com")

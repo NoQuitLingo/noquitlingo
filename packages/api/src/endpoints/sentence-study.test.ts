@@ -17,6 +17,32 @@ describe("sentenceStudyApi", () => {
     vi.clearAllMocks();
   });
 
+  it("does not expose the retired article overview endpoint", () => {
+    expect(sentenceStudyApi).not.toHaveProperty("getOverview");
+  });
+
+  it("persists Sentence Review evidence before the study result is completed", async () => {
+    apiPostMock.mockResolvedValue({
+      id: 7,
+      due_at: "2026-08-10T12:00:00Z",
+    });
+    const evidence = {
+      source_id: "epub:book:1",
+      sentence_index: 3,
+      sentence_text: "A difficult sentence.",
+      reason: "lookup" as const,
+      highlighted_items: ["difficult"],
+      difficulty_type: "vocabulary",
+    };
+
+    await sentenceStudyApi.recordReviewEvidence(evidence);
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/sentence-study/review-evidence",
+      evidence,
+    );
+  });
+
   it("surfaces batch collocation request failures so loaders can retry", async () => {
     const error = new Error("network unavailable");
     apiPostMock.mockRejectedValue(error);
@@ -38,6 +64,31 @@ describe("sentenceStudyApi", () => {
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/detect-collocations-batch",
       { sentences },
+    );
+  });
+
+  it("passes AbortSignal through foreground and prefetch requests", async () => {
+    apiPostMock.mockResolvedValue({ results: {} });
+    const controller = new AbortController();
+
+    await sentenceStudyApi.detectCollocationsBatch(["Foreground sentence."], {
+      signal: controller.signal,
+    });
+    await sentenceStudyApi.prefetchCollocations(["Prefetch sentence."], {
+      signal: controller.signal,
+    });
+
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/sentence-study/detect-collocations-batch",
+      { sentences: ["Foreground sentence."] },
+      { signal: controller.signal },
+    );
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/sentence-study/prefetch-collocations",
+      { sentences: ["Prefetch sentence."] },
+      { signal: controller.signal },
     );
   });
 

@@ -12,12 +12,8 @@ import {
   ChevronDown,
   Search,
   X,
-  Sparkles,
 } from "lucide-react";
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { useToast } from "../ui";
-import RecommendModal from "../reading/RecommendModal"; // Assuming we keep RecommendModal where it is or move it too
-import { calculateScore } from "../reading/recommendUtils";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { usePodcast } from "../../context/PodcastContext"; // Import Podcast Context
 import { navigateBackOr } from "../../utils/navigation";
 import {
@@ -53,7 +49,6 @@ interface ArticleItem {
   content_progress?: ReadingProgress;
   content_profile?: string;
   progress_unit?: string;
-  _score?: number;
 }
 
 interface BookItem {
@@ -61,11 +56,6 @@ interface BookItem {
   id?: string;
   title: string;
   size_bytes: number;
-}
-
-interface RecommendPrefs {
-  topics: string[];
-  customKeywords: string;
 }
 
 interface PodcastContextState {
@@ -90,7 +80,6 @@ interface UnifiedArticleListViewProps {
   title?: string;
   icon?: ComponentType<{ size?: number; className?: string }>;
   showSearch?: boolean;
-  showRecommend?: boolean;
   showStats?: boolean;
 }
 
@@ -157,22 +146,13 @@ const UnifiedArticleListView = ({
   title = "Reading Mode",
   icon: TitleIcon = BookOpen,
   showSearch = true,
-  showRecommend = true,
   showStats = true,
 }: UnifiedArticleListViewProps) => {
   const navigate = useNavigate();
-  const { addToast } = useToast();
   const { currentEpisode } = usePodcast() as PodcastContextState; // Get current episode state
   const contentScrollRef = useRef<HTMLElement | null>(null);
   const [isBookMenuOpen, setIsBookMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-
-  // Recommendation state
-  const [isRecommendModalOpen, setIsRecommendModalOpen] = useState(false);
-  const [recommendPrefs, setRecommendPrefs] = useState<RecommendPrefs | null>(
-    null,
-  );
-  const [animateList, setAnimateList] = useState(false);
 
   // Scroll to top on mount
   useEffect(() => {
@@ -194,51 +174,13 @@ const UnifiedArticleListView = ({
       ? `${articles.length}/${displayedArticleTotal}`
       : String(articles.length);
 
-  // Calculate scores and sort articles
-  const { rankedArticles, bestMatchSourceId } = useMemo(() => {
-    if (
-      !showRecommend ||
-      !recommendPrefs ||
-      (!recommendPrefs.topics.length && !recommendPrefs.customKeywords.trim())
-    ) {
-      // No preferences set, return original order
-      return {
-        rankedArticles: articles,
-        bestMatchSourceId: null,
-      };
-    }
-
-    // Calculate scores for all articles
-    const scored = articles.map((article) => ({
-      ...article,
-      _score: calculateScore(
-        article,
-        recommendPrefs.topics,
-        recommendPrefs.customKeywords,
-      ),
-    }));
-
-    // Sort by score descending
-    const sorted = [...scored].sort((a, b) => b._score - a._score);
-
-    // Find best match (highest positive score)
-    const topArticle = sorted[0];
-    const bestMatch =
-      topArticle && topArticle._score > 0 ? topArticle.source_id : null;
-
-    return {
-      rankedArticles: sorted,
-      bestMatchSourceId: bestMatch,
-    };
-  }, [articles, recommendPrefs, showRecommend]);
-
   // Filter articles based on search query
   const filteredArticles = useMemo(() => {
-    return rankedArticles.filter((article) => {
+    return articles.filter((article) => {
       if (!searchQuery) return true;
       return article.title.toLowerCase().includes(searchQuery.toLowerCase());
     });
-  }, [rankedArticles, searchQuery]);
+  }, [articles, searchQuery]);
 
   // Separate completed and non-completed articles
   const completedArticles = filteredArticles.filter(
@@ -254,39 +196,6 @@ const UnifiedArticleListView = ({
   const shouldGroupByToc = filteredArticles.length > 0 && tocArticleGroups.length > 0;
   const [now] = useState(() => Date.now());
 
-  // Handle apply preferences
-  const handleApplyPrefs = useCallback(
-    (prefs: RecommendPrefs) => {
-      setRecommendPrefs(prefs);
-
-      // Trigger animation
-      setAnimateList(true);
-      setTimeout(() => setAnimateList(false), 500);
-
-      // Calculate match count for toast
-      const hasPrefs = prefs.topics.length > 0 || prefs.customKeywords.trim();
-      if (hasPrefs) {
-        const scored = articles.map((article) => ({
-          ...article,
-          _score: calculateScore(article, prefs.topics, prefs.customKeywords),
-        }));
-        const matches = scored.filter((a) => a._score > 0).length;
-
-        if (matches > 0) {
-          addToast(
-            `Found ${matches} articles matching your interests`,
-            "success",
-          );
-        } else {
-          addToast("No exact matches found. Showing all articles.", "info");
-        }
-      } else {
-        addToast("Preferences cleared. Showing default order.", "info");
-      }
-    },
-    [addToast, articles],
-  );
-
   const handleBackClick = () => {
     if (onBack) {
       onBack();
@@ -295,7 +204,7 @@ const UnifiedArticleListView = ({
     }
   };
 
-  const renderArticleCard = (article: ArticleItem, idx: number) => {
+  const renderArticleCard = (article: ArticleItem) => {
     const statusConfig = getStatusConfig(article.status);
     // Calculate display index based on original full list to keep numbering consistent
     const originalIndex = articles.indexOf(article);
@@ -305,8 +214,6 @@ const UnifiedArticleListView = ({
       ? Math.max(0, explicitIndex) + 1
       : displayIdx;
 
-    // Check if this is the best match
-    const isBestMatch = article.source_id === bestMatchSourceId;
     const canShowMarkRead = Boolean(onArticleMarkRead);
     const isCompleted = article.status === "completed";
     const isMarkingRead = Boolean(markingReadSourceIds?.has(article.source_id));
@@ -317,29 +224,11 @@ const UnifiedArticleListView = ({
     const progressLabel = getUnifiedArticleProgressLabel(article);
 
     return (
-      <div
-        key={article.source_id}
-        className={`group relative h-full ${animateList ? "animate-in fade-in slide-in-from-bottom-2 duration-300" : ""}`}
-        style={{ animationDelay: animateList ? `${idx * 30}ms` : "0ms" }}
-      >
+      <div key={article.source_id} className="group relative h-full">
         <button
           onClick={() => onArticleSelect(article.source_id)}
-          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-left backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-8 ${isBestMatch ? "border-status-warning-fg/50 ring-2 ring-status-warning-fg/20" : statusConfig.borderClass}`}
+          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-left backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-8 ${statusConfig.borderClass}`}
         >
-          {/* BEST MATCH Ribbon */}
-          {isBestMatch && (
-            <div className="absolute -top-1 -left-1 z-20">
-              <div className="relative">
-                <div className="bg-gradient-to-r from-status-warning-fg to-status-warning-fg/70 text-text-primary text-[9px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-br-lg rounded-tl-lg shadow-lg flex items-center gap-1">
-                  <Sparkles size={10} />
-                  BEST MATCH
-                </div>
-                {/* Ribbon fold effect */}
-                <div className="absolute -bottom-1 left-0 w-2 h-2 bg-status-warning-fg/70 clip-fold" />
-              </div>
-            </div>
-          )}
-
           {/* Background Gradient */}
           <div className="absolute inset-0 bg-gradient-to-br from-surface-raised/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
@@ -519,53 +408,29 @@ const UnifiedArticleListView = ({
             )}
           </div>
 
-          {/* Search Bar + Recommend Button */}
-          {(showSearch || showRecommend) && (
+          {/* Search Bar */}
+          {showSearch && (
             <div className="flex items-center gap-3">
-              {showSearch && (
-                <div className="relative flex-1 md:w-96 md:flex-none">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Filter articles..."
-                    value={searchQuery}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setSearchQuery(e.target.value)
-                    }
-                    className="w-full h-12 bg-surface-card border border-border rounded-xl pl-12 pr-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 focus:bg-surface-raised transition-all"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Recommend Button */}
-              {showRecommend && (
-                <button
-                  onClick={() => setIsRecommendModalOpen(true)}
-                  className={`h-12 px-4 rounded-xl font-medium text-sm flex items-center gap-2 transition-all ${
-                    recommendPrefs &&
-                    (recommendPrefs.topics.length > 0 ||
-                      recommendPrefs.customKeywords.trim())
-                      ? "bg-gradient-to-r from-status-warning-fg/20 to-status-warning-fg/10 border border-status-warning-fg/40 text-status-warning-fg hover:border-status-warning-fg/60"
-                      : "bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
-                  }`}
-                >
-                  <Sparkles size={16} />
-                  <span className="hidden md:inline">Recommend</span>
-                  {recommendPrefs && recommendPrefs.topics.length > 0 && (
-                    <span className="w-5 h-5 rounded-full bg-status-warning-fg text-text-primary text-[10px] font-bold flex items-center justify-center">
-                      {recommendPrefs.topics.length}
-                    </span>
-                  )}
-                </button>
-              )}
+              <div className="relative flex-1 md:w-96 md:flex-none">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Filter articles..."
+                  value={searchQuery}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                    setSearchQuery(e.target.value)
+                  }
+                  className="w-full h-12 bg-surface-card border border-border rounded-xl pl-12 pr-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 focus:bg-surface-raised transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -639,9 +504,7 @@ const UnifiedArticleListView = ({
                       </span>
                     </h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6">
-                      {group.units.map((article, idx) =>
-                        renderArticleCard(article, idx),
-                      )}
+                      {group.units.map((article) => renderArticleCard(article))}
                     </div>
                   </section>
                 ))}
@@ -660,13 +523,12 @@ const UnifiedArticleListView = ({
                     </h2>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6 max-w-[1920px] mb-8 md:mb-16">
-                      {nonCompletedArticles.map((article, idx) =>
-                        renderArticleCard(article, idx),
+                      {nonCompletedArticles.map((article) =>
+                        renderArticleCard(article),
                       )}
                     </div>
                   </>
                 )}
-
               </>
             )}
             {!shouldGroupByToc && completedArticles.length > 0 && (
@@ -681,8 +543,8 @@ const UnifiedArticleListView = ({
                 </h2>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6 max-w-[1920px]">
-                  {completedArticles.map((article, idx) =>
-                    renderArticleCard(article, idx),
+                  {completedArticles.map((article) =>
+                    renderArticleCard(article),
                   )}
                 </div>
               </>
@@ -717,23 +579,6 @@ const UnifiedArticleListView = ({
           </>
         )}
       </main>
-
-      {/* Recommend Modal */}
-      {showRecommend && (
-        <RecommendModal
-          isOpen={isRecommendModalOpen}
-          onClose={() => setIsRecommendModalOpen(false)}
-          onApply={handleApplyPrefs}
-          initialPrefs={recommendPrefs}
-        />
-      )}
-
-      {/* Custom styles for ribbon fold */}
-      <style>{`
-        .clip-fold {
-          clip-path: polygon(0 0, 100% 100%, 0 100%);
-        }
-      `}</style>
     </div>
   );
 };

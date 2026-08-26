@@ -22,6 +22,8 @@ const buildTargets = [
       repoRoot,
       "--hidden-import",
       "passlib.handlers.bcrypt",
+      "--hidden-import",
+      "indexed_gzip.indexed_gzip",
       "--add-data",
       `${join(repoRoot, "app", "prompts.yaml")}${isWin ? ";" : ":"}app`,
       "--add-data",

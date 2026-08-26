@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { mergeLookupItemsIntoStudyHighlights } from "./collocationHighlight";
+import {
+  createCollocationLevelFilter,
+  mergeLookupItemsIntoStudyHighlights,
+} from "./collocationHighlight";
+
+describe("createCollocationLevelFilter", () => {
+  it("keeps filtered array identity stable for immutable source results", () => {
+    const filterCore = createCollocationLevelFilter("core");
+    const collocations = [
+      { text: "basic phrase", difficulty: 3 as const },
+      { text: "advanced phrase", difficulty: 1 as const },
+    ];
+
+    const first = filterCore(collocations);
+    const second = filterCore(collocations);
+
+    expect(first).toBe(second);
+    expect(first).toEqual([{ text: "basic phrase", difficulty: 3 }]);
+  });
+});
 
 describe("mergeLookupItemsIntoStudyHighlights", () => {
   it("restores persisted lookup items into study highlight sets", () => {

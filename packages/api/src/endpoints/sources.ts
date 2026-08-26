@@ -1,6 +1,12 @@
-import { apiDelete, apiGet, apiPost } from "../auth";
+import type { components } from "../schema";
+import { apiGet, apiPost } from "../auth";
 
-export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
+export type SourceType =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading"
+  | "pdf";
 export type ModeCapability = "native" | "derivable" | "unsupported";
 
 export interface CoverResource {
@@ -19,7 +25,35 @@ export interface LibraryFolderMetadata {
 export interface LibraryCollectionMatchRules {
   folder_keys?: string[];
   folder_prefixes?: string[];
+  item_ids?: string[];
 }
+
+export interface LibraryCollectionAIStatus {
+  status: string;
+  pending_item_count: number;
+  model?: string | null;
+  last_error?: string | null;
+  updated_at?: string | null;
+}
+
+export type LibraryCollectionAIApplyRequest =
+  components["schemas"]["LibraryCollectionAIApplyRequest"];
+export type LibraryCollectionAIApplyResponse =
+  components["schemas"]["LibraryCollectionAIApplyResponse"];
+export type LibraryCollectionAIBook =
+  components["schemas"]["LibraryCollectionAIBook"];
+export type LibraryCollectionAIPendingApplyRequest =
+  components["schemas"]["LibraryCollectionAIPendingApplyRequest"];
+export type LibraryCollectionAIPendingPreviewRequest =
+  components["schemas"]["LibraryCollectionAIPendingPreviewRequest"];
+export type LibraryCollectionAIPendingPreviewResponse =
+  components["schemas"]["LibraryCollectionAIPendingPreviewResponse"];
+export type LibraryCollectionAIPreviewQuality =
+  components["schemas"]["LibraryCollectionAIPreviewQuality"];
+export type LibraryCollectionAIPreviewRequest =
+  components["schemas"]["LibraryCollectionAIPreviewRequest"];
+export type LibraryCollectionAIPreviewResponse =
+  components["schemas"]["LibraryCollectionAIPreviewResponse"];
 
 export interface LocalSourceLibraryCollection {
   collection_db_id: number;
@@ -56,23 +90,6 @@ export interface ContentIndexRefreshResponse {
   scopes: string[];
   wait: boolean;
   results: Record<string, unknown>;
-}
-
-export interface SourceDownloadItem {
-  download_id: number;
-  source_id: string;
-  item_db_id: number;
-  item_id: string;
-  title: string;
-  mode?: string | null;
-  storage_backend: string;
-  local_path?: string | null;
-  status: string;
-  progress_bytes: number;
-  total_bytes?: number | null;
-  last_error?: string | null;
-  created_at?: string;
-  updated_at?: string;
 }
 
 export type SourceSummaryCollectionId =
@@ -123,6 +140,7 @@ export interface LocalSourceLibrarySource {
   summary?: string | null;
   cover_url?: string | null;
   library_collections?: LocalSourceLibraryCollection[];
+  classification_status?: LibraryCollectionAIStatus | null;
   items: SourceShelfItem[];
   item_count?: number;
   items_limit?: number | null;
@@ -151,29 +169,89 @@ export const sourcesApi = {
       params.set("preview_limit", String(options.previewLimit));
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return apiGet(`/api/content/source-summary${suffix}`) as Promise<SourceSummaryResponse>;
+    return apiGet(
+      `/api/content/source-summary${suffix}`,
+    ) as Promise<SourceSummaryResponse>;
   },
 
-  async getLocalSourceLibrary(options?: {
-    sourceId?: string | null;
-    collectionKey?: string | null;
-    itemsLimit?: number;
-    itemsOffset?: number;
-  }) {
+  async getLocalSourceLibrary(
+    options?: {
+      sourceId?: string | null;
+      itemId?: string | null;
+      collectionKey?: string | null;
+      searchQuery?: string | null;
+      itemsLimit?: number;
+      itemsOffset?: number;
+      includeCollections?: boolean;
+    },
+    signal?: AbortSignal,
+  ) {
     const params = new URLSearchParams();
     if (options?.sourceId) params.set("source_id", options.sourceId);
-    if (options?.collectionKey) params.set("collection_key", options.collectionKey);
+    if (options?.itemId) params.set("item_id", options.itemId);
+    if (options?.collectionKey)
+      params.set("collection_key", options.collectionKey);
+    if (options?.searchQuery) params.set("search_query", options.searchQuery);
     if (typeof options?.itemsLimit === "number") {
       params.set("items_limit", String(options.itemsLimit));
     }
     if (typeof options?.itemsOffset === "number") {
       params.set("items_offset", String(options.itemsOffset));
     }
+    if (typeof options?.includeCollections === "boolean") {
+      params.set("include_collections", String(options.includeCollections));
+    }
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return apiGet(`/api/content/local-source-library${suffix}`) as Promise<{
+    const path = `/api/content/local-source-library${suffix}`;
+    const request = signal ? apiGet(path, { signal }) : apiGet(path);
+    return request as Promise<{
       schema_version: string;
       sources: LocalSourceLibrarySource[];
     }>;
+  },
+
+  async previewLibraryCollectionAI(
+    payload: LibraryCollectionAIPreviewRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/preview",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIPreviewResponse>;
+  },
+
+  async applyLibraryCollectionAI(
+    payload: LibraryCollectionAIApplyRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/apply",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIApplyResponse>;
+  },
+
+  async previewPendingLibraryCollectionAI(
+    payload: LibraryCollectionAIPendingPreviewRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/pending/preview",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIPendingPreviewResponse>;
+  },
+
+  async applyPendingLibraryCollectionAI(
+    payload: LibraryCollectionAIPendingApplyRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/pending/apply",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIApplyResponse>;
   },
 
   async getContentIndexStatus(options?: { scope?: string }) {
@@ -198,50 +276,5 @@ export const sourcesApi = {
     return apiPost(`/api/shelf/items/${itemDbId}/open`, {
       mode,
     }) as Promise<SourceOpenResponse>;
-  },
-
-  async startDownload(itemDbId: number, mode?: string) {
-    const query = new URLSearchParams();
-    const normalizedMode = mode?.trim();
-    if (
-      normalizedMode &&
-      normalizedMode !== "undefined" &&
-      normalizedMode !== "null"
-    ) {
-      query.set("mode", normalizedMode);
-    }
-    const suffix = query.toString() ? `?${query.toString()}` : "";
-    return apiPost(
-      `/api/shelf/items/${itemDbId}/download${suffix}`,
-      {},
-    ) as Promise<{
-      schema_version: string;
-      download: SourceDownloadItem;
-    }>;
-  },
-
-  async listDownloads() {
-    return apiGet("/api/downloads") as Promise<{
-      schema_version: string;
-      items: SourceDownloadItem[];
-    }>;
-  },
-
-  async verifyDownload(downloadId: number, strict = false) {
-    return apiPost(
-      `/api/downloads/${downloadId}/verify${strict ? "?strict=true" : ""}`,
-      {},
-    ) as Promise<{
-      schema_version: string;
-      download_id: number;
-      status: string;
-      message: string;
-    }>;
-  },
-
-  async deleteDownload(downloadId: number) {
-    return apiDelete(`/api/downloads/${downloadId}`) as Promise<{
-      success: boolean;
-    }>;
   },
 };

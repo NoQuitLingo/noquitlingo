@@ -29,25 +29,52 @@ describe("synced preference primitives", () => {
     );
   });
 
-  it("extracts syncable settings and excludes local-only keys", () => {
+  it("extracts syncable settings and excludes local-only or retired keys", () => {
     const extracted = extractSyncableSettings({
       autoPronounce: false,
       backendBaseUrl: "http://localhost:8000",
       podcastProxyPlaybackEnabled: true,
+      podcastSubtitleOffsetSeconds: 1.2,
       enabledDictionarySourceIds: ["b", "a", "b"],
+      contextualLookupMaxTurns: 8,
     });
 
     expect(extracted).toEqual({
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
+      contextualLookupMaxTurns: 8,
     });
   });
 
+  it("ignores the retired Podcast offset in an older pending patch", () => {
+    expect(
+      normalizeSyncedPreferencePatch({
+        podcastSubtitleOffsetSeconds: 1.2,
+        audiobookSubtitleOffsetSeconds: -0.5,
+      }),
+    ).toEqual({ audiobookSubtitleOffsetSeconds: -0.5 });
+  });
+
   it("rejects invalid or local-only patch keys", () => {
-    expect(() => normalizeSyncedPreferencePatch({ backendBaseUrl: "x" })).toThrow();
+    expect(() =>
+      normalizeSyncedPreferencePatch({ backendBaseUrl: "x" }),
+    ).toThrow();
     expect(() =>
       normalizeSyncedPreferencePatch({ collocationDisplayLevel: "expert" }),
     ).toThrow();
+  });
+
+  it("accepts only integer contextual lookup limits from 1 through 10", () => {
+    expect(
+      normalizeSyncedPreferencePatch({ contextualLookupMaxTurns: 10 }),
+    ).toEqual({ contextualLookupMaxTurns: 10 });
+    for (const invalid of [0, 11, 2.5, Number.NaN]) {
+      expect(() =>
+        normalizeSyncedPreferencePatch({
+          contextualLookupMaxTurns: invalid,
+        }),
+      ).toThrow("Invalid contextualLookupMaxTurns");
+    }
   });
 
   it("normalizes the single current learning language", () => {

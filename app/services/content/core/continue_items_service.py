@@ -16,28 +16,42 @@ from app.models.content.podcast_orm import (
     PodcastPlaylist,
     PodcastPlaylistItem,
 )
-from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentProgress,
+    ContentProgressCursor,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
+from app.services.content.audiobook.audiobook_identity import (
+    LOCAL_AUDIOBOOK_PROGRESS_PREFIX,
+    resolve_audiobook_progress_identity,
+)
 from app.services.content.core.cover_resource_service import build_list_cover_url
 from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
 )
-from app.core.datetime_utils import parse_datetime_string, utc_now
+from app.core.datetime_utils import ensure_utc_datetime, parse_datetime_string, utc_now
 from app.services.core.source_id import parse_source_id
+from app.services.learning.progress_activity import progress_activity_at
 
 
 PODCAST_OPEN_SESSION_ACTIVE_SECONDS = 30 * 60
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    normalized = ensure_utc_datetime(value)
+    return normalized.isoformat() if normalized else None
 
 
 def _podcast_activity_at(progress: PodcastEpisodeProgress) -> datetime | None:
     return progress.last_synced_at or progress.updated_at or progress.created_at
 
 
-def _podcast_continue_cover_url(episode: PodcastEpisode, feed: PodcastFeed) -> str | None:
+def _podcast_continue_cover_url(
+    episode: PodcastEpisode, feed: PodcastFeed
+) -> str | None:
     if episode.image_url or feed.image_url:
         return f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
     return None
@@ -115,6 +129,143 @@ def _unit_label(unit: SourceItemUnit) -> tuple[str, str | None]:
     return label, chapter_title
 
 
+def _epub_unit_progress_state(
+    unit: SourceItemUnit,
+    cursor: ContentProgressCursor | None,
+    progress: ContentProgress | None,
+) -> str:
+    if cursor is not None:
+        return "finished" if bool(cursor.is_finished) else "unfinished"
+    if progress is None:
+        return "unstarted"
+
+    progress_total = max(0, int(unit.progress_total or 0))
+    progress_current = max(0, int(progress.anchor_index or 0) + 1)
+    if progress_total > 0 and progress_current >= progress_total:
+        return "finished"
+    return "unfinished"
+
+
+async def _build_epub_next_chapter_handoff(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    current_items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    finished_cursor = await db.scalar(
+        select(ContentProgressCursor)
+        .where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "epub",
+            ContentProgressCursor.is_finished.is_(True),
+        )
+        .order_by(ContentProgressCursor.last_activity_at.desc())
+        .limit(1)
+    )
+    if finished_cursor is None or not finished_cursor.content_id:
+        return []
+
+    unit_map = await _indexed_units_by_source_id(
+        db,
+        source_ids=[finished_cursor.content_id],
+        source_type="epub",
+    )
+    current_row = unit_map.get(finished_cursor.content_id)
+    if current_row is None:
+        return []
+    current_unit, source_item = current_row
+
+    parsed_current = parse_source_id(current_unit.source_id)
+    if parsed_current is None or parsed_current.source_type != "epub":
+        return []
+    source_card_id = f"epub:{parsed_current.item_id}"
+    if any(item.get("source_card_id") == source_card_id for item in current_items):
+        return []
+
+    unit_progress_rows = (
+        await db.execute(
+            select(SourceItemUnit, ContentProgressCursor, ContentProgress)
+            .select_from(SourceItemUnit)
+            .outerjoin(
+                ContentProgressCursor,
+                and_(
+                    ContentProgressCursor.user_id == user_id,
+                    ContentProgressCursor.source_type == "epub",
+                    ContentProgressCursor.content_id == SourceItemUnit.source_id,
+                ),
+            )
+            .outerjoin(
+                ContentProgress,
+                and_(
+                    ContentProgress.user_id == user_id,
+                    ContentProgress.source_type == "epub",
+                    ContentProgress.source_id == SourceItemUnit.source_id,
+                ),
+            )
+            .where(
+                SourceItemUnit.source_item_id == source_item.id,
+                SourceItemUnit.source_type == "epub",
+                SourceItemUnit.status == "active",
+            )
+            .order_by(SourceItemUnit.unit_index.asc())
+        )
+    ).all()
+
+    states = [
+        (unit, _epub_unit_progress_state(unit, cursor, progress))
+        for unit, cursor, progress in unit_progress_rows
+    ]
+    if any(
+        unit.source_id != current_unit.source_id and state == "unfinished"
+        for unit, state in states
+    ):
+        return []
+
+    next_unit = next(
+        (
+            unit
+            for unit, state in states
+            if unit.unit_index > current_unit.unit_index and state == "unstarted"
+        ),
+        None,
+    )
+    if next_unit is None:
+        return []
+
+    parsed_next = parse_source_id(next_unit.source_id)
+    if parsed_next is None or parsed_next.source_type != "epub":
+        return []
+
+    completed_label, completed_chapter_title = _unit_label(current_unit)
+    next_label, next_chapter_title = _unit_label(next_unit)
+    cover_image_url = build_list_cover_url(source_item)
+    return [
+        {
+            "id": f"epub:{next_unit.source_id}:reading:next-chapter",
+            "source_type": "epub",
+            "content_id": parsed_next.item_id,
+            "source_id": next_unit.source_id,
+            "mode": "reading",
+            "title": source_item.title or f"EPUB {parsed_next.item_id}",
+            "subtitle": f"Next in Reading - {next_label}",
+            "chapter_title": next_chapter_title,
+            "cover_image_url": cover_image_url,
+            "progress_percent": 0,
+            "updated_at": _iso(progress_activity_at(finished_cursor)),
+            "path": f"/reading?source_id={quote(next_unit.source_id, safe='')}",
+            "source_collection_id": "reading",
+            "source_card_id": source_card_id,
+            "next_chapter_handoff": {
+                "kind": "completed_to_next",
+                "completed_source_id": current_unit.source_id,
+                "completed_unit_index": current_unit.unit_index,
+                "completed_chapter_title": completed_chapter_title,
+                "completed_subtitle": f"Completed - {completed_label}",
+            },
+        }
+    ]
+
+
 async def _build_epub_continue_items(
     db: AsyncSession,
     user_id: str,
@@ -126,7 +277,7 @@ async def _build_epub_continue_items(
             ContentProgress.user_id == user_id,
             ContentProgress.source_type == "epub",
         )
-        .order_by(ContentProgress.updated_at.desc())
+        .order_by(ContentProgress.last_activity_at.desc())
     )
 
     seen_source_ids: set[str] = set()
@@ -138,7 +289,7 @@ async def _build_epub_continue_items(
             ContentProgressCursor.source_type == "epub",
             ContentProgressCursor.is_finished.is_(False),
         )
-        .order_by(ContentProgressCursor.updated_at.desc())
+        .order_by(ContentProgressCursor.last_activity_at.desc())
         .limit(3)
     )
     epub_cursor_rows = cursor_result.scalars().all()
@@ -186,7 +337,7 @@ async def _build_epub_continue_items(
                 "chapter_title": chapter_title,
                 "cover_image_url": build_list_cover_url(source_item),
                 "progress_percent": progress_percent,
-                "updated_at": _iso(cursor.updated_at),
+                "updated_at": _iso(progress_activity_at(cursor)),
                 "path": f"/reading?source_id={quote(source_id, safe='')}",
                 "source_collection_id": "reading",
                 "source_card_id": f"epub:{parsed.item_id}",
@@ -260,7 +411,7 @@ async def _build_epub_continue_items(
                     "chapter_title": chapter_title,
                     "cover_image_url": build_list_cover_url(source_item),
                     "progress_percent": progress_percent,
-                    "updated_at": _iso(progress.updated_at),
+                    "updated_at": _iso(progress_activity_at(progress)),
                     "path": (
                         f"/sentence-study?source_id={quote(progress.source_id, safe='')}"
                         if mode == "sentence_study"
@@ -317,17 +468,23 @@ async def _build_podcast_continue_item(
     )
 
     podcast_progress: PodcastEpisodeProgress | None = None
-    podcast_row: tuple[
-        PodcastEpisode,
-        PodcastFeed,
-    ] | None = None
+    podcast_row: (
+        tuple[
+            PodcastEpisode,
+            PodcastFeed,
+        ]
+        | None
+    ) = None
     podcast_progress_percent: float | None = None
     podcast_updated_at: datetime | None = None
     context_progress_candidate: PodcastEpisodeProgress | None = None
-    context_row_candidate: tuple[
-        PodcastEpisode,
-        PodcastFeed,
-    ] | None = None
+    context_row_candidate: (
+        tuple[
+            PodcastEpisode,
+            PodcastFeed,
+        ]
+        | None
+    ) = None
     context_progress_percent: float | None = None
     context_updated_at: datetime | None = None
 
@@ -440,10 +597,7 @@ async def _build_podcast_continue_item(
         podcast_row is None
         or (
             context_updated_at is not None
-            and (
-                podcast_updated_at is None
-                or context_updated_at >= podcast_updated_at
-            )
+            and (podcast_updated_at is None or context_updated_at >= podcast_updated_at)
         )
     ):
         podcast_progress = context_progress_candidate
@@ -483,14 +637,13 @@ async def _build_podcast_continue_item(
     if mode == "podcast_normal":
         context = (
             playback_context
-            if playback_context
-            and playback_context.current_episode_id == episode.id
+            if playback_context and playback_context.current_episode_id == episode.id
             else None
         )
         if context:
             playback_source_type = (
-                context.source_type or context.mode or "single"
-            ).strip().lower()
+                (context.source_type or context.mode or "single").strip().lower()
+            )
             if playback_source_type == "feed":
                 playback_source_type = "channel"
             if playback_source_type not in {"single", "playlist", "channel"}:
@@ -627,56 +780,66 @@ async def _build_podcast_continue_item(
 async def _build_audiobook_continue_item(
     db: AsyncSession,
     user_id: str,
+    *,
+    include_device_local: bool = False,
 ) -> Optional[dict[str, Any]]:
-    audiobook_result = await db.execute(
-        select(ContentProgressCursor)
-        .where(
-            ContentProgressCursor.user_id == user_id,
-            ContentProgressCursor.source_type == "audiobook",
-            ContentProgressCursor.is_finished.is_(False),
+    audiobook_query = select(ContentProgressCursor).where(
+        ContentProgressCursor.user_id == user_id,
+        ContentProgressCursor.source_type == "audiobook",
+        ContentProgressCursor.is_finished.is_(False),
+    )
+    if not include_device_local:
+        audiobook_query = audiobook_query.where(
+            ~ContentProgressCursor.content_id.startswith(
+                LOCAL_AUDIOBOOK_PROGRESS_PREFIX
+            )
         )
-        .order_by(ContentProgressCursor.updated_at.desc())
-        .limit(1)
+    audiobook_result = await db.execute(
+        audiobook_query.order_by(ContentProgressCursor.last_activity_at.desc()).limit(1)
     )
     audiobook_cursor = audiobook_result.scalar_one_or_none()
     if not audiobook_cursor or not audiobook_cursor.content_id:
+        return None
+
+    identity = resolve_audiobook_progress_identity(audiobook_cursor)
+    if not identity.book_id:
         return None
 
     source_item = await db.scalar(
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_type == "audiobook")
-        .where(SourceItem.item_id == audiobook_cursor.content_id)
+        .where(SourceItem.item_id == identity.book_id)
         .where(SourceItem.status == "active")
         .limit(1)
     )
-    if source_item is None:
+    if source_item is None and identity.origin == "remote":
         return None
 
-    expected_source_id = (
-        f"audiobook:{audiobook_cursor.content_id}:{audiobook_cursor.track_index}"
-    )
-    unit = await db.scalar(
-        select(SourceItemUnit)
-        .where(SourceItemUnit.source_item_id == source_item.id)
-        .where(SourceItemUnit.status == "active")
-        .where(
-            (SourceItemUnit.source_id == expected_source_id)
-            | (SourceItemUnit.unit_index == int(audiobook_cursor.track_index or 0))
+    expected_source_id = f"audiobook:{identity.book_id}:{audiobook_cursor.track_index}"
+    unit = None
+    if source_item is not None:
+        unit = await db.scalar(
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == source_item.id)
+            .where(SourceItemUnit.status == "active")
+            .where(
+                (SourceItemUnit.source_id == expected_source_id)
+                | (SourceItemUnit.unit_index == int(audiobook_cursor.track_index or 0))
+            )
+            .order_by(SourceItemUnit.unit_index.asc())
+            .limit(1)
         )
-        .order_by(SourceItemUnit.unit_index.asc())
-        .limit(1)
-    )
 
     mode = (
         "audiobook_timeline"
         if audiobook_cursor.last_mode == "timeline"
         else "audiobook_casual"
     )
+    route_prefix = "/player/audiobook" if mode == "audiobook_timeline" else "/audiobook"
     path = (
-        f"/player/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
-        if mode == "audiobook_timeline"
-        else f"/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
+        f"{route_prefix}/{quote(identity.book_id, safe='')}"
+        f"?track={audiobook_cursor.track_index}&origin={identity.origin}"
     )
 
     progress_percent: int | None = None
@@ -687,24 +850,31 @@ async def _build_audiobook_continue_item(
         )
         progress_percent = int(max(0, min(100, round(ratio * 100))))
 
+    item_identity = (
+        f"local:{identity.book_id}" if identity.origin == "local" else identity.book_id
+    )
     return {
-        "id": f"audiobook:{audiobook_cursor.content_id}",
+        "id": f"audiobook:{item_identity}",
         "source_type": "audiobook",
-        "content_id": audiobook_cursor.content_id,
+        "content_id": identity.book_id,
         "source_id": unit.source_id if unit is not None else expected_source_id,
         "mode": mode,
-        "title": source_item.title or f"Audiobook {audiobook_cursor.content_id}",
+        "title": (
+            source_item.title
+            if source_item is not None and source_item.title
+            else f"Audiobook {identity.book_id}"
+        ),
         "subtitle": (
             "Resume in timeline player"
             if mode == "audiobook_timeline"
             else "Resume in audiobook"
         ),
-        "cover_image_url": source_item.cover_url,
+        "cover_image_url": source_item.cover_url if source_item is not None else None,
         "progress_percent": progress_percent,
-        "updated_at": _iso(audiobook_cursor.updated_at),
+        "updated_at": _iso(progress_activity_at(audiobook_cursor)),
         "path": path,
         "source_collection_id": "audiobook",
-        "source_card_id": f"audiobook:{audiobook_cursor.content_id}",
+        "source_card_id": f"audiobook:{item_identity}",
     }
 
 
@@ -717,6 +887,7 @@ async def _build_page_continue_items(
     title_fallback: str,
     subtitle_prefix: str,
     path_prefix: str,
+    source_collection_id: str = "visual-reading",
     source_card_suffix: str = "",
 ) -> list[dict[str, Any]]:
     result = await db.execute(
@@ -726,7 +897,7 @@ async def _build_page_continue_items(
             ContentProgress.source_type == source_type,
             ContentProgress.anchor_kind == "page",
         )
-        .order_by(ContentProgress.updated_at.desc())
+        .order_by(ContentProgress.last_activity_at.desc())
         .limit(3)
     )
     progress_rows = result.scalars().all()
@@ -777,9 +948,9 @@ async def _build_page_continue_items(
                 "cover_image_url": source_item.cover_url,
                 "progress_percent": progress_percent,
                 "native_progress_label": native_progress_label,
-                "updated_at": _iso(progress.updated_at),
+                "updated_at": _iso(progress_activity_at(progress)),
                 "path": f"/{path_prefix}/{quote(parsed.item_id, safe='')}",
-                "source_collection_id": "visual-reading",
+                "source_collection_id": source_collection_id,
                 "source_card_id": f"{id_prefix}:{parsed.item_id}{source_card_suffix}",
             }
         )
@@ -814,6 +985,7 @@ async def _build_pdf_continue_items(
         title_fallback="PDF",
         subtitle_prefix="Resume PDF",
         path_prefix="pdf",
+        source_collection_id="reading",
         source_card_suffix=":0",
     )
 
@@ -821,14 +993,27 @@ async def _build_pdf_continue_items(
 async def build_continue_items(
     db: AsyncSession,
     user_id: str,
+    *,
+    include_device_local: bool = False,
 ) -> list[dict[str, Any]]:
     items = await _build_epub_continue_items(db=db, user_id=user_id)
+    items.extend(
+        await _build_epub_next_chapter_handoff(
+            db,
+            user_id,
+            current_items=items,
+        )
+    )
 
     podcast_item = await _build_podcast_continue_item(db=db, user_id=user_id)
     if podcast_item:
         items.append(podcast_item)
 
-    audiobook_item = await _build_audiobook_continue_item(db=db, user_id=user_id)
+    audiobook_item = await _build_audiobook_continue_item(
+        db=db,
+        user_id=user_id,
+        include_device_local=include_device_local,
+    )
     if audiobook_item:
         items.append(audiobook_item)
 

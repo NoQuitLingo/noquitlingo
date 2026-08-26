@@ -1,6 +1,6 @@
-import { CheckCircle2, Loader2, RotateCcw, Trash2, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
 
-import type { ReadingLookupItem } from "./markerMode";
+import type { ReadingReviewAgendaItem } from "@lumoralingo/shared";
 import { READING_REVIEW_SIDEBAR_Z_CLASS } from "./reviewState";
 
 type ReadingContentReviewSidebarProps = {
@@ -8,15 +8,14 @@ type ReadingContentReviewSidebarProps = {
   isReviewSubmitting: boolean;
   isMobileOpen: boolean;
   reviewSessionId: number | string | null;
-  reviewSignalCount: number;
+  savedLookupCount: number;
   title: string;
-  orderedLookupItems: ReadingLookupItem[];
-  onAbandon: () => void;
-  onClearAll: () => void;
+  targets: ReadingReviewAgendaItem[];
+  previousTarget?: number | null;
+  nextTarget?: number | null;
   onComplete: () => void;
   onJumpToSentence: (sentenceIndex: number) => void;
   onMobileOpenChange: (open: boolean) => void;
-  onRemoveLookupItem: (item: ReadingLookupItem) => void;
 };
 
 export function ReadingContentReviewSidebar({
@@ -24,18 +23,22 @@ export function ReadingContentReviewSidebar({
   isReviewSubmitting,
   isMobileOpen,
   reviewSessionId,
-  reviewSignalCount,
+  savedLookupCount,
   title,
-  orderedLookupItems,
-  onAbandon,
-  onClearAll,
+  targets,
+  previousTarget = null,
+  nextTarget = null,
   onComplete,
   onJumpToSentence,
   onMobileOpenChange,
-  onRemoveLookupItem,
 }: ReadingContentReviewSidebarProps) {
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
+  const previousDisabled = previousTarget === null;
+  const nextDisabled = nextTarget === null;
+  const revisitedTargetCount = targets.filter(
+    (target) => target.wasLookedUpAgain,
+  ).length;
 
   return (
     <>
@@ -55,7 +58,7 @@ export function ReadingContentReviewSidebar({
             </span>
           </span>
           <span className="shrink-0 rounded-xl border border-border bg-surface-canvas/80 px-3 py-2 text-xs font-semibold text-text-secondary">
-            {reviewSignalCount} unclear
+            {targets.length} target{targets.length === 1 ? "" : "s"}
           </span>
         </button>
       ) : null}
@@ -66,7 +69,7 @@ export function ReadingContentReviewSidebar({
           isMobileOpen
             ? "translate-y-0"
             : "pointer-events-none translate-y-[calc(100%+1rem)]"
-        } lg:inset-x-auto lg:right-0 lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-[21rem] lg:translate-y-0 lg:rounded-l-2xl lg:border-y lg:border-r-0 lg:pointer-events-auto lg:shadow-xl xl:w-[23rem]`}
+        } lg:inset-x-auto lg:left-4 lg:right-auto lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
       >
         <div className="border-b border-border p-4">
           <div className="flex items-start justify-between gap-3">
@@ -80,10 +83,10 @@ export function ReadingContentReviewSidebar({
             </div>
             <div className="rounded-xl border border-border bg-surface-canvas/70 px-3 py-2 text-right">
               <div className="text-[10px] uppercase tracking-[0.2em] text-text-muted">
-                Unclear
+                Targets
               </div>
               <div className="mt-1 text-2xl font-semibold text-text-primary">
-                {reviewSignalCount}
+                {targets.length}
               </div>
             </div>
             <button
@@ -96,81 +99,103 @@ export function ReadingContentReviewSidebar({
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-text-secondary">
-            Session only. Click unclear words or collocations to collect them
-            here.
+            These are the saved targets for this review. Select one to jump to
+            its sentence. Any lookup you make is still saved immediately.
           </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-text-primary">
-              Unclear words and phrases
+              Review targets
             </h3>
-            <button
-              type="button"
-              onClick={onClearAll}
-              disabled={orderedLookupItems.length === 0 || actionsDisabled}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-action-primary-bg transition-colors hover:text-status-error-fg disabled:cursor-not-allowed disabled:text-text-muted"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear all
-            </button>
+            {targets.length > 0 ? (
+              <span className="text-[11px] text-text-muted">
+                {revisitedTargetCount} looked up again
+              </span>
+            ) : null}
           </div>
 
-          {orderedLookupItems.length === 0 ? (
+          {targets.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-canvas/50 p-4 text-sm leading-6 text-text-muted">
-              Nothing collected yet. Click a word or phrase in the article to add
-              it here and open the lookup popup.
+              No review targets are available for this session. Lookups are
+              still saved automatically.
             </div>
           ) : (
             <div className="space-y-2">
-              {orderedLookupItems.map((item) => (
-                <div
-                  key={item.key}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onJumpToSentence(item.sentenceIndex)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onJumpToSentence(item.sentenceIndex);
-                    }
+              {targets.map((target) => (
+                <button
+                  key={target.key}
+                  type="button"
+                  aria-label={`Jump to ${target.text}, sentence ${target.sentenceIndex + 1}`}
+                  onClick={() => {
+                    onJumpToSentence(target.sentenceIndex);
+                    onMobileOpenChange(false);
                   }}
                   className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-left transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raised"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold text-text-primary">
-                        {item.text}
+                        {target.text}
                       </div>
                       <div className="mt-1 text-[11px] uppercase tracking-[0.16em] text-text-muted">
-                        {item.text.includes(" ") ? "phrase" : "word"} ·
-                        sentence {item.sentenceIndex + 1}
+                        {target.queryType} · sentence {target.sentenceIndex + 1}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onRemoveLookupItem(item);
-                      }}
-                      disabled={actionsDisabled}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
-                      title="Remove from this review"
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                        target.wasLookedUpAgain
+                          ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg"
+                          : "border-border bg-surface-card text-text-muted"
+                      }`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      {target.wasLookedUpAgain
+                        ? "Looked up again"
+                        : "To review"}
+                    </span>
                   </div>
                   <p className="mt-2 line-clamp-2 text-xs leading-5 text-text-secondary">
-                    {item.sentence || "No sentence context"}
+                    {target.sentenceText || "No sentence context"}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           )}
         </div>
 
         <div className="border-t border-border bg-surface-card/95 p-4">
+          <div className="mb-3 hidden grid-cols-2 gap-2 lg:grid">
+            <button
+              type="button"
+              aria-label="Previous article highlight"
+              disabled={previousDisabled}
+              onClick={() => {
+                if (previousTarget !== null) {
+                  onJumpToSentence(previousTarget);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-canvas/70 px-3 py-2.5 text-xs font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronUp className="h-4 w-4" />
+              Previous
+            </button>
+            <button
+              type="button"
+              aria-label="Next article highlight"
+              disabled={nextDisabled}
+              onClick={() => {
+                if (nextTarget !== null) {
+                  onJumpToSentence(nextTarget);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-canvas/70 px-3 py-2.5 text-xs font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+              <ChevronDown className="h-4 w-4" />
+            </button>
+          </div>
+
           <div className="mb-3 rounded-xl border border-border bg-surface-canvas/70 px-3 py-3 text-xs text-text-secondary">
             {isReviewSessionLoading ? (
               <span className="inline-flex items-center gap-2">
@@ -178,7 +203,10 @@ export function ReadingContentReviewSidebar({
                 Starting review session...
               </span>
             ) : reviewSessionId ? (
-              <span>Review session #{reviewSessionId} is active.</span>
+              <span>
+                Review session #{reviewSessionId} is active. {savedLookupCount}{" "}
+                lookup{savedLookupCount === 1 ? "" : "s"} saved this session.
+              </span>
             ) : (
               <span>
                 Session unavailable. Reload this review if actions stay
@@ -200,15 +228,6 @@ export function ReadingContentReviewSidebar({
                 <CheckCircle2 className="h-4 w-4" />
               )}
               Complete & Next
-            </button>
-            <button
-              type="button"
-              onClick={onAbandon}
-              disabled={actionsDisabled}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-canvas/75 px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary transition-colors hover:border-status-error-fg/40 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RotateCcw className="h-4 w-4" />
-              Abandon
             </button>
           </div>
         </div>

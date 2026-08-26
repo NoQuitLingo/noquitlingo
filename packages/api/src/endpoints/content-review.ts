@@ -1,7 +1,5 @@
 import { apiGet, apiPost, apiPut } from "../auth";
 
-export type ContentReviewQueueKind = "reading" | "podcast";
-
 export interface ContentReviewItem {
   id: number | string;
   title: string;
@@ -72,11 +70,10 @@ export interface PodcastReviewEnqueueRequest {
 }
 
 export const contentReviewApi = {
-  async getQueue<TItem = ContentReviewItem>(
-    kind: ContentReviewQueueKind,
+  async getPodcastQueue<TItem = ContentReviewItem>(
     limit = 20,
   ): Promise<ContentReviewQueueResponse<TItem>> {
-    return apiGet(`/api/content-review/${kind}/queue?limit=${limit}`);
+    return apiGet(`/api/content-review/podcast/queue?limit=${limit}`);
   },
 
   async getItem<TItem = ContentReviewItem>(itemId: string | number) {
@@ -111,14 +108,20 @@ export const contentReviewApi = {
     );
   },
 
-  async completeItem(itemId: string | number, payload: ContentReviewCompleteRequest) {
+  async completeItem(
+    itemId: string | number,
+    payload: ContentReviewCompleteRequest,
+  ) {
     return apiPost(
       `/api/content-review/items/${encodeURIComponent(String(itemId))}/complete`,
       payload,
     );
   },
 
-  async abandonItem(itemId: string | number, payload: ContentReviewAbandonRequest) {
+  async abandonItem(
+    itemId: string | number,
+    payload: ContentReviewAbandonRequest,
+  ) {
     return apiPost(
       `/api/content-review/items/${encodeURIComponent(String(itemId))}/abandon`,
       payload,

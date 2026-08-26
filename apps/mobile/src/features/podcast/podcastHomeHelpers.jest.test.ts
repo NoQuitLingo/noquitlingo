@@ -16,6 +16,7 @@ import {
   resolveDownloadedEpisodeCoverImageUrls,
   normalizeTopTab,
   readStringParam,
+  resolvePodcastFavoritePlaybackBadgeState,
   sortFavoritesByFavoriteTime,
 } from "./podcastHomeHelpers";
 
@@ -25,6 +26,30 @@ describe("podcastHomeHelpers under Jest", () => {
     expect(readStringParam(undefined)).toBe("");
     expect(normalizeTopTab("favorites")).toBe("favorites");
     expect(normalizeTopTab("unknown")).toBe("library");
+  });
+
+  it("keeps favorite playing and buffering states distinct", () => {
+    expect(
+      resolvePodcastFavoritePlaybackBadgeState({
+        isCurrent: true,
+        isPlaying: true,
+        isBuffering: false,
+      }),
+    ).toBe("playing");
+    expect(
+      resolvePodcastFavoritePlaybackBadgeState({
+        isCurrent: true,
+        isPlaying: true,
+        isBuffering: true,
+      }),
+    ).toBe("buffering");
+    expect(
+      resolvePodcastFavoritePlaybackBadgeState({
+        isCurrent: false,
+        isPlaying: true,
+        isBuffering: true,
+      }),
+    ).toBe("idle");
   });
 
   it("formats download sizes and clock durations", () => {

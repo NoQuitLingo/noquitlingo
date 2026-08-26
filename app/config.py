@@ -8,6 +8,10 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
 
 
+def _default_user_home() -> Path:
+    return Path(os.path.expanduser("~/.lumoralingo"))
+
+
 def _parse_string_list(v):
     if not isinstance(v, str):
         return v
@@ -27,7 +31,7 @@ def _parse_string_list(v):
 
 class Settings(BaseSettings):
     # App Paths
-    USER_HOME: Path = Path(os.path.expanduser("~/.lumoralingo"))
+    USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
     EBOOK_CONVERT_BINARY: str = ""
     EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
@@ -46,10 +50,21 @@ class Settings(BaseSettings):
     COMIC_PAGE_CACHE_MAX_AGE_DAYS: int = 30
     COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS: int = 24 * 60 * 60
     COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED: bool = True
+    PODCAST_ARTWORK_CACHE_MAX_BYTES: int = 512 * 1024 * 1024
+    PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS: int = 30
+    PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS: int = 24 * 60 * 60
+    PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED: bool = True
     CONTENT_OCR_PROVIDER: str = "local"
     CONTENT_OCR_MAX_CONCURRENT_JOBS: int = 1
     CONTENT_OCR_MAX_QUEUED_JOBS: int = 2
     BAIDU_AISTUDIO_ACCESS_TOKEN: str = ""
+
+    @field_validator("USER_HOME", mode="before")
+    @classmethod
+    def default_user_home_when_blank(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return _default_user_home()
+        return value
 
     # LLM Settings
     LLM_PROVIDER: str = "deepseek"
@@ -63,11 +78,19 @@ class Settings(BaseSettings):
     MINIMAX_BASE_URL: str = "https://api.minimax.chat/v1"
     MINIMAX_MODEL_NAME: str = "MiniMax-M2.7"
     COLLOCATION_MAX_CONCURRENT_DETECTIONS: int = 4
+    COLLOCATION_MAX_QUEUED_DETECTIONS: int = 8
+    COLLOCATION_QUEUE_WAIT_TIMEOUT_SECONDS: float = 5.0
+    COLLOCATION_RETRY_AFTER_SECONDS: int = 5
     COLLOCATION_PREFETCH_MAX_CONCURRENT: int = 1
+    # Full prompts may contain user text. Keep body logging off unless an operator
+    # enables it for a bounded diagnostic window; metadata logging remains enabled.
+    LLM_REQUEST_BODY_LOGGING_ENABLED: bool = False
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better
-    GEMINI_VOICE_MODEL_NAME: str = "gemini-2.5-flash-native-audio-latest"
+    GEMINI_VOICE_MODEL_NAME: str = "gemini-3.1-flash-live-preview"
+    GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME: str = "gemini-3.7-flash"
+    GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
 
     # SenseVoice Settings
     # default: iic/SenseVoice, can also be set to iic/SenseVoiceSmall(faster but without timestamps)
@@ -85,6 +108,8 @@ class Settings(BaseSettings):
     FASTER_WHISPER_COMPUTE_TYPE: str = "default"
     FASTER_WHISPER_BEAM_SIZE: int = 5
     FASTER_WHISPER_VAD_FILTER: bool = True
+    # Optional explicit executable. Falls back to ffmpeg on PATH when empty.
+    TRANSCRIPTION_FFMPEG_PATH: str = ""
 
     # Transcription Service Settings (For acting as a Remote Server)
     # If set, this instance can accept /api/transcribe requests protected by any of these keys
@@ -120,18 +145,6 @@ class Settings(BaseSettings):
     TRANSCRIPTION_MAX_QUEUED_JOBS: int = 2
     TRANSCRIPTION_JOB_STALE_AFTER_SECONDS: int = 6 * 60 * 60
 
-    # Podcast proxy read-ahead disk cache. Sits in front of /episode/{id}/download
-    # so a single long-lived upstream stream feeds many client range requests
-    # from a local file, eliminating per-range SOCKS5/CloudFront handshake cost.
-    # Cap is for the total of in-flight cache files; when exceeded, new requests
-    # fall through to the legacy pass-through. Files are deleted once the
-    # prefetcher completes and the last reader disconnects.
-    PODCAST_PROXY_CACHE_MAX_BYTES: int = 5 * 1024 * 1024 * 1024
-    PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS: int = 2
-    # If a client range starts more than this many bytes past the contiguous
-    # downloaded prefix, the request is served pass-through instead of waiting
-    # for the prefetcher to catch up — treats it as a real seek.
-    PODCAST_PROXY_CACHE_SEEK_PASSTHROUGH_BYTES: int = 2 * 1024 * 1024
     # Native media players may issue fresh Range requests long after playback
     # starts; do not bind proxy playback URLs to the 15-minute access token.
     PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = 12 * 60
@@ -145,6 +158,36 @@ class Settings(BaseSettings):
     @classmethod
     def parse_realtime_caption_enabled_providers(cls, v):
         return _parse_string_list(v)
+
+    @field_validator("INTERACTIVE_TTS_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_interactive_tts_enabled_providers(cls, v):
+        return _parse_string_list(v)
+
+    @field_validator("INTERACTIVE_TTS_ENABLED_PROVIDERS")
+    @classmethod
+    def validate_interactive_tts_enabled_providers(cls, v):
+        aliases = {
+            "qwen": "qwen_tts_realtime",
+            "qwen_tts": "qwen_tts_realtime",
+            "qwen_tts_realtime": "qwen_tts_realtime",
+            "deepgram": "deepgram_flux",
+            "deepgram_flux": "deepgram_flux",
+        }
+        normalized: list[str] = []
+        invalid: list[str] = []
+        for item in v:
+            provider = str(item).strip().lower().replace("-", "_")
+            provider_id = aliases.get(provider)
+            if provider_id is None:
+                invalid.append(provider)
+            elif provider_id not in normalized:
+                normalized.append(provider_id)
+        if invalid:
+            raise ValueError(
+                "INTERACTIVE_TTS_ENABLED_PROVIDERS contains unsupported providers"
+            )
+        return normalized
 
     # Database Settings
 
@@ -163,8 +206,46 @@ class Settings(BaseSettings):
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
     DEEPGRAM_API_KEY: str = ""
-    # TTS provider for the general /api/tts endpoint: auto, edge, or deepgram.
-    DEFAULT_TTS_PROVIDER: str = "auto"
+    # Edge preserves the zero-key, ready-to-use product behavior. Operators can
+    # explicitly select Deepgram, a protocol-compatible worker, or disabled.
+    SPEECH_SYNTHESIS_PROVIDER: str = "edge"
+    SPEECH_SYNTHESIS_MAX_TEXT_CHARS: int = 2000
+    SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS: float = 120
+    SPEECH_SYNTHESIS_DEFAULT_VOICE_ID: str = ""
+    SPEECH_SYNTHESIS_WORKER_URL: str = "http://127.0.0.1:8020"
+    SPEECH_SYNTHESIS_WORKER_API_KEY: str = ""
+    SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID: str = ""
+
+    # Interactive speech synthesis is opt-in and provider profiles are
+    # allowlisted server-side. Ordinary clients never submit provider settings.
+    INTERACTIVE_TTS_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
+    INTERACTIVE_TTS_DEFAULT_PROFILE_ID: str = ""
+    INTERACTIVE_TTS_PROFILE_SELECTION_ENABLED: bool = False
+    INTERACTIVE_TTS_MAX_CONTROL_FRAME_BYTES: int = 32 * 1024
+    INTERACTIVE_TTS_MAX_TEXT_CHUNK_BYTES: int = 4 * 1024
+    INTERACTIVE_TTS_MAX_UTTERANCE_BYTES: int = 20 * 1024
+    INTERACTIVE_TTS_TEXT_QUEUE_MAX_ITEMS: int = 64
+    INTERACTIVE_TTS_TEXT_QUEUE_MAX_BYTES: int = 16 * 1024
+    INTERACTIVE_TTS_AUDIO_FRAME_TARGET_BYTES: int = 1920
+    INTERACTIVE_TTS_AUDIO_FRAME_MAX_BYTES: int = 32 * 1024
+    INTERACTIVE_TTS_WRITER_SEND_TIMEOUT_SECONDS: float = 5.0
+    INTERACTIVE_TTS_PROVIDER_OPEN_TIMEOUT_SECONDS: float = 10.0
+    INTERACTIVE_TTS_PROVIDER_FINALIZATION_TIMEOUT_SECONDS: float = 30.0
+    INTERACTIVE_TTS_INTERRUPTION_GRACE_SECONDS: float = 0.75
+    INTERACTIVE_TTS_PROVIDER_CLOSE_TIMEOUT_SECONDS: float = 2.0
+    INTERACTIVE_TTS_FORCE_CANCEL_WAIT_SECONDS: float = 0.25
+    INTERACTIVE_TTS_SESSION_IDLE_TIMEOUT_SECONDS: float = 120.0
+
+    QWEN_TTS_REALTIME_REGION: str = "china"
+    QWEN_TTS_REALTIME_WORKSPACE_ID: str = ""
+    QWEN_TTS_REALTIME_MODEL: str = "qwen3-tts-flash-realtime"
+    QWEN_TTS_REALTIME_VOICE: str = "Cherry"
+    QWEN_TTS_REALTIME_INSTRUCTIONS: str = ""
+    QWEN_TTS_REALTIME_OPTIMIZE_INSTRUCTIONS: bool = False
+    DEEPGRAM_FLUX_TTS_MODEL: str = "flux-haley-en"
+    DEEPGRAM_FLUX_TTS_SPEED: float = 1.0
+    DEEPGRAM_FLUX_TTS_EXPRESSIVITY: int = 0
+
     DASHSCOPE_API_KEY: str = ""
     ZHIPU_API_KEY: str = ""
     ENABLE_IMAGE_GENERATION: bool = (
@@ -215,10 +296,47 @@ class Settings(BaseSettings):
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 60 * 60
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
+    # One-shot EPUB candidates run in a disposable process. Keep the guard
+    # high enough for the validated projection, but below host exhaustion.
+    CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
+    CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
+    # Additive read optimization. Missing or invalid sidecars always use the
+    # canonical whole-artifact loader; deployments can set false for rollback.
+    ENABLE_EPUB_INDEXED_GZIP_READS: bool = True
+    # Podcast discovery. Credentials remain server-side only.
+    # Every listed provider participates in podcast search. For example,
+    # `apple,podcast_index` enables aggregate discovery across both sources.
+    PODCAST_DISCOVERY_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["apple"]
+    PODCAST_DISCOVERY_ALLOW_EXPLICIT: bool = False
+    PODCAST_INDEX_API_KEY: str = ""
+    PODCAST_INDEX_API_SECRET: str = ""
+    PODCAST_INDEX_USER_AGENT: str = "LumoraLingo/1.0 (podcast-discovery)"
+    # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
+    PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
+
     # Periodic backend refresh for subscribed podcast RSS feeds.
     PODCAST_AUTO_REFRESH_ENABLED: bool = True
     PODCAST_AUTO_REFRESH_INTERVAL_SECONDS: int = 12 * 60 * 60
     PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS: int = 300
+
+    @field_validator("PODCAST_DISCOVERY_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_podcast_discovery_enabled_providers(cls, v):
+        return _parse_string_list(v)
+
+    @field_validator("PODCAST_DISCOVERY_ENABLED_PROVIDERS")
+    @classmethod
+    def validate_podcast_discovery_enabled_providers(cls, v):
+        allowed = {"apple", "podcast_index"}
+        normalized = list(dict.fromkeys(str(item).strip().lower() for item in v))
+        invalid = [item for item in normalized if item not in allowed]
+        if invalid:
+            raise ValueError(
+                "PODCAST_DISCOVERY_ENABLED_PROVIDERS contains unsupported providers"
+            )
+        if not normalized:
+            raise ValueError("PODCAST_DISCOVERY_ENABLED_PROVIDERS cannot be empty")
+        return normalized
 
     # CORS Settings
     # WARNING: Setting to true is insecure for production!

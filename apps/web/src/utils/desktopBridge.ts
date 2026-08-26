@@ -91,6 +91,16 @@ export type DesktopProviderSettings = Partial<
   Record<DesktopProviderDomain, DesktopProviderConfig>
 >;
 
+export type DesktopSettingsPatch = Record<string, unknown> & {
+  desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+  backendOverrideEnabled?: boolean;
+  backendBaseUrl?: string;
+  cloudSyncEnabled?: boolean;
+  localMergeRequired?: boolean;
+  dictionaryArtifactDir?: string;
+  providerSettings?: DesktopProviderSettings;
+};
+
 export type DesktopLocalProfile = {
   localProfileId: string;
   deviceId: string;
@@ -180,6 +190,7 @@ export type DesktopApi = {
     backendMode: string;
     backendBaseUrl: string;
     backendIsLocal: boolean;
+    localContentBaseUrl?: string;
     contentRoot?: string;
     dictionaryMode: "external" | "managed" | "sidecar" | "off";
     dictionaryBaseUrl: string;
@@ -209,7 +220,10 @@ export type DesktopApi = {
     defaultPath?: string;
   }) => Promise<string | null>;
   getSystemPath?: (name: NativePathName) => Promise<string | null>;
-  getSettingsSnapshot?: () => Promise<Record<string, unknown> | null>;
+  getSettingsSnapshot?: () => Promise<DesktopSettingsSnapshot | null>;
+  patchSettingsSnapshot?: (
+    patch: DesktopSettingsPatch,
+  ) => Promise<DesktopSettingsSnapshot | null>;
   saveSettingsSnapshot?: (
     settings: Record<string, unknown>,
   ) => Promise<boolean>;
@@ -388,7 +402,9 @@ export async function openDesktopLogDirectory(): Promise<boolean> {
   return true;
 }
 
-export async function writeDesktopClipboardText(value: string): Promise<boolean> {
+export async function writeDesktopClipboardText(
+  value: string,
+): Promise<boolean> {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.writeClipboardText) {
     return false;
@@ -426,10 +442,24 @@ export async function loadDesktopSettingsSnapshot(): Promise<DesktopSettingsSnap
   return snapshot as DesktopSettingsSnapshot | null;
 }
 
+export async function patchDesktopSettingsSnapshot(
+  patch: DesktopSettingsPatch,
+): Promise<DesktopSettingsSnapshot | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.patchSettingsSnapshot) {
+    return null;
+  }
+  return desktopApi.patchSettingsSnapshot(patch);
+}
+
+/** @deprecated Use patchDesktopSettingsSnapshot for all renderer writes. */
 export async function saveDesktopSettingsSnapshot(
   settings: Record<string, unknown>,
 ): Promise<boolean> {
   const desktopApi = getDesktopApi();
+  if (desktopApi?.patchSettingsSnapshot) {
+    return Boolean(await desktopApi.patchSettingsSnapshot(settings));
+  }
   if (!desktopApi?.saveSettingsSnapshot) {
     return false;
   }

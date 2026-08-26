@@ -16,6 +16,7 @@ export type BlockType =
   | "image"
   | "heading"
   | "subtitle"
+  | "horizontal_rule"
   | "audio_segment"; // Phase 2
 
 export interface ContentCapabilities {
@@ -36,6 +37,18 @@ export interface ContentCapabilities {
 // Content Block
 // ============================================================
 
+export interface ContentInlineSpan {
+  kind: string;
+  start: number;
+  end: number;
+  attributes?: Record<string, string>;
+}
+
+export interface ContentSentenceSpan {
+  start: number;
+  end: number;
+}
+
 export interface ContentBlock {
   type: BlockType;
 
@@ -50,6 +63,13 @@ export interface ContentBlock {
   // For paragraph/heading/subtitle
   text?: string;
   sentences?: string[];
+  sentence_spans?: ContentSentenceSpan[];
+  inline_spans?: ContentInlineSpan[];
+  semantic_role?: string;
+  white_space?: "normal" | "pre";
+  list_kind?: "unordered" | "ordered";
+  list_level?: number;
+  list_index?: number;
 
   // For image
   image_path?: string;
@@ -111,7 +131,11 @@ export interface UnclearSentenceInfo {
 // ============================================================
 
 export interface ReadingTrackerRef {
-  setContentSource?: (sourceId: string, sourceType?: string, title?: string) => void;
+  setContentSource?: (
+    sourceId: string,
+    sourceType?: string,
+    title?: string,
+  ) => void;
   setAnchor: (
     anchor: { kind: "sentence" | "page"; index: number },
     options?: { immediate?: boolean },
@@ -143,6 +167,12 @@ export interface ContentRendererProps {
   /** 学习短语集合 (looked up during study - amber background) */
   studyPhraseSet?: Set<string>;
 
+  /** Current review targets that should receive stronger word emphasis. */
+  emphasizedStudyWordSet?: Set<string>;
+
+  /** Current review targets that should receive stronger phrase emphasis. */
+  emphasizedStudyPhraseSet?: Set<string>;
+
   /** Shared Wordbook phrases */
   wordbookPhraseSet?: Set<string>;
 
@@ -152,14 +182,22 @@ export interface ContentRendererProps {
   /** 是否显示高亮 */
   showHighlights?: boolean;
 
+  /** Limit lookup interaction to rendered highlights/collocations when requested. */
+  interactiveLookupScope?: "all" | "highlighted";
+
   /** 获取句子的搭配词组回调 */
   getCollocations?: (sentence: string) => Collocation[];
 
   /** 不清楚句子映射 */
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
 
-  /** 词汇点击回调 */
-  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
+  /** 词汇点击回调；音频渲染器会附带权威 segment index。 */
+  onWordClick?: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    segmentIndex?: number,
+  ) => void;
 
   /** 句子点击回调 */
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
@@ -313,6 +351,12 @@ export interface SentenceBlockProps {
   /** 学习短语集合 (looked up during study - amber background) */
   studyPhraseSet?: Set<string>;
 
+  /** Current review targets that should receive stronger word emphasis. */
+  emphasizedStudyWordSet?: Set<string>;
+
+  /** Current review targets that should receive stronger phrase emphasis. */
+  emphasizedStudyPhraseSet?: Set<string>;
+
   /** Shared Wordbook phrases */
   wordbookPhraseSet?: Set<string>;
 
@@ -330,6 +374,15 @@ export interface SentenceBlockProps {
 
   /** 单词/搭配是否显示可点击交互态 */
   interactiveWords?: boolean;
+
+  /** Limit lookup interaction to rendered highlights/collocations when requested. */
+  interactiveLookupScope?: "all" | "highlighted";
+
+  /** Use tighter vertical rhythm inside list items. */
+  compactSpacing?: boolean;
+
+  /** Inline EPUB semantics relative to this sentence. */
+  inlineSpans?: ContentInlineSpan[];
 }
 
 export interface ImageBlockProps {
@@ -352,6 +405,9 @@ export interface HeadingBlockProps {
 
   /** 标题级别 (1-4) */
   level: number;
+
+  /** Inline EPUB semantics relative to the heading text. */
+  inlineSpans?: ContentInlineSpan[];
 }
 
 export interface AudioSegmentBlockProps {

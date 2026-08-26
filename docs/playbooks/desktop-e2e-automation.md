@@ -30,7 +30,7 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 
 ## Electron Launch Defaults
 
-Use a temp user data directory per test run and keep desktop external dependencies off by default:
+Use a temp user data directory per test run and keep desktop external dependencies off by default. Keep Chromium's sandbox enabled on Windows and macOS. Linux fixture hosts may use `getElectronTestSandboxArgs()` when their test environment requires `--no-sandbox`; never hardcode that switch for every platform. On Windows, passing the switch has reproduced an Electron 43 native `0xC0000005` before Playwright's `firstWindow()`.
 
 ```text
 LUMORALINGO_DESKTOP_BACKEND_MODE=off

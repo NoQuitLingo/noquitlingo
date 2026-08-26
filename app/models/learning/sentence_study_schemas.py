@@ -4,8 +4,10 @@ Pydantic schemas for Sentence Study API (ASL - Adaptive Sentence Learning).
 Extracted from sentence_study.py router for better separation of concerns.
 """
 
-from typing import Optional, List, Dict
-from pydantic import BaseModel
+from datetime import datetime
+from typing import Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ============================================================
@@ -76,6 +78,24 @@ class RecordRequest(BaseModel):
     interaction_events: List[Dict] = []
 
 
+class SentenceReviewEvidenceRequest(BaseModel):
+    """A qualifying Sentence Study event that enrolls Review immediately."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: str = Field(min_length=1)
+    sentence_index: int = Field(ge=0)
+    sentence_text: str = Field(min_length=1)
+    reason: Literal["lookup", "sentence_unclear"]
+    highlighted_items: List[str] = Field(default_factory=list)
+    difficulty_type: str = "vocabulary"
+
+
+class SentenceReviewEvidenceResponse(BaseModel):
+    id: int
+    due_at: datetime
+
+
 # ============================================================
 # Simplification Models
 # ============================================================
@@ -96,28 +116,6 @@ class SimplifyResponse(BaseModel):
     simplify_type: str
     stage: int
     has_next_stage: bool  # True if stage < 3
-
-
-# ============================================================
-# Overview Models
-# ============================================================
-
-
-class OverviewRequest(BaseModel):
-    """Request to generate article overview with context."""
-
-    title: str
-    full_text: str  # First ~500 words for context
-    total_sentences: int
-
-
-class OverviewResponse(BaseModel):
-    """Article overview with English summary and Chinese translation."""
-
-    summary_en: str  # 2-3 sentence English summary
-    summary_zh: str  # Chinese translation
-    key_topics: List[str]  # 3-5 key topics/themes
-    difficulty_hint: str  # e.g. "Advanced vocabulary, complex sentences"
 
 
 # ============================================================
@@ -187,41 +185,8 @@ class DetectCollocationsBatchResponse(BaseModel):
 
 
 # ============================================================
-# SRS Review Models
-# ============================================================
-
-
-class ReviewQueueItem(BaseModel):
-    """Item in the review queue."""
-
-    record_id: int
-    source_type: str
-    source_id: str
-    sentence_index: int
-    sentence_text: Optional[str]  # The actual sentence for display
-    diagnosed_gap_type: Optional[str]
-    scheduled_review: str  # ISO format
-    review_count: int
-
-
-class ReviewRequest(BaseModel):
-    """Request to complete a review."""
-
-    record_id: int
-    result: str  # "clear" or "unclear"
-
-
-# ============================================================
 # User Profile Models
 # ============================================================
-
-
-class WordToReview(BaseModel):
-    """A word that needs practice."""
-
-    word: str
-    difficulty_score: float
-    exposure_count: int
 
 
 class ProfileResponse(BaseModel):
@@ -238,8 +203,6 @@ class ProfileResponse(BaseModel):
     grammar_gap_count: int
     meaning_gap_count: int
     collocation_gap_count: int
-    # Words needing practice (from WordProficiency)
-    words_to_review: List[WordToReview]
     # Learning Insights (translated patterns)
     insights: List[str]
     # Next action recommendation

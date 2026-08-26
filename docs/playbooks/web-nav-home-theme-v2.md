@@ -22,8 +22,8 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Podcast Collection Entry from Nav
 
 - `/nav?collection=podcast` should show dedicated `Podcast Hub` source card.
-- Entering podcast collection/source-detail should auto-route to `/podcast`.
-- When entering podcast workspace from `/nav`, preserve `?from=nav&collection=podcast` on podcast tabs and provide `Back to Podcast Source` action.
+- Entering podcast collection/source-detail should auto-route directly to `/podcast`.
+- Podcast workspace navigation should rely on the global `AppTopNav`; do not add a local return-to-source action or preserve nav-origin query parameters across podcast tabs.
 - `/nav` podcast counts should use `/api/podcast/feeds` (real subscribed channels), not `/api/subscriptions` source entries.
 
 ## Resume and Progress Contracts
@@ -36,6 +36,8 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Navigation and Session Lifecycle
 
 - Secondary pages should use `navigateBackOr` from `apps/web/src/utils/navigation.ts` (history back with `/nav` fallback), not hardcoded `navigate("/nav")`.
+- Nav collection/recovery views use `BackIconButton` in the nearest heading composition. Cover-led source and local-shelf details place the icon at the page content's top-left before the cover/detail grid, so artwork never appears above navigation.
+- Preserve a destination-specific accessible name and do not add a standalone text-style `Back to ...` pill row. This compact rule is scoped to these nested source surfaces; it does not override route-specific contracts such as `ReviewQueue` or full-screen reader controls.
 - Reading/Sentence Study async flows must use per-session stale guards and explicit cleanup on unmount/back-navigation (tracker end, abort controllers, interval teardown).
 
 ## Top Navigation Contracts

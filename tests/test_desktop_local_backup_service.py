@@ -3,7 +3,13 @@ import json
 import pytest
 
 from app.api.routers.core import desktop_local as desktop_local_router
-from app.models.content.content_orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
+from app.models.content.content_orm import (
+    ContentNote,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
+from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.learning.learning_orm import ContentProgress, VocabLearningLog
 from app.services.desktop_local_backup_service import (
     BACKUP_FORMAT,
@@ -16,7 +22,9 @@ def _dump(payload) -> str:
 
 
 @pytest.mark.asyncio
-async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db_session):
+async def test_desktop_local_backup_exports_user_metadata_without_local_paths(
+    db_session,
+):
     source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -83,20 +91,10 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db
             VocabLearningLog(
                 user_id="local-profile-1",
                 word="opaque",
+                lookup_key="backup-opaque",
                 source_type="epub",
                 source_id="epub:book-1:0",
                 context_sentence="The rule was opaque.",
-            ),
-            DownloadRecord(
-                user_id="local-profile-1",
-                source_db_id=source.id,
-                item_db_id=item.id,
-                mode="reading",
-                storage_backend="local",
-                local_path="C:/Users/example/private/book.epub",
-                status="completed",
-                progress_bytes=512,
-                total_bytes=1024,
             ),
             ContentProgress(
                 user_id="other-user",
@@ -119,8 +117,8 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db
     assert payload["localProfile"]["localProfileId"] == "local-profile-1"
     assert payload["counts"]["content_progress"] == 1
     assert payload["counts"]["vocab_learning_logs"] == 1
-    assert payload["excludedMedia"]["resourceCount"] == 1
-    assert payload["excludedMedia"]["bytes"] == 1024
+    assert payload["excludedMedia"]["resourceCount"] == 0
+    assert payload["excludedMedia"]["bytes"] == 0
     assert payload["mergePreview"]["canMerge"]["count"] >= 2
 
     serialized = _dump(payload)
@@ -133,6 +131,63 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db
     assert "Other User Private Book" not in serialized
     assert "Other User Private Unit" not in serialized
     assert "books/book.epub" in serialized
+
+
+@pytest.mark.asyncio
+async def test_desktop_local_backup_preserves_user_authored_note_bodies(db_session):
+    note_id = "55555555-5555-4555-8555-555555555555"
+    db_session.add(
+        ContentNote(
+            id=note_id,
+            user_id="local-profile-1",
+            source_type="epub",
+            source_id="epub:book@u6:0",
+            item_id="book",
+            body="My private interpretation",
+            quote="A short licensed quote",
+            locator={
+                "kind": "sentence",
+                "version": 1,
+                "sentence_index": 2,
+                "total_sentences": 10,
+                "sentence_text": "A short licensed quote",
+            },
+            version=1,
+        )
+    )
+    db_session.add(
+        DesktopLocalMutation(
+            user_id="local-profile-1",
+            client_mutation_id=f"content-note:{note_id}:v1:create",
+            mutation_class="versioned_user_authored_record",
+            domain="content",
+            entity_type="note",
+            entity_id=note_id,
+            operation="create",
+            payload_json={
+                "id": note_id,
+                "body": "My pending note body",
+                "locator": {"sentence_text": "A short licensed quote"},
+            },
+            base_version=None,
+            merge_rule="version_or_updated_at_conflict_detection",
+            upload_policy="mergeable",
+            sync_state="pending",
+        )
+    )
+    await db_session.flush()
+
+    payload = await build_desktop_local_backup_payload(
+        db_session,
+        user_id="local-profile-1",
+    )
+
+    note_rows = payload["data"]["user"]["content_notes"]
+    mutation_rows = payload["data"]["user"]["desktop_local_mutations"]
+    assert note_rows[0]["body"] == "My private interpretation"
+    assert note_rows[0]["quote"] == "A short licensed quote"
+    assert note_rows[0]["locator"]["sentence_text"] == "A short licensed quote"
+    assert mutation_rows[0]["payload_json"]["body"] == "My pending note body"
 
 
 @pytest.mark.asyncio
@@ -209,7 +264,9 @@ async def test_desktop_local_runtime_endpoint_reports_effective_content_root(
         "LUMORALINGO_LOCAL_DATABASE_PATH",
         "local.db",
     )
-    monkeypatch.setattr(desktop_local_router.settings, "CONTENT_ROOT", str(content_root))
+    monkeypatch.setattr(
+        desktop_local_router.settings, "CONTENT_ROOT", str(content_root)
+    )
 
     response = await client.get("/api/desktop-local/runtime")
 

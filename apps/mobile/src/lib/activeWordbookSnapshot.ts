@@ -1,5 +1,10 @@
-import { userSettingsApi } from "@lumoralingo/api";
+import {
+  highlightStateApi,
+  type HighlightStateResponse,
+} from "@lumoralingo/api";
+import { buildEffectiveHighlightSets } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { mobileStorageAsync } from "./mmkvStorage";
 import {
@@ -9,48 +14,91 @@ import {
 
 interface CachedSnapshot {
   etag: string | null;
-  words: string[];
-  phrases: string[];
+  snapshot: HighlightStateResponse;
 }
 
-const BASE_KEY = "shared-wordbooks-active-v2";
+const BASE_KEY = "highlight-state-v2";
+const LEGACY_BASE_KEY = "highlight-state-v1";
+const EMPTY_SNAPSHOT: HighlightStateResponse = {
+  schema_version: 2,
+  revision: "v2:empty",
+  generated_at: new Date(0).toISOString(),
+  wordbook: { words: [], phrases: [] },
+  unfamiliar: { words: [], phrases: [] },
+  mastered: { words: [], phrases: [] },
+};
 let generation = 0;
+let currentSnapshot = EMPTY_SNAPSHOT;
+const listeners = new Set<() => void>();
 
 const readSnapshot = async (key: string): Promise<CachedSnapshot | null> => {
   try {
     const parsed = JSON.parse((await mobileStorageAsync.getItem(key)) || "null");
-    if (!parsed || !Array.isArray(parsed.words) || !Array.isArray(parsed.phrases)) {
+    if (
+      parsed?.snapshot?.schema_version !== 2 ||
+      typeof parsed?.snapshot?.revision !== "string" ||
+      !parsed.snapshot.revision.startsWith("v2:sha256:") ||
+      !parsed?.snapshot?.wordbook ||
+      !parsed?.snapshot?.unfamiliar ||
+      !parsed?.snapshot?.mastered
+    ) {
       return null;
     }
     return {
       etag: typeof parsed.etag === "string" ? parsed.etag : null,
-      words: parsed.words,
-      phrases: parsed.phrases,
+      snapshot: parsed.snapshot,
     };
   } catch {
     return null;
   }
 };
 
-const publish = (snapshot: CachedSnapshot) => {
-  useSettingsStore.getState().setActiveWordbookWords(snapshot.words);
-  useSettingsStore.getState().setActiveWordbookPhrases(snapshot.phrases);
+const publish = (snapshot: HighlightStateResponse) => {
+  currentSnapshot = snapshot;
+  useSettingsStore.getState().setActiveWordbookWords(snapshot.wordbook.words || []);
+  useSettingsStore
+    .getState()
+    .setActiveWordbookPhrases(snapshot.wordbook.phrases || []);
+  listeners.forEach((listener) => listener());
+};
+
+export const getHighlightStateSnapshot = () => currentSnapshot;
+
+export const getEffectiveHighlightSetsSnapshot = () =>
+  buildEffectiveHighlightSets(currentSnapshot);
+
+export const subscribeHighlightState = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export const useEffectiveHighlightSets = () => {
+  const snapshot = useSyncExternalStore(
+    subscribeHighlightState,
+    getHighlightStateSnapshot,
+    getHighlightStateSnapshot,
+  );
+  return useMemo(() => buildEffectiveHighlightSets(snapshot), [snapshot]);
 };
 
 export const detachActiveWordbookSnapshot = () => {
   generation += 1;
-  publish({ etag: null, words: [], phrases: [] });
+  publish(EMPTY_SNAPSHOT);
 };
 
 export const refreshActiveWordbookSnapshot = async () => {
   const selectedGeneration = ++generation;
   const selectedScope = await getActiveMobilePersistenceScope();
-  const key = await resolveScopedPersistenceKey(BASE_KEY);
+  const [key, legacyKey] = await Promise.all([
+    resolveScopedPersistenceKey(BASE_KEY),
+    resolveScopedPersistenceKey(LEGACY_BASE_KEY),
+  ]);
+  await mobileStorageAsync.removeItem(legacyKey);
   const cached = await readSnapshot(key);
   if (selectedGeneration !== generation) return;
-  if (cached) publish(cached);
+  if (cached) publish(cached.snapshot);
 
-  const result = await userSettingsApi.getActiveWordbookEntries(cached?.etag);
+  const result = await highlightStateApi.get(cached?.etag);
   const currentScope = await getActiveMobilePersistenceScope();
   if (
     selectedGeneration !== generation ||
@@ -59,11 +107,10 @@ export const refreshActiveWordbookSnapshot = async () => {
     return;
   }
   if (result.notModified || !result.snapshot) return;
-  const snapshot: CachedSnapshot = {
+  const next: CachedSnapshot = {
     etag: result.etag,
-    words: result.snapshot.words || [],
-    phrases: result.snapshot.phrases || [],
+    snapshot: result.snapshot,
   };
-  await mobileStorageAsync.setItem(key, JSON.stringify(snapshot));
-  if (selectedGeneration === generation) publish(snapshot);
+  await mobileStorageAsync.setItem(key, JSON.stringify(next));
+  if (selectedGeneration === generation) publish(next.snapshot);
 };

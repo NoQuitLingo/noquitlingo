@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PodcastEpisode } from "@lumoralingo/api";
 
-import { buildPodcastPlaybackPlan } from "./podcastPlaybackPlan";
+import {
+  buildPodcastPlaybackPlan,
+  repairMedia3AutoplayPlaybackPlan,
+} from "./podcastPlaybackPlan";
 
 function episode(id: number): PodcastEpisode {
   return {
@@ -14,7 +17,9 @@ function episode(id: number): PodcastEpisode {
 
 describe("buildPodcastPlaybackPlan", () => {
   it("uses explicit playlist context and limits the native seed to current plus lookahead", async () => {
-    const episodes = Array.from({ length: 15 }, (_, index) => episode(index + 1));
+    const episodes = Array.from({ length: 15 }, (_, index) =>
+      episode(index + 1),
+    );
     const plan = await buildPodcastPlaybackPlan({
       currentEpisode: episodes[0],
       currentUri: episodes[0].audio_url,
@@ -88,7 +93,10 @@ describe("buildPodcastPlaybackPlan", () => {
       currentUri: current.audio_url,
       desiredLookahead: 10,
       fetchCurrentList: vi.fn().mockResolvedValue({
-        current_episode: { episode: episode(9), feed: { id: 7, title: "Feed" } },
+        current_episode: {
+          episode: episode(9),
+          feed: { id: 7, title: "Feed" },
+        },
         current_episode_id: 9,
         is_complete: true,
         items: [],
@@ -103,5 +111,135 @@ describe("buildPodcastPlaybackPlan", () => {
     expect(plan.sourceType).toBe("single_fallback");
     expect(plan.autoplayNext).toBe(false);
     expect(plan.items.map((item) => item.episode.id)).toEqual([42]);
+  });
+});
+
+describe("repairMedia3AutoplayPlaybackPlan", () => {
+  it("completes an under-seeded playlist plan from the current list", async () => {
+    const [current, next, third, fourth] = [1, 2, 3, 4].map(episode);
+    const playbackPlan = await buildPodcastPlaybackPlan({
+      currentEpisode: current,
+      currentUri: current.audio_url,
+      desiredLookahead: 10,
+      initialContext: {
+        mode: "playlist",
+        playlistId: "pl_repair",
+        queue: [current, next],
+      },
+      resolveEpisodeUri: async (item) => item.audio_url,
+    });
+    const fetchCurrentListNext = vi.fn();
+
+    const result = await repairMedia3AutoplayPlaybackPlan({
+      currentEpisode: current,
+      fetchCurrentList: vi.fn().mockResolvedValue({
+        current_episode: { episode: current },
+        items: [current, next, third, fourth].map((item) => ({
+          episode: item,
+        })),
+        upcoming: [],
+      }),
+      fetchCurrentListNext,
+      maxSeedItems: 4,
+      playbackPlan,
+      resolveEpisodeUri: async (item) => item.audio_url,
+    });
+
+    expect(result.underSeedReason).toBeUndefined();
+    expect(result.playbackPlan.items.map((item) => item.episode.id)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(result.playbackPlan.playbackContext).toEqual(
+      expect.objectContaining({
+        mode: "playlist",
+        queue: [current, next, third, fourth],
+      }),
+    );
+    expect(result.playbackPlan.planId).toContain(":repaired:");
+    expect(fetchCurrentListNext).not.toHaveBeenCalled();
+  });
+
+  it("falls through to current-list-next when the current list misses the episode", async () => {
+    const current = episode(1);
+    const next = episode(2);
+    const third = episode(3);
+    const playbackPlan = await buildPodcastPlaybackPlan({
+      currentEpisode: current,
+      currentUri: current.audio_url,
+      desiredLookahead: 10,
+      initialContext: {
+        mode: "channel",
+        feedId: 7,
+        queue: [current, next],
+      },
+      resolveEpisodeUri: async (item) => item.audio_url,
+    });
+    const fetchCurrentListNext = vi.fn().mockResolvedValue({ episode: third });
+
+    const result = await repairMedia3AutoplayPlaybackPlan({
+      currentEpisode: current,
+      fetchCurrentList: vi.fn().mockResolvedValue({
+        current_episode: { episode: episode(99) },
+        items: [{ episode: episode(99) }],
+        upcoming: [],
+      }),
+      fetchCurrentListNext,
+      maxSeedItems: 11,
+      playbackPlan,
+      resolveEpisodeUri: async (item) => item.audio_url,
+    });
+
+    expect(fetchCurrentListNext).toHaveBeenCalledWith(next.id);
+    expect(result).toEqual(
+      expect.objectContaining({
+        playbackPlan: expect.objectContaining({
+          items: [
+            { episode: current, uri: current.audio_url },
+            { episode: next, uri: next.audio_url },
+            { episode: third, uri: third.audio_url },
+          ],
+        }),
+      }),
+    );
+    expect(result.underSeedReason).toBeUndefined();
+  });
+
+  it("reports both repair failures while preserving the playable fallback", async () => {
+    const current = episode(1);
+    const playbackPlan = await buildPodcastPlaybackPlan({
+      currentEpisode: current,
+      currentUri: current.audio_url,
+      desiredLookahead: 10,
+      initialContext: { mode: "single" },
+      resolveEpisodeUri: async (item) => item.audio_url,
+    });
+    const onRepairError = vi.fn();
+    const currentListError = new Error("current list unavailable");
+    const nextError = new Error("next unavailable");
+
+    const result = await repairMedia3AutoplayPlaybackPlan({
+      currentEpisode: current,
+      fetchCurrentList: vi.fn().mockRejectedValue(currentListError),
+      fetchCurrentListNext: vi.fn().mockRejectedValue(nextError),
+      maxSeedItems: 11,
+      onRepairError,
+      playbackPlan,
+      resolveEpisodeUri: async (item) => item.audio_url,
+    });
+
+    expect(onRepairError).toHaveBeenNthCalledWith(
+      1,
+      "current_list",
+      currentListError,
+    );
+    expect(onRepairError).toHaveBeenNthCalledWith(
+      2,
+      "current_list_next",
+      nextError,
+    );
+    expect(result).toEqual({
+      playbackPlan,
+      underSeedReason: "source_exhausted",
+    });
   });
 });

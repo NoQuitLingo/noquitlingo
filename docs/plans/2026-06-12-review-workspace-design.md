@@ -2,7 +2,9 @@
 
 **Date:** 2026-06-12
 
-**Status:** Draft for implementation planning
+**Status:** Historical workspace baseline; clauses that preserve legacy Sentence and Reading scheduling behavior were superseded on 2026-08-09
+
+> The segmented Review Workspace and mode navigation remain useful context. Sentence Forgot/Rating and Reading enrollment/session-completion semantics now follow `docs/plans/2026-08-09-mode-owned-context-review-design.md`; this document must not be used to preserve the old SM-2 quality or content-stage behavior.
 
 ## Goal
 

@@ -3,6 +3,258 @@ from fastapi import HTTPException
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.index import content_index_query_service
+from app.services.content.subscription import source_subscription_service
+
+
+@pytest.mark.asyncio
+async def test_resolve_indexed_epub_artifact_key_uses_database_active_pointer(
+    db_session,
+):
+    source = ContentSource(
+        source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        status="active",
+        active_epub_artifact_key="a" * 64,
+        detail_json={
+            "indexed_epub_book_id": "stable-book",
+            "local_book_id": "local-book",
+            "source_format": "epub",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    assert (
+        await content_index_query_service.resolve_indexed_epub_artifact_key(
+            db_session,
+            user_id="user-a",
+            item_reference="stable-book",
+        )
+        == "a" * 64
+    )
+
+    item.active_epub_artifact_key = None
+    await db_session.flush()
+    assert (
+        await content_index_query_service.resolve_indexed_epub_artifact_key(
+            db_session,
+            user_id="user-a",
+            item_reference="local-book",
+        )
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
+    source = ContentSource(
+        source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="blocked-book",
+        title="Blocked Book",
+        item_type="book",
+        status="active",
+        active_epub_artifact_key=None,
+        detail_json={
+            "indexed_epub_book_id": "stable-blocked-book",
+            "local_book_id": "blocked-book",
+            "source_format": "epub",
+            "index_status": "migration_blocked",
+            "index_error": "EPUB reference migration cannot commit",
+            "epub_reference_migration_policy_version": 3,
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-blocked-book@u5:0",
+            source_type="epub",
+            unit_index=0,
+            title="Legacy chapter",
+            progress_unit="sentence",
+            progress_total=10,
+            status="active",
+            indexed_generation=1,
+            capabilities_json={},
+            detail_json={},
+        )
+    )
+    await db_session.flush()
+
+    blocker = await content_index_query_service.resolve_indexed_epub_migration_blocker(
+        db_session,
+        user_id="user-a",
+        item_reference="stable-blocked-book",
+    )
+
+    assert blocker == {
+        "code": "epub_migration_blocked",
+        "message": "This book's learning positions could not be migrated safely.",
+        "item_id": "blocked-book",
+        "index_status": "migration_blocked",
+        "error": "EPUB reference migration cannot commit",
+    }
+    with pytest.raises(HTTPException) as exc_info:
+        await content_index_query_service.list_indexed_units(
+            db_session,
+            user_id="user-a",
+            source_type="epub",
+            item_id="stable-blocked-book",
+        )
+    assert exc_info.value.status_code == 422
+    assert exc_info.value.detail == blocker
+
+    detail = dict(item.detail_json)
+    detail["epub_reference_migration_policy_version"] = 2
+    item.detail_json = detail
+    await db_session.flush()
+
+    assert (
+        await content_index_query_service.resolve_indexed_epub_migration_blocker(
+            db_session,
+            user_id="user-a",
+            item_reference="stable-blocked-book",
+        )
+        is None
+    )
+    stale_payload = await content_index_query_service.list_indexed_units(
+        db_session,
+        user_id="user-a",
+        source_type="epub",
+        item_id="stable-blocked-book",
+    )
+    assert [unit["source_id"] for unit in stale_payload["units"]] == [
+        "epub:stable-blocked-book@u5:0"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        status="active",
+        active_epub_artifact_key="a" * 64,
+        detail_json={
+            "local_book_id": "library-record",
+            "indexed_epub_book_id": "stable-book",
+            "book_id": "legacy-book-id",
+            "source_format": "epub",
+            "epub_filename": "local-cache/local-book.epub",
+            "filename": "legacy-filename.epub",
+            "index_status": "failed",
+            "index_error": "new candidate failed",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book@u7:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=3,
+            status="active",
+            indexed_generation=1,
+            capabilities_json={},
+            detail_json={},
+        )
+    )
+    await db_session.flush()
+
+    async def _materialize(*_args, **_kwargs):
+        return "local-cache/local-book.epub"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        _materialize,
+    )
+
+    class _ProviderMustNotResolveLocalBookId:
+        def resolve_filename(self, _item_reference):
+            raise AssertionError(
+                "database-owned local-book ids must not scan provider files"
+            )
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "EpubProvider",
+        _ProviderMustNotResolveLocalBookId,
+    )
+
+    assert (
+        await content_index_query_service.resolve_indexed_epub_filename(
+            db_session,
+            user_id="user-a",
+            item_reference="local-book",
+        )
+        == "local-cache/local-book.epub"
+    )
+    for item_reference in (
+        "local-book",
+        "library-record",
+        "stable-book",
+        "legacy-book-id",
+        "local-cache/local-book.epub",
+        "legacy-filename.epub",
+    ):
+        assert (
+            await source_subscription_service.resolve_user_accessible_epub_filename(
+                db_session,
+                user_id="user-a",
+                item_reference=item_reference,
+            )
+            == "local-cache/local-book.epub"
+        )
+
+    assert (
+        await source_subscription_service.resolve_user_accessible_epub_filename(
+            db_session,
+            user_id="user-a",
+            item_reference="unmatched-book-alias",
+            source_id="epub:stable-book@u7:0",
+        )
+        == "local-cache/local-book.epub"
+    )
 
 
 @pytest.mark.asyncio
@@ -228,7 +480,7 @@ async def test_list_indexed_units_rejects_unverifiable_local_cache_with_stale_un
         )
 
     assert exc_info.value.status_code == 404
-    assert "not ready" in str(exc_info.value.detail).lower()
+    assert exc_info.value.detail == "Indexed content item not found"
 
 
 @pytest.mark.asyncio

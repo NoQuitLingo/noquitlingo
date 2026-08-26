@@ -55,8 +55,10 @@ class DictionarySourceRegistry:
         cache_max_size: int = 500,
         source_concurrency_limit: int = 0,
         source_concurrency_limits: Mapping[str, int] | None = None,
+        require_registry: bool = False,
     ):
         self.artifact_dir = Path(artifact_dir)
+        self.require_registry = bool(require_registry)
         self.source_concurrency_limit = max(0, int(source_concurrency_limit or 0))
         self.source_concurrency_limits = {
             validate_source_id(source_id): int(limit)
@@ -474,6 +476,11 @@ class DictionarySourceRegistry:
         registry_path = root / "registry.json"
         if registry_path.exists():
             return self._manifest_paths_from_registry(registry_path)
+
+        if self.require_registry and any(root.iterdir()):
+            raise ValueError(
+                "dictionary registry.json is required for a non-empty artifact directory"
+            )
 
         paths = [path for path in root.glob("*/manifest.json") if path.is_file()]
         for child_registry_path in root.glob("*/registry.json"):

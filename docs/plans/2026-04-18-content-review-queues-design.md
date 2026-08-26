@@ -2,6 +2,10 @@
 
 **Date:** 2026-04-18
 
+**Status:** Historical implementation baseline; Reading enrollment, completion, Rating, and scheduling rules were superseded on 2026-08-09
+
+> `docs/plans/2026-08-09-mode-owned-context-review-design.md` replaces completion-based Reading enrollment, the shared `[1,3,7,14,30]` Reading ladder, and abandon-triggered Reading rescheduling. The Podcast product sections remain historical/current until a separate Podcast decision is approved.
+
 ## Goal
 
 Add a new family of content-level review queues for completed Reading chapters and manually enrolled Podcast intensive episodes without disturbing the existing sentence-level SM-2 review queue.

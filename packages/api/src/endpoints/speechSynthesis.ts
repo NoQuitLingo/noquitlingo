@@ -1,0 +1,215 @@
+import { authService, type FetchImplementation } from "../auth";
+import type { components } from "../schema";
+
+export const SPEECH_SYNTHESIS_PATH = "/api/speech-synthesis" as const;
+
+type GeneratedSpeechSynthesisRequest =
+  components["schemas"]["SpeechSynthesisRequestBody"];
+
+export type SpeechSynthesisRequest = Omit<
+  GeneratedSpeechSynthesisRequest,
+  "output_format"
+> & {
+  output_format?: GeneratedSpeechSynthesisRequest["output_format"];
+};
+
+export type SpeechSynthesisRequestOptions = {
+  signal?: AbortSignal;
+  fetchImplementation?: FetchImplementation;
+};
+
+export type SpeechSynthesisPlaybackFormat = {
+  extension: "mp3" | "wav";
+  pcmS16le: {
+    sampleRateHz: number;
+    channels: number;
+  } | null;
+};
+
+type HeadersReader = Pick<Headers, "get">;
+
+export type SpeechSynthesisErrorPayload = {
+  error: {
+    code: string;
+    message: string;
+  };
+};
+
+export class SpeechSynthesisApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly retryAfterSeconds: number | null;
+  readonly response: Response;
+
+  constructor(
+    response: Response,
+    code: string,
+    message: string,
+    retryAfterSeconds: number | null,
+  ) {
+    super(message);
+    this.name = "SpeechSynthesisApiError";
+    this.status = response.status;
+    this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.response = response;
+  }
+}
+
+function optionalPositiveInteger(value: string | null): number | null {
+  if (!value) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function requiredPositiveInteger(
+  headers: HeadersReader,
+  name: string,
+): number {
+  const value = headers.get(name);
+  const parsed = Number(value);
+  if (!value || !Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`Invalid or missing ${name} response header`);
+  }
+  return parsed;
+}
+
+export function resolveSpeechSynthesisPlaybackFormat(
+  headers: HeadersReader,
+): SpeechSynthesisPlaybackFormat {
+  const mediaType = (headers.get("content-type") ?? "")
+    .split(";", 1)[0]
+    .trim()
+    .toLowerCase();
+
+  if (mediaType === "audio/mpeg" || mediaType === "audio/mp3") {
+    return { extension: "mp3", pcmS16le: null };
+  }
+  if (mediaType === "audio/wav" || mediaType === "audio/x-wav") {
+    return { extension: "wav", pcmS16le: null };
+  }
+  if (mediaType === "audio/x-pcm") {
+    return {
+      extension: "wav",
+      pcmS16le: {
+        sampleRateHz: requiredPositiveInteger(
+          headers,
+          "x-lumora-audio-sample-rate-hz",
+        ),
+        channels: requiredPositiveInteger(
+          headers,
+          "x-lumora-audio-channels",
+        ),
+      },
+    };
+  }
+  throw new Error(`Unsupported TTS audio type: ${mediaType || "unknown"}`);
+}
+
+function writeAscii(target: Uint8Array, offset: number, value: string): void {
+  for (let index = 0; index < value.length; index += 1) {
+    target[offset + index] = value.charCodeAt(index);
+  }
+}
+
+export function createPcmS16leWavHeader(
+  dataBytes: number,
+  sampleRateHz: number,
+  channels: number,
+): Uint8Array<ArrayBuffer> {
+  const blockAlign = channels * 2;
+  const riffSize = dataBytes + 36;
+  if (
+    !Number.isInteger(dataBytes) ||
+    dataBytes < 0 ||
+    riffSize > 0xffffffff ||
+    !Number.isInteger(sampleRateHz) ||
+    sampleRateHz <= 0 ||
+    !Number.isInteger(channels) ||
+    channels <= 0 ||
+    blockAlign > 0xffff ||
+    sampleRateHz * blockAlign > 0xffffffff
+  ) {
+    throw new Error("Invalid PCM metadata for WAV playback");
+  }
+
+  const header = new Uint8Array(44);
+  const view = new DataView(header.buffer);
+  writeAscii(header, 0, "RIFF");
+  view.setUint32(4, riffSize, true);
+  writeAscii(header, 8, "WAVE");
+  writeAscii(header, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRateHz, true);
+  view.setUint32(28, sampleRateHz * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeAscii(header, 36, "data");
+  view.setUint32(40, dataBytes, true);
+  return header;
+}
+
+export async function requireSpeechSynthesisSuccess(
+  response: Response,
+): Promise<Response> {
+  if (response.ok) return response;
+
+  let code = "synthesis_failed";
+  let message = `Speech synthesis request failed (${response.status})`;
+  try {
+    const payload =
+      (await response.json()) as Partial<SpeechSynthesisErrorPayload>;
+    if (typeof payload.error?.code === "string" && payload.error.code.trim()) {
+      code = payload.error.code;
+    }
+    if (
+      typeof payload.error?.message === "string" &&
+      payload.error.message.trim()
+    ) {
+      message = payload.error.message;
+    }
+  } catch {
+    // Preserve the stable local fallback for malformed proxy/provider errors.
+  }
+
+  throw new SpeechSynthesisApiError(
+    response,
+    code,
+    message,
+    optionalPositiveInteger(response.headers.get("retry-after")),
+  );
+}
+
+export function buildSpeechSynthesisRequestInit(
+  request: SpeechSynthesisRequest,
+  signal?: AbortSignal,
+): RequestInit {
+  return {
+    method: "POST",
+    headers: {
+      Accept: "audio/*",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      ...request,
+      output_format: request.output_format ?? "auto",
+    } satisfies GeneratedSpeechSynthesisRequest),
+    ...(signal ? { signal } : {}),
+  };
+}
+
+export const speechSynthesisApi = {
+  async synthesize(
+    request: SpeechSynthesisRequest,
+    options: SpeechSynthesisRequestOptions = {},
+  ): Promise<Response> {
+    const response = await authService.authFetch(
+      SPEECH_SYNTHESIS_PATH,
+      buildSpeechSynthesisRequestInit(request, options.signal),
+      options.fetchImplementation,
+    );
+    return requireSpeechSynthesisSuccess(response);
+  },
+};

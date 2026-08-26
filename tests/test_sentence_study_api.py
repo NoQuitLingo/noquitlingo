@@ -2,9 +2,11 @@
 Tests for Sentence Study API endpoints (ASL - Adaptive Sentence Learning).
 """
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from httpx import AsyncClient
-from unittest.mock import AsyncMock, patch
 
 
 @pytest.mark.asyncio
@@ -210,30 +212,21 @@ async def test_detect_collocations_with_keyword(client: AsyncClient):
     Test that detect-collocations endpoint correctly parses key_word from LLM response.
     """
 
-    # Mock response from LLM
-    mock_llm_response_content = """
-    [
-        {
-            "text": "sit down",
-            "key_word": "sit",
-            "start_word_idx": 0,
-            "end_word_idx": 1
-        },
-        {
-            "text": "look forward to",
-            "key_word": "look",
-            "start_word_idx": 4,
-            "end_word_idx": 6
-        }
-    ]
-    """
+    # Mock compact plain-text response from the LLM.
+    mock_llm_response_content = "sit down,sit,1\nlook forward to,look,2"
 
     # Patch the shared LLM service abstraction used by SentenceStudyService.
     with patch(
-        "app.services.learning.sentence_study_service.sentence_study_service.llm.create_primary_json_completion",
+        "app.services.learning.sentence_study_service.sentence_study_service.llm.create_primary_chat_completion",
         new_callable=AsyncMock,
     ) as mock_completion:
-        mock_completion.return_value = mock_llm_response_content
+        mock_completion.return_value = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content=mock_llm_response_content)
+                )
+            ]
+        )
 
         response = await client.post(
             "/api/sentence-study/detect-collocations",

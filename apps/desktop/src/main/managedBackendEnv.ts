@@ -69,14 +69,6 @@ function applyDesktopProviderEnv(
     }
   }
 
-  const voice = providerSettings.voice;
-  if (isProviderConfigEnabled(voice)) {
-    const provider = normalizeProviderName(voice?.provider);
-    if (["auto", "edge", "deepgram"].includes(provider)) {
-      env.DEFAULT_TTS_PROVIDER = provider;
-    }
-  }
-
   const ocr = providerSettings.ocr;
   if (isProviderConfigEnabled(ocr)) {
     const provider = normalizeProviderName(ocr?.provider);
@@ -114,6 +106,9 @@ function applyLocalOnlyProviderDefaults(
   env: NodeJS.ProcessEnv,
   providerSettings: DesktopProviderSettings | undefined,
 ): void {
+  // Speech synthesis no longer inherits the broad voice domain. Preserve any
+  // explicit backend override; an absent value uses the backend's Edge default.
+
   if (!isProviderConfigEnabled(providerSettings?.ai)) {
     env.DEEPSEEK_API_KEY = "";
     env.MINIMAX_API_KEY = "";
@@ -122,8 +117,13 @@ function applyLocalOnlyProviderDefaults(
     env.ENABLE_IMAGE_GENERATION = "false";
   }
 
-  if (!isProviderConfigEnabled(providerSettings?.voice)) {
-    env.DEFAULT_TTS_PROVIDER = "disabled";
+  const speechSynthesisProvider = normalizeProviderName(
+    env.SPEECH_SYNTHESIS_PROVIDER,
+  );
+  if (
+    !isProviderConfigEnabled(providerSettings?.voice) &&
+    speechSynthesisProvider !== "deepgram"
+  ) {
     env.DEEPGRAM_API_KEY = "";
   }
 

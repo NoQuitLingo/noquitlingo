@@ -40,6 +40,7 @@ export type LumoraMedia3AudioQueueItem = {
   artworkUrl?: string;
   durationSeconds?: number;
   episodeId: string;
+  startPositionSeconds?: number;
   title?: string;
   uri: string;
 };
@@ -47,7 +48,40 @@ export type LumoraMedia3AudioQueueItem = {
 export type LumoraMedia3AudioAppendQueueResult = {
   appended: boolean;
   mediaItemCount?: number;
-  reason?: 'service_missing' | 'player_missing' | 'empty' | 'error';
+  reason?: "service_missing" | "player_missing" | "empty" | "error";
+};
+
+export type LumoraMedia3PlaybackLedgerEvent = {
+  atElapsedRealtimeMs?: number;
+  atWallClockMs?: number;
+  category?:
+    | "network_timeout"
+    | "network_unavailable"
+    | "http_status"
+    | "decoder"
+    | "source"
+    | "unknown";
+  currentIndex?: number;
+  currentMediaId?: string;
+  durationMs?: number;
+  errorClass?: string;
+  errorCode?: string | number;
+  errorCodeName?: string;
+  errorMessage?: string;
+  isPlaying?: boolean;
+  mediaId?: string;
+  mediaItemCount?: number;
+  nativeRunId?: string;
+  nativeSeq: number;
+  playbackState?: number;
+  playWhenReady?: boolean;
+  positionMs?: number;
+  previousMediaId?: string;
+  reason?: number | string;
+  recoverable?: boolean;
+  sourceGeneration?: number;
+  syncScopeId?: string;
+  type: string;
 };
 
 export type LumoraMedia3AudioPlaybackStatusEvent = {
@@ -70,21 +104,55 @@ export type LumoraMedia3AudioPlaybackStatusEvent = {
 export type LumoraMedia3PodcastProgressAck = {
   syncScopeId: string;
   episodeId: number;
-  fact: 'progress' | 'completion';
+  fact: "progress" | "completion";
   snapshotSeq: number;
 };
 
-export type LumoraMedia3PodcastProgressAckResult = LumoraMedia3PodcastProgressAck & {
-  status: 'acked' | 'already_absent' | 'kept_newer' | 'failed';
-  currentSnapshotSeq?: number;
-  error?: string;
+export type LumoraMedia3PodcastProgressAckResult =
+  LumoraMedia3PodcastProgressAck & {
+    status: "acked" | "already_absent" | "kept_newer" | "failed";
+    currentSnapshotSeq?: number;
+    error?: string;
+  };
+
+export type LumoraMedia3PodcastProgressFact = {
+  fact: "progress";
+  syncScopeId: string;
+  episodeId: number;
+  reason: "playing_checkpoint" | "pause" | "seek" | "release";
+  isPlaying: boolean;
+  replayRunId?: string;
+  startedFromFinished?: boolean;
+  positionSeconds: number;
+  durationSeconds?: number;
+  updatedAtMs: number;
+  nativeRunId: string;
+  snapshotSeq: number;
+  playbackRate?: number;
+  sourceGeneration: number;
+};
+
+export type LumoraMedia3PodcastCompletionFact = {
+  fact: "completion";
+  syncScopeId: string;
+  episodeId: number;
+  reason: "auto_transition" | "item_completed" | "playlist_ended";
+  isPlaying: false;
+  completedAtMs: number;
+  updatedAtMs: number;
+  completedPositionSeconds: number;
+  completedDurationSeconds?: number;
+  nativeRunId: string;
+  snapshotSeq: number;
+  playbackRate?: number;
+  sourceGeneration: number;
 };
 
 export type LumoraMedia3PodcastProgressSnapshot = {
   syncScopeId: string;
   episodeId: number;
-  progress?: Record<string, unknown>;
-  completion?: Record<string, unknown>;
+  progress?: LumoraMedia3PodcastProgressFact;
+  completion?: LumoraMedia3PodcastCompletionFact;
 };
 
 export type LumoraMedia3AudioPlaybackCacheInfo = {
@@ -95,6 +163,69 @@ export type LumoraMedia3AudioPlaybackCacheInfo = {
   error?: string;
   maxSizeBytes: number;
   sizeBytes: number;
+};
+
+export type LumoraMedia3CurrentMetadata = {
+  artist?: string;
+  artworkUrl?: string;
+  durationSeconds?: number;
+  episodeId: string;
+  playbackGeneration?: number;
+  title?: string;
+};
+
+export type LumoraMedia3CurrentMetadataUpdateResult = {
+  updated: boolean;
+  reason?: "updated" | "not_current" | "player_missing";
+};
+
+export type LumoraMedia3AudioStartOptions = {
+  artist?: string;
+  artworkUrl?: string;
+  durationSeconds?: number;
+  emitPcm?: boolean;
+  episodeId?: string;
+  initialFallbackUri?: string;
+  isPlaying?: boolean;
+  playbackRate?: number;
+  playbackGeneration?: number;
+  queue?: LumoraMedia3AudioQueueItem[];
+  replayRunId?: string;
+  startPositionSeconds?: number;
+  startedFromFinished?: boolean;
+  syncScopeId?: string;
+  title?: string;
+  uri: string;
+};
+
+export type LumoraMedia3AudioNativeModuleContract = {
+  ackMedia3PodcastProgressSnapshots: (options: {
+    acks: LumoraMedia3PodcastProgressAck[];
+  }) => Promise<LumoraMedia3PodcastProgressAckResult[]>;
+  ackPlaybackLedgerEvents: (maxSeq: number) => Promise<void>;
+  appendQueue: (options: {
+    queue: LumoraMedia3AudioQueueItem[];
+  }) => Promise<LumoraMedia3AudioAppendQueueResult>;
+  clearPlaybackCache: () => Promise<LumoraMedia3AudioPlaybackCacheInfo>;
+  getPendingMedia3PodcastProgressSnapshots: () => Promise<
+    LumoraMedia3PodcastProgressSnapshot[]
+  >;
+  getPlaybackCacheInfo: () => Promise<LumoraMedia3AudioPlaybackCacheInfo>;
+  getPlaybackLedgerEventsSince: (
+    lastSeq: number,
+  ) => Promise<LumoraMedia3PlaybackLedgerEvent[]>;
+  getStats: () => LumoraMedia3AudioStats;
+  isAvailable: () => boolean;
+  pause: () => void;
+  resume: () => void;
+  seekTo: (seconds: number) => void;
+  setPcmEnabled: (enabled: boolean) => void;
+  setPlaybackRate: (rate: number) => void;
+  updateCurrentMetadata: (
+    metadata: LumoraMedia3CurrentMetadata,
+  ) => Promise<LumoraMedia3CurrentMetadataUpdateResult>;
+  start: (options: LumoraMedia3AudioStartOptions) => Promise<void>;
+  stop: () => Promise<void>;
 };
 
 export type LumoraMedia3AudioModuleEvents = {

@@ -14,7 +14,7 @@ overrides:
   react: "19.2.3"
   react-dom: "19.2.3"
   "@types/react": "19.2.3"
-  "@expo/dom-webview": "56.0.5"
+  "@expo/dom-webview": "57.0.1"
   valibot: "1.4.1"
   use-sync-external-store: "1.1.0"
 
@@ -28,4 +28,6 @@ allowBuilds:
   esbuild: true
 
 patchedDependencies:
+  expo-audio@57.0.4: patches/expo-audio@57.0.4.patch
+  react-native-audio-api@0.13.3: patches/react-native-audio-api@0.13.3.patch
   react-native-css-interop@0.2.6: patches/react-native-css-interop@0.2.6.patch

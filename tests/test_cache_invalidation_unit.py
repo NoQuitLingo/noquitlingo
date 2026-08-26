@@ -22,7 +22,29 @@ async def test_invalidate_learning_mutation_bumps_vocab_review_content(monkeypat
         ("vocab", "u1"),
         ("review", "u1"),
         ("content", "u1"),
+        ("highlight", "u1"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_invalidate_review_study_time_throttles_performance_cache_bumps(
+    monkeypatch,
+):
+    calls = []
+
+    async def _capture_bump(domain, user_id, min_interval_seconds):
+        calls.append((domain, user_id, min_interval_seconds))
+        return 1
+
+    monkeypatch.setattr(
+        cache_invalidation.cache_service,
+        "bump_version_throttled",
+        _capture_bump,
+    )
+
+    await cache_invalidation.invalidate_review_study_time("u1")
+
+    assert calls == [("review", "u1", 45)]
 
 
 @pytest.mark.asyncio
@@ -43,6 +65,7 @@ async def test_invalidate_vocab_only_does_not_bump_review(monkeypatch):
     assert calls == [
         ("vocab", "u1"),
         ("content", "u1"),
+        ("highlight", "u1"),
     ]
 
 
@@ -64,4 +87,5 @@ async def test_invalidate_review_mutation_bumps_vocab_and_review(monkeypatch):
     assert calls == [
         ("vocab", "u1"),
         ("review", "u1"),
+        ("highlight", "u1"),
     ]

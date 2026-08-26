@@ -8,7 +8,10 @@ from app.services.content.reading.book_conversion_service import (
     ensure_local_book_epub,
     is_ebook_converter_available,
 )
-from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
+from app.services.content.reading.local_book_library import (
+    LocalBookFormat,
+    LocalBookRecord,
+)
 
 
 def record(
@@ -50,7 +53,6 @@ def test_ensure_epub_copies_external_epub_to_cache(tmp_path):
 
     filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="",
         timeout_seconds=300,
@@ -74,7 +76,6 @@ def test_ensure_epub_converts_mobi_with_runner(tmp_path):
             title="The Design of Everyday Things",
             record_id="local-book-251b169974f9fe42",
         ),
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=tmp_path / "cache",
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -83,14 +84,14 @@ def test_ensure_epub_converts_mobi_with_runner(tmp_path):
 
     assert filename == "local-cache/the-design-of-everyday-things-251b1699.epub"
     assert calls[0][0][0] == "ebook-convert"
-    assert calls[0][0][2].endswith(
-        "the-design-of-everyday-things-251b1699.epub"
-    )
+    assert calls[0][0][2].endswith("the-design-of-everyday-things-251b1699.epub")
     assert calls[0][1] == 123
 
 
 def test_ensure_epub_rebuilds_cached_output_when_source_changes(tmp_path):
-    item = record(tmp_path, title="Changing Book", record_id="local-book-feedface12345678")
+    item = record(
+        tmp_path, title="Changing Book", record_id="local-book-feedface12345678"
+    )
     cache_dir = tmp_path / "cache"
     outputs = [b"converted-v1", b"converted-v2"]
     calls = []
@@ -102,7 +103,6 @@ def test_ensure_epub_rebuilds_cached_output_when_source_changes(tmp_path):
 
     filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -112,7 +112,6 @@ def test_ensure_epub_rebuilds_cached_output_when_source_changes(tmp_path):
 
     second_filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -145,7 +144,6 @@ def test_ensure_epub_rebuilds_legacy_cache_without_source_fingerprint(tmp_path):
 
     filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -166,7 +164,6 @@ def test_ensure_epub_requires_converter_for_mobi(tmp_path, monkeypatch):
     with pytest.raises(BookConversionError, match="ebook-convert"):
         ensure_local_book_epub(
             record(tmp_path),
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=tmp_path / "cache",
             converter_binary="",
             timeout_seconds=300,
@@ -181,7 +178,6 @@ def test_ensure_epub_missing_source_error_omits_absolute_path(tmp_path):
     with pytest.raises(BookConversionError) as exc_info:
         ensure_local_book_epub(
             item,
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=tmp_path / "cache",
             converter_binary="",
             timeout_seconds=300,
@@ -201,7 +197,6 @@ def test_ensure_epub_converter_error_omits_absolute_path(tmp_path):
     with pytest.raises(BookConversionError) as exc_info:
         ensure_local_book_epub(
             item,
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=tmp_path / "cache",
             converter_binary="ebook-convert",
             timeout_seconds=300,
@@ -212,7 +207,9 @@ def test_ensure_epub_converter_error_omits_absolute_path(tmp_path):
     assert str(source_path) not in str(exc_info.value)
 
 
-def test_converter_availability_uses_configured_binary_without_shell_lookup(monkeypatch):
+def test_converter_availability_uses_configured_binary_without_shell_lookup(
+    monkeypatch,
+):
     def fail_lookup(_name):
         raise AssertionError("configured converter path should skip PATH lookup")
 
@@ -239,3 +236,66 @@ def test_converter_runner_decodes_output_without_windows_locale(monkeypatch):
     assert output == "converted \ufffd"
     assert calls[0][1]["encoding"] == "utf-8"
     assert calls[0][1]["errors"] == "replace"
+
+
+def test_converter_runner_raises_with_captured_output_on_nonzero_exit(monkeypatch):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return type(
+            "Completed",
+            (),
+            {
+                "stdout": "InputFormatPlugin: MOBI Input running",
+                "stderr": "libxkbcommon.so.0: cannot open shared object file",
+                "returncode": 1,
+            },
+        )()
+
+    monkeypatch.setattr(book_conversion_service.subprocess, "run", fake_run)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        book_conversion_service._run_converter(["ebook-convert", "a", "b"], 12)
+
+    assert "exit status 1" in str(exc_info.value)
+    assert "InputFormatPlugin: MOBI Input running" in str(exc_info.value)
+    assert "libxkbcommon.so.0" in str(exc_info.value)
+    assert calls[0][1]["check"] is False
+
+
+def test_failed_conversion_logs_converter_output_but_raises_safe_error(
+    tmp_path,
+    monkeypatch,
+):
+    item = record(tmp_path, fmt="mobi", name="private/book.mobi")
+    cache_dir = tmp_path / "cache"
+
+    def fake_run(_command, **_kwargs):
+        return type(
+            "Completed",
+            (),
+            {
+                "stdout": "InputFormatPlugin: MOBI Input running",
+                "stderr": "libxkbcommon.so.0: cannot open shared object file",
+                "returncode": 1,
+            },
+        )()
+
+    monkeypatch.setattr(book_conversion_service.subprocess, "run", fake_run)
+
+    with pytest.raises(BookConversionError) as exc_info:
+        ensure_local_book_epub(
+            item,
+            converted_epub_dir=cache_dir,
+            converter_binary="ebook-convert",
+            timeout_seconds=300,
+        )
+
+    assert str(exc_info.value) == "ebook-convert failed."
+    assert str(item.primary_path) not in str(exc_info.value)
+    [log_path] = list(cache_dir.glob("*.log"))
+    log = log_path.read_text(encoding="utf-8")
+    assert "exit status 1" in log
+    assert "InputFormatPlugin: MOBI Input running" in log
+    assert "libxkbcommon.so.0" in log

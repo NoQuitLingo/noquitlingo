@@ -1,0 +1,233 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$Version,
+
+    [ValidateSet("linux/amd64", "linux/arm64")]
+    [string]$Platform = "linux/amd64",
+
+    [string]$OutputRoot = "dist/self-host",
+
+    [string]$PreviousManifest,
+
+    [switch]$InitialBaseline,
+
+    [switch]$Force
+)
+
+$ErrorActionPreference = "Stop"
+
+if ($Version -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$') {
+    throw "Version must be SemVer with a v prefix, for example v0.2.0 or v0.2.0-rc.1."
+}
+if ($InitialBaseline -and $PreviousManifest) {
+    throw "Use either -InitialBaseline or -PreviousManifest, not both."
+}
+if (-not $InitialBaseline -and -not $PreviousManifest) {
+    throw "A Release requires -PreviousManifest or -InitialBaseline."
+}
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
+    [IO.Path]::GetFullPath($OutputRoot)
+} else {
+    [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputRoot))
+}
+$runtimeVersionPath = Join-Path $repoRoot "deploy/self-host/runtime-version"
+$minimumLumoraVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
+if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+    throw "deploy/self-host/runtime-version is invalid."
+}
+
+$sourceCommit = (git -C $repoRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') {
+    throw "Unable to resolve an exact Git source commit."
+}
+$dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
+if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
+$sourceDirty = $dirty.Count -gt 0
+if ($sourceDirty) {
+    Write-Warning "Building from a dirty worktree; the manifest will record source_dirty=true."
+}
+
+$headOutput = @(uv run alembic heads)
+if ($LASTEXITCODE -ne 0) { throw "Unable to resolve Alembic head." }
+$headMatches = @($headOutput | ForEach-Object {
+    if ($_ -match '^([0-9A-Za-z_]+)\s+\(head\)') { $Matches[1] }
+})
+if ($headMatches.Count -ne 1) {
+    throw "Single-host Releases require exactly one Alembic head."
+}
+$alembicRevision = $headMatches[0]
+
+$postgresSourceImages = @{
+    "linux/amd64" = "postgres:16-alpine@sha256:6dfa5b099f5fa9290aa16eb857abee8176e4d150156916745fed867335fa93fa"
+    "linux/arm64" = "postgres:16-alpine@sha256:a0e2f138c3483cb0c8a3dab36dce43eadf0224e93d0cf7115f24d8aa305ea33b"
+}
+$postgresRef = ""
+$postgresImageId = ""
+$postgresMajor = 16
+
+if ($PreviousManifest) {
+    $resolvedPreviousManifest = (Resolve-Path -LiteralPath $PreviousManifest).Path
+    $previous = Get-Content -LiteralPath $resolvedPreviousManifest -Raw | ConvertFrom-Json
+    if ($previous.manifest_version -notin @(1, 2)) {
+        throw "Previous manifest uses an unsupported version."
+    }
+    if ($previous.runtime_contract -notin @("self-host-v2", "single-host-v1")) {
+        throw "Previous manifest uses an unsupported runtime contract."
+    }
+    if ([string]$previous.release.platform -ne $Platform) {
+        throw "Previous manifest platform does not match the target platform."
+    }
+    $previousRevision = [string]$previous.database.alembic_revision
+    if ($previousRevision -ne $alembicRevision) {
+        $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
+        uv run python $gate --from-revision $previousRevision --to-revision $alembicRevision
+        if ($LASTEXITCODE -ne 0) { throw "Single-host migration round-trip gate failed." }
+    }
+    $postgresRef = [string]$previous.images.postgres.ref
+    $postgresImageId = [string]$previous.images.postgres.image_id
+    $postgresMajor = [int]$previous.images.postgres.major
+} else {
+    $postgresRef = $postgresSourceImages[$Platform]
+    Write-Host "Loading the initial PostgreSQL runtime for $Platform..."
+    docker pull --platform $Platform $postgresRef
+    if ($LASTEXITCODE -ne 0) { throw "PostgreSQL image pull failed." }
+    $postgresImageId = (docker image inspect --format '{{.Id}}' $postgresRef).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect PostgreSQL image identity." }
+}
+if ($postgresRef -notmatch '^[A-Za-z0-9][A-Za-z0-9._/:@-]*$' -or $postgresImageId -notmatch '^sha256:[0-9a-f]{64}$') {
+    throw "Previous PostgreSQL image metadata is invalid."
+}
+
+$arch = if ($Platform -eq "linux/amd64") { "amd64" } else { "arm64" }
+$platformName = $Platform.Replace("/", "-")
+$releaseName = "lumoralingo-self-host-$Version-$platformName"
+$releaseRoot = Join-Path $resolvedOutputRoot $releaseName
+$imagesRoot = Join-Path $releaseRoot "images"
+$imageTar = Join-Path $imagesRoot "lumoralingo-images-$Version-$platformName.tar"
+$imageArchive = "$imageTar.gz"
+$appTag = "lumoralingo/app:$Version-$arch"
+$gatewayTag = "lumoralingo/gateway:$Version-$arch"
+
+$proxyBuildArgs = @()
+foreach ($proxyName in @("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")) {
+    $proxyValue = [Environment]::GetEnvironmentVariable($proxyName)
+    if (-not [string]::IsNullOrWhiteSpace($proxyValue)) {
+        $proxyBuildArgs += @("--build-arg", "${proxyName}=${proxyValue}")
+    }
+}
+
+if (Test-Path -LiteralPath $releaseRoot) {
+    if (-not $Force) {
+        throw "Release output already exists: $releaseRoot"
+    }
+    Remove-Item -LiteralPath $releaseRoot -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $imagesRoot | Out-Null
+
+Write-Host "Building $appTag for $Platform..."
+docker buildx build `
+    --platform $Platform `
+    --file (Join-Path $repoRoot "Dockerfile") `
+    --target app `
+    --tag $appTag `
+    --label "org.opencontainers.image.version=$Version" `
+    --label "org.opencontainers.image.revision=$sourceCommit" `
+    --build-arg "INSTALL_CONTENT_OCR_LOCAL_CPU=false" `
+    @proxyBuildArgs `
+    --load `
+    $repoRoot
+if ($LASTEXITCODE -ne 0) { throw "App image build failed." }
+
+Write-Host "Building $gatewayTag for $Platform..."
+docker buildx build `
+    --platform $Platform `
+    --file (Join-Path $repoRoot "Dockerfile") `
+    --target gateway `
+    --tag $gatewayTag `
+    --label "org.opencontainers.image.version=$Version" `
+    --label "org.opencontainers.image.revision=$sourceCommit" `
+    @proxyBuildArgs `
+    --load `
+    $repoRoot
+if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }
+
+$appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
+$gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }
+
+Write-Host "Writing the App/Gateway image archive..."
+docker save --output $imageTar $appTag $gatewayTag
+if ($LASTEXITCODE -ne 0) { throw "Image archive creation failed." }
+$sourceStream = [IO.File]::OpenRead($imageTar)
+$destinationStream = [IO.File]::Create($imageArchive)
+$gzipStream = [IO.Compression.GZipStream]::new(
+    $destinationStream,
+    [IO.Compression.CompressionLevel]::SmallestSize
+)
+try {
+    $sourceStream.CopyTo($gzipStream)
+} finally {
+    $gzipStream.Dispose()
+    $destinationStream.Dispose()
+    $sourceStream.Dispose()
+}
+Remove-Item -LiteralPath $imageTar
+
+$utf8NoBom = [Text.UTF8Encoding]::new($false)
+$createdAt = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+$manifest = [ordered]@{
+    manifest_version = 2
+    runtime_contract = "single-host-v1"
+    release = [ordered]@{
+        version = $Version
+        source_commit = $sourceCommit
+        source_dirty = $sourceDirty
+        created_at = $createdAt
+        platform = $Platform
+    }
+    runtime = [ordered]@{
+        minimum_lumora_version = $minimumLumoraVersion
+    }
+    images = [ordered]@{
+        app = [ordered]@{ ref = $appTag; image_id = $appImageId }
+        gateway = [ordered]@{ ref = $gatewayTag; image_id = $gatewayImageId }
+        postgres = [ordered]@{
+            ref = $postgresRef
+            image_id = $postgresImageId
+            major = $postgresMajor
+        }
+    }
+    database = [ordered]@{ alembic_revision = $alembicRevision }
+}
+[IO.File]::WriteAllText(
+    (Join-Path $releaseRoot "release-manifest.json"),
+    (($manifest | ConvertTo-Json -Depth 8) + "`n"),
+    $utf8NoBom
+)
+
+$bootstrap = @(
+    "RUNTIME_CONTRACT=single-host-v1"
+    "MINIMUM_LUMORA_VERSION=$minimumLumoraVersion"
+    "RELEASE_VERSION=$Version"
+    "RELEASE_PLATFORM=$Platform"
+    "APP_IMAGE_REF=$appTag"
+    "APP_IMAGE_ID=$appImageId"
+    "GATEWAY_IMAGE_REF=$gatewayTag"
+    "GATEWAY_IMAGE_ID=$gatewayImageId"
+    "DEFAULT_POSTGRES_IMAGE=$postgresRef"
+    "DEFAULT_POSTGRES_IMAGE_ID=$postgresImageId"
+    "POSTGRES_MAJOR=$postgresMajor"
+    "ALEMBIC_REVISION=$alembicRevision"
+) -join "`n"
+[IO.File]::WriteAllText(
+    (Join-Path $releaseRoot "release-bootstrap.env"),
+    "$bootstrap`n",
+    $utf8NoBom
+)
+
+Write-Host "Release Descriptor: $releaseRoot"
+Write-Host "Image Archive: $imageArchive"

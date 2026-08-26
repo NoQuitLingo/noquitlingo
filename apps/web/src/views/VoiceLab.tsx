@@ -6,6 +6,7 @@ import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";
 
 import TTSPanel from "../components/VoiceLab/TTSPanel";
+import InteractiveTTSPanel from "../components/VoiceLab/InteractiveTTSPanel";
 import STTPanel from "../components/VoiceLab/STTPanel";
 import LivePanel from "../components/VoiceLab/LivePanel";
 import DeepgramStreamingTTS from "../components/VoiceLab/DeepgramStreamingTTS";
@@ -198,20 +199,28 @@ const VoiceLab = () => {
             <div className="space-y-12">
               {/* CONVERSATION LOOP VIEW */}
               {activeTab === "loop" && (
-                <ConversationLoopPanel config={config} />
+                <div className="space-y-12">
+                  <ConversationLoopPanel config={config} />
+                  <section>
+                    <SectionHeader
+                      title="Interactive Speech Synthesis"
+                      icon={Radio}
+                    />
+                    <InteractiveTTSPanel />
+                  </section>
+                  <section>
+                    <SectionHeader
+                      title="Request Speech Synthesis"
+                      icon={Volume2}
+                    />
+                    <TTSToolPanel />
+                  </section>
+                </div>
               )}
 
               {/* GOOGLE VIEW */}
               {activeTab === "google" && (
                 <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <section>
-                    <SectionHeader
-                      title="Text-to-Speech (Multimodal)"
-                      icon={Volume2}
-                    />
-                    <TTSToolPanel config={config} fixedProvider="google" />
-                  </section>
-
                   <section>
                     <SectionHeader
                       title="Speech-to-Text (Multimodal)"
@@ -288,12 +297,6 @@ const VoiceLab = () => {
                             </h3>
                             <STTToolPanel fixedProvider="deepgram" />
                           </div>
-                          <div className="p-6 border border-border rounded-xl bg-surface-raised">
-                            <h3 className="text-xs font-bold uppercase tracking-widest text-action-primary-bg mb-4 border-b border-border/60 pb-2">
-                              REST: Text-to-Speech
-                            </h3>
-                            <TTSToolPanel fixedProvider="deepgram" />
-                          </div>
                         </div>
 
                         <div className="space-y-6">
@@ -313,14 +316,6 @@ const VoiceLab = () => {
               {/* ELEVENLABS VIEW */}
               {activeTab === "elevenlabs" && (
                 <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <section>
-                    <SectionHeader
-                      title="Text-to-Speech (Turbo v2.5)"
-                      icon={Volume2}
-                    />
-                    <TTSToolPanel config={config} fixedProvider="elevenlabs" />
-                  </section>
-
                   <section>
                     <SectionHeader
                       title="Voice Agent (STT + LLM + TTS)"
@@ -352,13 +347,6 @@ const VoiceLab = () => {
               {/* DASHSCOPE VIEW */}
               {activeTab === "dashscope" && (
                 <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <section>
-                    <SectionHeader
-                      title="Text-to-Speech (Qwen3-TTS)"
-                      icon={Volume2}
-                    />
-                    <TTSToolPanel config={config} fixedProvider="dashscope" />
-                  </section>
                   <section>
                     <SectionHeader
                       title="Speech-to-Text (Qwen3-ASR)"

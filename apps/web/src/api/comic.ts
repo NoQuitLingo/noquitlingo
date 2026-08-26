@@ -1,3 +1,5 @@
+import { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
+
 import { apiGet, apiPost, apiPut } from "./auth";
 
 export interface ContentOcrBBox {
@@ -171,13 +173,15 @@ export const postComicActivity = async (
     2,
     "0",
   )}-${String(now.getDate()).padStart(2, "0")}`;
-  return apiPost("/api/content/activity", {
-    source_type: "comic",
-    source_id: sourceId,
-    mode: "reading",
-    local_date: localDate,
-    active_seconds_delta: activeSecondsDelta,
-  }) as Promise<{ status: "ok" }>;
+  return apiPost(
+    "/api/content/activity",
+    buildVisualReadingActivityRequest({
+      sourceType: "comic",
+      sourceId,
+      localDate,
+      activeSecondsDelta,
+    }),
+  ) as Promise<{ status: "ok" }>;
 };
 
 export const getComicOcrStatus = async (

@@ -1,21 +1,24 @@
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ArrowLeft, Brain } from "lucide-react-native";
-import { useRef, useEffect, useCallback } from "react";
-import type { AudioPlayer } from "expo-audio";
-import {
-  playAuthenticatedTts,
-  stopTtsPlayback,
-} from "../../../utils/ttsAudio";
+import { useRef, useEffect, useCallback, useMemo, useState } from "react";
+import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
+import {
+  createFocusedSentenceLearningContextSurface,
+  filterCollocationsByLevel,
+  useCollocationLoader,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import { useWordExplainer } from "../../../hooks/useWordExplainer";
 import { useMobileReviewQueue } from "../hooks/useMobileReviewQueue";
+import { useFocusedLearningContextSource } from "../../../learningContext/useFocusedLearningContextSource";
 import {
   SentenceReviewActions,
   SentenceReviewCard,
@@ -25,14 +28,40 @@ import {
 
 export default function ReviewScreen() {
   const router = useRouter();
-  const { 
-    queue, loading, currentItem, currentIndex, stats,
-    handleRating, handleUndoRedo, undoState,
-    refreshQueue, startRandomReview, isRandomMode, isSubmitting,
-    showContext, toggleContext, contextData, loadingContext,
-    showHelpPanel, helpContent, helpStage, isLoadingHelp,
-    handleForgot, handleHelpResponse, handleSkipHelp
-  } = useMobileReviewQueue();
+  const [isScreenFocused, setIsScreenFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => setIsScreenFocused(false);
+    }, []),
+  );
+  const {
+    queue,
+    loading,
+    currentItem,
+    currentIndex,
+    stats,
+    handleAction,
+    handleNext,
+    selectedAction,
+    submissionError,
+    ensureForgotBeforeAnswerHelp,
+    refreshQueue,
+    startRandomReview,
+    isSubmitting,
+    showContext,
+    toggleContext,
+    contextData,
+    loadingContext,
+    showHelpPanel,
+    helpContent,
+    helpStage,
+    isLoadingHelp,
+    handleForgot,
+    handleHelpResponse,
+    handleSkipHelp,
+    recordReviewInteraction,
+  } = useMobileReviewQueue({ activityEnabled: isScreenFocused });
 
   const {
     selectedWord,
@@ -46,14 +75,72 @@ export default function ReviewScreen() {
     generatedImage,
     isGeneratingImage,
     imagePrompt,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generateImage,
   } = useWordExplainer();
+  const reviewLearningContextSurface = useMemo(
+    () =>
+      currentItem?.sentence_text
+        ? createFocusedSentenceLearningContextSurface({
+            id: "mobile:sentence-review",
+            platform: "mobile",
+            kind: "review",
+            title: "Sentence Review",
+            priority: 50,
+            resource: {
+              type: "review_set",
+              id: currentItem.source_id || String(currentItem.id),
+              sourceId: String(currentItem.id),
+            },
+            sentences: [{ index: 0, text: currentItem.sentence_text }],
+            currentSentenceIndex: 0,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceIndex: 0,
+                  sentenceText: currentItem.sentence_text,
+                  sourceId: currentItem.source_id,
+                }
+              : undefined,
+          })
+        : null,
+    [currentItem, selectedWord],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:sentence-review",
+    reviewLearningContextSurface
+      ? {
+          surface: reviewLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${currentItem?.id || ""}:${selectedWord || ""}`,
+        }
+      : null,
+  );
 
   // Settings
-  const { autoPronounce } = useSettingsStore();
+  const { autoPronounce, collocationDisplayLevel } = useSettingsStore();
+  const { getCollocations, loadCollocations } = useCollocationLoader({
+    prefetchAhead: 1,
+  });
+  const currentCollocations = useMemo(
+    () =>
+      filterCollocationsByLevel(
+        getCollocations(currentItem?.sentence_text || "") || [],
+        collocationDisplayLevel || "core",
+      ),
+    [collocationDisplayLevel, currentItem?.sentence_text, getCollocations],
+  );
+
+  useEffect(() => {
+    if (!currentItem?.sentence_text) return;
+    void loadCollocations([currentItem.sentence_text]);
+  }, [currentItem?.sentence_text, loadCollocations]);
 
   const backToReviewHub = useCallback(() => {
     if (router.canGoBack()) {
@@ -64,18 +151,44 @@ export default function ReviewScreen() {
   }, [router]);
 
   // Audio Logic
-  const soundRef = useRef<AudioPlayer | null>(null);
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
 
   const playAudio = useCallback(async (text: string) => {
     try {
-      soundRef.current = await playAuthenticatedTts(
-        text,
-        soundRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       console.error("Failed to play audio", e);
     }
   }, []);
+
+  const openReviewLookup = useCallback(
+    async (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
+      if (!currentItem) return;
+      const persisted = await ensureForgotBeforeAnswerHelp();
+      if (!persisted) return;
+      const resourceId = currentItem.source_id || String(currentItem.id);
+      openLookup({
+        text: word,
+        sentence,
+        sceneKind: "review",
+        source: {
+          sourceType: "review",
+          resourceId,
+          sourceId: `review:${currentItem.id}`,
+          sourceTitle: currentItem.source_title || null,
+          chapterTitle: currentItem.chapter_title || null,
+        },
+        location: { sentenceIndex: 0 },
+        contextWindow: [{ text: sentence, index: 0 }],
+        lookupOrigin,
+      });
+    },
+    [currentItem, ensureForgotBeforeAnswerHelp, openLookup],
+  );
 
   const handleDictionaryMarkAsKnown = useCallback((_word: string) => {}, []);
   const handleDictionaryAddToReview = useCallback((_word: string) => {}, []);
@@ -89,8 +202,7 @@ export default function ReviewScreen() {
 
   useEffect(() => {
     return () => {
-      void stopTtsPlayback(soundRef.current);
-      soundRef.current = null;
+      void ttsSessionRef.current?.stop();
     };
   }, []);
 
@@ -131,6 +243,7 @@ export default function ReviewScreen() {
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
+      onTouchStart={recordReviewInteraction}
     >
       {/* Header */}
       <View
@@ -150,9 +263,11 @@ export default function ReviewScreen() {
           <View className="flex-row items-center gap-2">
             <Brain size={14} color={colorTokens.text.primary} />
             <View>
-              <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">Review Queue</Text>
+              <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">
+                Review Queue
+              </Text>
               <Text className="text-text-muted text-[10px] uppercase tracking-wide">
-                 {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
+                {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
               </Text>
             </View>
           </View>
@@ -170,20 +285,38 @@ export default function ReviewScreen() {
         helpStage={helpStage}
         isLoadingHelp={isLoadingHelp}
         loadingContext={loadingContext}
-        undoMode={undoState?.mode ?? null}
-        undoDisabled={isRandomMode || !undoState || isSubmitting}
-        onWordClick={handleWordClick}
+        collocations={currentCollocations}
+        onWordClick={openReviewLookup}
         onPlayAudio={playAudio}
         onToggleContext={toggleContext}
-        onUndoRedo={handleUndoRedo}
         onRefresh={refreshQueue}
       />
 
+      {submissionError ? (
+        <View
+          className="mx-4 mt-2 rounded-xl border px-4 py-3"
+          style={nativeWindFallbacks.dangerSoft}
+        >
+          <Text className="text-sm text-status-error-fg">
+            Review action failed. Please try again.
+          </Text>
+        </View>
+      ) : null}
+
       <SentenceReviewActions
         showHelpPanel={showHelpPanel}
+        selectedAction={selectedAction}
+        isSubmitting={isSubmitting}
         onForgot={handleForgot}
-        onRemembered={() => handleRating(3)}
-        onEasy={() => handleRating(5)}
+        onRemembered={() => {
+          if (selectedAction === "forgot") return;
+          void handleAction("remembered");
+        }}
+        onEasy={() => {
+          if (selectedAction === "forgot") return;
+          void handleAction("easy");
+        }}
+        onNext={handleNext}
         onHelpResponse={handleHelpResponse}
         onSkipHelp={handleSkipHelp}
       />
@@ -205,13 +338,16 @@ export default function ReviewScreen() {
         onGenerateImage={generateImage}
         onMarkAsKnown={handleDictionaryMarkAsKnown}
         onAddToReview={handleDictionaryAddToReview}
+        showVocabularyActions={false}
         onPlayAudio={playAudio}
+        onUserActivity={recordReviewInteraction}
         onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+          openReviewLookup(term, currentSentenceContext || term, origin)
         }
         currentSentenceContext={currentSentenceContext}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
-
     </SafeAreaView>
   );
 }

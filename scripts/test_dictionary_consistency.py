@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 """
-Test script to compare SQLite dictionary results with legacy MDX loading.
+Test script to compare SQLite dictionary results with a raw MDX build input.
 
 This script validates that the SQLite-based dictionary returns the same
-results as the legacy in-memory MDX approach.
+results as an offline parse of its source MDX file.
 
 Usage:
-    uv run python scripts/test_dictionary_consistency.py
+    uv run --extra dictionary-build python scripts/test_dictionary_consistency.py
 """
 
 import sqlite3
 import time
 from pathlib import Path
 
-try:
-    from readmdict import MDX
-except ImportError:
-    print("Error: readmdict not installed. Run: uv sync --extra dictionary")
-    exit(1)
+from lumoralingo_dictionary.importers.mdict import iter_mdx_items
 
 DICT_BASE_DIR = Path("resources/dictionaries")
 
@@ -46,14 +42,13 @@ TEST_WORDS = [
 ]
 
 
-def load_legacy_mdx(mdx_path: Path) -> dict:
-    """Load MDX file into memory (legacy approach)."""
-    print(f"  Loading legacy MDX: {mdx_path.name}...")
+def load_source_mdx(mdx_path: Path) -> dict:
+    """Load the raw MDX build input into memory for comparison."""
+    print(f"  Loading source MDX: {mdx_path.name}...")
     start = time.time()
-    mdx = MDX(str(mdx_path))
 
     cache = {}
-    for key, value in mdx.items():
+    for key, value in iter_mdx_items(mdx_path):
         try:
             word = key.decode("utf-8").strip()
             cache[word] = value
@@ -71,8 +66,8 @@ def load_sqlite_db(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
-def lookup_legacy(word: str, cache: dict) -> bytes | None:
-    """Look up word in legacy cache."""
+def lookup_source(word: str, cache: dict) -> bytes | None:
+    """Look up a word in the raw-source comparison cache."""
     for w in [word, word.lower(), word.title(), word.upper()]:
         if w in cache:
             return cache[w]
@@ -92,13 +87,13 @@ def lookup_sqlite(word: str, conn: sqlite3.Connection) -> bytes | None:
     return None
 
 
-def compare_results(legacy_result: bytes | None, sqlite_result: bytes | None) -> bool:
+def compare_results(source_result: bytes | None, sqlite_result: bytes | None) -> bool:
     """Compare two results for equality."""
-    if legacy_result is None and sqlite_result is None:
+    if source_result is None and sqlite_result is None:
         return True
-    if legacy_result is None or sqlite_result is None:
+    if source_result is None or sqlite_result is None:
         return False
-    return legacy_result == sqlite_result
+    return source_result == sqlite_result
 
 
 def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
@@ -110,7 +105,7 @@ def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
         return 0, 0, []
 
     # Load both versions
-    legacy_cache = load_legacy_mdx(mdx_path)
+    source_cache = load_source_mdx(mdx_path)
     sqlite_conn = load_sqlite_db(db_path)
 
     passed = 0
@@ -120,13 +115,13 @@ def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
     print(f"\n  Testing {len(TEST_WORDS)} words...")
 
     for word in TEST_WORDS:
-        legacy_result = lookup_legacy(word, legacy_cache)
+        source_result = lookup_source(word, source_cache)
         sqlite_result = lookup_sqlite(word, sqlite_conn)
 
-        if compare_results(legacy_result, sqlite_result):
+        if compare_results(source_result, sqlite_result):
             passed += 1
             status = (
-                "[OK]" if legacy_result else "[-]"
+                "[OK]" if source_result else "[-]"
             )  # [-] = both None (word not found)
         else:
             failed += 1
@@ -134,9 +129,9 @@ def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
             failures.append(
                 {
                     "word": word,
-                    "legacy_found": legacy_result is not None,
+                    "source_found": source_result is not None,
                     "sqlite_found": sqlite_result is not None,
-                    "legacy_len": len(legacy_result) if legacy_result else 0,
+                    "source_len": len(source_result) if source_result else 0,
                     "sqlite_len": len(sqlite_result) if sqlite_result else 0,
                 }
             )
@@ -149,7 +144,7 @@ def test_dictionary(mdx_path: Path) -> tuple[int, int, list]:
 
 def main():
     print("=" * 60)
-    print("Dictionary Consistency Test: SQLite vs Legacy MDX")
+    print("Dictionary Consistency Test: SQLite vs Raw MDX Source")
     print("=" * 60)
 
     if not DICT_BASE_DIR.exists():
@@ -190,7 +185,7 @@ def main():
         print("\nFailures:")
         for f in all_failures:
             print(
-                f"  - {f['word']}: legacy={f['legacy_found']} ({f['legacy_len']}B), "
+                f"  - {f['word']}: source={f['source_found']} ({f['source_len']}B), "
                 f"sqlite={f['sqlite_found']} ({f['sqlite_len']}B)"
             )
 

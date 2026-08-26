@@ -1,6 +1,7 @@
 import type { AudioMetadata } from "expo-audio";
 import type { PodcastEpisode } from "@lumoralingo/api";
 
+import { resolvePodcastArtworkDescriptor } from "../features/podcast/podcastArtworkMetadata";
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
@@ -10,8 +11,25 @@ const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
   author?: string | null;
-  feed?: {
+  artwork?: {
     image_url?: string | null;
+    thumbnail_url?: string | null;
+  } | null;
+  cover?: {
+    image_url?: string | null;
+    thumbnail_url?: string | null;
+  } | null;
+  feed?: {
+    artwork?: {
+      image_url?: string | null;
+      thumbnail_url?: string | null;
+    } | null;
+    cover?: {
+      image_url?: string | null;
+      thumbnail_url?: string | null;
+    } | null;
+    image_url?: string | null;
+    thumbnail_url?: string | null;
     title?: string | null;
   } | null;
   feed_title?: string | null;
@@ -39,6 +57,21 @@ export function cleanMetadataText(value?: string | null) {
   return trimmed || undefined;
 }
 
+export function withPodcastChannelTitle(
+  episode: PodcastEpisode,
+  channelTitle?: string | null,
+): PodcastEpisode {
+  const richEpisode = episode as PodcastEpisodeMetadata;
+  if (cleanMetadataText(richEpisode.feed_title)) {
+    return episode;
+  }
+
+  const normalizedChannelTitle = cleanMetadataText(channelTitle);
+  return normalizedChannelTitle
+    ? { ...episode, feed_title: normalizedChannelTitle }
+    : episode;
+}
+
 export function normalizeLockScreenArtworkUrl(value?: string | null) {
   const trimmed = value?.trim();
   if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
@@ -54,23 +87,21 @@ function getPositiveFiniteSeconds(value: unknown) {
 
 export function buildPodcastMetadataFingerprint(episode: PodcastEpisode) {
   const richEpisode = episode as PodcastEpisodeMetadata;
+  const artwork = resolvePodcastArtworkDescriptor(episode);
   return JSON.stringify([
     cleanMetadataText(richEpisode.title) || "",
     cleanMetadataText(richEpisode.feed_title) || "",
     cleanMetadataText(richEpisode.podcast_title) || "",
     cleanMetadataText(richEpisode.feed?.title) || "",
     cleanMetadataText(richEpisode.author) || "",
-    normalizeLockScreenArtworkUrl(cleanMetadataText(richEpisode.image_url)) || "",
-    normalizeLockScreenArtworkUrl(cleanMetadataText(richEpisode.feed?.image_url)) || "",
+    artwork.primaryUrl || "",
+    ...artwork.displayUrls,
   ]);
 }
 
 export function buildLockScreenMetadata(episode: PodcastEpisode): AudioMetadata {
   const richEpisode = episode as PodcastEpisodeMetadata;
-  const artworkUrl = normalizeLockScreenArtworkUrl(
-    cleanMetadataText(richEpisode.image_url) ||
-      cleanMetadataText(richEpisode.feed?.image_url),
-  );
+  const artworkUrl = resolvePodcastArtworkDescriptor(episode).primaryUrl;
   const metadata: AudioMetadata = {
     albumTitle: "Podcast",
     artist:
@@ -98,10 +129,7 @@ export function buildMedia3PodcastMetadata(episode: PodcastEpisode) {
       cleanMetadataText(richEpisode.feed?.title) ||
       cleanMetadataText(richEpisode.author) ||
       DEFAULT_PODCAST_ARTIST,
-    artworkUrl: normalizeLockScreenArtworkUrl(
-      cleanMetadataText(richEpisode.image_url) ||
-        cleanMetadataText(richEpisode.feed?.image_url),
-    ),
+    artworkUrl: resolvePodcastArtworkDescriptor(episode).primaryUrl,
     durationSeconds: getPositiveFiniteSeconds(episode.duration_seconds),
     title: cleanMetadataText(richEpisode.title) || "Podcast Episode",
   };

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import vm from "node:vm";
 
 const desktopRoot = resolve(import.meta.dirname, "..");
 
@@ -13,6 +14,59 @@ const windowFrameSource = readSource("src/main/windowFrame.ts");
 const scrollbarCss = rendererPolishSource.match(
   /:root \{\s*scrollbar-color:[\s\S]*?::-webkit-scrollbar-thumb:hover \{[\s\S]*?\n  \}/,
 )?.[0];
+const polishScript = rendererPolishSource.match(
+  /const DESKTOP_POLISH_SCRIPT = `([\s\S]*?)`;/,
+)?.[1];
+
+function runMacPolish({ hasMergedNav }) {
+  assert.ok(polishScript, "desktop polish script should be extractable");
+  const rootStyle = {};
+  const cssProperties = new Map();
+  let createdElements = 0;
+  const mergedNav = hasMergedNav
+    ? { getClientRects: () => [{ width: 800, height: 61 }] }
+    : null;
+  const context = {
+    MutationObserver: class {
+      observe() {}
+    },
+    navigator: { platform: "MacIntel" },
+    document: {
+      body: { appendChild() {} },
+      createElement() {
+        createdElements += 1;
+        return {};
+      },
+      documentElement: {
+        classList: { toggle() {} },
+        style: {
+          setProperty(name, value) {
+            cssProperties.set(name, value);
+          },
+        },
+      },
+      getElementById(id) {
+        return id === "root" ? { style: rootStyle } : null;
+      },
+      querySelector() {
+        return mergedNav;
+      },
+    },
+    window: {
+      addEventListener() {},
+      getComputedStyle: () => ({ display: "block" }),
+      lumoraDesktop: {
+        platform: "darwin",
+        minimizeWindow: async () => true,
+        toggleMaximizeWindow: async () => true,
+        closeWindow: async () => true,
+      },
+    },
+  };
+
+  vm.runInNewContext(polishScript, context);
+  return { createdElements, cssProperties, rootStyle };
+}
 
 assert.doesNotMatch(
   rendererPolishSource,
@@ -83,6 +137,35 @@ assert.match(
   windowFrameSource,
   /backgroundColor:\s*desktopColorTokens\.surfaceCanvas/,
   "desktop window background should use the same generated surface token as the renderer fallback",
+);
+
+const standaloneMacRoute = runMacPolish({ hasMergedNav: false });
+assert.equal(
+  standaloneMacRoute.rootStyle.top,
+  "40px",
+  "macOS routes without a merged nav should reserve native traffic-light height",
+);
+assert.equal(
+  standaloneMacRoute.cssProperties.get("--lumoralingo-titlebar-height"),
+  "40px",
+  "macOS standalone routes should publish the shared titlebar inset",
+);
+assert.equal(
+  standaloneMacRoute.createdElements,
+  0,
+  "macOS should not create the custom fallback titlebar",
+);
+
+const mergedMacRoute = runMacPolish({ hasMergedNav: true });
+assert.equal(
+  mergedMacRoute.rootStyle.top,
+  "0px",
+  "a merged macOS React titlebar should own its own vertical space",
+);
+assert.equal(
+  mergedMacRoute.createdElements,
+  0,
+  "a merged macOS titlebar should continue using native traffic lights only",
 );
 
 process.stdout.write("Desktop renderer polish style guardrails passed.\n");

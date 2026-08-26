@@ -541,9 +541,17 @@ class AudiobookProvider(BaseContentProvider):
                         book_path, metadata
                     )
 
+                    canonical_id_raw = metadata.get("canonical_id")
+                    canonical_id = (
+                        canonical_id_raw.strip()
+                        if isinstance(canonical_id_raw, str)
+                        and canonical_id_raw.strip()
+                        else None
+                    )
                     books.append(
                         {
                             "id": book_path.name,
+                            "canonical_id": canonical_id,
                             "title": metadata.get("title", book_path.name),
                             "author": metadata.get("author"),
                             "description": metadata.get("description"),

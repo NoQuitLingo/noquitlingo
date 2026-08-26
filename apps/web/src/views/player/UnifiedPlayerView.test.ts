@@ -1,17 +1,40 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildPlayerLookupSourceMeta,
   getDeferredCollocationLoadDelayMs,
+  getPlayerCollocationDemandRanges,
   normalizePlayerLookupKeyWord,
   resolveSentenceNavigationAnchorIndex,
   shouldAutoPlayUnifiedPlayer,
-  WORD_INSPECTOR_SHELL_CLASSNAME,
 } from "./UnifiedPlayerView";
 
-describe("UnifiedPlayerView word inspector layering", () => {
-  it("keeps the inspector shell above the study basket drawer", () => {
-    expect(WORD_INSPECTOR_SHELL_CLASSNAME).toContain("z-[70]");
-    expect(WORD_INSPECTOR_SHELL_CLASSNAME).not.toContain("z-30");
+describe("getPlayerCollocationDemandRanges", () => {
+  it("ignores manual transcript scrolling during Podcast Intensive playback", () => {
+    expect(
+      getPlayerCollocationDemandRanges({
+        activeSegmentIndex: 50,
+        focusListening: true,
+        segmentsLength: 100,
+        sourceType: "podcast",
+        transcriptVisibleRange: { start: 0, end: 10 },
+      }),
+    ).toEqual([{ start: 48, end: 53 }]);
+  });
+
+  it("keeps viewport demand for reading-style playback surfaces", () => {
+    expect(
+      getPlayerCollocationDemandRanges({
+        activeSegmentIndex: 50,
+        focusListening: false,
+        segmentsLength: 100,
+        sourceType: "audiobook",
+        transcriptVisibleRange: { start: 0, end: 10 },
+      }),
+    ).toEqual([
+      { start: 0, end: 10 },
+      { start: 38, end: 63 },
+    ]);
   });
 });
 
@@ -59,11 +82,33 @@ describe("normalizePlayerLookupKeyWord", () => {
   });
 });
 
+describe("buildPlayerLookupSourceMeta", () => {
+  it("carries the podcast episode title into vocabulary lookup logging", () => {
+    expect(
+      buildPlayerLookupSourceMeta({
+        sourceType: "podcast",
+        sourceId: "podcast:22318:312",
+        sourceTitle: "  The Knowledge Project  ",
+      }),
+    ).toEqual({
+      sourceType: "podcast",
+      sourceId: "podcast:22318:312",
+      sourceTitle: "The Knowledge Project",
+    });
+  });
+});
+
 describe("resolveSentenceNavigationAnchorIndex", () => {
   const segments = [
     { index: 0, text: "One", sentences: ["One"], startTime: 30, endTime: 36 },
     { index: 1, text: "Two", sentences: ["Two"], startTime: 79, endTime: 84 },
-    { index: 2, text: "Three", sentences: ["Three"], startTime: 85, endTime: 90 },
+    {
+      index: 2,
+      text: "Three",
+      sentences: ["Three"],
+      startTime: 85,
+      endTime: 90,
+    },
   ];
 
   it("uses the seek target segment instead of a stale keyboard navigation anchor", () => {

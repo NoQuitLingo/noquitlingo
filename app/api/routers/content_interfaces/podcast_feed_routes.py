@@ -1,8 +1,10 @@
+import asyncio
 import json
-from typing import List, Literal, Optional
+import logging
+from typing import Annotated, List, Literal, NoReturn, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -16,14 +18,38 @@ from app.models.content.podcast_schemas import (
     FavoriteToggleResponse,
     FeedDetailResponse,
     FeedResponse,
-    ItunesSearchResult,
     OPMLImportResult,
+    PodcastArtworkResource,
+    PodcastDiscoveryCategory,
+    PodcastDiscoveryEntry,
     PreviewRequest,
     SubscribeRequest,
 )
+from app.services.content.podcast.discovery.categories import (
+    PRODUCT_PODCAST_CATEGORIES,
+    normalize_category_slug,
+)
+from app.services.content.podcast.discovery.models import (
+    PodcastDiscoveryEntry as DiscoveryEntry,
+    PodcastSearchQuery,
+    PodcastTrendingQuery,
+)
+from app.services.content.podcast.discovery.policy import (
+    get_podcast_discovery_runtime_config,
+    podcast_discovery_policy_resolver,
+)
+from app.services.content.podcast.discovery.provider import (
+    DiscoveryError,
+    DiscoveryRateLimited,
+)
+from app.services.content.podcast.discovery.service import podcast_discovery_service
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
+    PODCAST_ARTWORK_VARIANT_SIZES,
+    get_cached_podcast_artwork_asset,
+    get_episode_artwork_fallback_feed_id,
+    get_or_create_podcast_artwork_variant,
     get_podcast_artwork_asset,
 )
 from app.services.desktop_local_mutation_service import (
@@ -31,15 +57,25 @@ from app.services.desktop_local_mutation_service import (
 )
 
 from .podcast_common import (
-    PODCAST_CATEGORIES,
     build_feed_detail_response,
     build_feed_artwork,
     proxy_image,
+    sign_discovery_artwork_thumb_url,
+    verify_discovery_artwork_thumb_token,
     verify_signed_url,
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL = "no-store"
+# Media3 1.10.1's default bitmap loader currently uses an approximately
+# eight-second connect/read budget. Reserve time for the redirect/fallback
+# request and return the feed cover before the native request expires.
+PODCAST_ARTWORK_NATIVE_REQUEST_TIMEOUT_SECONDS = 8.0
+PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS = max(
+    PODCAST_ARTWORK_NATIVE_REQUEST_TIMEOUT_SECONDS - 3.0,
+    0.5,
+)
 
 
 def _podcast_artwork_unavailable_response() -> Response:
@@ -53,12 +89,80 @@ def _feed_payload(feed: FeedResponse) -> dict:
     return feed.model_dump(mode="json")
 
 
+def _discovery_entry_response(
+    entry: DiscoveryEntry,
+    *,
+    include_backend_artwork: bool = False,
+) -> PodcastDiscoveryEntry:
+    categories = [
+        PodcastDiscoveryCategory(slug=category.slug, name=category.name)
+        for category in entry.categories
+    ]
+    artwork = None
+    if include_backend_artwork and entry.artwork_url:
+        token = sign_discovery_artwork_thumb_url(entry.artwork_url)
+        if token:
+            artwork = PodcastArtworkResource(
+                thumbnail_url=f"/api/podcast/discovery/artwork?token={token}",
+                image_url=entry.artwork_url,
+            )
+    return PodcastDiscoveryEntry(
+        title=entry.title,
+        rss_url=entry.rss_url,
+        author=entry.author,
+        artwork_url=entry.artwork_url,
+        artwork=artwork,
+        description=entry.description,
+        categories=categories,
+        language=entry.language,
+        episode_count=entry.episode_count,
+        explicit=entry.explicit,
+        is_subscribed=entry.is_subscribed,
+        itunes_id=entry.itunes_id,
+        genre=categories[0].name if categories else None,
+    )
+
+
+def _raise_discovery_http_error(error: DiscoveryError) -> NoReturn:
+    status_code = 429 if isinstance(error, DiscoveryRateLimited) else 503
+    headers = None
+    if error.retry_after is not None:
+        headers = {"Retry-After": str(error.retry_after)}
+    raise HTTPException(
+        status_code=status_code,
+        detail=error.to_detail(),
+        headers=headers,
+    ) from error
+
+
 @router.get("/proxy/image")
 async def proxy_external_image(token: str):
     url = verify_signed_url(token)
     if not url:
         raise HTTPException(status_code=400, detail="Invalid or expired token")
     return await proxy_image(url, filename="artwork.jpg")
+
+
+@router.get("/discovery/artwork")
+async def get_discovery_artwork(
+    token: Annotated[str, Query(min_length=1, max_length=6144)],
+):
+    source_url = verify_discovery_artwork_thumb_token(token)
+    if not source_url:
+        return _podcast_artwork_unavailable_response()
+
+    result = await get_or_create_podcast_artwork_variant(
+        source_url,
+        variant="thumb",
+    )
+    if result is None:
+        return _podcast_artwork_unavailable_response()
+    image_data, content_type = result
+    return Response(
+        content=image_data,
+        media_type=content_type,
+        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
+    )
 
 
 @router.get("/feed/{feed_id}/image")
@@ -99,20 +203,94 @@ async def get_feed_artwork(
     )
 
 
+async def _get_episode_artwork_with_client_budget(
+    episode_id: int,
+    variant: str,
+    db: AsyncSession,
+) -> tuple[bytes, str] | None:
+    try:
+        async with asyncio.timeout(PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS):
+            return await get_podcast_artwork_asset(
+                db,
+                scope="episode",
+                scope_id=episode_id,
+                variant=variant,
+            )
+    except TimeoutError:
+        logger.info(
+            "Podcast episode artwork exceeded native client budget: episode_id=%s variant=%s budget_seconds=%.1f",
+            episode_id,
+            variant,
+            PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS,
+        )
+        return None
+
+
 @router.get("/episode/{episode_id}/artwork")
 async def get_episode_artwork(
     episode_id: int,
     variant: str = "thumb",
     db: AsyncSession = Depends(get_db),
 ):
-    result = await get_podcast_artwork_asset(
+    if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
+        return _podcast_artwork_unavailable_response()
+
+    result = await _get_episode_artwork_with_client_budget(
+        episode_id,
+        variant,
         db,
-        scope="episode",
-        scope_id=episode_id,
-        variant=variant,
     )
     if result is None:
-        return _podcast_artwork_unavailable_response()
+        fallback_feed_id = await get_episode_artwork_fallback_feed_id(db, episode_id)
+        if fallback_feed_id is None:
+            return _podcast_artwork_unavailable_response()
+
+        # Feed thumb prewarm normally makes this a hot file read. Returning the
+        # bytes from this request avoids spending another client timeout on a
+        # second HTTP hop. If the file is not ready yet, retain the existing
+        # redirect so the feed endpoint can finish generation independently.
+        try:
+            fallback_result = await get_cached_podcast_artwork_asset(
+                db,
+                scope="feed",
+                scope_id=fallback_feed_id,
+                variant=variant,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Podcast feed artwork cache-only fallback failed: feed_id=%s error_type=%s",
+                fallback_feed_id,
+                type(exc).__name__,
+            )
+            fallback_result = None
+        if fallback_result is not None:
+            logger.info(
+                "Podcast episode artwork fallback selected: episode_id=%s feed_id=%s mode=cached_feed variant=%s",
+                episode_id,
+                fallback_feed_id,
+                variant,
+            )
+            image_data, content_type = fallback_result
+            return Response(
+                content=image_data,
+                media_type=content_type,
+                # Do not cache feed bytes under the episode URL: a later
+                # request must be able to promote a newly generated episode
+                # cover instead of serving this fallback for seven days.
+                headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
+            )
+
+        logger.info(
+            "Podcast episode artwork fallback selected: episode_id=%s feed_id=%s mode=feed_endpoint variant=%s",
+            episode_id,
+            fallback_feed_id,
+            variant,
+        )
+        return RedirectResponse(
+            url=(f"/api/podcast/feed/{fallback_feed_id}/artwork?variant={variant}"),
+            status_code=307,
+            headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
+        )
     image_data, content_type = result
     return Response(
         content=image_data,
@@ -123,25 +301,46 @@ async def get_episode_artwork(
 
 @router.get("/search")
 async def search_podcasts(
-    q: str,
-    limit: int = 20,
-    country: str = "US",
+    q: Annotated[str, Query(min_length=1, max_length=300)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    country: Annotated[str, Query(min_length=2, max_length=2)] = "US",
+    category: Annotated[Optional[str], Query(max_length=80)] = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> List[ItunesSearchResult]:
-    results = await podcast_service.search_itunes(
-        db,
-        q,
-        user_id,
-        limit=limit,
-        country=country,
-    )
-    return [ItunesSearchResult(**item) for item in results]
+) -> List[PodcastDiscoveryEntry]:
+    try:
+        normalized_query = q.strip()
+        if not normalized_query:
+            raise ValueError("Podcast search query cannot be empty")
+        category_slug = normalize_category_slug(category)
+        policy = await podcast_discovery_policy_resolver.resolve(db, user_id)
+        runtime = get_podcast_discovery_runtime_config()
+        results = await podcast_discovery_service.search(
+            db,
+            user_id,
+            policy,
+            PodcastSearchQuery(
+                query=normalized_query,
+                limit=min(limit, runtime.max_results),
+                category_slug=category_slug,
+                allowed_languages=policy.allowed_languages,
+                allow_explicit=policy.allow_explicit,
+                country=country.upper(),
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DiscoveryError as exc:
+        _raise_discovery_http_error(exc)
+    return [_discovery_entry_response(item) for item in results]
 
 
 @router.get("/categories")
 async def get_categories() -> List[Category]:
-    return PODCAST_CATEGORIES
+    return [
+        Category(slug=category.slug, id=category.slug, name=category.name)
+        for category in PRODUCT_PODCAST_CATEGORIES
+    ]
 
 
 @router.post("/preview")
@@ -162,18 +361,36 @@ async def preview_podcast(
 
 @router.get("/trending")
 async def get_trending_podcasts(
-    category: Optional[str] = None,
-    limit: int = 20,
+    category: Annotated[Optional[str], Query(max_length=80)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    country: Annotated[str, Query(min_length=2, max_length=2)] = "US",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> List[ItunesSearchResult]:
-    results = await podcast_service.get_trending_podcasts(
-        db,
-        user_id,
-        category,
-        limit=limit,
-    )
-    return [ItunesSearchResult(**item) for item in results]
+) -> List[PodcastDiscoveryEntry]:
+    try:
+        category_slug = normalize_category_slug(category)
+        policy = await podcast_discovery_policy_resolver.resolve(db, user_id)
+        runtime = get_podcast_discovery_runtime_config()
+        results = await podcast_discovery_service.trending(
+            db,
+            user_id,
+            policy,
+            PodcastTrendingQuery(
+                limit=min(limit, runtime.max_results),
+                category_slug=category_slug,
+                allowed_languages=policy.allowed_languages,
+                allow_explicit=policy.allow_explicit,
+                country=country.upper(),
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DiscoveryError as exc:
+        _raise_discovery_http_error(exc)
+    return [
+        _discovery_entry_response(item, include_backend_artwork=True)
+        for item in results
+    ]
 
 
 @router.post("/subscribe")

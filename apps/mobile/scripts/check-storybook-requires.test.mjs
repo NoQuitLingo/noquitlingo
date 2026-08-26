@@ -34,7 +34,17 @@ const linuxGenerated = String.raw`const normalizedStories = [
 
 describe("check-storybook-requires", () => {
   it("treats Windows and Linux Storybook path matcher output as equivalent", () => {
-    expect(areGeneratedRequiresEquivalent(windowsGenerated, linuxGenerated)).toBe(true);
+    expect(
+      areGeneratedRequiresEquivalent(windowsGenerated, linuxGenerated),
+    ).toBe(true);
+  });
+
+  it("ignores checkout line endings when comparing generated output", () => {
+    const checkedOutWithCrlf = linuxGenerated.replaceAll("\n", "\r\n");
+
+    expect(
+      areGeneratedRequiresEquivalent(checkedOutWithCrlf, windowsGenerated),
+    ).toBe(true);
   });
 
   it("still detects real generated requires changes", () => {

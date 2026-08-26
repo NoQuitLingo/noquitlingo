@@ -10,11 +10,16 @@ from app.services.content.index.content_index_repository import upsert_source_it
 from app.services.content.reading.visual_reading_library_service import (
     normalize_comic_problem_reason,
 )
-from app.services.content_providers.comic.manifest_builder import build_comic_capabilities
+from app.services.content_providers.comic.manifest_builder import (
+    build_comic_capabilities,
+)
 from app.services.content_providers.comic.provider import ComicProvider
 
 
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
+BUILTIN_VISUAL_READING_SOURCE_SUMMARY = (
+    "Auto-managed local comics and image-page EPUB resources."
+)
 
 
 async def ensure_builtin_visual_reading_source(db: AsyncSession) -> ContentSource:
@@ -34,7 +39,7 @@ async def ensure_builtin_visual_reading_source(db: AsyncSession) -> ContentSourc
             source_id=BUILTIN_VISUAL_READING_SOURCE_ID,
             source_type="visual-reading",
             title="Local Comic Library",
-            summary="Auto-managed local ZIP/CBZ visual reading resources.",
+            summary=BUILTIN_VISUAL_READING_SOURCE_SUMMARY,
             detail_json=detail_json,
             status="active",
         )
@@ -44,7 +49,7 @@ async def ensure_builtin_visual_reading_source(db: AsyncSession) -> ContentSourc
 
     source.source_type = "visual-reading"
     source.title = "Local Comic Library"
-    source.summary = "Auto-managed local ZIP/CBZ visual reading resources."
+    source.summary = BUILTIN_VISUAL_READING_SOURCE_SUMMARY
     source.detail_json = detail_json
     source.status = "active"
     source.updated_at = utc_now()
@@ -124,11 +129,17 @@ async def index_comic_content(
         book = dict(raw_book)
         item_id = _comic_item_id(book, index)
         active_item_ids.add(item_id)
-        filename = book.get("filename") if isinstance(book.get("filename"), str) else None
+        filename = (
+            book.get("filename") if isinstance(book.get("filename"), str) else None
+        )
         page_count = _as_int(book.get("page_count"))
-        metadata = book.get("metadata") if isinstance(book.get("metadata"), dict) else {}
+        metadata = (
+            book.get("metadata") if isinstance(book.get("metadata"), dict) else {}
+        )
         metadata = dict(metadata)
-        error = metadata.get("error") if isinstance(metadata.get("error"), str) else None
+        error = (
+            metadata.get("error") if isinstance(metadata.get("error"), str) else None
+        )
         problem_reason = normalize_comic_problem_reason(
             page_count=page_count,
             error=error,

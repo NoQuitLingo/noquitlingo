@@ -79,17 +79,6 @@ describe("resolveBackendResourceUrl", () => {
     );
   });
 
-  it("appends token fallback to content cover asset URLs", () => {
-    localStorage.setItem("access_token", "demo-token");
-    const url = resolveBackendResourceUrl(
-      "/api/content/cover-asset?cover_id=reading-cover&variant=thumb&v=7",
-    );
-
-    expect(url).toBe(
-      "https://api.example.com/api/content/cover-asset?cover_id=reading-cover&variant=thumb&v=7&token=demo-token",
-    );
-  });
-
   it("appends local profile fallback to content asset URLs", () => {
     rememberDesktopLocalProfileForResourceUrls({
       localProfileId: "local-profile-1",

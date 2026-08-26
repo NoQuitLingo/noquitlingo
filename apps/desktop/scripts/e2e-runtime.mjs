@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 const PORT = 4175;
@@ -54,7 +55,7 @@ async function run() {
   try {
     electronApp = await electron.launch({
       args: [
-        "--no-sandbox",
+        ...getElectronTestSandboxArgs(),
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",
@@ -112,14 +113,30 @@ async function run() {
     });
     assert.equal(saveOk, true, "settings snapshot should save successfully");
 
+    const committedPatch = await window.evaluate(async () => {
+      return window.lumoraDesktop?.patchSettingsSnapshot
+        ? window.lumoraDesktop.patchSettingsSnapshot({
+            scope: "desktop-runtime-patched",
+          })
+        : null;
+    });
+    assert.equal(
+      committedPatch?.e2e,
+      true,
+      "settings patches should preserve previously committed fields",
+    );
+    assert.equal(committedPatch?.scope, "desktop-runtime-patched");
+
     const snapshot = await window.evaluate(async () => {
       return window.lumoraDesktop?.getSettingsSnapshot
         ? window.lumoraDesktop.getSettingsSnapshot()
         : null;
     });
     assert(
-      snapshot && snapshot.e2e === true,
-      "settings snapshot should round-trip",
+      snapshot &&
+        snapshot.e2e === true &&
+        snapshot.scope === "desktop-runtime-patched",
+      "settings snapshot should round-trip the committed patch",
     );
 
     const taskOpsAck = await window.evaluate(async () => {

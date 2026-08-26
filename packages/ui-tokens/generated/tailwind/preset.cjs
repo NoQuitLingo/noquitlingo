@@ -123,6 +123,7 @@ module.exports = {
             reading: "rgb(var(--color-data-studyTime-reading-rgb) / <alpha-value>)",
             sentence: "rgb(var(--color-data-studyTime-sentence-rgb) / <alpha-value>)",
             visual: "rgb(var(--color-data-studyTime-visual-rgb) / <alpha-value>)",
+            youtube: "rgb(var(--color-data-studyTime-youtube-rgb) / <alpha-value>)",
             voice: "rgb(var(--color-data-studyTime-voice-rgb) / <alpha-value>)",
             review: "rgb(var(--color-data-studyTime-review-rgb) / <alpha-value>)",
             podcast: "rgb(var(--color-data-studyTime-podcast-rgb) / <alpha-value>)",

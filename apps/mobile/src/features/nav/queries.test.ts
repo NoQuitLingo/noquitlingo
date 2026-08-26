@@ -6,11 +6,18 @@ const apiMocks = vi.hoisted(() => ({
     getSubscriptions: vi.fn(),
   },
   sourcesApi: {
+    getLocalSourceLibrary: vi.fn(),
     getSourceSummary: vi.fn(),
   },
 }));
 
+const reactQueryMocks = vi.hoisted(() => ({
+  useInfiniteQuery: vi.fn((options: unknown) => options),
+  useQuery: vi.fn((options: unknown) => options),
+}));
+
 vi.mock("@lumoralingo/api", () => apiMocks);
+vi.mock("@tanstack/react-query", () => reactQueryMocks);
 
 vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value || undefined,
@@ -45,6 +52,13 @@ describe("mobile nav query keys", () => {
       "source-data-v2",
       "reading",
     ]);
+    expect(mobileNavQueryKeys.readingSourcePages("account-a")).toEqual([
+      "mobile-nav",
+      "account-a",
+      "collection-sources",
+      "local-library-v1",
+      "reading",
+    ]);
     expect(mobileNavQueryKeys.continue("account-a")).not.toEqual(
       mobileNavQueryKeys.collectionSources("account-a", "reading"),
     );
@@ -67,7 +81,7 @@ describe("mobile nav query keys", () => {
       path: "/podcast/player?id=42",
     };
     apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/continue") {
+      if (path === "/api/content/continue?limit=20") {
         return Promise.resolve({ items: [continueItem] });
       }
       return new Promise(() => undefined);
@@ -78,7 +92,9 @@ describe("mobile nav query keys", () => {
 
     await expect(fetchContinue!()).resolves.toEqual([continueItem]);
     expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
-    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/continue");
+    expect(apiMocks.apiGet).toHaveBeenCalledWith(
+      "/api/content/continue?limit=20",
+    );
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
@@ -111,91 +127,117 @@ describe("mobile nav query keys", () => {
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
-  it("keeps EPUB catalog failure metadata for Reading Sources", async () => {
-    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue({
-      collections: {
-        reading: { count: 0, previews: [] },
-        podcast: { count: 0, previews: [] },
-        audiobook: { count: 0, previews: [] },
-        "visual-reading": { count: 0, previews: [] },
+  it("stops Reading pagination for final, empty, and missing-source pages", () => {
+    const query = navQueries.useMobileNavReadingSourcesQuery(
+      "account-a",
+    ) as unknown as {
+      getNextPageParam: (
+        page: navQueries.MobileNavReadingSourcePage,
+      ) => number | undefined;
+      initialPageParam: number;
+    };
+    const makePage = (
+      itemCount: number,
+      hasMoreItems: boolean,
+      offset: number,
+    ): navQueries.MobileNavReadingSourcePage => ({
+      offset,
+      source: {
+        source_db_id: 21,
+        source_id: "builtin:reading:local",
+        source_type: "reading",
+        title: "Local Reading Library",
+        items: Array.from({ length: itemCount }, (_, index) => ({
+          item_db_id: offset + index + 1,
+          item_id: `local-book-${offset + index + 1}`,
+          title: `Local Book ${offset + index + 1}`,
+          item_type: "book",
+          mode_capabilities: { reading: "native" },
+          source_format: "epub",
+        })),
+        has_more_items: hasMoreItems,
       },
     });
-    apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/catalog/epub") {
-        return Promise.resolve({
-          items: [
-            {
-              id: "local-book-drm",
-              filename: "local-cache/local-book-drm.epub",
-              thumbnail_url: "/cover.jpg",
-              index_status: "failed",
-              source_format: "azw3",
-            },
-          ],
-        });
-      }
-      return Promise.reject(new Error(`Unexpected path ${path}`));
+
+    expect(reactQueryMocks.useInfiniteQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialPageParam: 0,
+        queryKey: mobileNavQueryKeys.readingSourcePages("account-a"),
+      }),
+    );
+    expect(query.initialPageParam).toBe(0);
+    expect(query.getNextPageParam(makePage(36, true, 0))).toBe(36);
+    expect(query.getNextPageParam(makePage(5, false, 36))).toBeUndefined();
+    expect(query.getNextPageParam(makePage(0, true, 36))).toBeUndefined();
+    expect(query.getNextPageParam({ offset: 0, source: null })).toBeUndefined();
+  });
+
+  it("fetches Reading Sources from the lightweight paged local library", async () => {
+    const source = {
+      source_db_id: 21,
+      source_id: "builtin:reading:local",
+      source_type: "reading",
+      title: "Local Reading Library",
+      items: [
+        {
+          item_db_id: 91,
+          item_id: "local-book",
+          title: "Local Book",
+          item_type: "book",
+          mode_capabilities: { reading: "native" },
+          source_format: "epub",
+        },
+      ],
+      item_count: 217,
+      items_limit: 36,
+      items_offset: 36,
+      has_more_items: true,
+    };
+    apiMocks.sourcesApi.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [source],
     });
 
     await expect(
-      navQueries.fetchMobileNavCollectionSourceData("reading"),
-    ).resolves.toMatchObject({
-      epubCatalogMetaByItemId: {
-        "local-book-drm": {
-          indexStatus: "failed",
-          sourceFormat: "azw3",
-          coverImage: "/cover.jpg",
-        },
-        "local-cache/local-book-drm.epub": {
-          indexStatus: "failed",
-          sourceFormat: "azw3",
-          coverImage: "/cover.jpg",
-        },
-      },
+      navQueries.fetchMobileNavReadingSourcePage(36),
+    ).resolves.toEqual({
+      offset: 36,
+      source,
     });
+
+    expect(apiMocks.sourcesApi.getLocalSourceLibrary).toHaveBeenCalledWith({
+      sourceId: "builtin:reading:local",
+      itemsLimit: 36,
+      itemsOffset: 36,
+      includeCollections: false,
+    });
+    expect(apiMocks.sourcesApi.getSourceSummary).not.toHaveBeenCalled();
     expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
-      "/api/content/catalog/comic",
+      "/api/content/catalog/epub",
     );
   });
 
-  it("fetches Reading collection details without per-subscription shelf fan-out", async () => {
-    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue({
+  it("does not request the old EPUB catalog for Reading details", async () => {
+    const summary = {
       collections: {
-        reading: {
-          count: 1,
-          previews: [
-            {
-              id: "epub:21:local-book",
-              source_type: "epub",
-              item_id: "local-book",
-              title: "Local Book",
-              subtitle: "Local EPUB Library",
-            },
-          ],
-        },
+        reading: { count: 1, previews: [] },
         podcast: { count: 0, previews: [] },
         audiobook: { count: 0, previews: [] },
         "visual-reading": { count: 0, previews: [] },
       },
-    });
-    apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/catalog/epub") {
-        return Promise.resolve({ items: [] });
-      }
-      return Promise.reject(new Error(`Unexpected path ${path}`));
-    });
+    };
+    apiMocks.sourcesApi.getSourceSummary.mockResolvedValue(summary);
 
-    await navQueries.fetchMobileNavCollectionSourceData("reading");
-
+    await expect(
+      navQueries.fetchMobileNavCollectionSourceData("reading"),
+    ).resolves.toMatchObject({ sourceSummary: summary });
     expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledWith({
       collection: "reading",
       previewLimit: 5000,
     });
-    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/epub");
     expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
-      "/api/content/catalog/comic",
+      "/api/content/catalog/epub",
     );
-    expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
   it("fetches Visual Reading collection details from source summary", async () => {
@@ -208,12 +250,12 @@ describe("mobile nav query keys", () => {
           count: 1,
           previews: [
             {
-              id: "pdf:design-patterns:0",
-              source_type: "pdf",
-              item_id: "design-patterns",
-              title: "Design Patterns",
-              subtitle: "Local PDF Library",
-              stat: "395 pages",
+              id: "comic:image-pages",
+              source_type: "comic",
+              item_id: "image-pages",
+              title: "Image Pages",
+              subtitle: "EPUB",
+              stat: "24 pages",
             },
           ],
         },
@@ -226,8 +268,6 @@ describe("mobile nav query keys", () => {
       navQueries.fetchMobileNavCollectionSourceData("visual-reading"),
     ).resolves.toMatchObject({
       sourceSummary: summary,
-      comicCatalogItems: [],
-      pdfCatalogItems: [],
     });
 
     expect(apiMocks.sourcesApi.getSourceSummary).toHaveBeenCalledWith({
@@ -241,5 +281,4 @@ describe("mobile nav query keys", () => {
       "/api/content/catalog/pdf",
     );
   });
-
 });

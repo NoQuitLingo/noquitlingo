@@ -26,11 +26,7 @@ import {
   getLatestPosition,
 } from "../utils/localProgress";
 import { isDesktopRuntime } from "../utils/desktopBridge";
-import {
-  canUseRealtimeCaptionsForPodcastAudio,
-  resolvePodcastAudioSource,
-  type PodcastAudioUrlSource,
-} from "../views/player/podcastAudioSource";
+import { resolvePodcastAudioSource } from "../views/player/podcastAudioSource";
 import {
   usePodcastDownloadManager,
   type DownloadItemState,
@@ -39,23 +35,19 @@ import {
 import { trackEvent } from "../utils/analyticsTracker";
 import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { resolveWsUrl } from "../utils/backendEndpoint";
 import {
-  appendRealtimeCaptionProvider,
-  appendRealtimeCaptionProxyUpstreamUrl,
-  REALTIME_CAPTION_PROXY_WS_PATH,
-} from "../utils/voxtralRealtime";
-import {
+  createPodcastPlaybackRecoveryController,
   shouldAttemptAutoResume,
   shouldMarkResumePendingOnPause,
+  type PodcastPlaybackRecoveryController,
+  type PodcastPlaybackRecoveryEvent,
+  type PodcastPlaybackRecoveryPhase,
+  type PodcastPlaybackRecoveryRequest,
+  type PodcastPlaybackRecoverySnapshot,
 } from "./podcast/playbackRecovery";
 import { PodcastSessionTracker } from "./podcast/PodcastSessionTracker";
-import { PodcastRealtimeCaptionController } from "./podcast/PodcastRealtimeCaptionController";
-import {
-  createInitialLiveCaptionState,
-  reduceLiveCaptionState,
-  type LiveCaptionState,
-} from "./podcast/realtimeCaptionState";
+import type { LiveCaptionState } from "./podcast/realtimeCaptionState";
+import { usePodcastLiveCaptions } from "./podcast/usePodcastLiveCaptions";
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
 import { useAuth } from "./AuthContext";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
@@ -76,6 +68,7 @@ interface PodcastEpisode {
   position_seconds?: number;
   duration_seconds?: number;
   is_finished?: boolean;
+  transcript_status?: string;
 }
 
 interface PodcastFeed {
@@ -92,6 +85,25 @@ interface PodcastFeed {
 interface PlaybackQueueItem {
   episode: PodcastEpisode;
   feed: PodcastFeed;
+}
+
+function sanitizeMediaSourceForLogging(source: string): string {
+  if (!source) return "";
+  try {
+    const url = new URL(source);
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return source.split(/[?#]/, 1)[0] || "";
+  }
+}
+
+function isRecoverablePodcastMediaError(code: number | null): boolean {
+  // Chromium reports transport failures such as ERR_CONNECTION_CLOSED as
+  // MEDIA_ERR_NETWORK (2). Some failures arrive before MediaError is filled,
+  // so an unknown code gets the same single bounded recovery attempt.
+  return code === null || code === 2;
 }
 
 type PodcastPlaybackContext =
@@ -118,6 +130,7 @@ interface PodcastContextValue {
   currentPlaybackQueueIndex: number;
   currentPlaybackContext: PodcastPlaybackContext;
   playbackErrorEpisodeId: number | null;
+  playbackPhase: PodcastPlaybackRecoveryPhase;
   isPlaying: boolean;
   isLoading: boolean;
   playbackRate: number;
@@ -133,6 +146,7 @@ interface PodcastContextValue {
     queue?: PlaybackQueueItem[] | null,
     playbackContext?: PodcastPlaybackContext,
   ) => Promise<void>;
+  pause: () => void;
   togglePlayPause: () => void;
   seek: (seconds: number) => void;
   skip: (seconds: number) => void;
@@ -145,6 +159,10 @@ interface PodcastContextValue {
   startLiveCaptions: () => Promise<void>;
   stopLiveCaptions: () => Promise<void>;
   clearLiveCaptions: () => void;
+}
+
+interface PlayEpisodeOptions {
+  preserveRecoveryAttempt?: boolean;
 }
 
 const PodcastContext = createContext<PodcastContextValue | undefined>(
@@ -164,10 +182,17 @@ interface PodcastPlaybackProgressStore {
   reset: () => void;
 }
 
-const INITIAL_PODCAST_PLAYBACK_PROGRESS: PodcastPlaybackProgress = Object.freeze({
-  currentTime: 0,
-  duration: 0,
-});
+const INITIAL_PODCAST_PLAYBACK_PROGRESS: PodcastPlaybackProgress =
+  Object.freeze({
+    currentTime: 0,
+    duration: 0,
+  });
+
+const INACTIVE_PODCAST_PLAYBACK_RECOVERY_SNAPSHOT = Object.freeze({
+  phase: "idle",
+  automaticAttemptsUsed: 0,
+  failureReason: null,
+}) satisfies PodcastPlaybackRecoverySnapshot;
 
 function createPodcastPlaybackProgressStore(): PodcastPlaybackProgressStore {
   let snapshot = INITIAL_PODCAST_PLAYBACK_PROGRESS;
@@ -191,11 +216,15 @@ function createPodcastPlaybackProgressStore(): PodcastPlaybackProgressStore {
       return () => listeners.delete(listener);
     },
     setCurrentTime: (currentTime) => {
-      const nextTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
+      const nextTime = Number.isFinite(currentTime)
+        ? Math.max(0, currentTime)
+        : 0;
       publish({ ...snapshot, currentTime: nextTime });
     },
     setDuration: (duration) => {
-      const nextDuration = Number.isFinite(duration) ? Math.max(0, duration) : 0;
+      const nextDuration = Number.isFinite(duration)
+        ? Math.max(0, duration)
+        : 0;
       publish({ ...snapshot, duration: nextDuration });
     },
     reset: () => publish(INITIAL_PODCAST_PLAYBACK_PROGRESS),
@@ -354,13 +383,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
-  const playbackProgressStoreRef = useRef<PodcastPlaybackProgressStore | null>(
-    null,
-  );
-  if (!playbackProgressStoreRef.current) {
-    playbackProgressStoreRef.current = createPodcastPlaybackProgressStore();
-  }
-  const playbackProgressStore = playbackProgressStoreRef.current;
+  const [playbackProgressStore] = useState(createPodcastPlaybackProgressStore);
   const lastPlaybackCurrentTimeStateUpdateMsRef = useRef(
     Number.NEGATIVE_INFINITY,
   );
@@ -368,13 +391,87 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const [playbackRate, setPlaybackRateState] = useState(
     settings.podcastSpeed || 1,
   );
-  const [liveCaptions, setLiveCaptions] = useState(
-    createInitialLiveCaptionState,
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const retryCurrentPlaybackRef = useRef<
+    ((request?: PodcastPlaybackRecoveryRequest) => void) | null
+  >(null);
+  const playbackRecoveryFailureRef = useRef<
+    ((failureReason: string | null) => void) | null
+  >(null);
+  const automaticRecoveryInFlightRef = useRef(false);
+  const [playbackPhase, setPlaybackPhase] =
+    useState<PodcastPlaybackRecoveryPhase>("idle");
+  const playbackRecoveryControllerRef =
+    useRef<PodcastPlaybackRecoveryController | null>(null);
+  const dispatchPlaybackRecovery = useCallback(
+    (event: PodcastPlaybackRecoveryEvent) =>
+      playbackRecoveryControllerRef.current?.dispatch(event) ??
+      INACTIVE_PODCAST_PLAYBACK_RECOVERY_SNAPSHOT,
+    [],
   );
-  const realtimeCaptionControllerRef =
-    useRef<PodcastRealtimeCaptionController | null>(null);
-  const currentAudioSourceRef = useRef<PodcastAudioUrlSource | null>(null);
-  const currentAudioUrlRef = useRef("");
+  const getPlaybackRecoverySnapshot = useCallback(
+    () =>
+      playbackRecoveryControllerRef.current?.getSnapshot() ??
+      INACTIVE_PODCAST_PLAYBACK_RECOVERY_SNAPSHOT,
+    [],
+  );
+
+  useEffect(() => {
+    const controller = createPodcastPlaybackRecoveryController({
+      onRecoveryRequested: (request) => {
+        console.info("[PodcastRecovery] recovery_requested", request);
+        void Promise.resolve().then(() => {
+          retryCurrentPlaybackRef.current?.(request);
+        });
+      },
+      onSnapshotChanged: (snapshot) => {
+        const visiblePhase =
+          automaticRecoveryInFlightRef.current &&
+          (snapshot.phase === "loading" || snapshot.phase === "buffering")
+            ? "recovering"
+            : snapshot.phase;
+        setPlaybackPhase(visiblePhase);
+      },
+      onRecoveryFailed: (snapshot) => {
+        console.warn("[PodcastRecovery] playback_failed", {
+          automaticAttemptsUsed: snapshot.automaticAttemptsUsed,
+          reason: snapshot.failureReason,
+        });
+        void Promise.resolve().then(() => {
+          playbackRecoveryFailureRef.current?.(snapshot.failureReason);
+        });
+      },
+    });
+    playbackRecoveryControllerRef.current = controller;
+    return () => {
+      if (playbackRecoveryControllerRef.current === controller) {
+        playbackRecoveryControllerRef.current = null;
+      }
+      controller.dispose();
+    };
+  }, []);
+  const {
+    data: { liveCaptions },
+    actions: {
+      clear: clearLiveCaptions,
+      clearAudioSource: clearLiveCaptionAudioSource,
+      handlePlaybackPaused: handleLiveCaptionPlaybackPaused,
+      handlePlaybackStarted: handleLiveCaptionPlaybackStarted,
+      handleSeek: handleLiveCaptionSeek,
+      handleTimeUpdate: handleLiveCaptionTimeUpdate,
+      markAudioSourceUnavailable: markLiveCaptionAudioSourceUnavailable,
+      prepareForEpisode: prepareLiveCaptionsForEpisode,
+      reset: resetLiveCaptions,
+      setAudioSource: setLiveCaptionAudioSource,
+      start: startLiveCaptions,
+      stop: stopLiveCaptions,
+    },
+  } = usePodcastLiveCaptions({
+    audioRef,
+    realtimeCaptionProvider: settings.realtimeCaptionProvider,
+    realtimeCaptionWsUrl: settings.realtimeCaptionWsUrl,
+    addToast,
+  });
   const ownedAudioObjectUrlRef = useRef<string | null>(null);
   const audioSourceRequestIdRef = useRef(0);
 
@@ -420,11 +517,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return () => {
       audioSourceRequestIdRef.current += 1;
+      retryCurrentPlaybackRef.current = null;
+      playbackRecoveryFailureRef.current = null;
       releaseOwnedAudioObjectUrl();
       sessionTrackerRef.current?.dispose();
       sessionTrackerRef.current = null;
-      void realtimeCaptionControllerRef.current?.dispose();
-      realtimeCaptionControllerRef.current = null;
     };
   }, [releaseOwnedAudioObjectUrl]);
 
@@ -435,6 +532,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const playbackRateRef = useRef(playbackRate);
   const finalizedEpisodeIdRef = useRef<number | null>(null);
   const intendedPlayingRef = useRef(false);
+  const playbackActiveRef = useRef(false);
   const resumePendingRef = useRef(false);
   const userPauseInFlightRef = useRef(false);
   const finalizeEpisodePlaybackRef = useRef<
@@ -446,7 +544,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const [currentPlaybackQueue, setCurrentPlaybackQueue] = useState<
     PlaybackQueueItem[] | null
   >(null);
-  const [currentPlaybackQueueIndex, setCurrentPlaybackQueueIndex] = useState(-1);
+  const [currentPlaybackQueueIndex, setCurrentPlaybackQueueIndex] =
+    useState(-1);
   const [currentPlaybackContext, setCurrentPlaybackContext] =
     useState<PodcastPlaybackContext>({ mode: "single" });
   const playNextInQueueRef = useRef<(() => Promise<void>) | null>(null);
@@ -494,24 +593,30 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     currentEpisodeRef.current = currentEpisode;
   }, [currentEpisode]);
 
-  const publishCurrentTimeImmediate = useCallback((time: number) => {
-    playbackProgressStore.setCurrentTime(time);
-  }, [playbackProgressStore]);
+  const publishCurrentTimeImmediate = useCallback(
+    (time: number) => {
+      playbackProgressStore.setCurrentTime(time);
+    },
+    [playbackProgressStore],
+  );
 
-  const publishCurrentTimeFromPlayback = useCallback((time: number) => {
-    const nextTime = Number.isFinite(time) ? time : 0;
+  const publishCurrentTimeFromPlayback = useCallback(
+    (time: number) => {
+      const nextTime = Number.isFinite(time) ? time : 0;
 
-    const now = getMonotonicNowMs();
-    if (
-      now - lastPlaybackCurrentTimeStateUpdateMsRef.current <
-      CURRENT_TIME_STATE_UPDATE_INTERVAL_MS
-    ) {
-      return;
-    }
+      const now = getMonotonicNowMs();
+      if (
+        now - lastPlaybackCurrentTimeStateUpdateMsRef.current <
+        CURRENT_TIME_STATE_UPDATE_INTERVAL_MS
+      ) {
+        return;
+      }
 
-    lastPlaybackCurrentTimeStateUpdateMsRef.current = now;
-    playbackProgressStore.setCurrentTime(nextTime);
-  }, [playbackProgressStore]);
+      lastPlaybackCurrentTimeStateUpdateMsRef.current = now;
+      playbackProgressStore.setCurrentTime(nextTime);
+    },
+    [playbackProgressStore],
+  );
 
   const commitActiveListeningElapsed = useCallback(() => {
     const startedAt = activeListeningSinceRef.current;
@@ -554,9 +659,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     playbackRateRef.current = playbackRate;
   }, [playbackRate]);
-
-  // Audio element ref
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const finalizeEpisodePlayback = useCallback(
     async (reason: "ended" | "near-end") => {
@@ -646,6 +748,60 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     finalizeEpisodePlaybackRef.current = finalizeEpisodePlayback;
   }, [finalizeEpisodePlayback]);
 
+  const failCurrentPlayback = useCallback(
+    (failureReason: string | null) => {
+      const audio = audioRef.current;
+      const wasActive = playbackActiveRef.current;
+      playbackActiveRef.current = false;
+      intendedPlayingRef.current = false;
+      resumePendingRef.current = false;
+
+      if (audio && !audio.paused) {
+        automaticRecoveryInFlightRef.current = true;
+        userPauseInFlightRef.current = true;
+        audio.pause();
+      }
+      automaticRecoveryInFlightRef.current = false;
+      setIsPlaying(false);
+      setIsLoading(false);
+      setPlaybackErrorEpisodeId(currentEpisodeRef.current?.id ?? null);
+
+      if (audio && pendingLoadedMetadataHandlerRef.current) {
+        audio.removeEventListener(
+          "loadedmetadata",
+          pendingLoadedMetadataHandlerRef.current,
+        );
+        pendingLoadedMetadataHandlerRef.current = null;
+      }
+
+      clearLiveCaptionAudioSource();
+      releaseOwnedAudioObjectUrl();
+
+      if (wasActive) {
+        const tracker = sessionTrackerRef.current;
+        if (tracker) {
+          void tracker.ingest("pause").catch((error) => {
+            console.warn("[Podcast] Failure session update failed:", error);
+          });
+        }
+      }
+
+      console.warn("[PodcastRecovery] playback_stopped", {
+        reason: failureReason,
+      });
+    },
+    [clearLiveCaptionAudioSource, releaseOwnedAudioObjectUrl],
+  );
+
+  useEffect(() => {
+    playbackRecoveryFailureRef.current = failCurrentPlayback;
+    return () => {
+      if (playbackRecoveryFailureRef.current === failCurrentPlayback) {
+        playbackRecoveryFailureRef.current = null;
+      }
+    };
+  }, [failCurrentPlayback]);
+
   // Initialize audio element
   useEffect(() => {
     if (!audioRef.current) {
@@ -656,11 +812,40 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const audio = audioRef.current;
         if (audio) {
           publishCurrentTimeImmediate(audio.currentTime || 0);
+          dispatchPlaybackRecovery({
+            type: "play-requested",
+            positionSeconds: audio.currentTime || 0,
+          });
         }
+        if (intendedPlayingRef.current) {
+          setIsLoading(true);
+        }
+      });
+
+      audioRef.current.addEventListener("playing", () => {
+        const audio = audioRef.current;
+        if (!audio) return;
+
+        const wasRecovering =
+          automaticRecoveryInFlightRef.current ||
+          getPlaybackRecoverySnapshot().phase === "recovering";
+        playbackActiveRef.current = true;
+        automaticRecoveryInFlightRef.current = false;
+        dispatchPlaybackRecovery({
+          type: "playing",
+          positionSeconds: audio.currentTime || 0,
+        });
+        publishCurrentTimeImmediate(audio.currentTime || 0);
         setIsPlaying(true);
         setIsLoading(false);
         setPlaybackErrorEpisodeId(null);
-        realtimeCaptionControllerRef.current?.resume();
+        handleLiveCaptionPlaybackStarted(audio.currentTime || 0);
+
+        if (wasRecovering) {
+          console.info("[PodcastRecovery] recovery_completed", {
+            positionSeconds: audio.currentTime || 0,
+          });
+        }
 
         const tracker = sessionTrackerRef.current;
         if (tracker) {
@@ -670,23 +855,27 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       });
 
-      audioRef.current.addEventListener("playing", () => {
-        setIsLoading(false);
-        setPlaybackErrorEpisodeId(null);
-      });
-
       audioRef.current.addEventListener("pause", () => {
         const audio = audioRef.current;
         if (!audio) return;
 
+        playbackActiveRef.current = false;
         publishCurrentTimeImmediate(audio.currentTime || 0);
         setIsPlaying(false);
-        if (!isFinishingRef.current) {
-          realtimeCaptionControllerRef.current?.pause();
-        }
+        handleLiveCaptionPlaybackPaused(
+          audio.currentTime || 0,
+          isFinishingRef.current,
+        );
 
         const userInitiatedPause = userPauseInFlightRef.current;
         userPauseInFlightRef.current = false;
+
+        if (!automaticRecoveryInFlightRef.current) {
+          dispatchPlaybackRecovery({
+            type: "paused",
+            positionSeconds: audio.currentTime || 0,
+          });
+        }
 
         if (
           shouldMarkResumePendingOnPause({
@@ -701,20 +890,44 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       });
 
-      audioRef.current.addEventListener("waiting", () => {
+      const handlePlaybackBuffering = (eventName: "waiting" | "stalled") => {
+        const audio = audioRef.current;
+        const wasActive = playbackActiveRef.current;
+        playbackActiveRef.current = false;
+        setIsPlaying(false);
         if (intendedPlayingRef.current) {
           setIsLoading(true);
+          dispatchPlaybackRecovery({
+            type: "buffering",
+            positionSeconds: audio?.currentTime || 0,
+          });
         }
+        if (!audio || !wasActive) return;
+
+        handleLiveCaptionPlaybackPaused(audio.currentTime || 0, false);
+        const tracker = sessionTrackerRef.current;
+        if (tracker) {
+          void tracker.ingest("manual").catch((error) => {
+            console.warn(
+              `[Podcast] ${eventName} session update failed:`,
+              error,
+            );
+          });
+        }
+      };
+
+      audioRef.current.addEventListener("waiting", () => {
+        handlePlaybackBuffering("waiting");
       });
 
       audioRef.current.addEventListener("stalled", () => {
-        if (intendedPlayingRef.current) {
-          setIsLoading(true);
-        }
+        handlePlaybackBuffering("stalled");
       });
 
       audioRef.current.addEventListener("canplay", () => {
-        setIsLoading(false);
+        if (!intendedPlayingRef.current) {
+          setIsLoading(false);
+        }
       });
 
       audioRef.current.addEventListener("loadedmetadata", () => {
@@ -722,7 +935,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (!audio) return;
         playbackProgressStore.setDuration(audio.duration);
         publishCurrentTimeImmediate(audio.currentTime || 0);
-        setIsLoading(false);
+        if (!intendedPlayingRef.current) {
+          setIsLoading(false);
+        }
       });
 
       audioRef.current.addEventListener("timeupdate", () => {
@@ -737,7 +952,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             publishCurrentTimeImmediate(time);
           } else {
             publishCurrentTimeFromPlayback(time);
+            dispatchPlaybackRecovery({
+              type: "progress",
+              positionSeconds: time,
+            });
           }
+          handleLiveCaptionTimeUpdate(time, audio.paused);
 
           // Fallback completion detection:
           // Some browsers/devices can miss 'ended' in edge cases.
@@ -750,9 +970,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
               dur,
               "), finalizing (no auto-pause)",
             );
-            const didFinalize = await finalizeEpisodePlaybackRef.current?.(
-              "near-end",
-            );
+            const didFinalize =
+              await finalizeEpisodePlaybackRef.current?.("near-end");
             if (didFinalize) {
               await playNextInQueueRef.current?.();
             }
@@ -764,22 +983,53 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         void (async () => {
           console.log("[Podcast] Ended event fired");
           intendedPlayingRef.current = false;
+          playbackActiveRef.current = false;
+          automaticRecoveryInFlightRef.current = false;
           resumePendingRef.current = false;
+          dispatchPlaybackRecovery({ type: "ended" });
           setIsPlaying(false);
 
-          const didFinalize = await finalizeEpisodePlaybackRef.current?.("ended");
+          const didFinalize =
+            await finalizeEpisodePlaybackRef.current?.("ended");
           if (didFinalize) {
             await playNextInQueueRef.current?.();
           }
         })();
       });
 
-      audioRef.current.addEventListener("error", (e) => {
+      audioRef.current.addEventListener("error", () => {
         const audio = audioRef.current;
         if (!audio) return;
         // Ignore error when src is empty (cleanup triggers this)
         if (!audio.src || audio.src === window.location.href) return;
-        console.error("Audio error:", e, audio.error);
+        const wasActive = playbackActiveRef.current;
+        const mediaErrorCode = audio.error?.code ?? null;
+        console.error("[Podcast] Audio error", {
+          code: mediaErrorCode,
+          message: audio.error?.message ?? "",
+          networkState: audio.networkState,
+          readyState: audio.readyState,
+          currentTime: audio.currentTime || 0,
+          source: sanitizeMediaSourceForLogging(audio.currentSrc || audio.src),
+        });
+
+        const recoverySnapshotBefore = getPlaybackRecoverySnapshot();
+        const recoverySnapshot = dispatchPlaybackRecovery({
+          type: isRecoverablePodcastMediaError(mediaErrorCode)
+            ? "network-error"
+            : "media-error",
+          positionSeconds: audio.currentTime || 0,
+        });
+        if (recoverySnapshot === recoverySnapshotBefore) {
+          console.info("[PodcastRecovery] duplicate_source_error_ignored", {
+            code: mediaErrorCode,
+            positionSeconds: audio.currentTime || 0,
+          });
+          return;
+        }
+
+        playbackActiveRef.current = false;
+        setIsPlaying(false);
         if (pendingLoadedMetadataHandlerRef.current) {
           audio.removeEventListener(
             "loadedmetadata",
@@ -787,14 +1037,33 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           );
           pendingLoadedMetadataHandlerRef.current = null;
         }
-        intendedPlayingRef.current = false;
         resumePendingRef.current = false;
-        setIsLoading(false);
-        setIsPlaying(false);
-        setPlaybackErrorEpisodeId(currentEpisodeRef.current?.id ?? null);
-        currentAudioSourceRef.current = null;
-        currentAudioUrlRef.current = "";
+        clearLiveCaptionAudioSource();
         releaseOwnedAudioObjectUrl();
+        const shouldContinueRecovery =
+          recoverySnapshot.failureReason === null &&
+          (recoverySnapshot.phase === "recovering" ||
+            automaticRecoveryInFlightRef.current);
+        if (shouldContinueRecovery) {
+          automaticRecoveryInFlightRef.current = true;
+          intendedPlayingRef.current = true;
+          setIsLoading(true);
+          setPlaybackErrorEpisodeId(null);
+        } else {
+          automaticRecoveryInFlightRef.current = false;
+          intendedPlayingRef.current = false;
+          setIsLoading(false);
+          setPlaybackErrorEpisodeId(currentEpisodeRef.current?.id ?? null);
+        }
+
+        if (wasActive) {
+          const tracker = sessionTrackerRef.current;
+          if (tracker) {
+            void tracker.ingest("pause").catch((error) => {
+              console.warn("[Podcast] Error session update failed:", error);
+            });
+          }
+        }
       });
     }
 
@@ -802,12 +1071,19 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (audioRef.current) {
         userPauseInFlightRef.current = true;
         intendedPlayingRef.current = false;
+        playbackActiveRef.current = false;
         resumePendingRef.current = false;
         audioRef.current.pause();
         audioRef.current.src = "";
       }
     };
   }, [
+    clearLiveCaptionAudioSource,
+    dispatchPlaybackRecovery,
+    getPlaybackRecoverySnapshot,
+    handleLiveCaptionPlaybackPaused,
+    handleLiveCaptionPlaybackStarted,
+    handleLiveCaptionTimeUpdate,
     playbackProgressStore,
     publishCurrentTimeFromPlayback,
     publishCurrentTimeImmediate,
@@ -842,22 +1118,31 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleVisibilityChange = () => {
+      dispatchPlaybackRecovery({
+        type: "visibility-changed",
+        hidden: document.visibilityState !== "visible",
+      });
       if (document.visibilityState === "visible") {
         void tryResumeInterruptedPlayback();
       }
     };
 
     const handlePageShow = () => {
+      dispatchPlaybackRecovery({
+        type: "visibility-changed",
+        hidden: false,
+      });
       void tryResumeInterruptedPlayback();
     };
 
+    handleVisibilityChange();
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pageshow", handlePageShow);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pageshow", handlePageShow);
     };
-  }, [tryResumeInterruptedPlayback]);
+  }, [dispatchPlaybackRecovery, tryResumeInterruptedPlayback]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {
@@ -910,11 +1195,27 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     setActionHandlerSafely("play", () => {
       const audio = audioRef.current;
       if (!audio) return;
+      if (playbackErrorEpisodeId === currentEpisode.id) {
+        const retry = retryCurrentPlaybackRef.current;
+        if (retry) {
+          retry();
+          return;
+        }
+      }
       intendedPlayingRef.current = true;
       resumePendingRef.current = false;
+      dispatchPlaybackRecovery({
+        type: "play-requested",
+        positionSeconds: audio.currentTime || 0,
+      });
       void audio.play().catch((error) => {
         intendedPlayingRef.current = false;
         setIsPlaying(false);
+        setIsLoading(false);
+        dispatchPlaybackRecovery({
+          type: "media-error",
+          positionSeconds: audio.currentTime || 0,
+        });
         console.warn("[Podcast] MediaSession play failed:", error);
       });
     });
@@ -925,6 +1226,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       userPauseInFlightRef.current = true;
       intendedPlayingRef.current = false;
       resumePendingRef.current = false;
+      automaticRecoveryInFlightRef.current = false;
+      dispatchPlaybackRecovery({
+        type: "paused",
+        positionSeconds: audio.currentTime || 0,
+      });
       audio.pause();
     });
 
@@ -955,7 +1261,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     currentEpisode,
     currentFeed,
     currentFeed?.title,
+    dispatchPlaybackRecovery,
     isPlaying,
+    playbackErrorEpisodeId,
     currentFeed?.image_url,
     currentFeed?.artwork,
     currentEpisode?.image_url,
@@ -1102,6 +1410,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       startPosition: number | null = null,
       queue: PlaybackQueueItem[] | null = null,
       playbackContext?: PodcastPlaybackContext,
+      options: PlayEpisodeOptions = {},
     ) => {
       if (!episode?.audio_url) return;
       const audioSourceRequestId = ++audioSourceRequestIdRef.current;
@@ -1109,30 +1418,37 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const activeAudio = audioRef.current;
       if (activeAudio && !activeAudio.paused) {
         activeAudio.pause();
-        setIsPlaying(false);
+      }
+      playbackActiveRef.current = false;
+      setIsPlaying(false);
+      if (!options.preserveRecoveryAttempt) {
+        dispatchPlaybackRecovery({
+          type: "episode-started",
+          positionSeconds: Math.max(0, startPosition ?? 0),
+        });
       }
 
       let effectiveQueue = queue;
-      let effectivePlaybackContext: PodcastPlaybackContext = playbackContext ?? {
-        mode: "single",
-      };
+      let effectivePlaybackContext: PodcastPlaybackContext =
+        playbackContext ?? {
+          mode: "single",
+        };
 
-      await realtimeCaptionControllerRef.current?.dispose();
-      realtimeCaptionControllerRef.current = null;
-      currentAudioSourceRef.current = null;
-      currentAudioUrlRef.current = "";
-      setLiveCaptions(createInitialLiveCaptionState());
+      await prepareLiveCaptionsForEpisode(episode.id);
 
       setIsLoading(true);
       setPlaybackErrorEpisodeId(null);
       intendedPlayingRef.current = true;
       resumePendingRef.current = false;
       userPauseInFlightRef.current = false;
-      isFinishingRef.current = false; // Reset finishing flag
-      finalizedEpisodeIdRef.current = null;
+      if (!options.preserveRecoveryAttempt) {
+        isFinishingRef.current = false;
+        finalizedEpisodeIdRef.current = null;
+      }
 
-      // End previous session if exists
-      if (sessionTrackerRef.current) {
+      // A transport recovery stays inside the current learning session. A
+      // deliberate episode load still closes the previous session normally.
+      if (sessionTrackerRef.current && !options.preserveRecoveryAttempt) {
         try {
           await sessionTrackerRef.current.end(false);
         } catch (e) {
@@ -1145,11 +1461,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Set new episode
       setCurrentEpisode(episode);
       setCurrentFeed(feed);
-      lastPlaybackCurrentTimeStateUpdateMsRef.current = Number.NEGATIVE_INFINITY;
-      playbackProgressStore.reset();
-      listenedSecondsRef.current = 0;
-      activeListeningSinceRef.current = null;
-      finalizedEpisodeIdRef.current = null;
+      if (!options.preserveRecoveryAttempt) {
+        lastPlaybackCurrentTimeStateUpdateMsRef.current =
+          Number.NEGATIVE_INFINITY;
+        playbackProgressStore.reset();
+        listenedSecondsRef.current = 0;
+        activeListeningSinceRef.current = null;
+        finalizedEpisodeIdRef.current = null;
+      }
 
       if (effectiveQueue && effectiveQueue.length > 0) {
         const currentIndex = effectiveQueue.findIndex(
@@ -1167,30 +1486,30 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       setCurrentPlaybackContext(effectivePlaybackContext);
 
       // Get resume position (use provided startPosition or fetch from API)
-      let resumePosition = startPosition;
-      if (resumePosition === null) {
+      let resumePosition = startPosition ?? 0;
+      let resumeIsFinished = Boolean(episode.is_finished);
+      if (startPosition === null) {
         try {
           // Use getLatestPosition which checks local and server (with conflict resolution)
           const { position, isFinished } = await getLatestPosition(episode.id, {
             desktopLocal: localOnlyMode,
           });
-          resumePosition = isFinished ? 0 : position || 0;
+          resumePosition = position || 0;
+          resumeIsFinished = Boolean(isFinished || episode.is_finished);
         } catch (e) {
           console.error("Failed to get position:", e);
           resumePosition = 0;
         }
       }
-      if (
-        episode.is_finished &&
-        episode.duration_seconds &&
-        resumePosition >= episode.duration_seconds - 0.5
-      ) {
-        resumePosition = 0;
-      }
-
       const audio = audioRef.current;
       if (!audio) {
+        intendedPlayingRef.current = false;
+        automaticRecoveryInFlightRef.current = false;
         setIsLoading(false);
+        dispatchPlaybackRecovery({
+          type: "media-error",
+          positionSeconds: resumePosition,
+        });
         return;
       }
 
@@ -1206,6 +1525,19 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const handleLoaded = async () => {
         if (audioSourceRequestId !== audioSourceRequestIdRef.current) return;
         pendingLoadedMetadataHandlerRef.current = null;
+        // RSS duration can be stale; use media metadata to distinguish an
+        // end-position replay from a completed episode replayed mid-track.
+        const loadedDuration =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : Number(episode.duration_seconds || 0);
+        if (
+          resumeIsFinished &&
+          loadedDuration > 0 &&
+          resumePosition >= loadedDuration - 0.5
+        ) {
+          resumePosition = 0;
+        }
         console.log(
           "[Podcast] loadedmetadata fired, resumePosition:",
           resumePosition,
@@ -1224,7 +1556,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
 
         // Start server session only when a remote backend is the authority.
-        if (!localOnlyMode) {
+        if (
+          !localOnlyMode &&
+          (!options.preserveRecoveryAttempt || !sessionTrackerRef.current)
+        ) {
           try {
             const tracker = new PodcastSessionTracker({
               episodeId: episode.id,
@@ -1235,7 +1570,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
                 return {
                   positionSeconds: node?.currentTime || 0,
                   playbackRate: playbackRateRef.current || 1,
-                  isPlaying: Boolean(node && !node.paused),
+                  isPlaying: playbackActiveRef.current,
                 };
               },
             });
@@ -1248,7 +1583,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             setSessionId(null);
             console.error("Failed to start session:", e);
           }
-        } else {
+        } else if (localOnlyMode) {
           sessionTrackerRef.current = null;
           setSessionId(null);
         }
@@ -1257,6 +1592,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (playbackRate !== 1) {
           console.log("[Podcast] Applying playbackRate:", playbackRate);
           audio.playbackRate = playbackRate;
+        }
+
+        if (!intendedPlayingRef.current) {
+          setIsLoading(false);
+          return;
         }
 
         // Play
@@ -1271,12 +1611,17 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           );
         } catch (e) {
           intendedPlayingRef.current = false;
+          automaticRecoveryInFlightRef.current = false;
           resumePendingRef.current = false;
           setIsPlaying(false);
+          setIsLoading(false);
           setPlaybackErrorEpisodeId(episode.id);
+          dispatchPlaybackRecovery({
+            type: "media-error",
+            positionSeconds: audio.currentTime || resumePosition,
+          });
           console.error("Playback failed:", e);
         }
-        setIsLoading(false);
       };
 
       // CRITICAL: Add listener BEFORE setting src to avoid race condition
@@ -1307,22 +1652,28 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           revokeOwnedAudioObjectUrl(ownedObjectUrl);
           return;
         }
-        currentAudioSourceRef.current = resolvedSource.source;
-        currentAudioUrlRef.current = audioSrc;
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, {
-            type: "availability",
-            isAvailable: canUseRealtimeCaptionsForPodcastAudio(
-              resolvedSource.source,
-              audioSrc,
-            ),
-          }),
-        );
+        setLiveCaptionAudioSource(resolvedSource.source, audioSrc);
+
+        // MediaElementAudioSourceNode silences cross-origin media unless the
+        // element entered CORS mode before src was assigned. Desktop streams
+        // opt into CORS so the Live CC Web Audio fallback cannot mute playback.
+        audio.crossOrigin =
+          resolvedSource.source === "desktop-file" &&
+          !audioSrc.startsWith("blob:")
+            ? "anonymous"
+            : null;
 
         // Now set the source - this triggers loading
         replaceOwnedAudioObjectUrl(ownedObjectUrl);
         userPauseInFlightRef.current = true;
+        if (options.preserveRecoveryAttempt) {
+          dispatchPlaybackRecovery({
+            type: "recovery-source-assigned",
+            positionSeconds: resumePosition,
+          });
+        }
         audio.src = audioSrc;
+        audio.load();
         console.log(
           "[Podcast] Set audio src, source:",
           resolvedSource.source,
@@ -1339,32 +1690,34 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           pendingLoadedMetadataHandlerRef.current = null;
         }
         intendedPlayingRef.current = false;
+        automaticRecoveryInFlightRef.current = false;
         resumePendingRef.current = false;
         setIsPlaying(false);
         setIsLoading(false);
         setPlaybackErrorEpisodeId(episode.id);
-        currentAudioSourceRef.current = null;
-        currentAudioUrlRef.current = "";
+        markLiveCaptionAudioSourceUnavailable();
         audio.src = "";
         releaseOwnedAudioObjectUrl();
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, {
-            type: "availability",
-            isAvailable: false,
-          }),
-        );
+        dispatchPlaybackRecovery({
+          type: "media-error",
+          positionSeconds: resumePosition,
+        });
         console.error("Failed to resolve podcast audio source:", error);
       }
     },
     [
       clearPlaybackQueue,
       localOnlyMode,
+      markLiveCaptionAudioSourceUnavailable,
       playbackProgressStore,
+      dispatchPlaybackRecovery,
       playbackRate,
+      prepareLiveCaptionsForEpisode,
       publishCurrentTimeImmediate,
       releaseOwnedAudioObjectUrl,
       replaceOwnedAudioObjectUrl,
       revokeOwnedAudioObjectUrl,
+      setLiveCaptionAudioSource,
       settings.podcastProxyPlaybackEnabled,
     ],
   );
@@ -1382,7 +1735,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           currentEpisodeRef.current?.id,
         );
         if (nextItem?.episode && nextItem.feed) {
-          await playEpisode(nextItem.episode, nextItem.feed, null, null, context);
+          await playEpisode(
+            nextItem.episode,
+            nextItem.feed,
+            null,
+            null,
+            context,
+          );
         }
       } catch (error) {
         console.warn("Failed to resolve next podcast source item:", error);
@@ -1431,23 +1790,123 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     playNextInQueueRef.current = playNextInQueue;
   }, [playNextInQueue]);
 
+  const retryCurrentPlayback = useCallback(
+    (recoveryRequest?: PodcastPlaybackRecoveryRequest) => {
+      const episode = currentEpisode;
+      const feed = currentFeed;
+      if (!episode || !feed) {
+        automaticRecoveryInFlightRef.current = false;
+        dispatchPlaybackRecovery({
+          type: "media-error",
+          positionSeconds: recoveryRequest?.positionSeconds ?? 0,
+        });
+        return;
+      }
+
+      const isAutomaticRecovery = recoveryRequest?.automatic === true;
+      automaticRecoveryInFlightRef.current = isAutomaticRecovery;
+
+      const audioTime = audioRef.current?.currentTime;
+      const publishedTime = playbackProgressStore.getSnapshot().currentTime;
+      const resumePosition = Math.max(
+        0,
+        recoveryRequest?.positionSeconds ?? 0,
+        Number.isFinite(audioTime) ? Number(audioTime) : 0,
+        publishedTime,
+      );
+
+      if (!isAutomaticRecovery) {
+        dispatchPlaybackRecovery({
+          type: "manual-retry",
+          positionSeconds: resumePosition,
+        });
+      }
+
+      setIsLoading(true);
+      void playEpisode(
+        episode,
+        feed,
+        resumePosition,
+        playbackQueueRef.current,
+        playbackContextRef.current,
+        { preserveRecoveryAttempt: isAutomaticRecovery },
+      ).catch((error) => {
+        automaticRecoveryInFlightRef.current = false;
+        setIsLoading(false);
+        dispatchPlaybackRecovery({
+          type: "media-error",
+          positionSeconds: resumePosition,
+        });
+        console.error("[Podcast] Playback retry failed:", error);
+      });
+    },
+    [
+      currentEpisode,
+      currentFeed,
+      playEpisode,
+      playbackProgressStore,
+      dispatchPlaybackRecovery,
+    ],
+  );
+
+  useEffect(() => {
+    retryCurrentPlaybackRef.current = retryCurrentPlayback;
+    return () => {
+      if (retryCurrentPlaybackRef.current === retryCurrentPlayback) {
+        retryCurrentPlaybackRef.current = null;
+      }
+    };
+  }, [retryCurrentPlayback]);
+
+  const pause = useCallback(() => {
+    const audio = audioRef.current;
+    const wasActive = Boolean(
+      audio && (!audio.paused || intendedPlayingRef.current),
+    );
+
+    intendedPlayingRef.current = false;
+    playbackActiveRef.current = false;
+    automaticRecoveryInFlightRef.current = false;
+    resumePendingRef.current = false;
+    dispatchPlaybackRecovery({
+      type: "paused",
+      positionSeconds: audio?.currentTime || 0,
+    });
+    setIsPlaying(false);
+    setIsLoading(false);
+
+    if (audio && !audio.paused) {
+      userPauseInFlightRef.current = true;
+      audio.pause();
+    }
+
+    if (wasActive) {
+      trackEvent(
+        buildPodcastPlayPauseEvent(currentEpisodeRef.current?.id, "pause"),
+      );
+    }
+  }, [dispatchPlaybackRecovery]);
+
   // Toggle play/pause
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
 
+    if (playbackErrorEpisodeId === currentEpisode?.id) {
+      retryCurrentPlayback();
+      return;
+    }
+
     if (!audio.paused || isLoading) {
-      userPauseInFlightRef.current = true;
-      intendedPlayingRef.current = false;
-      resumePendingRef.current = false;
-      audio.pause();
-      setIsPlaying(false);
-      setIsLoading(false);
-      trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "pause"));
+      pause();
     } else {
       intendedPlayingRef.current = true;
       resumePendingRef.current = false;
       setIsLoading(true);
+      dispatchPlaybackRecovery({
+        type: "play-requested",
+        positionSeconds: audio.currentTime || 0,
+      });
       audio
         .play()
         .then(() => {
@@ -1458,10 +1917,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           setIsPlaying(false);
           setIsLoading(false);
           setPlaybackErrorEpisodeId(currentEpisode?.id ?? null);
+          dispatchPlaybackRecovery({
+            type: "media-error",
+            positionSeconds: audio.currentTime || 0,
+          });
           console.error(error);
         });
     }
-  }, [currentEpisode?.id, isLoading]);
+  }, [
+    currentEpisode?.id,
+    isLoading,
+    pause,
+    playbackErrorEpisodeId,
+    dispatchPlaybackRecovery,
+    retryCurrentPlayback,
+  ]);
 
   // Seek to position
   const seek = useCallback(
@@ -1469,9 +1939,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (audioRef.current) {
         audioRef.current.currentTime = seconds;
         publishCurrentTimeImmediate(seconds);
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "clear-partial" }),
-        );
+        if (!audioRef.current.paused) {
+          dispatchPlaybackRecovery({
+            type: "progress",
+            positionSeconds: seconds,
+          });
+        }
+        handleLiveCaptionSeek(seconds, audioRef.current.paused);
         trackEvent({
           event_name: "podcast_seek",
           module: "podcast",
@@ -1482,7 +1956,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [currentEpisode, publishCurrentTimeImmediate],
+    [
+      currentEpisode,
+      handleLiveCaptionSeek,
+      dispatchPlaybackRecovery,
+      publishCurrentTimeImmediate,
+    ],
   );
 
   // Skip forward/backward
@@ -1498,12 +1977,20 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         );
         audioRef.current.currentTime = nextTime;
         publishCurrentTimeImmediate(nextTime);
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "clear-partial" }),
-        );
+        if (!audioRef.current.paused) {
+          dispatchPlaybackRecovery({
+            type: "progress",
+            positionSeconds: nextTime,
+          });
+        }
+        handleLiveCaptionSeek(nextTime, audioRef.current.paused);
       }
     },
-    [publishCurrentTimeImmediate],
+    [
+      handleLiveCaptionSeek,
+      dispatchPlaybackRecovery,
+      publishCurrentTimeImmediate,
+    ],
   );
 
   // Set playback rate
@@ -1529,11 +2016,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   // Stop and cleanup
   const stop = useCallback(async () => {
     audioSourceRequestIdRef.current += 1;
-    await realtimeCaptionControllerRef.current?.dispose();
-    realtimeCaptionControllerRef.current = null;
-    currentAudioSourceRef.current = null;
-    currentAudioUrlRef.current = "";
-    setLiveCaptions(createInitialLiveCaptionState());
+    automaticRecoveryInFlightRef.current = false;
+    dispatchPlaybackRecovery({ type: "reset" });
+    await resetLiveCaptions();
 
     if (sessionTrackerRef.current) {
       try {
@@ -1563,7 +2048,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     setCurrentEpisode(null);
     setCurrentFeed(null);
+    playbackActiveRef.current = false;
     setIsPlaying(false);
+    setIsLoading(false);
     setSessionId(null);
     playbackProgressStore.reset();
     setPlaybackErrorEpisodeId(null);
@@ -1572,96 +2059,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     clearPlaybackQueue();
     playbackContextRef.current = { mode: "single" };
     setCurrentPlaybackContext({ mode: "single" });
-  }, [clearPlaybackQueue, playbackProgressStore, releaseOwnedAudioObjectUrl]);
-
-  const clearLiveCaptions = useCallback(() => {
-    setLiveCaptions((state) => reduceLiveCaptionState(state, { type: "clear" }));
-  }, []);
-
-  const stopLiveCaptions = useCallback(async () => {
-    const controller = realtimeCaptionControllerRef.current;
-    realtimeCaptionControllerRef.current = null;
-    if (controller) {
-      await controller.stop();
-    }
-    setLiveCaptions((state) =>
-      reduceLiveCaptionState(
-        reduceLiveCaptionState(state, { type: "clear" }),
-        { type: "status", status: "idle" },
-      ),
-    );
-  }, []);
-
-  const startLiveCaptions = useCallback(async () => {
-    const audio = audioRef.current;
-    if (!audio || !currentEpisodeRef.current) return;
-
-    const isAvailable = canUseRealtimeCaptionsForPodcastAudio(
-      currentAudioSourceRef.current,
-      currentAudioUrlRef.current,
-    );
-    if (!isAvailable) {
-      addToast("Download episode first to use live captions.", "info");
-      setLiveCaptions((state) =>
-        reduceLiveCaptionState(state, { type: "availability", isAvailable: false }),
-      );
-      return;
-    }
-
-    if (realtimeCaptionControllerRef.current) return;
-
-    const controller = new PodcastRealtimeCaptionController({
-      audio,
-      wsUrl: appendRealtimeCaptionProxyUpstreamUrl(
-        appendRealtimeCaptionProvider(
-          resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
-          settings.realtimeCaptionProvider,
-        ),
-        settings.realtimeCaptionWsUrl,
-      ),
-      onStatus: (status) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "status", status }),
-        );
-      },
-      onDelta: (delta) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "delta", delta }),
-        );
-      },
-      onDone: (text) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "done", text }),
-        );
-        realtimeCaptionControllerRef.current = null;
-      },
-      onError: (message) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "error", message }),
-        );
-        void realtimeCaptionControllerRef.current?.dispose();
-        realtimeCaptionControllerRef.current = null;
-      },
-    });
-
-    realtimeCaptionControllerRef.current = controller;
-    try {
-      await controller.start();
-    } catch (error) {
-      realtimeCaptionControllerRef.current = null;
-      const message =
-        error instanceof Error &&
-        error.message === "Realtime caption server unavailable."
-          ? error.message
-          : "Couldn't capture local playback audio.";
-      setLiveCaptions((state) =>
-        reduceLiveCaptionState(state, {
-          type: "error",
-          message,
-        }),
-      );
-    }
-  }, [addToast, settings.realtimeCaptionProvider, settings.realtimeCaptionWsUrl]);
+  }, [
+    clearPlaybackQueue,
+    playbackProgressStore,
+    dispatchPlaybackRecovery,
+    releaseOwnedAudioObjectUrl,
+    resetLiveCaptions,
+  ]);
 
   const value = useMemo<PodcastContextValue>(
     () => ({
@@ -1672,6 +2076,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       currentPlaybackQueueIndex,
       currentPlaybackContext,
       playbackErrorEpisodeId,
+      playbackPhase,
       isPlaying,
       isLoading,
       playbackRate,
@@ -1685,6 +2090,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       // Playback Actions
       playEpisode,
+      pause,
       togglePlayPause,
       seek,
       skip,
@@ -1715,8 +2121,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       isPlaying,
       liveCaptions,
       offlineEpisodes,
+      pause,
       playEpisode,
       playbackErrorEpisodeId,
+      playbackPhase,
       playbackRate,
       removeDownload,
       seek,

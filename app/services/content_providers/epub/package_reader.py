@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import posixpath
+import re
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import unquote
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from app.services.content_providers.epub.types import (
     EpubManifestResource,
@@ -15,10 +17,76 @@ from app.services.content_providers.epub.types import (
 )
 
 
+# The August 2026 reference corpus peaks at 5,211 entries, 119.4 MiB
+# expanded, a 64.2:1 entry ratio, a 3.5 MiB entry, and 2.6 MiB XHTML.
+# These fixed limits leave explicit headroom while rejecting archive bombs.
+MAX_EPUB_ENTRY_COUNT = 10_000
+MAX_EPUB_EXPANDED_BYTES = 512 * 1024 * 1024
+MAX_EPUB_COMPRESSION_RATIO = 100
+MAX_EPUB_ENTRY_BYTES = 64 * 1024 * 1024
+MAX_EPUB_XHTML_BYTES = 8 * 1024 * 1024
+_XHTML_SUFFIXES = (".xhtml", ".html", ".htm")
+_WINDOWS_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:")
+
+
+class EpubArchivePreflightError(ValueError):
+    """Raised when an EPUB ZIP is unsafe or exceeds fixed parser limits."""
+
+
 def read_epub_package(epub_path: str | Path) -> EpubPackage:
     with ZipFile(epub_path) as zf:
+        _validate_archive_entries(zf.infolist())
         opf_path = _read_container_rootfile(zf)
         return _parse_opf(zf, opf_path)
+
+
+def _validate_archive_entries(entries: Iterable[ZipInfo]) -> None:
+    infos = list(entries)
+    if len(infos) > MAX_EPUB_ENTRY_COUNT:
+        raise EpubArchivePreflightError(
+            f"EPUB entry count exceeds {MAX_EPUB_ENTRY_COUNT}"
+        )
+
+    expanded_bytes = 0
+    for entry in infos:
+        name = entry.filename
+        if _is_unsafe_archive_path(name):
+            raise EpubArchivePreflightError(f"EPUB has unsafe entry path: {name!r}")
+        if entry.flag_bits & 0x1:
+            raise EpubArchivePreflightError(f"EPUB has encrypted entry: {name!r}")
+
+        file_size = max(0, int(entry.file_size))
+        compressed_size = max(0, int(entry.compress_size))
+        if file_size > MAX_EPUB_ENTRY_BYTES:
+            raise EpubArchivePreflightError(
+                f"EPUB entry size exceeds {MAX_EPUB_ENTRY_BYTES}: {name!r}"
+            )
+        if name.lower().endswith(_XHTML_SUFFIXES) and file_size > MAX_EPUB_XHTML_BYTES:
+            raise EpubArchivePreflightError(
+                f"EPUB XHTML size exceeds {MAX_EPUB_XHTML_BYTES}: {name!r}"
+            )
+        if file_size and (
+            compressed_size == 0
+            or file_size / compressed_size > MAX_EPUB_COMPRESSION_RATIO
+        ):
+            raise EpubArchivePreflightError(
+                "EPUB entry compression ratio exceeds "
+                f"{MAX_EPUB_COMPRESSION_RATIO}: {name!r}"
+            )
+
+        expanded_bytes += file_size
+        if expanded_bytes > MAX_EPUB_EXPANDED_BYTES:
+            raise EpubArchivePreflightError(
+                f"EPUB expanded size exceeds {MAX_EPUB_EXPANDED_BYTES}"
+            )
+
+
+def _is_unsafe_archive_path(path: str) -> bool:
+    if not path or "\\" in path or path.startswith("/"):
+        return True
+    if _WINDOWS_DRIVE_PATH_RE.match(path):
+        return True
+    return any(part == ".." for part in path.split("/"))
 
 
 def _read_container_rootfile(zf: ZipFile) -> str:
@@ -47,7 +115,10 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
                 title = _xml_text(element)
             if layout is None and _local_name(element.tag) == "meta":
                 layout = _metadata_layout_value(element)
-            if _local_name(element.tag) == "meta" and element.attrib.get("name") == "cover":
+            if (
+                _local_name(element.tag) == "meta"
+                and element.attrib.get("name") == "cover"
+            ):
                 epub2_cover_id = element.attrib.get("content") or epub2_cover_id
 
     manifest_element = _first_child(root, "manifest")
@@ -69,7 +140,11 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
                 epub3_cover_ids.append(item_id)
             if "nav" in properties and epub3_nav_id is None:
                 epub3_nav_id = item_id
-            if media_type and media_type.lower() == "application/x-dtbncx+xml" and ncx_resource_id is None:
+            if (
+                media_type
+                and media_type.lower() == "application/x-dtbncx+xml"
+                and ncx_resource_id is None
+            ):
                 ncx_resource_id = item_id
             manifest[item_id] = EpubManifestResource(
                 item_id=item_id,
@@ -79,7 +154,9 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
                 properties=properties,
             )
 
-    cover_resource_id = _resolve_cover_resource_id(manifest, epub2_cover_id, epub3_cover_ids)
+    cover_resource_id = _resolve_cover_resource_id(
+        manifest, epub2_cover_id, epub3_cover_ids
+    )
 
     spine: list[EpubSpineItem] = []
     spine_toc_id: str | None = None
@@ -134,7 +211,9 @@ def _read_package_toc(
         if toc:
             return toc
 
-    ncx_resource = manifest.get(spine_toc_id or "") or manifest.get(ncx_resource_id or "")
+    ncx_resource = manifest.get(spine_toc_id or "") or manifest.get(
+        ncx_resource_id or ""
+    )
     if ncx_resource is not None:
         try:
             return _parse_ncx_toc(zf, ncx_resource)
@@ -144,7 +223,9 @@ def _read_package_toc(
     return []
 
 
-def _parse_epub3_nav_toc(zf: ZipFile, resource: EpubManifestResource) -> list[EpubTocItem]:
+def _parse_epub3_nav_toc(
+    zf: ZipFile, resource: EpubManifestResource
+) -> list[EpubTocItem]:
     root = ET.fromstring(zf.read(resource.normalized_path))
     nav = _find_toc_nav(root)
     if nav is None:
@@ -190,7 +271,11 @@ def _parse_nav_list_item(
     item_path: tuple[int, ...],
 ) -> EpubTocItem | None:
     label = _first_child_by_names(list_item, {"a", "span"})
-    href = label.attrib.get("href") if label is not None and _local_name(label.tag) == "a" else None
+    href = (
+        label.attrib.get("href")
+        if label is not None and _local_name(label.tag) == "a"
+        else None
+    )
     title = _xml_text(label) if label is not None else None
 
     children: tuple[EpubTocItem, ...] = ()
@@ -243,7 +328,9 @@ def _parse_ncx_nav_point(
     item_path: tuple[int, ...],
 ) -> EpubTocItem | None:
     nav_label = _first_child(nav_point, "navLabel")
-    text_element = _first_descendant(nav_label, "text") if nav_label is not None else None
+    text_element = (
+        _first_descendant(nav_label, "text") if nav_label is not None else None
+    )
     title = _xml_text(text_element) if text_element is not None else None
     if title is None and nav_label is not None:
         title = _xml_text(nav_label)
@@ -267,7 +354,9 @@ def _parse_ncx_nav_point(
 def _normalize_toc_href(base_path: str, href: str) -> str:
     path, separator, fragment = href.partition("#")
     if path:
-        normalized_path = normalize_package_path(posixpath.dirname(base_path), _decode_uri_path(path))
+        normalized_path = normalize_package_path(
+            posixpath.dirname(base_path), _decode_uri_path(path)
+        )
     else:
         normalized_path = base_path
     return f"{normalized_path}{separator}{fragment}" if separator else normalized_path
@@ -280,8 +369,16 @@ def _source_element_id(
     item_path: tuple[int, ...],
 ) -> str:
     element_id = _attribute_value(element, "id")
-    fallback_id = _attribute_value(fallback_element, "id") if fallback_element is not None else None
-    return element_id or fallback_id or f"{prefix}-{'-'.join(str(part) for part in item_path)}"
+    fallback_id = (
+        _attribute_value(fallback_element, "id")
+        if fallback_element is not None
+        else None
+    )
+    return (
+        element_id
+        or fallback_id
+        or f"{prefix}-{'-'.join(str(part) for part in item_path)}"
+    )
 
 
 def _xml_text(element: ET.Element) -> str | None:
@@ -331,7 +428,11 @@ def _resolve_cover_resource_id(
 
 
 def _is_image_resource(resource: EpubManifestResource | None) -> bool:
-    return bool(resource and resource.media_type and resource.media_type.lower().startswith("image/"))
+    return bool(
+        resource
+        and resource.media_type
+        and resource.media_type.lower().startswith("image/")
+    )
 
 
 def _first_child(element: ET.Element, name: str) -> ET.Element | None:

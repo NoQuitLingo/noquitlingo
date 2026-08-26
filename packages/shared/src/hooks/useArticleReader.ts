@@ -1,13 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
-import { readingApi } from "@lumoralingo/api";
-import { getPendingReadingProgress, useReadingTracker } from "./useReadingTracker";
+import { ApiError, readingApi } from "@lumoralingo/api";
+import {
+  getPendingReadingProgress,
+  useReadingTracker,
+} from "./useReadingTracker";
 import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
 
 // Types (Mirrored from Mobile/Web)
+export interface ContentInlineSpan {
+  kind: string;
+  start: number;
+  end: number;
+  attributes?: Record<string, string>;
+}
+
+export interface ContentSentenceSpan {
+  start: number;
+  end: number;
+}
+
 export interface ContentBlock {
-  type: "paragraph" | "heading" | "image" | "subtitle";
+  type: "paragraph" | "heading" | "image" | "subtitle" | "horizontal_rule";
   block_id?: string;
   anchor_id?: string;
   page_index?: number;
@@ -15,10 +30,66 @@ export interface ContentBlock {
   image_height?: number;
   text?: string;
   sentences?: string[];
+  sentence_spans?: ContentSentenceSpan[];
+  inline_spans?: ContentInlineSpan[];
+  semantic_role?: string;
+  white_space?: "normal" | "pre";
+  list_kind?: "unordered" | "ordered";
+  list_level?: number;
+  list_index?: number;
   level?: number;
   image_path?: string;
   alt?: string;
   caption?: string;
+}
+
+const ARTICLE_READER_MAX_RETRIES = 2;
+
+const articleReaderApiStatus = (error: unknown): number | null => {
+  if (error instanceof ApiError) return error.status;
+  if (error && typeof error === "object") {
+    const status = (error as { status?: unknown }).status;
+    return typeof status === "number" && Number.isFinite(status)
+      ? status
+      : null;
+  }
+  return null;
+};
+
+export const getArticleReaderErrorCode = (error: unknown): string => {
+  if (!error || typeof error !== "object") return "";
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== "object") return "";
+  const code = (details as { code?: unknown }).code;
+  return typeof code === "string" ? code.trim() : "";
+};
+
+export function shouldRetryArticleReaderRequest(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (failureCount >= ARTICLE_READER_MAX_RETRIES) return false;
+  const status = articleReaderApiStatus(error);
+  if (status === null) return true;
+  if (status === 408 || status === 409 || status === 429) return true;
+  return status >= 500;
+}
+
+export function getArticleReaderErrorMessage(error: unknown): string {
+  if (getArticleReaderErrorCode(error) === "epub_migration_blocked") {
+    return "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.";
+  }
+  const status = articleReaderApiStatus(error);
+  if (status === 409) {
+    return "This book is still being prepared. Please try again shortly.";
+  }
+  if (status === 404) {
+    return "This book is not available in the current library.";
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  return "This book could not be loaded. Please try again.";
 }
 
 export interface ArticleDetail {
@@ -29,6 +100,7 @@ export interface ArticleDetail {
   created_at: string;
   updated_at: string;
   book_code: string;
+  source_type?: string;
   source_id?: string;
   status: "not_started" | "in_progress" | "completed";
   blocks: ContentBlock[];
@@ -54,8 +126,7 @@ export async function mergePendingReadingProgress(
   const pendingAnchor = await getPendingReadingProgress({
     id: articleId,
     source_id: article.source_id,
-    source_type:
-      (article as ArticleDetail & { source_type?: string }).source_type || "epub",
+    source_type: article.source_type || "epub",
   });
   if (!pendingAnchor) {
     return article;
@@ -76,10 +147,14 @@ export function resolveReadingTrackerArticleId(
   routeArticleId: string,
   article?: ArticleDetail | null,
 ): string {
-  return String(article?.source_id || article?.id || routeArticleId || "").trim();
+  return String(
+    article?.source_id || article?.id || routeArticleId || "",
+  ).trim();
 }
 
-export function normalizeArticleDetail(raw: Record<string, any>): ArticleDetail {
+export function normalizeArticleDetail(
+  raw: Record<string, any>,
+): ArticleDetail {
   const normalized = { ...raw } as ArticleDetail;
   if (typeof raw.content !== "string" && typeof raw.full_text === "string") {
     normalized.content = raw.full_text;
@@ -91,10 +166,20 @@ export function normalizeArticleDetail(raw: Record<string, any>): ArticleDetail 
   return normalized;
 }
 
-export function useArticleReader(articleId: string) {
+export type ArticleReaderTrackingOwner = "reading" | "review";
+
+export interface UseArticleReaderOptions {
+  trackingOwner?: ArticleReaderTrackingOwner;
+}
+
+export function useArticleReader(
+  articleId: string,
+  options: UseArticleReaderOptions = {},
+) {
+  const trackingOwner = options.trackingOwner ?? "reading";
   // 1. Fetch Article Data
   const query = useQuery({
-    queryKey: ["article", articleId],
+    queryKey: ["article", articleId, trackingOwner],
     queryFn: async () => {
       const raw = (await readingApi.getArticleDetail(articleId)) as Record<
         string,
@@ -125,9 +210,13 @@ export function useArticleReader(articleId: string) {
         normalized.highlightSet = fallbackMap;
       }
 
-      return mergePendingReadingProgress(articleId, normalized);
+      return trackingOwner === "reading"
+        ? mergePendingReadingProgress(articleId, normalized)
+        : normalized;
     },
     enabled: !!articleId,
+    retry: shouldRetryArticleReaderRequest,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
   });
 
   const article = query.data;
@@ -161,15 +250,17 @@ export function useArticleReader(articleId: string) {
     articleId: trackerArticleId,
     articleTitle: article?.title || "",
     sentences,
-    sourceType: "epub", // Assuming EPUB for now
+    sourceType: article?.source_type || "epub",
     initialProgressSuppressed,
+    enabled: trackingOwner === "reading",
   });
 
   return {
     article,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
-    error: query.error ? (query.error as Error).message : null,
+    error: query.error ? getArticleReaderErrorMessage(query.error) : null,
+    errorCode: query.error ? getArticleReaderErrorCode(query.error) : null,
     refetch: query.refetch,
     tracker,
   };

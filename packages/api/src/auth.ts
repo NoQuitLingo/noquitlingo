@@ -57,6 +57,11 @@ function toRequestHeaders(headers?: HeadersInit): Headers {
   return new Headers(headers || {});
 }
 
+export type FetchImplementation = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Promise<Response>;
+
 export class AuthService {
   private storage: TokenStorage;
   private baseUrl: string = "";
@@ -111,7 +116,9 @@ export class AuthService {
     });
   }
 
-  private async applyRequestHeadersProvider(headers: Headers): Promise<Headers> {
+  private async applyRequestHeadersProvider(
+    headers: Headers,
+  ): Promise<Headers> {
     if (!this.requestHeadersProvider) {
       return headers;
     }
@@ -386,28 +393,30 @@ export class AuthService {
    * Change password
    */
   async changePassword(currentPassword: string, newPassword: string) {
-    let token = await this.getAccessToken();
-    const response = await fetch(
-      this.getFullUrl(`${API_BASE}/change-password`),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
+    const response = await this.authFetch(`${API_BASE}/change-password`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
 
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.detail || "Password change failed");
     }
 
-    return await response.json();
+    const data = await response.json();
+    await this.setAccessToken(
+      data.access_token,
+      data.expires_in,
+      data.refresh_token,
+    );
+    return data;
   }
 
   async uploadAvatar(formData: FormData): Promise<UserProfile> {
@@ -421,7 +430,11 @@ export class AuthService {
   /**
    * Fetch with automatic token refresh
    */
-  async authFetch(url: string, options: RequestInit = {}) {
+  async authFetch(
+    url: string,
+    options: RequestInit = {},
+    fetchImplementation: FetchImplementation = globalThis.fetch,
+  ) {
     let token = await this.getAccessToken();
 
     // Try to refresh if expired
@@ -442,7 +455,10 @@ export class AuthService {
     }
 
     const fullUrl = this.getFullUrl(url);
-    const response = await fetch(fullUrl, { ...options, headers });
+    const response = await fetchImplementation(fullUrl, {
+      ...options,
+      headers,
+    });
 
     // If 401 and we have a token, try refresh once
     if (response.status === 401 && token) {
@@ -454,7 +470,7 @@ export class AuthService {
         } else {
           headers.delete("Authorization");
         }
-        return await fetch(fullUrl, { ...options, headers });
+        return await fetchImplementation(fullUrl, { ...options, headers });
       } catch {
         // Refresh failed
       }

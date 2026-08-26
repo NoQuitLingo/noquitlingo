@@ -12,10 +12,15 @@ import {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  createVisualTextRegionLearningContextSurface,
+  notifyContentProgressChanged,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
-import { ApiError, apiPut } from "../../api/auth";
-import { getUnfamiliarItems } from "../../api/client";
+import { ApiError } from "../../api/auth";
+import { BackIconButton } from "../../components/ui";
+import { setLexicalMastery } from "../../api/client";
 import {
   getComicBundle,
   getComicOcrStatus,
@@ -32,11 +37,9 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
-} from "../../utils/ttsAudio";
+import { useHighlightState } from "../../hooks/useHighlightState";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import { useLearningContextSource } from "../../utils/learningContext";
 import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
@@ -55,6 +58,7 @@ import {
   getComicScrollTargetTop,
   getInitialComicReaderMode,
   isComicOcrGeometryInteractive,
+  normalizeComicPages,
   shouldRefreshComicScrollLoadWindow,
   shouldFlushComicProgress,
   type ComicOcrBBox,
@@ -131,40 +135,6 @@ const addRetryParam = (url: string, retryKey: number) => {
     const separator = url.includes("?") ? "&" : "?";
     return `${url}${separator}retry=${retryKey}`;
   }
-};
-
-const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" &&
-        Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-      alt: block.alt,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
-    }))
-    .sort((a, b) => a.index - b.index);
 };
 
 interface ComicScrollPagesProps {
@@ -694,7 +664,7 @@ export default function ComicReaderView() {
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ttsSessionRef = useRef(new TtsPlaybackSession());
   const ocrRequestSeqRef = useRef(0);
 
   const pageCount = pages.length;
@@ -702,7 +672,21 @@ export default function ComicReaderView() {
     useState<ComicOcrOverlayResult | null>(null);
   const [ocrStatus, setOcrStatus] = useState<ComicOcrUiStatus>("idle");
   const [ocrStatusMessage, setOcrStatusMessage] = useState<string | null>(null);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
+  const highlightState = useHighlightState();
+  const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const studyWordSet = useMemo(() => {
+    const next = new Set([
+      ...highlightState.studyWordSet,
+      ...sessionStudyWordSet,
+    ]);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords, sessionStudyWordSet]);
 
   const {
     selectedWord,
@@ -713,7 +697,9 @@ export default function ComicReaderView() {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick: handleInspectorWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
@@ -721,6 +707,51 @@ export default function ComicReaderView() {
     imagePrompt,
     generateImage,
   } = useWordExplainer();
+  const comicLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: "web:comic-reader",
+            platform: "web",
+            kind: "comic",
+            title: bundle?.title || "Comic",
+            priority: 50,
+            resource: {
+              type: "comic",
+              id: sourceId,
+              title: bundle?.title,
+            },
+            pageIndex: currentPage,
+            regionText: currentSentenceContext,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      bundle?.title,
+      currentPage,
+      currentSentenceContext,
+      selectedWord,
+      sourceId,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:comic-reader",
+    comicLearningContextSurface
+      ? {
+          surface: comicLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${currentPage}:${selectedWord || ""}:${currentSentenceContext}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     currentPageRef.current = currentPage;
@@ -733,43 +764,6 @@ export default function ComicReaderView() {
   useEffect(() => {
     pageCountRef.current = pageCount;
   }, [pageCount]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setStudyWordSet(new Set());
-
-    void getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-        const nextStudyWords = new Set<string>();
-
-        (response.items || []).forEach((item) => {
-          const normalized = normalizeOcrStudyToken(item.text || "");
-          if (
-            !normalized ||
-            item.item_type === "phrase" ||
-            normalized.includes(" ")
-          ) {
-            return;
-          }
-          nextStudyWords.add(normalized);
-        });
-
-        setStudyWordSet(nextStudyWords);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error(
-          "[ComicReaderView] Failed to load global highlights:",
-          error,
-        );
-        setStudyWordSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceId]);
 
   const applyOcrResponse = useCallback(
     (response: ContentOcrResponse, source: "status" | "scan") => {
@@ -822,7 +816,7 @@ export default function ComicReaderView() {
   );
 
   useEffect(() => {
-    return () => stopAndReleaseTts(ttsPlaybackRef.current);
+    return () => ttsSessionRef.current?.stop();
   }, []);
 
   useEffect(() => {
@@ -1432,25 +1426,54 @@ export default function ComicReaderView() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [goToPage]);
 
+  const openComicLookup = useCallback(
+    (
+      text: string,
+      sentence: string,
+      keyWord?: string,
+      regionId?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      openLookup({
+        text,
+        sentence,
+        keyWord,
+        sceneKind: "comic",
+        source: {
+          sourceType: "comic",
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${currentPage}${
+            regionId ? `:region:${regionId}` : ""
+          }`,
+          sourceTitle: bundle?.title || null,
+        },
+        location: { pageIndex: currentPage },
+        contextWindow: [{ text: sentence }],
+        lookupOrigin,
+      });
+    },
+    [bundle?.title, currentPage, openLookup, sourceId],
+  );
+
   const handleOcrTokenLookup = useCallback(
     (payload: ComicOcrLookupPayload) => {
       const normalized = normalizeOcrStudyToken(payload.word);
       if (normalized) {
-        setStudyWordSet((previous) => {
+        setSessionStudyWordSet((previous) => {
           if (previous.has(normalized)) return previous;
           const next = new Set(previous);
           next.add(normalized);
           return next;
         });
       }
-      handleInspectorWordClick(
+      openComicLookup(
         payload.word,
         payload.contextSentence,
         payload.word,
-        payload.sourceMeta,
+        payload.regionId,
       );
     },
-    [handleInspectorWordClick],
+    [openComicLookup],
   );
 
   const handleRequestOcrScan = useCallback(async () => {
@@ -1481,11 +1504,9 @@ export default function ComicReaderView() {
   const playOcrTtsAudio = useCallback(async (text: string) => {
     if (!text.trim()) return;
     try {
-      ttsPlaybackRef.current = await playAuthenticatedTts(
-        text,
-        ttsPlaybackRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
       console.error("[ComicReaderView] Failed to play OCR TTS audio:", error);
     }
   }, []);
@@ -1495,16 +1516,17 @@ export default function ComicReaderView() {
       const normalized = normalizeOcrStudyToken(word);
       if (!normalized) return;
       closeInspector();
-      setStudyWordSet((previous) => {
+      setSessionStudyWordSet((previous) => {
         if (!previous.has(normalized)) return previous;
         const next = new Set(previous);
         next.delete(normalized);
         return next;
       });
+      setSessionKnownWords((previous) => new Set(previous).add(normalized));
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalized,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
       } catch (error) {
         console.error(
@@ -1567,9 +1589,9 @@ export default function ComicReaderView() {
         onPlayAudio={playOcrTtsAudio}
         onMarkAsKnown={handleMarkOcrWordKnown}
         onLookupTerm={(term, origin) =>
-          handleInspectorWordClick(
+          openComicLookup(
             term,
-            currentSentenceContext || "",
+            currentSentenceContext || term,
             term,
             undefined,
             origin,
@@ -1587,6 +1609,8 @@ export default function ComicReaderView() {
         canGenerateImage={!!imagePrompt}
         onGenerateImage={generateImage}
         lookupSourceMeta={{ sourceType: "comic", sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </>
   );
@@ -1776,14 +1800,10 @@ export function ComicReaderShell({
   return (
     <div className={COMIC_READER_ROOT_CLASS}>
       <header className="z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-default bg-surface-canvas/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-card px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary sm:px-4"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back
-        </button>
+        <BackIconButton
+          label={error ? "Back to Visual Reading" : "Back"}
+          onClick={error ? onBackToLibrary : onBack}
+        />
 
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-sm font-bold text-text-primary sm:text-base">
@@ -1907,13 +1927,6 @@ export function ComicReaderShell({
                   Comic could not be opened
                 </p>
                 <p className="mt-2 text-sm text-text-muted">{error}</p>
-                <button
-                  type="button"
-                  onClick={onBackToLibrary}
-                  className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-                >
-                  Back to Visual Reading
-                </button>
               </div>
             </div>
           ) : pageCount === 0 || !currentPageData ? (

@@ -4,8 +4,6 @@ Context Router - API endpoints for context resources and learning progress.
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
-import io
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +11,6 @@ from app.core.db import get_db
 from app.models.ai_tools.context_schemas import (
     ContextType,
     ContextResource,
-    ContextResourceWithAudio,
     WordContextProgress,
     UpdateLearningStatusRequest,
 )
@@ -26,7 +23,7 @@ router = APIRouter(prefix="/api/context", tags=["Context Resources"])
 
 @router.get(
     "/{word}",
-    response_model=List[ContextResourceWithAudio],
+    response_model=List[ContextResource],
     summary="Get all context resources for a word",
 )
 async def get_word_contexts(
@@ -40,17 +37,7 @@ async def get_word_contexts(
     Optionally filter by context type.
     """
     _ = user_id
-    contexts = await context_service.get_contexts_for_word(word, db, context_type)
-
-    # Add audio endpoint info
-    return [
-        ContextResourceWithAudio(
-            **ctx.model_dump(),
-            audio_available=True,
-            audio_endpoint=f"/api/context/{ctx.id}/audio",
-        )
-        for ctx in contexts
-    ]
+    return await context_service.get_contexts_for_word(word, db, context_type)
 
 
 @router.post(
@@ -79,40 +66,6 @@ async def extract_and_save_contexts(
         return saved
 
     return contexts
-
-
-@router.get(
-    "/{context_id}/audio",
-    summary="Get TTS audio for a context",
-    response_class=StreamingResponse,
-)
-async def get_context_audio(
-    context_id: int,
-    voice: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Depends(get_current_user_id),
-):
-    """
-    Generate TTS audio for a context resource.
-    Returns MP3 audio stream.
-    """
-    _ = user_id
-    context = await context_service.get_context_by_id(context_id, db)
-
-    if not context:
-        raise HTTPException(status_code=404, detail="Context not found")
-
-    audio_bytes = await context_service.generate_tts(context.text_content, voice)
-
-    return StreamingResponse(
-        io.BytesIO(audio_bytes),
-        media_type="audio/mpeg",
-        headers={
-            "Content-Disposition": f"inline; filename=context_{context_id}.mp3",
-            "Cache-Control": "public, max-age=3600",  # Cache for 1 hour
-            "X-Accel-Buffering": "no",
-        },
-    )
 
 
 @router.post(

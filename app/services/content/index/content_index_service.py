@@ -7,7 +7,9 @@ from sqlalchemy import select
 from app.config import settings
 from app.core.db import AsyncSessionLocal
 from app.models.orm import ContentIndexState
-from app.services.content.audiobook.audiobook_content_indexer import index_audiobook_content
+from app.services.content.audiobook.audiobook_content_indexer import (
+    index_audiobook_content,
+)
 from app.services.content.comic.comic_content_indexer import index_comic_content
 from app.services.content.index.content_index_coordinator import (
     ContentIndexCoordinator,
@@ -28,7 +30,12 @@ CONTENT_INDEX_SCOPES = ("reading", "visual-reading", "audiobook")
 CONTENT_INDEX_PUBLIC_SCOPES = ("reading", "pdf", "visual-reading", "audiobook")
 
 
-async def _run_indexer_in_new_session(scope: str, generation: int) -> dict[str, Any]:
+async def _run_indexer_in_new_session(
+    scope: str,
+    generation: int,
+    *,
+    force_candidate_retry: bool = False,
+) -> dict[str, Any]:
     async with AsyncSessionLocal() as db:
         try:
             if scope == "reading":
@@ -36,6 +43,7 @@ async def _run_indexer_in_new_session(scope: str, generation: int) -> dict[str, 
                     db,
                     generation=generation,
                     commit_progress=True,
+                    force_candidate_retry=force_candidate_retry,
                 )
             elif scope == "visual-reading":
                 stats = await index_comic_content(db, generation=generation)
@@ -51,7 +59,11 @@ async def _run_indexer_in_new_session(scope: str, generation: int) -> dict[str, 
 
 
 async def _scan_scope(context: ContentIndexRunContext) -> dict[str, Any]:
-    return await _run_indexer_in_new_session(context.scope, context.generation)
+    return await _run_indexer_in_new_session(
+        context.scope,
+        context.generation,
+        force_candidate_retry=context.reason == "manual",
+    )
 
 
 content_index_state_repository = ContentIndexDatabaseStateRepository(AsyncSessionLocal)
@@ -178,7 +190,9 @@ async def trigger_all_content_index_scopes(*, reason: str) -> None:
         try:
             await content_index_coordinator.trigger(scope, reason=reason)
         except Exception:
-            logger.warning("Failed to trigger content index scope %s", scope, exc_info=True)
+            logger.warning(
+                "Failed to trigger content index scope %s", scope, exc_info=True
+            )
 
 
 async def run_content_index_startup_prewarm() -> None:

@@ -39,14 +39,14 @@ class _FakeDB:
 
 @pytest.mark.asyncio
 async def test_get_study_basket_empty_and_existing():
-    user = SimpleNamespace(user_id_str="u1")
+    user_id = "u1"
 
     db_empty = _FakeDB([None])
     empty = await router.get_study_basket(
         "podcast",
         "ep1",
         db=db_empty,
-        current_user=user,
+        user_id=user_id,
     )
     assert empty.lookup_items == []
     assert empty.bookmarked_sentences == []
@@ -93,7 +93,7 @@ async def test_get_study_basket_empty_and_existing():
         "audiobook",
         "b1",
         db=db_existing,
-        current_user=user,
+        user_id=user_id,
     )
     assert existing.lookup_items[0].key == "w1"
     assert existing.unclear_marks[0].key == "segment:1"
@@ -102,7 +102,7 @@ async def test_get_study_basket_empty_and_existing():
 
 @pytest.mark.asyncio
 async def test_save_study_basket_create_and_update():
-    user = SimpleNamespace(user_id_str="u1")
+    user_id = "u1"
     payload = StudyBasketPayload(
         lookup_items=[
             {
@@ -145,7 +145,7 @@ async def test_save_study_basket_create_and_update():
         "ep1",
         payload,
         db=db_create,
-        current_user=user,
+        user_id=user_id,
     )
     assert len(db_create.added) == 1
     assert db_create.commits == 1
@@ -169,7 +169,7 @@ async def test_save_study_basket_create_and_update():
         "book1",
         payload,
         db=db_update,
-        current_user=user,
+        user_id=user_id,
     )
     assert db_update.added == []
     assert updated.lookup_items[0].key == "w1"

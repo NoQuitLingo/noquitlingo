@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { ListMusic } from "lucide-react-native";
 
 import { audioService } from "../../services/AudioService";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
@@ -212,12 +212,13 @@ export function PodcastPlaylistList({
           params: { episodeId: firstItem.episode.id.toString() },
         });
       } catch (error) {
-        Alert.alert(
-          "Playback failed",
-          error instanceof Error
-            ? error.message
-            : "Could not play this playlist.",
-        );
+        void showNativeAlert({
+          title: "Playback failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Could not play this playlist.",
+        });
       } finally {
         setPlayingPlaylistId(null);
       }

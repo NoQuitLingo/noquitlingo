@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 from datetime import datetime, timedelta
 from typing import Any, Sequence
 
@@ -15,10 +17,25 @@ from app.models.learning.analytics_schemas import (
 )
 from app.models.learning.learning_orm import UserActionEvent
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.services.core.cache_invalidation import invalidate_review_study_time
+
+logger = logging.getLogger(__name__)
 
 
 class UserActivityService:
     MAX_ATTRIBUTES_BYTES = 4096
+    REVIEW_ACTIVE_DELTA_EVENT = "review_active_delta"
+    REVIEW_ACTIVE_DELTA_MAX_MS = 60_000
+    REVIEW_ACTIVE_SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+    REVIEW_ACTIVE_FLUSH_REASONS = {
+        "heartbeat",
+        "item_change",
+        "hidden",
+        "background",
+        "route_exit",
+        "unmount",
+        "manual",
+    }
 
     def _normalize_timestamp(self, value: datetime | None) -> datetime | None:
         return ensure_utc_datetime(value)
@@ -37,6 +54,90 @@ class UserActivityService:
             > self.MAX_ATTRIBUTES_BYTES
         ):
             return False, "attributes exceeds size limit"
+        if event.event_name == self.REVIEW_ACTIVE_DELTA_EVENT:
+            return self._review_active_delta_is_valid(event)
+        return True, None
+
+    def _review_active_delta_is_valid(
+        self, event: AnalyticsEventInput
+    ) -> tuple[bool, str | None]:
+        if event.module != "review":
+            return False, "review_active_delta module must be review"
+        if event.action != "active_delta":
+            return False, "review_active_delta action must be active_delta"
+        if event.event_version != 2:
+            return False, "review_active_delta event_version must be 2"
+        if event.source not in {"web", "mobile", "desktop"}:
+            return False, "review_active_delta source is invalid"
+        if event.source_type != "review":
+            return False, "review_active_delta source_type must be review"
+        if not (event.content_id or "").strip():
+            return False, "review_active_delta content_id is required"
+        session_id = (event.session_id or "").strip()
+        if not self.REVIEW_ACTIVE_SESSION_ID.fullmatch(session_id):
+            return False, "review_active_delta session_id is invalid"
+        if (
+            event.duration_ms is None
+            or event.duration_ms < 1
+            or event.duration_ms > self.REVIEW_ACTIVE_DELTA_MAX_MS
+        ):
+            return False, "review_active_delta duration_ms is out of bounds"
+
+        sequence = event.attributes.get("sequence")
+        if type(sequence) is not int or sequence < 1 or sequence > 2_147_483_647:
+            return False, "review_active_delta sequence is invalid"
+        expected_dedupe_key = f"review-active-v2:{session_id}:{sequence}"
+        if event.dedupe_key != expected_dedupe_key:
+            return False, "review_active_delta dedupe_key does not match sequence"
+        if event.client_event_id != expected_dedupe_key:
+            return False, "review_active_delta client_event_id does not match sequence"
+        if event.attributes.get("review_mode") not in {"due", "random"}:
+            return False, "review_active_delta review_mode is invalid"
+
+        if "review_kind" in event.attributes:
+            review_kind = event.attributes.get("review_kind")
+            if review_kind not in {"sentence", "article"}:
+                return False, "review_active_delta review_kind is invalid"
+
+            review_item_id = event.attributes.get("review_item_id")
+            if not isinstance(review_item_id, str) or not review_item_id.strip():
+                return False, "review_active_delta review_item_id is required"
+            if review_item_id != event.content_id:
+                return False, "review_active_delta review_item_id must match content_id"
+
+            original_source_type = event.attributes.get("source_type")
+            if (
+                not isinstance(original_source_type, str)
+                or not original_source_type.strip()
+            ):
+                return False, "review_active_delta source_type context is required"
+            original_source_id = event.attributes.get("source_id")
+            if (
+                not isinstance(original_source_id, str)
+                or not original_source_id.strip()
+            ):
+                return False, "review_active_delta source_id context is required"
+            if not (event.source_id or "").strip():
+                return False, "review_active_delta source_id is required"
+            if event.source_id != original_source_id:
+                return False, "review_active_delta source_id context does not match"
+
+            if review_kind == "article":
+                review_session_id = event.attributes.get("review_session_id")
+                if (
+                    not isinstance(review_session_id, str)
+                    or not review_session_id.strip()
+                ):
+                    return False, "review_active_delta review_session_id is required"
+
+        if event.attributes.get("flush_reason") not in self.REVIEW_ACTIVE_FLUSH_REASONS:
+            return False, "review_active_delta flush_reason is invalid"
+        if type(event.attributes.get("foreground")) is not bool:
+            return False, "review_active_delta foreground must be boolean"
+        if type(event.attributes.get("idle")) is not bool:
+            return False, "review_active_delta idle must be boolean"
+        if event.attributes.get("timing_authority") != "review_active_v2":
+            return False, "review_active_delta timing_authority is invalid"
         return True, None
 
     async def ingest_events(
@@ -51,6 +152,7 @@ class UserActivityService:
 
         pending_keys: set[str] = set()
         rows_to_insert: list[dict] = []
+        contains_review_active_delta = False
         for event in events:
             is_valid, error = self._event_is_valid(event)
             if not is_valid:
@@ -71,6 +173,7 @@ class UserActivityService:
                     "action": event.action,
                     "source": event.source,
                     "source_type": event.source_type,
+                    "source_id": event.source_id,
                     "content_id": event.content_id,
                     "session_id": event.session_id,
                     "duration_ms": event.duration_ms,
@@ -86,6 +189,10 @@ class UserActivityService:
                 }
             )
             pending_keys.add(event.dedupe_key)
+            contains_review_active_delta = (
+                contains_review_active_delta
+                or event.event_name == self.REVIEW_ACTIVE_DELTA_EVENT
+            )
 
         if rows_to_insert:
             stmt = insert_for_session(db, UserActionEvent).values(rows_to_insert)
@@ -102,6 +209,14 @@ class UserActivityService:
             response.deduped += len(rows_to_insert) - inserted_count
             if inserted_count > 0:
                 await db.commit()
+                if contains_review_active_delta:
+                    try:
+                        await invalidate_review_study_time(user_id)
+                    except Exception:
+                        logger.warning(
+                            "Failed to invalidate Review study-time cache",
+                            exc_info=True,
+                        )
 
         return response
 

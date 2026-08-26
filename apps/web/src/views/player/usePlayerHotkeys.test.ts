@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getPlayerArrowSeekDelta,
   getPlayerSKeyAction,
+  getStudyBasketNavigationDirection,
   usePlayerHotkeys,
 } from "./usePlayerHotkeys";
+import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 
 afterEach(() => {
   cleanup();
@@ -58,6 +60,64 @@ describe("getPlayerArrowSeekDelta", () => {
   });
 });
 
+describe("getAdjacentPlayerPlaybackRate", () => {
+  it.each([
+    [1, "decrease", 0.75],
+    [1, "increase", 1.25],
+    [0.6, "decrease", 0.5],
+    [0.6, "increase", 0.75],
+    [0.5, "decrease", 0.5],
+    [2, "increase", 2],
+  ] as const)(
+    "steps %sx toward %s and returns %sx",
+    (playbackRate, direction, expectedRate) => {
+      expect(getAdjacentPlayerPlaybackRate(playbackRate, direction)).toBe(
+        expectedRate,
+      );
+    },
+  );
+});
+
+describe("getStudyBasketNavigationDirection", () => {
+  it.each([
+    ["ArrowUp", "previous"],
+    ["ArrowDown", "next"],
+    ["K", "previous"],
+    ["J", "next"],
+  ] as const)("maps Shift+%s to %s", (key, expectedDirection) => {
+    expect(
+      getStudyBasketNavigationDirection({
+        key,
+        shiftKey: true,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      }),
+    ).toBe(expectedDirection);
+  });
+
+  it("leaves unmodified and platform-modified keys available", () => {
+    expect(
+      getStudyBasketNavigationDirection({
+        key: "ArrowDown",
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      }),
+    ).toBeNull();
+    expect(
+      getStudyBasketNavigationDirection({
+        key: "ArrowDown",
+        shiftKey: true,
+        ctrlKey: true,
+        altKey: false,
+        metaKey: false,
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("usePlayerHotkeys", () => {
   const renderHotkeys = (
     overrides: Partial<Parameters<typeof usePlayerHotkeys>[0]> = {},
@@ -88,10 +148,14 @@ describe("usePlayerHotkeys", () => {
       cancelFocusReplayFlow: vi.fn(),
       currentTime: 12,
       isPlaying: true,
+      playbackRate: 1,
+      onPlaybackRateChange: vi.fn(),
+      onToggleSegmentLoop: vi.fn(),
       audioActions: {
         togglePlay: vi.fn(),
         seekTo: vi.fn(),
       },
+      navigateStudyBasketItem: vi.fn(),
       seekNextSentence: vi.fn(),
       seekPrevSentence: vi.fn(),
       ...overrides,
@@ -137,6 +201,151 @@ describe("usePlayerHotkeys", () => {
     });
   });
 
+  it("toggles the current-sentence loop with bare L only once", () => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "l", bubbles: true }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "l",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "l",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.onToggleSegmentLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["-", 0.75],
+    ["_", 0.75],
+    ["+", 1.25],
+    ["=", 1.25],
+  ] as const)("uses %s to step playback speed to %sx", (key, expectedRate) => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    expect(params.onPlaybackRateChange).toHaveBeenCalledWith(expectedRate);
+  });
+
+  it.each([
+    ["-", 0.5],
+    ["+", 2],
+  ] as const)("keeps %s at the playback-rate boundary", (key, playbackRate) => {
+    const params = renderHotkeys({ playbackRate });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    expect(params.onPlaybackRateChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves modified speed shortcuts available to the browser", () => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "+",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "-",
+        metaKey: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "+",
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.onPlaybackRateChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ArrowUp", "previous"],
+    ["ArrowDown", "next"],
+    ["K", "previous"],
+    ["J", "next"],
+  ] as const)(
+    "navigates the %s Study Basket item without triggering sentence navigation",
+    (key, direction) => {
+      const params = renderHotkeys();
+
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      );
+
+      expect(params.navigateStudyBasketItem).toHaveBeenCalledWith(direction);
+      expect(params.seekNextSentence).not.toHaveBeenCalled();
+      expect(params.seekPrevSentence).not.toHaveBeenCalled();
+    },
+  );
+
+  it("suppresses stale pointer focus before Study Basket navigation", () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.navigateStudyBasketItem).toHaveBeenCalledWith("next");
+    expect(button).toHaveAttribute(
+      "data-player-shortcut-focus-suppressed",
+      "true",
+    );
+    button.blur();
+    button.remove();
+  });
+
+  it("keeps Shift+K assigned to lookup while Quick Jump is active", () => {
+    const runQuickJumpLookup = vi.fn();
+    const params = renderHotkeys({
+      quickJumpActive: true,
+      runQuickJumpLookup,
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "K",
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(runQuickJumpLookup).toHaveBeenCalledWith(0, {
+      inputMethod: "keyboard",
+      key: "K",
+    });
+    expect(params.navigateStudyBasketItem).not.toHaveBeenCalled();
+  });
+
   it("suppresses clicked button focus chrome before handling playback shortcuts", () => {
     const button = document.createElement("button");
     document.body.append(button);
@@ -157,9 +366,7 @@ describe("usePlayerHotkeys", () => {
     );
 
     button.blur();
-    expect(button).not.toHaveAttribute(
-      "data-player-shortcut-focus-suppressed",
-    );
+    expect(button).not.toHaveAttribute("data-player-shortcut-focus-suppressed");
   });
 
   it("suppresses clicked button focus chrome before entering quick jump", () => {
@@ -186,18 +393,74 @@ describe("usePlayerHotkeys", () => {
     );
   });
 
+  it.each([true, false])(
+    "uses B to toggle the active sentence in both focusListening=%s modes",
+    (focusListening) => {
+      const handleSaveCurrentSentence = vi.fn();
+      const params = renderHotkeys({
+        focusListening,
+        handleSaveCurrentSentence,
+      });
+
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "b", bubbles: true }),
+      );
+
+      expect(handleSaveCurrentSentence).toHaveBeenCalledWith({
+        inputMethod: "keyboard",
+        key: "b",
+      });
+      expect(params.enterQuickJump).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps B available as a label while Quick Jump is active", () => {
+    const handleSaveCurrentSentence = vi.fn();
+    const setQuickJumpInput = vi.fn();
+    renderHotkeys({
+      quickJumpActive: true,
+      quickJumpTargets: [
+        { label: "b", element: document.createElement("span") },
+      ],
+      handleSaveCurrentSentence,
+      setQuickJumpInput,
+      quickJumpInputRef: { current: "" },
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "b", bubbles: true }),
+    );
+
+    expect(setQuickJumpInput).toHaveBeenCalledWith("b");
+    expect(handleSaveCurrentSentence).not.toHaveBeenCalled();
+  });
+
   it("ignores shortcuts from editable targets", () => {
     const onKeyboardSeek = vi.fn();
-    const params = renderHotkeys({ onKeyboardSeek });
+    const onPlaybackRateChange = vi.fn();
+    const onToggleSegmentLoop = vi.fn();
+    const params = renderHotkeys({
+      onKeyboardSeek,
+      onPlaybackRateChange,
+      onToggleSegmentLoop,
+    });
     const input = document.createElement("input");
     document.body.append(input);
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "+", bubbles: true }),
+    );
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "l", bubbles: true }),
+    );
 
     expect(params.audioActions.seekTo).not.toHaveBeenCalled();
     expect(onKeyboardSeek).not.toHaveBeenCalled();
+    expect(onPlaybackRateChange).not.toHaveBeenCalled();
+    expect(onToggleSegmentLoop).not.toHaveBeenCalled();
   });
 
   it("does not scroll the transcript while typing a quick jump label", () => {

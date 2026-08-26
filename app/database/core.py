@@ -1,9 +1,9 @@
 from app.core.db import Base, engine, AsyncSessionLocal
 from app.models.orm import (
     ReadingSession,
-    VocabLearningLog,
-    WordProficiency,
     SentenceLearningRecord,
+    UserMasteredLexicalItem,
+    VocabLearningLog,
 )
 
 __all__ = [
@@ -12,6 +12,6 @@ __all__ = [
     "AsyncSessionLocal",
     "ReadingSession",
     "VocabLearningLog",
-    "WordProficiency",
+    "UserMasteredLexicalItem",
     "SentenceLearningRecord",
 ]

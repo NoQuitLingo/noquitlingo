@@ -116,9 +116,8 @@ describe("PodcastPlaylistDetailScreen", () => {
   it("does not auto-start from a playlist continue link", async () => {
     render(<PodcastPlaylistDetailScreen />);
 
-    await waitFor(() => {
-      expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
-    });
+    await screen.findByText("Current episode", {}, { timeout: 5_000 });
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
     expect(audioService.playEpisode).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });

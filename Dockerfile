@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Stage 1: Build Web App
-FROM node:22-slim AS builder
+FROM node:22-slim AS web-builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
@@ -36,14 +36,34 @@ COPY packages ./packages
 # --concurrency=1 avoids parallel builds; NODE_OPTIONS caps V8 heap to ~1GB.
 RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm turbo build --filter=@lumoralingo/web --concurrency=2
 
+# Self-host Gateway target. It shares the exact Web artifact used by the App
+# target while keeping the final Nginx image independent from the Python runtime.
+FROM nginx:alpine@sha256:20316569d8f81a160065d7d2a5eeffc7ca97d79022462ee255fd23fa103a6b5c AS gateway
+
+COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html
+COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf
+COPY deploy/self-host/gateway/podcast-download.conf /etc/nginx/conf.d/podcast-download.conf
+COPY deploy/self-host/gateway/acme-challenge.conf /etc/nginx/includes/acme-challenge.conf
+COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
+COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
+COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
+COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway
+
+RUN mkdir -p /var/cache/nginx/podcast \
+    /etc/nginx/includes \
+    /etc/nginx/runtime \
+    /etc/nginx/templates \
+    && chown -R nginx:nginx /var/cache/nginx
+
+EXPOSE 80 443
+
+ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
+
 # Stage 2: Python Dependencies
-FROM python:3.11-slim-bookworm AS python-deps
+FROM python:3.13-slim-bookworm AS python-deps
 
 WORKDIR /app
 
-# Optional dictionary toolchain toggle.
-# Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
-ARG INSTALL_DICTIONARY_TOOLCHAIN=false
 # Optional OCR CPU runtime toggle. Keep disabled for the standard image because
 # PaddleOCR/PaddlePaddle are large and only needed for CONTENT_OCR_PROVIDER=local.
 ARG INSTALL_CONTENT_OCR_LOCAL_CPU=false
@@ -82,7 +102,6 @@ RUN set -eux; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
     pkgs="build-essential libpq-dev curl"; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-dev"; fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 
@@ -103,7 +122,7 @@ RUN set -eux; \
     fi
 
 # Install Python dependencies with caching.
-# Runtime image does not include dictionary extra by default.
+# Raw MDX/MDD import is an offline build step and is never installed here.
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eux; \
     export UV_HTTP_TIMEOUT="$UV_HTTP_TIMEOUT"; \
@@ -111,7 +130,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
     if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
     sync_args="--frozen --no-dev --no-install-project"; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then sync_args="$sync_args --extra dictionary"; fi; \
     if [ "$INSTALL_CONTENT_OCR_LOCAL_CPU" = "true" ]; then sync_args="$sync_args --extra content-ocr-local-cpu"; fi; \
     attempt=1; \
     while [ "$attempt" -le "$UV_SYNC_RETRIES" ]; do \
@@ -128,14 +146,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         sleep "$UV_SYNC_RETRY_DELAY"; \
     done
 
-# Stage 3: Python Backend
-FROM python:3.11-slim-bookworm
+# Stage 3: Python Backend (the default final target)
+FROM python:3.13-slim-bookworm AS app
 
 WORKDIR /app
 
-# Optional dictionary toolchain toggle.
-# Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
-ARG INSTALL_DICTIONARY_TOOLCHAIN=false
 # Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
 # Enabled by default, but avoid the full GUI/WebEngine dependency chain.
 ARG INSTALL_EBOOK_CONVERT=true
@@ -147,7 +162,7 @@ ARG CALIBRE_VERSION=9.9.0
 ARG CALIBRE_URL=
 ARG PRUNE_CALIBRE_BUNDLE=true
 ARG SEVEN_ZIP_VERSION=2601
-ARG SEVEN_ZIP_URL=https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-x64.tar.xz
+ARG SEVEN_ZIP_URL=
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -178,10 +193,9 @@ RUN set -eux; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
     pkgs="curl ca-certificates"; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-2"; fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      pkgs="$pkgs fonts-liberation2 libegl1 libjpeg-turbo-progs libjxr-tools libopengl0 optipng poppler-utils xdg-utils xz-utils"; \
+      pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libjxr-tools libopengl0 libxkbcommon0 optipng poppler-utils xdg-utils xz-utils"; \
     fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
@@ -218,9 +232,15 @@ RUN set -eux; \
           /opt/calibre/resources/content-server \
           /opt/calibre/share/espeak-ng-data; \
       fi; \
+      /opt/calibre/calibre-debug -c "from calibre.ebooks.mobi.reader.mobi6 import MobiReader"; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
-      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz}"; \
+      case "${TARGETARCH:-amd64}" in \
+        amd64) seven_zip_arch="x64" ;; \
+        arm64) seven_zip_arch="arm64" ;; \
+        *) echo "Unsupported 7-Zip architecture: ${TARGETARCH:-unknown}"; exit 1 ;; \
+      esac; \
+      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-${seven_zip_arch}.tar.xz}"; \
       curl -fsSL "$official_7z_url" -o /tmp/7z.tar.xz; \
       mkdir -p /tmp/7z-install; \
       tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install; \
@@ -249,10 +269,13 @@ COPY alembic ./alembic
 COPY alembic.ini .
 
 # Copy built frontend assets from Stage 1
-COPY --from=builder /app/apps/web/dist /app/apps/web/dist
+COPY --from=web-builder /app/apps/web/dist /app/apps/web/dist
 
 # Environment variables
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONMALLOC=mimalloc \
+    MIMALLOC_PURGE_DELAY=0 \
+    MIMALLOC_PURGE_DECOMMITS=1
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Expose port

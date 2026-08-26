@@ -19,9 +19,14 @@ async def _build_continue_response_in_new_session(
     *,
     user_id: str,
     limit: int,
+    include_device_local: bool,
 ) -> dict:
     async with AsyncSessionLocal() as db:
-        items = await build_continue_items(db=db, user_id=user_id)
+        items = await build_continue_items(
+            db=db,
+            user_id=user_id,
+            include_device_local=include_device_local,
+        )
     ordered_items = sort_continue_items(items)
     return {"items": ordered_items[:limit]}
 
@@ -31,8 +36,13 @@ async def _build_continue_response(
     *,
     user_id: str,
     limit: int,
+    include_device_local: bool,
 ) -> dict:
-    items = await build_continue_items(db=db, user_id=user_id)
+    items = await build_continue_items(
+        db=db,
+        user_id=user_id,
+        include_device_local=include_device_local,
+    )
     ordered_items = sort_continue_items(items)
     return {"items": ordered_items[:limit]}
 
@@ -40,6 +50,7 @@ async def _build_continue_response(
 @router.get("/api/content/continue")
 async def get_continue_items(
     limit: int = 5,
+    include_device_local: bool = False,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -55,6 +66,8 @@ async def get_continue_items(
         str(content_ver),
         "lim",
         str(clamped_limit),
+        "device_local",
+        "1" if include_device_local else "0",
     )
     cached, state = await swr_cache.get(cache_key)
     if state == "fresh":
@@ -65,6 +78,7 @@ async def get_continue_items(
             lambda: _build_continue_response_in_new_session(
                 user_id=user_id,
                 limit=clamped_limit,
+                include_device_local=include_device_local,
             ),
             fresh_seconds=CONTINUE_CACHE_FRESH_SECONDS,
             stale_seconds=CONTINUE_CACHE_STALE_SECONDS,
@@ -75,6 +89,7 @@ async def get_continue_items(
         db,
         user_id=user_id,
         limit=clamped_limit,
+        include_device_local=include_device_local,
     )
     await swr_cache.set(
         cache_key,

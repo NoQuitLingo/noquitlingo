@@ -1,8 +1,10 @@
+import asyncio
 from io import BytesIO
 from types import SimpleNamespace
 
+import httpx
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from starlette.datastructures import UploadFile
 
 from app.api.routers.content_interfaces import podcast_feed_routes as router
@@ -31,6 +33,54 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     proxied = await router.proxy_external_image("ok")
     assert proxied["filename"] == "artwork.jpg"
 
+    monkeypatch.setattr(
+        router,
+        "verify_discovery_artwork_thumb_token",
+        lambda token: None,
+    )
+    invalid_discovery_artwork = await router.get_discovery_artwork("bad")
+    assert invalid_discovery_artwork.status_code == 404
+    assert invalid_discovery_artwork.headers["cache-control"] == "no-store"
+
+    discovery_artwork_calls = []
+
+    monkeypatch.setattr(
+        router,
+        "verify_discovery_artwork_thumb_token",
+        lambda token: "https://8.8.8.8/discovery.jpg",
+    )
+
+    async def fake_discovery_artwork(source_url, *, variant):
+        discovery_artwork_calls.append((source_url, variant))
+        return b"discovery-thumb", "image/webp"
+
+    monkeypatch.setattr(
+        router,
+        "get_or_create_podcast_artwork_variant",
+        fake_discovery_artwork,
+    )
+    discovery_artwork = await router.get_discovery_artwork("valid")
+    assert discovery_artwork.status_code == 200
+    assert discovery_artwork.body == b"discovery-thumb"
+    assert discovery_artwork.media_type == "image/webp"
+    assert discovery_artwork.headers["cache-control"].startswith(
+        "public, max-age=604800"
+    )
+    assert discovery_artwork_calls == [("https://8.8.8.8/discovery.jpg", "thumb")]
+
+    async def unavailable_discovery_artwork(_source_url, *, variant):
+        assert variant == "thumb"
+        return None
+
+    monkeypatch.setattr(
+        router,
+        "get_or_create_podcast_artwork_variant",
+        unavailable_discovery_artwork,
+    )
+    unavailable_artwork = await router.get_discovery_artwork("valid")
+    assert unavailable_artwork.status_code == 404
+    assert unavailable_artwork.headers["cache-control"] == "no-store"
+
     async def fake_feed_image_url(db, feed_id):
         return None if feed_id == 0 else "https://feed.img"
 
@@ -54,7 +104,20 @@ async def test_proxy_and_image_endpoints(monkeypatch):
             return b"episode-large", "image/webp"
         return None
 
+    fallback_lookups = []
+
+    async def fake_fallback_feed_id(db, episode_id):
+        _ = db
+        fallback_lookups.append(episode_id)
+        return 7 if episode_id == 3 else None
+
     monkeypatch.setattr(router, "get_podcast_artwork_asset", fake_artwork_asset)
+    monkeypatch.setattr(
+        router,
+        "get_episode_artwork_fallback_feed_id",
+        fake_fallback_feed_id,
+        raising=False,
+    )
 
     missing_feed_artwork = await router.get_feed_artwork(0, db=object())
     assert missing_feed_artwork.status_code == 404
@@ -65,6 +128,21 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     assert missing_episode_artwork.status_code == 404
     assert missing_episode_artwork.headers["cache-control"] == "no-store"
     assert missing_episode_artwork.body == b""
+
+    fallback_episode_artwork = await router.get_episode_artwork(3, db=object())
+    assert fallback_episode_artwork.status_code == 307
+    assert fallback_episode_artwork.headers["cache-control"] == "no-store"
+    assert fallback_episode_artwork.headers["location"] == (
+        "/api/podcast/feed/7/artwork?variant=thumb"
+    )
+
+    invalid_variant = await router.get_episode_artwork(
+        3,
+        variant="unsupported",
+        db=object(),
+    )
+    assert invalid_variant.status_code == 404
+    assert fallback_lookups == [0, 3]
 
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())
@@ -91,9 +169,100 @@ async def test_proxy_and_image_endpoints(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_discovery_artwork_query_validation_runs_before_loader(monkeypatch):
+    async def fail_loader(*_args, **_kwargs):
+        raise AssertionError("invalid query input must not invoke the artwork loader")
+
+    monkeypatch.setattr(
+        router,
+        "get_or_create_podcast_artwork_variant",
+        fail_loader,
+    )
+    app = FastAPI()
+    app.include_router(router.router, prefix="/api/podcast")
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        missing = await client.get("/api/podcast/discovery/artwork")
+        empty = await client.get("/api/podcast/discovery/artwork?token=")
+        oversized = await client.get(
+            "/api/podcast/discovery/artwork",
+            params={"token": "x" * 6145},
+        )
+
+    assert missing.status_code == 422
+    assert empty.status_code == 422
+    assert oversized.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_episode_artwork_returns_cached_feed_cover_before_native_timeout(
+    monkeypatch,
+):
+    cancelled = False
+
+    async def slow_artwork(*_args, **_kwargs):
+        nonlocal cancelled
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+
+    async def fallback_feed_id(_db, episode_id):
+        assert episode_id == 12
+        return 7
+
+    async def cached_feed_artwork(_db, *, scope, scope_id, variant):
+        assert scope == "feed"
+        assert scope_id == 7
+        assert variant == "thumb"
+        return b"feed-fallback", "image/webp"
+
+    monkeypatch.setattr(router, "get_podcast_artwork_asset", slow_artwork)
+    monkeypatch.setattr(
+        router,
+        "get_episode_artwork_fallback_feed_id",
+        fallback_feed_id,
+    )
+    monkeypatch.setattr(
+        router,
+        "get_cached_podcast_artwork_asset",
+        cached_feed_artwork,
+    )
+    monkeypatch.setattr(router, "PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS", 0.01)
+
+    response = await router.get_episode_artwork(12, db=object())
+
+    assert response.status_code == 200
+    assert response.body == b"feed-fallback"
+    assert response.media_type == "image/webp"
+    assert response.headers["cache-control"] == "no-store"
+    assert cancelled is True
+    assert (
+        router.PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS
+        < router.PODCAST_ARTWORK_NATIVE_REQUEST_TIMEOUT_SECONDS
+    )
+
+
+@pytest.mark.asyncio
 async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
-    async def fake_search(*args, **kwargs):
-        return [{"title": "t", "is_subscribed": False}]
+    from app.services.content.podcast.discovery.models import (
+        PodcastDiscoveryEntry,
+        PodcastDiscoveryPolicy,
+    )
+
+    async def fake_discovery_search(*args, **kwargs):
+        return [
+            PodcastDiscoveryEntry(
+                title="t",
+                rss_url="https://feeds.example.com/t.xml",
+                artwork_url="https://img.example.com/search.jpg",
+                is_subscribed=False,
+            )
+        ]
 
     async def fake_preview(db, rss_url):
         if rss_url == "bad":
@@ -118,8 +287,22 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
             "total_episodes": 0,
         }
 
-    async def fake_trending(*args, **kwargs):
-        return [{"title": "trend", "is_subscribed": True}]
+    async def fake_discovery_trending(*args, **kwargs):
+        return [
+            PodcastDiscoveryEntry(
+                title="trend",
+                rss_url="https://feeds.example.com/trend.xml",
+                artwork_url="https://img.example.com/trending.jpg",
+                is_subscribed=True,
+            )
+        ]
+
+    async def fake_discovery_policy(*args, **kwargs):
+        return PodcastDiscoveryPolicy(
+            providers=("apple",),
+            allowed_languages=("en",),
+            allow_explicit=False,
+        )
 
     async def fake_subscribe(db, user_id, rss_url):
         if rss_url == "bad":
@@ -141,12 +324,30 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
     async def fake_unsubscribe(db, user_id, feed_id):
         return feed_id != 404
 
-    monkeypatch.setattr(router.podcast_service, "search_itunes", fake_search)
+    monkeypatch.setattr(
+        router.podcast_discovery_policy_resolver,
+        "resolve",
+        fake_discovery_policy,
+    )
+    monkeypatch.setattr(
+        router.podcast_discovery_service,
+        "search",
+        fake_discovery_search,
+    )
+    monkeypatch.setattr(
+        router.podcast_discovery_service,
+        "trending",
+        fake_discovery_trending,
+    )
+    monkeypatch.setattr(
+        router,
+        "sign_discovery_artwork_thumb_url",
+        lambda source_url: f"signed:{source_url}",
+    )
     monkeypatch.setattr(router.podcast_service, "preview_feed", fake_preview)
     monkeypatch.setattr(
         router.podcast_service, "get_feed_with_episodes", fake_feed_with_episodes
     )
-    monkeypatch.setattr(router.podcast_service, "get_trending_podcasts", fake_trending)
     monkeypatch.setattr(router.podcast_service, "subscribe", fake_subscribe)
     monkeypatch.setattr(
         router.podcast_service, "get_feed_episode_count", fake_episode_count
@@ -155,6 +356,8 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
 
     search = await router.search_podcasts("q", user_id="u1", db=object())
     assert search[0].title == "t"
+    assert search[0].artwork_url == "https://img.example.com/search.jpg"
+    assert search[0].artwork is None
     assert len(await router.get_categories()) > 0
 
     with pytest.raises(HTTPException):
@@ -168,6 +371,13 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
 
     trending = await router.get_trending_podcasts(user_id="u1", db=object())
     assert trending[0].title == "trend"
+    assert trending[0].artwork_url == "https://img.example.com/trending.jpg"
+    assert trending[0].artwork is not None
+    assert trending[0].artwork.thumbnail_url == (
+        "/api/podcast/discovery/artwork?token="
+        "signed:https://img.example.com/trending.jpg"
+    )
+    assert trending[0].artwork.image_url == "https://img.example.com/trending.jpg"
 
     with pytest.raises(HTTPException):
         await router.subscribe_to_podcast(
@@ -405,3 +615,46 @@ async def test_import_opml_streaming(monkeypatch):
     bad_file = UploadFile(filename="bad.opml", file=BytesIO(b"\xff\xfe"))
     with pytest.raises(HTTPException):
         await router.import_opml_streaming(file=bad_file, user_id="u1", db=object())
+
+
+@pytest.mark.asyncio
+async def test_discovery_routes_map_rate_limit_and_unavailable_errors(monkeypatch):
+    from app.services.content.podcast.discovery.models import PodcastDiscoveryPolicy
+    from app.services.content.podcast.discovery.provider import (
+        DiscoveryRateLimited,
+        DiscoveryUnavailable,
+    )
+
+    async def fake_policy(*_args, **_kwargs):
+        return PodcastDiscoveryPolicy(
+            providers=("apple",),
+            allowed_languages=("en",),
+            allow_explicit=False,
+        )
+
+    monkeypatch.setattr(
+        router.podcast_discovery_policy_resolver,
+        "resolve",
+        fake_policy,
+    )
+
+    async def rate_limited(*_args, **_kwargs):
+        raise DiscoveryRateLimited("provider is busy", retry_after=19)
+
+    monkeypatch.setattr(router.podcast_discovery_service, "search", rate_limited)
+
+    with pytest.raises(HTTPException) as rate_exc:
+        await router.search_podcasts("science", user_id="u1", db=object())
+    assert rate_exc.value.status_code == 429
+    assert rate_exc.value.headers["Retry-After"] == "19"
+    assert rate_exc.value.detail["code"] == "discovery_rate_limited"
+
+    async def unavailable(*_args, **_kwargs):
+        raise DiscoveryUnavailable("provider is unavailable")
+
+    monkeypatch.setattr(router.podcast_discovery_service, "trending", unavailable)
+
+    with pytest.raises(HTTPException) as unavailable_exc:
+        await router.get_trending_podcasts(user_id="u1", db=object())
+    assert unavailable_exc.value.status_code == 503
+    assert unavailable_exc.value.detail["code"] == "discovery_unavailable"

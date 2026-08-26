@@ -14,6 +14,8 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryMultiLookupResponse,
+    DictionaryRuntimeIssue,
+    DictionaryRuntimeStatus,
     DictionarySourceDetail,
     DictionarySourceListResponse,
     is_valid_source_id,
@@ -289,7 +291,19 @@ async def removed_api_dictionary_lookup_adapter():
 
 @router.get("/api/dictionary/sources", response_model=DictionarySourceListResponse)
 async def list_dictionary_sources() -> DictionarySourceListResponse:
-    return await dictionary_source_service.list_sources()
+    try:
+        return await dictionary_source_service.list_sources()
+    except Exception as exc:
+        logger.warning("dictionary_service_unavailable error=%s", exc)
+        return DictionarySourceListResponse(
+            items=[],
+            runtime=DictionaryRuntimeStatus(
+                state="unavailable",
+                issues=[
+                    DictionaryRuntimeIssue(code="dictionary_service_unavailable")
+                ],
+            ),
+        )
 
 
 @router.get(

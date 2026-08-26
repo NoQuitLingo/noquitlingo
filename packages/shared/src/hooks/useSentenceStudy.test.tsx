@@ -3,15 +3,16 @@ import * as React from "react";
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { readingApi, sentenceStudyApi, contentProgressApi } = vi.hoisted(() => ({
+const { readingApi, sentenceStudyApi, contentProgressApi, apiPost } = vi.hoisted(() => ({
   readingApi: {
     getArticleDetail: vi.fn(),
   },
   sentenceStudyApi: {
     getProgress: vi.fn(),
-    getOverview: vi.fn(),
     getStudyHighlights: vi.fn(),
     recordLearning: vi.fn(),
+    recordReviewEvidence: vi.fn(),
+    simplify: vi.fn(),
     detectCollocations: vi.fn(),
   },
   contentProgressApi: {
@@ -19,6 +20,7 @@ const { readingApi, sentenceStudyApi, contentProgressApi } = vi.hoisted(() => ({
     putProgress: vi.fn(),
     postActivity: vi.fn(),
   },
+  apiPost: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -26,7 +28,7 @@ vi.mock("@lumoralingo/api", () => ({
   sentenceStudyApi,
   contentProgressApi,
   apiGet: vi.fn(),
-  apiPost: vi.fn(),
+  apiPost,
   authFetch: vi.fn(),
 }));
 
@@ -80,14 +82,6 @@ const article = {
   ],
 };
 
-function overviewResponse() {
-  return {
-    headers: { get: () => "application/json" },
-    body: null,
-    json: async () => ({ overview: { summary_en: "Summary" } }),
-  } as any;
-}
-
 describe("useSentenceStudy content progress", () => {
   let visibilityCallback: ((isVisible: boolean) => void) | null = null;
 
@@ -95,13 +89,15 @@ describe("useSentenceStudy content progress", () => {
     vi.useFakeTimers();
     readingApi.getArticleDetail.mockReset();
     sentenceStudyApi.getProgress.mockReset();
-    sentenceStudyApi.getOverview.mockReset();
     sentenceStudyApi.getStudyHighlights.mockReset();
     sentenceStudyApi.recordLearning.mockReset();
+    sentenceStudyApi.recordReviewEvidence.mockReset();
+    sentenceStudyApi.simplify.mockReset();
     sentenceStudyApi.detectCollocations.mockReset();
     contentProgressApi.getProgress.mockReset();
     contentProgressApi.putProgress.mockReset();
     contentProgressApi.postActivity.mockReset();
+    apiPost.mockReset();
 
     readingApi.getArticleDetail.mockResolvedValue(article);
     sentenceStudyApi.getProgress.mockResolvedValue({
@@ -110,9 +106,13 @@ describe("useSentenceStudy content progress", () => {
       clear_count: 0,
       unclear_count: 0,
     });
-    sentenceStudyApi.getOverview.mockResolvedValue(overviewResponse());
     sentenceStudyApi.getStudyHighlights.mockResolvedValue({ clear_count: 0 });
     sentenceStudyApi.recordLearning.mockResolvedValue({ success: true });
+    sentenceStudyApi.recordReviewEvidence.mockResolvedValue({
+      id: 1,
+      due_at: "2026-01-02T00:00:00Z",
+    });
+    sentenceStudyApi.simplify.mockRejectedValue(new Error("stream unavailable"));
     sentenceStudyApi.detectCollocations.mockResolvedValue({ collocations: [] });
     contentProgressApi.getProgress.mockResolvedValue({
       source_type: "epub",
@@ -127,6 +127,7 @@ describe("useSentenceStudy content progress", () => {
       updated_at: "2026-01-01T00:00:00Z",
     });
     contentProgressApi.postActivity.mockResolvedValue({ status: "ok" });
+    apiPost.mockResolvedValue({});
     visibilityCallback = null;
     setPlatformAdapter({
       visibility: {
@@ -214,7 +215,7 @@ describe("useSentenceStudy content progress", () => {
 
     expect(study.currentIndex).toBe(0);
     expect(study.currentSentence?.text).toBe("One.");
-    expect(study.view).toBe("OVERVIEW");
+    expect(study.view).toBe("STUDYING");
   });
 
   it("writes content progress and sentence-study activity when advancing", async () => {
@@ -237,7 +238,6 @@ describe("useSentenceStudy content progress", () => {
     });
 
     act(() => {
-      study.startStudying();
       vi.advanceTimersByTime(4000);
     });
 
@@ -267,6 +267,172 @@ describe("useSentenceStudy content progress", () => {
     });
   });
 
+  it("persists Sentence Review evidence as soon as a study word is queried", async () => {
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    await act(async () => {
+      await study.handleWordClick("Two", "Two.");
+    });
+
+    expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
+      source_id: "epub:book:1",
+      sentence_index: 1,
+      sentence_text: "Two.",
+      reason: "lookup",
+      highlighted_items: ["two"],
+      difficulty_type: "vocabulary",
+    });
+  });
+
+  it("does not reveal a lookup when its review evidence could not be saved", async () => {
+    sentenceStudyApi.recordReviewEvidence.mockRejectedValueOnce(
+      new Error("save failed"),
+    );
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    let accepted = true;
+    await act(async () => {
+      accepted = await study.handleWordClick("Two", "Two.");
+    });
+
+    expect(accepted).toBe(false);
+    expect(study.explainer.selectedWord).toBeNull();
+  });
+
+  it("persists unclear evidence before requesting sentence help", async () => {
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    await act(async () => {
+      await study.handleSimplify("meaning", 1);
+    });
+
+    expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
+      source_id: "epub:book:1",
+      sentence_index: 1,
+      sentence_text: "Two.",
+      reason: "sentence_unclear",
+      highlighted_items: [],
+      difficulty_type: "meaning",
+    });
+    expect(
+      sentenceStudyApi.recordReviewEvidence.mock.invocationCallOrder[0],
+    ).toBeLessThan(sentenceStudyApi.simplify.mock.invocationCallOrder[0]);
+  });
+
+  it("does not reveal sentence help when unclear evidence could not be saved", async () => {
+    sentenceStudyApi.recordReviewEvidence.mockRejectedValueOnce(
+      new Error("save failed"),
+    );
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await study.handleSimplify("meaning", 1);
+    });
+
+    expect(sentenceStudyApi.simplify).not.toHaveBeenCalled();
+    expect(study.simplifiedText).toBe(
+      "Could not save this review item. Please try again.",
+    );
+  });
+
+  it("does not expose the previous sentence collocations while the next request is pending", async () => {
+    const previousCollocations = [
+      {
+        text: "first sentence has words",
+        start_word_idx: 0,
+        end_word_idx: 3,
+        key_word: "sentence",
+      },
+    ];
+    readingApi.getArticleDetail.mockResolvedValue({
+      ...article,
+      full_text: "First sentence has words. Next.",
+      sentence_count: 2,
+      blocks: [
+        {
+          type: "paragraph",
+          sentences: ["First sentence has words.", "Next."],
+        },
+      ],
+    });
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 0 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    sentenceStudyApi.detectCollocations.mockImplementation(
+      (sentence: string) => {
+        if (sentence === "First sentence has words.") {
+          return Promise.resolve({ collocations: previousCollocations });
+        }
+        return new Promise(() => {});
+      },
+    );
+
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    expect(study.currentSentence?.text).toBe("First sentence has words.");
+    expect(study.collocations).toEqual(previousCollocations);
+
+    await act(async () => {
+      await study.handleClear();
+      await flushPromises();
+    });
+
+    expect(study.currentSentence?.text).toBe("Next.");
+    expect(study.collocations).toEqual([]);
+  });
+
   it("flushes current progress and clamps study activity on unmount before advancing", async () => {
     contentProgressApi.getProgress.mockResolvedValue({
       source_type: "epub",
@@ -288,7 +454,6 @@ describe("useSentenceStudy content progress", () => {
     });
 
     act(() => {
-      study.startStudying();
       vi.advanceTimersByTime(400_000);
     });
 
@@ -326,7 +491,6 @@ describe("useSentenceStudy content progress", () => {
     });
 
     act(() => {
-      study.startStudying();
       vi.advanceTimersByTime(12_000);
       visibilityCallback?.(false);
     });

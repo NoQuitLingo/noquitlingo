@@ -1,7 +1,7 @@
-import type {
-  LearningContextSurface,
-  LookupSelectionContext,
-  SentenceSnippetContext,
+import {
+  createReadingLearningContextSurface,
+  type LearningContextSurface,
+  type LookupSelectionContext,
 } from "@lumoralingo/shared";
 
 interface ReadingBlockInput {
@@ -63,36 +63,15 @@ function clampRange(
   sentenceCount: number,
 ): { start: number; end: number } | undefined {
   if (!range || sentenceCount <= 0) return undefined;
-  const start = Math.max(0, Math.min(sentenceCount - 1, Math.floor(range.start)));
-  const end = Math.max(start, Math.min(sentenceCount - 1, Math.floor(range.end)));
-  return { start, end };
-}
-
-function buildSentenceWindow(
-  sentences: string[],
-  visibleRange: { start: number; end: number } | undefined,
-  selectedLookup?: LookupSelectionContext,
-): SentenceSnippetContext[] {
-  if (!sentences.length) return [];
-
-  const selectedIndex =
-    typeof selectedLookup?.sentenceIndex === "number"
-      ? Math.max(0, Math.min(sentences.length - 1, selectedLookup.sentenceIndex))
-      : null;
-  const anchorStart = visibleRange?.start ?? selectedIndex ?? 0;
-  const anchorEnd = visibleRange?.end ?? selectedIndex ?? Math.min(9, sentences.length - 1);
-  const windowSize = 10;
-  const midpoint = Math.floor((anchorStart + anchorEnd) / 2);
   const start = Math.max(
     0,
-    Math.min(sentences.length - windowSize, midpoint - Math.floor(windowSize / 2)),
+    Math.min(sentenceCount - 1, Math.floor(range.start)),
   );
-  const end = Math.min(sentences.length - 1, start + windowSize - 1);
-
-  return sentences.slice(start, end + 1).map((text, offset) => ({
-    index: start + offset,
-    text,
-  }));
+  const end = Math.max(
+    start,
+    Math.min(sentenceCount - 1, Math.floor(range.end)),
+  );
+  return { start, end };
 }
 
 export function buildReadingLearningContextSurface(
@@ -106,34 +85,13 @@ export function buildReadingLearningContextSurface(
     Number(article.sentence_count || 0),
     sentences.length,
   );
-  const visibleRange = clampRange(input.visibleRange, sentenceCount);
-  const snippets = buildSentenceWindow(
-    sentences,
-    visibleRange,
-    input.selectedLookup,
-  );
-  const currentSentence =
-    typeof input.selectedLookup?.sentenceIndex === "number"
-      ? snippets.find(
-          (sentence) => sentence.index === input.selectedLookup?.sentenceIndex,
-        ) ||
-        (sentences[input.selectedLookup.sentenceIndex]
-          ? {
-              index: input.selectedLookup.sentenceIndex,
-              text: sentences[input.selectedLookup.sentenceIndex],
-            }
-          : undefined)
-      : visibleRange
-        ? snippets.find((sentence) => sentence.index === visibleRange.start)
-        : undefined;
 
-  return {
+  return createReadingLearningContextSurface({
     id: "web:reading-mode",
     platform: "web",
-    kind: "reading",
     title: article.title,
     priority: 40,
-    updatedAt: input.updatedAt || new Date().toISOString(),
+    updatedAt: input.updatedAt,
     resource: {
       type: "article",
       id: article.id,
@@ -141,15 +99,11 @@ export function buildReadingLearningContextSurface(
       sourceId: article.metadata?.source_item_id || article.metadata?.filename,
       sourceTitle: article.metadata?.filename,
     },
-    focus: {
-      type: "reading",
-      mode: input.mode || "article",
-      sentenceCount,
-      visibleRange,
-      sentences: snippets,
-      selectedLookup: input.selectedLookup,
-      currentSentence,
-      recentLookups: input.recentLookups?.slice(0, 5),
-    },
-  };
+    sentences,
+    sentenceCount,
+    visibleRange: clampRange(input.visibleRange, sentenceCount),
+    selectedLookup: input.selectedLookup,
+    recentLookups: input.recentLookups,
+    mode: input.mode,
+  });
 }

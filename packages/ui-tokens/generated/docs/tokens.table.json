@@ -13484,6 +13484,31 @@
     "source": "tokens/semantic/color.json"
   },
   {
+    "name": "color-data-studyTime-youtube",
+    "path": "color.data.studyTime.youtube",
+    "tokenPath": "color.data.studyTime.youtube",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.hue.red.500}",
+    "value": "{color.hue.red.500}",
+    "resolvedValue": "#ef4444",
+    "webValue": "#ef4444",
+    "rnValue": "#ef4444",
+    "webCssVar": "--color-data-studyTime-youtube",
+    "webRgbVar": "--color-data-studyTime-youtube-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
     "name": "color-data-studyTime-voice",
     "path": "color.data.studyTime.voice",
     "tokenPath": "color.data.studyTime.voice",

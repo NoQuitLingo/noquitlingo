@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any, Dict, Mapping, Sequence
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
@@ -14,19 +14,13 @@ from app.models.orm import (
     ContentReviewItem,
     ContentReviewSession,
     ContentReviewSignal,
-    SourceItem,
-    SourceItemUnit,
     StudyBasketState,
-)
-from app.services.content.core.cover_resource_service import (
-    build_payload_cover_url,
-    build_shelf_cover_resource,
 )
 from app.services.core.source_id import parse_source_id
 
 
 STAGE_INTERVAL_DAYS = [1, 3, 7, 14, 30]
-REVIEW_TYPES = {"reading_chapter", "podcast_episode"}
+REVIEW_TYPES = {"podcast_episode"}
 SESSION_OUTCOMES = {"completed", "abandoned", "interrupted"}
 
 
@@ -131,70 +125,43 @@ async def hydrate_review_queue_cover_metadata(
 ) -> None:
     if not items:
         return
+    if review_type != "podcast_episode":
+        raise ValueError(f"Unsupported content review type: {review_type}")
 
-    if review_type == "reading_chapter":
-        source_ids = [str(item.content_scope_id) for item in items if item.content_scope_id]
-        if not source_ids:
-            return
-        source_item_result = await db.execute(
-            select(SourceItemUnit.source_id, SourceItem)
-            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
-            .where(SourceItemUnit.source_id.in_(source_ids))
-        )
-        source_items_by_unit = {
-            str(source_id): source_item
-            for source_id, source_item in source_item_result.all()
-        }
-        for item in items:
-            source_item = source_items_by_unit.get(str(item.content_scope_id))
-            if source_item is None:
-                continue
-            cover = build_shelf_cover_resource(source_item, include_cover=True)
-            metadata = build_review_cover_metadata(
-                existing=item.metadata_json,
-                cover=cover.model_dump(mode="json") if cover else None,
-                cover_url=build_payload_cover_url(source_item),
-            )
-            metadata["source_title"] = source_item.title
-            _set_response_metadata(item, metadata)
-            set_committed_value(item, "subtitle", source_item.title)
+    episode_ids: list[int] = []
+    for item in items:
+        try:
+            episode_ids.append(int(item.content_scope_id))
+        except (TypeError, ValueError):
+            continue
+    if not episode_ids:
         return
-
-    if review_type == "podcast_episode":
-        episode_ids: list[int] = []
-        for item in items:
-            try:
-                episode_ids.append(int(item.content_scope_id))
-            except (TypeError, ValueError):
-                continue
-        if not episode_ids:
-            return
-        episode_result = await db.execute(
-            select(PodcastEpisode.id, PodcastEpisode.image_url, PodcastFeed.image_url)
-            .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
-            .where(PodcastEpisode.id.in_(episode_ids))
+    episode_result = await db.execute(
+        select(PodcastEpisode.id, PodcastEpisode.image_url, PodcastFeed.image_url)
+        .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
+        .where(PodcastEpisode.id.in_(episode_ids))
+    )
+    artwork_by_episode = {
+        int(episode_id): episode_image_url or feed_image_url
+        for episode_id, episode_image_url, feed_image_url in episode_result.all()
+    }
+    for item in items:
+        try:
+            episode_id = int(item.content_scope_id)
+        except (TypeError, ValueError):
+            continue
+        artwork_source_url = artwork_by_episode.get(episode_id)
+        if not artwork_source_url:
+            continue
+        metadata = build_review_cover_metadata(
+            existing=item.metadata_json,
+            cover={
+                "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
+                "image_url": f"/api/podcast/episode/{episode_id}/artwork?variant=large",
+            },
+            cover_url=artwork_source_url,
         )
-        artwork_by_episode = {
-            int(episode_id): episode_image_url or feed_image_url
-            for episode_id, episode_image_url, feed_image_url in episode_result.all()
-        }
-        for item in items:
-            try:
-                episode_id = int(item.content_scope_id)
-            except (TypeError, ValueError):
-                continue
-            artwork_source_url = artwork_by_episode.get(episode_id)
-            if not artwork_source_url:
-                continue
-            metadata = build_review_cover_metadata(
-                existing=item.metadata_json,
-                cover={
-                    "thumbnail_url": f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
-                    "image_url": f"/api/podcast/episode/{episode_id}/artwork?variant=large",
-                },
-                cover_url=artwork_source_url,
-            )
-            _set_response_metadata(item, metadata)
+        _set_response_metadata(item, metadata)
 
 
 def normalize_podcast_review_progress_state(
@@ -228,9 +195,7 @@ def normalize_podcast_review_progress_state(
         "completed_signal_keys": list(dict.fromkeys(completed_signal_keys)),
         "session_fail_counts": session_fail_counts,
         "revealed_signal_keys": list(dict.fromkeys(revealed_signal_keys)),
-        "context_visible_signal_keys": list(
-            dict.fromkeys(context_visible_signal_keys)
-        ),
+        "context_visible_signal_keys": list(dict.fromkeys(context_visible_signal_keys)),
         "review_complete": bool(raw.get("review_complete", False)),
     }
 
@@ -275,7 +240,10 @@ def build_podcast_signal_seed(
         seed["sentence_text"] = seed["sentence_text"] or str(
             raw_mark.get("sentence") or ""
         )
-        if seed["start_time_seconds"] is None and raw_mark.get("start_time") is not None:
+        if (
+            seed["start_time_seconds"] is None
+            and raw_mark.get("start_time") is not None
+        ):
             seed["start_time_seconds"] = raw_mark.get("start_time")
         if seed["end_time_seconds"] is None and raw_mark.get("end_time") is not None:
             seed["end_time_seconds"] = raw_mark.get("end_time")
@@ -294,7 +262,9 @@ def build_podcast_signal_seed(
             },
         )
 
-    return sorted(merged.values(), key=lambda item: (item["sentence_index"], item["signal_key"]))
+    return sorted(
+        merged.values(), key=lambda item: (item["sentence_index"], item["signal_key"])
+    )
 
 
 def build_podcast_signal_upserts(
@@ -322,9 +292,7 @@ def build_podcast_signal_upserts(
     return upserts
 
 
-async def _finalize_write(
-    db: AsyncSession, instance: Any, *, commit: bool
-) -> None:
+async def _finalize_write(db: AsyncSession, instance: Any, *, commit: bool) -> None:
     if commit:
         await db.commit()
     else:
@@ -338,6 +306,7 @@ async def get_content_review_item(
     stmt = select(ContentReviewItem).where(
         ContentReviewItem.id == item_id,
         ContentReviewItem.user_id == user_id,
+        ContentReviewItem.review_type == "podcast_episode",
     )
     result = await db.execute(stmt)
     item = result.scalar_one_or_none()
@@ -354,31 +323,19 @@ async def get_content_review_signals(
             ContentReviewSignal.review_item_id == item_id,
             ContentReviewSignal.user_id == user_id,
         )
-        .order_by(ContentReviewSignal.sentence_index.asc(), ContentReviewSignal.id.asc())
+        .order_by(
+            ContentReviewSignal.sentence_index.asc(), ContentReviewSignal.id.asc()
+        )
     )
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
-def _apply_queue_availability_filters(stmt, review_type: str):
-    if review_type != "reading_chapter":
-        return stmt
-
-    readable_epub_unit_exists = exists(
-        select(SourceItemUnit.id).where(
-            SourceItemUnit.source_id == ContentReviewItem.content_scope_id,
-            SourceItemUnit.source_type == "epub",
-            SourceItemUnit.status == "active",
-            SourceItemUnit.progress_unit == "sentence",
-            SourceItemUnit.progress_total > 0,
-        )
-    )
-    return stmt.where(readable_epub_unit_exists)
-
-
 async def get_due_queue(
     *, db: AsyncSession, user_id: str, review_type: str, limit: int = 20
 ) -> tuple[list[ContentReviewItem], int, int]:
+    if review_type not in REVIEW_TYPES:
+        raise ValueError(f"Unsupported content review type: {review_type}")
     now = utc_now()
 
     due_stmt = (
@@ -388,7 +345,7 @@ async def get_due_queue(
         .where(ContentReviewItem.status == "active")
         .where(ContentReviewItem.next_due_at <= now)
     )
-    due_stmt = _apply_queue_availability_filters(due_stmt, review_type).order_by(
+    due_stmt = due_stmt.order_by(
         ContentReviewItem.next_due_at.asc(), ContentReviewItem.id.asc()
     ).limit(limit)
     due_result = await db.execute(due_stmt)
@@ -411,14 +368,13 @@ async def get_due_queue(
         .where(ContentReviewItem.review_type == review_type)
         .where(ContentReviewItem.status == "active")
     )
-    due_count_stmt = _apply_queue_availability_filters(due_count_stmt, review_type)
-    total_count_stmt = _apply_queue_availability_filters(total_count_stmt, review_type)
-
     due_count_result = await db.execute(due_count_stmt)
     total_count_result = await db.execute(total_count_stmt)
     due_count = int(due_count_result.scalar() or 0)
     total_count = int(total_count_result.scalar() or 0)
-    await hydrate_review_queue_cover_metadata(db=db, items=items, review_type=review_type)
+    await hydrate_review_queue_cover_metadata(
+        db=db, items=items, review_type=review_type
+    )
     return items, due_count, total_count
 
 
@@ -437,6 +393,8 @@ async def upsert_content_review_item(
     next_due_at=None,
     commit: bool = True,
 ) -> tuple[ContentReviewItem, bool]:
+    if review_type not in REVIEW_TYPES:
+        raise ValueError(f"Unsupported content review type: {review_type}")
     stmt = select(ContentReviewItem).where(
         ContentReviewItem.user_id == user_id,
         ContentReviewItem.review_type == review_type,
@@ -471,7 +429,9 @@ async def upsert_content_review_item(
         title=title,
         subtitle=subtitle,
         status=status,
-        current_stage=max(0, min(int(current_stage or 0), len(STAGE_INTERVAL_DAYS) - 1)),
+        current_stage=max(
+            0, min(int(current_stage or 0), len(STAGE_INTERVAL_DAYS) - 1)
+        ),
         next_due_at=ensure_utc_datetime(next_due_at) or utc_now(),
         metadata_json=dict(metadata or {}),
     )
@@ -498,54 +458,6 @@ async def upsert_content_review_item(
         await _finalize_write(db, retry_existing, commit=commit)
         _normalize_item_response_datetimes(retry_existing)
         return retry_existing, False
-
-
-async def upsert_reading_chapter_item(
-    *,
-    db: AsyncSession,
-    user_id: str,
-    source_id: str,
-    title: str,
-    total_sentences: int,
-) -> tuple[ContentReviewItem, bool]:
-    parsed = parse_source_id(source_id)
-    metadata = {
-        "chapter_source_id": source_id,
-        "total_sentences": max(int(total_sentences), 0),
-    }
-    subtitle = None
-    if parsed and parsed.source_type == "epub":
-        metadata["book_id"] = parsed.item_id
-        metadata["chapter_index"] = parsed.unit_index
-        subtitle = parsed.item_id
-
-        source_unit_result = await db.execute(
-            select(SourceItem)
-            .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
-            .where(SourceItemUnit.source_id == source_id)
-            .limit(1)
-        )
-        source_item = source_unit_result.scalar_one_or_none()
-        if source_item is not None:
-            subtitle = source_item.title
-            cover = build_shelf_cover_resource(source_item, include_cover=True)
-            metadata = build_review_cover_metadata(
-                existing=metadata,
-                cover=cover.model_dump(mode="json") if cover else None,
-                cover_url=build_payload_cover_url(source_item),
-            )
-            metadata["source_title"] = source_item.title
-
-    return await upsert_content_review_item(
-        db=db,
-        user_id=user_id,
-        review_type="reading_chapter",
-        source_type="epub",
-        content_scope_id=source_id,
-        title=title or source_id,
-        subtitle=subtitle,
-        metadata=metadata,
-    )
 
 
 async def enqueue_podcast_episode_item(

@@ -10,6 +10,7 @@ import type {
 import { Loader2 } from "lucide-react";
 export { ToastProvider, useToast } from "./Toast";
 export { ConfirmDialog, Dialog, DialogButton } from "./Dialog";
+export { BackIconButton, type BackIconButtonProps } from "./BackIconButton";
 
 type ButtonVariant =
   | "primary"
@@ -212,7 +213,8 @@ export const Tag = ({
   className = "",
 }: TagProps) => {
   const colors: Record<NonNullable<TagProps["color"]>, string> = {
-    green: "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
+    green:
+      "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
     pink: "bg-status-error-fg/20 text-status-error-fg border-status-error-fg/30",
     cyan: "bg-status-info-fg/20 text-status-info-fg border-status-info-fg/30",
     amber:

@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 from app import app_factory
 
 
+async def _no_stale_podcast_jobs() -> int:
+    return 0
+
+
 def test_is_debug_enabled(monkeypatch):
     monkeypatch.setenv("DEBUG", "true")
     assert app_factory._is_debug_enabled() is True
@@ -62,6 +66,41 @@ async def test_check_startup_database_ready_logs_redacted_target(monkeypatch, ca
     )
     assert "secret" not in caplog.text
     assert "postgres:secret" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_reconcile_stale_podcast_transcription_jobs_uses_isolated_session(
+    monkeypatch,
+):
+    from app.core import db as db_module
+    from app.services.content.podcast import podcast_transcription_service
+
+    session = object()
+
+    class _SessionCtx:
+        async def __aenter__(self):
+            return session
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    calls = []
+
+    async def reconcile(*, db):
+        calls.append(db)
+        return 2
+
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", lambda: _SessionCtx())
+    monkeypatch.setattr(
+        podcast_transcription_service,
+        "mark_stale_transcription_jobs_interrupted",
+        reconcile,
+    )
+
+    count = await app_factory._reconcile_stale_podcast_transcription_jobs()
+
+    assert count == 2
+    assert calls == [session]
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):
@@ -132,6 +171,8 @@ def test_configure_cors_and_mount_frontend(monkeypatch, tmp_path):
     assert cors[0].kwargs["allow_origins"] == ["*"]
     assert "ETag" in cors[0].kwargs["expose_headers"]
     assert "Last-Modified" in cors[0].kwargs["expose_headers"]
+    assert "X-Lumora-Audio-Sample-Rate-Hz" in cors[0].kwargs["expose_headers"]
+    assert "X-Lumora-Audio-Channels" in cors[0].kwargs["expose_headers"]
 
     fake_app_dir = tmp_path / "app"
     frontend_dist = tmp_path / "apps" / "web" / "dist"
@@ -170,7 +211,13 @@ async def test_run_cache_sweep_once_removes_expired_cache_entries(monkeypatch):
             calls.append("prune_version_store")
             return 1
 
+    class _SwrCache:
+        async def evict_expired(self):
+            calls.append("evict_swr_expired")
+            return 4
+
     monkeypatch.setattr(app_factory, "cache_service", _CacheService())
+    monkeypatch.setattr(app_factory, "swr_cache", _SwrCache(), raising=False)
     monkeypatch.setattr(
         app_factory,
         "sweep_in_memory_caches",
@@ -179,17 +226,62 @@ async def test_run_cache_sweep_once_removes_expired_cache_entries(monkeypatch):
 
     result = await app_factory._run_cache_sweep_once()
 
-    assert calls == ["evict_expired", "prune_version_store"]
+    assert calls == [
+        "evict_expired",
+        "prune_version_store",
+        "evict_swr_expired",
+    ]
     assert result == {
         "api_expired": 2,
         "version_orphans": 1,
+        "swr_expired": 4,
         "llm_expired": 3,
     }
 
 
 @pytest.mark.asyncio
+async def test_run_cache_sweep_periodically_repeats(monkeypatch):
+    sweep_calls = []
+    sleep_calls = []
+
+    async def _sweep_once():
+        sweep_calls.append("sweep")
+        return {
+            "api_expired": 0,
+            "version_orphans": 0,
+            "swr_expired": 0,
+            "llm_expired": 0,
+        }
+
+    async def _sleep(seconds):
+        sleep_calls.append(seconds)
+        if len(sleep_calls) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(app_factory, "_run_cache_sweep_once", _sweep_once)
+    monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+
+    with pytest.raises(asyncio.CancelledError):
+        await app_factory._run_cache_sweep_periodically(interval_seconds=7)
+
+    assert sleep_calls == [7, 7, 7]
+    assert sweep_calls == ["sweep", "sweep"]
+
+
+@pytest.mark.asyncio
 async def test_lifespan_startup_and_shutdown(monkeypatch):
     calls = []
+
+    from app.services.core import runtime_diagnostics
+
+    async def _log_runtime_census(_cache, _swr, *, reason="periodic"):
+        calls.append(f"runtime_census:{reason}")
+
+    monkeypatch.setattr(
+        runtime_diagnostics,
+        "log_runtime_census",
+        _log_runtime_census,
+    )
 
     class _InputService:
         async def start_listener(self):
@@ -214,11 +306,15 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-            raise RuntimeError("analysis failed")
+    class _DiscoveryService:
+        async def aclose(self):
+            calls.append("podcast_discovery_close")
 
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast.discovery.service",
+        SimpleNamespace(podcast_discovery_service=_DiscoveryService()),
+    )
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -233,11 +329,6 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     async def _sleep(_seconds):
@@ -284,13 +375,25 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     async def _db_ready():
         return True
 
+    async def _reconcile_stale_jobs():
+        calls.append("reconcile_stale_jobs")
+        return 2
+
     monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_ready)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _reconcile_stale_jobs,
+    )
 
     async with app_factory.lifespan(FastAPI()):
         assert "start_listener" in calls
 
+    assert "reconcile_stale_jobs" in calls
     assert "stop_listener" in calls
     assert "dictionary_resource_shutdown" in calls
+    assert "podcast_discovery_close" in calls
+    assert "runtime_census:shutdown" in calls
     assert len(tasks) >= 3
 
 
@@ -314,10 +417,6 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         async def shutdown(self):
             calls.append("dictionary_resource_shutdown")
 
-    class _PodcastFileStore:
-        def purge_on_startup(self):
-            calls.append("podcast_file_store_purge")
-
     class _PodcastService:
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
@@ -326,10 +425,6 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
             self, interval_seconds, initial_delay
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}:{initial_delay}")
-
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
 
     monkeypatch.setattr(
         app_factory,
@@ -361,18 +456,8 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.podcast.podcast_file_store",
-        SimpleNamespace(podcast_file_store=_PodcastFileStore()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     class _PendingTask:
@@ -447,10 +532,6 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -473,16 +554,16 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
     )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
-    )
 
     async def _sleep(_seconds):
         return None
 
     monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _no_stale_podcast_jobs,
+    )
 
     async with app_factory.lifespan(FastAPI()):
         pass
@@ -518,10 +599,6 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     def _factory():
         raise AssertionError("controller should not be created")
 
@@ -548,16 +625,16 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
     )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
-    )
 
     async def _sleep(_seconds):
         return None
 
     monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _no_stale_podcast_jobs,
+    )
 
     async with app_factory.lifespan(FastAPI()):
         pass
@@ -592,10 +669,6 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -613,11 +686,6 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
     )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
-    )
 
     async def _sleep(_seconds):
         return None
@@ -627,6 +695,11 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
 
     monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
     monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_ready)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _no_stale_podcast_jobs,
+    )
     caplog.set_level(logging.INFO, logger="app.app_factory")
 
     async with app_factory.lifespan(FastAPI()):

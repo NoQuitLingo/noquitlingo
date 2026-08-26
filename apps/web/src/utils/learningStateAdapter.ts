@@ -1,16 +1,12 @@
-import {
-  apiDelete,
-  apiGet,
-  apiPost,
-  apiPut,
-} from "../api/auth";
+import { apiDelete, apiGet, apiPost } from "../api/auth";
+import { setLexicalMastery as requestLexicalMastery } from "../api/client";
 
 type RuntimeSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode?: string;
 };
 
 export type UnfamiliarItemType = "all" | "word" | "phrase";
-export type UnfamiliarSortType = "recent" | "count" | "difficulty";
+export type UnfamiliarSortType = "recent" | "count";
 
 export interface VocabularyLogRequest {
   word: string;
@@ -55,12 +51,8 @@ export interface UnfamiliarItem {
   last_seen_at?: string | null;
   source_types: string[];
   in_review_queue: boolean;
-  next_review_at?: string | null;
-  review_repetition: number;
-  difficulty_score?: number | null;
-  proficiency_status?: string | null;
-  exposure_count: number;
-  huh_count: number;
+  next_due_at?: string | null;
+  review_count: number;
   sample_contexts: UnfamiliarItemContext[];
 }
 
@@ -78,10 +70,9 @@ export interface ReviewQueueItem {
   sentence_text: string;
   highlighted_items?: string[];
   difficulty_type: string;
-  interval_days: number;
-  repetition: number;
-  next_review_at?: string;
-  created_at?: string;
+  due_at: string;
+  enrolled_at: string;
+  is_first_review: boolean;
 }
 
 export interface ReviewQueueResponse {
@@ -89,37 +80,10 @@ export interface ReviewQueueResponse {
   count: number;
 }
 
-export interface ReviewCreateRequest {
-  source_id: string;
-  sentence_index: number;
-  sentence_text: string;
-  highlighted_items?: string[];
-  difficulty_type?: string;
-}
 
-export interface ReviewCreateResponse {
-  id: number;
-  next_review_at: string;
-}
-
-export interface ReviewCompleteResponse {
-  next_review_at: string;
-  new_interval: number;
-  new_ef?: number;
-  repetition?: number;
-}
-
-export interface ReviewContextResponse {
-  previous_sentence?: string | null;
-  target_sentence: string;
-  next_sentence?: string | null;
-  source_title?: string | null;
-  chapter_title?: string | null;
-}
-
-export interface WordProficiencyUpdateRequest {
-  word: string;
-  status?: "mastered" | "learning" | "unseen" | "known";
+export interface LexicalMasteryRequest {
+  text: string;
+  mastered: boolean;
 }
 
 export async function shouldUseDesktopLocalLearning(
@@ -170,12 +134,12 @@ export async function deleteVocabularyLookup(
   ) as Promise<VocabularyDeleteResponse>;
 }
 
-export async function updateWordProficiency(
-  payload: WordProficiencyUpdateRequest,
+export async function setLexicalMastery(
+  payload: LexicalMasteryRequest,
   settings?: RuntimeSettingsSnapshot | null,
 ): Promise<unknown> {
   void settings;
-  return apiPut("/api/proficiency/word", payload);
+  return requestLexicalMastery(payload);
 }
 
 export async function getUnfamiliarItems(
@@ -203,55 +167,10 @@ export async function getUnfamiliarItems(
   ) as Promise<UnfamiliarItemsResponse>;
 }
 
-export async function createReviewItem(
-  payload: ReviewCreateRequest,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<ReviewCreateResponse> {
-  void settings;
-  return apiPost("/api/review/create", payload) as Promise<ReviewCreateResponse>;
-}
-
 export async function getReviewQueue(
   limit = 20,
   settings?: RuntimeSettingsSnapshot | null,
 ): Promise<ReviewQueueResponse> {
   void settings;
   return apiGet(`/api/review/queue?limit=${limit}`) as Promise<ReviewQueueResponse>;
-}
-
-export async function getRandomReviewQueue(
-  limit = 20,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<ReviewQueueResponse> {
-  void settings;
-  return apiGet(`/api/review/random?limit=${limit}`) as Promise<ReviewQueueResponse>;
-}
-
-export async function completeReview(
-  itemId: number,
-  quality: number,
-  durationMs = 0,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<ReviewCompleteResponse> {
-  void settings;
-  return apiPost("/api/review/complete", {
-    item_id: itemId,
-    quality,
-    duration_ms: durationMs,
-  }) as Promise<ReviewCompleteResponse>;
-}
-
-export async function undoReview(
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<ReviewQueueItem> {
-  void settings;
-  return apiPost("/api/review/undo", {}) as Promise<ReviewQueueItem>;
-}
-
-export async function getReviewContext(
-  itemId: number,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<ReviewContextResponse> {
-  void settings;
-  return apiGet(`/api/review/context/${itemId}`) as Promise<ReviewContextResponse>;
 }

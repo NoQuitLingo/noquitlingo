@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-const resolveFromRoot = (...segments: string[]) => path.resolve(rootDir, ...segments);
+const resolveFromRoot = (...segments: string[]) =>
+  path.resolve(rootDir, ...segments);
 
 export default defineConfig({
   esbuild: {
@@ -32,6 +33,10 @@ export default defineConfig({
         replacement: resolveFromRoot("src/test/reactNativeReanimatedMock.tsx"),
       },
       {
+        find: /^react-native-worklets$/,
+        replacement: resolveFromRoot("src/test/reactNativeWorkletsMock.ts"),
+      },
+      {
         find: /^react-native-mmkv$/,
         replacement: resolveFromRoot("src/test/reactNativeMMKVMock.ts"),
       },
@@ -58,6 +63,10 @@ export default defineConfig({
     ],
   },
   test: {
+    include: configDefaults.include.flatMap((pattern) => [
+      `src/${pattern}`,
+      `scripts/${pattern}`,
+    ]),
     exclude: [
       ...configDefaults.exclude,
       "**/*.jest.test.ts",

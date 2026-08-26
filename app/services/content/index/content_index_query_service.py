@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.orm import (
     ContentProgress,
     ContentSource,
-    DownloadRecord,
     SourceItem,
     SourceItemUnit,
 )
@@ -20,6 +19,12 @@ from app.services.content.core.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
     build_content_progress_payload,
 )
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
+)
 from app.services.content.reading.visual_reading_library_service import (
     _derive_card_state,
     _problem_label,
@@ -28,6 +33,7 @@ from app.services.content.reading.visual_reading_library_service import (
     _sort_key,
     normalize_comic_problem_reason,
 )
+from app.services.learning.progress_activity import progress_activity_at
 
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
@@ -54,20 +60,32 @@ def _filename(item: SourceItem) -> str:
     return item.item_id
 
 
-async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[int]:
-    result = await db.execute(
-        select(DownloadRecord.item_db_id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-    )
-    return {int(value) for value in result.scalars().all() if value is not None}
+def _current_epub_migration_blocker(item: SourceItem) -> dict[str, Any] | None:
+    if item.active_epub_artifact_key:
+        return None
+    detail = _detail(item)
+    try:
+        policy_version = int(detail.get("epub_reference_migration_policy_version") or 0)
+    except (TypeError, ValueError):
+        policy_version = 0
+    if (
+        detail.get("index_status") != "migration_blocked"
+        or policy_version != EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    ):
+        return None
+    return {
+        "code": "epub_migration_blocked",
+        "message": "This book's learning positions could not be migrated safely.",
+        "item_id": item.item_id,
+        "index_status": "migration_blocked",
+        "error": str(detail.get("index_error") or ""),
+    }
 
 
 async def _indexed_epub_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    completed_downloads = await _completed_download_item_ids(db, user_id)
+    del user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -77,17 +95,59 @@ async def _indexed_epub_items(
         .where(SourceItem.status == "active")
         .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
     )
-    items: list[tuple[SourceItem, ContentSource]] = []
-    for item, source in result.all():
-        detail = _detail(item)
-        if str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT:
-            continue
-        is_local = source.source_id == BUILTIN_READING_SOURCE_ID
-        if is_local:
-            items.append((item, source))
-        elif item.id in completed_downloads:
-            items.append((item, source))
-    return items
+    return [
+        (item, source)
+        for item, source in result.all()
+        if is_instance_library_reading_book(source, item)
+    ]
+
+
+async def resolve_indexed_epub_artifact_key(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> str | None:
+    """Resolve the database-owned active key after normal access filtering."""
+
+    rows = await _indexed_epub_items(db, user_id)
+    row = next(
+        (
+            candidate
+            for candidate, _source in rows
+            if _epub_item_matches(candidate, item_reference)
+        ),
+        None,
+    )
+    if row is None:
+        return None
+    artifact_key = row.active_epub_artifact_key
+    if not isinstance(artifact_key, str):
+        return None
+    normalized = artifact_key.strip().lower()
+    if len(normalized) != 64 or any(
+        char not in "0123456789abcdef" for char in normalized
+    ):
+        return None
+    return normalized
+
+
+async def resolve_indexed_epub_migration_blocker(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> dict[str, Any] | None:
+    """Return a terminal blocker only after the current migration policy failed."""
+
+    rows = await _indexed_epub_items(db, user_id)
+    item = next(
+        (
+            candidate
+            for candidate, _source in rows
+            if _epub_item_matches(candidate, item_reference)
+        ),
+        None,
+    )
+    return _current_epub_migration_blocker(item) if item is not None else None
 
 
 async def resolve_indexed_epub_filename(
@@ -111,11 +171,20 @@ async def resolve_indexed_epub_filename(
     item, source = row
     if source.source_id == BUILTIN_READING_SOURCE_ID:
         detail = _detail(item)
-        _raise_for_failed_local_book(detail, item)
+        has_active_artifact = bool(item.active_epub_artifact_key)
+        _raise_for_failed_local_book(
+            detail,
+            item,
+            has_active_artifact=has_active_artifact,
+        )
         index_status = detail.get("index_status")
-        if index_status in READING_INDEX_PENDING_STATUSES:
+        if index_status in READING_INDEX_PENDING_STATUSES and not has_active_artifact:
             return None
-        if index_status == "too_many_units" and not allow_too_many_units:
+        if (
+            index_status == "too_many_units"
+            and not allow_too_many_units
+            and not has_active_artifact
+        ):
             return None
         if isinstance(detail.get("local_book_id"), str):
             from app.services.content.subscription.source_subscription_service import (
@@ -137,9 +206,14 @@ async def resolve_indexed_epub_filename(
     return _filename(item)
 
 
-def _raise_for_failed_local_book(detail: dict[str, Any], item: SourceItem) -> None:
+def _raise_for_failed_local_book(
+    detail: dict[str, Any],
+    item: SourceItem,
+    *,
+    has_active_artifact: bool = False,
+) -> None:
     index_error = detail.get("index_error")
-    if detail.get("index_status") == "failed":
+    if detail.get("index_status") == "failed" and not has_active_artifact:
         raise HTTPException(
             status_code=422,
             detail={
@@ -201,10 +275,9 @@ async def _indexed_plain_text_items(
     items: list[tuple[SourceItem, ContentSource]] = []
     for item, source in result.all():
         detail = _detail(item)
-        if (
-            str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT
-            and _owner_matches(detail, user_id)
-        ):
+        if str(
+            detail.get("source_format") or ""
+        ).lower() == PLAIN_TEXT_SOURCE_FORMAT and _owner_matches(detail, user_id):
             items.append((item, source))
     return items
 
@@ -212,7 +285,7 @@ async def _indexed_plain_text_items(
 async def _indexed_pdf_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    completed_downloads = await _completed_download_item_ids(db, user_id)
+    del user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -227,8 +300,7 @@ async def _indexed_pdf_items(
         detail = _detail(item)
         if str(detail.get("source_format") or "").lower() != "pdf":
             continue
-        is_local = source.source_id == BUILTIN_READING_SOURCE_ID
-        if is_local or item.id in completed_downloads:
+        if is_instance_library_reading_book(source, item):
             items.append((item, source))
     return items
 
@@ -519,10 +591,18 @@ async def list_indexed_units(
         raise HTTPException(status_code=404, detail="Indexed content item not found")
 
     if source_type == "epub" and source is not None:
+        migration_blocker = _current_epub_migration_blocker(item)
+        if migration_blocker is not None:
+            raise HTTPException(status_code=422, detail=migration_blocker)
         if source.source_id == BUILTIN_READING_SOURCE_ID:
             detail = _detail(item)
-            _raise_for_failed_local_book(detail, item)
-            if detail.get("index_status") in {
+            has_active_artifact = bool(item.active_epub_artifact_key)
+            _raise_for_failed_local_book(
+                detail,
+                item,
+                has_active_artifact=has_active_artifact,
+            )
+            if not has_active_artifact and detail.get("index_status") in {
                 *READING_INDEX_PENDING_STATUSES,
                 "too_many_units",
             }:
@@ -637,6 +717,7 @@ async def list_indexed_comic_catalog(
             page_count=page_count,
         )
         completed_at = getattr(progress, "completed_at", None) if progress else None
+        activity_at = progress_activity_at(progress) if progress else None
         items.append(
             {
                 "id": item.item_id,
@@ -654,7 +735,7 @@ async def list_indexed_comic_catalog(
                     page_count=page_count,
                     problem_reason=problem_reason,
                 ),
-                "last_read_at": progress.updated_at.isoformat() if progress else None,
+                "last_read_at": activity_at.isoformat() if activity_at else None,
                 "is_completed": bool(getattr(progress, "is_completed", False))
                 if progress
                 else False,
@@ -671,7 +752,8 @@ async def list_indexed_comic_catalog(
         if not parsed or parsed.source_type != "comic":
             continue
         problem_reason = "missing_file"
-        updated_at = progress.updated_at.isoformat() if progress.updated_at else None
+        activity_at = progress_activity_at(progress)
+        updated_at = activity_at.isoformat() if activity_at else None
         completed_at = getattr(progress, "completed_at", None)
         items.append(
             {

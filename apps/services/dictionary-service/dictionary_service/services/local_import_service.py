@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import uuid
@@ -34,6 +35,10 @@ LocalImportJobStatus = Literal[
 
 
 class LocalImportDisabledError(PermissionError):
+    pass
+
+
+class LocalImportBuildToolchainUnavailableError(RuntimeError):
     pass
 
 
@@ -204,7 +209,10 @@ class LocalDictionaryImportService:
         work_dir = _resolve_path(settings.DICTIONARY_LOCAL_IMPORT_WORK_DIR)
         output_root_writable = _can_write_directory(output_root)
         work_dir_writable = _can_write_directory(work_dir)
-        can_build_runtime_artifacts = output_root_writable and work_dir_writable
+        build_toolchain_available = _mdict_build_toolchain_available()
+        can_build_runtime_artifacts = (
+            build_toolchain_available and output_root_writable and work_dir_writable
+        )
 
         reason_code = "available"
         message = (
@@ -217,6 +225,12 @@ class LocalDictionaryImportService:
         elif not enabled:
             reason_code = "local_import_disabled"
             message = "Local dictionary import is disabled on this dictionary service."
+        elif not build_toolchain_available:
+            reason_code = "build_toolchain_unavailable"
+            message = (
+                "The offline MDX/MDD build toolchain is not installed. "
+                "Install the dictionary-build extra in a dedicated build environment."
+            )
         elif not allowed_roots:
             reason_code = "allowed_roots_not_configured"
             message = "No server dictionary source roots are configured."
@@ -293,6 +307,7 @@ class LocalDictionaryImportService:
         retry_of_job_id: str | None,
     ) -> LocalImportJobResponse:
         self._ensure_enabled()
+        self._ensure_build_toolchain_available()
         self._ensure_job_capacity()
         roots = self._resolve_roots(request.roots)
         self._resolve_output_root(request.output_root)
@@ -410,6 +425,13 @@ class LocalDictionaryImportService:
     def _ensure_enabled(self) -> None:
         if not settings.DICTIONARY_LOCAL_IMPORT_ENABLED:
             raise LocalImportDisabledError("Local dictionary import is disabled")
+
+    def _ensure_build_toolchain_available(self) -> None:
+        if not _mdict_build_toolchain_available():
+            raise LocalImportBuildToolchainUnavailableError(
+                "The offline MDX/MDD build toolchain is not installed; install "
+                "the dictionary-build extra in a dedicated build environment"
+            )
 
     def _ensure_job_capacity(self) -> None:
         active_count = sum(
@@ -570,6 +592,13 @@ class LocalDictionaryImportService:
             "report": job.report,
             "error": job.error,
         }
+
+
+def _mdict_build_toolchain_available() -> bool:
+    return (
+        importlib.util.find_spec("mdict") is not None
+        and importlib.util.find_spec("lzokay") is not None
+    )
 
 
 def _resolve_path(path: str | Path) -> Path:

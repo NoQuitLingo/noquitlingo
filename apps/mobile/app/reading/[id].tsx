@@ -1,9 +1,8 @@
 import {
+  ActivityIndicator,
   View,
   Text,
-  ActivityIndicator,
   TouchableOpacity,
-  Alert,
   InteractionManager,
 } from "react-native";
 import {
@@ -16,40 +15,41 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   useArticleReader,
   useCollocationLoader,
-  filterCollocationsByLevel,
+  createCollocationLevelFilter,
   buildEnrichedEpubToc,
+  buildReadingTocProgressBySourceId,
   countNavigableEpubTocItems,
+  createReadingLearningContextSurface,
   getAdjacentNavigableEpubTocItems,
+  selectLatestReadingLookupHistory,
+  type Collocation,
   type EpubTocItem,
   type LookupOrigin,
+  type ReviewActivityItem,
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
-  proficiencyApi,
+  lexicalMasteryApi,
   apiDelete,
   apiGet,
   apiPost,
   authService,
-  contentReviewApi,
+  readingReviewApi,
   readingApi,
-  reviewApi,
+  type ReadingReviewTarget,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
-import {
-  extractCustomWordbookHighlights,
-  toCustomWordbookSet,
-} from "../../src/utils/customWordbook";
+import { extractCustomWordbookHighlights } from "../../src/utils/customWordbook";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
-import {
-  playAuthenticatedTts,
-  stopTtsPlayback,
-} from "../../src/utils/ttsAudio";
+import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
+import { TtsPlaybackSession } from "../../src/utils/ttsAudio";
 import {
   useRef,
   useState,
@@ -59,11 +59,12 @@ import {
   startTransition,
 } from "react";
 import { ChevronLeft, ListChecks } from "lucide-react-native";
-import type { AudioPlayer } from "expo-audio";
 import {
   attachLookupId,
+  createReadingSentenceIndexResolver,
   filterOutMasteredLookupItems,
   getMasteredLookupTexts,
+  getReadingLookupLogScope,
   mapReadingLookupLogsToItems,
   removeKnownLookupItems,
   shouldFetchNextLookupLogPage,
@@ -73,9 +74,19 @@ import {
 } from "../../src/features/reading/lookupItems";
 import {
   addReadingReviewSignal,
+  removeReadingReviewSignal,
+  replaceReadingReviewSignal,
   reviewSignalsToLookupItems,
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
+import {
+  getReadingReviewHighlightNavigationTarget,
+  getReadingReviewHighlightSentenceIndexes,
+  getReadingReviewResumeSentenceIndex,
+  getReadingReviewTargetAgenda,
+  getReadingReviewTargetStudySets,
+  jumpToReadingReviewSentence,
+} from "../../src/features/reading/readingReviewNavigation";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
 import {
   addSuppressedReadingHighlight,
@@ -88,13 +99,14 @@ import {
   resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
-import { buildLookupReviewPayload } from "../../src/features/reading/readingAutoReview";
 import {
   buildReadingArticleRoute,
   getNextReadingContentReviewRoute,
+  shouldUsePinnedReadingRendererForRoute,
 } from "../../src/features/reading/readingEntryRoute";
 import {
   formatLookupButtonLabel,
+  getReadingDisplayFilename,
   getReadingLookupTriggerStyle,
 } from "../../src/features/reading/readingHeader";
 import { resolveReadingSentenceStudySourceId } from "../../src/features/reading/readingSentenceStudy";
@@ -102,11 +114,13 @@ import {
   canStartReaderCollocationLoading,
   getInitialReaderCollocationSentences,
   getReaderCollocationPrefetchSentences,
+  getReaderInitialRestoreDecision,
   getReaderLoadRestorePlan,
   getReaderRichSentenceWindow,
   getResumeAnchor,
   scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
+  shouldSuppressReaderProgressReport,
   type ReaderRestorePhase,
 } from "../../src/features/reading/resume";
 import { normalizeArticleNodes } from "../../src/features/reading/native/normalizeArticleNodes";
@@ -122,6 +136,7 @@ import type {
   SentenceIndexRange,
 } from "../../src/features/reading/native/types";
 import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
+import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
   NativePageReadingRenderer,
   type NativePageReadingRendererHandle,
@@ -135,6 +150,7 @@ import {
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
+import { ReadingReviewHighlightNavigation } from "../../src/features/reading/native/ReadingReviewHighlightNavigation";
 import {
   ReadingTocSheet,
   type ReadingTocProgress,
@@ -143,6 +159,9 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
+import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
+import { useMobileReviewActivityTracker } from "../../src/features/review/hooks/useMobileReviewActivityTracker";
+import { buildArticleReviewActivityItem } from "../../src/features/reading/articleReviewActivity";
 
 type InteractionHandle = {
   cancel?: () => void;
@@ -192,34 +211,6 @@ type ReadingUnitProgressItem = {
 
 type ReadingTocUnitItem = ReadingUnitProgressItem & {
   title: string;
-};
-
-const buildReadingTocProgressMap = (
-  units: ReadingUnitProgressItem[],
-): Record<string, ReadingTocProgress> => {
-  const progressBySourceId: Record<string, ReadingTocProgress> = {};
-  units.forEach((unit) => {
-    const sourceId = unit.source_id?.trim();
-    if (!sourceId) return;
-    const total = Math.max(
-      Number(unit.content_progress?.total) || 0,
-      Number(unit.reading_progress?.total) || 0,
-      Number(unit.progress_total) || 0,
-      Number(unit.sentence_count) || 0,
-    );
-    const current = Math.max(
-      Number(unit.content_progress?.current_index) || 0,
-      Number(unit.reading_progress?.current_index) || 0,
-    );
-    progressBySourceId[sourceId] = {
-      status: unit.status,
-      progressPercent:
-        total > 0
-          ? Math.round(Math.min(100, Math.max(0, (current / total) * 100)))
-          : null,
-    };
-  });
-  return progressBySourceId;
 };
 
 const buildSentenceRangeAroundIndex = (
@@ -314,6 +305,7 @@ const areLookupItemsEqual = (
       item.sentenceIndex === next.sentenceIndex &&
       item.sourceId === next.sourceId &&
       item.createdAt === next.createdAt &&
+      item.lastLookedUpAt === next.lastLookedUpAt &&
       item.count === next.count &&
       item.isMastered === next.isMastered
     );
@@ -342,14 +334,14 @@ function ReadingScreen() {
     renderer,
     source_title,
   } = useLocalSearchParams<{
-      id: string;
-      review_item_id?: string;
-      review_mode?: string;
-      resume?: string;
-      resume_nonce?: string;
-      renderer?: string;
-      source_title?: string;
-    }>();
+    id: string;
+    review_item_id?: string;
+    review_mode?: string;
+    resume?: string;
+    resume_nonce?: string;
+    renderer?: string;
+    source_title?: string;
+  }>();
   const router = useRouter();
   const isContentReviewMode =
     review_mode === "content_review" && Boolean(review_item_id);
@@ -361,8 +353,10 @@ function ReadingScreen() {
   }, [id]);
 
   // Hooks
-  const { article, isLoading, isFetching, tracker, refetch } =
-    useArticleReader(id);
+  const { article, isLoading, isFetching, error, errorCode, tracker, refetch } =
+    useArticleReader(id, {
+      trackingOwner: isContentReviewMode ? "review" : "reading",
+    });
   const {
     onPageView: trackPageView,
     onSentenceView: trackSentenceView,
@@ -374,9 +368,6 @@ function ReadingScreen() {
     flushActivity,
   } = tracker;
 
-  const autoAddLookupToReview = useSettingsStore(
-    (state) => state.autoAddLookupToReview,
-  );
   const autoPronounce = useSettingsStore((state) => state.autoPronounce);
   const markerModePrefetchExplanation = useSettingsStore(
     (state) => state.markerModePrefetchExplanation,
@@ -384,19 +375,8 @@ function ReadingScreen() {
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel || "core",
   );
-  const setCollocationDisplayLevel = useSettingsStore(
-    (state) => state.setCollocationDisplayLevel,
-  );
-  const activeWordbookWords = useSettingsStore(
-    (state) => state.activeWordbookWords,
-  );
-  const activeWordbookPhrases = useSettingsStore(
-    (state) => state.activeWordbookPhrases,
-  );
-  const activeWordbookPhraseSet = useMemo(
-    () => new Set(activeWordbookPhrases),
-    [activeWordbookPhrases],
-  );
+  const highlightState = useEffectiveHighlightSets();
+  const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
   const { collocationStore, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       enabled: !!article,
@@ -426,11 +406,23 @@ function ReadingScreen() {
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [reviewActivityItem, setReviewActivityItem] =
+    useState<ReviewActivityItem | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
+  const [pendingReviewSignalWrites, setPendingReviewSignalWrites] = useState(0);
   const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
     {},
   );
+  const [reviewResumeSentenceIndex, setReviewResumeSentenceIndex] = useState<
+    number | null
+  >(null);
+  const [reviewHighlightCursor, setReviewHighlightCursor] = useState<
+    number | null
+  >(null);
+  const [reviewEvidenceSentenceIndexes, setReviewEvidenceSentenceIndexes] =
+    useState<number[] | null>(null);
+  const [reviewTargets, setReviewTargets] = useState<ReadingReviewTarget[]>([]);
   const [reviewSheetVisible, setReviewSheetVisible] = useState(false);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
@@ -443,6 +435,8 @@ function ReadingScreen() {
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
   >(null);
+  const visibleSentenceIndexRef = useRef<number | null>(null);
+  visibleSentenceIndexRef.current = visibleSentenceIndex;
   const [richWindowAnchorIndex, setRichWindowAnchorIndex] = useState<
     number | null
   >(null);
@@ -453,6 +447,16 @@ function ReadingScreen() {
   const [isRichWindowExpanded, setIsRichWindowExpanded] = useState(false);
   const [isReaderScrolling, setIsReaderScrolling] = useState(false);
   const [isReaderFocused, setIsReaderFocused] = useState(false);
+  const {
+    recordInteraction: recordArticleReviewInteraction,
+    stop: stopArticleReviewActivity,
+  } = useMobileReviewActivityTracker({
+    item: reviewActivityItem,
+    enabled:
+      isReaderFocused &&
+      isContentReviewMode &&
+      reviewActivityItem?.reviewItemId === String(reviewItemId),
+  });
   const [restorePhase, setRestorePhaseState] =
     useState<ReaderRestorePhase>("idle");
   const [articleFetchSettledSourceId, setArticleFetchSettledSourceId] =
@@ -467,10 +471,29 @@ function ReadingScreen() {
     () => Object.values(reviewSignals),
     [reviewSignals],
   );
+  const reviewTargetStudySets = useMemo(
+    () =>
+      getReadingReviewTargetStudySets(
+        isContentReviewMode ? [...reviewTargets, ...reviewSignalsList] : [],
+      ),
+    [isContentReviewMode, reviewSignalsList, reviewTargets],
+  );
+  const reviewAgendaItems = useMemo(
+    () =>
+      isContentReviewMode
+        ? getReadingReviewTargetAgenda(reviewTargets, reviewSignalsList)
+        : [],
+    [isContentReviewMode, reviewSignalsList, reviewTargets],
+  );
 
   useEffect(() => {
     setReviewSessionId(null);
+    setReviewActivityItem(null);
     setReviewSignals({});
+    setReviewTargets([]);
+    setReviewResumeSentenceIndex(null);
+    setReviewHighlightCursor(null);
+    setReviewEvidenceSentenceIndexes(null);
     setReviewSheetVisible(false);
   }, [id, reviewItemId]);
 
@@ -487,20 +510,64 @@ function ReadingScreen() {
 
     let cancelled = false;
     setIsReviewSessionLoading(true);
-    void contentReviewApi
+    void readingReviewApi
       .startSession(reviewItemId)
       .then((response) => {
         if (cancelled) return;
-        const nextSessionId = Number(response.review_session_id);
-        if (!Number.isFinite(nextSessionId)) {
-          throw new Error("Missing review_session_id");
+        const nextActivityItem = buildArticleReviewActivityItem(
+          response,
+          reviewItemId,
+        );
+        if (!nextActivityItem) {
+          throw new Error("Incomplete Reading Review session authority");
         }
+        const nextSessionId = Number(nextActivityItem.reviewSessionId);
         setReviewSessionId(nextSessionId);
+        setReviewActivityItem(nextActivityItem);
+        setReviewSignals(
+          Object.fromEntries(
+            (response.signals || []).map((signal) => [
+              signal.signal_key,
+              signal,
+            ]),
+          ),
+        );
+        setReviewTargets(response.review_targets || []);
+        const progressSentenceIndex =
+          typeof response.progress?.sentence_index === "number"
+            ? response.progress.sentence_index
+            : null;
+        const evidenceSentenceIndexes = Array.isArray(
+          response.highlight_sentence_indexes,
+        )
+          ? response.highlight_sentence_indexes
+          : null;
+        const initialSentenceIndex = getReadingReviewResumeSentenceIndex({
+          sentenceIndexes: evidenceSentenceIndexes || [],
+          progressSentenceIndex,
+        });
+        setReviewResumeSentenceIndex(initialSentenceIndex);
+        setReviewHighlightCursor(
+          initialSentenceIndex !== null &&
+            (evidenceSentenceIndexes?.includes(initialSentenceIndex) ||
+              (evidenceSentenceIndexes === null && !response.resumed))
+            ? initialSentenceIndex
+            : null,
+        );
+        setReviewEvidenceSentenceIndexes(evidenceSentenceIndexes);
       })
       .catch((error) => {
         console.error("Failed to start mobile reading review session", error);
         if (!cancelled) {
-          Alert.alert("Review unavailable", "Could not start reading review.");
+          setReviewActivityItem(null);
+          setReviewTargets([]);
+          setReviewEvidenceSentenceIndexes([]);
+          setReviewHighlightCursor(null);
+          setReviewResumeSentenceIndex(null);
+          void showNativeAlert({
+            title: "Review unavailable",
+            message: "Could not start reading review.",
+          });
         }
       })
       .finally(() => {
@@ -520,22 +587,22 @@ function ReadingScreen() {
     ) {
       return;
     }
+    if (pendingReviewSignalWrites > 0) {
+      void showNativeAlert({
+        title: "Review signal is saving",
+        message: "Wait a moment, then complete the review.",
+      });
+      return;
+    }
     setIsReviewSubmitting(true);
     try {
-      await contentReviewApi.completeItem(reviewItemId, {
-        review_session_id: reviewSessionId,
-        signal_count: reviewSignalsList.length,
-        signals: reviewSignalsList,
-        result_summary: {
-          source_id: article?.source_id || id || "",
-          title: article?.title || "",
-          signal_count: reviewSignalsList.length,
-        },
-      });
+      await readingReviewApi.completeSession(reviewSessionId);
+      await stopArticleReviewActivity("route_exit");
+      setReviewActivityItem(null);
       const fallbackRoute = mobileRoutes.tabReview({ tab: "reading" });
       let nextRoute = fallbackRoute;
       try {
-        const queue = await contentReviewApi.getQueue("reading", 2);
+        const queue = await readingReviewApi.getQueue(2);
         nextRoute = getNextReadingContentReviewRoute(
           queue.items || [],
           reviewItemId,
@@ -550,57 +617,20 @@ function ReadingScreen() {
       router.replace(nextRoute as never);
     } catch (error) {
       console.error("Failed to complete mobile reading review", error);
-      Alert.alert("Failed", "Could not complete reading review.");
+      void showNativeAlert({
+        title: "Review failed",
+        message: "Could not complete reading review.",
+      });
     } finally {
       setIsReviewSubmitting(false);
     }
   }, [
-    article?.source_id,
-    article?.title,
-    id,
     isContentReviewMode,
+    pendingReviewSignalWrites,
     router,
     reviewItemId,
     reviewSessionId,
-    reviewSignalsList,
-  ]);
-
-  const abandonContentReview = useCallback(async () => {
-    if (
-      !isContentReviewMode ||
-      reviewItemId === null ||
-      reviewSessionId === null
-    ) {
-      return;
-    }
-
-    setIsReviewSubmitting(true);
-    try {
-      await contentReviewApi.abandonItem(reviewItemId, {
-        review_session_id: reviewSessionId,
-        result_summary: {
-          source_id: article?.source_id || id || "",
-          title: article?.title || "",
-          signal_count: reviewSignalsList.length,
-          reason: "manual_abandon",
-        },
-      });
-      returnToReadingReview();
-    } catch (error) {
-      console.error("Failed to abandon mobile reading review", error);
-      Alert.alert("Failed", "Could not abandon reading review.");
-    } finally {
-      setIsReviewSubmitting(false);
-    }
-  }, [
-    article?.source_id,
-    article?.title,
-    id,
-    isContentReviewMode,
-    returnToReadingReview,
-    reviewItemId,
-    reviewSessionId,
-    reviewSignalsList.length,
+    stopArticleReviewActivity,
   ]);
 
   // Sentence Inspector State
@@ -617,7 +647,10 @@ function ReadingScreen() {
   const [lightboxCaption, setLightboxCaption] = useState<string | null>(null);
 
   // Audio Ref
-  const audioRef = useRef<AudioPlayer | null>(null);
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
 
   const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
   const pageRendererRef = useRef<NativePageReadingRendererHandle | null>(null);
@@ -630,6 +663,13 @@ function ReadingScreen() {
   const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const deferredMarkerHandlesRef = useRef<Set<InteractionHandle>>(new Set());
   const resumedSourceRef = useRef<string | null>(null);
+  const provisionalRestoreRef = useRef<{
+    requestKey: string;
+    sentenceIndex: number;
+  } | null>(null);
+  const interruptedRestoreKeyRef = useRef<string | null>(null);
+  const readerProgressOwnerKeyRef = useRef<string | null>(null);
+  const restoreAttemptRef = useRef(0);
   const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
   const restoreSettleCancelRef = useRef<(() => void) | null>(null);
   const didInitialCollocationLoadRef = useRef(false);
@@ -642,9 +682,9 @@ function ReadingScreen() {
   const viewableCollocationFlushTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  // Words currently in-flight to `proficiencyApi.updateWordStatus(..., "mastered")`.
-  // Why: avoid a race where a server-side log refresh runs before the proficiency
-  // PUT commits and overwrites the optimistic "mastered" set with stale data.
+  // Words currently in-flight to an explicit mastery PUT.
+  // Why: avoid a race where a server-side log refresh runs before the mastery
+  // write commits and overwrites the optimistic mastered set with stale data.
   const pendingMasteredRef = useRef<Set<string>>(new Set());
 
   // List cells can keep older callback props; read marker mode from a ref so
@@ -688,8 +728,7 @@ function ReadingScreen() {
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
-      void stopTtsPlayback(audioRef.current);
-      audioRef.current = null;
+      void ttsSessionRef.current?.stop();
       deferredMarkerHandlesRef.current.forEach((handle) => handle.cancel?.());
       deferredMarkerHandlesRef.current.clear();
       clearPendingReaderCollocationWindow();
@@ -727,8 +766,8 @@ function ReadingScreen() {
       return metadataTitle.trim();
     }
     const filename = article?.metadata?.filename;
-    return typeof filename === "string" && filename.trim()
-      ? filename.trim()
+    return typeof filename === "string"
+      ? getReadingDisplayFilename(filename)
       : null;
   }, [
     article?.metadata?.filename,
@@ -782,7 +821,7 @@ function ReadingScreen() {
               typeof unit.title === "string" && unit.title.trim().length > 0,
           ),
         );
-        setTocProgressBySourceId(buildReadingTocProgressMap(units));
+        setTocProgressBySourceId(buildReadingTocProgressBySourceId(units));
       })
       .catch((error) => {
         console.error("Failed to load reading TOC progress:", error);
@@ -802,30 +841,12 @@ function ReadingScreen() {
     [suppressedLookupTexts],
   );
 
-  // O(1) sentence lookup; resolveSentenceIndex runs once per lookup log when
-  // mapping logs to items, and a linear scan over a long book's sentences for
-  // every log blocks the JS thread while the explanation stream is active.
-  const sentenceIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    allSentences.forEach((sentence, index) => {
-      const key = sentence.replace(/\s+/g, " ").trim();
-      if (key && !map.has(key)) {
-        map.set(key, index);
-      }
-    });
-    return map;
-  }, [allSentences]);
-
-  const resolveSentenceIndex = useCallback(
-    (sentence: string) => {
-      const normalizedSentence = sentence.replace(/\s+/g, " ").trim();
-      if (!normalizedSentence) {
-        return 0;
-      }
-      return sentenceIndexMap.get(normalizedSentence) ?? 0;
-    },
-    [sentenceIndexMap],
+  const sentenceIndexResolver = useMemo(
+    () => createReadingSentenceIndexResolver(allSentences),
+    [allSentences],
   );
+  const resolveSentenceIndex = sentenceIndexResolver.resolve;
+  const findUniqueSentenceIndex = sentenceIndexResolver.findUnique;
 
   const loadLookupItems = useCallback(
     async (sourceId: string) => {
@@ -850,6 +871,10 @@ function ReadingScreen() {
             limit: String(limit),
             offset: String(offset),
           });
+          const scope = getReadingLookupLogScope(normalizedSourceId);
+          if (scope !== "unit") {
+            params.set("scope", scope);
+          }
           const page = (await apiGet(
             `/api/vocabulary/logs?${params.toString()}`,
           )) as ReadingLookupLogItem[];
@@ -867,7 +892,7 @@ function ReadingScreen() {
             ? serverMasteredTexts
             : new Set<string>([...serverMasteredTexts, ...pendingMastered]);
         const baseMapped = filterOutMasteredLookupItems(
-          mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
+          mapReadingLookupLogsToItems(logs, findUniqueSentenceIndex, sourceId),
         );
         const mapped =
           pendingMastered.size === 0
@@ -908,7 +933,7 @@ function ReadingScreen() {
         setLookupLoadedSourceId(normalizedSourceId);
       }
     },
-    [resolveSentenceIndex],
+    [findUniqueSentenceIndex],
   );
 
   const handleLookupLogged = useCallback(
@@ -925,20 +950,6 @@ function ReadingScreen() {
       if (!sourceId || sourceId !== articleSourceId.trim()) {
         return;
       }
-      if (autoAddLookupToReview) {
-        const sentence = payload.contextSentence || "";
-        const reviewPayload = buildLookupReviewPayload({
-          sourceId,
-          sentenceIndex: resolveSentenceIndex(sentence),
-          sentence,
-          text: payload.selectedText || payload.lookupWord,
-        });
-        if (reviewPayload) {
-          void reviewApi.create(reviewPayload).catch((error) => {
-            console.error("Failed to auto-add lookup to review", error);
-          });
-        }
-      }
       // The lookup is logged while the dictionary modal renders and the
       // explanation stream is still emitting chunks; refresh the lookup list
       // after interactions settle instead of competing with them.
@@ -948,7 +959,6 @@ function ReadingScreen() {
     },
     [
       articleSourceId,
-      autoAddLookupToReview,
       isContentReviewMode,
       loadLookupItems,
       resolveSentenceIndex,
@@ -960,14 +970,112 @@ function ReadingScreen() {
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
   });
-  const explainWordClick = explainer.handleWordClick;
+  const learningContextRecentLookups = useMemo(
+    () =>
+      selectLatestReadingLookupHistory(
+        lookupItems.map((item) => ({
+          term: item.text,
+          sentenceIndex: item.sentenceIndex,
+          sentenceText: item.sentence,
+          sourceId: item.sourceId,
+          createdAt: item.lastLookedUpAt || item.createdAt,
+        })),
+      ) || [],
+    [lookupItems],
+  );
+  const readingLearningContextSurface = useMemo(
+    () =>
+      articleSourceId && allSentences.length > 0
+        ? createReadingLearningContextSurface({
+            id: "mobile:reading",
+            platform: "mobile",
+            title: article?.title || "Reading",
+            priority: 50,
+            resource: {
+              type: "article",
+              id: articleSourceId,
+              title: article?.title,
+              sourceId: article?.source_id || articleSourceId,
+              sourceTitle: lookupSourceTitle || undefined,
+            },
+            sentences: allSentences,
+            sentenceCount: allSentences.length,
+            visibleRange:
+              visibleSentenceIndex !== null
+                ? {
+                    start: Math.max(0, visibleSentenceIndex - 1),
+                    end: Math.min(
+                      allSentences.length - 1,
+                      visibleSentenceIndex + 1,
+                    ),
+                  }
+                : undefined,
+            selectedLookup: explainer.selectedWord
+              ? {
+                  term: explainer.selectedWord,
+                  sentenceIndex: visibleSentenceIndex ?? undefined,
+                  sentenceText: explainer.currentSentenceContext,
+                  sourceId: articleSourceId,
+                }
+              : undefined,
+            recentLookups: learningContextRecentLookups,
+            mode: isContentReviewMode ? "review" : "article",
+          })
+        : null,
+    [
+      allSentences,
+      article?.source_id,
+      article?.title,
+      articleSourceId,
+      explainer.currentSentenceContext,
+      explainer.selectedWord,
+      isContentReviewMode,
+      learningContextRecentLookups,
+      lookupSourceTitle,
+      visibleSentenceIndex,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:reading",
+    readingLearningContextSurface
+      ? {
+          surface: readingLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}:${learningContextRecentLookups
+            .map(
+              (lookup) =>
+                `${lookup.term}:${lookup.sentenceIndex ?? ""}:${lookup.createdAt || ""}`,
+            )
+            .join("|")}`,
+        }
+      : null,
+  );
+
+  const explainWordClick = explainer.openLookup;
   const prefetchContextExplanation = explainer.prefetchContextExplanation;
   const closeWordInspector = explainer.closeInspector;
 
   // Article review lookups are session-only and never written to the global
-  // vocabulary log (see handleLookupLogged + logLookups). Feed the collected
-  // review signals into the render article so looked-up words and phrases still
-  // highlight exactly like normal reading, without a global-log round trip.
+  // vocabulary log (see handleLookupLogged + logLookups). Feed both the
+  // persisted review targets and newly collected signals into the render
+  // article without adding either group to normal-reading lookup history.
+  const reviewTargetLookupItems = useMemo<ReadingLookupItem[]>(() => {
+    if (!isContentReviewMode) {
+      return [];
+    }
+    return reviewTargets.map((target) => ({
+      key: `review-target:${target.query_type}:${target.sentence_index}:${target.normalized_query}`,
+      text: target.normalized_query,
+      sentence: target.sentence_text,
+      sentenceIndex: target.sentence_index,
+      sourceId: articleSourceId,
+      createdAt: "",
+      count: 1,
+    }));
+  }, [articleSourceId, isContentReviewMode, reviewTargets]);
+
   const reviewSignalLookupItems = useMemo<ReadingLookupItem[]>(() => {
     if (!isContentReviewMode) {
       return [];
@@ -975,12 +1083,54 @@ function ReadingScreen() {
     return reviewSignalsToLookupItems(reviewSignalsList, articleSourceId);
   }, [articleSourceId, isContentReviewMode, reviewSignalsList]);
 
-  const effectiveLookupItems = useMemo(
-    () =>
-      reviewSignalLookupItems.length > 0
-        ? [...renderLookupItems, ...reviewSignalLookupItems]
-        : renderLookupItems,
-    [renderLookupItems, reviewSignalLookupItems],
+  const effectiveLookupItems = useMemo(() => {
+    const reviewOverlayItems = [
+      ...reviewTargetLookupItems,
+      ...reviewSignalLookupItems,
+    ];
+    return reviewOverlayItems.length > 0
+      ? [...renderLookupItems, ...reviewOverlayItems]
+      : renderLookupItems;
+  }, [renderLookupItems, reviewSignalLookupItems, reviewTargetLookupItems]);
+  const reviewHighlightSentenceIndexes = useMemo(() => {
+    if (!isContentReviewMode) return [];
+    const baselineItems =
+      reviewEvidenceSentenceIndexes === null
+        ? renderLookupItems
+        : reviewEvidenceSentenceIndexes.map((sentenceIndex) => ({
+            sentenceIndex,
+          }));
+    return getReadingReviewHighlightSentenceIndexes(
+      [...baselineItems, ...reviewSignalLookupItems],
+      allSentences.length,
+    );
+  }, [
+    allSentences.length,
+    isContentReviewMode,
+    renderLookupItems,
+    reviewEvidenceSentenceIndexes,
+    reviewSignalLookupItems,
+  ]);
+  const reviewHighlightNavigationTargets = useMemo(
+    () => ({
+      previous: getReadingReviewHighlightNavigationTarget({
+        sentenceIndexes: reviewHighlightSentenceIndexes,
+        currentSentenceIndex: visibleSentenceIndex,
+        navigatedSentenceIndex: reviewHighlightCursor,
+        direction: "up",
+      }),
+      next: getReadingReviewHighlightNavigationTarget({
+        sentenceIndexes: reviewHighlightSentenceIndexes,
+        currentSentenceIndex: visibleSentenceIndex,
+        navigatedSentenceIndex: reviewHighlightCursor,
+        direction: "down",
+      }),
+    }),
+    [
+      reviewHighlightCursor,
+      reviewHighlightSentenceIndexes,
+      visibleSentenceIndex,
+    ],
   );
 
   const renderArticle = useMemo(
@@ -989,8 +1139,22 @@ function ReadingScreen() {
         article,
         effectiveLookupItems,
         suppressedLookupTextSet,
+        highlightState,
       ),
-    [article, effectiveLookupItems, suppressedLookupTextSet],
+    [article, effectiveLookupItems, highlightState, suppressedLookupTextSet],
+  );
+  const effectiveKnownWords = useMemo(
+    () =>
+      new Set([
+        ...masteredLookupTexts,
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
+    [
+      highlightState.masteredPhraseSet,
+      highlightState.masteredWordSet,
+      masteredLookupTexts,
+    ],
   );
 
   const readerChromeState = useMemo(
@@ -1003,14 +1167,92 @@ function ReadingScreen() {
     () => (isContentReviewMode ? null : getResumeAnchor(article)),
     [article, isContentReviewMode],
   );
-  const resumeSentenceIndex =
-    resumeAnchor?.kind === "sentence" ? resumeAnchor.index : null;
+  const resumeSentenceIndex = isContentReviewMode
+    ? reviewResumeSentenceIndex
+    : resumeAnchor?.kind === "sentence"
+      ? resumeAnchor.index
+      : null;
   const resumePageIndex =
     resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
   const resumeNonce = typeof resume_nonce === "string" ? resume_nonce : "";
   const isContinueResumeRequest = resume === "1" || Boolean(resumeNonce);
-  const shouldUsePinnedReadingRenderer =
-    !isPageReader && (renderer === "pinned" || isContinueResumeRequest);
+  const shouldUsePinnedReadingRenderer = shouldUsePinnedReadingRendererForRoute(
+    {
+      isPageReader,
+      requestedRenderer: renderer,
+      isContinueResumeRequest,
+    },
+  );
+  const isWaitingForReviewSessionPosition =
+    isContentReviewMode &&
+    reviewItemId !== null &&
+    (reviewEvidenceSentenceIndexes === null ||
+      reviewResumeSentenceIndex !== null);
+
+  useEffect(() => {
+    if (!isContentReviewMode || reviewResumeSentenceIndex === null) return;
+    const targetSentenceIndex = reviewResumeSentenceIndex;
+    const markReviewPositioned = () => {
+      setReviewResumeSentenceIndex((current) =>
+        current === targetSentenceIndex ? null : current,
+      );
+    };
+    const startJump = () =>
+      jumpToReadingReviewSentence({
+        renderer: rendererRef.current,
+        sentenceIndex: targetSentenceIndex,
+        animated: false,
+        onSettled: markReviewPositioned,
+      });
+
+    // The session anchor arrives after the FlatList has mounted. Materialize
+    // its owner row immediately instead of waiting behind route interactions;
+    // otherwise an unmounted target can leave this screen on Opening review.
+    if (startJump()) {
+      return;
+    }
+
+    const retryTimer = setTimeout(() => {
+      if (!startJump()) {
+        markReviewPositioned();
+      }
+    }, 0);
+    return () => clearTimeout(retryTimer);
+  }, [isContentReviewMode, reviewResumeSentenceIndex]);
+
+  useEffect(() => {
+    if (
+      reviewResumeSentenceIndex !== null &&
+      visibleSentenceIndex === reviewResumeSentenceIndex
+    ) {
+      setReviewResumeSentenceIndex(null);
+    }
+  }, [reviewResumeSentenceIndex, visibleSentenceIndex]);
+
+  useEffect(() => {
+    if (
+      !isContentReviewMode ||
+      reviewSessionId === null ||
+      reviewResumeSentenceIndex !== null
+    ) {
+      return;
+    }
+    const progressSentenceIndex = reviewHighlightCursor ?? visibleSentenceIndex;
+    const timeoutId = setTimeout(() => {
+      void readingReviewApi
+        .saveProgress(reviewSessionId, progressSentenceIndex)
+        .catch((error) => {
+          console.error("Failed to save mobile Reading Review progress", error);
+        });
+    }, 800);
+    return () => clearTimeout(timeoutId);
+  }, [
+    isContentReviewMode,
+    reviewHighlightCursor,
+    reviewResumeSentenceIndex,
+    reviewSessionId,
+    visibleSentenceIndex,
+  ]);
 
   useEffect(() => {
     isReaderScrollingRef.current = false;
@@ -1029,6 +1271,17 @@ function ReadingScreen() {
     }
     return `${normalizedSourceId}:continue:${resumeNonce || "resume"}`;
   }, [articleSourceId, isContinueResumeRequest, resumeNonce]);
+  const claimReaderProgressOwnership = useCallback(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+    if (appliedRestoreKey) {
+      readerProgressOwnerKeyRef.current = appliedRestoreKey;
+    }
+  }, [articleSourceId, restoreRequestKey]);
+
+  useEffect(() => {
+    readerProgressOwnerKeyRef.current = null;
+  }, [restoreRequestKey]);
 
   useEffect(() => {
     setLookupVisible(false);
@@ -1055,6 +1308,9 @@ function ReadingScreen() {
     lastReaderCollocationLoadKeyRef.current = "";
     lastViewableCollocationRangeKeyRef.current = "";
     resumedSourceRef.current = null;
+    provisionalRestoreRef.current = null;
+    interruptedRestoreKeyRef.current = null;
+    restoreAttemptRef.current += 1;
     setRestorePhase("idle");
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = null;
@@ -1211,6 +1467,9 @@ function ReadingScreen() {
 
   const handleReaderScrollActivityChange = useCallback(
     (isScrolling: boolean) => {
+      if (isScrolling) {
+        recordArticleReviewInteraction();
+      }
       isReaderScrollingRef.current = isScrolling;
       if (isScrolling && viewableCollocationFlushTimeoutRef.current) {
         clearTimeout(viewableCollocationFlushTimeoutRef.current);
@@ -1220,7 +1479,7 @@ function ReadingScreen() {
         previous === isScrolling ? previous : isScrolling,
       );
     },
-    [],
+    [recordArticleReviewInteraction],
   );
 
   useEffect(() => {
@@ -1408,10 +1667,7 @@ function ReadingScreen() {
     restorePhase,
   ]);
 
-  const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(activeWordbookWords),
-    [activeWordbookWords],
-  );
+  const activeWordbookSet = highlightState.wordbookWordSet;
 
   const activeWordbookHighlights = useMemo(() => {
     if (!article?.content || activeWordbookSet.size === 0) {
@@ -1436,7 +1692,13 @@ function ReadingScreen() {
 
   const normalizedArticleNodes = useMemo(
     () => normalizeArticleNodes(article),
-    [article],
+    [
+      article?.blocks,
+      article?.metadata?.filename,
+      article?.sentence_count,
+      article?.title,
+      article?.word_count,
+    ],
   );
   const richWindowCenterIndex = isRichWindowExpanded
     ? richWindowAnchorIndex
@@ -1631,17 +1893,18 @@ function ReadingScreen() {
         }
       : null;
 
+  const filterCollocationsForLevel = useMemo(
+    () => createCollocationLevelFilter<Collocation>(collocationDisplayLevel),
+    [collocationDisplayLevel],
+  );
   const filteredCollocationStore = useMemo(
     () => ({
       getCollocations: (sentence: string) =>
-        filterCollocationsByLevel(
-          collocationStore.getCollocations(sentence) || [],
-          collocationDisplayLevel,
-        ),
+        filterCollocationsForLevel(collocationStore.getCollocations(sentence)),
       getSentencesSnapshot: collocationStore.getSentencesSnapshot,
       subscribeSentences: collocationStore.subscribeSentences,
     }),
-    [collocationDisplayLevel, collocationStore],
+    [collocationStore, filterCollocationsForLevel],
   );
   const restoreLayoutLockRange =
     !isPageReader && shouldSuppressAnchorReportForRestore(restorePhase)
@@ -1650,17 +1913,76 @@ function ReadingScreen() {
 
   const markRestoreSettled = useCallback(() => {
     restoreSettleCancelRef.current?.();
-    restoreSettleCancelRef.current = scheduleReaderRestoreSettled(() => {
-      settleReadingRestore({
-        isPageReader,
-        setProgressSuppressed: setTrackerProgressSuppressed,
-        setRestorePhase: () => setRestorePhase("restored"),
-        proseRenderer: rendererRef.current,
-        pageRenderer: pageRendererRef.current,
-      });
-      restoreSettleCancelRef.current = null;
-    });
+
+    const scheduleSettleWhenIdle = (delayMs: number) => {
+      restoreSettleCancelRef.current = scheduleReaderRestoreSettled(
+        () => {
+          if (isReaderScrollingRef.current) {
+            scheduleSettleWhenIdle(200);
+            return;
+          }
+
+          settleReadingRestore({
+            isPageReader,
+            setProgressSuppressed: setTrackerProgressSuppressed,
+            setRestorePhase: () => setRestorePhase("restored"),
+            proseRenderer: rendererRef.current,
+            pageRenderer: pageRendererRef.current,
+          });
+          restoreSettleCancelRef.current = null;
+        },
+        undefined,
+        delayMs,
+      );
+    };
+
+    scheduleSettleWhenIdle(900);
   }, [isPageReader, setRestorePhase, setTrackerProgressSuppressed]);
+
+  const handleReaderUserScrollBegin = useCallback(() => {
+    claimReaderProgressOwnership();
+    if (isContentReviewMode) {
+      setReviewHighlightCursor(null);
+    }
+    const normalizedSourceId = articleSourceId.trim();
+    const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+    if (
+      isPageReader ||
+      resumeAnchor?.kind !== "sentence" ||
+      !normalizedSourceId ||
+      !appliedRestoreKey
+    ) {
+      return;
+    }
+
+    const restorePhaseAtGesture = restorePhaseRef.current;
+    const hasUnsettledRestore =
+      resumedSourceRef.current !== appliedRestoreKey ||
+      shouldSuppressAnchorReportForRestore(restorePhaseAtGesture);
+    if (!hasUnsettledRestore) {
+      return;
+    }
+
+    interruptedRestoreKeyRef.current = appliedRestoreKey;
+    resumedSourceRef.current = appliedRestoreKey;
+    provisionalRestoreRef.current = null;
+    restoreAttemptRef.current += 1;
+    pendingInitialResumeRef.current?.cancel?.();
+    pendingInitialResumeRef.current = null;
+    if (restorePhaseAtGesture === "idle") {
+      setRestorePhase("restoring");
+    }
+    markRestoreSettled();
+  }, [
+    articleSourceId,
+    claimReaderProgressOwnership,
+    isContentReviewMode,
+    isPageReader,
+    markRestoreSettled,
+    restoreRequestKey,
+    resumeAnchor,
+    setRestorePhase,
+  ]);
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
@@ -1692,18 +2014,22 @@ function ReadingScreen() {
 
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
-      const suppressForRestore = shouldSuppressAnchorReportForRestore(
-        restorePhaseRef.current,
-      );
       const normalizedSourceId = articleSourceId.trim();
       const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
+      const hasSentenceResume =
+        !isPageReader && resumeAnchor?.kind === "sentence";
       const pendingInitialRestore = Boolean(
-        !isPageReader &&
-        resumeAnchor?.kind === "sentence" &&
+        hasSentenceResume &&
         normalizedSourceId &&
         resumedSourceRef.current !== appliedRestoreKey,
       );
-      const progressSuppressed = suppressForRestore || pendingInitialRestore;
+      const progressSuppressed = shouldSuppressReaderProgressReport({
+        hasPendingInitialRestore: pendingInitialRestore,
+        restorePhase: restorePhaseRef.current,
+        resumeRequestKey:
+          hasSentenceResume && appliedRestoreKey ? appliedRestoreKey : null,
+        userOwnedResumeRequestKey: readerProgressOwnerKeyRef.current,
+      });
       if (progressSuppressed) {
         return;
       }
@@ -1753,14 +2079,19 @@ function ReadingScreen() {
     [isContentReviewMode, setTrackerContentSource, trackPageView],
   );
 
-  const playTtsAudio = useCallback(async (text: string) => {
-    if (!text) return;
-    try {
-      audioRef.current = await playAuthenticatedTts(text, audioRef.current);
-    } catch (e) {
-      console.error("TTS playback failed", e);
-    }
-  }, []);
+  const playTtsAudio = useCallback(
+    async (text: string) => {
+      if (!text) return;
+      recordArticleReviewInteraction();
+      try {
+        await ttsSessionRef.current!.play(text);
+      } catch (e) {
+        if (e instanceof Error && e.name === "AbortError") return;
+        console.error("TTS playback failed", e);
+      }
+    },
+    [recordArticleReviewInteraction],
+  );
 
   const handleWordClick = useCallback(
     (
@@ -1770,6 +2101,7 @@ function ReadingScreen() {
       keyWord?: string,
       lookupOrigin?: LookupOrigin,
     ) => {
+      recordArticleReviewInteraction();
       const normalizedText = word.toLowerCase().trim();
       const sentenceIndex = resolveMarkerModeSentenceIndex(
         rendererSentenceIndex,
@@ -1781,18 +2113,35 @@ function ReadingScreen() {
       const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
 
       if (shouldOpenDictionary) {
+        const contextStart = Math.max(0, sentenceIndex - 4);
         openReadingDictionaryTap({
           accessToken,
-          explainWordClick,
+          openLookup: explainWordClick,
           openModal: () => setModalVisible(true),
           primeSseHeader: primeAuthenticatedSseHeaderFromToken,
-          sentence,
-          sourceId: normalizedSourceId,
-          sourceTitle: lookupSourceTitle,
-          chapterTitle: article?.title || null,
-          word,
-          keyWord,
-          lookupOrigin,
+          lookup: {
+            text: word,
+            sentence,
+            keyWord,
+            sceneKind: tapMode.isContentReviewMode ? "review" : "reading",
+            source: {
+              sourceType: "epub",
+              resourceId: normalizedSourceId || null,
+              sourceId: normalizedSourceId
+                ? `${normalizedSourceId}:${sentenceIndex}`
+                : null,
+              sourceTitle: lookupSourceTitle,
+              chapterTitle: article?.title || null,
+            },
+            location: { sentenceIndex },
+            contextWindow: allSentences
+              .slice(contextStart, sentenceIndex + 6)
+              .map((text, offset) => ({
+                text,
+                index: contextStart + offset,
+              })),
+            lookupOrigin,
+          },
         });
       }
 
@@ -1832,8 +2181,9 @@ function ReadingScreen() {
           void apiPost("/api/vocabulary/log", {
             word: optimisticLookupInput.text,
             context_sentence: sentence,
-            source_type: "epub",
+            source_type: article?.source_type || "epub",
             source_id: optimisticLookupInput.sourceId,
+            sentence_index: optimisticLookupInput.sentenceIndex,
             ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
             ...(article?.title ? { chapter_title: article.title } : {}),
           })
@@ -1865,18 +2215,61 @@ function ReadingScreen() {
       }
 
       if (tapMode.isContentReviewMode && normalizedSourceId) {
-        setReviewSignals((prev) =>
-          addReadingReviewSignal(prev, {
+        if (reviewSessionId === null) {
+          void showNativeAlert({
+            title: "Review is starting",
+            message: "Try this lookup again in a moment.",
+          });
+          return;
+        }
+        const nextSignals = addReadingReviewSignal(
+          {},
+          {
             sourceId: normalizedSourceId,
             sentenceIndex,
             sentence,
             text: normalizedText,
-          }),
+          },
         );
+        const signal = Object.values(nextSignals)[0];
+        if (!signal) return;
+        setReviewSignals((prev) => ({
+          ...prev,
+          [signal.signal_key]: signal,
+        }));
+        setPendingReviewSignalWrites((count) => count + 1);
+        void readingReviewApi
+          .recordSignal(reviewSessionId, {
+            unit_source_id: normalizedSourceId,
+            sentence_index: signal.sentence_index,
+            sentence_text: signal.sentence_text,
+            query: signal.normalized_query,
+            metadata: signal.metadata,
+          })
+          .then((persisted) => {
+            setReviewSignals((prev) =>
+              replaceReadingReviewSignal(prev, signal.signal_key, persisted),
+            );
+          })
+          .catch((error) => {
+            console.error("Failed to save mobile Reading Review signal", error);
+            setReviewSignals((prev) =>
+              removeReadingReviewSignal(prev, signal.signal_key),
+            );
+            void showNativeAlert({
+              title: "Review signal not saved",
+              message: "Please try this lookup again.",
+            });
+          })
+          .finally(() => {
+            setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
+          });
       }
     },
     [
+      allSentences,
       articleSourceId,
+      article?.source_type,
       article?.title,
       accessToken,
       autoPronounce,
@@ -1887,6 +2280,8 @@ function ReadingScreen() {
       playTtsAudio,
       prefetchContextExplanation,
       resolveSentenceIndex,
+      recordArticleReviewInteraction,
+      reviewSessionId,
       scheduleDeferredMarkerWork,
       trackWordClick,
     ],
@@ -1894,6 +2289,7 @@ function ReadingScreen() {
 
   const handleSentenceClick = useCallback(
     (text: string, unclearInfo?: any) => {
+      recordArticleReviewInteraction();
       trackEvent({
         event_name: "reading_sentence_tap",
         module: "reading",
@@ -1905,7 +2301,7 @@ function ReadingScreen() {
       setSelectedUnclearInfo(unclearInfo || null);
       setInspectorVisible(true);
     },
-    [id],
+    [id, recordArticleReviewInteraction],
   );
 
   const handleRendererSentencePress = useCallback(
@@ -1967,7 +2363,7 @@ function ReadingScreen() {
       broadcastReadingMarkerHighlightRemoval(lowerWord);
 
       try {
-        await proficiencyApi.updateWordStatus(lowerWord, "mastered");
+        await lexicalMasteryApi.set({ text: word, mastered: true });
       } catch (e) {
         console.error("Failed to mark as known", e);
         setMasteredLookupTexts((prev) => {
@@ -1985,7 +2381,10 @@ function ReadingScreen() {
         if (sourceId) {
           void loadLookupItems(sourceId);
         }
-        Alert.alert("Error", "Failed to mark word as known");
+        void showNativeAlert({
+          title: "Word update failed",
+          message: "Failed to mark word as known.",
+        });
       } finally {
         pendingMasteredRef.current.delete(lowerWord);
       }
@@ -1999,10 +2398,13 @@ function ReadingScreen() {
       setModalVisible(false);
       closeWordInspector();
       try {
-        await proficiencyApi.updateWordStatus(lowerWord, "learning");
+        await lexicalMasteryApi.set({ text: word, mastered: false });
       } catch (e) {
         console.error("Failed to add word to review", e);
-        Alert.alert("Error", "Failed to add word to review");
+        void showNativeAlert({
+          title: "Review update failed",
+          message: "Failed to add word to review.",
+        });
       }
     },
     [closeWordInspector],
@@ -2024,41 +2426,32 @@ function ReadingScreen() {
 
   const handleLookupPress = useCallback(
     (item: ReadingLookupItem) => {
+      claimReaderProgressOwnership();
       setLookupVisible(false);
-      if (item.sourceId && item.sourceId !== articleSourceId) {
-        handleNavigateToSourceId(item.sourceId);
-        return;
-      }
       lastKnownSentenceIndexRef.current = item.sentenceIndex;
       rendererRef.current?.jumpToSentence(item.sentenceIndex);
     },
-    [articleSourceId, handleNavigateToSourceId],
+    [claimReaderProgressOwnership],
   );
 
-  const handleRemoveReviewSignal = useCallback((signalKey: string) => {
-    setReviewSignals((prev) => {
-      if (!prev[signalKey]) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[signalKey];
-      return next;
-    });
-  }, []);
-
-  const handleClearReviewSignals = useCallback(() => {
-    setReviewSignals({});
-  }, []);
-
-  const handleReviewJumpToSentence = useCallback((sentenceIndex: number) => {
-    setReviewSheetVisible(false);
-    lastKnownSentenceIndexRef.current = sentenceIndex;
-    rendererRef.current?.jumpToSentence(sentenceIndex);
-  }, []);
+  const handleReviewJumpToSentence = useCallback(
+    (sentenceIndex: number) => {
+      recordArticleReviewInteraction();
+      setReviewSheetVisible(false);
+      setReviewHighlightCursor(sentenceIndex);
+      lastKnownSentenceIndexRef.current = sentenceIndex;
+      jumpToReadingReviewSentence({
+        renderer: rendererRef.current,
+        sentenceIndex,
+      });
+    },
+    [recordArticleReviewInteraction],
+  );
 
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
       if (actionType === "current" || sourceId === articleSourceId) {
+        claimReaderProgressOwnership();
         if (isPageReader) {
           pageRendererRef.current?.jumpToPage(0);
         } else {
@@ -2068,7 +2461,12 @@ function ReadingScreen() {
       }
       handleNavigateToSourceId(sourceId);
     },
-    [articleSourceId, handleNavigateToSourceId, isPageReader],
+    [
+      articleSourceId,
+      claimReaderProgressOwnership,
+      handleNavigateToSourceId,
+      isPageReader,
+    ],
   );
 
   const handleDeleteLookupItem = useCallback(
@@ -2090,7 +2488,19 @@ function ReadingScreen() {
       }
 
       try {
-        await apiDelete(`/api/vocabulary/logs/${item.id}`);
+        const params = new URLSearchParams();
+        const normalizedSourceId = articleSourceId.trim();
+        if (normalizedSourceId) {
+          params.set("current_source_id", normalizedSourceId);
+        }
+        const currentSentenceIndex = findUniqueSentenceIndex(item.sentence);
+        if (currentSentenceIndex !== null) {
+          params.set("current_sentence_index", String(currentSentenceIndex));
+        }
+        const query = params.toString();
+        await apiDelete(
+          `/api/vocabulary/logs/${item.id}${query ? `?${query}` : ""}`,
+        );
         void refetch();
       } catch (error) {
         console.error("Failed to delete lookup", error);
@@ -2099,34 +2509,84 @@ function ReadingScreen() {
         setSuppressedLookupTexts((prev) =>
           prev.filter((entry) => entry !== normalizedText),
         );
-        Alert.alert("Error", "Failed to delete lookup record.");
+        void showNativeAlert({
+          title: "Lookup update failed",
+          message: "Failed to delete lookup record.",
+        });
       }
     },
-    [lookupItems, refetch, renderLookupItems],
+    [
+      articleSourceId,
+      findUniqueSentenceIndex,
+      lookupItems,
+      refetch,
+      renderLookupItems,
+    ],
   );
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
     const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
-    if (isPageReader || !readerBootstrapReady || !normalizedSourceId) {
+    if (
+      isPageReader ||
+      !normalizedSourceId ||
+      normalizedArticleNodes.nodes.length === 0
+    ) {
+      return;
+    }
+
+    if (interruptedRestoreKeyRef.current === appliedRestoreKey) {
+      resumedSourceRef.current = appliedRestoreKey;
+      provisionalRestoreRef.current = null;
+      return;
+    }
+
+    const provisionalRestore = provisionalRestoreRef.current;
+    const provisionalSentenceIndex =
+      provisionalRestore?.requestKey === appliedRestoreKey
+        ? provisionalRestore.sentenceIndex
+        : null;
+    const restoreDecision = getReaderInitialRestoreDecision({
+      hasAppliedResume: resumedSourceRef.current === appliedRestoreKey,
+      provisionalSentenceIndex,
+      readerBootstrapReady,
+      resumeSentenceIndex,
+    });
+
+    if (
+      restoreDecision === "none" ||
+      restoreDecision === "wait-for-bootstrap"
+    ) {
+      return;
+    }
+    if (restoreDecision === "commit-provisional") {
+      resumedSourceRef.current = appliedRestoreKey;
+      provisionalRestoreRef.current = null;
       return;
     }
 
     const restorePlan = getReaderLoadRestorePlan({
       currentSentenceIndex: null,
       resumeAnchor,
-      hasAppliedResume: resumedSourceRef.current === appliedRestoreKey,
+      hasAppliedResume: false,
       shouldRestoreCurrentSentence: false,
     });
-
     if (restorePlan === null) {
       return;
     }
 
+    const restoreAttempt = restoreAttemptRef.current + 1;
+    restoreAttemptRef.current = restoreAttempt;
     const applyRestore = () => {
       pendingInitialResumeRef.current = null;
-      setRestorePhase("restoring");
+      if (
+        restoreAttemptRef.current !== restoreAttempt ||
+        interruptedRestoreKeyRef.current === appliedRestoreKey
+      ) {
+        return;
+      }
 
+      setRestorePhase("restoring");
       lastKnownSentenceIndexRef.current = restorePlan.sentenceIndex;
       setRichWindowAnchorIndex((previous) =>
         previous === restorePlan.sentenceIndex
@@ -2152,15 +2612,33 @@ function ReadingScreen() {
           : restorePlan.sentenceIndex,
       );
 
-      loadReaderCollocationWindowAtIndex(restorePlan.sentenceIndex, {
-        reason: "restore-bootstrap",
-      });
+      if (readerBootstrapReady) {
+        loadReaderCollocationWindowAtIndex(restorePlan.sentenceIndex, {
+          reason: "restore-bootstrap",
+        });
+      }
+
+      if (restoreDecision === "restore-provisional") {
+        provisionalRestoreRef.current = {
+          requestKey: appliedRestoreKey,
+          sentenceIndex: restorePlan.sentenceIndex,
+        };
+      } else {
+        provisionalRestoreRef.current = null;
+        resumedSourceRef.current = appliedRestoreKey;
+      }
 
       const jumpToRestoredSentence = () => {
+        if (
+          restoreAttemptRef.current !== restoreAttempt ||
+          interruptedRestoreKeyRef.current === appliedRestoreKey
+        ) {
+          return;
+        }
         rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
           animated: restorePlan.behavior !== "auto",
           align: "center",
-          preferItemIndex: true,
+          waitForTargetLayout: true,
           onSettled: markRestoreSettled,
         });
       };
@@ -2168,13 +2646,6 @@ function ReadingScreen() {
         requestAnimationFrame(jumpToRestoredSentence);
       } else {
         setTimeout(jumpToRestoredSentence, 0);
-      }
-
-      if (
-        resumeSentenceIndex !== null &&
-        restorePlan.sentenceIndex === resumeSentenceIndex
-      ) {
-        resumedSourceRef.current = appliedRestoreKey;
       }
     };
 
@@ -2190,7 +2661,6 @@ function ReadingScreen() {
     }
 
     applyRestore();
-
     return undefined;
   }, [
     allSentences.length,
@@ -2198,6 +2668,7 @@ function ReadingScreen() {
     isPageReader,
     loadReaderCollocationWindowAtIndex,
     markRestoreSettled,
+    normalizedArticleNodes.nodes.length,
     readerBootstrapReady,
     resumeAnchor,
     resumeSentenceIndex,
@@ -2231,14 +2702,24 @@ function ReadingScreen() {
     setRestorePhase,
   ]);
 
+  const handleDictionaryUserActivity = useCallback(() => {
+    trackDictionaryInteraction();
+    recordArticleReviewInteraction();
+  }, [recordArticleReviewInteraction, trackDictionaryInteraction]);
+
   if (fallbackReason !== "ready") {
     return (
-      <View
-        className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
-        <ActivityIndicator size="large" color={colorTokens.text.primary} />
-      </View>
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <MobileReadingLoadState
+          error={error}
+          isMigrationBlocked={errorCode === "epub_migration_blocked"}
+          onRetry={() => {
+            void refetch();
+          }}
+          onBack={() => router.back()}
+        />
+      </>
     );
   }
 
@@ -2246,11 +2727,11 @@ function ReadingScreen() {
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
+      onTouchStart={recordArticleReviewInteraction}
     >
       <Stack.Screen options={{ headerShown: false }} />
 
       <MobileReadingToolbar
-        collocationDisplayLevel={collocationDisplayLevel}
         effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
         isContentReviewMode={isContentReviewMode}
         readerChromeState={readerChromeState}
@@ -2258,7 +2739,6 @@ function ReadingScreen() {
         showHighlights={showHighlights}
         tocItemsCount={tocItems.length}
         tocNavigableCount={tocNavigableCount}
-        visibleHighlightCount={visibleHighlightSet.size}
         onBack={() => router.back()}
         onOpenSentenceStudy={() => {
           if (!readingSentenceStudySourceId) return;
@@ -2276,7 +2756,6 @@ function ReadingScreen() {
         onOpenToc={() => setTocVisible(true)}
         onToggleHighlights={() => setShowHighlights((prev) => !prev)}
         onToggleMarkerMode={handleToggleMarkerMode}
-        onSetCollocationDisplayLevel={setCollocationDisplayLevel}
       />
 
       {/* Native Reading Renderer */}
@@ -2321,11 +2800,14 @@ function ReadingScreen() {
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
             showHighlights={showHighlights}
+            interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
+            emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+            emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
             highlightSet={visibleHighlightSet}
             studyWordSet={renderArticle?.studyWordSet}
             studyPhraseSet={renderArticle?.studyPhraseSet}
             wordbookPhraseSet={activeWordbookPhraseSet}
-            knownWords={masteredLookupTexts}
+            knownWords={effectiveKnownWords}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             onWordPress={handleWordClick}
             onSentencePress={handleRendererSentencePress}
@@ -2348,16 +2830,20 @@ function ReadingScreen() {
             richSentenceWindow={richSentenceWindow}
             criticalSentenceRange={criticalSentenceRange}
             restoreLayoutLockRange={restoreLayoutLockRange}
+            onUserScrollBegin={handleReaderUserScrollBegin}
             interactiveSentenceIndex={interactiveSentenceIndex}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
             showHighlights={showHighlights}
+            interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
+            emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+            emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
             highlightSet={visibleHighlightSet}
             studyWordSet={renderArticle?.studyWordSet}
             studyPhraseSet={renderArticle?.studyPhraseSet}
             wordbookPhraseSet={activeWordbookPhraseSet}
-            knownWords={masteredLookupTexts}
+            knownWords={effectiveKnownWords}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             onWordPress={handleWordClick}
             onSentencePress={handleRendererSentencePress}
@@ -2371,37 +2857,60 @@ function ReadingScreen() {
             onNavigateToSection={handleNavigateToSourceId}
           />
         )}
+        {isWaitingForReviewSessionPosition ? (
+          <View
+            testID="reading-review-position-loading"
+            className="absolute inset-0 items-center justify-center bg-surface-canvas"
+            style={surfaceStyles.page}
+          >
+            <ActivityIndicator
+              size="large"
+              color={colorTokens.action.primaryBg}
+            />
+            <Text className="mt-3 text-xs font-semibold text-text-secondary">
+              Opening review...
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      {isContentReviewMode ? (
-        <TouchableOpacity
-          accessibilityLabel="Open article review drawer"
-          className="absolute bottom-6 left-4 right-4 flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() => setReviewSheetVisible(true)}
-        >
-          <View className="flex-1 min-w-0 pr-3">
-            <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
-              Article Review
-            </Text>
-            <Text
-              className="mt-1 text-xs leading-5 text-text-secondary"
-              numberOfLines={1}
-            >
-              {isReviewSessionLoading
-                ? "Starting review session..."
-                : reviewSessionId
-                  ? `${reviewSignalsList.length} unclear item${reviewSignalsList.length === 1 ? "" : "s"} marked`
-                  : "Session unavailable"}
-            </Text>
-          </View>
-          <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
-            <ListChecks color={colorTokens.text.inverse} size={16} />
-            <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
-              Open
-            </Text>
-          </View>
-        </TouchableOpacity>
+      {isContentReviewMode && !isWaitingForReviewSessionPosition ? (
+        <View className="absolute bottom-6 left-4 right-4 gap-2">
+          <ReadingReviewHighlightNavigation
+            previousTarget={reviewHighlightNavigationTargets.previous}
+            nextTarget={reviewHighlightNavigationTargets.next}
+            onJumpToSentence={handleReviewJumpToSentence}
+          />
+          <TouchableOpacity
+            accessibilityLabel="Open article review drawer"
+            activeOpacity={1}
+            className="flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => setReviewSheetVisible(true)}
+          >
+            <View className="flex-1 min-w-0 pr-3">
+              <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
+                Article Review
+              </Text>
+              <Text
+                className="mt-1 text-xs leading-5 text-text-secondary"
+                numberOfLines={1}
+              >
+                {isReviewSessionLoading
+                  ? "Starting review session..."
+                  : reviewSessionId
+                    ? `${reviewAgendaItems.length} target${reviewAgendaItems.length === 1 ? "" : "s"} · ${reviewSignalsList.length} lookup${reviewSignalsList.length === 1 ? "" : "s"} saved`
+                    : "Session unavailable"}
+              </Text>
+            </View>
+            <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
+              <ListChecks color={colorTokens.text.inverse} size={16} />
+              <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
+                Open
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
       ) : null}
 
       {readerChromeState.showTextLearningControls && !isContentReviewMode ? (
@@ -2472,14 +2981,15 @@ function ReadingScreen() {
           title={article?.title || "Article review"}
           reviewSessionId={reviewSessionId}
           isReviewSessionLoading={isReviewSessionLoading}
-          isReviewSubmitting={isReviewSubmitting}
-          signals={reviewSignalsList}
+          isReviewSubmitting={
+            isReviewSubmitting || pendingReviewSignalWrites > 0
+          }
+          targets={reviewAgendaItems}
+          savedLookupCount={reviewSignalsList.length}
           onClose={() => setReviewSheetVisible(false)}
           onJumpToSentence={handleReviewJumpToSentence}
-          onRemoveSignal={handleRemoveReviewSignal}
-          onClearAll={handleClearReviewSignals}
           onComplete={() => void completeContentReview()}
-          onAbandon={() => void abandonContentReview()}
+          onUserActivity={recordArticleReviewInteraction}
         />
       ) : null}
 
@@ -2501,6 +3011,7 @@ function ReadingScreen() {
         onGenerateImage={explainer.generateImage}
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={handleAddToReview}
+        showVocabularyActions={!isContentReviewMode}
         onPlayAudio={playTtsAudio}
         onLookupTerm={(term, origin) =>
           handleWordClick(
@@ -2511,7 +3022,7 @@ function ReadingScreen() {
             origin,
           )
         }
-        onUserActivity={trackDictionaryInteraction}
+        onUserActivity={handleDictionaryUserActivity}
         currentSentenceContext={explainer.currentSentenceContext}
         lookupSourceMeta={{
           sourceType: "epub",
@@ -2519,6 +3030,10 @@ function ReadingScreen() {
           sourceTitle: lookupSourceTitle,
           chapterTitle: article?.title || null,
         }}
+        contextualLookupSessionKey={explainer.contextualLookupSession?.key}
+        conversation={
+          explainer.contextualLookupSession ? explainer.conversation : undefined
+        }
       />
 
       {/* Sentence Inspector Modal */}

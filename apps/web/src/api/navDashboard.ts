@@ -1,4 +1,13 @@
+import {
+  getAudiobookMirrorKey,
+  listDesktopLocalAudiobooks,
+  type AudiobookAvailability,
+  type AudiobookContentOrigin,
+  type AudiobookLibraryItem,
+} from "./audiobook";
+import { desktopLocalAudiobookSharesActiveBackend } from "./audiobookLocalContent";
 import { apiGet } from "./auth";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 
 type SourceSummaryCollectionId =
   | "reading"
@@ -16,6 +25,10 @@ type SourceSummaryPreviewItem = {
   thumbnail_url?: string | null;
   summary?: string | null;
   stat?: string | null;
+  canonical_id?: string | null;
+  track_count?: number | null;
+  audiobook_origin?: AudiobookContentOrigin;
+  audiobook_availability?: AudiobookAvailability[];
 };
 
 type SourceSummaryResponse = {
@@ -25,6 +38,18 @@ type SourceSummaryResponse = {
     { count: number; previews: SourceSummaryPreviewItem[] }
   >;
 };
+
+function emptySourceSummary(): SourceSummaryResponse {
+  return {
+    schema_version: "1.0",
+    collections: {
+      reading: { count: 0, previews: [] },
+      podcast: { count: 0, previews: [] },
+      audiobook: { count: 0, previews: [] },
+      "visual-reading": { count: 0, previews: [] },
+    },
+  };
+}
 
 type ContinueItem = {
   id: string;
@@ -51,10 +76,6 @@ type ContinueItem = {
   source_card_id?: string;
 };
 
-export const getDownloads = async () => {
-  return apiGet("/api/downloads");
-};
-
 export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");
 };
@@ -63,9 +84,169 @@ export const getComicCatalog = async () => {
   return apiGet("/api/content/catalog/comic");
 };
 
+function retainAudiobookContinueOrigin(item: ContinueItem): ContinueItem {
+  if (
+    item.source_type !== "audiobook" ||
+    /(?:^|[?&])origin=(?:local|remote|auto)(?:&|$)/.test(item.path)
+  ) {
+    return item;
+  }
+
+  const isDeviceLocal =
+    item.id.startsWith("audiobook:local:") ||
+    item.source_card_id?.startsWith("audiobook:local:") ||
+    item.content_id.startsWith("@device-local/");
+  const hashIndex = item.path.indexOf("#");
+  const path = hashIndex >= 0 ? item.path.slice(0, hashIndex) : item.path;
+  const hash = hashIndex >= 0 ? item.path.slice(hashIndex) : "";
+  const separator = path.includes("?") ? "&" : "?";
+
+  return {
+    ...item,
+    // Older account backends emitted origin-less audiobook routes. Those
+    // cursors belong to the active backend, so explicitly retain the remote
+    // adapter instead of allowing Desktop's local-first legacy fallback.
+    path: `${path}${separator}origin=${isDeviceLocal ? "local" : "remote"}${hash}`,
+  };
+}
+
 export const getContinueItems = async () => {
-  return apiGet("/api/content/continue") as Promise<{ items: ContinueItem[] }>;
+  const params = new URLSearchParams({ limit: "20" });
+  if (isDesktopRuntime()) {
+    params.set("include_device_local", "true");
+  }
+  const suffix = `?${params.toString()}`;
+  const response = (await apiGet(`/api/content/continue${suffix}`)) as {
+    items: ContinueItem[];
+  };
+  return {
+    ...response,
+    items: response.items.map(retainAudiobookContinueOrigin),
+  };
 };
+
+function audiobookAvailabilityLabel(
+  availability: AudiobookAvailability[],
+): string {
+  const isLocal = availability.includes("local");
+  const isRemote = availability.includes("remote");
+  return isLocal && isRemote
+    ? "This computer + remote server"
+    : isLocal
+      ? "This computer"
+      : "Remote server";
+}
+
+function audiobookPreviewFromCatalog(
+  item: AudiobookLibraryItem,
+): SourceSummaryPreviewItem {
+  return {
+    id:
+      item.origin === "local"
+        ? `audiobook:local:${item.id}`
+        : `audiobook:${item.id}`,
+    source_type: "audiobook",
+    item_id: item.id,
+    title: item.title,
+    subtitle: audiobookAvailabilityLabel(item.availability),
+    cover_url: item.cover_image_url,
+    summary: item.description || "Audiobook with saved listening progress.",
+    stat:
+      typeof item.track_count === "number"
+        ? `${item.track_count} ${item.track_count === 1 ? "track" : "tracks"}`
+        : "Ready",
+    canonical_id: item.canonical_id,
+    track_count: item.track_count,
+    audiobook_origin: item.origin,
+    audiobook_availability: item.availability,
+  };
+}
+
+export function mergeDesktopAudiobooksIntoSourceSummary(
+  summary: SourceSummaryResponse,
+  catalog: AudiobookLibraryItem[],
+  options?: { previewLimit?: number; sharesActiveBackend?: boolean },
+): SourceSummaryResponse {
+  const currentCollection = summary.collections?.audiobook;
+  if (!currentCollection) {
+    return summary;
+  }
+
+  const previewLimit = Math.max(
+    0,
+    Math.floor(options?.previewLimit ?? currentCollection.previews.length),
+  );
+  if (options?.sharesActiveBackend) {
+    // The indexed source summary already describes this same media plane.
+    return summary;
+  }
+
+  const remotePreviews = currentCollection.previews.map((preview) => {
+    const availability = preview.audiobook_availability ?? ["remote"];
+    return {
+      ...preview,
+      subtitle: audiobookAvailabilityLabel(availability),
+      audiobook_origin: preview.audiobook_origin ?? "remote",
+      audiobook_availability: availability,
+    };
+  });
+  const remoteByIdentity = new Map<string, SourceSummaryPreviewItem>();
+  for (const preview of remotePreviews) {
+    const key = getAudiobookMirrorKey({
+      id: preview.item_id,
+      canonical_id: preview.canonical_id?.trim() || undefined,
+      track_count: preview.track_count ?? undefined,
+    });
+    if (key) {
+      remoteByIdentity.set(key, preview);
+    }
+  }
+
+  const consumedRemoteKeys = new Set<string>();
+  const localPreviews = catalog.map((item) => {
+    const key = getAudiobookMirrorKey(item);
+    const remotePreview = key ? remoteByIdentity.get(key) : undefined;
+    if (!key || !remotePreview) {
+      return audiobookPreviewFromCatalog(item);
+    }
+
+    consumedRemoteKeys.add(key);
+    const mergedPreview = audiobookPreviewFromCatalog({
+      ...item,
+      availability: ["local", "remote"],
+      origin: "auto",
+    });
+    return {
+      ...remotePreview,
+      ...mergedPreview,
+      cover_url: mergedPreview.cover_url || remotePreview.cover_url,
+      thumbnail_url: mergedPreview.thumbnail_url || remotePreview.thumbnail_url,
+    };
+  });
+  const remainingRemotePreviews = remotePreviews.filter((preview) => {
+    const key = getAudiobookMirrorKey({
+      id: preview.item_id,
+      canonical_id: preview.canonical_id?.trim() || undefined,
+      track_count: preview.track_count ?? undefined,
+    });
+    return !key || !consumedRemoteKeys.has(key);
+  });
+
+  return {
+    ...summary,
+    collections: {
+      ...summary.collections,
+      audiobook: {
+        count:
+          currentCollection.count + catalog.length - consumedRemoteKeys.size,
+        previews: [...localPreviews, ...remainingRemotePreviews].slice(
+          0,
+          previewLimit,
+        ),
+      },
+    },
+  };
+}
 
 export const getSourceSummary = async (options?: {
   collection?: string;
@@ -77,7 +258,89 @@ export const getSourceSummary = async (options?: {
     params.set("preview_limit", String(options.previewLimit));
   }
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  return apiGet(`/api/content/source-summary${suffix}`) as Promise<SourceSummaryResponse>;
+  const summaryPromise = apiGet(
+    `/api/content/source-summary${suffix}`,
+  ) as Promise<SourceSummaryResponse>;
+  if (
+    !isDesktopRuntime() ||
+    (options?.collection && options.collection !== "audiobook")
+  ) {
+    return summaryPromise;
+  }
+
+  const localCatalogPromise = desktopLocalAudiobookSharesActiveBackend().then(
+    (sharesActiveBackend) =>
+      sharesActiveBackend ? null : listDesktopLocalAudiobooks(),
+  );
+  const isFullAudiobookRequest =
+    options?.collection === "audiobook" && options.previewLimit === 5000;
+  const fullAudiobookSummaryPromise = localCatalogPromise.then((catalog) => {
+    if (!catalog) {
+      return null;
+    }
+    if (isFullAudiobookRequest) {
+      return summaryPromise;
+    }
+    return apiGet(
+      "/api/content/source-summary?collection=audiobook&preview_limit=5000",
+    ) as Promise<SourceSummaryResponse>;
+  });
+  const [summaryResult, localCatalogResult, fullAudiobookSummaryResult] =
+    await Promise.all([
+      summaryPromise.then(
+        (summary) => ({ ok: true as const, summary }),
+        (error: unknown) => ({ ok: false as const, error }),
+      ),
+      localCatalogPromise.then(
+        (catalog) => ({ ok: true as const, catalog }),
+        () => ({ ok: false as const, catalog: null }),
+      ),
+      fullAudiobookSummaryPromise.then(
+        (summary) => ({ ok: true as const, summary }),
+        () => ({ ok: false as const, summary: null }),
+      ),
+    ]);
+  const localCatalog = localCatalogResult.ok
+    ? localCatalogResult.catalog
+    : null;
+  const fullAudiobookCollection = fullAudiobookSummaryResult.ok
+    ? fullAudiobookSummaryResult.summary?.collections.audiobook
+    : null;
+  const withFullAudiobookCollection = (
+    summary: SourceSummaryResponse,
+  ): SourceSummaryResponse =>
+    fullAudiobookCollection
+      ? {
+          ...summary,
+          collections: {
+            ...summary.collections,
+            audiobook: fullAudiobookCollection,
+          },
+        }
+      : summary;
+  const previewLimit = options?.previewLimit ?? 3;
+
+  if (!summaryResult.ok) {
+    if (!localCatalog?.items.length) {
+      throw summaryResult.error;
+    }
+    return mergeDesktopAudiobooksIntoSourceSummary(
+      withFullAudiobookCollection(emptySourceSummary()),
+      localCatalog.items,
+      { previewLimit },
+    );
+  }
+  if (!localCatalog) {
+    return summaryResult.summary;
+  }
+  return mergeDesktopAudiobooksIntoSourceSummary(
+    withFullAudiobookCollection(summaryResult.summary),
+    localCatalog.items,
+    {
+      previewLimit,
+      sharesActiveBackend: localCatalog.sharesActiveBackend,
+    },
+  );
 };
 
 export const getPodcastFeeds = async () => {
@@ -85,6 +348,9 @@ export const getPodcastFeeds = async () => {
 };
 
 export const getEpubUnitsWithStatus = async (bookId: string) => {
-  const params = new URLSearchParams({ item_id: bookId, include_status: "true" });
+  const params = new URLSearchParams({
+    item_id: bookId,
+    include_status: "true",
+  });
   return apiGet(`/api/content/units/epub?${params.toString()}`);
 };

@@ -13,7 +13,14 @@ wheels/
 *.db
 *.log
 logs/
-deploy/logs/
+
+# Large local-only generated artifacts and caches
+/.local/
+/tmp/
+/dictionary-artifacts/
+/.pnpm-store/
+/.mindfs/
+/.tmp/
 
 # Resources (large dictionary files)
 resources/
@@ -26,6 +33,11 @@ node_modules/
 package-lock.json
 **/package-lock.json
 apps/**/pnpm-lock.yaml
+
+# EAS local build artifacts
+*.apk
+*.aab
+apps/mobile/build-*
 
 # Build and cache outputs
 .git/
@@ -88,7 +100,6 @@ cert.pem
 .jules
 opencode.json
 .ocx/
-docs/voice/deepgram/examples
 docs/**/*_ignore.md
 test.db-shm
 test.db-wal

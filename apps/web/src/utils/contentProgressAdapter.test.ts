@@ -102,11 +102,11 @@ describe("contentProgressAdapter", () => {
       local_date: "2026-07-02",
       active_seconds_delta: 5,
     });
-    await client.put("/api/proficiency/word", { word: "test" });
+    await client.put("/api/unhandled", { value: "test" });
 
     expect(fallback.put).toHaveBeenCalledTimes(1);
-    expect(fallback.put).toHaveBeenCalledWith("/api/proficiency/word", {
-      word: "test",
+    expect(fallback.put).toHaveBeenCalledWith("/api/unhandled", {
+      value: "test",
     });
     expect(authMock.apiPut).toHaveBeenCalledWith("/api/content/progress", {
       source_type: "epub",

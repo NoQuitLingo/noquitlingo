@@ -34,6 +34,9 @@ class User(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)  # Email verified
 
     # Security tracking
+    token_version: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True

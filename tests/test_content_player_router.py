@@ -1,10 +1,13 @@
+import gzip
+import json
+import threading
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request, Response
 
 from app.api.routers.content_interfaces import content_player as router
-from app.models.content.content_schemas import ContentBundle, SourceType
+from app.models.content.content_schemas import SourceType
 
 
 class _ExecResult:
@@ -22,15 +25,37 @@ class _ExecResult:
 class _FakeDB:
     def __init__(self, results):
         self._results = list(results)
+        self.execute_count = 0
 
     async def execute(self, _stmt):
+        self.execute_count += 1
         return self._results.pop(0)
+
+
+def _request(*, accept_encoding: str | None = None) -> Request:
+    headers = []
+    if accept_encoding is not None:
+        headers.append((b"accept-encoding", accept_encoding.encode("ascii")))
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/content/player/podcast/12",
+            "headers": headers,
+        }
+    )
 
 
 @pytest.mark.asyncio
 async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
     async def fake_podcast(episode_id, user_id, db):
-        return {"kind": "podcast", "episode_id": episode_id, "user_id": user_id}
+        return {
+            "id": f"podcast:{episode_id}",
+            "source_type": "podcast",
+            "title": "Podcast",
+            "blocks": [],
+            "metadata": {"user_id": user_id},
+        }
 
     async def fake_audiobook(book_id, track_index, user_id, db):
         return {"kind": "audiobook", "book_id": book_id, "track_index": track_index}
@@ -39,15 +64,19 @@ async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
     monkeypatch.setattr(router, "_get_audiobook_player_content", fake_audiobook)
 
     podcast = await router.get_player_content(
+        _request(),
         "podcast",
         "12",
         track=0,
         user_id="u1",
         db=object(),
     )
-    assert podcast["episode_id"] == 12
+    assert isinstance(podcast, Response)
+    assert json.loads(podcast.body)["id"] == "podcast:12"
+    assert podcast.headers["content-encoding"] == "identity"
 
     audiobook = await router.get_player_content(
+        _request(),
         "audiobook",
         "book-a",
         track=2,
@@ -57,26 +86,77 @@ async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
     assert audiobook["track_index"] == 2
 
     with pytest.raises(HTTPException) as exc:
-        await router.get_player_content("rss", "x", user_id="u1", db=object())
+        await router.get_player_content(
+            _request(), "rss", "x", user_id="u1", db=object()
+        )
     assert exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_get_player_content_encodes_large_podcast_response_off_event_loop(
+    monkeypatch,
+):
+    block = {
+        "type": "audio_segment",
+        "text": "A compact transcript segment.",
+        "start_time": 0.0,
+        "end_time": 1.0,
+    }
+    bundle = {
+        "id": "podcast:12",
+        "source_type": "podcast",
+        "title": "Podcast",
+        "audio_url": "https://example.com/audio.mp3",
+        "blocks": [
+            dict(block, start_time=float(index), end_time=float(index + 1))
+            for index in range(3003)
+        ],
+        "metadata": {"episode_id": 12},
+    }
+
+    async def fake_podcast(*_args):
+        return bundle
+
+    encoder_threads: list[int] = []
+    real_encoder = router._encode_podcast_player_response
+
+    def capture_encoder(payload, *, use_gzip):
+        encoder_threads.append(threading.get_ident())
+        return real_encoder(payload, use_gzip=use_gzip)
+
+    monkeypatch.setattr(router, "_get_podcast_player_content", fake_podcast)
+    monkeypatch.setattr(router, "_encode_podcast_player_response", capture_encoder)
+    event_loop_thread = threading.get_ident()
+
+    response = await router.get_player_content(
+        _request(accept_encoding="br, gzip"),
+        "podcast",
+        "12",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert isinstance(response, Response)
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.headers["vary"] == "Accept-Encoding"
+    assert encoder_threads and encoder_threads[0] != event_loop_thread
+    decoded = json.loads(gzip.decompress(response.body))
+    assert len(decoded["blocks"]) == 3003
+    assert set(decoded["blocks"][0]) == {"type", "text", "start_time", "end_time"}
+    assert len(gzip.decompress(response.body)) < 500_000
+
+
+def test_podcast_gzip_negotiation_honors_explicit_quality():
+    assert router._accepts_gzip("br, gzip") is True
+    assert router._accepts_gzip("*;q=0.5") is True
+    assert router._accepts_gzip("gzip;q=0, *;q=1") is False
+    assert router._accepts_gzip(None) is False
 
 
 @pytest.mark.asyncio
 async def test_get_podcast_player_content_not_found_and_missing_transcript(
     monkeypatch,
 ):
-    class _FakeCacheService:
-        async def get(self, _key):
-            return None
-
-        async def set(self, _key, _value, ttl_seconds=None):
-            return None
-
-        def namespaced(self, *parts):
-            return ":".join(parts)
-
-    monkeypatch.setattr(router, "cache_service", _FakeCacheService())
-
     db_not_found = _FakeDB([_ExecResult(first_value=None)])
     with pytest.raises(HTTPException) as exc:
         await router._get_podcast_player_content(1, "u1", db_not_found)
@@ -127,18 +207,6 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
     )
     db = _FakeDB([_ExecResult(first_value=(episode, feed, user_state))])
 
-    class _FakeCacheService:
-        async def get(self, _key):
-            return None
-
-        async def set(self, _key, _value, ttl_seconds=None):
-            return None
-
-        def namespaced(self, *parts):
-            return ":".join(parts)
-
-    monkeypatch.setattr(router, "cache_service", _FakeCacheService())
-
     provider = SimpleNamespace(get_capabilities=lambda: {"has_audio": True})
     monkeypatch.setattr(
         router.content_service, "get_provider", lambda _source: provider
@@ -146,21 +214,27 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
 
     bundle = await router._get_podcast_player_content(9, "u1", db)
 
-    assert isinstance(bundle, ContentBundle)
-    assert bundle.source_type == SourceType.PODCAST
-    assert bundle.blocks[0].text == "earlier"
-    assert bundle.blocks[1].end_time > bundle.blocks[1].start_time
-    assert bundle.metadata["position_seconds"] == 5.5
-    assert bundle.metadata["progress_percent"] == 0.6
-    assert bundle.metadata["is_finished"] is True
-    assert bundle.metadata["capabilities"]["has_audio"] is True
-    assert "current_position" not in bundle.metadata
-    assert "resume_position_seconds" not in bundle.metadata
-    assert "furthest_position_seconds" not in bundle.metadata
+    assert bundle["source_type"] == SourceType.PODCAST.value
+    assert bundle["blocks"][0] == {
+        "type": "audio_segment",
+        "text": "earlier",
+        "start_time": 1.0,
+        "end_time": 1.6,
+    }
+    assert bundle["blocks"][1]["end_time"] > bundle["blocks"][1]["start_time"]
+    assert bundle["metadata"]["position_seconds"] == 5.5
+    assert bundle["metadata"]["progress_percent"] == 0.6
+    assert bundle["metadata"]["is_finished"] is True
+    assert bundle["metadata"]["capabilities"]["has_audio"] is True
+    assert "current_position" not in bundle["metadata"]
+    assert "resume_position_seconds" not in bundle["metadata"]
+    assert "furthest_position_seconds" not in bundle["metadata"]
 
 
 @pytest.mark.asyncio
-async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatch):
+async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundle(
+    monkeypatch, caplog
+):
     episode = SimpleNamespace(
         id=21,
         title="Episode 21",
@@ -181,36 +255,25 @@ async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatc
     db = _FakeDB(
         [
             _ExecResult(first_value=(episode, feed, first_state)),
-            _ExecResult(scalar_value=second_state),
+            _ExecResult(first_value=(episode, feed, second_state)),
         ]
     )
-
-    class _FakeCacheService:
-        def __init__(self):
-            self.values = {}
-
-        async def get(self, key):
-            return self.values.get(key)
-
-        async def set(self, key, value, ttl_seconds=None):
-            self.values[key] = value
-
-        def namespaced(self, *parts):
-            return ":".join(parts)
 
     provider = SimpleNamespace(get_capabilities=lambda: {"has_audio": True})
     monkeypatch.setattr(
         router.content_service, "get_provider", lambda _source: provider
     )
-    monkeypatch.setattr(router, "cache_service", _FakeCacheService())
+    caplog.set_level("INFO", logger="app.content_player")
 
     first_bundle = await router._get_podcast_player_content(21, "u1", db)
     second_bundle = await router._get_podcast_player_content(21, "u1", db)
 
-    assert isinstance(first_bundle, ContentBundle)
-    assert isinstance(second_bundle, ContentBundle)
-    assert second_bundle.metadata["position_seconds"] == 8.5
-    assert second_bundle.metadata["is_finished"] is True
+    assert first_bundle["source_type"] == SourceType.PODCAST.value
+    assert second_bundle["source_type"] == SourceType.PODCAST.value
+    assert second_bundle["metadata"]["position_seconds"] == 8.5
+    assert second_bundle["metadata"]["is_finished"] is True
+    assert db.execute_count == 2
+    assert "Podcast player bundle built: episode_id=21 segments=2" in caplog.text
 
 
 @pytest.mark.asyncio

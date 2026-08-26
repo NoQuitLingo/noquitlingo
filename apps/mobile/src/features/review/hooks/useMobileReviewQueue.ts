@@ -1,11 +1,17 @@
+import { useMemo } from "react";
 import {
+  buildReviewAnswerAnalyticsEvent,
+  resolveReviewSourceType,
   useReviewQueue,
+  type ReviewAnswerAcceptedEvent,
   type ReviewExplanationStreamer,
   type ReviewQueueOptions,
 } from "@lumoralingo/shared";
 import EventSource from "react-native-sse";
 import { buildAuthenticatedSseOptions } from "../../../lib/authenticatedSse";
 import { getApiBaseUrl } from "../../../lib/platform-init";
+import { trackEvent } from "../../../utils/analyticsTracker";
+import { useMobileReviewActivityTracker } from "./useMobileReviewActivityTracker";
 
 const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
   request,
@@ -79,9 +85,45 @@ const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
   return cleanup;
 };
 
-export function useMobileReviewQueue(options: ReviewQueueOptions = {}) {
-  return useReviewQueue({
+interface MobileReviewQueueOptions extends ReviewQueueOptions {
+  activityEnabled?: boolean;
+}
+
+export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
+  const reviewQueue = useReviewQueue({
     ...options,
-    streamExplanation: options.streamExplanation ?? streamMobileReviewExplanation,
+    streamExplanation:
+      options.streamExplanation ?? streamMobileReviewExplanation,
+    onAnswerAccepted: (event: ReviewAnswerAcceptedEvent) => {
+      trackEvent(buildReviewAnswerAnalyticsEvent(event));
+      options.onAnswerAccepted?.(event);
+    },
   });
+  const reviewActivityItem = useMemo(
+    () =>
+      reviewQueue.currentItem
+        ? {
+            reviewKind: "sentence" as const,
+            reviewItemId: String(reviewQueue.currentItem.id),
+            reviewMode: reviewQueue.isRandomMode
+              ? ("random" as const)
+              : ("due" as const),
+            sourceType: resolveReviewSourceType(
+              reviewQueue.currentItem.source_id,
+              reviewQueue.currentItem.source_type,
+            ),
+            sourceId: reviewQueue.currentItem.source_id,
+          }
+        : null,
+    [reviewQueue.currentItem, reviewQueue.isRandomMode],
+  );
+  const { recordInteraction } = useMobileReviewActivityTracker({
+    item: reviewActivityItem,
+    enabled: options.activityEnabled ?? true,
+  });
+
+  return {
+    ...reviewQueue,
+    recordReviewInteraction: recordInteraction,
+  };
 }

@@ -2,12 +2,14 @@
  * Podcast API client.
  */
 
+import type {
+  PodcastCategory,
+  PodcastDiscoveryEntry,
+} from "@lumoralingo/api";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
-const searchCache = new Map<string, { timestamp: number; data: unknown }>();
 const inFlightReadRequests = new Map<string, Promise<unknown>>();
-const CACHE_TTL = 5 * 60 * 1000;
 
 interface SearchPodcastsOptions {
   limit?: number;
@@ -273,49 +275,27 @@ function dedupeInFlightRead<T>(
 export async function searchPodcasts(
   query: string,
   { limit = 20, country = "US", category = null }: SearchPodcastsOptions = {},
-) {
-  const cacheKey = JSON.stringify({ query, limit, country, category });
-  const now = Date.now();
-
-  if (searchCache.has(cacheKey)) {
-    const cached = searchCache.get(cacheKey);
-    if (cached && now - cached.timestamp < CACHE_TTL) {
-      return cached.data;
-    }
-    searchCache.delete(cacheKey);
-  }
-
+): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({
     q: query,
     limit: String(limit),
     country,
   });
   if (category) params.append("category", category);
-
-  const data = await apiGet(`${BASE_URL}/search?${params}`);
-
-  if (searchCache.size > 20) {
-    const firstKey = searchCache.keys().next().value;
-    if (firstKey) {
-      searchCache.delete(firstKey);
-    }
-  }
-  searchCache.set(cacheKey, { timestamp: now, data });
-
-  return data;
+  return apiGet(`${BASE_URL}/search?${params}`);
 }
 
 export async function getTrendingPodcasts({
   limit = 100,
   country = "US",
   category = null,
-}: SearchPodcastsOptions = {}) {
+}: SearchPodcastsOptions = {}): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({ limit: String(limit), country });
   if (category) params.append("category", category);
   return apiGet(`${BASE_URL}/trending?${params}`);
 }
 
-export async function getCategories() {
+export async function getCategories(): Promise<PodcastCategory[]> {
   return apiGet(`${BASE_URL}/categories`);
 }
 
@@ -573,6 +553,20 @@ export async function saveTranscriptionJobResult(payload: {
       full_text: payload.fullText,
       segments: payload.segments,
     },
+  );
+}
+
+export async function failPodcastTranscriptionJob(payload: {
+  jobId: string;
+  errorCode?: string;
+  errorMessage?: string;
+}) {
+  const failure: { error_code?: string; error_message?: string } = {};
+  if (payload.errorCode) failure.error_code = payload.errorCode;
+  if (payload.errorMessage) failure.error_message = payload.errorMessage;
+  return apiPost(
+    `${BASE_URL}/transcription-jobs/${encodeURIComponent(payload.jobId)}/failure`,
+    failure,
   );
 }
 

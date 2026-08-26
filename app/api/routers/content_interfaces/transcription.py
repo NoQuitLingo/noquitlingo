@@ -32,11 +32,16 @@ from fastapi.concurrency import run_in_threadpool
 from app.config import settings
 from app.services.transcription import (
     AudioInput,
+    BaseTranscriptionEngine,
+    TranscriptionError,
     get_default_engine,
 )
 from app.services.transcription.job_limiter import (
     JobReservation,
     transcription_job_limiter,
+)
+from app.services.transcription.playback_audio_repair import (
+    prepare_persistent_playback_audio,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,6 +51,7 @@ router = APIRouter(prefix="/api/transcribe", tags=["transcription"])
 # Keep finished jobs for a limited time for client polling.
 JOB_TTL = timedelta(hours=6)
 LOCAL_RUNTIME_API_KEY_SENTINEL = "__local_loopback_runtime__"
+TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE = "transcription_runtime_unavailable"
 
 
 class _JobStatus:
@@ -164,11 +170,26 @@ async def _set_job_state(job_id: str, **updates: Any) -> None:
         _jobs[job_id]["updated_at"] = datetime.now(timezone.utc)
 
 
+def _runtime_unavailable_error(
+    engine: BaseTranscriptionEngine,
+) -> TranscriptionError:
+    return TranscriptionError(
+        (
+            f"Configured transcription engine '{engine.name}' is unavailable. "
+            "Install the local ASR dependencies or configure a transcription "
+            "worker, restart LumoraLingo, and retry."
+        ),
+        engine=engine.name,
+        code=TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE,
+    )
+
+
 async def _run_job(
     job_id: str,
     audio_input: AudioInput,
     remote_url: str | None = None,
     reservation: JobReservation | None = None,
+    persist_playback_repair: bool = False,
 ) -> None:
     try:
         if reservation is not None:
@@ -180,12 +201,23 @@ async def _run_job(
             engine = get_default_engine(remote_url=remote_url)
 
             if not engine.is_available():
-                raise RuntimeError(
-                    "Transcription service unavailable on this host (missing dependencies?)"
-                )
+                raise _runtime_unavailable_error(engine)
 
-            result = engine.transcribe(audio_input)
-            return result.to_dict()
+            if not persist_playback_repair:
+                return engine.transcribe(audio_input).to_dict()
+
+            source_path = audio_input.to_local_path()
+            with prepare_persistent_playback_audio(source_path) as prepared:
+                prepared_input = (
+                    audio_input
+                    if prepared.audio_path == source_path
+                    else AudioInput.from_file(prepared.audio_path)
+                )
+                payload = engine.transcribe(prepared_input).to_dict()
+                repair = prepared.commit()
+                if repair is not None:
+                    payload["playback_audio_repair"] = repair.to_dict()
+                return payload
 
         result = await run_in_threadpool(do_transcription)
         await _set_job_state(
@@ -193,11 +225,14 @@ async def _run_job(
         )
     except Exception as e:
         logger.error("Remote transcription job failed (%s): %s", job_id, e)
+        error_code = e.code if isinstance(e, TranscriptionError) else None
+        error_message = e.message if isinstance(e, TranscriptionError) else str(e)
         await _set_job_state(
             job_id,
             status=_JobStatus.FAILED,
             result=None,
-            error=str(e),
+            error=error_message,
+            error_code=error_code,
         )
     finally:
         audio_input.cleanup()
@@ -321,10 +356,8 @@ async def transcribe_audio(
 
             # Check availability
             if not engine.is_available():
-                raise HTTPException(
-                    status_code=503,
-                    detail="Transcription service unavailable on this host (missing dependencies?)",
-                )
+                error = _runtime_unavailable_error(engine)
+                raise HTTPException(status_code=503, detail=error.message)
 
             result = engine.transcribe(audio_input)
             return result.to_dict()
@@ -349,6 +382,7 @@ async def submit_transcription_job(
     audio_url: Annotated[Optional[str], Form()] = None,
     local_file_path: Annotated[Optional[str], Form()] = None,
     remote_url: Annotated[Optional[str], Form()] = None,
+    repair_playback_audio: Annotated[bool, Form()] = False,
     api_key: str = Depends(verify_api_key),
 ):
     """
@@ -383,6 +417,11 @@ async def submit_transcription_job(
             status_code=400,
             detail="local_file_path is only available to the local runtime",
         )
+    if repair_playback_audio and not requested_local_file_path:
+        raise HTTPException(
+            status_code=400,
+            detail="repair_playback_audio requires local_file_path",
+        )
 
     reservation = transcription_job_limiter.try_reserve()
     if reservation is None:
@@ -407,7 +446,9 @@ async def submit_transcription_job(
                 raise
             except Exception:
                 _cleanup_temp_dir(temp_dir)
-                raise HTTPException(status_code=500, detail="Failed to save uploaded audio")
+                raise HTTPException(
+                    status_code=500, detail="Failed to save uploaded audio"
+                )
         elif requested_local_file_path:
             try:
                 audio_input = AudioInput.from_file(requested_local_file_path)
@@ -437,6 +478,7 @@ async def submit_transcription_job(
                 "status": _JobStatus.PENDING,
                 "result": None,
                 "error": None,
+                "error_code": None,
                 "created_at": now,
                 "updated_at": now,
             }
@@ -454,6 +496,7 @@ async def submit_transcription_job(
                 audio_input,
                 remote_url=requested_remote_url,
                 reservation=reservation,
+                persist_playback_repair=repair_playback_audio,
             )
         )
     except BaseException as exc:
@@ -500,5 +543,7 @@ async def get_transcription_job_status(
         response["result"] = payload["result"]
     elif payload["status"] == _JobStatus.FAILED:
         response["error"] = payload["error"] or "Transcription failed"
+        if payload.get("error_code"):
+            response["error_code"] = payload["error_code"]
 
     return response

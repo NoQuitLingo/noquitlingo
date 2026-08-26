@@ -1,13 +1,13 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from app.api.routers.learning.review import get_review_context
-from app.models.orm import ReviewItem
 from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,
     SourceType,
 )
+from tests.review_test_factory import sentence_review_item
 
 
 @pytest.mark.asyncio
@@ -15,8 +15,7 @@ async def test_get_review_context_epub():
     # 1. Mock DB Session
     mock_db = AsyncMock()
 
-    # Mock ReviewItem
-    mock_item = ReviewItem(
+    mock_item = sentence_review_item(
         id=1,
         source_id="epub:test_book.epub:1",
         sentence_index=1,

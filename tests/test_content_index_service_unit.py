@@ -3,7 +3,10 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.content.index import content_index_service
-from app.services.content.index.content_index_service import _content_index_status_payload
+from app.services.content.index.content_index_coordinator import ContentIndexRunContext
+from app.services.content.index.content_index_service import (
+    _content_index_status_payload,
+)
 
 
 def test_status_payload_marks_interrupted_run_failed_when_runtime_is_idle():
@@ -50,7 +53,38 @@ def test_status_payload_reports_runtime_task_as_running():
 
 
 @pytest.mark.asyncio
-async def test_manual_reading_refresh_runs_shallow_scan_before_background_index(monkeypatch):
+async def test_reading_scan_only_forces_terminal_candidate_retry_when_manual(
+    monkeypatch,
+):
+    calls = []
+
+    async def fake_run(scope, generation, *, force_candidate_retry=False):
+        calls.append((scope, generation, force_candidate_retry))
+        return {"scope": scope}
+
+    monkeypatch.setattr(
+        content_index_service,
+        "_run_indexer_in_new_session",
+        fake_run,
+    )
+
+    await content_index_service._scan_scope(
+        ContentIndexRunContext(scope="reading", generation=4, reason="periodic")
+    )
+    await content_index_service._scan_scope(
+        ContentIndexRunContext(scope="reading", generation=5, reason="manual")
+    )
+
+    assert calls == [
+        ("reading", 4, False),
+        ("reading", 5, True),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_manual_reading_refresh_runs_shallow_scan_before_background_index(
+    monkeypatch,
+):
     events = []
 
     async def fake_refresh_reading_shelf_metadata():
@@ -87,7 +121,9 @@ async def test_manual_reading_refresh_runs_shallow_scan_before_background_index(
 
 
 @pytest.mark.asyncio
-async def test_manual_pdf_refresh_uses_pdf_scope_with_reading_shelf_refresh(monkeypatch):
+async def test_manual_pdf_refresh_uses_pdf_scope_with_reading_shelf_refresh(
+    monkeypatch,
+):
     events = []
 
     async def fake_refresh_reading_shelf_metadata():

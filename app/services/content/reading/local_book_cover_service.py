@@ -4,9 +4,10 @@ import hashlib
 import mimetypes
 import posixpath
 import re
+from dataclasses import dataclass
 from io import BytesIO
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageOps
 
@@ -14,7 +15,10 @@ from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_path,
     legacy_local_book_cache_path,
 )
-from app.services.content.reading.local_book_library import LocalBookRecord, scan_local_book_library
+from app.services.content.reading.local_book_library import (
+    LocalBookRecord,
+    scan_local_book_library,
+)
 from app.services.content.library_folders import discover_user_library_folders
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.epub.asset_service import read_resource_bytes
@@ -31,6 +35,12 @@ LOCAL_BOOK_THUMB_MAX_SIZE = (320, 480)
 LOCAL_BOOK_LARGE_MAX_SIZE = (768, 1152)
 
 
+@dataclass(frozen=True)
+class LocalBookCoverResult:
+    cover_url: str | None
+    metadata: dict[str, Any] | None
+
+
 def build_local_book_cover_url(record: LocalBookRecord) -> str | None:
     if not local_book_record_has_cover(record):
         return None
@@ -40,7 +50,62 @@ def build_local_book_cover_url(record: LocalBookRecord) -> str | None:
     )
 
 
-def generate_local_book_cover_metadata(record: LocalBookRecord) -> dict[str, Any] | None:
+def reuse_local_book_cover_metadata(
+    record: LocalBookRecord,
+    existing: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not isinstance(existing, dict):
+        return None
+    source_fingerprint = existing.get("source_fingerprint")
+    if not isinstance(source_fingerprint, str) or not source_fingerprint:
+        return None
+    if not _cover_metadata_assets_exist(existing):
+        return None
+
+    current_source_version = _cover_source_version(record)
+    existing_source_version = existing.get("source_version")
+    if (
+        current_source_version
+        and isinstance(existing_source_version, str)
+        and existing_source_version == current_source_version
+    ):
+        return dict(existing)
+    if isinstance(existing_source_version, str) and existing_source_version:
+        return None
+
+    # Metadata created before source-version tracking needs one cheap source read.
+    # Once verified, later scans can use only filesystem stat identity.
+    source = _read_cover_source(record)
+    if source is None:
+        return None
+    image_data, _image_mime = source
+    if hashlib.sha256(image_data).hexdigest() != source_fingerprint:
+        return None
+    reused = dict(existing)
+    if current_source_version:
+        reused["source_version"] = current_source_version
+    return reused
+
+
+def prepare_local_book_cover(
+    record: LocalBookRecord,
+    *,
+    existing_metadata: dict[str, Any] | None = None,
+    detected_cover_url: str | None = None,
+) -> LocalBookCoverResult:
+    cover_url = detected_cover_url or build_local_book_cover_url(record)
+    if cover_url is None:
+        return LocalBookCoverResult(cover_url=None, metadata=None)
+
+    metadata = reuse_local_book_cover_metadata(record, existing_metadata)
+    if metadata is None:
+        metadata = generate_local_book_cover_metadata(record)
+    return LocalBookCoverResult(cover_url=cover_url, metadata=metadata)
+
+
+def generate_local_book_cover_metadata(
+    record: LocalBookRecord,
+) -> dict[str, Any] | None:
     source = _read_cover_source(record)
     if source is None:
         return None
@@ -87,6 +152,7 @@ def generate_local_book_cover_metadata(record: LocalBookRecord) -> dict[str, Any
         "large_width": large_width,
         "large_height": large_height,
         "source_fingerprint": source_hash,
+        "source_version": _cover_source_version(record),
     }
 
 
@@ -160,9 +226,11 @@ def _build_cover_variant_bytes(
 ) -> tuple[bytes, int, int]:
     with Image.open(BytesIO(image_data)) as image:
         normalized = ImageOps.exif_transpose(image)
-        normalized.thumbnail(max_size)
         if normalized.mode not in {"RGB", "RGBA"}:
-            normalized = normalized.convert("RGB")
+            normalized = normalized.convert(
+                "RGBA" if "transparency" in image.info else "RGB"
+            )
+        normalized.thumbnail(max_size)
         output = BytesIO()
         normalized.save(output, format="WEBP", quality=82, method=4)
         return output.getvalue(), normalized.width, normalized.height
@@ -247,6 +315,37 @@ def _cover_metadata_version(cover_metadata: dict[str, Any] | None) -> str | None
         return None
     trimmed = version.strip()
     return trimmed or None
+
+
+def _cover_source_version(record: LocalBookRecord) -> str | None:
+    external_cover = _safe_existing_cover_path(record)
+    if external_cover is not None:
+        source_kind = "external"
+        source_path = external_cover
+    elif record.primary_format == "pdf" and record.primary_path is not None:
+        source_kind = "pdf"
+        source_path = record.primary_path
+    else:
+        source_kind = "epub"
+        source_path = _safe_cover_epub_path(record)
+    if source_path is None:
+        return None
+    try:
+        stat = source_path.stat()
+    except OSError:
+        return None
+    return f"{source_kind}:{stat.st_size}:{stat.st_mtime_ns}"
+
+
+def _cover_metadata_assets_exist(metadata: dict[str, Any]) -> bool:
+    for key in ("thumbnail_asset_key", "large_asset_key"):
+        asset_key = metadata.get(key)
+        if not isinstance(asset_key, str):
+            return False
+        asset_path = _safe_cover_cache_asset_path(asset_key)
+        if asset_path is None or not asset_path.is_file():
+            return False
+    return True
 
 
 def _safe_cover_cache_asset_path(asset_key: str) -> Path | None:
@@ -400,7 +499,9 @@ def _resolve_epub_cover_asset(epub_path: Path) -> tuple[str, str | None] | None:
 
     candidates = [cover_path]
     if package is not None and package.opf_dir:
-        candidates.append(posixpath.normpath(posixpath.join(package.opf_dir, cover_path)))
+        candidates.append(
+            posixpath.normpath(posixpath.join(package.opf_dir, cover_path))
+        )
 
     if package is not None:
         for candidate in candidates:
@@ -429,7 +530,9 @@ def _resolve_epub_fallback_image_resource(package: EpubPackage):
 
     cover_tokens = ("cover", "front", "title", "folder", "poster", "thumbnail")
     for resource in image_resources:
-        haystack = f"{resource.item_id} {resource.href} {resource.normalized_path}".lower()
+        haystack = (
+            f"{resource.item_id} {resource.href} {resource.normalized_path}".lower()
+        )
         if any(token in haystack for token in cover_tokens):
             return resource
     return image_resources[0]

@@ -1,26 +1,25 @@
 import type { ComponentType } from "react";
+import type {
+  EpubContinueStackTransition,
+  EpubNextChapterHandoff,
+} from "@lumoralingo/shared";
+
+import type {
+  AudiobookAvailability,
+  AudiobookContentOrigin,
+} from "../../api/audiobook";
 
 export type DashboardView = "home" | "collection" | "source";
-export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type CollectionId =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
 export type SourceType = "epub" | "pdf" | "podcast" | "audiobook" | "comic";
 
 export interface DownloadItem {
   item_db_id: number;
   status: string;
-}
-
-export interface EpubCatalogItem {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-  index_status?: string | null;
-  source_format?: string | null;
-}
-
-export interface EpubCatalogMeta {
-  coverImage?: string;
-  indexStatus?: string | null;
-  sourceFormat?: string | null;
 }
 
 export interface ComicCatalogItem {
@@ -44,6 +43,14 @@ export interface UnitItem {
     total?: number | null;
     updated_at?: string | null;
   };
+  last_studied_at?: string | null;
+  study_progress?: {
+    current_index?: number | null;
+    total?: number | null;
+    studied_count?: number | null;
+    clear_count?: number | null;
+    unclear_count?: number | null;
+  } | null;
 }
 
 export interface PodcastFeedItem {
@@ -59,17 +66,6 @@ export interface PodcastFeedItem {
   episode_count?: number;
 }
 
-export interface PodcastTrendingRaw {
-  itunes_id: number;
-  title?: string;
-  author?: string;
-  genre?: string;
-  episode_count: number;
-  rss_url?: string;
-  artwork_url?: string;
-  is_subscribed?: boolean;
-}
-
 export interface SourceSummaryPreviewItem {
   id: string;
   source_type: SourceType;
@@ -80,9 +76,13 @@ export interface SourceSummaryPreviewItem {
   thumbnail_url?: string | null;
   summary?: string | null;
   stat?: string | null;
+  canonical_id?: string | null;
+  track_count?: number | null;
   is_problem?: boolean | null;
   problem_label?: string | null;
   problem_detail?: string | null;
+  audiobook_origin?: AudiobookContentOrigin;
+  audiobook_availability?: AudiobookAvailability[];
 }
 
 export interface SourceSummaryCollection {
@@ -127,6 +127,7 @@ export interface ContinueApiItem {
   playlist_name?: string | null;
   next_episode_id?: number | null;
   next_episode_title?: string | null;
+  next_chapter_handoff?: EpubNextChapterHandoff | null;
 }
 
 export interface SourceCard {
@@ -144,6 +145,8 @@ export interface SourceCard {
   isProblem?: boolean;
   problemLabel?: string;
   problemDetail?: string;
+  audiobookOrigin?: AudiobookContentOrigin;
+  audiobookAvailability?: AudiobookAvailability[];
 }
 
 export interface ContinueItem {
@@ -162,6 +165,9 @@ export interface ContinueItem {
   icon: ComponentType<{ className?: string }>;
   sourceCollectionId?: CollectionId;
   sourceId?: string;
+  stackedItems?: ContinueItem[];
+  stackCount?: number;
+  stackTransition?: EpubContinueStackTransition;
 }
 
 export interface LearningMode {

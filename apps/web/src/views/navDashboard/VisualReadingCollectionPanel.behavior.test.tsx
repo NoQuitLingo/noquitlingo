@@ -22,7 +22,7 @@ const visualReadingSummary = {
     podcast: { count: 0, previews: [] },
     audiobook: { count: 0, previews: [] },
     "visual-reading": {
-      count: 2,
+      count: 1,
       previews: [
         {
           id: "comic:book-one",
@@ -32,14 +32,6 @@ const visualReadingSummary = {
           subtitle: "CBZ",
           stat: "10 pages",
           thumbnail_url: "https://example.com/book-one.jpg",
-        },
-        {
-          id: "pdf:pdf-book:0",
-          source_type: "pdf",
-          item_id: "pdf-book",
-          title: "PDF Book",
-          subtitle: "PDF source",
-          stat: "12 pages",
         },
       ],
     },
@@ -105,7 +97,10 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
     renderPanel();
 
     expect(await screen.findByText("OCR 40%")).toBeInTheDocument();
-    expect(getComicOcrItemJob).toHaveBeenCalledWith("comic:book-one:0", expect.any(Object));
+    expect(getComicOcrItemJob).toHaveBeenCalledWith(
+      "comic:book-one:0",
+      expect.any(Object),
+    );
   });
 
   it("shows OCR failed when a completed job has no successful page results", async () => {
@@ -174,9 +169,28 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
     expect(getComicOcrItemJob).toHaveBeenCalledTimes(2);
   }, 8000);
 
-  it("opens PDF items from the Visual Reading collection summary", async () => {
+  it("opens image-page EPUBs through the comic reader", async () => {
     const user = userEvent.setup();
     const onNavigateMode = vi.fn();
+    vi.mocked(getSourceSummary).mockResolvedValue({
+      ...visualReadingSummary,
+      collections: {
+        ...visualReadingSummary.collections,
+        "visual-reading": {
+          count: 1,
+          previews: [
+            {
+              id: "comic:image-pages",
+              source_type: "comic",
+              item_id: "image-pages",
+              title: "Image Pages",
+              subtitle: "EPUB comic",
+              stat: "12 pages",
+            },
+          ],
+        },
+      },
+    });
 
     render(
       <VisualReadingCollectionPanel
@@ -185,15 +199,15 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
         onBack={vi.fn()}
         onNavigateMode={onNavigateMode}
         onOpenSource={vi.fn()}
-        sourceId="pdf:pdf-book:0"
+        sourceId="comic:image-pages"
       />,
     );
 
     expect(
-      await screen.findByRole("heading", { name: "PDF Book" }),
+      await screen.findByRole("heading", { name: "Image Pages" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^PDF Reading/i }));
+    await user.click(screen.getByRole("button", { name: /^Visual Reader/i }));
 
-    expect(onNavigateMode).toHaveBeenCalledWith("/pdf/pdf-book");
+    expect(onNavigateMode).toHaveBeenCalledWith("/comic/image-pages");
   });
 });

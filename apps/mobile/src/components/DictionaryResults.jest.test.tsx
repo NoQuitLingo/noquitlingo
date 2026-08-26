@@ -1,6 +1,11 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
@@ -58,7 +63,9 @@ const entries = [
       {
         definition: "a large amount",
         definition_cn: "很多",
-        examples: [{ text: "There is much to do.", translation: "有很多事要做。" }],
+        examples: [
+          { text: "There is much to do.", translation: "有很多事要做。" },
+        ],
       },
     ],
     collocations: [{ pattern: "much more", examples: [] }],
@@ -83,6 +90,249 @@ describe("DictionaryResults rendering", () => {
 
     expect(screen.getByText("much")).toBeTruthy();
     expect(screen.getByText("a large amount")).toBeTruthy();
+  });
+
+  it("keeps each collocation summary on one compact disclosure row", () => {
+    render(
+      <DictionaryResults
+        word="attempt"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "attempt",
+            senses: [],
+            collocations: [
+              {
+                pattern: "make an attempt",
+                part_of_speech: "verb_phrase",
+                examples: [{ text: "She made an attempt to explain." }],
+              },
+              { pattern: "a serious attempt", examples: [] },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const collapsedRow = screen.getByLabelText(
+      "Show examples for make an attempt",
+    );
+    expect(collapsedRow.props.accessibilityState).toMatchObject({
+      expanded: false,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-summary-0").props.style,
+      ),
+    ).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      width: "100%",
+    });
+    expect(screen.queryByText("verb phrase")).toBeNull();
+    expect(screen.queryByText("(1 example)")).toBeNull();
+    expect(screen.getByText("a serious attempt")).toBeTruthy();
+    expect(screen.queryByText("She made an attempt to explain.")).toBeNull();
+
+    fireEvent.press(collapsedRow);
+
+    const expandedRow = screen.getByLabelText(
+      "Hide examples for make an attempt",
+    );
+    expect(expandedRow.props.accessibilityState).toMatchObject({
+      expanded: true,
+    });
+    expect(screen.getByText("She made an attempt to explain.")).toBeTruthy();
+
+    fireEvent.press(expandedRow);
+    expect(screen.queryByText("She made an attempt to explain.")).toBeNull();
+  });
+
+  it("reveals collocations and extra examples in batches of ten", () => {
+    const collocations = Array.from({ length: 25 }, (_, index) => ({
+      pattern: `collocation ${index + 1}`,
+      examples: [],
+    }));
+    const extraExamples = Array.from({ length: 23 }, (_, index) => ({
+      text: `Extra example ${index + 1}.`,
+    }));
+
+    render(
+      <DictionaryResults
+        word="batch"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "batch",
+            senses: [],
+            collocations,
+            extra_examples: extraExamples,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("collocation 10")).toBeTruthy();
+    expect(screen.queryByText("collocation 11")).toBeNull();
+    expect(screen.getByText("(25)")).toBeTruthy();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 10 collocations, 15 remaining"),
+    );
+
+    expect(screen.getByText("collocation 20")).toBeTruthy();
+    expect(screen.queryByText("collocation 21")).toBeNull();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 5 collocations, 5 remaining"),
+    );
+
+    expect(screen.getByText("collocation 25")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-collocation-show-more")).toBeNull();
+
+    fireEvent.press(screen.getByText("Extra Examples"));
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      10,
+    );
+    expect(screen.getByText("Extra example 10.")).toBeTruthy();
+    expect(screen.queryByText("Extra example 11.")).toBeNull();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 10 extra examples, 13 remaining"),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      20,
+    );
+    expect(screen.getByText("Extra example 20.")).toBeTruthy();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 3 extra examples, 3 remaining"),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      23,
+    );
+    expect(screen.getByText("Extra example 23.")).toBeTruthy();
+    expect(
+      screen.queryByTestId("dictionary-extra-example-show-more"),
+    ).toBeNull();
+  });
+
+  it("keeps collocation translation independent from example disclosure", () => {
+    render(
+      <DictionaryResults
+        word="order"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "order",
+            senses: [],
+            collocations: [
+              {
+                pattern: "obey an order服从命令",
+                examples: [
+                  {
+                    text: "They refused to obey the order.他们拒绝服从命令。",
+                  },
+                ],
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("obey an order")).toBeTruthy();
+    expect(screen.queryByText("服从命令")).toBeNull();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+    expect(screen.getAllByText("Translate")).toHaveLength(1);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-summary-0").props.style,
+      ),
+    ).toMatchObject({
+      minHeight: 32,
+      paddingBottom: 0,
+      paddingTop: 6,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-translation-0").props.style,
+      ),
+    ).toMatchObject({
+      paddingBottom: 4,
+      paddingHorizontal: 4,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-translation-0").props.style,
+      ).paddingVertical,
+    ).toBeUndefined();
+
+    fireEvent.press(screen.getByText("Translate"));
+    expect(screen.getByText("服从命令")).toBeTruthy();
+    expect(screen.queryByText("They refused to obey the order.")).toBeNull();
+    fireEvent.press(screen.getByText("服从命令"));
+
+    fireEvent.press(screen.getByLabelText("Show examples for obey an order"));
+
+    expect(screen.getByText("They refused to obey the order.")).toBeTruthy();
+    expect(
+      screen.queryByText("They refused to obey the order.他们拒绝服从命令。"),
+    ).toBeNull();
+    expect(screen.queryByText("服从命令")).toBeNull();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+    expect(screen.getAllByText("Translate")).toHaveLength(2);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-summary-0").props.style,
+      ).backgroundColor,
+    ).toBeUndefined();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-examples-0").props.style,
+      ).backgroundColor,
+    ).toBeUndefined();
+
+    fireEvent.press(screen.getAllByText("Translate")[0]);
+    expect(screen.getByText("服从命令")).toBeTruthy();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+
+    fireEvent.press(screen.getByText("Translate"));
+    expect(screen.getByText("他们拒绝服从命令。")).toBeTruthy();
+  });
+
+  it("does not create an examples disclosure for translation-only collocations", () => {
+    render(
+      <DictionaryResults
+        word="order"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "order",
+            senses: [],
+            collocations: [
+              {
+                pattern: "issue an order发布命令",
+                examples: [],
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("issue an order")).toBeTruthy();
+    expect(screen.queryByLabelText(/examples for issue an order/)).toBeNull();
+    expect(screen.queryByText("发布命令")).toBeNull();
+
+    fireEvent.press(screen.getByText("Translate"));
+    expect(screen.getByText("发布命令")).toBeTruthy();
+    expect(
+      screen.queryByTestId("dictionary-collocation-examples-0"),
+    ).toBeNull();
   });
 
   it("keeps ECDICT entry tags on a single horizontal row", () => {
@@ -113,13 +363,15 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="flies"
         source="Collins"
-        entries={[
-          {
-            headword: "fly",
-            senses: [],
-            phrasal_verbs: ["fly at", "fly into"],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "fly",
+              senses: [],
+              phrasal_verbs: ["fly at", "fly into"],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -135,13 +387,15 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="bulk"
         source="Collins"
-        entries={[
-          {
-            headword: "bulk",
-            senses: [],
-            phrasal_verbs: [{ phrase: "bulk up", type: "phrasal_verb" }],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "bulk",
+              senses: [],
+              phrasal_verbs: [{ phrase: "bulk up", type: "phrasal_verb" }],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -161,19 +415,21 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="bulk"
         source="Collins"
-        entries={[
-          {
-            headword: "bulk",
-            senses: [],
-            links: [
-              {
-                label: "bulk up",
-                target: "bulk up",
-                relation: "cross_reference",
-              },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "bulk",
+              senses: [],
+              links: [
+                {
+                  label: "bulk up",
+                  target: "bulk up",
+                  relation: "cross_reference",
+                },
+              ],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -193,19 +449,21 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="levels of closeness"
         source="Collins"
-        entries={[
-          {
-            headword: "close",
-            senses: [],
-            links: [
-              {
-                label: "similar",
-                target: "similar",
-                relation: "cross_reference",
-              },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "close",
+              senses: [],
+              links: [
+                {
+                  label: "similar",
+                  target: "similar",
+                  relation: "cross_reference",
+                },
+              ],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -223,31 +481,37 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="simmer"
         source="Collins"
-        entries={[
-          {
-            headword: "simmer",
-            frequency: 2,
-            audio_uk: { api_url: "/dict/resource?path=COLmp3/50560.mp3" },
-            audio_us: { api_url: "/dict/resource?path=COLmp3/en_us_simmer.mp3" },
-            senses: [
-              {
-                definition: "When you simmer food, you cook it gently.",
-                part_of_speech: "V-ERG",
-                domain: "COOKING",
-                examples: [
-                  {
-                    text: "Turn the heat down.",
-                    translation: "调小火。",
-                    grammar_pattern: "VERB noun",
-                  },
-                ],
-                synonyms: ["stew", "bubble"],
-                note: "Simmer is also a noun.",
-                note_examples: [{ text: "Give it a simmer.", translation: "炖一下。" }],
+        entries={
+          [
+            {
+              headword: "simmer",
+              frequency: 2,
+              audio_uk: { api_url: "/dict/resource?path=COLmp3/50560.mp3" },
+              audio_us: {
+                api_url: "/dict/resource?path=COLmp3/en_us_simmer.mp3",
               },
-            ],
-          },
-        ] as never[]}
+              senses: [
+                {
+                  definition: "When you simmer food, you cook it gently.",
+                  part_of_speech: "V-ERG",
+                  domain: "COOKING",
+                  examples: [
+                    {
+                      text: "Turn the heat down.",
+                      translation: "调小火。",
+                      grammar_pattern: "VERB noun",
+                    },
+                  ],
+                  synonyms: ["stew", "bubble"],
+                  note: "Simmer is also a noun.",
+                  note_examples: [
+                    { text: "Give it a simmer.", translation: "炖一下。" },
+                  ],
+                },
+              ],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -263,6 +527,39 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("bubble")).toBeTruthy();
     expect(screen.getByText("Simmer is also a noun.")).toBeTruthy();
     expect(screen.getByText("Give it a simmer.")).toBeTruthy();
+  });
+
+  it("reveals Collins note translations on demand", () => {
+    render(
+      <DictionaryResults
+        word="paranoid"
+        source="Collins"
+        entries={
+          [
+            {
+              headword: "paranoid",
+              senses: [
+                {
+                  index: 2,
+                  definition: "Suffering from paranoia.",
+                  note: "A paranoid is someone who is paranoid.",
+                  note_translation: "偏执狂患者；妄想症患者",
+                },
+              ],
+            },
+          ] as never[]
+        }
+      />,
+    );
+
+    expect(
+      screen.getByText("A paranoid is someone who is paranoid."),
+    ).toBeTruthy();
+    expect(screen.queryByText("偏执狂患者；妄想症患者")).toBeNull();
+
+    fireEvent.press(screen.getByText("Translate"));
+
+    expect(screen.getByText("偏执狂患者；妄想症患者")).toBeTruthy();
   });
 
   it("renders runtime dictionary structure beyond legacy fields", () => {
@@ -349,7 +646,9 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("the humanities")).toBeTruthy();
     expect(screen.getByText("milk of human kindness")).toBeTruthy();
     expect(screen.getByText("Cross References")).toBeTruthy();
-    expect(screen.getByText("plural of humanity", { exact: false })).toBeTruthy();
+    expect(
+      screen.getByText("plural of humanity", { exact: false }),
+    ).toBeTruthy();
     expect(screen.getByText("Forms")).toBeTruthy();
     expect(screen.getByText("(plural)")).toBeTruthy();
     expect(screen.queryByText("Humanities audio")).toBeNull();
@@ -362,9 +661,9 @@ describe("DictionaryResults rendering", () => {
     });
     expect(screen.queryByText("Media")).toBeNull();
     expect(screen.getByText("Related Terms")).toBeTruthy();
-    expect(screen.getAllByText("arts", { exact: false }).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      screen.getAllByText("arts", { exact: false }).length,
+    ).toBeGreaterThan(0);
   });
 
   it("looks up related terms when pressed", () => {
@@ -374,13 +673,15 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="humanities"
         source="Free Wiktextract"
-        entries={[
-          {
-            headword: "humanities",
-            senses: [],
-            related_terms: [{ term: "arts", relation: "related" }],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "humanities",
+              senses: [],
+              related_terms: [{ term: "arts", relation: "related" }],
+            },
+          ] as never[]
+        }
         onLookupTerm={onLookupTerm}
       />,
     );
@@ -417,17 +718,19 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="context"
         source="Local LDOCE"
-        entries={[
-          {
-            headword: "context",
-            senses: [],
-            extra_examples: [
-              { text: "The clue depends on context." },
-              { text: "Read the word in context." },
-              { text: "Context changes the tone." },
-            ],
-          },
-        ] as never[]}
+        entries={
+          [
+            {
+              headword: "context",
+              senses: [],
+              extra_examples: [
+                { text: "The clue depends on context." },
+                { text: "Read the word in context." },
+                { text: "Context changes the tone." },
+              ],
+            },
+          ] as never[]
+        }
       />,
     );
 
@@ -448,22 +751,24 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="humanities"
         source="Local LDOCE"
-        entries={[
-          {
-            headword: "humanity",
-            part_of_speech: "noun",
-            pronunciation: "hju-mane-ti",
-            pronunciation_uk: "hju-mane-ti",
-            audio_uk: {
-              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+        entries={
+          [
+            {
+              headword: "humanity",
+              part_of_speech: "noun",
+              pronunciation: "hju-mane-ti",
+              pronunciation_uk: "hju-mane-ti",
+              audio_uk: {
+                api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+              },
+              audio: [
+                { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
+                { api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3" },
+              ],
+              senses: [],
             },
-            audio: [
-              { api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3" },
-              { api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3" },
-            ],
-            senses: [],
-          },
-        ] as never[]}
+          ] as never[]
+        }
       />,
     );
 
@@ -479,16 +784,18 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="humanities"
         source="Local LDOCE"
-        entries={[
-          {
-            headword: "humanity",
-            pronunciation_uk: "hju-mane-ti",
-            audio_uk: {
-              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+        entries={
+          [
+            {
+              headword: "humanity",
+              pronunciation_uk: "hju-mane-ti",
+              audio_uk: {
+                api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+              },
+              senses: [],
             },
-            senses: [],
-          },
-        ] as never[]}
+          ] as never[]
+        }
       />,
     );
 
@@ -511,20 +818,22 @@ describe("DictionaryResults rendering", () => {
       <DictionaryResults
         word="humanities"
         source="Local LDOCE"
-        entries={[
-          {
-            headword: "humanity",
-            pronunciation_uk: "hju-mane-ti",
-            pronunciation_us: "hju-mane-ti",
-            audio_uk: {
-              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+        entries={
+          [
+            {
+              headword: "humanity",
+              pronunciation_uk: "hju-mane-ti",
+              pronunciation_us: "hju-mane-ti",
+              audio_uk: {
+                api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+              },
+              audio_us: {
+                api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3",
+              },
+              senses: [],
             },
-            audio_us: {
-              api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3",
-            },
-            senses: [],
-          },
-        ] as never[]}
+          ] as never[]
+        }
       />,
     );
 

@@ -62,9 +62,9 @@ appId: com.lumoralingo.practice
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    text: "Auto Add Lookup to Review"
-- assertVisible:
     text: "Marker Prefetch Explanation"
+- assertVisible:
+    text: "Collocation Display Level"
 - assertVisible:
     text: "Podcast Shortcut Mode"
 - assertVisible:

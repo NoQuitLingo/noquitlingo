@@ -4,74 +4,71 @@ import { describe, expect, it, vi } from "vitest";
 import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
 
 describe("ReadingContentReviewSidebar", () => {
-  it("renders collected unclear items and completion controls", () => {
+  it("renders the review-target agenda and saved lookup status", () => {
     const html = renderToString(
       <ReadingContentReviewSidebar
         isMobileOpen={false}
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
         reviewSessionId={22}
-        reviewSignalCount={2}
+        savedLookupCount={2}
         title="Chapter One"
-        orderedLookupItems={[
+        targets={[
           {
-            key: "epub:book:0:0:aptly titled",
+            key: '[0,"phrase","aptly titled"]',
             text: "aptly titled",
-            sentence: "It was aptly titled.",
+            queryType: "phrase",
+            sentenceText: "It was aptly titled.",
             sentenceIndex: 0,
-            sourceId: "epub:book:0",
-            createdAt: "2026-06-12T00:00:00Z",
-            count: 1,
+            wasLookedUpAgain: true,
           },
         ]}
-        onAbandon={vi.fn()}
-        onClearAll={vi.fn()}
         onComplete={vi.fn()}
         onJumpToSentence={vi.fn()}
         onMobileOpenChange={vi.fn()}
-        onRemoveLookupItem={vi.fn()}
       />,
     );
 
-    expect(html).toContain("Unclear words and phrases");
+    expect(html).toContain("Review targets");
     expect(html).toContain("aptly titled");
+    expect(html).toContain("Looked up again");
+    expect(html.replaceAll("<!-- -->", "")).toContain(
+      "2 lookups saved this session",
+    );
     expect(html).toContain("Complete &amp; Next");
-    expect(html).toContain("Abandon");
+    expect(html).toContain("saved immediately");
+    expect(html).not.toContain("Abandon");
     expect(html).toContain("Open article review panel");
   });
 
-  it("disables destructive item actions when the review session is unavailable", () => {
+  it("disables completion when the review session is unavailable", () => {
     const html = renderToString(
       <ReadingContentReviewSidebar
         isMobileOpen
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
         reviewSessionId={null}
-        reviewSignalCount={1}
+        savedLookupCount={1}
         title="Chapter One"
-        orderedLookupItems={[
+        targets={[
           {
-            key: "epub:book:0:0:opaque",
+            key: '[0,"word","opaque"]',
             text: "opaque",
-            sentence: "The rule was opaque.",
+            queryType: "word",
+            sentenceText: "The rule was opaque.",
             sentenceIndex: 0,
-            sourceId: "epub:book:0",
-            createdAt: "2026-06-12T00:00:00Z",
-            count: 1,
+            wasLookedUpAgain: false,
           },
         ]}
-        onAbandon={vi.fn()}
-        onClearAll={vi.fn()}
         onComplete={vi.fn()}
         onJumpToSentence={vi.fn()}
         onMobileOpenChange={vi.fn()}
-        onRemoveLookupItem={vi.fn()}
       />,
     );
 
-    expect(html).toContain("Clear all");
-    expect(html).toContain("Remove from this review");
-    expect(html.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(html).not.toContain("Clear all");
+    expect(html).not.toContain("Remove from this review");
+    expect(html.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(1);
   });
 
   it("anchors the desktop panel below chrome without the old hard-coded toolbar offset", () => {
@@ -81,21 +78,26 @@ describe("ReadingContentReviewSidebar", () => {
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
         reviewSessionId={22}
-        reviewSignalCount={0}
+        savedLookupCount={0}
         title="Chapter One"
-        orderedLookupItems={[]}
-        onAbandon={vi.fn()}
-        onClearAll={vi.fn()}
+        targets={[]}
         onComplete={vi.fn()}
         onJumpToSentence={vi.fn()}
         onMobileOpenChange={vi.fn()}
-        onRemoveLookupItem={vi.fn()}
       />,
     );
 
-    expect(html).toContain("lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)]");
+    expect(html).toContain(
+      "lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)]",
+    );
     expect(html).toContain("lg:bottom-4");
-    expect(html).toContain("lg:rounded-l-2xl");
+    expect(html).toContain("lg:left-4");
+    expect(html).toContain("lg:right-auto");
+    expect(html).toContain("lg:w-72");
+    expect(html).toContain("lg:rounded-2xl");
+    expect(html).not.toContain("lg:right-0");
+    expect(html).not.toContain("lg:w-[21rem]");
+    expect(html).not.toContain("xl:w-[23rem]");
     expect(html).not.toContain("+8.25rem");
   });
 });

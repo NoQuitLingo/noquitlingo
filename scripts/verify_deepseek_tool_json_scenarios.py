@@ -37,15 +37,8 @@ from app.services.learning.practice_ai_service import (
     PRACTICE_SYSTEM_PROMPT,
     PRACTICE_TURN_JSON_TOOL,
 )
-from app.services.learning.sentence_study_prompts import (
-    COLLOCATION_PROMPT,
-    IMAGE_DETECTION_PROMPT,
-)
-from app.services.learning.sentence_study_service import (
-    COLLOCATION_JSON_TOOL,
-    IMAGE_SUITABILITY_JSON_TOOL,
-    SentenceStudyService,
-)
+from app.services.learning.sentence_study_prompts import IMAGE_DETECTION_PROMPT
+from app.services.learning.sentence_study_service import IMAGE_SUITABILITY_JSON_TOOL
 
 
 TARGET_MODEL = "deepseek-v4-flash"
@@ -173,20 +166,6 @@ def _image_detection_validator(value: Any) -> dict[str, Any]:
     if not isinstance(parsed["suitable"], bool):
         raise ValueError("suitable must be boolean")
     return parsed
-
-
-def _collocation_validator(value: Any) -> dict[str, Any]:
-    service = SentenceStudyService()
-    parsed = service._parse_collocation_payload(json.dumps(value, ensure_ascii=False))
-    if parsed is None:
-        raise ValueError("collocation payload did not parse")
-    sentence = (
-        "She made a difficult decision after taking into account all the evidence."
-    )
-    normalized = service._normalize_collocation_list(
-        parsed, service._tokenize_sentence_words(sentence)
-    )
-    return {"collocations": normalized}
 
 
 async def _json_mode_call(scenario: Scenario) -> dict[str, Any]:
@@ -436,18 +415,6 @@ Return strictly valid JSON:
         context="The mountain had been quiet for decades. The volcanic eruption covered the village in ash.",
     )
 
-    collocation_service = SentenceStudyService()
-    collocation_sentence = (
-        "She made a difficult decision after taking into account all the evidence."
-    )
-    word_entries = collocation_service._get_english_word_entries(
-        collocation_service._tokenize_sentence_words(collocation_sentence)
-    )
-    collocation_prompt = COLLOCATION_PROMPT.format(
-        sentence=" ".join(word for _, word in word_entries),
-        word_list="\n".join([f"{idx}: {word}" for idx, word in word_entries]),
-    )
-
     return [
         Scenario(
             name="practice.recommend_task",
@@ -520,15 +487,6 @@ Return strictly valid JSON:
             json_tool=IMAGE_SUITABILITY_JSON_TOOL,
             validate_json_mode=_image_detection_validator,
             validate_tool_args=_image_detection_validator,
-        ),
-        Scenario(
-            name="sentence_study.detect_collocations",
-            messages=[{"role": "user", "content": collocation_prompt}],
-            max_tokens=1800,
-            temperature=0.1,
-            json_tool=COLLOCATION_JSON_TOOL,
-            validate_json_mode=_collocation_validator,
-            validate_tool_args=_collocation_validator,
         ),
     ]
 

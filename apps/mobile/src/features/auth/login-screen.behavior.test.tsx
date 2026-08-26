@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
@@ -19,6 +20,7 @@ const loginMocks = vi.hoisted(() => ({
   initializeAuthRuntimeFromStorage: vi.fn(),
   readMobileAccountRegistry: vi.fn(),
   rollbackMobileLoginAccountAttempt: vi.fn(),
+  syncMobilePreferencesOnce: vi.fn(),
 }));
 
 vi.mock("expo-router", () => ({
@@ -62,6 +64,7 @@ vi.mock("../../lib/platform-init", () => ({
   readMobileAccountRegistry: loginMocks.readMobileAccountRegistry,
   rollbackMobileLoginAccountAttempt:
     loginMocks.rollbackMobileLoginAccountAttempt,
+  syncMobilePreferencesOnce: loginMocks.syncMobilePreferencesOnce,
 }));
 
 vi.mock("../../navigation/authGuard", () => ({
@@ -118,11 +121,13 @@ describe("LoginScreen behavior", () => {
     loginMocks.initializeAuthRuntimeFromStorage.mockReset();
     loginMocks.readMobileAccountRegistry.mockReset();
     loginMocks.rollbackMobileLoginAccountAttempt.mockReset();
+    loginMocks.syncMobilePreferencesOnce.mockReset();
     loginMocks.searchParams = {};
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
 
     loginMocks.login.mockResolvedValue(undefined);
     loginMocks.refreshUser.mockResolvedValue(undefined);
+    loginMocks.syncMobilePreferencesOnce.mockResolvedValue(undefined);
     loginMocks.activateMobileAccountById.mockResolvedValue({
       activeAccountId: "acct-b",
     });
@@ -173,6 +178,32 @@ describe("LoginScreen behavior", () => {
       );
     });
     expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+  });
+
+  it("hydrates account preferences after first login before navigating", async () => {
+    const preferencesSync = deferred<void>();
+    loginMocks.syncMobilePreferencesOnce.mockReturnValueOnce(
+      preferencesSync.promise,
+    );
+
+    renderWithProviders(<LoginScreen />);
+
+    fireEvent.changeText(
+      screen.getByPlaceholderText("your@email.com"),
+      "reader@test.com",
+    );
+    fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
+    fireEvent.press(screen.getByTestId("login-submit-button"));
+
+    await waitFor(() => {
+      expect(loginMocks.syncMobilePreferencesOnce).toHaveBeenCalledTimes(1);
+    });
+    expect(loginMocks.replace).not.toHaveBeenCalled();
+
+    preferencesSync.resolve();
+    await waitFor(() => {
+      expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+    });
   });
 
   it("prefills the dev account for Maestro in dev runtime", async () => {
@@ -289,6 +320,30 @@ describe("LoginScreen behavior", () => {
 
     expect(await screen.findByText("active@test.com")).toBeTruthy();
     expect(screen.getByText("reader@test.com")).toBeTruthy();
+
+    const activeAccountRow = screen.getByTestId(
+      "login-saved-account-row-acct-a",
+    );
+    const activeAccountIdentity = screen.getByTestId(
+      "login-saved-account-identity-acct-a",
+    );
+    const activeAccountActions = screen.getByTestId(
+      "login-saved-account-actions-acct-a",
+    );
+    expect(StyleSheet.flatten(activeAccountRow.props.style)).toMatchObject({
+      alignItems: "stretch",
+    });
+    expect(StyleSheet.flatten(activeAccountIdentity.props.style)).toMatchObject(
+      {
+        width: "100%",
+      },
+    );
+    expect(StyleSheet.flatten(activeAccountActions.props.style)).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 10,
+    });
 
     fireEvent.press(screen.getByLabelText("Use reader@test.com"));
 

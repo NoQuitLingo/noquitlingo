@@ -7,15 +7,11 @@ import {
   List,
   Zap,
 } from "lucide-react-native";
-import CollocationLevelSwitch, {
-  type CollocationDisplayLevel,
-} from "../../../components/content/CollocationLevelSwitch";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
 
 type MobileReadingToolbarProps = {
-  collocationDisplayLevel: CollocationDisplayLevel;
   effectiveMarkerModeEnabled: boolean;
   isContentReviewMode: boolean;
   readerChromeState: MobileReaderChromeState;
@@ -23,17 +19,14 @@ type MobileReadingToolbarProps = {
   showHighlights: boolean;
   tocItemsCount: number;
   tocNavigableCount: number;
-  visibleHighlightCount: number;
   onBack: () => void;
   onOpenSentenceStudy: () => void;
   onOpenToc: () => void;
   onToggleHighlights: () => void;
   onToggleMarkerMode: () => void;
-  onSetCollocationDisplayLevel: (level: CollocationDisplayLevel) => void;
 };
 
 export const MobileReadingToolbar = memo(function MobileReadingToolbar({
-  collocationDisplayLevel,
   effectiveMarkerModeEnabled,
   isContentReviewMode,
   readerChromeState,
@@ -41,13 +34,11 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   showHighlights,
   tocItemsCount,
   tocNavigableCount,
-  visibleHighlightCount,
   onBack,
   onOpenSentenceStudy,
   onOpenToc,
   onToggleHighlights,
   onToggleMarkerMode,
-  onSetCollocationDisplayLevel,
 }: MobileReadingToolbarProps) {
   return (
     <>
@@ -76,26 +67,33 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 Article Review
               </Text>
             </View>
-          ) : readerChromeState.showTextLearningControls ? (
+          ) : readerChromeState.showTextLearningControls ? null : (
+            <View
+              className="rounded-xl border border-border-default bg-surface-card px-3 py-2"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
+                Image pages
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View
+          accessibilityLabel="Reader actions"
+          className="ml-auto flex-row items-center gap-1"
+          testID="mobile-reader-actions"
+        >
+          {!isContentReviewMode &&
+          readerChromeState.showTextLearningControls ? (
             <View
               className="flex-row items-center rounded-xl border border-border-default bg-surface-card p-1"
               style={nativeWindFallbacks.borderDefault}
             >
-              <View className="max-w-[92px] px-2">
-                <Text
-                  className="text-text-muted font-mono uppercase tracking-wider text-[9px]"
-                  numberOfLines={1}
-                >
-                  Wordbook
-                </Text>
-                <Text className="text-action-primary-bg font-bold text-[10px]">
-                  {visibleHighlightCount} matches
-                </Text>
-              </View>
-
-              <View className="h-4 w-px bg-border-default" />
-
               <TouchableOpacity
+                accessibilityLabel="Toggle wordbook highlights"
+                accessibilityRole="button"
+                accessibilityState={{ checked: showHighlights }}
                 className="rounded-lg p-1.5"
                 style={
                   showHighlights
@@ -120,6 +118,13 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               </TouchableOpacity>
 
               <TouchableOpacity
+                accessibilityLabel={
+                  effectiveMarkerModeEnabled
+                    ? "Marker mode on"
+                    : "Marker mode off"
+                }
+                accessibilityRole="button"
+                accessibilityState={{ selected: effectiveMarkerModeEnabled }}
                 className="rounded-lg p-1.5"
                 style={
                   effectiveMarkerModeEnabled
@@ -131,34 +136,20 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                       }
                     : undefined
                 }
-                disabled={isContentReviewMode}
                 onPress={onToggleMarkerMode}
               >
                 <Highlighter
                   color={
                     effectiveMarkerModeEnabled
                       ? colorTokens.status.warning
-                      : isContentReviewMode
-                        ? colorTokens.action.secondaryBg
-                        : colorTokens.text.muted
+                      : colorTokens.text.muted
                   }
                   size={15}
                 />
               </TouchableOpacity>
             </View>
-          ) : (
-            <View
-              className="rounded-xl border border-border-default bg-surface-card px-3 py-2"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
-                Image pages
-              </Text>
-            </View>
-          )}
-        </View>
+          ) : null}
 
-        <View className="flex-row items-center gap-2">
           {!isContentReviewMode && tocItemsCount > 0 ? (
             <TouchableOpacity
               className="flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-2"
@@ -187,23 +178,6 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           ) : null}
         </View>
       </View>
-
-      {!isContentReviewMode && readerChromeState.showCollocationControls ? (
-        <View
-          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-surface-canvas px-3 py-2"
-          style={nativeWindFallbacks.borderBottomDefault}
-        >
-          <View className="flex-row items-center gap-2">
-            <Text className="text-text-muted font-mono uppercase tracking-wider text-[10px]">
-              Collocations
-            </Text>
-            <CollocationLevelSwitch
-              value={collocationDisplayLevel}
-              onChange={onSetCollocationDisplayLevel}
-            />
-          </View>
-        </View>
-      ) : null}
     </>
   );
 });

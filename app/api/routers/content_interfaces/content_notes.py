@@ -1,0 +1,112 @@
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.content.content_note_schemas import (
+    ContentNoteCreateRequest,
+    ContentNoteDeleteResponse,
+    ContentNoteListResponse,
+    ContentNoteResponse,
+    ContentNoteUpdateRequest,
+)
+from app.services.content.core import content_note_service
+
+
+router = APIRouter(prefix="/api/content/notes", tags=["content-notes"])
+
+
+@router.get("", response_model=ContentNoteListResponse)
+async def get_content_notes(
+    source_type: Literal["epub", "plain_text"],
+    source_id: str = Query(min_length=1, max_length=512),
+    scope: Literal["unit", "item"] = "unit",
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentNoteListResponse:
+    result = await content_note_service.list_notes(
+        db,
+        user_id=user_id,
+        source_type=source_type,
+        source_id=source_id,
+        scope=scope,
+        limit=limit,
+        offset=offset,
+    )
+    return ContentNoteListResponse(
+        scope=result.scope,
+        resolved_source_id=result.resolved_source_id,
+        item_id=result.item_id,
+        total=result.total,
+        limit=result.limit,
+        offset=result.offset,
+        items=[content_note_service.to_response(row) for row in result.rows],
+    )
+
+
+@router.post(
+    "",
+    response_model=ContentNoteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_content_note(
+    req: ContentNoteCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentNoteResponse:
+    row = await content_note_service.create_note(
+        db,
+        user_id=user_id,
+        req=req,
+    )
+    return content_note_service.to_response(row)
+
+
+@router.get("/{note_id}", response_model=ContentNoteResponse)
+async def get_content_note(
+    note_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentNoteResponse:
+    row = await content_note_service.get_note(
+        db,
+        user_id=user_id,
+        note_id=note_id,
+    )
+    return content_note_service.to_response(row)
+
+
+@router.patch("/{note_id}", response_model=ContentNoteResponse)
+async def patch_content_note(
+    note_id: UUID,
+    req: ContentNoteUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentNoteResponse:
+    row = await content_note_service.update_note(
+        db,
+        user_id=user_id,
+        note_id=note_id,
+        req=req,
+    )
+    return content_note_service.to_response(row)
+
+
+@router.delete("/{note_id}", response_model=ContentNoteDeleteResponse)
+async def delete_content_note(
+    note_id: UUID,
+    expected_version: int = Query(ge=1),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentNoteDeleteResponse:
+    return await content_note_service.delete_note(
+        db,
+        user_id=user_id,
+        note_id=note_id,
+        expected_version=expected_version,
+    )

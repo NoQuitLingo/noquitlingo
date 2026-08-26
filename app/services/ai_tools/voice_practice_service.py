@@ -1,4 +1,3 @@
-import logging
 from typing import Optional
 from app.models.ai_tools.voice_practice_schemas import (
     VoicePracticeRequest,
@@ -9,9 +8,6 @@ from app.models.ai_tools.voice_practice_schemas import (
     VoicePracticeContext,
 )
 from app.services.core.llm import llm_service
-from app.services.learning.proficiency_service import proficiency_service
-
-logger = logging.getLogger(__name__)
 
 
 class VoicePracticeService:
@@ -27,20 +23,8 @@ class VoicePracticeService:
         """
         session = self._get_or_create_session(request)
 
-        # Get the source word for proficiency tracking
-        source_word = self._get_source_word(session)
-
         # 1. Handle Navigation Logic
         if request.user_intention == UserIntention.CONTINUE:
-            # Record CONTINUE event for proficiency tracking
-            if source_word:
-                try:
-                    await proficiency_service.record_interaction(
-                        source_word, "continue"
-                    )
-                except Exception as e:
-                    logger.warning("Proficiency tracking error: %s", e)  # Non-blocking
-
             if session.current_step == VoicePracticeStep.ORIGINAL:
                 return self._finalize_loop(session)
             elif session.current_step == VoicePracticeStep.VERIFY:
@@ -52,36 +36,11 @@ class VoicePracticeService:
                     return self._finalize_loop(session)
 
         elif request.user_intention == UserIntention.HUH:
-            # Record HUH event for proficiency tracking
-            if source_word:
-                try:
-                    await proficiency_service.record_interaction(source_word, "huh")
-                except Exception as e:
-                    logger.warning("Proficiency tracking error: %s", e)  # Non-blocking
-
             return await self._descend_ladder(session)
 
         return VoicePracticeResponse(
             audio_text="I didn't catch that.", next_step=session.current_step
         )
-
-    def _get_source_word(self, session: VoicePracticeSessionState) -> Optional[str]:
-        """Extract the source word from session context for proficiency tracking."""
-        if session.history and len(session.history) > 0:
-            context = session.history[0].get("context", {})
-            # Try to extract word from context
-            # ContentFeeder provides source_word, but we store target_content
-            content = context.get("target_content", "")
-            # For now, just use the first word as a simple heuristic
-            # In production, this should be the actual source_word from ContentFeeder
-            if content:
-                words = content.split()
-                # Find the first "interesting" word (length > 4)
-                for word in words:
-                    clean = word.strip(".,!?\"'").lower()
-                    if len(clean) > 4:
-                        return clean
-        return None
 
     def _get_or_create_session(
         self, request: VoicePracticeRequest
@@ -170,9 +129,7 @@ class VoicePracticeService:
         )
 
     def _finalize_loop(self, session: VoicePracticeSessionState) -> VoicePracticeResponse:
-        # Reset or signal completion
-        # Ideally, we log proficiency here.
-        # "User mastered X after Y steps"
+        # Reset or signal completion.
         if session.session_id in self._sessions:
             del self._sessions[session.session_id]
 

@@ -16,8 +16,11 @@ import {
   type Media3AppendQueueResult,
   type Media3AudioEvent,
   type Media3AudioSession,
+  type Media3CurrentMetadata,
+  type Media3CurrentMetadataUpdateResult,
   type Media3PcmPlaybackStatus,
 } from "../features/podcast/media3Audio";
+import { getPodcastArtworkLogFields } from "../features/podcast/podcastArtworkMetadata";
 import {
   buildMedia3PodcastMetadata,
   getDurationMillis,
@@ -73,11 +76,13 @@ export type PodcastPlaybackQueueItem = {
 
 export type StartPodcastPlaybackOptions = {
   episode: PodcastEpisode;
+  initialFallbackUri?: string;
   onAudioPlayerCreated?: (player: AudioPlayer) => void;
   onBeforeRemove?: (player: AudioPlayer) => void;
   onEvent?: (event: Media3AudioEvent) => void;
   onStatus: (status: PodcastPlaybackStatus) => void;
   playbackRate: number;
+  playbackGeneration?: number;
   queue?: PodcastPlaybackQueueItem[];
   replayRunId?: string;
   startPositionSeconds: number;
@@ -101,6 +106,9 @@ export type PodcastPlaybackHandle = {
   resume: () => void;
   seek: (seconds: number) => Promise<void> | void;
   setPlaybackRate: (rate: number) => void;
+  updateCurrentMetadata?: (
+    metadata: Media3CurrentMetadata,
+  ) => Promise<Media3CurrentMetadataUpdateResult>;
 };
 
 export function getExpoAudioPodcastBackendCapabilities(
@@ -151,7 +159,7 @@ export function getMedia3PodcastBackendCapabilities(): PodcastPlaybackBackendCap
     podcastLiveCaptionSource: "media3-pcm-tap",
     remoteCache: true,
     remoteUrlPlayback: true,
-    supportsLockScreenMetadataUpdates: false,
+    supportsLockScreenMetadataUpdates: true,
     supportsNativeQueue: true,
     supportsRemotePlaybackCache: true,
   };
@@ -349,9 +357,11 @@ export class Media3PodcastBackend {
 
   async start({
     episode,
+    initialFallbackUri,
     onEvent,
     onStatus,
     playbackRate,
+    playbackGeneration,
     queue,
     replayRunId,
     startPositionSeconds,
@@ -364,8 +374,10 @@ export class Media3PodcastBackend {
         ...buildMedia3PodcastMetadata(episode),
         emitPcm: false,
         episodeId: String(episode.id),
+        initialFallbackUri,
         isPlaying: true,
         playbackRate: normalizePlaybackRate(playbackRate),
+        playbackGeneration,
         queue: queue?.map((item) => ({
           ...buildMedia3PodcastMetadata(item.episode),
           episodeId: String(item.episode.id),
@@ -390,6 +402,10 @@ export class Media3PodcastBackend {
       return null;
     }
 
+    console.info("[PodcastPlaybackBackend] Media3 artwork metadata", {
+      episodeId: episode.id,
+      ...getPodcastArtworkLogFields(episode),
+    });
     let positionSeconds = Math.max(0, startPositionSeconds);
     let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
     return {
@@ -417,6 +433,12 @@ export class Media3PodcastBackend {
       setPlaybackRate: (rate) => {
         session.setPlaybackRate(normalizePlaybackRate(rate));
       },
+      ...(typeof session.updateCurrentMetadata === "function"
+        ? {
+            updateCurrentMetadata: (metadata) =>
+              session.updateCurrentMetadata(metadata),
+          }
+        : {}),
     };
   }
 }

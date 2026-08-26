@@ -66,7 +66,7 @@ export const SentenceHighlightMatrix: Story = {
     <div className="min-h-screen bg-surface-canvas p-6 text-text-primary">
       <StorySection
         title="SentenceBlock Highlight Matrix"
-        description="Real SentenceBlock rendering for wordlist highlights, study words, phrases, collocations, known words, and unclear sentence flags."
+        description="Real SentenceBlock rendering for wordlist highlights, study words, phrases, collocations, known words, unclear sentence flags, and stronger article-review emphasis."
       >
         <div className="space-y-5 rounded-2xl border border-border bg-surface-raised p-5 font-serif text-lg leading-9">
           <SentenceBlock
@@ -91,6 +91,25 @@ export const SentenceHighlightMatrix: Story = {
             showHighlights
             unclearInfo={{ sentence_index: 2, unclear_choice: "both" }}
           />
+          <div
+            aria-label="Article review highlight emphasis"
+            className="review-study-highlights rounded-xl border border-border-subtle bg-surface-canvas p-4"
+          >
+            <p className="mb-2 font-sans text-xs font-bold uppercase tracking-wider text-text-muted">
+              Article review emphasis — targets are darker
+            </p>
+            <SentenceBlock
+              text="The researchers came up with a practical way to reduce noise in crowded rooms."
+              highlightSet={new Set(["practical", "reduce"])}
+              studyWordSet={new Set(["researchers", "noise"])}
+              studyPhraseSet={new Set(["came up with", "crowded rooms"])}
+              emphasizedStudyWordSet={new Set(["noise"])}
+              emphasizedStudyPhraseSet={new Set(["came up with"])}
+              knownWords={new Set(["the", "with", "a", "to"])}
+              showHighlights
+              collocations={collocations}
+            />
+          </div>
         </div>
       </StorySection>
     </div>
@@ -139,7 +158,8 @@ export const ReadingLookupAndReviewPanels: Story = {
         description="Desktop lookup rail, mobile sheet trigger, and content review sidebar states."
       >
         <p className="max-w-2xl text-sm leading-6 text-text-secondary">
-          These components are fixed-position in the reading route, so this story uses a tall frame to verify layering and compact controls.
+          These components are fixed-position in the reading route, so this
+          story uses a tall frame to verify layering and compact controls.
         </p>
       </StorySection>
       <ReadingLookupPanel
@@ -159,15 +179,31 @@ export const ReadingLookupAndReviewPanels: Story = {
         isReviewSessionLoading={false}
         isReviewSubmitting={false}
         reviewSessionId={42}
-        reviewSignalCount={7}
+        savedLookupCount={2}
         title="Chapter 2 Review"
-        orderedLookupItems={lookupItems}
-        onAbandon={noop}
-        onClearAll={noop}
+        targets={[
+          {
+            key: '[0,"word","researchers"]',
+            queryType: "word",
+            text: "researchers",
+            sentenceIndex: 0,
+            sentenceText:
+              "The researchers came up with a practical way to reduce noise in crowded rooms.",
+            wasLookedUpAgain: true,
+          },
+          {
+            key: '[1,"phrase","came up with"]',
+            queryType: "phrase",
+            text: "came up with",
+            sentenceIndex: 1,
+            sentenceText:
+              "The researchers came up with a practical way to reduce noise in crowded rooms.",
+            wasLookedUpAgain: false,
+          },
+        ]}
         onComplete={noop}
         onJumpToSentence={noop}
         onMobileOpenChange={noop}
-        onRemoveLookupItem={noop}
       />
     </div>
   ),

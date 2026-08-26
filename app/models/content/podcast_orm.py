@@ -129,6 +129,9 @@ class PodcastEpisode(Base):
     file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Bytes
     duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     chapters: Mapped[Optional[List[dict]]] = mapped_column(JSON, nullable=True)
+    # Podcasting 2.0 chapter documents are fetched from this RSS-advertised URL
+    # and normalized into ``chapters`` by the backend chapter resolver.
+    chapters_source_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     image_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     published_at: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
@@ -292,7 +295,9 @@ class PodcastPlaylist(Base):
     """Account-scoped podcast playlist."""
 
     __tablename__ = "podcast_playlists"
-    __table_args__ = (Index("idx_podcast_playlist_user_updated", "user_id", "updated_at"),)
+    __table_args__ = (
+        Index("idx_podcast_playlist_user_updated", "user_id", "updated_at"),
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildVisualReadingActivityRequest,
   deriveVisualReadingCardState,
   getVisualReadingProgressInfo,
+  normalizeVisualPages,
   sortVisualReadingItems,
 } from "./visualReadingState";
 
@@ -24,6 +26,101 @@ describe("visualReadingState", () => {
       percent: 50,
       index: 1,
       pageCount: 4,
+    });
+  });
+
+  it("uses canonical Comic page refs ahead of divergent compatibility blocks", () => {
+    expect(
+      normalizeVisualPages({
+        metadata: {
+          page_refs: [
+            {
+              index: 0,
+              asset_path: "canonical/pages/0",
+              width: 1200,
+              height: 1800,
+            },
+            {
+              index: 1,
+              asset_path: "canonical/pages/1",
+              width: 1200,
+              height: 1800,
+            },
+          ],
+        },
+        blocks: [
+          {
+            type: "image",
+            page_index: 0,
+            image_path: "compatibility/pages/0",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        index: 0,
+        assetPath: "canonical/pages/0",
+        width: 1200,
+        height: 1800,
+        alt: "Page 1",
+      },
+      {
+        index: 1,
+        assetPath: "canonical/pages/1",
+        width: 1200,
+        height: 1800,
+        alt: "Page 2",
+      },
+    ]);
+  });
+
+  it("uses PDF image blocks only when page refs contain no usable assets", () => {
+    expect(
+      normalizeVisualPages({
+        metadata: {
+          page_refs: [{ index: 0, asset_path: "" }],
+        },
+        blocks: [
+          {
+            type: "text",
+            page_index: 0,
+            image_path: "ignored/text-block",
+          },
+          {
+            type: "image",
+            page_index: 2,
+            image_path: "compatibility/pages/2",
+            image_width: 800,
+            image_height: 1000,
+            alt: "Compatibility page",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        index: 2,
+        assetPath: "compatibility/pages/2",
+        width: 800,
+        height: 1000,
+        alt: "Compatibility page",
+      },
+    ]);
+  });
+
+  it("builds the retained Comic reading-activity contract", () => {
+    expect(
+      buildVisualReadingActivityRequest({
+        sourceType: "comic",
+        sourceId: "comic:comic-id:0",
+        localDate: "2026-04-30",
+        activeSecondsDelta: 30,
+      }),
+    ).toEqual({
+      source_type: "comic",
+      source_id: "comic:comic-id:0",
+      mode: "reading",
+      local_date: "2026-04-30",
+      active_seconds_delta: 30,
     });
   });
 

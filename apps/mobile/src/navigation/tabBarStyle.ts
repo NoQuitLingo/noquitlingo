@@ -2,6 +2,7 @@ import type { TextStyle, ViewStyle } from "react-native";
 
 import { colorTokens } from "../styles/tokens";
 
+export const FLOATING_TAB_BAR_HEIGHT = 60;
 export const FLOATING_TAB_ICON_SIZE = 14;
 
 type FloatingTabBarOptions = {
@@ -18,7 +19,6 @@ type FloatingTabBarOptions = {
 export function createFloatingTabBarOptions(
   _bottomInset: number,
 ): FloatingTabBarOptions {
-  const contentHeight = 60;
   const verticalPadding = 6;
 
   return {
@@ -29,7 +29,7 @@ export function createFloatingTabBarOptions(
       right: 0,
       marginHorizontal: 0,
       bottom: 0,
-      height: contentHeight,
+      height: FLOATING_TAB_BAR_HEIGHT,
       paddingHorizontal: 6,
       paddingTop: verticalPadding,
       paddingBottom: verticalPadding,

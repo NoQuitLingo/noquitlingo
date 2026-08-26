@@ -130,6 +130,74 @@ async def test_refresh_and_logout_flow(db_only_client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_password_change_revokes_other_sessions_and_rotates_current_session(
+    db_only_client,
+    monkeypatch,
+):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    email = f"integration-{uuid.uuid4().hex}@example.com"
+    old_password = "abc12345"
+    new_password = "newpass123"
+    first_session = await _register_and_login(
+        db_only_client, email, old_password, "session_user"
+    )
+    second_login_response = await db_only_client.post(
+        "/api/auth/login",
+        json={"email": email, "password": old_password},
+    )
+    assert second_login_response.status_code == 200
+    second_session = second_login_response.json()
+
+    change_response = await db_only_client.post(
+        "/api/auth/change-password",
+        json={"current_password": old_password, "new_password": new_password},
+        headers={"Authorization": f"Bearer {first_session['access_token']}"},
+    )
+    assert change_response.status_code == 200
+    rotated_session = change_response.json()
+    assert rotated_session["message"] == "Password changed successfully"
+    assert rotated_session["access_token"] not in {
+        first_session["access_token"],
+        second_session["access_token"],
+    }
+    assert rotated_session["refresh_token"] not in {
+        first_session["refresh_token"],
+        second_session["refresh_token"],
+    }
+
+    for revoked_access_token in (
+        first_session["access_token"],
+        second_session["access_token"],
+    ):
+        revoked_response = await db_only_client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {revoked_access_token}"},
+        )
+        assert revoked_response.status_code == 401
+
+    for revoked_refresh_token in (
+        first_session["refresh_token"],
+        second_session["refresh_token"],
+    ):
+        revoked_response = await db_only_client.post(
+            "/api/auth/refresh",
+            json={"refresh_token": revoked_refresh_token},
+        )
+        assert revoked_response.status_code == 401
+
+    current_session_response = await db_only_client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {rotated_session['access_token']}"},
+    )
+    assert current_session_response.status_code == 200
+    current_refresh_response = await db_only_client.post(
+        "/api/auth/refresh",
+        json={"refresh_token": rotated_session["refresh_token"]},
+    )
+    assert current_refresh_response.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_update_profile_and_change_password_flow(db_only_client, monkeypatch):
     monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
     email = f"integration-{uuid.uuid4().hex}@example.com"
@@ -175,7 +243,9 @@ async def test_update_profile_and_change_password_flow(db_only_client, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_avatar_upload_and_replacement_flow(db_only_client, monkeypatch, tmp_path):
+async def test_avatar_upload_and_replacement_flow(
+    db_only_client, monkeypatch, tmp_path
+):
     monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
     monkeypatch.setattr(auth_router.settings, "USER_HOME", tmp_path)
     token_payload = await _register_and_login(

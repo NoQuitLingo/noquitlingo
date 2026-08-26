@@ -23,7 +23,7 @@ import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens } from "../src/styles/tokens";
 
 type ItemType = "all" | "word" | "phrase";
-type SortType = "recent" | "count" | "difficulty";
+type SortType = "recent" | "count";
 
 interface WeakPointResponse {
   items: WeakPointItem[];
@@ -177,7 +177,6 @@ export default function WeakPointsRoute() {
             [
               { key: "recent", label: "Recent" },
               { key: "count", label: "Most Seen" },
-              { key: "difficulty", label: "Difficulty" },
             ] as const
           ).map((opt) => (
             <TouchableOpacity

@@ -76,34 +76,41 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://voice"
 - extendedWaitUntil:
-    visible: "NEURAL LINK|Practice Mode|Scenario|Reading-Linked|CONNECT"
+    visible: "VOICE PRACTICE|Scenario|Reading-linked|Connect"
     timeout: 30000
-- assertVisible:
-    text: "Practice Mode"
 - assertVisible:
     text: "Scenario"
 - assertVisible:
-    text: "CONNECT"
-- tapOn:
-    text: "Reading-Linked"
-- extendedWaitUntil:
-    visible: "Reading Source|Loading recent reading sources|No recent reading source yet|Mobile E2E Reading Fixture|Open Reading|START READING MODE"
-    timeout: 30000
-- tapOn:
-    text: "Scenario"
+    text: "Target tense"
 - assertVisible:
-    text: "Target Tense"
+    text: "Connect"
+- tapOn:
+    text: "Reading-linked"
+- assertVisible:
+    text: "Reading source"
 
 - openLink: "lumoralingo://voice-lab"
 - extendedWaitUntil:
-    visible: "Voice Lab|Provider|Provider Diagnostics|TTS Check"
+    visible: "Interactive TTS V1"
     timeout: 30000
 - assertVisible:
     text: "Voice Lab"
 - assertVisible:
-    text: "Provider"
+    text: "Interactive TTS V1"
+- scrollUntilVisible:
+    element:
+      text: "Realtime Conversation V1"
+    direction: DOWN
+    timeout: 30000
 - assertVisible:
-    text: "TTS Check"
+    text: "Realtime Conversation V1"
+- scrollUntilVisible:
+    element:
+      text: "Request TTS Check"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Request TTS Check"
 - scrollUntilVisible:
     element:
       text: "STT Check"

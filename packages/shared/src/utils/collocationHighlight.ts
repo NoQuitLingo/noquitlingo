@@ -21,6 +21,27 @@ export function filterCollocationsByLevel<T extends CollocationLike>(
   );
 }
 
+export function createCollocationLevelFilter<T extends CollocationLike>(
+  level: CollocationDisplayLevel,
+): (collocations: T[] | undefined) => T[] | undefined {
+  const cache = new WeakMap<T[], T[]>();
+
+  return (collocations) => {
+    if (!collocations?.length || level === "full") {
+      return collocations;
+    }
+
+    const cached = cache.get(collocations);
+    if (cached) {
+      return cached;
+    }
+
+    const filtered = filterCollocationsByLevel(collocations, level);
+    cache.set(collocations, filtered);
+    return filtered;
+  };
+}
+
 export function normalizePhrase(text: string): string {
   return text
     .toLowerCase()

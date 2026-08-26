@@ -13,13 +13,12 @@ class ContentResourcePaths:
     local_books: Path
     local_comics: Path
     local_audiobooks: Path
-    downloaded_reading: Path
     downloaded_podcasts: Path
     converted_epub_cache: Path
+    parsed_epub_artifacts: Path
     cover_cache: Path
     comic_page_cache: Path
     manifest_cache: Path
-    podcast_proxy_cache: Path
     transcription_staging: Path
 
     @classmethod
@@ -31,13 +30,12 @@ class ContentResourcePaths:
             local_books=root_path / "library" / "books",
             local_comics=root_path / "library" / "comics",
             local_audiobooks=root_path / "library" / "audiobooks",
-            downloaded_reading=root_path / "downloads" / "reading",
             downloaded_podcasts=root_path / "downloads" / "podcasts",
             converted_epub_cache=root_path / "cache" / "converted-epub",
+            parsed_epub_artifacts=root_path / "cache" / "epub-artifacts",
             cover_cache=root_path / "cache" / "covers",
             comic_page_cache=root_path / "cache" / "comic-pages",
             manifest_cache=root_path / "cache" / "manifests",
-            podcast_proxy_cache=root_path / "cache" / "podcast-proxy",
             transcription_staging=root_path / "staging" / "transcription",
         )
         for path in paths.all_dirs():
@@ -51,13 +49,12 @@ class ContentResourcePaths:
             self.local_books,
             self.local_comics,
             self.local_audiobooks,
-            self.downloaded_reading,
             self.downloaded_podcasts,
             self.converted_epub_cache,
+            self.parsed_epub_artifacts,
             self.cover_cache,
             self.comic_page_cache,
             self.manifest_cache,
-            self.podcast_proxy_cache,
             self.transcription_staging,
         )
 

@@ -104,6 +104,13 @@ const renderTree = (element: React.ReactElement) => {
   return render(element);
 };
 
+const flattenStyle = (style: unknown): Record<string, unknown> => {
+  if (Array.isArray(style)) {
+    return Object.assign({}, ...style.filter(Boolean).map(flattenStyle));
+  }
+  return (style || {}) as Record<string, unknown>;
+};
+
 const createDeferred = <Value,>() => {
   let resolve!: (value: Value) => void;
   let reject!: (reason?: unknown) => void;
@@ -207,7 +214,9 @@ describe("NativePageReadingRenderer", () => {
     expect(imageUrl.searchParams.get("source_id")).toBe("epub:book:0");
     expect(imageUrl.searchParams.get("path")).toBe("images/page 4.png");
     expect(imageUrl.searchParams.get("token")).toBe("token-1");
-    expect(image.props.style).toMatchObject({ aspectRatio: 1200 / 1800 });
+    expect(flattenStyle(image.props.style)).toMatchObject({
+      aspectRatio: 1200 / 1800,
+    });
   });
 
   it("uses a portrait page fallback without probing remote image dimensions", () => {
@@ -229,7 +238,9 @@ describe("NativePageReadingRenderer", () => {
     );
 
     const image = screen.UNSAFE_getByType("Image" as any);
-    expect(image.props.style).toMatchObject({ aspectRatio: 2 / 3 });
+    expect(flattenStyle(image.props.style)).toMatchObject({
+      aspectRatio: 2 / 3,
+    });
     expect(mockImageGetSize).not.toHaveBeenCalled();
   });
 
@@ -266,7 +277,7 @@ describe("NativePageReadingRenderer", () => {
     expect(latestLegendListProps.maintainVisibleContentPosition).toBe(true);
   });
 
-  it("enables LegendList recycling and page item size estimates", () => {
+  it("enables LegendList recycling and a page-sized initial estimate", () => {
     renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
@@ -276,20 +287,14 @@ describe("NativePageReadingRenderer", () => {
     );
 
     expect(latestLegendListProps.recycleItems).toBe(true);
+    expect(latestLegendListProps.estimatedItemSize).toBe(620);
     expect(
-      latestLegendListProps.getEstimatedItemSize(
-        0,
-        latestLegendListProps.data[0],
-        "article-header",
-      ),
-    ).toBeGreaterThan(0);
+      latestLegendListProps.getItemType(latestLegendListProps.data[0]),
+    ).toBe("article-header");
     expect(
-      latestLegendListProps.getEstimatedItemSize(
-        1,
-        latestLegendListProps.data[1],
-        "image",
-      ),
-    ).toBeGreaterThan(0);
+      latestLegendListProps.getItemType(latestLegendListProps.data[1]),
+    ).toBe("image");
+    expect(latestLegendListProps.getEstimatedItemSize).toBeUndefined();
   });
 
   it("jumps to dense page indexes through its imperative handle", () => {
@@ -365,7 +370,9 @@ describe("NativePageReadingRenderer", () => {
       latestLegendListProps.data.filter((item: any) => item.kind === "image"),
     ).toHaveLength(2);
 
-    fireEvent.press(screen.getByLabelText("Previous section: Previous Chapter"));
+    fireEvent.press(
+      screen.getByLabelText("Previous section: Previous Chapter"),
+    );
     expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:0");
   });
 

@@ -5,7 +5,7 @@ description: Use when modifying audiobook providers, routes, playback progress, 
 
 # Audiobook System
 
-Local audiobook playback with synchronized subtitle highlighting.
+Hybrid device-local and remote audiobook playback with synchronized subtitle highlighting.
 
 ## Backend
 
@@ -23,10 +23,24 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ## Progress Contract
 
-- Canonical progress record: `content_progress_cursors` (`ContentProgressCursor`)
-- Audiobook casual and timeline modes share one resume cursor.
-- Progress payload includes shared resume position as `track_index + position_seconds`.
-- Progress payload also stores `last_mode` as `casual|timeline`.
+- Canonical progress record: `content_progress_cursors` (`ContentProgressCursor`).
+- Audiobook casual and timeline modes share one resume cursor per content identity.
+- Progress payload includes shared resume position as `track_index + position_seconds` and stores `last_mode` as `casual|timeline`.
+- Progress routes accept `origin=local|remote`. Remote cursors retain the legacy `content_id={book_id}` so Mobile and Desktop cloud playback sync. A device-local item on a distinct Desktop content plane uses a namespaced storage identity plus a typed locator containing the real `book_id` and `content_origin`; Local-Only mode keeps the legacy identity because its active backend and media plane are the same adapter. A confirmed local/remote mirror opens with `origin=auto`: media is local-first, but progress and source-scoped learning identity use the remote `{book_id}` contract.
+- Continue Learning must preserve `origin` in its route. Device-local cursors are returned only when the caller sets `include_device_local=true`; Desktop Web does this, while Mobile retains the default remote-only queue. A device-local cursor may be surfaced on Desktop even when the active remote backend cannot resolve a matching `SourceItem`.
+
+## Desktop Local Content Plane
+
+- Device-local audiobooks live under `<CONTENT_ROOT>/library/audiobooks`.
+- Mobile and ordinary Web use the active account backend catalog. Desktop with a distinct loopback content plane shows the union of device-local and active-backend catalogs; one plane failing must not hide the successful plane.
+- A Desktop local-only runtime must not duplicate its catalog when the active backend and local content plane are the same origin. Determine this against the Web auth client's active-account origin first, not only `RuntimeInfo.backendBaseUrl`: an account can route API traffic to cloud while the Desktop shell still reports its loopback backend.
+- `apps/web/src/api/audiobookLocalContent.ts` owns the loopback probe, URL localization, timeout, and content-plane provenance. `apps/web/src/api/audiobook.ts` owns catalog union, explicit identity merging, route construction, and adapter selection.
+- Nav dashboard remote entries remain sourced from the persistent `source-summary` index; audiobook index records and previews retain `canonical_id` plus `track_count`, and the Web adapter fetches the indexed audiobook identity set when a Desktop-local catalog must be merged. It must not replace indexed remote reads with a provider scan. Client-facing provenance is always relative to the user: `This computer`, `Remote server`, or `This computer + remote server`. Backend source titles stay neutral (`Audiobook Library`) because “local” on a remote host is not local to the user.
+- Equal folder names are not proof of content identity. Same-ID local and remote entries remain separate unless both `metadata.json` files declare the same non-empty `canonical_id` and retain the same playable `book_id` and positive `track_count` contract. A confirmed mirror is one card with `availability=[local,remote]` and local-first media. `canonical_id` is an explicit operator assertion, not an automatically calculated fingerprint; verify copied media manifests before assigning one stable ID to both planes.
+- Catalog navigation always carries `origin=local|remote|auto`. Explicit local and remote choices never fall through to the other same-ID item; `auto` is reserved for confirmed mirrors, a shared Local-Only backend/media plane, and legacy links. At the Web API compatibility boundary, origin-less audiobook continue routes from older active-account backends are normalized to `origin=remote` so a same-ID device copy cannot capture cloud resume playback.
+- The local bundle probe uses unauthenticated `GET /api/content/audiobook/{book_id}`. The authenticated `/api/content/player/...` route remains the remote adapter.
+- Progress reads/writes remain on the active account backend, so cloud sync does not move audiobook media onto the network path. Remote progress reconciliation must not block exposing the local bundle or audio URL.
+- When Desktop uses a distinct remote account backend, transcription of device-local media is unavailable until a separately authenticated local command seam exists; never send a local card's transcription command to a same-ID remote book.
 
 ## Shared Frontend Pieces
 
@@ -44,10 +58,10 @@ Local audiobook playback with synchronized subtitle highlighting.
 ## Content Format
 
 - Supported subtitle formats: SRT, VTT, LRC
-- Directory structure: `resources/audiobooks/{book_id}/`
+- Runtime directory structure: `<CONTENT_ROOT>/library/audiobooks/{book_id}/`
 
 Expected files:
 
 - `audio.mp3`
 - `subtitles.srt`
-- optional `metadata.json`
+- optional `metadata.json`; set the same stable `canonical_id` on both planes only after verifying that the local and remote copies are the same playable edition, folder ID, and track layout

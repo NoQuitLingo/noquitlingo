@@ -5,6 +5,7 @@ import types
 
 import pytest
 
+from app import config as config_module
 from app.core import db as db_module
 from app.config import Settings, check_model_availability
 
@@ -106,10 +107,23 @@ def test_settings_helpers_and_model_availability(tmp_path):
     assert "network" in msg3
 
 
-def test_content_root_defaults_under_user_home(tmp_path):
-    settings = Settings(USER_HOME=tmp_path / "home", CONTENT_ROOT="")
+def test_content_root_defaults_under_user_home_when_unset(monkeypatch, tmp_path):
+    monkeypatch.delenv("CONTENT_ROOT", raising=False)
+
+    settings = Settings(_env_file=None, USER_HOME=tmp_path / "home")
 
     assert settings.content_root == tmp_path / "home" / "content"
+    assert settings.content_root.exists()
+
+
+def test_blank_path_settings_use_platform_user_home(monkeypatch, tmp_path):
+    default_home = tmp_path / "platform-home" / ".lumoralingo"
+    monkeypatch.setattr(config_module, "_default_user_home", lambda: default_home)
+
+    settings = Settings(_env_file=None, USER_HOME="", CONTENT_ROOT="")
+
+    assert settings.USER_HOME == default_home
+    assert settings.content_root == default_home / "content"
     assert settings.content_root.exists()
 
 
@@ -138,6 +152,16 @@ def test_content_index_settings_defaults():
     assert settings.CONTENT_INDEX_STARTUP_DELAY_SECONDS == 3
 
 
+def test_speech_synthesis_defaults_to_edge_without_provider_configuration(
+    monkeypatch,
+):
+    monkeypatch.delenv("SPEECH_SYNTHESIS_PROVIDER", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.SPEECH_SYNTHESIS_PROVIDER == "edge"
+
+
 def test_comic_page_cache_cleanup_settings_defaults(monkeypatch):
     for name in (
         "COMIC_PAGE_CACHE_MAX_BYTES",
@@ -154,13 +178,28 @@ def test_comic_page_cache_cleanup_settings_defaults(monkeypatch):
     assert settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED is True
 
 
+def test_podcast_artwork_cache_cleanup_settings_defaults(monkeypatch):
+    for name in (
+        "PODCAST_ARTWORK_CACHE_MAX_BYTES",
+        "PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS",
+        "PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS",
+        "PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.PODCAST_ARTWORK_CACHE_MAX_BYTES == 512 * 1024 * 1024
+    assert settings.PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS == 30
+    assert settings.PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS == 24 * 60 * 60
+    assert settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED is True
+
+
 def test_background_work_cap_settings_defaults(monkeypatch):
     for name in (
         "TRANSCRIPTION_MAX_CONCURRENT_JOBS",
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
         "CONTENT_OCR_MAX_QUEUED_JOBS",
-        "PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS",
     ):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=None)
@@ -169,7 +208,14 @@ def test_background_work_cap_settings_defaults(monkeypatch):
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
     assert settings.CONTENT_OCR_MAX_QUEUED_JOBS == 2
-    assert settings.PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS == 2
+
+
+def test_llm_request_body_logging_defaults_off(monkeypatch):
+    monkeypatch.delenv("LLM_REQUEST_BODY_LOGGING_ENABLED", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.LLM_REQUEST_BODY_LOGGING_ENABLED is False
 
 
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
@@ -210,7 +256,7 @@ def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     )
     monkeypatch.setenv("USE_HTTPS", use_https)
 
-    sys.modules.pop("app.main", None)
+    monkeypatch.delitem(sys.modules, "app.main", raising=False)
 
     runpy.run_module("app.main", run_name="__main__")
     return run_calls

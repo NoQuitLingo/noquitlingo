@@ -1,4 +1,8 @@
-import { getContinueDisplayText } from "@lumoralingo/shared";
+import {
+  applyEpubNextChapterHandoff,
+  getContinueDisplayText,
+  groupEpubContinueItems,
+} from "@lumoralingo/shared";
 import {
   BookOpen,
   FileText,
@@ -13,6 +17,11 @@ import type { ComponentType } from "react";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { titleGlyph, withTone } from "./coverCard";
 import type { ContinueApiItem, ContinueItem } from "./types";
+
+export const groupContinueItems = (
+  continueRecords: ContinueApiItem[],
+): ContinueItem[] =>
+  groupEpubContinueItems(continueRecords, buildContinueItems(continueRecords));
 
 export const buildContinueItems = (
   continueRecords: ContinueApiItem[],
@@ -47,9 +56,10 @@ export const buildContinueItems = (
             ? "Timeline"
             : record.mode === "audiobook_casual"
               ? "Casual"
-              : record.source_type === "comic" && record.mode === "visual_reading"
+              : record.source_type === "comic" &&
+                  record.mode === "visual_reading"
                 ? "Comic"
-              : undefined;
+                : undefined;
 
     const isNormalPodcast =
       record.source_type === "podcast" && record.mode === "podcast_normal";
@@ -58,16 +68,13 @@ export const buildContinueItems = (
         ? "PLAYLIST"
         : record.playback_mode === "channel"
           ? "CHANNEL"
-        : record.playback_mode === "single"
-          ? "SINGLE"
-          : defaultModeBadge
+          : record.playback_mode === "single"
+            ? "SINGLE"
+            : defaultModeBadge
       : defaultModeBadge;
 
     let chapterBadge: string | undefined;
-    if (
-      record.source_type === "epub" &&
-      typeof record.source_id === "string"
-    ) {
+    if (record.source_type === "epub" && typeof record.source_id === "string") {
       const parts = record.source_id.split(":");
       if (parts.length >= 3) {
         const rawIndex = Number(parts[2]);
@@ -80,7 +87,8 @@ export const buildContinueItems = (
     const displayText = getContinueDisplayText(record);
     const subtitle =
       isNormalPodcast &&
-      (record.playback_mode === "playlist" || record.playback_mode === "channel") &&
+      (record.playback_mode === "playlist" ||
+        record.playback_mode === "channel") &&
       record.next_episode_title
         ? `Next: ${record.next_episode_title}`
         : displayText.subtitle;
@@ -89,12 +97,12 @@ export const buildContinueItems = (
         ? "Continue playlist"
         : record.playback_mode === "channel"
           ? "Continue channel"
-        : record.playback_mode === "single"
-          ? "Continue podcast"
-          : "Continue"
+          : record.playback_mode === "single"
+            ? "Continue podcast"
+            : "Continue"
       : "Continue";
 
-    return {
+    const nextItem: ContinueItem = {
       id: record.id,
       title: displayText.title,
       type: typeLabel,
@@ -113,5 +121,7 @@ export const buildContinueItems = (
       sourceCollectionId: record.source_collection_id,
       sourceId: record.source_card_id,
     };
+
+    return applyEpubNextChapterHandoff(record, nextItem);
   });
 };

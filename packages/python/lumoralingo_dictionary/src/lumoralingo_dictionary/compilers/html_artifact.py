@@ -17,6 +17,7 @@ from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
 from lumoralingo_dictionary.artifacts.validation import build_html_coverage_report
 from lumoralingo_dictionary.compilers.local_discovery import find_mdd_paths_for_mdx
 from lumoralingo_dictionary.html import decode_dictionary_definition
+from lumoralingo_dictionary.importers.mdict import iter_mdd_items, iter_mdx_items
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLicense,
@@ -137,7 +138,10 @@ class HtmlArtifactCompiler:
                         break
                     try:
                         record = _normalize_html_record(raw_record)
-                        if wanted_words is not None and record.word.lower() not in wanted_words:
+                        if (
+                            wanted_words is not None
+                            and record.word.lower() not in wanted_words
+                        ):
                             continue
                         if record.word.lower() in seen_words:
                             continue
@@ -218,7 +222,9 @@ class HtmlArtifactCompiler:
         entry_id: int,
         record: HtmlDictionaryRecord,
     ) -> None:
-        html = record.html if isinstance(record.html, str) else record.html.decode("utf-8")
+        html = (
+            record.html if isinstance(record.html, str) else record.html.decode("utf-8")
+        )
         html_payload = html.encode("utf-8")
         source_record_hash = _html_record_hash(record.word, html_payload)
         coverage = build_html_coverage_report(
@@ -398,7 +404,7 @@ class MDXHtmlArtifactCompiler:
         mdd_path: str | Path | None = None,
         mdd_paths: Iterable[str | Path] | None = None,
         sidecar_paths: Iterable[str | Path] | None = None,
-        compiler_version: str = "mdx-html.v1",
+        compiler_version: str = "mdx-html.v2",
         batch_size: int = 1000,
     ):
         self.mdx_path = Path(mdx_path)
@@ -452,9 +458,7 @@ class MDXHtmlArtifactCompiler:
             parser_version="generic-html.v1",
             source_metadata={
                 "mdx_path": str(self.mdx_path),
-                "mdd_paths": [
-                    str(path) for path in self.mdd_paths if path.exists()
-                ],
+                "mdd_paths": [str(path) for path in self.mdd_paths if path.exists()],
                 "sidecar_paths": [
                     str(path) for path in self.sidecar_paths if path.exists()
                 ],
@@ -473,15 +477,7 @@ class MDXHtmlArtifactCompiler:
         )
 
     def _iter_mdx_records(self) -> Iterable[HtmlDictionaryRecord]:
-        try:
-            from readmdict import MDX
-        except ImportError as exc:
-            raise RuntimeError(
-                "readmdict is required for MDX import; run uv sync --extra dictionary"
-            ) from exc
-
-        mdx = MDX(str(self.mdx_path))
-        for key, value in mdx.items():
+        for key, value in iter_mdx_items(self.mdx_path):
             word = _decode_key(key).strip()
             if not word:
                 continue
@@ -495,18 +491,10 @@ class MDXHtmlArtifactCompiler:
             )
 
     def _iter_mdd_resources(self) -> Iterable[HtmlDictionaryResource]:
-        try:
-            from readmdict import MDD
-        except ImportError as exc:
-            raise RuntimeError(
-                "readmdict is required for MDD import; run uv sync --extra dictionary"
-            ) from exc
-
         for mdd_path in self.mdd_paths:
             if not mdd_path.exists():
                 continue
-            mdd = MDD(str(mdd_path))
-            for key, value in mdd.items():
+            for key, value in iter_mdd_items(mdd_path):
                 yield HtmlDictionaryResource(path=key, content=value)
 
     def _iter_sidecar_resources(self) -> Iterable[HtmlDictionaryResource]:
@@ -592,7 +580,9 @@ def _normalize_word_filter(words: Iterable[str] | None) -> set[str] | None:
 
 
 def _html_record_hash(word: str, html_payload: bytes) -> str:
-    return hashlib.sha256(word.lower().encode("utf-8") + b"\0" + html_payload).hexdigest()
+    return hashlib.sha256(
+        word.lower().encode("utf-8") + b"\0" + html_payload
+    ).hexdigest()
 
 
 def _file_fingerprint(path: Path) -> str:

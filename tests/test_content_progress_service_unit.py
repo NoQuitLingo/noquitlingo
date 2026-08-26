@@ -13,10 +13,19 @@ from app.models.content.content_schemas import (
     ContentProgressRequest,
     SourceType,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentProgress,
+    ContentProgressCursor,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.core import content_catalog_service
 from app.services.content.core import content_progress_service as service
 from app.services.content.core.content_progress_service import validate_anchor_for_unit
+from app.services.content.reading.epub_unit_migration import (
+    build_epub_unit_alias_payload,
+)
 
 
 class _EmptyExecuteResult:
@@ -80,7 +89,9 @@ class _FakeUpsertDb:
         raise AssertionError("content progress writes must use conflict-safe upserts")
 
     async def flush(self):
-        raise AssertionError("content progress writes must not rely on read-then-insert")
+        raise AssertionError(
+            "content progress writes must not rely on read-then-insert"
+        )
 
     async def commit(self):
         self.commit_calls += 1
@@ -146,6 +157,7 @@ async def _seed_indexed_unit(
     progress_total: int,
     word_count: int = 0,
     item_detail: dict | None = None,
+    instance_library_book: bool = True,
 ):
     source = ContentSource(
         source_id=content_source_id,
@@ -156,13 +168,22 @@ async def _seed_indexed_unit(
     db_session.add(source)
     await db_session.flush()
 
+    detail = dict(item_detail or {})
+    if (
+        instance_library_book
+        and content_source_id == "builtin:reading:local"
+        and content_source_type == "reading"
+    ):
+        detail.setdefault("local_book_id", item_id)
+        detail.setdefault("source_format", unit_source_type)
+
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
         title=item_title,
         item_type="book" if content_source_type == "reading" else "comic_book",
         status="active",
-        detail_json=item_detail or {},
+        detail_json=detail,
     )
     db_session.add(item)
     await db_session.flush()
@@ -276,6 +297,20 @@ def test_pdf_activity_request_accepts_reading_mode():
     assert request.mode == "reading"
 
 
+def test_youtube_activity_request_is_activity_only():
+    request = ContentActivityRequest(
+        source_type="youtube",
+        source_id="youtube",
+        mode="youtube",
+        local_date=date(2026, 7, 25),
+        active_seconds_delta=60,
+    )
+
+    assert request.source_type == "youtube"
+    assert request.mode == "youtube"
+    assert not hasattr(SourceType, "YOUTUBE")
+
+
 @pytest.mark.asyncio
 async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
     db_session, monkeypatch
@@ -312,6 +347,269 @@ async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 12
     assert metadata.title == "Indexed Chapter"
+
+
+@pytest.mark.asyncio
+async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session):
+    old_unit = {
+        "source_id": "epub:stable-book-id@u2:4",
+        "source_type": "epub",
+        "unit_index": 4,
+        "title": "Legacy Chapter",
+        "progress_unit": "sentence",
+        "progress_total": 100,
+        "detail_json": {
+            "document_path": "Text/a.xhtml",
+            "href": "Text/a.xhtml",
+            "physical_sentence_start": 0,
+            "physical_sentence_end": 100,
+        },
+    }
+    new_units = [
+        {
+            **old_unit,
+            "source_id": "epub:stable-book-id@u6:8",
+            "unit_index": 8,
+            "title": "First Half",
+            "progress_total": 40,
+            "detail_json": {
+                **old_unit["detail_json"],
+                "physical_sentence_end": 40,
+            },
+        },
+        {
+            **old_unit,
+            "source_id": "epub:stable-book-id@u6:9",
+            "unit_index": 9,
+            "title": "Second Half",
+            "progress_total": 60,
+            "detail_json": {
+                **old_unit["detail_json"],
+                "physical_sentence_start": 40,
+            },
+        },
+    ]
+    aliases = build_epub_unit_alias_payload([old_unit], new_units)
+    item, unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u6:9",
+        unit_source_type="epub",
+        unit_index=9,
+        unit_title="Second Half",
+        progress_unit="sentence",
+        progress_total=60,
+        item_detail={
+            "indexed_epub_book_id": "stable-book-id",
+            "epub_unit_aliases": aliases,
+        },
+    )
+    unit.detail_json = new_units[1]["detail_json"]
+    await db_session.commit()
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book-id@u2:4",
+        anchor_index=70,
+    )
+
+    assert metadata.canonical_source_id == "epub:stable-book-id@u6:9"
+    assert metadata.canonical_anchor_index == 30
+    assert metadata.locator_context == {
+        "document_path": "Text/a.xhtml",
+        "href": "Text/a.xhtml",
+        "physical_sentence_start": 40,
+    }
+
+
+@pytest.mark.asyncio
+async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v6_unit(
+    db_session, monkeypatch
+):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u6:4",
+        unit_source_type="epub",
+        unit_index=4,
+        unit_title="Different Chapter",
+        progress_unit="sentence",
+        progress_total=12,
+        item_detail={"indexed_epub_book_id": "stable-book-id"},
+    )
+    await db_session.commit()
+
+    async def _fake_trigger(_scope: str):
+        return None
+
+    monkeypatch.setattr(service, "_trigger_content_index_refresh", _fake_trigger)
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="user-1",
+            source_type="epub",
+            source_id="epub:stable-book-id@u2:4",
+            anchor_index=5,
+        )
+
+    assert exc.value.status_code == 404
+    assert "not ready" in str(exc.value.detail).lower()
+
+
+@pytest.mark.asyncio
+async def test_save_legacy_epub_progress_writes_migrated_v6_anchor_and_locator(
+    db_session, monkeypatch
+):
+    old_unit = {
+        "source_id": "epub:stable-book-id@u2:4",
+        "source_type": "epub",
+        "unit_index": 4,
+        "title": "Legacy Chapter",
+        "progress_unit": "sentence",
+        "progress_total": 100,
+        "detail_json": {
+            "document_path": "Text/a.xhtml",
+            "href": "Text/a.xhtml",
+            "physical_sentence_start": 0,
+            "physical_sentence_end": 100,
+        },
+    }
+    new_unit = {
+        **old_unit,
+        "source_id": "epub:stable-book-id@u6:9",
+        "unit_index": 9,
+        "title": "Second Half",
+        "progress_total": 60,
+        "detail_json": {
+            **old_unit["detail_json"],
+            "physical_sentence_start": 40,
+        },
+    }
+    first_unit = {
+        **old_unit,
+        "source_id": "epub:stable-book-id@u6:8",
+        "unit_index": 8,
+        "title": "First Half",
+        "progress_total": 40,
+        "detail_json": {
+            **old_unit["detail_json"],
+            "physical_sentence_end": 40,
+        },
+    }
+    aliases = build_epub_unit_alias_payload([old_unit], [first_unit, new_unit])
+    _, unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u6:9",
+        unit_source_type="epub",
+        unit_index=9,
+        unit_title="Second Half",
+        progress_unit="sentence",
+        progress_total=60,
+        item_detail={
+            "indexed_epub_book_id": "stable-book-id",
+            "epub_unit_aliases": aliases,
+        },
+    )
+    unit.detail_json = new_unit["detail_json"]
+    await db_session.commit()
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    await service.save_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book-id@u2:4",
+        anchor=ContentAnchor(kind="sentence", index=70),
+    )
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    assert progress is not None
+    assert progress.source_id == "epub:stable-book-id@u6:9"
+    assert progress.anchor_index == 30
+    assert cursor is not None
+    assert cursor.content_id == "epub:stable-book-id@u6:9"
+    assert cursor.locator["sentence_index"] == 30
+    assert cursor.locator["physical_sentence_index"] == 70
+
+
+@pytest.mark.asyncio
+async def test_save_merged_epub_progress_uses_matching_document_span(
+    db_session, monkeypatch
+):
+    _, unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u6:1",
+        unit_source_type="epub",
+        unit_index=1,
+        unit_title="What is Economics?",
+        progress_unit="sentence",
+        progress_total=74,
+        item_detail={"indexed_epub_book_id": "stable-book-id"},
+    )
+    unit.detail_json = {
+        "document_path": "text/part0004_split_000.html",
+        "href": "text/part0004_split_000.html#chapter",
+        "physical_sentence_start": 0,
+        "physical_sentence_end": 74,
+        "document_spans": [
+            {
+                "document_path": "text/part0004_split_000.html",
+                "physical_start": 0,
+                "physical_end": 6,
+                "logical_start": 0,
+                "logical_end": 6,
+            },
+            {
+                "document_path": "text/part0004_split_004.html",
+                "physical_start": 0,
+                "physical_end": 37,
+                "logical_start": 37,
+                "logical_end": 74,
+            },
+        ],
+    }
+    await db_session.commit()
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book-id@u6:1",
+        anchor=ContentAnchor(kind="sentence", index=73),
+    )
+
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    assert cursor is not None
+    assert cursor.locator["document_path"] == "text/part0004_split_004.html"
+    assert cursor.locator["href"] == "text/part0004_split_004.html"
+    assert cursor.locator["physical_sentence_index"] == 36
 
 
 @pytest.mark.asyncio
@@ -376,17 +674,19 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         "resolve_user_accessible_epub_filename",
         _resolve_user_accessible_epub_filename,
     )
-    monkeypatch.setattr(service, "_trigger_content_index_refresh", _trigger_content_index_refresh)
+    monkeypatch.setattr(
+        service, "_trigger_content_index_refresh", _trigger_content_index_refresh
+    )
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
 
     metadata = await service.resolve_content_unit_progress_metadata(
         db_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book:0",
+        source_id="epub:huge-book@u8:0",
     )
 
-    assert metadata.canonical_source_id == "epub:huge-book:0"
+    assert metadata.canonical_source_id == "epub:huge-book@u8:0"
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 3
     assert metadata.title == "Huge Chapter"
@@ -552,7 +852,6 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
         updated_at=None,
     )
     db = _FakeUpsertDb(row)
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -566,18 +865,9 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -590,7 +880,6 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
     assert "is_completed" in sql
     assert "completed_at" in sql
-    assert enqueued == []
 
 
 @pytest.mark.asyncio
@@ -679,6 +968,7 @@ async def test_resolve_epub_unit_metadata_rejects_unverifiable_local_cache(
         progress_unit="sentence",
         progress_total=10,
         item_detail={"epub_filename": "local-cache/legacy-book.epub"},
+        instance_library_book=False,
     )
     await db_session.commit()
     monkeypatch.setattr(service, "EpubProvider", _provider_boom, raising=False)
@@ -830,14 +1120,25 @@ async def test_resolve_epub_unit_metadata_rejects_inaccessible_source(db_session
 
 
 @pytest.mark.asyncio
-async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
-    db = _FakeWriteDb()
+async def test_record_content_activity_preserves_requested_id_and_uses_canonical_progress(
+    monkeypatch,
+):
+    requested_source_id = "epub:0123456789abcdef@u2:4"
+    canonical_source_id = "epub:0123456789abcdef@u6:9"
+    row = SimpleNamespace(
+        active_seconds=30,
+        source_id=requested_source_id,
+        word_counted_total=0,
+        word_counted_anchor_index=None,
+    )
+    db = _FakeActivityWordCountDb(row, scalar_values=[600])
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
-            canonical_source_id="epub:stable-book:2",
+            canonical_source_id=canonical_source_id,
             progress_unit="sentence",
-            total=12,
+            total=60,
+            canonical_anchor_index=30,
         )
 
     class _CacheService:
@@ -851,16 +1152,32 @@ async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
         cast(Any, db),
         user_id="user-1",
         source_type="epub",
-        source_id="epub:filename-alias:2",
+        source_id=requested_source_id,
         mode="reading",
         local_date=date(2026, 4, 30),
         active_seconds_delta=30,
+        anchor=ContentAnchor(kind="sentence", index=70),
     )
 
     assert db.commit_calls == 1
-    assert activity.source_id == "epub:stable-book:2"
-    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
-    assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
+    assert activity.source_id == requested_source_id
+    compiled = [(stmt, _compiled_postgres_sql(stmt)) for stmt in db.statements]
+    activity_stmt = next(
+        stmt for stmt, sql in compiled if "INSERT INTO content_activity_daily" in sql
+    )
+    progress_stmt = next(
+        stmt for stmt, sql in compiled if "INSERT INTO content_progress" in sql
+    )
+    activity_params = activity_stmt.compile(dialect=postgresql.dialect()).params
+    progress_params = progress_stmt.compile(dialect=postgresql.dialect()).params
+    assert activity_params["source_id"] == requested_source_id
+    assert progress_params["source_id"] == canonical_source_id
+    assert progress_params["anchor_index"] == 30
+    sql = "\n".join(sql for _, sql in compiled)
+    assert (
+        "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date"
+        in sql
+    )
 
 
 @pytest.mark.asyncio
@@ -931,7 +1248,9 @@ async def test_save_epub_content_progress_syncs_cursor_for_continue_cards(monkey
             return 1
 
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
-    monkeypatch.setattr(service, "upsert_progress_cursor", _upsert_progress_cursor, raising=False)
+    monkeypatch.setattr(
+        service, "upsert_progress_cursor", _upsert_progress_cursor, raising=False
+    )
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
 
     await service.save_content_progress(
@@ -1051,7 +1370,6 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
         updated_at=None,
     )
     db = _FakeUpsertDb(row)
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -1065,18 +1383,9 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -1086,7 +1395,7 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
         anchor=ContentAnchor(kind="page", index=4),
     )
 
-    assert enqueued == []
+    assert db.commit_calls == 1
 
 
 @pytest.mark.asyncio
@@ -1221,6 +1530,74 @@ async def test_save_epub_content_progress_keeps_continue_cursor_at_max(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_record_youtube_activity_skips_content_metadata(monkeypatch):
+    row = SimpleNamespace(
+        source_type="youtube",
+        source_id="youtube",
+        mode="youtube",
+        active_seconds=60,
+        word_count_delta=0,
+    )
+    db = _FakeUpsertDb(row)
+    bumped = []
+
+    async def _resolve(*_args, **_kwargs):
+        raise AssertionError("YouTube activity must not resolve content metadata")
+
+    class _CacheService:
+        async def bump_version_throttled(self, *args, **kwargs):
+            bumped.append((args, kwargs))
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    activity = await service.record_content_activity(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="youtube",
+        source_id="youtube",
+        mode="youtube",
+        local_date=date(2026, 7, 25),
+        active_seconds_delta=60,
+    )
+
+    assert activity is row
+    assert row.word_count_delta == 0
+    assert len(db.statements) == 1
+    assert db.commit_calls == 1
+    assert bumped == [(("stats", "user-1", 30), {})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("source_type", "source_id", "mode", "anchor"),
+    [
+        ("youtube", "youtube", "reading", None),
+        ("epub", "epub:book:0", "youtube", None),
+        ("youtube", "video-id", "youtube", None),
+        ("youtube", "youtube", "youtube", ContentAnchor(kind="sentence", index=0)),
+    ],
+)
+async def test_record_youtube_activity_rejects_invalid_identity_matrix(
+    source_type, source_id, mode, anchor
+):
+    with pytest.raises(HTTPException) as exc:
+        await service.record_content_activity(
+            cast(Any, _FakeWriteDb()),
+            user_id="user-1",
+            source_type=source_type,
+            source_id=source_id,
+            mode=mode,
+            local_date=date(2026, 7, 25),
+            active_seconds_delta=60,
+            anchor=anchor,
+        )
+
+    assert exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
 async def test_record_content_activity_uses_conflict_safe_increment(monkeypatch):
     row = SimpleNamespace(active_seconds=42)
     db = _FakeUpsertDb(row)
@@ -1250,7 +1627,10 @@ async def test_record_content_activity_uses_conflict_safe_increment(monkeypatch)
     )
 
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
-    assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
+    assert (
+        "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date"
+        in sql
+    )
     assert "active_seconds = (content_activity_daily.active_seconds +" in sql
     assert db.commit_calls == 1
 
@@ -1344,9 +1724,8 @@ async def test_record_content_activity_does_not_recount_same_anchor(db_session):
 
 
 @pytest.mark.asyncio
-async def test_save_content_progress_enqueues_review_with_readable_title(monkeypatch):
+async def test_save_content_progress_does_not_enroll_reading_review(monkeypatch):
     db = _FakeWriteDb()
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -1360,18 +1739,9 @@ async def test_save_content_progress_enqueues_review_with_readable_title(monkeyp
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -1381,7 +1751,8 @@ async def test_save_content_progress_enqueues_review_with_readable_title(monkeyp
         anchor=ContentAnchor(kind="sentence", index=4),
     )
 
-    assert enqueued[0]["title"] == "Chapter One"
+    assert db.commit_calls == 1
+    assert not hasattr(service, "content_review_service")
 
 
 @pytest.mark.asyncio
@@ -1389,7 +1760,6 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
     monkeypatch,
 ):
     db = _FakeWriteDb()
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -1403,18 +1773,9 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -1424,4 +1785,116 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
         anchor=ContentAnchor(kind="page", index=0),
     )
 
-    assert enqueued == []
+    assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_instance_book_metadata_is_shared_while_progress_rows_stay_private(
+    db_session,
+):
+    item, _unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="shared-book.epub",
+        item_title="Shared Book",
+        unit_source_id="epub:shared-book:0",
+        unit_source_type="epub",
+        unit_index=0,
+        unit_title="Chapter One",
+        progress_unit="sentence",
+        progress_total=20,
+        item_detail={
+            "indexed_epub_book_id": "shared-book",
+            "owner_user_id": "owner-user",
+        },
+    )
+    await db_session.flush()
+
+    owner_metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="owner-user",
+        source_type="epub",
+        source_id="epub:shared-book:0",
+    )
+    other_metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="other-user",
+        source_type="epub",
+        source_id="epub:shared-book:0",
+    )
+    db_session.add_all(
+        [
+            ContentProgress(
+                user_id="owner-user",
+                source_type="epub",
+                source_id="epub:shared-book:0",
+                anchor_kind="sentence",
+                anchor_index=3,
+            ),
+            ContentProgress(
+                user_id="other-user",
+                source_type="epub",
+                source_id="epub:shared-book:0",
+                anchor_kind="sentence",
+                anchor_index=9,
+            ),
+        ]
+    )
+    await db_session.flush()
+    owner_progress = await db_session.scalar(
+        select(ContentProgress).where(
+            ContentProgress.user_id == "owner-user",
+            ContentProgress.source_id == "epub:shared-book:0",
+        )
+    )
+    other_progress = await db_session.scalar(
+        select(ContentProgress).where(
+            ContentProgress.user_id == "other-user",
+            ContentProgress.source_id == "epub:shared-book:0",
+        )
+    )
+
+    assert item.detail_json["owner_user_id"] == "owner-user"
+    assert owner_metadata == other_metadata
+    assert owner_progress.anchor_index == 3
+    assert other_progress.anchor_index == 9
+
+
+@pytest.mark.asyncio
+async def test_plain_text_progress_metadata_remains_owner_private(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="private-notes",
+        item_title="Private Notes",
+        unit_source_id="plain_text:private-notes:0",
+        unit_source_type="plain_text",
+        unit_index=0,
+        unit_title="Private Notes",
+        progress_unit="sentence",
+        progress_total=2,
+        item_detail={
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+        instance_library_book=False,
+    )
+    await db_session.flush()
+
+    owner_metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="owner-user",
+        source_type="plain_text",
+        source_id="plain_text:private-notes:0",
+    )
+    assert owner_metadata.title == "Private Notes"
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="other-user",
+            source_type="plain_text",
+            source_id="plain_text:private-notes:0",
+        )
+    assert exc.value.status_code == 404

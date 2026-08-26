@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -15,6 +22,10 @@ test("ui-tokens package exposes token validation scripts", async () => {
     await readFile(new URL("../../package.json", import.meta.url), "utf8"),
   );
 
+  assert.equal(
+    packageJson.scripts["test:tokens"],
+    "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
+  );
   assert.equal(
     packageJson.scripts["tokens:validate"],
     "node ./scripts/validate.mjs",
@@ -111,7 +122,17 @@ test("root package exposes design-token guard scripts", async () => {
     packageJson.scripts["tokens:build"],
     "pnpm --filter @lumoralingo/ui-tokens tokens:build",
   );
-  assert.match(packageJson.scripts["test:ci"], /lint:design-system/);
+  assert.equal(packageJson.scripts.test, "node scripts/run-turbo-tests.mjs");
+  assert.equal(packageJson.scripts["test:ci"], "node scripts/run-test-ci.mjs");
+  assert.equal(
+    packageJson.scripts["test:ci:full"],
+    "node scripts/run-test-ci.mjs --full",
+  );
+  const testCiScript = await readFile(
+    new URL("../../../../scripts/run-test-ci.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(testCiScript, /lint:design-system/);
   assert.match(packageJson.scripts["lint:design-system"], /tokens:validate/);
   assert.match(
     packageJson.scripts["lint:design-system"],
@@ -154,7 +175,10 @@ test("ui-tokens package includes Style Dictionary pipeline files", async () => {
   ];
 
   for (const file of requiredConfigFiles) {
-    const source = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+    const source = await readFile(
+      new URL(`../../${file}`, import.meta.url),
+      "utf8",
+    );
     assert.match(source, /export/);
   }
 });
@@ -316,7 +340,10 @@ test("leaf com.lumoralingo extensions override group-level metadata", async () =
       "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
   );
 
-  assert.equal(overriddenToken.extensions["com.lumoralingo"].visibility, "engineering");
+  assert.equal(
+    overriddenToken.extensions["com.lumoralingo"].visibility,
+    "engineering",
+  );
   assert.equal(overriddenToken.extensions["com.lumoralingo"].opacity, 0.3);
 
   await rm(root, { recursive: true, force: true });
@@ -370,7 +397,7 @@ test("token validation rejects component aliases to primitive color ramps", asyn
     color: {
       brand: {
         primary: {
-          "500": token("#111827", "color"),
+          500: token("#111827", "color"),
         },
       },
     },
@@ -480,29 +507,73 @@ test("token loading rejects duplicate token paths", async () => {
 test("semantic neutral-facing colors alias the single neutral ramp", async () => {
   const model = await loadTokenModel();
 
-  assert.equal(model.byName.has(["color", "palette", "slate", "50"].join(".")), false);
-  assert.equal(model.byName.get("color.surface.canvas")?.value, "{color.neutral.100}");
-  assert.equal(model.byName.get("color.surface.subtle")?.value, "{color.neutral.150}");
-  assert.equal(model.byName.get("color.surface.card")?.value, "{color.neutral.50}");
-  assert.equal(model.byName.get("color.surface.inverse")?.value, "{color.neutral.950}");
-  assert.equal(model.byName.get("color.text.primary")?.value, "{color.neutral.900}");
-  assert.equal(model.byName.get("color.text.secondary")?.value, "{color.neutral.700}");
-  assert.equal(model.byName.get("color.text.muted")?.value, "{color.neutral.600}");
-  assert.equal(model.byName.get("color.border.default")?.value, "{color.neutral.250}");
-  assert.equal(model.byName.get("color.border.subtle")?.value, "{color.neutral.200}");
-  assert.equal(model.byName.get("color.border.hover")?.value, "{color.neutral.900}");
+  assert.equal(
+    model.byName.has(["color", "palette", "slate", "50"].join(".")),
+    false,
+  );
+  assert.equal(
+    model.byName.get("color.surface.canvas")?.value,
+    "{color.neutral.100}",
+  );
+  assert.equal(
+    model.byName.get("color.surface.subtle")?.value,
+    "{color.neutral.150}",
+  );
+  assert.equal(
+    model.byName.get("color.surface.card")?.value,
+    "{color.neutral.50}",
+  );
+  assert.equal(
+    model.byName.get("color.surface.inverse")?.value,
+    "{color.neutral.950}",
+  );
+  assert.equal(
+    model.byName.get("color.text.primary")?.value,
+    "{color.neutral.900}",
+  );
+  assert.equal(
+    model.byName.get("color.text.secondary")?.value,
+    "{color.neutral.700}",
+  );
+  assert.equal(
+    model.byName.get("color.text.muted")?.value,
+    "{color.neutral.600}",
+  );
+  assert.equal(
+    model.byName.get("color.border.default")?.value,
+    "{color.neutral.250}",
+  );
+  assert.equal(
+    model.byName.get("color.border.subtle")?.value,
+    "{color.neutral.200}",
+  );
+  assert.equal(
+    model.byName.get("color.border.hover")?.value,
+    "{color.neutral.900}",
+  );
 });
 
 test("semantic color taxonomy uses V2 namespaces", async () => {
   const model = await loadTokenModel();
   const paths = new Set(model.tokens.map((entry) => entry.path.join(".")));
 
-  const removedNamespaces = ["bg", "accent", "semantic", "study", "chart", "neon"];
+  const removedNamespaces = [
+    "bg",
+    "accent",
+    "semantic",
+    "study",
+    "chart",
+    "neon",
+  ];
   for (const path of paths) {
     for (const namespace of removedNamespaces) {
       assert.equal(path.startsWith(`color.${namespace}.`), false, path);
     }
-    assert.equal(path.startsWith(`${["color", "palette"].join(".")}.`), false, path);
+    assert.equal(
+      path.startsWith(`${["color", "palette"].join(".")}.`),
+      false,
+      path,
+    );
     assert.equal(path.startsWith("glass."), false, path);
     assert.equal(path.startsWith("surface.1"), false, path);
     assert.equal(path.startsWith("surface.2"), false, path);
@@ -532,6 +603,7 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
     "color.learning.grammar.past",
     "color.data.series.1",
     "color.data.series.8",
+    "color.data.studyTime.youtube",
     "color.data.heatmap.5",
     "color.category.reading.bg",
     "color.category.voice.bg",
@@ -540,13 +612,14 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
   }
 });
 
-test("study-time colors keep seven activity series visually distinct", async () => {
+test("study-time colors keep eight activity series visually distinct", async () => {
   const model = await loadTokenModel();
   const generatedFiles = buildGeneratedFiles(model);
   const expectedStudyTimeColors = [
     ["reading", "{color.hue.yellow.500}", "#eab308", "studyTimeReading"],
     ["sentence", "{color.hue.okabeIto.green}", "#009e73", "studyTimeSentence"],
     ["visual", "{color.hue.okabeIto.vermillion}", "#d55e00", "studyTimeVisual"],
+    ["youtube", "{color.hue.red.500}", "#ef4444", "studyTimeYoutube"],
     ["voice", "{color.hue.okabeIto.purple}", "#cc79a7", "studyTimeVoice"],
     ["review", "{color.neutral.700}", "#4b5563", "studyTimeReview"],
     ["podcast", "{color.hue.okabeIto.skyBlue}", "#56b4e9", "studyTimePodcast"],
@@ -559,7 +632,10 @@ test("study-time colors keep seven activity series visually distinct", async () 
   ];
 
   for (const [series, alias, hex, rnName] of expectedStudyTimeColors) {
-    assert.equal(model.byName.get(`color.data.studyTime.${series}`)?.value, alias);
+    assert.equal(
+      model.byName.get(`color.data.studyTime.${series}`)?.value,
+      alias,
+    );
     assert.match(
       generatedFiles.get("css/variables.css"),
       new RegExp(`--color-data-studyTime-${series}: ${hex};`),
@@ -570,8 +646,13 @@ test("study-time colors keep seven activity series visually distinct", async () 
     );
   }
 
-  assert.equal(new Set(expectedStudyTimeColors.map(([, , hex]) => hex)).size, 7);
+  assert.equal(
+    new Set(expectedStudyTimeColors.map(([, , hex]) => hex)).size,
+    8,
+  );
   assert.ok(rgbDistance("#eab308", "#d55e00") >= 80);
+  const visualYoutubeDistance = rgbDistance("#d55e00", "#ef4444");
+  assert.ok(visualYoutubeDistance >= 60 && visualYoutubeDistance <= 100);
   for (const [series, , hex] of expectedStudyTimeColors) {
     if (series !== "review") {
       assert.ok(rgbDistance("#4b5563", hex) >= 80, series);
@@ -636,7 +717,10 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     /--color-neutral-50: #f9fafb;/,
   );
   assert.doesNotMatch(generatedFiles.get("css/variables.css"), /--glass-/);
-  assert.doesNotMatch(generatedFiles.get("css/variables.css"), /--surface-[12]/);
+  assert.doesNotMatch(
+    generatedFiles.get("css/variables.css"),
+    /--surface-[12]/,
+  );
   assert.doesNotMatch(
     generatedFiles.get("docs/tokens.table.json"),
     /color\.palette\.slate/,
@@ -682,7 +766,10 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /learning/);
   assert.match(generatedFiles.get("rn/index.js"), /overlay/);
   assert.match(generatedFiles.get("rn/index.js"), /strong/);
-  assert.doesNotMatch(generatedFiles.get("rn/index.js"), /overlay:\s*{[^}]*black/);
+  assert.doesNotMatch(
+    generatedFiles.get("rn/index.js"),
+    /overlay:\s*{[^}]*black/,
+  );
   assert.match(generatedFiles.get("rn/index.js"), /focus/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /readonly focus/);
   assert.match(generatedFiles.get("rn/index.js"), /brand/);
@@ -771,7 +858,8 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.equal(
     docsRows.find(
       (row) =>
-        row.path === "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
+        row.path ===
+        "engineering.nativeWindFallbacks.primarySoft.backgroundColor",
     )?.layer,
     "engineering",
   );
@@ -837,7 +925,8 @@ function hexToRgb(hex) {
 
 async function createFixtureTokenRoot(options = {}) {
   const root = await mkdtemp(join(tmpdir(), "lumoralingo-ui-tokens-"));
-  const componentCardValue = options.componentCardValue ?? "{color.surface.card}";
+  const componentCardValue =
+    options.componentCardValue ?? "{color.surface.card}";
   const semanticSuccessValue =
     options.semanticSuccessValue ?? "{color.core.black}";
   const spacingValue = options.spacingValue ?? "4px";

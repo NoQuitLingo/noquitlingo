@@ -11,7 +11,13 @@ describe("pdfBridge", () => {
   it("accepts valid reader messages for the active source", () => {
     expect(
       parsePdfReaderBridgeMessage(
-        JSON.stringify({ type: "TEXT_SELECTED", sourceId: "pdf:item:0", pageIndex: 1, text: "word", rects: [{ left: 1, top: 2, width: 3, height: 4 }] }),
+        JSON.stringify({
+          type: "TEXT_SELECTED",
+          sourceId: "pdf:item:0",
+          pageIndex: 1,
+          text: "word",
+          rects: [{ left: 1, top: 2, width: 3, height: 4 }],
+        }),
         "pdf:item:0",
       ),
     ).toEqual({
@@ -25,8 +31,28 @@ describe("pdfBridge", () => {
 
   it("rejects malformed or cross-source reader messages", () => {
     expect(parsePdfReaderBridgeMessage("not-json", "pdf:item:0")).toBeNull();
-    expect(parsePdfReaderBridgeMessage(JSON.stringify({ type: "PAGE_CHANGED", sourceId: "pdf:other:0", pageIndex: 1 }), "pdf:item:0")).toBeNull();
-    expect(parsePdfReaderBridgeMessage(JSON.stringify({ type: "TEXT_SELECTED", sourceId: "pdf:item:0", pageIndex: 1, text: "word", rects: [{ left: "1" }] }), "pdf:item:0")).toBeNull();
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "PAGE_CHANGED",
+          sourceId: "pdf:other:0",
+          pageIndex: 1,
+        }),
+        "pdf:item:0",
+      ),
+    ).toBeNull();
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "TEXT_SELECTED",
+          sourceId: "pdf:item:0",
+          pageIndex: 1,
+          text: "word",
+          rects: [{ left: "1" }],
+        }),
+        "pdf:item:0",
+      ),
+    ).toBeNull();
   });
 
   it("accepts diagnostics messages for the active source without selected text", () => {
@@ -79,6 +105,7 @@ describe("pdfBridge", () => {
       contextText: "The opaque panel blocks light.",
       sourceType: "pdf",
       sourceId: "pdf:item:0",
+      pageIndex: 2,
     });
 
     expect(
@@ -106,10 +133,27 @@ describe("pdfBridge", () => {
     const readerUrl = "http://192.168.0.101:5173/mobile-pdf/local-book-1";
 
     expect(isAllowedPdfReaderUrl(readerUrl, readerUrl)).toBe(true);
-    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173/mobile-pdf/local-book-1#page=3", readerUrl)).toBe(true);
-    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173/mobile-pdf/local-book-2", readerUrl)).toBe(false);
-    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173/settings", readerUrl)).toBe(false);
-    expect(isAllowedPdfReaderUrl("https://evil.example/mobile-pdf/local-book-1", readerUrl)).toBe(false);
+    expect(
+      isAllowedPdfReaderUrl(
+        "http://192.168.0.101:5173/mobile-pdf/local-book-1#page=3",
+        readerUrl,
+      ),
+    ).toBe(true);
+    expect(
+      isAllowedPdfReaderUrl(
+        "http://192.168.0.101:5173/mobile-pdf/local-book-2",
+        readerUrl,
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedPdfReaderUrl("http://192.168.0.101:5173/settings", readerUrl),
+    ).toBe(false);
+    expect(
+      isAllowedPdfReaderUrl(
+        "https://evil.example/mobile-pdf/local-book-1",
+        readerUrl,
+      ),
+    ).toBe(false);
     expect(isAllowedPdfReaderUrl("not a url", readerUrl)).toBe(false);
   });
 });

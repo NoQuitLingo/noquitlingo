@@ -1,70 +1,82 @@
-"""
-Review System API Router for SM-2 based spaced repetition.
-Endpoints for managing review queue, completing reviews, and memory curve statistics.
+"""Sentence Review API.
+
+SentenceReview owns sentence identity, enrollment evidence, and product actions.
+Shared Scheduling is the only owner of due time and FSRS state.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps.auth import get_current_user_id
 from app.core.datetime_utils import utc_now
 from app.core.db import get_db
-from app.models.orm import ReviewItem, ReviewLog, SourceItem, SourceItemUnit
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CompleteReviewResponse,
+    CorrectReviewRequest,
     CreateReviewRequest,
     CreateReviewResponse,
-    MemoryCurveDebugResponse,
-    MemoryCurvePoint,
-    MemoryCurveResponse,
     ReviewContextResponse,
     ReviewQueueItem,
     ReviewQueueResponse,
-    ReviewScheduleResponse,
 )
-from app.api.deps.auth import get_current_user_id
-from app.services.core.cache_service import cache_service
-from app.services.core.log_collector import log_collector, LogLevel, LogCategory
-from app.services.core.log_collector import LogSource
-from app.services.learning.review_service import (
-    build_memory_curve_debug,
-    build_review_schedule_debug,
-    calculate_sm2,
-    calculate_theoretical_retention,
+from app.models.orm import (
+    ReviewSchedule,
+    ReviewTransition,
+    SentenceReviewItem,
+    SourceItem,
+    SourceItemUnit,
 )
-from app.services.learning import review_command_service
-from app.services.core.source_id import parse_epub_source_id
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
 )
-from app.services.desktop_local_mutation_service import (
-    record_desktop_local_mutation_if_enabled,
+from app.services.core.cache_service import cache_service
+from app.services.core.log_collector import (
+    LogCategory,
+    LogLevel,
+    LogSource,
+    log_collector,
+)
+from app.services.core.source_id import get_source_type, parse_epub_source_id
+from app.services.learning import review_command_service
+from app.services.learning.review_projection_service import (
+    project_review_items_for_user,
+)
+from app.services.learning.review_scheduling_service import (
+    ScheduleInactiveError,
+    ScheduleNotDueError,
+    ScheduleNotFoundError,
+    TransitionNotFoundError,
+    TransitionNotLatestError,
 )
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
 
-def _apply_review_queue_availability_filters(stmt):
+def _apply_review_queue_availability_filters(statement):
     readable_epub_unit_exists = exists(
         select(SourceItemUnit.id).where(
-            SourceItemUnit.source_id == ReviewItem.source_id,
+            SourceItemUnit.source_id == SentenceReviewItem.source_id,
             SourceItemUnit.source_type == "epub",
             SourceItemUnit.status == "active",
             SourceItemUnit.progress_unit == "sentence",
             SourceItemUnit.progress_total > 0,
         )
     )
-    return stmt.where(
+    return statement.where(
         or_(
-            ~ReviewItem.source_id.like("epub:%"),
+            ~SentenceReviewItem.source_id.like("epub:%"),
             readable_epub_unit_exists,
         )
     )
 
 
-async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, dict]:
+async def _review_source_metadata_by_id(
+    db: AsyncSession,
+    items: list[SentenceReviewItem],
+) -> dict[str, dict]:
     source_ids = sorted({item.source_id for item in items if item.source_id})
     if not source_ids:
         return {}
@@ -72,6 +84,7 @@ async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, di
     result = await db.execute(
         select(
             SourceItemUnit.source_id,
+            SourceItemUnit.source_type,
             SourceItemUnit.title.label("chapter_title"),
             SourceItem,
         )
@@ -84,6 +97,7 @@ async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, di
         source_item = row.SourceItem
         cover = build_shelf_cover_resource(source_item, include_cover=True)
         metadata_by_source_id[row.source_id] = {
+            "source_type": row.source_type,
             "source_title": source_item.title,
             "chapter_title": row.chapter_title,
             "cover_url": (cover.image_url if cover else None)
@@ -92,35 +106,37 @@ async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, di
     return metadata_by_source_id
 
 
-# ============================================================
-# API Endpoints
-# ============================================================
+def _build_review_queue_item(
+    item: SentenceReviewItem,
+    highlighted_items: list[str],
+    metadata: dict | None = None,
+) -> ReviewQueueItem:
+    metadata = metadata or {}
+    return ReviewQueueItem(
+        id=item.id,
+        source_id=item.source_id,
+        source_type=metadata.get("source_type")
+        or get_source_type(item.source_id, default="unknown"),
+        sentence_index=item.sentence_index,
+        sentence_text=item.sentence_text,
+        source_title=metadata.get("source_title"),
+        chapter_title=metadata.get("chapter_title"),
+        cover_url=metadata.get("cover_url"),
+        highlighted_items=highlighted_items,
+        difficulty_type=item.difficulty_type,
+        due_at=item.schedule.due_at,
+        enrolled_at=item.enrolled_at,
+        is_first_review=item.schedule.last_review_at is None,
+    )
 
 
-@router.get("/debug/schedule", response_model=ReviewScheduleResponse)
-async def get_review_schedule_debug(
-    days: int = 14,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Get detailed review schedule for debugging purposes.
-    Returns items grouped by date (YYYY-MM-DD), including logic trace.
-    """
-    return await build_review_schedule_debug(db=db, user_id=user_id, days=days)
-
-
-@router.get("/debug/memory-curve", response_model=MemoryCurveDebugResponse)
-async def get_memory_curve_debug(
-    user_id: str = Depends(get_current_user_id),
-    limit: int = 100,
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Get detailed debug info for memory curve analysis.
-    Shows ReviewLog data, interval distribution, and bucket statistics.
-    """
-    return await build_memory_curve_debug(db=db, user_id=user_id, limit=limit)
+def _active_items_statement(user_id: str):
+    return (
+        select(SentenceReviewItem)
+        .join(ReviewSchedule, ReviewSchedule.id == SentenceReviewItem.schedule_id)
+        .where(SentenceReviewItem.user_id == user_id)
+        .where(ReviewSchedule.status == "active")
+    )
 
 
 @router.get("/context/{item_id}", response_model=ReviewContextResponse)
@@ -129,86 +145,65 @@ async def get_review_context(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Get context (surrounding sentences) for a review item.
-    Resolves the source content via ContentService.
-    """
-    # 1. Get Review Item
-    stmt = (
-        select(ReviewItem)
-        .where(ReviewItem.id == item_id)
-        .where(ReviewItem.user_id == user_id)
-    )
-    result = await db.execute(stmt)
-    item = result.scalar_one_or_none()
-
-    if not item:
-        raise HTTPException(status_code=404, detail="Review item not found")
+    item = (
+        await db.execute(
+            select(SentenceReviewItem)
+            .where(SentenceReviewItem.id == item_id)
+            .where(SentenceReviewItem.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Sentence Review item not found")
 
     parsed_epub = parse_epub_source_id(item.source_id)
     if not parsed_epub:
         return ReviewContextResponse(target_sentence=item.sentence_text)
 
     try:
-        from app.services.content.core.content_service import content_service
         from app.models.content.content_schemas import BlockType, SourceType
+        from app.services.content.core.content_service import content_service
 
         filename, chapter_index = parsed_epub
-
         bundle = await content_service.get_content(
             source_type=SourceType.EPUB,
             filename=filename,
             chapter_index=chapter_index,
         )
-
-        # Flatten sentences from blocks
-        all_sentences = []
+        all_sentences: list[str] = []
         for block in bundle.blocks:
             if block.type == BlockType.PARAGRAPH:
                 all_sentences.extend(block.sentences)
 
-        # 4. Find Target and Neighbors
-        # Use stored index if valid
-        target_idx = item.sentence_index
-
-        # Verify index points to correct sentence (handle content updates)
-        if 0 <= target_idx < len(all_sentences):
-            # Fuzzy check or exact check? Let's trust index first, but verify length
-            pass
-        else:
-            # Fallback: find by text
+        target_index = item.sentence_index
+        if not 0 <= target_index < len(all_sentences):
             try:
-                target_idx = all_sentences.index(item.sentence_text)
+                target_index = all_sentences.index(item.sentence_text)
             except ValueError:
-                # Text mismatch (maybe cleaned?), return just target
                 return ReviewContextResponse(
-                    target_sentence=item.sentence_text, source_title=bundle.title
+                    target_sentence=item.sentence_text,
+                    source_title=bundle.title,
                 )
 
-        # 5. Extract Context
-        prev_sent = all_sentences[target_idx - 1] if target_idx > 0 else None
-        next_sent = (
-            all_sentences[target_idx + 1]
-            if target_idx < len(all_sentences) - 1
-            else None
-        )
-
         return ReviewContextResponse(
-            previous_sentence=prev_sent,
+            previous_sentence=(
+                all_sentences[target_index - 1] if target_index > 0 else None
+            ),
             target_sentence=item.sentence_text,
-            next_sentence=next_sent,
+            next_sentence=(
+                all_sentences[target_index + 1]
+                if target_index < len(all_sentences) - 1
+                else None
+            ),
             source_title=bundle.metadata.get("filename", "epub"),
             chapter_title=bundle.title,
         )
-
-    except Exception as e:
+    except Exception as exc:
         log_collector.log(
-            f"Error fetching context: {e}",
+            f"Sentence Review context resolution failed for item={item.id}: {exc}",
             level=LogLevel.WARN,
             category=LogCategory.GENERAL,
             source=LogSource.BACKEND,
         )
-        # Graceful fallback
         return ReviewContextResponse(target_sentence=item.sentence_text)
 
 
@@ -218,57 +213,31 @@ async def get_review_queue(
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
 ):
-    """Get review items that are due for review (next_review_at <= now)."""
-    now = utc_now()
-
-    stmt = (
-        select(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.next_review_at <= now)
+    statement = _active_items_statement(user_id).where(
+        ReviewSchedule.due_at <= utc_now()
     )
-    stmt = _apply_review_queue_availability_filters(stmt).order_by(
-        ReviewItem.next_review_at.asc()
-    ).limit(limit)
-
-    result = await db.execute(stmt)
-    items = result.scalars().all()
-    source_metadata = await _review_source_metadata_by_id(db, items)
-
-    # Get total count of due items
-    count_stmt = (
-        select(func.count())
-        .select_from(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.next_review_at <= now)
+    statement = _apply_review_queue_availability_filters(statement).order_by(
+        ReviewSchedule.due_at.asc(),
+        SentenceReviewItem.id.asc(),
     )
-    count_stmt = _apply_review_queue_availability_filters(count_stmt)
-    count_result = await db.execute(count_stmt)
-    total_count = count_result.scalar() or 0
-
+    items = list((await db.scalars(statement)).all())
+    projected = await project_review_items_for_user(db, user_id, items)
+    eligible = [pair for pair in projected if pair[1].queue_eligible]
+    visible = eligible[: max(0, limit)]
+    metadata = await _review_source_metadata_by_id(
+        db,
+        [item for item, _projection in visible],
+    )
     return ReviewQueueResponse(
         items=[
-            ReviewQueueItem(
-                id=item.id,
-                source_id=item.source_id,
-                sentence_index=item.sentence_index,
-                sentence_text=item.sentence_text,
-                source_title=source_metadata.get(item.source_id, {}).get(
-                    "source_title"
-                ),
-                chapter_title=source_metadata.get(item.source_id, {}).get(
-                    "chapter_title"
-                ),
-                cover_url=source_metadata.get(item.source_id, {}).get("cover_url"),
-                highlighted_items=item.highlighted_items or [],
-                difficulty_type=item.difficulty_type,
-                interval_days=item.interval_days,
-                repetition=item.repetition,
-                next_review_at=item.next_review_at.isoformat(),
-                created_at=item.created_at.isoformat(),
+            _build_review_queue_item(
+                item,
+                projection.highlighted_items,
+                metadata.get(item.source_id),
             )
-            for item in items
+            for item, projection in visible
         ],
-        count=total_count,
+        count=len(eligible),
     )
 
 
@@ -278,79 +247,39 @@ async def get_random_review(
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
 ):
-    """Get random review items for extra practice (does not affect SM-2 schedule)."""
-    # Use random ordering
-    stmt = (
-        select(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .order_by(func.random())
-        .limit(limit)
+    statement = _apply_review_queue_availability_filters(
+        _active_items_statement(user_id)
+    ).order_by(func.random())
+    items = list((await db.scalars(statement)).all())
+    projected = await project_review_items_for_user(db, user_id, items)
+    visible = [pair for pair in projected if pair[1].queue_eligible][: max(0, limit)]
+    metadata = await _review_source_metadata_by_id(
+        db,
+        [item for item, _projection in visible],
     )
-
-    result = await db.execute(stmt)
-    items = result.scalars().all()
-
     return ReviewQueueResponse(
         items=[
-            ReviewQueueItem(
-                id=item.id,
-                source_id=item.source_id,
-                sentence_index=item.sentence_index,
-                sentence_text=item.sentence_text,
-                highlighted_items=item.highlighted_items or [],
-                difficulty_type=item.difficulty_type,
-                interval_days=item.interval_days,
-                repetition=item.repetition,
-                next_review_at=item.next_review_at.isoformat(),
-                created_at=item.created_at.isoformat(),
+            _build_review_queue_item(
+                item,
+                projection.highlighted_items,
+                metadata.get(item.source_id),
             )
-            for item in items
+            for item, projection in visible
         ],
-        count=len(items),
+        count=len(visible),
     )
 
 
-@router.post("/undo", response_model=ReviewQueueItem)
-async def undo_last_review(
-    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
-):
-    """
-    Undo the last review action for the user.
-    Restores the item's state (interval, rep, EF) and deletes the log.
-    """
-    try:
-        item = await review_command_service.undo_last_review_command(
-            db=db,
-            user_id=user_id,
-        )
-    except review_command_service.ReviewHistoryNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except review_command_service.ReviewItemNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    response = ReviewQueueItem(
-        id=item.id,
-        source_id=item.source_id,
-        sentence_index=item.sentence_index,
-        sentence_text=item.sentence_text,
-        highlighted_items=item.highlighted_items or [],
-        difficulty_type=item.difficulty_type,
-        interval_days=item.interval_days,
-        repetition=item.repetition,
-        next_review_at=item.next_review_at.isoformat(),
-        created_at=item.created_at.isoformat(),
+def _complete_response(result, action: str) -> CompleteReviewResponse:
+    return CompleteReviewResponse(
+        item_id=result.item.id,
+        transition_id=result.transition.id,
+        action=action,
+        rating=result.transition.rating,
+        answered_at=result.transition.answered_at,
+        next_due_at=result.schedule.due_at,
+        corrected_at=result.transition.corrected_at,
     )
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="append_only_event",
-        domain="learning",
-        entity_type="review_item",
-        entity_id=str(item.id),
-        operation="undo_last",
-        payload=response.model_dump(mode="json"),
-    )
-    return response
 
 
 @router.post("/complete", response_model=CompleteReviewResponse)
@@ -359,40 +288,50 @@ async def complete_review(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """Complete a review and update SM-2 scheduling parameters."""
-    # Validate quality: 1=forgot, 2=remembered after help, 3=remembered, 5=easy
-    if req.quality not in (1, 2, 3, 5):
-        raise HTTPException(status_code=400, detail="Quality must be 1, 2, 3, or 5")
-
     try:
-        item = await review_command_service.complete_review_command(
+        result = await review_command_service.complete_sentence_review_command(
             db=db,
             user_id=user_id,
-            req=req,
-            calculate_sm2_fn=calculate_sm2,
+            item_id=req.item_id,
+            action=req.action,
         )
-    except review_command_service.ReviewItemNotFoundError as exc:
+    except review_command_service.SentenceReviewItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ScheduleNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ScheduleInactiveError, ScheduleNotDueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    response = CompleteReviewResponse(
-        next_review_at=item.next_review_at.isoformat(),
-        new_interval=item.interval_days,
-        new_ef=item.easiness_factor,
-        repetition=item.repetition,
-    )
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="append_only_event",
-        domain="learning",
-        entity_type="review_item",
-        entity_id=str(req.item_id),
-        operation="complete",
-        payload={
-            "request": req.model_dump(mode="json"),
-            "response": response.model_dump(mode="json"),
-        },
-    )
+    response = _complete_response(result, req.action)
+    return response
+
+
+@router.post("/correct", response_model=CompleteReviewResponse)
+async def correct_review(
+    req: CorrectReviewRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        result = await review_command_service.correct_sentence_review_command(
+            db=db,
+            user_id=user_id,
+            item_id=req.item_id,
+            transition_id=req.transition_id,
+            action=req.action,
+        )
+    except review_command_service.SentenceReviewItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ScheduleNotFoundError, TransitionNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (
+        ScheduleInactiveError,
+        TransitionNotLatestError,
+        review_command_service.SentenceReviewHelpGateError,
+    ) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    response = _complete_response(result, req.action)
     return response
 
 
@@ -402,133 +341,56 @@ async def create_review_item(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new review item (typically called when user studies a sentence)."""
-    item = await review_command_service.create_review_item_command(
+    item = await review_command_service.create_sentence_review_item_command(
         db=db,
         user_id=user_id,
         req=req,
     )
-
-    response = CreateReviewResponse(
-        id=item.id, next_review_at=item.next_review_at.isoformat()
-    )
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="append_only_event",
-        domain="learning",
-        entity_type="review_item",
-        entity_id=str(item.id),
-        operation="create",
-        payload={
-            "request": req.model_dump(mode="json"),
-            "response": response.model_dump(mode="json"),
-        },
-    )
+    response = CreateReviewResponse(id=item.id, due_at=item.schedule.due_at)
     return response
-
-
-@router.get("/memory-curve", response_model=MemoryCurveResponse)
-async def get_memory_curve(
-    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
-):
-    """
-    Get memory curve statistics comparing theoretical Ebbinghaus curve
-    with user's actual retention rate at key time points.
-
-    Delegates to shared function in app.database.performance.
-    """
-    from app.database import get_memory_curve_data
-
-    data = await get_memory_curve_data(user_id)
-
-    # Transform to response model format
-    theoretical = [
-        MemoryCurvePoint(
-            days_since_first_review=point["day"],
-            retention_rate=round(point["retention"] * 100, 1),
-        )
-        for point in data["ebbinghaus"]
-    ]
-
-    actual_points = [
-        MemoryCurvePoint(
-            days_since_first_review=point["day"],
-            retention_rate=round(point["retention"] * 100, 1)
-            if point["retention"] is not None
-            else round(calculate_theoretical_retention(point["day"]) * 100, 1),
-        )
-        for point in data["actual"]
-    ]
-
-    return MemoryCurveResponse(
-        theoretical=theoretical,
-        actual=actual_points,
-        total_reviews=data["total_reviews"],
-        successful_reviews=data["successful_reviews"],
-    )
 
 
 @router.get("/stats")
 async def get_review_stats(
-    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get overall review statistics for the user."""
-    review_ver = await cache_service.get_version("review", user_id)
+    review_version = await cache_service.get_version("review", user_id)
     cache_key = cache_service.namespaced(
         "review",
         "stats",
         "u",
         user_id,
         "ver",
-        str(review_ver),
+        str(review_version),
     )
     cached = await cache_service.get(cache_key)
     if cached is not None:
         return cached
 
-    # Total items
-    total_stmt = (
-        select(func.count())
-        .select_from(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
+    statement = _apply_review_queue_availability_filters(
+        _active_items_statement(user_id)
     )
-    total_result = await db.execute(total_stmt)
-    total_items = total_result.scalar() or 0
+    items = list((await db.scalars(statement)).all())
+    projected = await project_review_items_for_user(db, user_id, items)
+    eligible = [item for item, projection in projected if projection.queue_eligible]
+    schedule_ids = [item.schedule_id for item in eligible]
+    total_reviews = 0
+    if schedule_ids:
+        total_reviews = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(ReviewTransition)
+                .where(ReviewTransition.schedule_id.in_(schedule_ids))
+            )
+            or 0
+        )
 
-    # Due items
     now = utc_now()
-    due_stmt = (
-        select(func.count())
-        .select_from(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.next_review_at <= now)
-    )
-    due_result = await db.execute(due_stmt)
-    due_items = due_result.scalar() or 0
-
-    # Total reviews done
-    reviews_stmt = (
-        select(func.count())
-        .select_from(ReviewLog)
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-    )
-    reviews_result = await db.execute(reviews_stmt)
-    total_reviews = reviews_result.scalar() or 0
-
-    # Average EF
-    avg_ef_stmt = select(func.avg(ReviewItem.easiness_factor)).where(
-        ReviewItem.user_id == user_id
-    )
-    avg_ef_result = await db.execute(avg_ef_stmt)
-    avg_ef = avg_ef_result.scalar() or 2.5
-
     payload = {
-        "total_items": total_items,
-        "due_items": due_items,
+        "total_items": len(eligible),
+        "due_items": sum(1 for item in eligible if item.schedule.due_at <= now),
         "total_reviews": total_reviews,
-        "average_easiness_factor": round(avg_ef, 2),
     }
     await cache_service.set(cache_key, payload, ttl_seconds=45)
     return payload

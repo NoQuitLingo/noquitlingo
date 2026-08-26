@@ -1,0 +1,76 @@
+---
+name: Async Database Session Boundaries
+description: Use when an async backend path combines database access with providers, streaming, queues, file work, or CPU-heavy work.
+---
+
+# Async Database Session Boundaries
+
+## Core Invariant
+
+A pooled connection or open transaction must not cross an external AI/network wait, a queue wait, a streaming-response lifetime, or long file/CPU work unless a reviewed atomicity invariant requires it.
+
+Transfer only scalars, immutable dataclasses, serialized models, or bytes across that boundary. Never share one `AsyncSession` across concurrent tasks.
+
+## Standard Shape
+
+Use the injected factory from `app/core/db.py` and let the owning service orchestrate distinct phases:
+
+```python
+async with open_async_session(session_factory) as db:
+    cached = await load_plain_cache_value(db, key)
+
+if cached is None:
+    generated = await call_external_provider()
+    async with open_async_session(session_factory) as db:
+        cached = await persist_or_read_concurrent_winner(db, key, generated)
+```
+
+Authentication follows the same rule: verify the token locally, load only the active-user projection in a short session, and return `AuthenticatedPrincipal(user_id=...)`. Routes that mutate or serialize a full `User` reload it inside their own short business session.
+
+For streaming responses, finish the cache read before constructing the generator. The generator may capture plain values and an injected factory callback, but never a live session or ORM entity. Close/cancel upstream streams when the client disconnects.
+
+Run password hashing, image processing, large file reads, parsing, and similar CPU/file work before opening the mutation session. Use a worker thread or process where required by the event-loop contract.
+
+## Concurrency And Cache Races
+
+- Admission happens after the cache-read session closes.
+- Expensive work has finite active and queued limits plus a queue deadline.
+- Overload is an HTTP error with a stable retry contract; do not cache it as an empty success.
+- Process-local single-flight reduces duplicate work but does not provide cross-instance correctness.
+- Durable cache correctness comes from a unique key. On the exact unique-key race only, roll back and read the committed winner; propagate unrelated persistence failures.
+- Cache identity includes prompt/schema version and provider/model signature when either can change the result.
+
+## Tests
+
+Every new slow path needs a deterministic `pool_size=1`, `max_overflow=0` regression test:
+
+1. perform a real cache/auth `SELECT`;
+2. block the fake provider or CPU function;
+3. prove `engine.pool.checkedout() == 0` and a second query completes;
+4. release the fake work and verify the result persists.
+
+Run the portable lifecycle layers with:
+
+```powershell
+uv run pytest tests/test_database_connection_lifecycle.py -v
+uv run pytest tests/integration/test_connection_lifecycle_api.py -m integration -v
+```
+
+For PostgreSQL-specific uniqueness and transaction-state coverage, set a loopback/CI rehearsal database whose name contains `test` or `rehearsal`:
+
+```powershell
+$env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
+uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integration -v
+```
+
+Never point the PostgreSQL lifecycle test at production.
+
+## Review Checklist
+
+- Does any `SELECT` precede an external or CPU wait in the same session scope?
+- Does a FastAPI yield dependency remain alive through a `StreamingResponse` body?
+- Does an ORM object cross a closed-session seam?
+- Can queue waiters grow without a fixed limit?
+- Can duplicate writers create multiple rows or swallow unrelated errors?
+- Does cancellation close transport and clear queued interest?
+- Do logs and metric dimensions omit prompts, sentence text, URLs, user IDs, secrets, exception text, and cache keys?

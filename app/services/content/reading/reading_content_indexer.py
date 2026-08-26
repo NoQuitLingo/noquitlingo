@@ -4,30 +4,86 @@ import logging
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, select
+from sqlalchemy import JSON, Text, cast, func, literal, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
+
 from app.core.datetime_utils import utc_now
-from app.models.orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
     update_generation_progress,
     upsert_source_item_unit,
 )
-from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.reading.book_conversion_service import (
+    LOCAL_BOOK_MATERIALIZATION_VERSION,
+)
+from app.services.content.reading.epub_access_backfill import (
+    EpubAccessSidecarBackfillSummary,
+    backfill_missing_epub_access_sidecars,
+)
+from app.services.content.reading.epub_index_builder import (
+    EpubIndexCandidate,
+    build_epub_index_candidate,
+)
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
+    EPUB_UNIT_ALIAS_DETAIL_KEY,
+    EpubReviewReferenceMigrationError,
+    build_epub_unit_alias_payload,
+    build_epub_unit_identity_signatures,
+    merge_epub_unit_alias_payload,
+    migrate_epub_unit_references_or_raise,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
+)
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
-from app.services.content.subscription.source_subscription_service import materialize_local_book_epub
+from app.services.content.subscription.source_subscription_service import (
+    materialize_local_book_epub,
+)
+from app.services.content_providers.epub.artifact import (
+    EPUB_ARTIFACT_SCHEMA_VERSION,
+    EPUB_PARSER_SCHEMA_VERSION,
+    current_epub_schema_identity,
+)
+from app.services.content_providers.epub.artifact_store import (
+    get_default_epub_artifact_store,
+)
+from app.services.content_providers.epub.rich_content import (
+    EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
+)
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.pdf.provider import PdfProvider
+from app.services.core.process_isolation import (
+    FreshProcessLimitError,
+    run_in_fresh_process,
+)
+from app.services.core.source_id import (
+    EPUB_INDEX_SCHEMA_VERSION,
+    EPUB_UNIT_MODEL_VERSION,
+    parse_source_id,
+)
 
 
 logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
-EPUB_UNIT_MODEL_VERSION = 2
 EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
+EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
+EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED = "worker_resource_limit"
+
+
+def _retain_epub_artifact_for_grace(artifact_key: str) -> None:
+    if not get_default_epub_artifact_store().retain_for_grace(artifact_key):
+        logger.warning(
+            "Retiring EPUB artifact was already missing: artifact_key=%s",
+            artifact_key,
+        )
 
 
 def _detail_dict(item: SourceItem) -> dict[str, Any]:
@@ -61,6 +117,30 @@ def _source_format(item: SourceItem) -> str:
     return str(_detail_dict(item).get("source_format") or "").lower()
 
 
+def _has_stale_epub_projection_schema(item: SourceItem) -> bool:
+    """Identify explicitly older local projections that must be rebuilt."""
+
+    detail = _detail_dict(item)
+    expected = {
+        "epub_parser_schema_version": EPUB_PARSER_SCHEMA_VERSION,
+        "epub_document_schema_version": EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
+        "epub_index_schema_version": EPUB_INDEX_SCHEMA_VERSION,
+    }
+    found_older = False
+    for key, current in expected.items():
+        stored = detail.get(key)
+        if stored is None:
+            continue
+        try:
+            stored_version = int(stored)
+        except (TypeError, ValueError):
+            return False
+        if stored_version > current:
+            return False
+        found_older = found_older or stored_version < current
+    return found_older
+
+
 def _is_pdf_item(item: SourceItem) -> bool:
     return _source_format(item) == "pdf"
 
@@ -91,10 +171,37 @@ def _has_current_terminal_index_status(
     status: str,
 ) -> bool:
     detail = _detail_dict(item)
-    return (
-        detail.get("index_status") == status
-        and detail.get("index_fingerprint") == _fingerprint(item, filename)
-    )
+    try:
+        migration_policy_version = int(
+            detail.get("epub_reference_migration_policy_version") or 0
+        )
+    except (TypeError, ValueError):
+        migration_policy_version = 0
+    if (
+        status == "migration_blocked"
+        and migration_policy_version != EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    ):
+        return False
+    if detail.get("index_status") != status:
+        return False
+
+    stored_fingerprint = detail.get("index_fingerprint")
+    current_fingerprint = _fingerprint(item, filename)
+    if stored_fingerprint == current_fingerprint:
+        return True
+
+    # A legacy row may have been indexed before its known source size was
+    # persisted. Check that one exact historical fingerprint so metadata
+    # healing does not force a semantically identical EPUB rebuild.
+    if (
+        item.checksum
+        and item.size_bytes is not None
+        and stored_fingerprint == _fingerprint(item, filename, size_bytes=None)
+    ):
+        detail["index_fingerprint"] = current_fingerprint
+        item.detail_json = detail
+        return True
+    return False
 
 
 def _too_many_units_still_exceeds_current_limit(item: SourceItem) -> bool:
@@ -164,35 +271,36 @@ async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
     )
 
 
-def _fingerprint(item: SourceItem, filename: str) -> str:
+_USE_ITEM_SIZE = object()
+
+
+def _fingerprint(
+    item: SourceItem,
+    filename: str,
+    *,
+    size_bytes: int | None | object = _USE_ITEM_SIZE,
+) -> str:
     detail = _detail_dict(item)
     source_format = detail.get("source_format")
-    payload = {
+    payload: dict[str, Any] = {
         "checksum": item.checksum,
         "filename": filename,
-        "size_bytes": item.size_bytes,
+        "size_bytes": item.size_bytes if size_bytes is _USE_ITEM_SIZE else size_bytes,
         "source_format": source_format,
-        "unit_model_version": PDF_UNIT_MODEL_VERSION
-        if source_format == "pdf"
-        else EPUB_UNIT_MODEL_VERSION,
+        "unit_model_version": PDF_UNIT_MODEL_VERSION,
     }
+    if source_format != "pdf":
+        payload.update(current_epub_schema_identity())
+    if filename == "local-materialization":
+        payload["local_book_materialization_version"] = (
+            LOCAL_BOOK_MATERIALIZATION_VERSION
+        )
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
 def _materialization_fingerprint(item: SourceItem) -> str:
     return _fingerprint(item, "local-materialization")
-
-
-async def _has_completed_server_download(db: AsyncSession, item: SourceItem) -> bool:
-    record_id = await db.scalar(
-        select(DownloadRecord.id)
-        .where(DownloadRecord.item_db_id == item.id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
-    )
-    return record_id is not None
 
 
 async def _indexed_epub_units_missing_word_count(
@@ -235,10 +343,36 @@ def _skip_reason_for_missing_filename(item: SourceItem, source: ContentSource) -
     return "missing_epub_file"
 
 
-def _build_entries_for_filename(filename: str) -> tuple[str, list[dict[str, Any]]]:
-    provider = EpubProvider()
-    book_id = provider.get_book_id(filename) or filename
-    return book_id, build_epub_unit_index_entries(provider, filename)
+def _build_entries_for_filename(filename: str) -> EpubIndexCandidate:
+    """Build one coherent EPUB candidate without inferring identity from entries."""
+
+    return build_epub_index_candidate(EpubProvider(), filename)
+
+
+async def _build_epub_candidate_in_fresh_process(
+    filename: str,
+) -> EpubIndexCandidate:
+    return await run_in_fresh_process(
+        _build_entries_for_filename,
+        filename,
+        timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS,
+        max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
+    )
+
+
+def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:
+    metrics = candidate.parse_report.get("metrics")
+    useful_units = (
+        metrics.get("useful_unit_count") if isinstance(metrics, dict) else None
+    )
+    if useful_units is None:
+        useful_units = candidate.parse_report.get("useful_unit_count")
+    return (
+        "EPUB produced zero indexable units: "
+        f"articles={candidate.article_count} "
+        f"quality={candidate.parse_quality_status or 'unknown'} "
+        f"useful_units={useful_units if useful_units is not None else 'unknown'}"
+    )
 
 
 def _build_pdf_unit_index_entries(
@@ -270,6 +404,85 @@ def _build_pdf_unit_index_entries(
     return item.item_id, entries
 
 
+def _without_repeated_epub_parse_report(entry: dict[str, Any]) -> dict[str, Any]:
+    detail = entry.get("detail_json")
+    if not isinstance(detail, dict) or "epub_parse_report" not in detail:
+        return entry
+    compact = dict(entry)
+    compact_detail = dict(detail)
+    compact_detail.pop("epub_parse_report", None)
+    compact["detail_json"] = compact_detail
+    return compact
+
+
+def _extract_epub_artifact_key(entries: list[dict[str, Any]]) -> str:
+    keys = {
+        str(detail.get("artifact_key") or "")
+        for entry in entries
+        if isinstance((detail := entry.get("detail_json")), dict)
+    }
+    keys.discard("")
+    if len(keys) != 1:
+        raise RuntimeError("EPUB index candidate must carry one artifact key")
+    artifact_key = next(iter(keys))
+    if len(artifact_key) != 64 or any(
+        char not in "0123456789abcdef" for char in artifact_key
+    ):
+        raise RuntimeError("EPUB index candidate has an invalid artifact key")
+    return artifact_key
+
+
+def _compact_epub_unit_detail_expression(db: AsyncSession):
+    detail_column = SourceItemUnit.detail_json
+    bind = db.get_bind()
+    if bind.dialect.name == "postgresql":
+        compact = cast(detail_column, JSONB).op("-")(
+            literal("epub_parse_report", type_=Text)
+        )
+    elif bind.dialect.name == "sqlite":
+        compact = func.json_remove(detail_column, "$.epub_parse_report")
+    else:  # pragma: no cover - production and tests use PostgreSQL/SQLite
+        compact = detail_column
+    return type_coerce(compact, JSON).label("detail_json")
+
+
+async def _load_active_epub_unit_snapshots(
+    db: AsyncSession,
+    source_item_id: int,
+) -> list[dict[str, Any]]:
+    """Load replacement evidence without repeated whole-book diagnostics."""
+
+    rows = (
+        await db.execute(
+            select(
+                SourceItemUnit.source_id,
+                SourceItemUnit.source_type,
+                SourceItemUnit.unit_index,
+                SourceItemUnit.title,
+                SourceItemUnit.progress_unit,
+                SourceItemUnit.progress_total,
+                _compact_epub_unit_detail_expression(db),
+            )
+            .where(SourceItemUnit.source_item_id == source_item_id)
+            .where(SourceItemUnit.source_type == "epub")
+            .where(SourceItemUnit.status == "active")
+        )
+    ).mappings()
+
+    return [
+        {
+            "source_id": str(row["source_id"] or ""),
+            "source_type": str(row["source_type"] or "epub"),
+            "unit_index": int(row["unit_index"] or 0),
+            "title": str(row["title"] or ""),
+            "progress_unit": str(row["progress_unit"] or "sentence"),
+            "progress_total": int(row["progress_total"] or 0),
+            "detail_json": dict(row["detail_json"] or {}),
+        }
+        for row in rows
+    ]
+
+
 def _extract_epub_parse_detail(
     entries: list[dict[str, Any]],
 ) -> tuple[str | None, dict[str, Any] | None]:
@@ -287,6 +500,116 @@ def _extract_epub_parse_detail(
         if isinstance(status, str):
             return status, None
     return None, None
+
+
+def _artifact_activation_report(
+    *,
+    old_key: str | None,
+    new_key: str,
+    old_units: list[dict[str, Any]],
+    new_entries: list[dict[str, Any]],
+    migration: dict[str, Any] | None,
+) -> dict[str, Any]:
+    old_by_index = {int(unit.get("unit_index") or 0): unit for unit in old_units}
+    new_by_index = {int(unit.get("unit_index") or 0): unit for unit in new_entries}
+    old_indexes = set(old_by_index)
+    new_indexes = set(new_by_index)
+
+    def identity(unit: dict[str, Any]) -> tuple[Any, ...]:
+        detail = unit.get("detail_json")
+        if not isinstance(detail, dict):
+            detail = unit
+        return (
+            unit.get("source_id"),
+            unit.get("progress_unit"),
+            int(unit.get("progress_total") or 0),
+            detail.get("sentence_anchor_digest"),
+            detail.get("document_spans"),
+        )
+
+    changed = sorted(
+        index
+        for index in old_indexes & new_indexes
+        if identity(old_by_index[index]) != identity(new_by_index[index])
+    )
+    return {
+        "old_artifact_key": old_key,
+        "new_artifact_key": new_key,
+        "result": "activated",
+        "old_unit_count": len(old_units),
+        "new_unit_count": len(new_entries),
+        "added_unit_indexes": sorted(new_indexes - old_indexes),
+        "removed_unit_indexes": sorted(old_indexes - new_indexes),
+        "changed_unit_indexes": changed,
+        "old_sentence_total": sum(
+            int(unit.get("progress_total") or 0)
+            for unit in old_units
+            if unit.get("progress_unit") == "sentence"
+        ),
+        "new_sentence_total": sum(
+            int(unit.get("progress_total") or 0)
+            for unit in new_entries
+            if unit.get("progress_unit") == "sentence"
+        ),
+        "reference_migration": migration or {},
+    }
+
+
+def _has_current_terminal_epub_candidate_failure(
+    item: SourceItem,
+    current_fingerprint: str,
+) -> bool:
+    if not item.active_epub_artifact_key:
+        return False
+    detail = _detail_dict(item)
+    candidate = detail.get("epub_artifact_candidate")
+    if not isinstance(candidate, dict):
+        return False
+    try:
+        migration_policy_version = int(candidate.get("migration_policy_version") or 0)
+    except (TypeError, ValueError):
+        migration_policy_version = 0
+    return (
+        candidate.get("status") == "failed"
+        and candidate.get("failure_code") == EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED
+        and candidate.get("fingerprint") == current_fingerprint
+        and migration_policy_version == EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    )
+
+
+def _set_epub_candidate_detail(
+    item: SourceItem,
+    *,
+    status: str,
+    error: str | None = None,
+    parse_quality_status: str | None = None,
+    parse_report: dict[str, Any] | None = None,
+    failure_code: str | None = None,
+    fingerprint: str | None = None,
+    migration_policy_version: int | None = None,
+) -> None:
+    """Record candidate work without making an existing active index unreadable."""
+
+    detail = _detail_dict(item)
+    candidate: dict[str, Any] = {
+        "status": status,
+        "updated_at": utc_now().isoformat(),
+    }
+    if error:
+        candidate["error"] = error
+    if parse_quality_status:
+        candidate["parse_quality_status"] = parse_quality_status
+    if parse_report:
+        candidate["parse_report"] = parse_report
+    if failure_code:
+        candidate["failure_code"] = failure_code
+    if fingerprint:
+        candidate["fingerprint"] = fingerprint
+    if migration_policy_version is not None:
+        candidate["migration_policy_version"] = migration_policy_version
+    detail["epub_artifact_candidate"] = candidate
+    item.detail_json = detail
+    item.updated_at = utc_now()
 
 
 def _set_index_detail(
@@ -317,8 +640,24 @@ def _set_index_detail(
     if _source_format(item) == "pdf":
         detail["pdf_unit_model_version"] = PDF_UNIT_MODEL_VERSION
         detail.pop("epub_unit_model_version", None)
-    else:
+        detail.pop("epub_artifact_schema_version", None)
+        detail.pop("epub_parser_schema_version", None)
+        detail.pop("epub_document_schema_version", None)
+        detail.pop("epub_index_schema_version", None)
+        detail.pop("epub_reference_migration_policy_version", None)
+    elif status == "indexed":
         detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
+        detail["epub_artifact_schema_version"] = EPUB_ARTIFACT_SCHEMA_VERSION
+        detail["epub_parser_schema_version"] = EPUB_PARSER_SCHEMA_VERSION
+        detail["epub_document_schema_version"] = EPUB_RICH_DOCUMENT_SCHEMA_VERSION
+        detail["epub_index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
+        detail["epub_reference_migration_policy_version"] = (
+            EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+        )
+    elif status == "migration_blocked":
+        detail["epub_reference_migration_policy_version"] = (
+            EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+        )
     if fingerprint:
         detail["index_fingerprint"] = fingerprint
     if indexed_units is not None:
@@ -348,6 +687,7 @@ async def index_reading_content(
     *,
     generation: int,
     commit_progress: bool = False,
+    force_candidate_retry: bool = False,
 ) -> dict[str, Any]:
     await db.flush()
     logger.info("Reading index source refresh starting: generation=%s", generation)
@@ -359,27 +699,20 @@ async def index_reading_content(
         generation,
         refreshed_source_items,
     )
-    completed_download_exists = (
-        select(DownloadRecord.id)
-        .where(DownloadRecord.item_db_id == SourceItem.id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
-        .exists()
-    )
     rows = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
-        .where(
-            (ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-            | completed_download_exists
-        )
     )
-    items = rows.all()
+    items = [
+        (item, source)
+        for item, source in rows.all()
+        if is_instance_library_reading_book(source, item)
+    ]
     cleanup_source_item_ids: list[int] = []
     stats = {
         "items": len(items),
@@ -389,6 +722,7 @@ async def index_reading_content(
         "failed": 0,
         "too_many_units": 0,
         "refreshed_source_items": refreshed_source_items,
+        **EpubAccessSidecarBackfillSummary().as_stats(),
     }
     logger.info(
         "Reading index scan prepared: generation=%s items=%s refreshed_source_items=%s",
@@ -415,7 +749,9 @@ async def index_reading_content(
 
     for index, (item, source) in enumerate(items, start=1):
         is_pdf = _is_pdf_item(item)
-        filename = _resolve_pdf_filename(item) if is_pdf else _resolve_epub_filename(item)
+        filename = (
+            _resolve_pdf_filename(item) if is_pdf else _resolve_epub_filename(item)
+        )
         if (
             not filename
             and source.source_id == BUILTIN_READING_SOURCE_ID
@@ -471,57 +807,65 @@ async def index_reading_content(
             ):
                 record_skip("previous_conversion_failed")
                 continue
-            status = (
-                "pending_materialization"
-                if source.source_id == BUILTIN_READING_SOURCE_ID
-                else "not_ready"
-            )
-            _set_index_detail(item, status=status)
+            _set_index_detail(item, status="pending_materialization")
             cleanup_source_item_ids.append(item.id)
             record_skip(_skip_reason_for_missing_filename(item, source))
             await _persist_index_progress(db, commit=commit_progress)
             continue
 
-        if source.source_id != BUILTIN_READING_SOURCE_ID:
-            if not await _has_completed_server_download(db, item):
-                _set_index_detail(item, status="not_downloaded", filename=filename)
-                cleanup_source_item_ids.append(item.id)
-                record_skip("remote_download_missing")
-                await _persist_index_progress(db, commit=commit_progress)
-                continue
-
         current_fingerprint = _fingerprint(item, filename)
+        if not force_candidate_retry and _has_current_terminal_epub_candidate_failure(
+            item,
+            current_fingerprint,
+        ):
+            record_skip("candidate_migration_blocked")
+            stats["failed"] += 1
+            continue
+        if _has_current_terminal_index_status(item, filename, "migration_blocked"):
+            record_skip("migration_blocked")
+            stats["failed"] += 1
+            continue
         if _has_current_terminal_index_status(item, filename, "indexed"):
             if is_pdf:
                 record_skip("already_indexed")
                 continue
-            word_count_version = _epub_word_count_model_version(item)
-            if word_count_version is not None:
-                if word_count_version >= EPUB_WORD_COUNT_MODEL_VERSION:
-                    record_skip("already_indexed")
-                    continue
+            if not item.active_epub_artifact_key:
                 logger.info(
-                    "Reading index rebuilding EPUB units for stale word count model: generation=%s item_id=%s title=%s filename=%s version=%s current_version=%s",
-                    generation,
-                    item.item_id,
-                    item.title,
-                    filename,
-                    word_count_version,
-                    EPUB_WORD_COUNT_MODEL_VERSION,
-                )
-            elif await _indexed_epub_units_missing_word_count(db, item):
-                logger.info(
-                    "Reading index rebuilding EPUB units missing word counts: generation=%s item_id=%s title=%s filename=%s",
+                    "Reading index backfilling missing active EPUB artifact: "
+                    "generation=%s item_id=%s title=%s filename=%s",
                     generation,
                     item.item_id,
                     item.title,
                     filename,
                 )
             else:
-                _mark_epub_word_count_model_current(item)
-                record_skip("already_indexed")
-                await _persist_index_progress(db, commit=commit_progress)
-                continue
+                word_count_version = _epub_word_count_model_version(item)
+                if word_count_version is not None:
+                    if word_count_version >= EPUB_WORD_COUNT_MODEL_VERSION:
+                        record_skip("already_indexed")
+                        continue
+                    logger.info(
+                        "Reading index rebuilding EPUB units for stale word count model: generation=%s item_id=%s title=%s filename=%s version=%s current_version=%s",
+                        generation,
+                        item.item_id,
+                        item.title,
+                        filename,
+                        word_count_version,
+                        EPUB_WORD_COUNT_MODEL_VERSION,
+                    )
+                elif await _indexed_epub_units_missing_word_count(db, item):
+                    logger.info(
+                        "Reading index rebuilding EPUB units missing word counts: generation=%s item_id=%s title=%s filename=%s",
+                        generation,
+                        item.item_id,
+                        item.title,
+                        filename,
+                    )
+                else:
+                    _mark_epub_word_count_model_current(item)
+                    record_skip("already_indexed")
+                    await _persist_index_progress(db, commit=commit_progress)
+                    continue
         if _has_current_terminal_index_status(item, filename, "too_many_units"):
             if _too_many_units_still_exceeds_current_limit(item):
                 record_skip("previously_too_large")
@@ -549,12 +893,23 @@ async def index_reading_content(
         )
         cleanup_source_item_ids.append(item.id)
 
-        _set_index_detail(
-            item,
-            status="indexing",
-            filename=filename,
-            fingerprint=current_fingerprint,
-        )
+        def preserve_existing_epub_after_candidate_failure() -> None:
+            if is_pdf:
+                return
+            try:
+                cleanup_source_item_ids.remove(item.id)
+            except ValueError:
+                pass
+
+        if item.active_epub_artifact_key:
+            _set_epub_candidate_detail(item, status="building")
+        else:
+            _set_index_detail(
+                item,
+                status="indexing",
+                filename=filename,
+                fingerprint=current_fingerprint,
+            )
         await _update_runtime_progress(
             db,
             generation=generation,
@@ -566,6 +921,7 @@ async def index_reading_content(
         )
         await _persist_index_progress(db, commit=commit_progress)
 
+        epub_candidate: EpubIndexCandidate | None = None
         try:
             if is_pdf:
                 logger.info(
@@ -586,9 +942,12 @@ async def index_reading_content(
                     item.title,
                     filename,
                 )
-                book_id, entries = await run_in_threadpool(
-                    _build_entries_for_filename, filename
-                )
+                epub_candidate = await _build_epub_candidate_in_fresh_process(filename)
+                book_id = epub_candidate.source_item_id
+                entries = [
+                    _without_repeated_epub_parse_report(entry)
+                    for entry in epub_candidate.entries
+                ]
         except Exception as exc:
             logger.warning(
                 "Reading index unit build failed: generation=%s item_id=%s title=%s filename=%s error=%s",
@@ -598,15 +957,65 @@ async def index_reading_content(
                 filename,
                 exc,
             )
-            _set_index_detail(item, status="failed", filename=filename, error=str(exc))
+            preserve_existing_epub_after_candidate_failure()
+            worker_limited = isinstance(exc, FreshProcessLimitError)
+            if item.active_epub_artifact_key:
+                _set_epub_candidate_detail(
+                    item,
+                    status="failed",
+                    error=str(exc),
+                    failure_code=(
+                        EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED if worker_limited else None
+                    ),
+                )
+            else:
+                _set_index_detail(
+                    item, status="failed", filename=filename, error=str(exc)
+                )
+            if worker_limited:
+                stats["worker_limited"] = int(stats.get("worker_limited") or 0) + 1
+            stats["failed"] += 1
+            await _persist_index_progress(db, commit=commit_progress)
+            continue
+
+        if epub_candidate is not None and not entries:
+            error = _zero_indexable_candidate_error(epub_candidate)
+            logger.warning(
+                "Reading index EPUB candidate rejected: generation=%s item_id=%s title=%s filename=%s error=%s",
+                generation,
+                item.item_id,
+                item.title,
+                filename,
+                error,
+            )
+            preserve_existing_epub_after_candidate_failure()
+            parse_report = dict(epub_candidate.parse_report)
+            if item.active_epub_artifact_key:
+                _set_epub_candidate_detail(
+                    item,
+                    status="failed",
+                    error=error,
+                    parse_quality_status=epub_candidate.parse_quality_status,
+                    parse_report=parse_report,
+                )
+            else:
+                _set_index_detail(
+                    item,
+                    status="failed",
+                    filename=filename,
+                    fingerprint=current_fingerprint,
+                    error=error,
+                    indexed_units=0,
+                    epub_parse_quality_status=epub_candidate.parse_quality_status,
+                    epub_parse_report=parse_report,
+                )
             stats["failed"] += 1
             await _persist_index_progress(db, commit=commit_progress)
             continue
 
         if len(entries) > MAX_READING_INDEX_UNITS_PER_ITEM:
             error = (
-                f"{len(entries)} units exceeds limit "
-                f"{MAX_READING_INDEX_UNITS_PER_ITEM}"
+                f"{len(entries)} units exceeds limit {MAX_READING_INDEX_UNITS_PER_ITEM}"
             )
             logger.warning(
                 "Reading index skipped oversized EPUB units: generation=%s item_id=%s title=%s filename=%s %s",
@@ -616,20 +1025,184 @@ async def index_reading_content(
                 filename,
                 error,
             )
-            _set_index_detail(
-                item,
-                status="too_many_units",
-                filename=filename,
-                fingerprint=current_fingerprint,
-                error=error,
-                indexed_units=len(entries),
-            )
+            preserve_existing_epub_after_candidate_failure()
+            if item.active_epub_artifact_key:
+                _set_epub_candidate_detail(item, status="failed", error=error)
+            else:
+                _set_index_detail(
+                    item,
+                    status="too_many_units",
+                    filename=filename,
+                    fingerprint=current_fingerprint,
+                    error=error,
+                    indexed_units=len(entries),
+                )
             record_skip("too_many_units")
             stats["too_many_units"] += 1
             await _persist_index_progress(db, commit=commit_progress)
             continue
 
-        parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
+        if epub_candidate is not None:
+            parse_quality_status = epub_candidate.parse_quality_status
+            parse_report = (
+                dict(epub_candidate.parse_report)
+                if epub_candidate.parse_report
+                else None
+            )
+        else:
+            parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
+        candidate_artifact_key: str | None = None
+        if not is_pdf:
+            try:
+                candidate_artifact_key = _extract_epub_artifact_key(entries)
+                if parse_quality_status == "failed":
+                    raise RuntimeError("EPUB candidate parse quality is failed")
+            except RuntimeError as exc:
+                preserve_existing_epub_after_candidate_failure()
+                if item.active_epub_artifact_key:
+                    _set_epub_candidate_detail(
+                        item,
+                        status="failed",
+                        error=str(exc),
+                        parse_quality_status=parse_quality_status,
+                        parse_report=parse_report,
+                    )
+                else:
+                    _set_index_detail(
+                        item,
+                        status="failed",
+                        filename=filename,
+                        error=str(exc),
+                        epub_parse_quality_status=parse_quality_status,
+                        epub_parse_report=parse_report,
+                    )
+                stats["failed"] += 1
+                await _persist_index_progress(db, commit=commit_progress)
+                continue
+
+        alias_payload: dict[str, Any] | None = None
+        old_units: list[dict[str, Any]] = []
+        old_artifact_key = item.active_epub_artifact_key
+        if not is_pdf:
+            old_units = await _load_active_epub_unit_snapshots(db, item.id)
+            if old_artifact_key:
+                old_index_keys = {
+                    str((unit.get("detail_json") or {}).get("artifact_key") or "")
+                    for unit in old_units
+                }
+                if old_index_keys != {old_artifact_key}:
+                    raise RuntimeError(
+                        "Active EPUB index rows do not match the active artifact key: "
+                        f"item_id={item.item_id} active_key={old_artifact_key} "
+                        f"index_keys={sorted(old_index_keys)}"
+                    )
+            old_unit_versions: list[int] = []
+            for unit in old_units:
+                parsed = parse_source_id(str(unit.get("source_id") or ""))
+                if parsed is None or parsed.source_type != "epub":
+                    raise RuntimeError("Active EPUB unit has an invalid source_id")
+                version = int(parsed.unit_model_version or 1)
+                if version > EPUB_UNIT_MODEL_VERSION:
+                    raise RuntimeError(
+                        "Active EPUB unit uses a newer model version than this runtime"
+                    )
+                old_unit_versions.append(version)
+            has_legacy_units = any(
+                version < EPUB_UNIT_MODEL_VERSION for version in old_unit_versions
+            )
+            if has_legacy_units:
+                alias_payload = build_epub_unit_alias_payload(old_units, entries)
+            elif (
+                old_units
+                and not _has_stale_epub_projection_schema(item)
+                and build_epub_unit_identity_signatures(old_units)
+                != build_epub_unit_identity_signatures(entries)
+            ):
+                raise RuntimeError(
+                    "EPUB unit identity changed without a model version bump"
+                )
+
+        migration_payload: dict[str, Any] | None = None
+        if alias_payload is not None:
+            detail = _detail_dict(item)
+            merged_aliases = merge_epub_unit_alias_payload(
+                detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY),
+                alias_payload,
+            )
+            target_sentence_texts = {
+                str(entry["source_id"]): tuple(sentence_texts)
+                for entry in entries
+                if isinstance(
+                    sentence_texts := entry.get("_migration_sentence_texts"),
+                    list,
+                )
+            }
+            try:
+                async with db.begin_nested():
+                    migration_stats = await migrate_epub_unit_references_or_raise(
+                        db,
+                        merged_aliases,
+                        target_sentence_texts=target_sentence_texts,
+                    )
+            except EpubReviewReferenceMigrationError as exc:
+                preserve_existing_epub_after_candidate_failure()
+                if old_artifact_key:
+                    _set_epub_candidate_detail(
+                        item,
+                        status="failed",
+                        error=str(exc),
+                        parse_quality_status=parse_quality_status,
+                        parse_report=parse_report,
+                        failure_code=EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED,
+                        fingerprint=current_fingerprint,
+                        migration_policy_version=(
+                            EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+                        ),
+                    )
+                    log_message = (
+                        "Reading index rejected unsafe EPUB replacement migration; "
+                        "active artifact preserved: generation=%s item_id=%s "
+                        "title=%s filename=%s quality=%s useful_units=%s error=%s"
+                    )
+                else:
+                    _set_index_detail(
+                        item,
+                        status="migration_blocked",
+                        filename=filename,
+                        fingerprint=current_fingerprint,
+                        error=str(exc),
+                        indexed_units=len(old_units),
+                        epub_parse_quality_status=parse_quality_status,
+                        epub_parse_report=parse_report,
+                    )
+                    log_message = (
+                        "Reading index quarantined unsafe pre-artifact EPUB migration: "
+                        "generation=%s item_id=%s title=%s filename=%s quality=%s "
+                        "useful_units=%s error=%s"
+                    )
+                stats["failed"] += 1
+                await _persist_index_progress(db, commit=commit_progress)
+                metrics = (
+                    parse_report.get("metrics", {})
+                    if isinstance(parse_report, dict)
+                    else {}
+                )
+                logger.warning(
+                    log_message,
+                    generation,
+                    item.item_id,
+                    item.title,
+                    filename,
+                    parse_quality_status or "unknown",
+                    int(metrics.get("useful_unit_count") or 0),
+                    exc,
+                )
+                continue
+            migration_payload = migration_stats.as_dict()
+            detail[EPUB_UNIT_ALIAS_DETAIL_KEY] = merged_aliases
+            detail["epub_unit_reference_migration"] = migration_payload
+            item.detail_json = detail
+
         for entry in entries:
             await upsert_source_item_unit(
                 db,
@@ -645,6 +1218,30 @@ async def index_reading_content(
             source_item_ids=[item.id],
             generation=generation,
         )
+        if not is_pdf:
+            if candidate_artifact_key is None:
+                raise RuntimeError("EPUB activation is missing its candidate key")
+            detail = _detail_dict(item)
+            detail.pop("epub_artifact_candidate", None)
+            detail["epub_artifact_activation"] = _artifact_activation_report(
+                old_key=old_artifact_key,
+                new_key=candidate_artifact_key,
+                old_units=old_units,
+                new_entries=entries,
+                migration=migration_payload,
+            )
+            item.detail_json = detail
+            if old_artifact_key and old_artifact_key != candidate_artifact_key:
+                _retain_epub_artifact_for_grace(old_artifact_key)
+            item.active_epub_artifact_key = candidate_artifact_key
+            logger.info(
+                "Reading index activated EPUB artifact: generation=%s item_id=%s old_key=%s new_key=%s units=%s",
+                generation,
+                item.item_id,
+                old_artifact_key,
+                candidate_artifact_key,
+                len(entries),
+            )
         _set_index_detail(
             item,
             status="indexed",
@@ -675,6 +1272,59 @@ async def index_reading_content(
         generation=generation,
     )
     await db.flush()
+
+    active_epub_artifact_keys = {
+        artifact_key
+        for item, _source in items
+        if not _is_pdf_item(item)
+        and isinstance((artifact_key := item.active_epub_artifact_key), str)
+        and artifact_key
+    }
+    access_summary = EpubAccessSidecarBackfillSummary(
+        active=len(active_epub_artifact_keys)
+    )
+    stats.update(access_summary.as_stats())
+    if active_epub_artifact_keys:
+        await _update_runtime_progress(
+            db,
+            generation=generation,
+            stats=stats,
+            phase="backfilling_access_sidecars",
+            processed_items=total_items,
+            total_items=total_items,
+            current_item={
+                "access_sidecars_processed": 0,
+                "access_sidecars_total": len(active_epub_artifact_keys),
+            },
+        )
+        await _persist_index_progress(db, commit=commit_progress)
+
+        async def record_access_progress(
+            summary: EpubAccessSidecarBackfillSummary,
+            artifact_key: str,
+        ) -> None:
+            stats.update(summary.as_stats())
+            await _update_runtime_progress(
+                db,
+                generation=generation,
+                stats=stats,
+                phase="backfilling_access_sidecars",
+                processed_items=total_items,
+                total_items=total_items,
+                current_item={
+                    "artifact_key": artifact_key,
+                    "access_sidecars_processed": summary.processed,
+                    "access_sidecars_total": summary.active,
+                },
+            )
+            await _persist_index_progress(db, commit=commit_progress)
+
+        access_summary = await backfill_missing_epub_access_sidecars(
+            active_epub_artifact_keys,
+            on_progress=record_access_progress,
+        )
+        stats.update(access_summary.as_stats())
+
     await _update_runtime_progress(
         db,
         generation=generation,
@@ -691,5 +1341,11 @@ async def index_reading_content(
             stats["skipped"],
             dict(sorted(skip_reasons.items())),
         )
-    logger.info("Reading index scan complete: generation=%s stats=%s", generation, stats)
+    outcome = "completed_with_failures" if stats["failed"] else "completed"
+    logger.info(
+        "Reading index scan complete: generation=%s outcome=%s stats=%s",
+        generation,
+        outcome,
+        stats,
+    )
     return stats

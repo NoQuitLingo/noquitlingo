@@ -1,7 +1,9 @@
 import {
+  getPodcastDownloadActionPresentation,
   getPodcastSeekMillisFromTrackLocation,
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
+  getPodcastPlayerVisibleProgress,
   getPodcastLiveCaptionButtonText,
   shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
@@ -9,6 +11,39 @@ import {
 } from "./playerControls";
 
 describe("podcast player controls under Jest", () => {
+  it("presents completed downloads distinctly from downloads that can be started", () => {
+    expect(
+      getPodcastDownloadActionPresentation({
+        isDownloaded: false,
+        isDownloading: false,
+      }),
+    ).toEqual({
+      accessibilityLabel: "Download podcast episode",
+      label: "Download",
+      selected: false,
+    });
+    expect(
+      getPodcastDownloadActionPresentation({
+        isDownloaded: false,
+        isDownloading: true,
+      }),
+    ).toEqual({
+      accessibilityLabel: "Podcast episode download in progress",
+      label: "Saving",
+      selected: false,
+    });
+    expect(
+      getPodcastDownloadActionPresentation({
+        isDownloaded: true,
+        isDownloading: false,
+      }),
+    ).toEqual({
+      accessibilityLabel: "Remove downloaded podcast episode",
+      label: "Downloaded",
+      selected: true,
+    });
+  });
+
   it("keeps speed as one compact primary action", () => {
     const actions = getPodcastPlayerPrimaryActions({ playbackRate: 1.25 });
 
@@ -97,6 +132,18 @@ describe("podcast player controls under Jest", () => {
     ).toBe("LOADING");
   });
 
+  it("shows a terminal playback error ahead of loading or paused state", () => {
+    expect(
+      getPodcastPlayerStatusLabel({
+        hasPlaybackError: true,
+        isEpisodeLoading: false,
+        isBuffering: true,
+        hasPlaybackTiming: true,
+        isPlaying: false,
+      }),
+    ).toBe("PLAYBACK ERROR");
+  });
+
   it("shows playing only after timing is ready and playback is active", () => {
     expect(
       getPodcastPlayerStatusLabel({
@@ -126,6 +173,51 @@ describe("podcast player controls under Jest", () => {
         isPlaying: true,
       }),
     ).toBe("NOW PLAYING");
+  });
+
+  it("hides stale global timing until the route episode becomes current", () => {
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: false,
+        positionMillis: 118_000,
+        durationMillis: 120_000,
+      }),
+    ).toEqual({ positionMillis: 0, durationMillis: 0 });
+
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: true,
+        positionMillis: 30_000,
+        durationMillis: 120_000,
+        episodePositionMillis: 90_000,
+        episodeDurationMillis: 100_000,
+      }),
+    ).toEqual({ positionMillis: 30_000, durationMillis: 120_000 });
+  });
+
+  it("shows the route episode resume timing before it becomes current", () => {
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: false,
+        positionMillis: 118_000,
+        durationMillis: 120_000,
+        episodePositionMillis: 90_000,
+        episodeDurationMillis: 100_000,
+      }),
+    ).toEqual({ positionMillis: 90_000, durationMillis: 100_000 });
+  });
+
+  it("shows a finished route episode at its replay start", () => {
+    expect(
+      getPodcastPlayerVisibleProgress({
+        isCurrentEpisode: false,
+        positionMillis: 0,
+        durationMillis: 1,
+        episodePositionMillis: 99_000,
+        episodeDurationMillis: 100_000,
+        episodeIsFinished: true,
+      }),
+    ).toEqual({ positionMillis: 0, durationMillis: 100_000 });
   });
 
   it("maps a dragged track location to a clamped seek position", () => {

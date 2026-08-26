@@ -195,7 +195,7 @@ export function verifyExtractedLinuxPackage({
   assert.match(architecture, /^(amd64|arm64)$/);
   assert.match(maintainer, /^.+\s<[^<>\s]+@[^<>\s]+>$/);
   assert.equal(homepage, "https://github.com/AHGGG/lumoralingo");
-  assert.doesNotMatch(license, /^unknown$/i);
+  assert.equal(license, "AGPL-3.0-only");
   assert.equal(requireControlField(fields, "Section"), "education");
   requireControlField(fields, "Depends");
   requireControlField(fields, "Description");
@@ -476,7 +476,7 @@ export async function verifyPackagedSidecars({
         CONTENT_INDEX_STARTUP_PREWARM_ENABLED: "false",
         PODCAST_AUTO_REFRESH_ENABLED: "false",
         ENABLE_IMAGE_GENERATION: "false",
-        DEFAULT_TTS_PROVIDER: "disabled",
+        SPEECH_SYNTHESIS_PROVIDER: "disabled",
         CONTENT_OCR_PROVIDER: "disabled",
         TRANSCRIPTION_LOCAL_ENGINE: "disabled",
         REALTIME_CAPTION_PROVIDER: "disabled",

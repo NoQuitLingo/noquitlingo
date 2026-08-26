@@ -207,6 +207,7 @@ Endpoints:
 ```http
 GET /api/content/progress?source_type=comic&source_id=comic:{item_id}:0
 PUT /api/content/progress
+POST /api/content/activity
 ```
 
 PUT request shape:
@@ -241,7 +242,8 @@ Rules:
 - `anchor.index` is 0-based.
 - `anchor.index` must be less than page count.
 - `anchor.kind` must be `page` for comics.
-- Comic progress does not write content activity through `/api/content/activity` in this phase.
+- Web and Mobile readers submit best-effort active reading time through `/api/content/activity` with `source_type: "comic"`, the canonical Comic `source_id`, `mode: "reading"`, the client's local date, and a positive `active_seconds_delta`.
+- Activity is supplemental learning-statistics data. It must not replace, advance, or otherwise become the authority for page resume or completion.
 - Backend `ContentProgress` is the source of truth for resume; clients may cache locally only for responsiveness.
 
 ## Client Rules

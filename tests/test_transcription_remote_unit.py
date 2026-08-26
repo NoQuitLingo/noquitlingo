@@ -145,14 +145,24 @@ def test_async_job_error_paths(monkeypatch):
             headers={},
         )
 
-    with pytest.raises(TranscriptionError):
+    with pytest.raises(TranscriptionError) as exc_info:
         engine._transcribe_via_async_job(
             _Client(
                 post_responses=[_Resp(200, {"job_id": "j"})],
-                get_responses=[_Resp(200, {"status": "failed", "error": "x"})],
+                get_responses=[
+                    _Resp(
+                        200,
+                        {
+                            "status": "failed",
+                            "error": "x",
+                            "error_code": "ffmpeg_required_for_audio_recovery",
+                        },
+                    )
+                ],
             ),
             headers={},
         )
+    assert exc_info.value.code == "ffmpeg_required_for_audio_recovery"
 
     timeout_engine = RemoteTranscriptionEngine("http://worker/transcribe")
     timeout_engine._max_wait_seconds = 0.0
@@ -217,6 +227,18 @@ def test_transcribe_url_and_file_and_wrapped_errors(monkeypatch, tmp_path: Path)
     monkeypatch.setattr(
         "app.services.transcription.remote.httpx.Client", _fake_httpx_client
     )
+
+    def _raise_structured(*args, **kwargs):
+        raise TranscriptionError(
+            "Install FFmpeg.",
+            engine="remote-http",
+            code="ffmpeg_required_for_audio_recovery",
+        )
+
+    monkeypatch.setattr(engine, "_transcribe_via_async_job", _raise_structured)
+    with pytest.raises(TranscriptionError) as exc_info:
+        engine.transcribe(AudioInput.from_url("https://example.com/a.mp3"))
+    assert exc_info.value.code == "ffmpeg_required_for_audio_recovery"
 
     def _raise_generic(*args, **kwargs):
         raise RuntimeError("boom")

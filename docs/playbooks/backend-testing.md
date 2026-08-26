@@ -6,7 +6,7 @@ This playbook defines where backend pytest tests belong and which commands shoul
 
 - Unit tests: direct pure-function, service, helper, or router-function tests with local fakes and mocks. Keep the existing `tests/test_*_unit.py` naming when it matches the domain.
 - Fast integration tests: `tests/integration/test_*.py`, marked `integration`, using in-process FastAPI requests through ASGI plus SQLite-backed persistence. These tests must not call external services.
-- Postgres integration tests: future opt-in layer for JSONB, TIMESTAMPTZ, indexes, dialect-specific upserts, and PostgreSQL-only behavior. This is not part of the default gate today.
+- Postgres integration tests: opt-in coverage for JSONB, TIMESTAMPTZ, indexes, dialect-specific races, transaction state, and PostgreSQL-only behavior. This is not part of the default gate.
 - External integration tests: marked `external`, for real provider calls or credential/credit-consuming network checks.
 - Manual verification tests: marked `manual`, for live-server probes and ad hoc verification scripts.
 - E2E/process tests: `tests/e2e/`, for separate backend/frontend processes or browser/runtime scenarios.
@@ -26,16 +26,41 @@ This playbook defines where backend pytest tests belong and which commands shoul
 ./scripts/test.ps1
 
 # Backend default fast gate, excluding process-level e2e, external providers, and manual checks
-uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 
 # Backend fast integration layer only
 uv run pytest tests/integration -m integration -v
+
+# Portable pool-size-one lifecycle regression
+uv run pytest tests/test_database_connection_lifecycle.py tests/integration/test_connection_lifecycle_api.py -v
+
+# Optional PostgreSQL lifecycle rehearsal; target must be loopback/CI and a test/rehearsal database
+$env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
+uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integration -v
 
 # External provider checks only when explicitly intended
 uv run pytest -m external -v
 
 # Manual verification checks only when explicitly intended
 uv run pytest -m manual -v
+```
+
+## Console Output
+
+The repository default is intentionally concise: compact progress, short failure
+tracebacks, and no expanded warnings summary. The final result still reports the
+warning count, and failures keep their assertion messages and failure/error
+summary.
+
+Use a one-off `addopts` override when investigating skipped tests or warnings.
+These diagnostic commands intentionally run serially so their output stays ordered:
+
+```powershell
+# Full test names, skip reasons, warning bodies, and standard tracebacks
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -o "addopts=-v -ra"
+
+# Compact progress while retaining expanded warning bodies
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -o "addopts=-q --tb=short"
 ```
 
 ## Marker Policy
@@ -59,32 +84,33 @@ Use module-level markers for files that primarily belong to one layer. If a file
 
 ## Default Gate Expectations
 
-The backend default gate must be stable, fast, and external-service-free. It should not require API keys, a running web server, a browser, or external network access.
+The backend default gate must be stable, fast, and external-service-free. It should not require API keys, a running web server, a browser, or external network access. When the marker expression excludes `external`, root test setup clears inherited LLM provider credentials before importing the app so a developer's local `.env` cannot initialize real provider clients during collection.
 
-The root `scripts/test.ps1` command runs `pnpm test:ci` first, then:
+The root `scripts/test.ps1` command runs `pnpm test:ci` first, then uses `pytest-xdist` with the machine's physical core count capped at four. `loadfile` keeps every test module on one worker, preserving module-local ordering and reducing shared-state risk. Focused pytest commands remain serial unless they opt into `-n` explicitly.
 
 ```powershell
-uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
 ## SQLite Vs Postgres Limitation
 
-The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app:
+The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app. Each pytest process receives a process-specific database in the system temp directory so xdist workers cannot drop or mutate another worker's schema:
 
 ```python
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 ```
 
 `pytest.ini` still declares a Postgres URL for environment defaults, but the default pytest fixture path is SQLite. Treat the fast integration layer as API/DI/persistence smoke coverage, not as proof of PostgreSQL-specific behavior.
 
-Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. Add a separate Postgres opt-in layer when those contracts need integration coverage.
+Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. The lifecycle Postgres module accepts only `LUMORA_TEST_POSTGRES_URL`, safety-checks the host/database name, creates an isolated temporary schema, and removes that schema after the run. It must never target production.
 
 ## Session Isolation Caveat
 
 Most fast integration tests should use the shared `client` or integration-specific `db_only_client` fixtures so request handling uses the transaction-scoped `db_session`.
 
-Be careful with services that open independent `AsyncSessionLocal()` sessions. Those sessions can bypass request-scoped test transactions, causing data visibility and cleanup issues under SQLite. Either avoid those flows in fast integration tests or add an explicit fixture seam before testing them through the default gate.
+Be careful with services that open independent sessions. Inject `get_async_session_factory` in `tests/integration/conftest.py` so authentication and read/generate/write services remain inside the test transaction. Do not import `AsyncSessionLocal` directly into feature code.
 
 ## Deferred Targets
 

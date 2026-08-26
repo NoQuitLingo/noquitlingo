@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import asyncio
 import json
-import hashlib
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -64,6 +64,12 @@ def _chunk(content):
     )
 
 
+def _chat_response(content):
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
+    )
+
+
 class _AsyncStream:
     def __init__(self, chunks):
         self._chunks = chunks
@@ -80,7 +86,6 @@ class _AsyncStream:
 def _clear_caches():
     ss_mod._simplify_cache.clear()
     ss_mod._explain_cache.clear()
-    ss_mod._overview_cache.clear()
     ss_mod._collocation_cache.clear()
 
 
@@ -117,6 +122,205 @@ def test_collocation_normalization_and_json_helpers():
     assert service._parse_collocation_payload("bad payload") is None
 
 
+def test_compact_collocation_parser_accepts_exact_lines_and_empty_sentinel():
+    service = ss_mod.SentenceStudyService()
+
+    parsed = service._parse_compact_collocation_payload(
+        "<think>discard this</think>\r\n"
+        "well, in fact,fact,2\r\n"
+        "state-of-the-art,state-of-the-art,3\r\n"
+        "don't give up,don't,3"
+    )
+
+    assert parsed == [
+        {"text": "well, in fact", "key_word": "fact", "difficulty": 2},
+        {
+            "text": "state-of-the-art",
+            "key_word": "state-of-the-art",
+            "difficulty": 3,
+        },
+        {"text": "don't give up", "key_word": "don't", "difficulty": 3},
+    ]
+    assert service._parse_compact_collocation_payload(" - \n") == []
+    assert service._parse_compact_collocation_payload("\ufeffend up,end,3") == [
+        {"text": "end up", "key_word": "end", "difficulty": 3}
+    ]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "",
+        "   ",
+        "text,key_word,difficulty",
+        "end up,end",
+        "end up,,2",
+        "end up,end word,2",
+        "end up,end,0",
+        "end up,end,4",
+        "end up,end,02",
+        "end up,end,two",
+        "end up,end,2,extra",
+        "end up,end,2\n-",
+        "end up,end,2\nbroken row",
+        "end up,end,2\n\nlook forward to,look,2",
+        "```text\nend up,end,2\n```",
+        '{"collocations": []}',
+        '"end up","end",2',
+        '"end up,end,2',
+        "# Collocations\nend up,end,2",
+        "- end up,end,2",
+        "1. end up,end,2",
+        "end up,end,2\ufffd",
+        "end up,end,2\x1b",
+        "a b,a,1\nc d,c,1\ne f,e,1\ng h,g,1\ni j,i,1",
+    ],
+)
+def test_compact_collocation_parser_rejects_malformed_payloads(payload):
+    service = ss_mod.SentenceStudyService()
+
+    assert service._parse_compact_collocation_payload(payload) is None
+
+
+def test_collocation_normalization_repairs_weak_and_preserves_legacy_lemma():
+    service = ss_mod.SentenceStudyService()
+
+    not_sure = service._normalize_collocation_list(
+        [{"text": "I'm not sure", "key_word": "not", "difficulty": 2}],
+        service._tokenize_sentence_words("I'm not sure what happened."),
+    )
+    ruled_out = service._normalize_collocation_list(
+        [{"text": "ruled out", "key_word": "rule", "difficulty": 3}],
+        service._tokenize_sentence_words("They ruled out that option."),
+    )
+
+    assert not_sure[0]["key_word"] == "sure"
+    assert ruled_out[0]["key_word"] == "rule"
+
+
+def test_compact_collocation_text_with_commas_still_resolves_exact_span():
+    service = ss_mod.SentenceStudyService()
+    sentence = "Well, in fact, they already knew."
+    parsed = service._parse_compact_collocation_payload("Well, in fact,fact,2")
+
+    normalized = service._normalize_collocation_list(
+        parsed, service._tokenize_sentence_words(sentence)
+    )
+
+    assert normalized[0]["text"] == "Well, in fact"
+    assert (normalized[0]["start_word_idx"], normalized[0]["end_word_idx"]) == (0, 2)
+
+
+def test_compact_collocation_duplicate_rows_are_deduplicated_by_span():
+    service = ss_mod.SentenceStudyService()
+    sentence = "They end up at home."
+    parsed = service._parse_compact_collocation_payload("end up,end,3\nend up,end,3")
+
+    normalized = service._normalize_collocation_list(
+        parsed, service._tokenize_sentence_words(sentence)
+    )
+
+    assert [(item["text"], item["start_word_idx"]) for item in normalized] == [
+        ("end up", 1)
+    ]
+
+
+def test_collocation_normalization_derives_every_exact_phrase_span():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "We look forward to spring and look forward to summer."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [{"text": "look forward to", "key_word": "look", "difficulty": 2}],
+        words,
+    )
+
+    assert [
+        (item["text"], item["start_word_idx"], item["end_word_idx"])
+        for item in normalized
+    ] == [
+        ("look forward to", 1, 3),
+        ("look forward to", 6, 8),
+    ]
+
+
+def test_collocation_normalization_matches_case_and_apostrophe_variants():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "She said, ‘Don’t give up’—and DON'T give up."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [{"text": "don't give up", "key_word": "give", "difficulty": 3}],
+        words,
+    )
+
+    assert [(item["start_word_idx"], item["end_word_idx"]) for item in normalized] == [
+        (2, 4),
+        (6, 8),
+    ]
+
+
+def test_collocation_normalization_rejects_text_absent_from_sentence():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words("They look forward to spring.")
+
+    normalized = service._normalize_collocation_list(
+        [{"text": "look forward toward", "key_word": "look", "difficulty": 2}],
+        words,
+    )
+
+    assert normalized == []
+
+
+def test_collocation_normalization_does_not_bridge_non_english_tokens():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "They take 中文 notes and make a decision."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {"text": "take notes", "key_word": "take", "difficulty": 2},
+            {
+                "text": "make a decision",
+                "key_word": "make",
+                "difficulty": 2,
+            },
+        ],
+        words,
+    )
+
+    assert [item["text"] for item in normalized] == ["make a decision"]
+    assert normalized[0]["start_word_idx"] == 5
+    assert normalized[0]["end_word_idx"] == 7
+
+
+def test_collocation_normalization_keeps_legacy_indexed_occurrence():
+    service = ss_mod.SentenceStudyService()
+    words = service._tokenize_sentence_words(
+        "We look forward to spring and look forward to summer."
+    )
+
+    normalized = service._normalize_collocation_list(
+        [
+            {
+                "text": "look forward to",
+                "key_word": "look",
+                "start_word_idx": 6,
+                "end_word_idx": 8,
+                "difficulty": 2,
+            }
+        ],
+        words,
+    )
+
+    assert len(normalized) == 1
+    assert normalized[0]["start_word_idx"] == 6
+    assert normalized[0]["end_word_idx"] == 8
+
+
 def test_collocation_normalization_prefers_to_infinitive_key_word():
     service = ss_mod.SentenceStudyService()
     words = "has the power to coerce reluctant institutions".split()
@@ -147,16 +351,68 @@ def test_collocation_normalization_prefers_to_infinitive_key_word():
     assert explicit_weak_key_word["key_word"] == "coerce"
 
 
-def test_collocation_cache_key_is_prompt_version_independent():
+def test_collocation_cache_key_includes_prompt_and_model_signature(monkeypatch):
     service = ss_mod.SentenceStudyService()
+    service.llm = SimpleNamespace(provider="deepseek", model_name="model-a")
     sentence = "A sentence with a reusable expression."
 
     original_key = service.get_collocation_cache_key(sentence)
+    original_prompt_version = ss_mod.COLLOCATION_PROMPT_VERSION
 
     assert service.get_collocation_cache_key(sentence) == original_key
-    assert service.get_collocation_cache_key(sentence) == hashlib.md5(
-        f"collocation|{sentence}".encode()
-    ).hexdigest()
+    monkeypatch.setattr(
+        ss_mod,
+        "COLLOCATION_PROMPT_VERSION",
+        original_prompt_version + 1,
+    )
+    assert service.get_collocation_cache_key(sentence) != original_key
+
+    monkeypatch.setattr(
+        ss_mod,
+        "COLLOCATION_PROMPT_VERSION",
+        original_prompt_version,
+    )
+    service.llm.model_name = "model-b"
+    assert service.get_collocation_cache_key(sentence) != original_key
+
+
+@pytest.mark.asyncio
+async def test_collocation_cached_results_drop_dangling_to_modifier():
+    service = ss_mod.SentenceStudyService()
+    sentence = "Are we doomed to never enjoy the journey, which is not much fun?"
+    cache_key = service.get_collocation_cache_key(sentence)
+    db_cache = SimpleNamespace(
+        collocations=[
+            {
+                "text": "doomed to never",
+                "key_word": "doomed",
+                "start_word_idx": 2,
+                "end_word_idx": 4,
+                "difficulty": 2,
+            },
+            {
+                "text": "doomed to",
+                "key_word": "doomed",
+                "start_word_idx": 2,
+                "end_word_idx": 3,
+                "difficulty": 2,
+            },
+            {
+                "text": "not much fun",
+                "key_word": "fun",
+                "start_word_idx": 10,
+                "end_word_idx": 12,
+                "difficulty": 2,
+            },
+        ],
+        sentence_hash=cache_key,
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
+
+    result = await service.load_collocations_from_db(db, sentence)
+
+    assert [item["text"] for item in result] == ["doomed to", "not much fun"]
+    assert db.commits == 1
 
 
 def test_collocation_normalization_realigns_shifted_word_indices():
@@ -378,9 +634,44 @@ def test_collocation_prompts_define_visibility_layer_contract():
     assert "0-3 items" in combined
     assert "when unsure" in combined
     assert "if no useful dictionary headword exists, omit the item" in combined
-    assert "skip low-value fragments" in combined
+    assert "prefer no item over noise" in combined
     assert "phrasal/prepositional verbs, choose the verb" not in combined
     assert "look to" not in combined
+    assert "start_word_idx" not in combined
+    assert "end_word_idx" not in combined
+    assert "text,key_word,difficulty" in combined
+    assert "exactly two separator commas" in combined
+    assert "use - for no items" in combined
+    assert "no headings, bullets, quotes, json" in combined
+    for prompt in (COLLOCATION_PROMPT, COLLOCATION_RETRY_PROMPT):
+        lowered = prompt.lower()
+        assert "exact contiguous" in lowered
+        assert '"doomed to never enjoy" -> "doomed to"' in lowered
+        assert 'ordinary verb + "to" grammar' in lowered
+
+
+def test_default_collocation_prompt_encodes_calibrated_selection_before_target():
+    from app.services.learning.sentence_study_prompts import COLLOCATION_PROMPT
+
+    assert COLLOCATION_PROMPT.index("CALIBRATION") < COLLOCATION_PROMPT.index(
+        "TARGET SENTENCE"
+    )
+    assert 'Sentence: "{sentence}"' in COLLOCATION_PROMPT
+    assert (
+        'omit familiar units such as "have access to", "end up", and "thinking about"'
+        in COLLOCATION_PROMPT
+    )
+    for phrase in (
+        "consistency checks",
+        "tight hug",
+        "hung up",
+        "as full of",
+        "by dint of",
+        "poked her head out of",
+    ):
+        assert phrase in COLLOCATION_PROMPT
+    assert "never echo or repeat the input sentence" in COLLOCATION_PROMPT
+    assert "complete recognizable expression" in COLLOCATION_PROMPT
 
 
 @pytest.mark.asyncio
@@ -441,15 +732,21 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
     ]
     assert chunks[0]["type"] == "chunk"
     assert chunks[-1]["type"] == "done"
+    assert sum(event["type"] == "done" for event in chunks) == 1
     assert ss_mod._explain_cache
 
     cached = [
         json.loads(x)
         async for x in service.stream_word_explanation(
-            "run", "I run daily.", style="english_structure"
+            "run",
+            "I run daily.",
+            style="english_structure",
+            prev_sentence="before",
+            next_sentence="after",
         )
     ]
     assert cached[-1]["type"] == "done"
+    assert sum(event["type"] == "done" for event in cached) == 1
 
     text = await service.explain_word_sync(
         "look up", "Please look up this word.", style="brief"
@@ -484,9 +781,114 @@ async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
     ]
 
     assert events[0] == {"type": "chunk", "content": "ok"}
-    assert "opened this entry from \"bulk\" via phrasal_verb" in captured_prompt
+    assert 'opened this entry from "bulk" via phrasal_verb' in captured_prompt
     assert "The target entry may not appear in the sentence" in captured_prompt
     assert "Do not force the target entry into the sentence context" in captured_prompt
+
+
+def test_explain_cache_key_includes_adjacent_prompt_context():
+    service = ss_mod.SentenceStudyService()
+    common = {
+        "text": "run",
+        "sentence": "I run daily.",
+        "style": "default",
+        "model_signature": "m",
+        "prompt_version": ss_mod.EXPLAIN_PROMPT_VERSION,
+    }
+
+    first = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before one.",
+        next_sentence="After one.",
+    )
+    same = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before one.",
+        next_sentence="After one.",
+    )
+    changed_prev = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before two.",
+        next_sentence="After one.",
+    )
+    changed_next = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before one.",
+        next_sentence="After two.",
+    )
+
+    assert first == same
+    assert first != changed_prev
+    assert first != changed_next
+    assert ss_mod.EXPLAIN_PROMPT_VERSION == 5
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+    service.llm = SimpleNamespace(model_name="m")
+    db = _FakeDB(
+        [_ExecResult(scalar_one_or_none=SimpleNamespace(explanation="from db"))]
+    )
+    identity = service.build_explanation_cache_identity(
+        text="run",
+        sentence="I run daily.",
+        style="default",
+        prev_sentence="Before.",
+        next_sentence="After.",
+    )
+    cached = await service.load_explanation_from_db(db, identity.cache_key)
+
+    events = [
+        json.loads(item)
+        async for item in service.stream_word_explanation(
+            "run",
+            "I run daily.",
+            prev_sentence="Before.",
+            next_sentence="After.",
+            identity=identity,
+            cached_explanation=cached,
+        )
+    ]
+
+    assert events[0] == {"type": "chunk", "content": "from db"}
+    assert sum(event["type"] == "done" for event in events) == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_close_cancels_image_task(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", True)
+    image_started = asyncio.Event()
+    image_finalized = asyncio.Event()
+    never = asyncio.Event()
+
+    async def detect_image(*_args, **_kwargs):
+        try:
+            image_started.set()
+            await never.wait()
+            return {"suitable": False, "image_prompt": None}
+        finally:
+            image_finalized.set()
+
+    async def upstream():
+        yield _chunk("first")
+        await never.wait()
+
+    service.detect_image_suitability = detect_image
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(return_value=upstream()),
+    )
+    stream = service.stream_word_explanation("run", "I run daily.")
+
+    first = json.loads(await anext(stream))
+    await image_started.wait()
+    await stream.aclose()
+    await asyncio.wait_for(image_finalized.wait(), timeout=1)
+
+    assert first == {"type": "chunk", "content": "first"}
 
 
 @pytest.mark.asyncio
@@ -505,21 +907,69 @@ async def test_stream_word_explanation_retries_empty_stream_before_caching(monke
     )
     db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
+    async def persist(identity, explanation):
+        return await service.persist_explanation_to_db(
+            db=db,
+            cache_key=identity.cache_key,
+            text="make a killing",
+            sentence="They make a killing.",
+            style=identity.style,
+            model_signature=identity.model_signature,
+            prompt_version=identity.prompt_version,
+            explanation=explanation,
+        )
+
     events = [
         json.loads(x)
         async for x in service.stream_word_explanation(
             "make a killing",
             "They make a killing.",
-            db=db,
+            persist_complete=persist,
         )
     ]
 
     assert events[0] == {"type": "chunk", "content": "retry ok"}
     assert events[-1]["type"] == "done"
+    assert sum(event["type"] == "done" for event in events) == 1
     assert service.llm.create_primary_chat_completion.await_count == 2
     assert ss_mod._explain_cache
     assert db.added
     assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+
+    error_service = ss_mod.SentenceStudyService()
+    error_service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=[RuntimeError("down one"), RuntimeError("down two")]
+        ),
+    )
+    error_events = [
+        json.loads(item)
+        async for item in error_service.stream_word_explanation("run", "I run daily.")
+    ]
+    assert any(event["type"] == "error" for event in error_events)
+    assert sum(event["type"] == "done" for event in error_events) == 1
+
+    empty_service = ss_mod.SentenceStudyService()
+    empty_service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=[_AsyncStream([]), _AsyncStream([])]
+        ),
+    )
+    empty_events = [
+        json.loads(item)
+        async for item in empty_service.stream_word_explanation("jump", "They jump.")
+    ]
+    assert any(event["type"] == "error" for event in empty_events)
+    assert sum(event["type"] == "done" for event in empty_events) == 1
 
 
 @pytest.mark.asyncio
@@ -536,19 +986,17 @@ async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
             ]
         ),
     )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-
     events = [
         json.loads(x)
         async for x in service.stream_word_explanation(
             "fair",
             "This is fair.",
-            db=db,
         )
     ]
 
     assert events[0] == {"type": "chunk", "content": "after retry"}
     assert not any(event["type"] == "error" for event in events)
+    assert sum(event["type"] == "done" for event in events) == 1
     assert service.llm.create_primary_chat_completion.await_count == 2
 
 
@@ -575,8 +1023,16 @@ async def test_explain_word_sync_db_cache_and_persist():
         ]
     )
     service.llm = SimpleNamespace(model_name="m")
+    identity = service.build_explanation_cache_identity(
+        text="run", sentence="I run daily.", style="default"
+    )
+    cached = await service.load_explanation_from_db(db_cache, identity.cache_key)
     from_db = await service.explain_word_sync(
-        "run", "I run daily.", style="default", db=db_cache
+        "run",
+        "I run daily.",
+        style="default",
+        identity=identity,
+        cached_explanation=cached,
     )
     assert from_db == "persisted explanation"
 
@@ -588,8 +1044,24 @@ async def test_explain_word_sync_db_cache_and_persist():
         create_primary_chat_completion=AsyncMock(return_value=response),
     )
     db_miss_then_write = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    async def persist(identity, explanation):
+        return await service.persist_explanation_to_db(
+            db=db_miss_then_write,
+            cache_key=identity.cache_key,
+            text="jump",
+            sentence="They jump high.",
+            style=identity.style,
+            model_signature=identity.model_signature,
+            prompt_version=identity.prompt_version,
+            explanation=explanation,
+        )
+
     generated = await service.explain_word_sync(
-        "jump", "They jump high.", style="simple", db=db_miss_then_write
+        "jump",
+        "They jump high.",
+        style="simple",
+        persist_complete=persist,
     )
     assert generated == "fresh explanation"
     assert db_miss_then_write.commits == 1
@@ -632,45 +1104,6 @@ async def test_detect_image_suitability_success_and_parse_failure():
 
 
 @pytest.mark.asyncio
-async def test_overview_cache_db_and_stream_generation():
-    service = ss_mod.SentenceStudyService()
-
-    # DB cache path
-    db_cache = SimpleNamespace(
-        summary_en="en",
-        summary_zh="zh",
-        key_topics=["a"],
-        difficulty_hint="easy",
-    )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
-    cached = await service.get_or_generate_overview(db, "Title", "x y", 2)
-    assert cached["summary_en"] == "en"
-
-    # Streaming generation path
-    stream = _AsyncStream(
-        [
-            _chunk(
-                '{"summary_en":"S","summary_zh":"中","key_topics":["t"],"difficulty_hint":"d"}'
-            )
-        ]
-    )
-    service.llm = SimpleNamespace(
-        model_name="m",
-        create_primary_chat_completion=AsyncMock(return_value=stream),
-    )
-    db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    events = [
-        json.loads(x)
-        async for x in service.stream_overview_generation(
-            db2, "T2", "many words " * 700, 10
-        )
-    ]
-    assert events[-1]["type"] == "done"
-    assert events[-1]["overview"]["summary_en"] == "S"
-    assert db2.commits == 1
-
-
-@pytest.mark.asyncio
 async def test_collocation_detection_memory_db_and_generate(monkeypatch):
     service = ss_mod.SentenceStudyService()
     sentence = "I look forward to weekends"
@@ -679,7 +1112,7 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
     ss_mod._collocation_cache[key] = [
         {"text": "look forward to", "start_word_idx": 1, "end_word_idx": 3}
     ]
-    memory = await service.get_or_detect_collocations(_FakeDB([]), sentence)
+    memory = service.get_collocations_from_memory(sentence)
     assert memory and memory[0]["difficulty"] in {1, 2, 3}
 
     ss_mod._collocation_cache.clear()
@@ -690,20 +1123,29 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
         sentence_hash=key,
     )
     db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
-    from_db = await service.get_or_detect_collocations(db, sentence)
+    from_db = await service.load_collocations_from_db(db, sentence)
     assert from_db[0]["text"] == "look forward to"
 
     ss_mod._collocation_cache.clear()
+    completion = AsyncMock(return_value=_chat_response("look forward to,look,2"))
     service.llm = SimpleNamespace(
         model_name="m",
-        create_primary_json_completion=AsyncMock(
-            return_value='{"collocations":[{"text":"look forward to","start_word_idx":1,"end_word_idx":3,"difficulty":2}]}'
-        ),
+        create_primary_chat_completion=completion,
     )
-    db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    generated = await service.get_or_detect_collocations(db2, sentence)
+    db2 = _FakeDB([])
+    generated = await service.generate_collocations(sentence)
+    generated = await service.persist_collocations(db2, sentence, generated)
     assert generated[0]["text"] == "look forward to"
+    assert generated[0]["start_word_idx"] == 1
+    assert generated[0]["end_word_idx"] == 3
     assert db2.commits == 1
+
+    request = completion.await_args.kwargs
+    assert request["temperature"] == 0.0
+    assert request["max_tokens"] == 160
+    assert "tools" not in request
+    assert "tool_choice" not in request
+    assert "response_format" not in request
 
 
 @pytest.mark.asyncio
@@ -712,40 +1154,15 @@ async def test_collocation_detection_uses_only_english_candidates_for_mixed_text
     sentence = "我喜欢 take notes，也会 make a decision。"
     captured_prompts = []
 
-    async def _json_completion(**kwargs):
+    async def _chat_completion(**kwargs):
         captured_prompts.append(kwargs["messages"][0]["content"])
-        return json.dumps(
-            {
-                "collocations": [
-                    {
-                        "text": "我喜欢",
-                        "start_word_idx": 0,
-                        "end_word_idx": 0,
-                        "difficulty": 2,
-                    },
-                    {
-                        "text": "take notes",
-                        "start_word_idx": 1,
-                        "end_word_idx": 2,
-                        "difficulty": 1,
-                    },
-                    {
-                        "text": "make a decision",
-                        "start_word_idx": 4,
-                        "end_word_idx": 6,
-                        "difficulty": 2,
-                    },
-                ]
-            }
-        )
+        return _chat_response("take notes,take,1\nmake a decision,make,2")
 
     service.llm = SimpleNamespace(
         model_name="m",
-        create_primary_json_completion=AsyncMock(side_effect=_json_completion),
+        create_primary_chat_completion=AsyncMock(side_effect=_chat_completion),
     )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-
-    generated = await service.get_or_detect_collocations(db, sentence)
+    generated = await service.generate_collocations(sentence)
 
     assert captured_prompts
     prompt = captured_prompts[0]
@@ -759,6 +1176,101 @@ async def test_collocation_detection_uses_only_english_candidates_for_mixed_text
     ]
     assert generated[0]["start_word_idx"] == 1
     assert generated[1]["start_word_idx"] == 4
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_retries_malformed_or_unmatched_text():
+    service = ss_mod.SentenceStudyService()
+    completion = AsyncMock(
+        side_effect=[
+            _chat_response("heading\nend up,end,3"),
+            _chat_response("end up,end,3"),
+        ]
+    )
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    generated = await service.generate_collocations("They end up at home.")
+
+    assert [item["text"] for item in generated] == ["end up"]
+    assert completion.await_count == 2
+    assert completion.await_args_list[1].kwargs["max_tokens"] == 96
+
+    completion.reset_mock()
+    completion.side_effect = [
+        _chat_response("not in sentence,not,2"),
+        _chat_response("-"),
+    ]
+    assert await service.generate_collocations("They end up at home.") == []
+    assert completion.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_keeps_valid_rows_when_another_span_is_absent():
+    service = ss_mod.SentenceStudyService()
+    completion = AsyncMock(
+        return_value=_chat_response("end up,end,3\nnot in this sentence,not,2")
+    )
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    generated = await service.generate_collocations("They end up at home.")
+
+    assert [item["text"] for item in generated] == ["end up"]
+    assert completion.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_returns_explicit_empty_without_retry():
+    service = ss_mod.SentenceStudyService()
+    completion = AsyncMock(return_value=_chat_response("-"))
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    assert await service.generate_collocations("The red book is here.") == []
+    assert completion.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_accepts_legacy_json_provider_payload():
+    service = ss_mod.SentenceStudyService()
+    completion = AsyncMock(
+        return_value=_chat_response(
+            '{"collocations":[{"text":"end up","key_word":"end","difficulty":3}]}'
+        )
+    )
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    generated = await service.generate_collocations("They end up at home.")
+
+    assert [item["text"] for item in generated] == ["end up"]
+    assert completion.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_raises_after_two_invalid_payloads():
+    service = ss_mod.SentenceStudyService()
+    completion = AsyncMock(
+        side_effect=[_chat_response(""), _chat_response("still malformed")]
+    )
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    with pytest.raises(ss_mod.CollocationGenerationError):
+        await service.generate_collocations("They end up at home.")
+
+    assert completion.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -803,20 +1315,7 @@ async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
         weak_vocabulary_topics=["old"],
         common_grammar_gaps=[],
     )
-    wp = SimpleNamespace(
-        exposure_count=2,
-        huh_count=1,
-        last_seen_at=None,
-        difficulty_score=0.0,
-        status="new",
-    )
-    db_profile = _FakeDB(
-        [
-            _ExecResult(scalar_one_or_none=profile),
-            _ExecResult(scalar_one_or_none=wp),
-            _ExecResult(scalar_one_or_none=None),
-        ]
-    )
+    db_profile = _FakeDB([_ExecResult(scalar_one_or_none=profile)])
     await service.update_user_profile_deep(
         db_profile,
         "u1",
@@ -825,9 +1324,8 @@ async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
     )
     assert profile.vocabulary_score == pytest.approx(0.9)
     assert "newword" in profile.weak_vocabulary_topics
-    assert wp.exposure_count == 3
-    assert wp.status in {"new", "learning"}
-    assert db_profile.added  # newly created WordProficiency for missing word
+    assert profile.common_grammar_gaps[-2:] == ["p1", "p2"]
+    assert db_profile.added == []
 
     assert service.calculate_review_interval(0).days == 1
     assert service.calculate_review_interval(3, "collocation").days == 7

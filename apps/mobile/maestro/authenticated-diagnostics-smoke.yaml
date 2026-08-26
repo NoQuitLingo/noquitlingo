@@ -35,16 +35,6 @@ appId: com.lumoralingo.practice
     visible: "Settings|Home|Review|Sources"
     timeout: 30000
 
-- openLink: "lumoralingo://performance/debug"
-- extendedWaitUntil:
-    visible: "Review Debug|Raw Output|Failed to load debug data"
-    timeout: 30000
-
-- openLink: "lumoralingo://performance/memory-debug"
-- extendedWaitUntil:
-    visible: "Memory Curve Debug|Raw Output|Failed to load memory debug"
-    timeout: 30000
-
 - openLink: "lumoralingo://performance/analytics-debug"
 - extendedWaitUntil:
     visible: "Analytics Debug|Tracker State|Sample|Flush|Clear"

@@ -28,34 +28,31 @@ describe("mobile unified player layout", () => {
   it("keeps transcript-first layout by default instead of stacking study tools first", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
-      showSessionTools: false,
     });
 
     expect(layout.primaryHeaderSections).toEqual(["playback"]);
     expect(layout.inlineToolSections).toEqual([]);
   });
 
-  it("exposes podcast intensive tools in the session modal", () => {
+  it("keeps global collocation preferences out of podcast session tools", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
-      showSessionTools: true,
     });
 
     expect(layout.primaryHeaderSections).toEqual(["playback"]);
     expect(layout.inlineToolSections).toEqual([]);
     expect(layout.footerControlRows).toEqual(["loopControls"]);
-    expect(layout.modalToolSections).toEqual(["collocations"]);
+    expect(layout.modalToolSections).toEqual([]);
   });
 
-  it("keeps bottom-sheet study basket sections out of the transcript stream", () => {
+  it("keeps global collocation preferences out of audiobook session tools", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "audiobook",
-      showSessionTools: true,
     });
 
     expect(layout.primaryHeaderSections).toEqual(["playback"]);
     expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.modalToolSections).toEqual(["collocations"]);
+    expect(layout.modalToolSections).toEqual([]);
   });
 
   it("does not hide intensive listening transcripts just because reveal-on-demand is enabled", () => {
@@ -102,7 +99,6 @@ describe("mobile unified player layout", () => {
   it("matches web toolbar controls in podcast intensive mode", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
-      showSessionTools: false,
       focusListeningActive: false,
     });
 
@@ -112,7 +108,6 @@ describe("mobile unified player layout", () => {
   it("uses only session controls for audiobook compact headers", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "audiobook",
-      showSessionTools: false,
       focusListeningActive: false,
     });
 
@@ -122,7 +117,6 @@ describe("mobile unified player layout", () => {
   it("uses a compact focus header and playback-only footer in podcast focus mode", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
-      showSessionTools: false,
       focusListeningActive: true,
     });
 
@@ -150,17 +144,16 @@ describe("mobile unified player layout", () => {
     });
   });
 
-  it("keeps session tools in podcast intensive mode", () => {
+  it("keeps local session tools in podcast intensive mode", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
-      showSessionTools: true,
       focusListeningActive: false,
     });
 
     expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
     expect(layout.footerStatusKind).toBe("statusAndPlayback");
     expect(layout.footerControlRows).toEqual(["loopControls"]);
-    expect(layout.modalToolSections).toEqual(["collocations"]);
+    expect(layout.modalToolSections).toEqual([]);
   });
 
   it("shows the listen-first focus panel only for podcast focus mode", () => {

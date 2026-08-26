@@ -38,8 +38,8 @@ async def ensure_builtin_audiobook_source(db: AsyncSession) -> ContentSource:
         source = ContentSource(
             source_id=BUILTIN_AUDIOBOOK_SOURCE_ID,
             source_type="audiobook",
-            title="Local Audiobook Library",
-            summary="Auto-managed local audiobook resources.",
+            title="Audiobook Library",
+            summary="Auto-managed audiobook resources.",
             detail_json=detail_json,
             status="active",
         )
@@ -48,8 +48,8 @@ async def ensure_builtin_audiobook_source(db: AsyncSession) -> ContentSource:
         return source
 
     source.source_type = "audiobook"
-    source.title = "Local Audiobook Library"
-    source.summary = "Auto-managed local audiobook resources."
+    source.title = "Audiobook Library"
+    source.summary = "Auto-managed audiobook resources."
     source.detail_json = detail_json
     source.status = "active"
     source.updated_at = utc_now()
@@ -137,6 +137,7 @@ async def index_audiobook_content(
         tracks = await run_in_threadpool(provider.get_tracks, item_id)
         detail_json = {
             "book_id": item_id,
+            "canonical_id": book.get("canonical_id"),
             "author": book.get("author"),
             "description": book.get("description"),
             "track_count": book.get("track_count") or len(tracks),

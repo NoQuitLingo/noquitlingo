@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -7,8 +7,9 @@ import {
   View,
   type GestureResponderEvent,
 } from "react-native";
-import { Check, Play, X } from "lucide-react-native";
+import { Play, X } from "lucide-react-native";
 
+import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
@@ -32,7 +33,6 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
   onPlayFromTop,
   playlist,
 }: PodcastPlaylistRailRowProps) {
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const episodeCount = playlist.items.length;
   const canPlay = episodeCount > 0;
@@ -40,25 +40,21 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
     .filter((url, index) => coverImageUrls.indexOf(url) === index)
     .slice(0, 3);
 
-  useEffect(() => {
-    if (!isConfirmingDelete || isDeleting) return;
-    const timeout = setTimeout(() => setIsConfirmingDelete(false), 4000);
-    return () => clearTimeout(timeout);
-  }, [isConfirmingDelete, isDeleting]);
-
   const handleDeletePress = async (event?: GestureResponderEvent) => {
     event?.stopPropagation();
-    if (!isConfirmingDelete) {
-      setIsConfirmingDelete(true);
-      return;
-    }
     if (!onDeletePlaylist || isDeleting) return;
+
+    const confirmed = await confirmNativeDialog({
+      title: `Delete ${playlist.name}?`,
+      message: "This removes the playlist. Downloaded episodes stay on this device.",
+      confirmLabel: "Delete",
+      role: "destructive",
+    });
+    if (!confirmed) return;
 
     try {
       setIsDeleting(true);
       await onDeletePlaylist(playlist);
-    } catch {
-      setIsConfirmingDelete(false);
     } finally {
       setIsDeleting(false);
     }
@@ -66,9 +62,7 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
 
   const deleteLabel = isDeleting
     ? `Deleting playlist ${playlist.name}`
-    : isConfirmingDelete
-      ? `Confirm delete playlist ${playlist.name}`
-      : `Delete playlist ${playlist.name}`;
+    : `Delete playlist ${playlist.name}`;
 
   return (
     <Pressable
@@ -76,7 +70,6 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
       android_ripple={{ color: rgbaToken(colorTokens.surface.cardRgb, 0.72) }}
       testID={`playlist-row-${playlist.id}`}
       onPress={() => {
-        setIsConfirmingDelete(false);
         onOpenPlaylist(playlist);
       }}
       style={styles.row}
@@ -96,7 +89,6 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
         hitSlop={4}
         onPress={(event) => {
           event?.stopPropagation();
-          setIsConfirmingDelete(false);
           onPlayFromTop(playlist);
         }}
         style={[styles.coverButton, !canPlay ? styles.disabled : null]}
@@ -115,7 +107,6 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
           onPressIn={(event) => event?.stopPropagation()}
           onPress={(event) => {
             event?.stopPropagation();
-            setIsConfirmingDelete(false);
             onOpenPlaylist(playlist);
           }}
           style={styles.nameButton}
@@ -146,8 +137,6 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
         >
           {isDeleting ? (
             <ActivityIndicator color={colorTokens.status.error} size="small" />
-          ) : isConfirmingDelete ? (
-            <Check size={17} color={colorTokens.status.error} />
           ) : (
             <X size={17} color={colorTokens.text.muted} />
           )}

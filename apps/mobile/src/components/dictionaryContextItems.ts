@@ -17,12 +17,68 @@ export interface VocabularyUsageGroup {
   items: VocabularyContextItem[];
 }
 
+const MARKDOWN_REGEX_CHARACTERS = /[.*+?^${}()|[\]\\]/g;
+const VOCABULARY_WORD_CHARACTER = /[\p{L}\p{N}_]/u;
+
+export const emphasizeVocabularyTermInMarkdown = (
+  contextSentence: string,
+  selectedTerm: string | null | undefined,
+): string => {
+  const term = selectedTerm?.trim();
+  if (!contextSentence || !term) return contextSentence;
+
+  const pattern = new RegExp(
+    term.replace(MARKDOWN_REGEX_CHARACTERS, "\\$&"),
+    "giu",
+  );
+  const needsLeadingBoundary = VOCABULARY_WORD_CHARACTER.test(term[0] || "");
+  const needsTrailingBoundary = VOCABULARY_WORD_CHARACTER.test(
+    term[term.length - 1] || "",
+  );
+
+  return contextSentence.replace(
+    pattern,
+    (match: string, offset: number, source: string) => {
+      const leadingCharacter = offset > 0 ? source[offset - 1] : "";
+      const trailingCharacter = source[offset + match.length] || "";
+      if (
+        (needsLeadingBoundary &&
+          VOCABULARY_WORD_CHARACTER.test(leadingCharacter)) ||
+        (needsTrailingBoundary &&
+          VOCABULARY_WORD_CHARACTER.test(trailingCharacter))
+      ) {
+        return match;
+      }
+      return `**${match}**`;
+    },
+  );
+};
+
 export const getVocabularySourceLabel = (item: VocabularyContextItem) =>
   item.chapter_title ||
   item.source_title ||
   item.source_label ||
   item.source_id ||
   item.source_type.replace(/_/g, " ");
+
+export const getVocabularySourceDisplay = (item: VocabularyContextItem) => {
+  const sourceTitle = item.source_title?.trim() || null;
+  const chapterTitle = item.chapter_title?.trim() || null;
+  const primaryTitle =
+    sourceTitle ||
+    chapterTitle ||
+    item.source_label?.trim() ||
+    item.source_id?.trim() ||
+    item.source_type.replace(/_/g, " ");
+  const secondaryTitle =
+    sourceTitle &&
+    chapterTitle &&
+    sourceTitle.toLocaleLowerCase() !== chapterTitle.toLocaleLowerCase()
+      ? chapterTitle
+      : null;
+
+  return { primaryTitle, secondaryTitle };
+};
 
 export const groupVocabularyUsagesBySource = (
   usages: VocabularyContextItem[],

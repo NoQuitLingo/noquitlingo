@@ -1,6 +1,13 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { FlatList } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
+import { FlatList, StyleSheet } from "react-native";
 import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
 import {
   notifyContentProgressChanged,
@@ -86,7 +93,9 @@ const createDeferred = <T,>() => {
   return { promise, resolve, reject };
 };
 
-const renderReadingList = (props: Partial<React.ComponentProps<typeof UnifiedArticleListMobile>> = {}) =>
+const renderReadingList = (
+  props: Partial<React.ComponentProps<typeof UnifiedArticleListMobile>> = {},
+) =>
   render(
     <UnifiedArticleListMobile
       title="Reading"
@@ -149,6 +158,61 @@ describe("UnifiedArticleListMobile header navigation", () => {
 });
 
 describe("UnifiedArticleListMobile mark read action", () => {
+  it("places progress beside the Chapter label and Mark read at the card's upper-right", async () => {
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    mockSentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 12,
+          progress_total: 12,
+          progress_unit: "sentence",
+          status: "in_progress",
+        },
+      ],
+    });
+
+    renderReadingList({ showMarkRead: true });
+
+    const cardHeader = await screen.findByTestId(
+      "article-card-header-epub:book-a:0",
+    );
+    expect(StyleSheet.flatten(cardHeader.props.style)).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      minWidth: 0,
+    });
+
+    const chapterStatus = within(cardHeader).getByTestId(
+      "article-chapter-status-epub:book-a:0",
+    );
+    expect(StyleSheet.flatten(chapterStatus.props.style)).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      flexShrink: 1,
+      minWidth: 0,
+    });
+    expect(within(chapterStatus).getByText("Chapter 01")).toBeTruthy();
+    expect(within(chapterStatus).getByText("IN PROGRESS")).toBeTruthy();
+
+    const markRead = within(cardHeader).getByLabelText(
+      "Mark Chapter 1 as read",
+    );
+    expect(StyleSheet.flatten(markRead.props.style)).toMatchObject({
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      flexShrink: 0,
+    });
+
+    const metricRow = screen.getByTestId("article-metric-epub:book-a:0");
+    expect(within(metricRow).queryByText("IN PROGRESS")).toBeNull();
+  });
+
   it("marks a chapter as read from the row action without opening it", async () => {
     const onArticlePress = jest.fn();
     const progressEvents: ContentProgressChangedEvent[] = [];
@@ -276,9 +340,9 @@ describe("UnifiedArticleListMobile loading transitions", () => {
 
     await screen.findByText("Chapter A");
 
-    expect(mockSentenceStudyApi.getArticles.mock.calls.map(([bookId]) => bookId)).toEqual([
-      "book-a",
-    ]);
+    expect(
+      mockSentenceStudyApi.getArticles.mock.calls.map(([bookId]) => bookId),
+    ).toEqual(["book-a"]);
   });
 
   it("loads missing article counts lazily after the book picker opens", async () => {
@@ -288,17 +352,19 @@ describe("UnifiedArticleListMobile loading transitions", () => {
         { id: "book-b", title: "Book B" },
       ],
     });
-    mockSentenceStudyApi.getArticles.mockImplementation(async (bookId: string) => ({
-      units: [
-        {
-          source_id: `epub:${bookId}:0`,
-          title: `Chapter ${bookId}`,
-          index: 0,
-          sentence_count: 1,
-          status: "not_started",
-        },
-      ],
-    }));
+    mockSentenceStudyApi.getArticles.mockImplementation(
+      async (bookId: string) => ({
+        units: [
+          {
+            source_id: `epub:${bookId}:0`,
+            title: `Chapter ${bookId}`,
+            index: 0,
+            sentence_count: 1,
+            status: "not_started",
+          },
+        ],
+      }),
+    );
 
     renderReadingList();
     await screen.findByText("Chapter book-a");
@@ -357,7 +423,9 @@ describe("UnifiedArticleListMobile loading transitions", () => {
   });
 
   it("shows a helpful message when local book conversion fails", async () => {
-    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "local-book-drm", title: "DRM Book", article_count: 0 }],
     });
@@ -435,7 +503,9 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       cleanupFocus = runLatestFocusEffect();
     });
     await Promise.resolve();
-    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(
+      initialLoadCount,
+    );
 
     act(() => {
       cleanupFocus();
@@ -511,14 +581,18 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
     });
     await act(async () => undefined);
-    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(
+      initialLoadCount,
+    );
 
     act(() => {
       cleanupFocus();
       notifyContentProgressChanged(progressEvent());
     });
     await act(async () => undefined);
-    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(
+      initialLoadCount,
+    );
   });
 
   it("keeps the newest event refresh when an older focus refresh resolves later", async () => {

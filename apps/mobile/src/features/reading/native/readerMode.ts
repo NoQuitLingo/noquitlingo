@@ -21,7 +21,6 @@ type MobileReaderModeInput =
 export interface MobileReaderChromeState {
   readerMode: EpubClientReaderMode;
   showTextLearningControls: boolean;
-  showCollocationControls: boolean;
   canUseSentenceTracker: boolean;
 }
 
@@ -56,7 +55,6 @@ export function getMobileReaderChromeState(
     return {
       readerMode: "prose",
       showTextLearningControls: false,
-      showCollocationControls: false,
       canUseSentenceTracker: false,
     };
   }
@@ -75,7 +73,6 @@ export function getMobileReaderChromeState(
   return {
     readerMode,
     showTextLearningControls: showProseControls,
-    showCollocationControls: showProseControls,
     canUseSentenceTracker: showProseControls,
   };
 }

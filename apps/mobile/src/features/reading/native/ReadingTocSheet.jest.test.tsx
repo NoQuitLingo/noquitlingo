@@ -1,11 +1,32 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import { ReadingTocSheet, resolveReadingTocItemAction } from "./ReadingTocSheet";
+import {
+  ReadingTocSheet,
+  resolveReadingTocItemAction,
+} from "./ReadingTocSheet";
+import { colorTokens } from "../../../styles/tokens";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
 }));
+
+jest.mock("../../../components/ui/NativeBottomSheet", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    NativeBottomSheet: ({
+      backgroundColor,
+      children,
+    }: {
+      backgroundColor?: string;
+      children: React.ReactNode;
+    }) => (
+      <View style={{ backgroundColor }} testID="toc-native-sheet">
+        {children}
+      </View>
+    ),
+  };
+});
 
 const toc = [
   {
@@ -37,10 +58,16 @@ describe("ReadingTocSheet", () => {
 
     expect(screen.getByTestId("toc-row-part-1")).toBeTruthy();
     expect(screen.getByTestId("toc-row-chapter-1")).toBeTruthy();
-    expect(screen.getByTestId("toc-progress-chapter-1").props.children).toBe("Done");
+    expect(screen.getByTestId("toc-progress-chapter-1").props.children).toBe(
+      "Done",
+    );
     expect(screen.getByTestId("toc-current-chapter-2")).toBeTruthy();
     expect(screen.queryByText("45%")).toBeNull();
     expect(screen.getByTestId("toc-unavailable-appendix")).toBeTruthy();
+    expect(screen.queryByTestId("toc-close")).toBeNull();
+    expect(screen.getByTestId("toc-native-sheet").props.style).toMatchObject({
+      backgroundColor: colorTokens.surface.raised,
+    });
   });
 
   it("emits selected source id for mapped rows", () => {

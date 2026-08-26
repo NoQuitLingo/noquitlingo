@@ -1,4 +1,8 @@
-import { contentReviewApi, reviewApi } from "@lumoralingo/api";
+import {
+  contentReviewApi,
+  readingReviewApi,
+  reviewApi,
+} from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
@@ -21,11 +25,11 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
@@ -50,21 +54,14 @@ type SentencePreviewItem = {
   source_title?: string | null;
   chapter_title?: string | null;
   cover_url?: string | null;
-  thumbnail_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-  } | null;
 };
 
 type ReviewItemMetadata = Record<string, unknown>;
 
-type ContentReviewHubItem = {
+type ReviewHubMediaItem = {
   id: number | string;
   title: string;
   subtitle?: string | null;
-  content_scope_id: string;
-  next_due_at?: string | null;
   thumbnail_url?: string | null;
   cover_url?: string | null;
   cover?: {
@@ -75,6 +72,16 @@ type ContentReviewHubItem = {
   metadata_json?: ReviewItemMetadata | null;
 };
 
+type ContentReviewHubItem = ReviewHubMediaItem & {
+  content_scope_id: string;
+  next_due_at?: string | null;
+};
+
+type ReadingReviewHubItem = ReviewHubMediaItem & {
+  unit_source_id: string;
+  due_at?: string | null;
+};
+
 type ReviewHubData = {
   sentence: {
     dueCount: number;
@@ -83,7 +90,7 @@ type ReviewHubData = {
   reading: {
     dueCount: number;
     totalCount: number;
-    items: ContentReviewHubItem[];
+    items: ReadingReviewHubItem[];
   };
   podcast: {
     dueCount: number;
@@ -131,28 +138,34 @@ const REVIEW_MODE_SPRING = {
 const reviewCoverBadgeTextClass =
   "text-[10px] font-semibold uppercase tracking-wide text-text-primary";
 
-const metadataObject = (item?: ContentReviewHubItem | null) =>
+const metadataObject = (item?: ReviewHubMediaItem | null) =>
   item?.metadata || item?.metadata_json || null;
 
-const metadataString = (item: ContentReviewHubItem | null | undefined, key: string) => {
+const metadataString = (
+  item: ReviewHubMediaItem | null | undefined,
+  key: string,
+) => {
   const metadata = metadataObject(item);
   const value = metadata?.[key];
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 };
 
-const contentCoverUrl = (item?: ContentReviewHubItem | null) => {
+const contentCoverUrl = (item?: ReviewHubMediaItem | null) => {
   const metadata = metadataObject(item);
   return resolveSourceLargeCoverUrl({
-    cover: item?.cover ||
+    cover:
+      item?.cover ||
       (metadata && typeof metadata.cover === "object"
-        ? (metadata.cover as ContentReviewHubItem["cover"])
+        ? (metadata.cover as ReviewHubMediaItem["cover"])
         : null),
     image_url:
       item?.cover?.image_url ||
       (typeof metadata?.image_url === "string" ? metadata.image_url : null),
     thumbnail_url:
       item?.thumbnail_url ||
-      (typeof metadata?.thumbnail_url === "string" ? metadata.thumbnail_url : null),
+      (typeof metadata?.thumbnail_url === "string"
+        ? metadata.thumbnail_url
+        : null),
     cover_url:
       item?.cover_url ||
       (typeof metadata?.cover_url === "string" ? metadata.cover_url : null),
@@ -179,10 +192,18 @@ const imageLoadAspectRatio = (event: unknown) => {
       }
     | null
     | undefined;
-  const source = candidate?.source ?? candidate?.nativeEvent?.source ?? candidate?.nativeEvent;
+  const source =
+    candidate?.source ??
+    candidate?.nativeEvent?.source ??
+    candidate?.nativeEvent;
   const width = Number(source?.width || 0);
   const height = Number(source?.height || 0);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
     return null;
   }
   return width / height;
@@ -202,10 +223,8 @@ export default function ReviewHubScreen() {
   const setLastReviewMode = useSettingsStore(
     (state) => state.setLastReviewMode,
   );
-  const {
-    accessToken: imageAuthToken,
-    syncAccessToken: syncImageAuthToken,
-  } = useProtectedImageAuthToken();
+  const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
+    useProtectedImageAuthToken();
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -236,8 +255,8 @@ export default function ReviewHubScreen() {
           count?: number;
           items?: SentencePreviewItem[];
         }>,
-        contentReviewApi.getQueue<ContentReviewHubItem>("reading", 20),
-        contentReviewApi.getQueue<ContentReviewHubItem>("podcast", 20),
+        readingReviewApi.getQueue(20),
+        contentReviewApi.getPodcastQueue<ContentReviewHubItem>(20),
       ]);
 
       const nextData = {
@@ -266,9 +285,11 @@ export default function ReviewHubScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData]),
+  );
 
   // Active mode priority: URL tab, then the current selection, then the
   // recently used mode, then the first mode with due content. URL tabs are
@@ -306,8 +327,11 @@ export default function ReviewHubScreen() {
   }, [panelWidth, selectedMode, stripTranslateX]);
 
   const resetPanelPosition = useCallback(() => {
-    const currentIndex = selectedMode ? REVIEW_MODE_ORDER.indexOf(selectedMode) : -1;
-    const targetX = currentIndex >= 0 && panelWidth > 0 ? -currentIndex * panelWidth : 0;
+    const currentIndex = selectedMode
+      ? REVIEW_MODE_ORDER.indexOf(selectedMode)
+      : -1;
+    const targetX =
+      currentIndex >= 0 && panelWidth > 0 ? -currentIndex * panelWidth : 0;
     stripTranslateX.value = withSpring(targetX, REVIEW_MODE_SPRING);
   }, [panelWidth, selectedMode, stripTranslateX]);
 
@@ -325,7 +349,10 @@ export default function ReviewHubScreen() {
 
       animatedModeChangeRef.current = true;
       setSelectedMode(nextMode);
-      stripTranslateX.value = withSpring(-nextIndex * panelWidth, REVIEW_MODE_SPRING);
+      stripTranslateX.value = withSpring(
+        -nextIndex * panelWidth,
+        REVIEW_MODE_SPRING,
+      );
     },
     [panelWidth, selectedMode, stripTranslateX],
   );
@@ -335,7 +362,7 @@ export default function ReviewHubScreen() {
   }, [router]);
 
   const openReadingReview = useCallback(
-    (item?: ContentReviewHubItem) => {
+    (item?: ReadingReviewHubItem) => {
       if (!item) {
         router.push(mobileRoutes.readingIndex() as never);
         return;
@@ -346,7 +373,7 @@ export default function ReviewHubScreen() {
         review_mode: "content_review",
       });
       router.push(
-        `/reading/${encodeURIComponent(item.content_scope_id)}?${query.toString()}` as never,
+        `/reading/${encodeURIComponent(item.unit_source_id)}?${query.toString()}` as never,
       );
     },
     [router],
@@ -373,7 +400,7 @@ export default function ReviewHubScreen() {
       {
         id: "sentence",
         title: "Sentence Review",
-        eyebrow: "SM-2 Recall",
+        eyebrow: "Active Recall",
         description:
           "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
         emptyTitle: "Sentence queue is clear",
@@ -452,19 +479,31 @@ export default function ReviewHubScreen() {
         },
         (finished) => {
           if (finished) {
-            runOnJS(commitSettledMode)(nextMode);
+            scheduleOnRN(commitSettledMode, nextMode);
           }
         },
       );
     },
-    [commitSettledMode, panelWidth, resetPanelPosition, selectedMode, stripTranslateX],
+    [
+      commitSettledMode,
+      panelWidth,
+      resetPanelPosition,
+      selectedMode,
+      stripTranslateX,
+    ],
   );
 
   const modePanGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-REVIEW_MODE_PAN_ACTIVATION, REVIEW_MODE_PAN_ACTIVATION])
-        .failOffsetY([-REVIEW_MODE_PAN_VERTICAL_FAIL, REVIEW_MODE_PAN_VERTICAL_FAIL])
+        .activeOffsetX([
+          -REVIEW_MODE_PAN_ACTIVATION,
+          REVIEW_MODE_PAN_ACTIVATION,
+        ])
+        .failOffsetY([
+          -REVIEW_MODE_PAN_VERTICAL_FAIL,
+          REVIEW_MODE_PAN_VERTICAL_FAIL,
+        ])
         .onUpdate((event) => {
           const width = panelWidth || 320;
           const currentIndex = selectedMode
@@ -473,7 +512,8 @@ export default function ReviewHubScreen() {
           const baseX = -Math.max(0, currentIndex) * width;
           const isAtStart = currentIndex <= 0 && event.translationX > 0;
           const isAtEnd =
-            currentIndex >= REVIEW_MODE_ORDER.length - 1 && event.translationX < 0;
+            currentIndex >= REVIEW_MODE_ORDER.length - 1 &&
+            event.translationX < 0;
           const resistedTranslation =
             isAtStart || isAtEnd
               ? event.translationX * REVIEW_MODE_EDGE_RESISTANCE
@@ -486,7 +526,8 @@ export default function ReviewHubScreen() {
             Math.abs(event.velocityX) >= REVIEW_MODE_SWIPE_VELOCITY;
 
           if (shouldChange) {
-            runOnJS(handleSwipeRelease)(
+            scheduleOnRN(
+              handleSwipeRelease,
               Math.abs(event.translationX) >= REVIEW_MODE_SWIPE_THRESHOLD
                 ? event.translationX
                 : event.velocityX,
@@ -551,7 +592,9 @@ export default function ReviewHubScreen() {
           <GestureDetector gesture={modePanGesture}>
             <View
               testID="review-mode-pager"
-              onLayout={(event) => setPanelWidth(event.nativeEvent.layout.width)}
+              onLayout={(event) =>
+                setPanelWidth(event.nativeEvent.layout.width)
+              }
               style={reviewHubStyles.modePagerViewport}
             >
               <Animated.View
@@ -588,7 +631,6 @@ export default function ReviewHubScreen() {
             </View>
           </GestureDetector>
         ) : null}
-
       </ScrollView>
     </SafeScreen>
   );
@@ -691,13 +733,16 @@ export function ReviewWorkspaceEmpty() {
           No review items right now
         </Text>
         <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
-          You've finished everything currently due. New review items will appear here when their schedule is ready.
+          You've finished everything currently due. New review items will appear
+          here when their schedule is ready.
         </Text>
         <View
           className="mt-5 rounded-full border border-border-default bg-surface-card px-4 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Text className="text-sm font-bold text-text-primary">Status: Clear</Text>
+          <Text className="text-sm font-bold text-text-primary">
+            Status: Clear
+          </Text>
         </View>
       </View>
     </View>
@@ -731,24 +776,29 @@ function ReviewCoverStage({
   } | null>(null);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const imageAspectRatio =
-    usesLoadedImageAspect && loadedImageAspect && loadedImageAspect.imageUrl === imageUrl
+    usesLoadedImageAspect &&
+    loadedImageAspect &&
+    loadedImageAspect.imageUrl === imageUrl
       ? loadedImageAspect.aspectRatio
       : null;
 
-  const handleImageLoad = useCallback((event: unknown) => {
-    if (!usesLoadedImageAspect) return;
-    const aspectRatio = imageLoadAspectRatio(event);
-    if (aspectRatio === null) return;
-    setLoadedImageAspect((current) =>
-      current?.imageUrl === imageUrl && current.aspectRatio === aspectRatio
-        ? current
-        : { aspectRatio, imageUrl },
-    );
-  }, [imageUrl, usesLoadedImageAspect]);
+  const handleImageLoad = useCallback(
+    (event: unknown) => {
+      if (!usesLoadedImageAspect) return;
+      const aspectRatio = imageLoadAspectRatio(event);
+      if (aspectRatio === null) return;
+      setLoadedImageAspect((current) =>
+        current?.imageUrl === imageUrl && current.aspectRatio === aspectRatio
+          ? current
+          : { aspectRatio, imageUrl },
+      );
+    },
+    [imageUrl, usesLoadedImageAspect],
+  );
 
   const eyebrow =
     mode === "sentence"
-      ? "SM-2 Recall"
+      ? "Active Recall"
       : mode === "reading"
         ? "Content Review"
         : "Listening Review";
@@ -793,7 +843,10 @@ function ReviewCoverStage({
             </Text>
           </View>
         )}
-        <View className="absolute inset-0" style={reviewHubStyles.coverOverlay} />
+        <View
+          className="absolute inset-0"
+          style={reviewHubStyles.coverOverlay}
+        />
         <View className="absolute left-3 right-3 top-3 flex-row items-center justify-between gap-2">
           <View
             testID={`review-cover-eyebrow-${mode}`}
@@ -857,12 +910,14 @@ export function ReviewModeCard({
   mode: ReviewModeCardData;
   imageAuthToken?: string | null;
   sentenceItem?: SentencePreviewItem;
-  contentItem?: ContentReviewHubItem;
+  contentItem?: ReviewHubMediaItem;
 }) {
   const Icon = mode.icon;
   const hasDue = mode.dueCount > 0;
-  const sentenceImageUrl = mode.id === "sentence" ? sentenceCoverUrl(sentenceItem) : undefined;
-  const imageUrl = mode.id === "sentence" ? sentenceImageUrl : contentCoverUrl(contentItem);
+  const sentenceImageUrl =
+    mode.id === "sentence" ? sentenceCoverUrl(sentenceItem) : undefined;
+  const imageUrl =
+    mode.id === "sentence" ? sentenceImageUrl : contentCoverUrl(contentItem);
   const sourceTitle = metadataString(contentItem, "source_title");
   const sideTitle = hasDue
     ? mode.id === "sentence"
@@ -877,14 +932,21 @@ export function ReviewModeCard({
       : sideTitle;
   const subtitle =
     mode.id === "sentence" && sentenceImageUrl
-      ? sentenceItem?.chapter_title || sentenceItem?.source_title || `${mode.dueCount} due`
+      ? sentenceItem?.chapter_title ||
+        sentenceItem?.source_title ||
+        `${mode.dueCount} due`
       : sourceTitle ||
         contentItem?.subtitle ||
-        (hasDue ? `${mode.title} · ${mode.dueCount} due` : `${mode.title} · Clear`);
+        (hasDue
+          ? `${mode.title} · ${mode.dueCount} due`
+          : `${mode.title} · Clear`);
   const coverCaption =
     mode.id === "sentence"
       ? subtitle
-      : sourceTitle || (mode.id === "podcast" ? contentItem?.subtitle || undefined : undefined);
+      : sourceTitle ||
+        (mode.id === "podcast"
+          ? contentItem?.subtitle || undefined
+          : undefined);
   const description = hasDue ? mode.description : mode.emptyDescription;
   const buttonLabel = hasDue
     ? mode.startLabel

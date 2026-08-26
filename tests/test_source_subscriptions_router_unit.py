@@ -4,6 +4,10 @@ from app.models.orm import ContentSource, SourceItem
 from app.services.content.subscription import source_subscription_service
 
 
+def _instance_book_detail(item_id: str) -> dict[str, str]:
+    return {"local_book_id": item_id, "source_format": "epub"}
+
+
 @pytest.mark.asyncio
 async def test_discover_source_detail_endpoint_removed(client):
     source_id = "awesome-english-ebooks-01_economist"
@@ -51,6 +55,7 @@ async def test_local_source_library_route_returns_builtin_local_items_only(
                 status="active",
                 capabilities_json={"reading": "native"},
                 detail_json={
+                    **_instance_book_detail("local-book"),
                     "library_root_kind": "folder",
                     "library_folder_key": "自建/英语",
                     "library_rel_path": "自建/英语/local-book.epub",
@@ -86,6 +91,84 @@ async def test_local_source_library_route_returns_builtin_local_items_only(
 
 
 @pytest.mark.asyncio
+async def test_local_source_library_route_searches_before_paginating(
+    client,
+    db_session,
+):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="unrelated",
+                title="Unrelated Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+                detail_json=_instance_book_detail("unrelated"),
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-101-one",
+                title="Course 101 One",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+                detail_json=_instance_book_detail("course-101-one"),
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-101-two",
+                title="Course 101 Two",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+                detail_json=_instance_book_detail("course-101-two"),
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await client.get(
+        "/api/content/local-source-library"
+        "?source_id=builtin%3Areading%3Alocal"
+        "&search_query=101&items_limit=36&items_offset=0"
+    )
+
+    assert response.status_code == 200
+    source = response.json()["sources"][0]
+    assert [item["item_id"] for item in source["items"]] == [
+        "course-101-two",
+        "course-101-one",
+    ]
+    assert source["item_count"] == 2
+    assert source["has_more_items"] is False
+
+    exact_response = await client.get(
+        "/api/content/local-source-library",
+        params={
+            "source_id": "builtin:reading:local",
+            "item_id": "course-101-one",
+            "items_limit": 1,
+            "include_collections": False,
+        },
+    )
+
+    assert exact_response.status_code == 200
+    exact_source = exact_response.json()["sources"][0]
+    assert [item["item_id"] for item in exact_source["items"]] == ["course-101-one"]
+    assert exact_source["item_count"] == 1
+
+
+@pytest.mark.asyncio
 async def test_local_source_library_route_returns_collapsed_library_collections(
     client,
     db_session,
@@ -100,7 +183,9 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
     db_session.add(local_source)
     await db_session.flush()
 
-    series_root = "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）"
+    series_root = (
+        "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）"
+    )
     db_session.add_all(
         [
             SourceItem(
@@ -111,10 +196,14 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
                 status="active",
                 capabilities_json={"reading": "native"},
                 detail_json={
+                    **_instance_book_detail("mth-01"),
                     "library_root_kind": "folder",
                     "library_folder_key": f"{series_root}/01 Dinosaurs Before Dark",
                     "library_rel_path": f"{series_root}/01 Dinosaurs Before Dark/book.epub",
-                    "original_parent_dirs": [*series_root.split("/"), "01 Dinosaurs Before Dark"],
+                    "original_parent_dirs": [
+                        *series_root.split("/"),
+                        "01 Dinosaurs Before Dark",
+                    ],
                 },
             ),
             SourceItem(
@@ -125,10 +214,14 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
                 status="active",
                 capabilities_json={"reading": "native"},
                 detail_json={
+                    **_instance_book_detail("mth-02"),
                     "library_root_kind": "folder",
                     "library_folder_key": f"{series_root}/02 The Knight at Dawn",
                     "library_rel_path": f"{series_root}/02 The Knight at Dawn/book.epub",
-                    "original_parent_dirs": [*series_root.split("/"), "02 The Knight at Dawn"],
+                    "original_parent_dirs": [
+                        *series_root.split("/"),
+                        "02 The Knight at Dawn",
+                    ],
                 },
             ),
             SourceItem(
@@ -139,6 +232,7 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
                 status="active",
                 capabilities_json={"reading": "native"},
                 detail_json={
+                    **_instance_book_detail("standalone"),
                     "library_root_kind": "folder",
                     "library_folder_key": "自建/英语",
                     "library_rel_path": "自建/英语/standalone.epub",
@@ -163,6 +257,7 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
     assert magic_tree_house["match_rules"] == {
         "folder_keys": [],
         "folder_prefixes": [series_root],
+        "item_ids": [],
     }
     assert magic_tree_house["pinned_home"] is False
 
@@ -190,6 +285,7 @@ async def test_local_source_library_route_returns_item_index_status(
             status="active",
             capabilities_json={"reading": "native", "sentence_study": "native"},
             detail_json={
+                **_instance_book_detail("local-book"),
                 "index_status": "indexing",
                 "index_error": "still working",
                 "indexed_units": 12,
@@ -231,6 +327,7 @@ async def test_open_reading_item_rejects_books_that_are_still_indexing(
         status="active",
         capabilities_json={"reading": "native", "sentence_study": "native"},
         detail_json={
+            **_instance_book_detail("local-book"),
             "epub_filename": "local-cache/local-book.epub",
             "index_status": "indexing",
         },
@@ -269,6 +366,7 @@ async def test_open_reading_item_rejects_failed_local_books(
         status="active",
         capabilities_json={"reading": "native", "sentence_study": "native"},
         detail_json={
+            **_instance_book_detail("drm-book"),
             "epub_filename": "local-cache/drm-book.epub",
             "index_status": "failed",
             "index_error": "ebook-convert failed: DRMError",
@@ -379,60 +477,6 @@ async def test_open_sentence_study_rejects_too_large_local_books(
 
 
 @pytest.mark.asyncio
-async def test_open_reading_item_allows_failed_remote_index_when_downloaded(
-    client,
-    db_session,
-):
-    remote_source = ContentSource(
-        source_id="remote-reading",
-        source_type="reading",
-        title="Remote Reading",
-        detail_json={"provider": "builtin"},
-        status="active",
-    )
-    db_session.add(remote_source)
-    await db_session.flush()
-    item = SourceItem(
-        source_db_id=remote_source.id,
-        item_id="remote-book.epub",
-        title="Remote Book",
-        item_type="book",
-        status="active",
-        capabilities_json={"reading": "native", "sentence_study": "native"},
-        detail_json={
-            "filename": "remote-book.epub",
-            "index_status": "failed",
-            "index_error": "Parse failed",
-        },
-    )
-    db_session.add(item)
-    await db_session.flush()
-    from app.models.orm import DownloadRecord
-
-    db_session.add(
-        DownloadRecord(
-            user_id="default_user",
-            source_db_id=remote_source.id,
-            item_db_id=item.id,
-            mode="reading",
-            storage_backend="server_fs",
-            status="completed",
-            progress_bytes=1,
-            total_bytes=1,
-        )
-    )
-    await db_session.flush()
-
-    response = await client.post(
-        f"/api/shelf/items/{item.id}/open",
-        json={"mode": "reading"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["path"] == "/reading"
-
-
-@pytest.mark.asyncio
 async def test_open_reading_item_rejects_unverifiable_local_cache(
     client,
     db_session,
@@ -463,5 +507,108 @@ async def test_open_reading_item_rejects_unverifiable_local_cache(
         json={"mode": "reading"},
     )
 
-    assert response.status_code == 400
-    assert "cannot be verified" in response.json()["detail"]
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Shelf item not found"
+
+
+@pytest.mark.asyncio
+async def test_instance_library_book_resolvers_ignore_legacy_owner(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Books",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="shared-book",
+        title="Shared Book",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "epub_filename": "local-cache/shared-book.epub",
+            "local_book_id": "shared-book",
+            "owner_user_id": "owner-user",
+            "source_format": "epub",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    async def _materialize(_db, materialized_item, **_kwargs):
+        assert materialized_item.id == item.id
+        return "local-cache/shared-book.epub"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        _materialize,
+    )
+
+    owner_item = await source_subscription_service.get_source_item_for_user_or_raise(
+        db_session, "owner-user", item.id
+    )
+    other_item = await source_subscription_service.get_source_item_for_user_or_raise(
+        db_session, "other-user", item.id
+    )
+    other_filename = (
+        await source_subscription_service.resolve_user_accessible_epub_filename(
+            db_session,
+            "other-user",
+            item.item_id,
+        )
+    )
+    cover_item = (
+        await source_subscription_service.get_accessible_local_book_source_item(
+            db_session,
+            user_id="other-user",
+            local_book_id="shared-book",
+        )
+    )
+
+    assert owner_item.id == other_item.id == item.id
+    assert other_filename == "local-cache/shared-book.epub"
+    assert cover_item is not None and cover_item.id == item.id
+
+
+@pytest.mark.asyncio
+async def test_plain_text_shelf_item_remains_owner_private(db_session):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Books",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="private-notes",
+        title="Private Notes",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    owner_item = await source_subscription_service.get_source_item_for_user_or_raise(
+        db_session, "owner-user", item.id
+    )
+    assert owner_item.id == item.id
+    with pytest.raises(ValueError, match="Shelf item not found"):
+        await source_subscription_service.get_source_item_for_user_or_raise(
+            db_session, "other-user", item.id
+        )

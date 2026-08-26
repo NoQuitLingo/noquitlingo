@@ -46,13 +46,22 @@ const dailyTrendData: DailyStudyEntry[] = Array.from({ length: 14 }).map(
     const podcastIntensive = (index % 3) * 3 * 60;
     const podcast = podcastNormal + podcastIntensive;
     const visualReading = (index % 3) * 3 * 60;
+    const youtube = (index % 5) * 3 * 60;
 
     return {
       date: daysAgo(reverseIndex),
       label: reverseIndex === 0 ? "Today" : `${reverseIndex}d ago`,
-      total: reading + sentenceStudy + voice + review + podcast + visualReading,
+      total:
+        reading +
+        sentenceStudy +
+        voice +
+        review +
+        podcast +
+        visualReading +
+        youtube,
       reading,
       visual_reading: visualReading,
+      youtube,
       sentence_study: sentenceStudy,
       voice,
       review,
@@ -70,8 +79,9 @@ const heatmapData: DailyStudyEntry[] = [
   return {
     date: daysAgo(offset),
     total,
-    reading: total * 0.35,
+    reading: total * 0.25,
     visual_reading: total * 0.1,
+    youtube: total * 0.1,
     sentence_study: total * 0.22,
     voice: total * 0.08,
     review: total * 0.1,

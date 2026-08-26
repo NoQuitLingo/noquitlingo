@@ -9,12 +9,11 @@ from .core import (
     AsyncSessionLocal as AsyncSessionLocal,
     ReadingSession as ReadingSession,
     VocabLearningLog as VocabLearningLog,
-    WordProficiency as WordProficiency,
+    UserMasteredLexicalItem as UserMasteredLexicalItem,
     SentenceLearningRecord as SentenceLearningRecord,
 )
 from .performance import (
     get_performance_data as get_performance_data,
-    get_memory_curve_data as get_memory_curve_data,
     get_daily_study_time as get_daily_study_time,
 )
 from .reading import (

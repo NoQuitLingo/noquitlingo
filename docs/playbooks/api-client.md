@@ -68,6 +68,21 @@
 | `apps/web/src/api/podcast.js`   | Podcast API                 |
 | `apps/web/src/api/audiobook.js` | Audiobook API               |
 
+## Generated OpenAPI Types
+
+The current FastAPI application is the only schema source. `scripts/generate-api-types.mjs` exports it through `scripts/export_openapi.py`, runs `openapi-typescript` once, and writes the same bytes to both committed destinations:
+
+- `packages/api/src/schema.d.ts`
+- `apps/web/src/types/schema.d.ts`
+
+Rules:
+
+- Run `pnpm gen:types` after backend route or Pydantic schema changes. `pnpm turbo gen:types` remains a compatibility entry and calls the same generator through the Web package.
+- Run `pnpm check:api-types` to regenerate in memory and verify both committed files are current and byte-identical.
+- Never hand-edit either declaration or generate only one destination.
+- `tests/test_generated_api_schema_contract.py` and the `security-guardrails` workflow enforce freshness against the current backend, not merely equality between committed files.
+- `apps/web/openapi.json` is an ignored local intermediate from the former Web-only command and is not a source of truth.
+
 ## Quick Start
 
 ### Basic Usage

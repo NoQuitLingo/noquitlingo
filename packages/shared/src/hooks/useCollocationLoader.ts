@@ -3,6 +3,23 @@ import { sentenceStudyApi } from "@lumoralingo/api";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
+const FOREGROUND_BATCH_LIMIT = 10;
+const MAX_OVERLOAD_RETRIES = 2;
+const DEFAULT_RETRY_AFTER_MS = 1_000;
+const MAX_RETRY_AFTER_MS = 5_000;
+
+interface ForegroundRequest {
+  controller: AbortController;
+  generation: number;
+  hashes: Set<string>;
+  key: string;
+  promise: Promise<void>;
+}
+
+interface PrefetchRequest {
+  controller: AbortController;
+  hashes: string[];
+}
 
 /**
  * Collocation data structure returned by the API
@@ -65,10 +82,7 @@ export interface UseCollocationLoaderReturn {
 export interface CollocationStore {
   getCollocations: (sentence: string) => Collocation[] | undefined;
   getSentencesSnapshot: (sentences: string[]) => string;
-  subscribeSentences: (
-    sentences: string[],
-    listener: () => void,
-  ) => () => void;
+  subscribeSentences: (sentences: string[], listener: () => void) => () => void;
 }
 
 /**
@@ -93,6 +107,67 @@ function waitForNextFrame(): Promise<void> {
       return;
     }
     setTimeout(resolve, 0);
+  });
+}
+
+function createAbortError(): Error {
+  const error = new Error("Collocation request aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function getErrorStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const status = (error as { status?: unknown }).status;
+  return typeof status === "number" ? status : undefined;
+}
+
+function getRetryAfterMs(error: unknown): number {
+  const response =
+    error && typeof error === "object"
+      ? (error as { response?: Response }).response
+      : undefined;
+  const raw = response?.headers?.get("retry-after")?.trim();
+  let baseDelayMs = DEFAULT_RETRY_AFTER_MS;
+
+  if (raw) {
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      baseDelayMs = seconds * 1_000;
+    } else {
+      const retryAt = Date.parse(raw);
+      if (Number.isFinite(retryAt)) {
+        baseDelayMs = Math.max(0, retryAt - Date.now());
+      }
+    }
+  }
+
+  const jitter = 0.9 + Math.random() * 0.2;
+  return Math.min(
+    MAX_RETRY_AFTER_MS,
+    Math.max(0, Math.round(baseDelayMs * jitter)),
+  );
+}
+
+function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(createAbortError());
+  if (delayMs <= 0) return Promise.resolve();
+
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    const onAbort = () => {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", onAbort);
+      reject(createAbortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -139,12 +214,16 @@ export function useCollocationLoader(
 
   // Track pending requests to avoid duplicates
   const pendingRef = useRef<Set<string>>(new Set());
+  const foregroundGenerationRef = useRef(0);
+  const foregroundRequestRef = useRef<ForegroundRequest | null>(null);
+  const mountedRef = useRef(true);
 
   // Track background prefetch requests separately. A prefetch request warms the
   // backend cache only, so it must not make foreground loads skip the sentence.
   const prefetchedRef = useRef<Set<string>>(new Set());
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPrefetchSentencesRef = useRef<string[]>([]);
+  const prefetchRequestRef = useRef<PrefetchRequest | null>(null);
 
   // Loading state
   const [isLoading, setIsLoading] = useState(false);
@@ -188,7 +267,9 @@ export function useCollocationLoader(
 
   const subscribeSentences = useCallback(
     (sentences: string[], listener: () => void): (() => void) => {
-      const hashes = Array.from(new Set(sentences.filter(Boolean).map(hashSentence)));
+      const hashes = Array.from(
+        new Set(sentences.filter(Boolean).map(hashSentence)),
+      );
       if (!hashes.length) return () => {};
 
       hashes.forEach((hash) => {
@@ -228,6 +309,14 @@ export function useCollocationLoader(
     listeners.forEach((listener) => listener());
   }, []);
 
+  const cancelActivePrefetch = useCallback(() => {
+    const request = prefetchRequestRef.current;
+    if (!request) return;
+    request.controller.abort();
+    request.hashes.forEach((hash) => prefetchedRef.current.delete(hash));
+    prefetchRequestRef.current = null;
+  }, []);
+
   /**
    * Check if a sentence's collocations are loaded
    */
@@ -250,83 +339,172 @@ export function useCollocationLoader(
         return;
       }
 
-      // Filter out already loaded/pending sentences
-      const toLoad = sentences.filter((s) => {
-        const hash = hashSentence(s);
-        return (
-          s &&
-          s.trim() &&
-          !cacheRef.current.has(hash) &&
-          !pendingRef.current.has(hash)
-        );
+      const seen = new Set<string>();
+      const toLoad = sentences.filter((sentence) => {
+        if (!sentence?.trim()) return false;
+        const hash = hashSentence(sentence);
+        if (seen.has(hash) || cacheRef.current.has(hash)) return false;
+        seen.add(hash);
+        return true;
       });
 
       if (!toLoad.length) return;
+
+      const hashes = new Set(toLoad.map(hashSentence));
+      const requestKey = Array.from(hashes).sort().join("|");
+      const existing = foregroundRequestRef.current;
+      if (existing?.key === requestKey) {
+        return existing.promise;
+      }
+
+      foregroundGenerationRef.current += 1;
+      const generation = foregroundGenerationRef.current;
+      if (existing) {
+        existing.controller.abort();
+        existing.hashes.forEach((hash) => pendingRef.current.delete(hash));
+      }
+      cancelActivePrefetch();
 
       if (publishLoading) {
         setIsLoading(true);
       }
 
-      // Mark as pending
-      toLoad.forEach((s) => pendingRef.current.add(hashSentence(s)));
+      hashes.forEach((hash) => pendingRef.current.add(hash));
+      const controller = new AbortController();
 
-      try {
-        // Backend batch endpoint accepts max 10 sentences.
-        // Split client-side to avoid silent truncation and stale empty-cache writes.
-        const chunkSize = 10;
-        for (let i = 0; i < toLoad.length; i += chunkSize) {
-          const chunk = toLoad.slice(i, i + chunkSize);
-          const batchResult =
-            await sentenceStudyApi.detectCollocationsBatch(chunk);
-
-          const results = batchResult.results || {};
-          const publishItems = chunk.map((sentence) => ({
-            sentence,
-            collocations: (results[sentence] || []) as Collocation[],
-          }));
-          const normalizedPublishBatchSize = normalizePublishBatchSize(
-            publishBatchSize,
-          );
-
+      const run = async () => {
+        try {
           for (
-            let publishIndex = 0;
-            publishIndex < publishItems.length;
-            publishIndex += normalizedPublishBatchSize
+            let index = 0;
+            index < toLoad.length;
+            index += FOREGROUND_BATCH_LIMIT
           ) {
-            publishItems
-              .slice(publishIndex, publishIndex + normalizedPublishBatchSize)
-              .forEach(({ sentence, collocations }) => {
+            if (
+              controller.signal.aborted ||
+              foregroundGenerationRef.current !== generation
+            ) {
+              throw createAbortError();
+            }
+
+            const chunk = toLoad.slice(index, index + FOREGROUND_BATCH_LIMIT);
+            let batchResult:
+              | { results?: Record<string, unknown[]> }
+              | undefined;
+
+            for (
+              let attempt = 0;
+              attempt <= MAX_OVERLOAD_RETRIES;
+              attempt += 1
+            ) {
+              try {
+                batchResult = await sentenceStudyApi.detectCollocationsBatch(
+                  chunk,
+                  { signal: controller.signal },
+                );
+                break;
+              } catch (error) {
+                if (
+                  controller.signal.aborted ||
+                  foregroundGenerationRef.current !== generation ||
+                  isAbortError(error)
+                ) {
+                  throw createAbortError();
+                }
+                if (
+                  getErrorStatus(error) !== 429 ||
+                  attempt >= MAX_OVERLOAD_RETRIES
+                ) {
+                  throw error;
+                }
+                await waitForRetry(getRetryAfterMs(error), controller.signal);
+              }
+            }
+
+            if (
+              !batchResult ||
+              controller.signal.aborted ||
+              foregroundGenerationRef.current !== generation
+            ) {
+              throw createAbortError();
+            }
+
+            const results = batchResult.results || {};
+            const publishItems = chunk.map((sentence) => ({
+              sentence,
+              collocations: (results[sentence] || []) as Collocation[],
+            }));
+            const normalizedPublishBatchSize =
+              normalizePublishBatchSize(publishBatchSize);
+
+            for (
+              let publishIndex = 0;
+              publishIndex < publishItems.length;
+              publishIndex += normalizedPublishBatchSize
+            ) {
+              if (
+                controller.signal.aborted ||
+                foregroundGenerationRef.current !== generation
+              ) {
+                throw createAbortError();
+              }
+
+              const publishBatch = publishItems.slice(
+                publishIndex,
+                publishIndex + normalizedPublishBatchSize,
+              );
+              publishBatch.forEach(({ sentence, collocations }) => {
                 const hash = hashSentence(sentence);
                 cacheRef.current.set(hash, collocations);
                 pendingRef.current.delete(hash);
               });
 
-            publishSentenceUpdates(
-              publishItems
-                .slice(publishIndex, publishIndex + normalizedPublishBatchSize)
-                .map(({ sentence }) => hashSentence(sentence)),
-            );
+              publishSentenceUpdates(
+                publishBatch.map(({ sentence }) => hashSentence(sentence)),
+              );
 
-            if (publishCacheVersion) {
-              setVersion((v) => v + 1);
+              if (publishCacheVersion && mountedRef.current) {
+                setVersion((current) => current + 1);
+              }
+
+              if (
+                publishIndex + normalizedPublishBatchSize <
+                publishItems.length
+              ) {
+                await waitForNextFrame();
+              }
             }
-
-            if (publishIndex + normalizedPublishBatchSize < publishItems.length) {
-              await waitForNextFrame();
+          }
+        } catch (error) {
+          if (!isAbortError(error) && !controller.signal.aborted) {
+            console.error(
+              `[useCollocationLoader] Batch load failed status=${getErrorStatus(error) ?? "unknown"}`,
+            );
+          }
+        } finally {
+          const current = foregroundRequestRef.current;
+          if (current?.generation === generation) {
+            hashes.forEach((hash) => pendingRef.current.delete(hash));
+            foregroundRequestRef.current = null;
+            if (publishLoading && mountedRef.current) {
+              setIsLoading(false);
             }
           }
         }
-      } catch (e) {
-        console.error("[useCollocationLoader] Batch load failed:", e);
-        // Clear pending on error
-        toLoad.forEach((s) => pendingRef.current.delete(hashSentence(s)));
-      } finally {
-        if (publishLoading) {
-          setIsLoading(false);
-        }
-      }
+      };
+
+      const request: ForegroundRequest = {
+        controller,
+        generation,
+        hashes,
+        key: requestKey,
+        promise: Promise.resolve(),
+      };
+      request.promise = run();
+      foregroundRequestRef.current = request;
+      return request.promise;
     },
     [
+      cancelActivePrefetch,
       enabled,
       publishBatchSize,
       publishCacheVersion,
@@ -344,14 +522,6 @@ export function useCollocationLoader(
     [getCollocationsStable, getSentencesSnapshot, subscribeSentences],
   );
 
-  useEffect(() => {
-    return () => {
-      if (prefetchTimerRef.current !== null) {
-        clearTimeout(prefetchTimerRef.current);
-      }
-    };
-  }, []);
-
   /**
    * Prefetch collocations for upcoming sentences (fire-and-forget)
    * Uses the backend's prefetch API which runs in background
@@ -368,6 +538,7 @@ export function useCollocationLoader(
 
       prefetchTimerRef.current = setTimeout(() => {
         prefetchTimerRef.current = null;
+        if (foregroundRequestRef.current) return;
 
         const seen = new Set<string>();
         const batchSize = Math.min(
@@ -396,18 +567,29 @@ export function useCollocationLoader(
 
         if (!toFetch.length) return;
 
+        cancelActivePrefetch();
         toFetch.forEach((sentence) => {
           prefetchedRef.current.add(hashSentence(sentence));
         });
         const prefetchHashes = toFetch.map(hashSentence);
+        const controller = new AbortController();
+        const activePrefetch = { controller, hashes: prefetchHashes };
+        prefetchRequestRef.current = activePrefetch;
         const releasePrefetched = () => {
           prefetchHashes.forEach((hash) => {
             prefetchedRef.current.delete(hash);
           });
         };
+        const clearActivePrefetch = () => {
+          if (prefetchRequestRef.current === activePrefetch) {
+            prefetchRequestRef.current = null;
+          }
+        };
 
         try {
-          const request = sentenceStudyApi.prefetchCollocations(toFetch) as
+          const request = sentenceStudyApi.prefetchCollocations(toFetch, {
+            signal: controller.signal,
+          }) as
             | Promise<{ count?: unknown }>
             | {
                 then?: (
@@ -419,7 +601,12 @@ export function useCollocationLoader(
               };
           const onRejected = (error: unknown) => {
             releasePrefetched();
-            console.error("[useCollocationLoader] Prefetch failed:", error);
+            clearActivePrefetch();
+            if (!controller.signal.aborted && !isAbortError(error)) {
+              console.error(
+                `[useCollocationLoader] Prefetch failed status=${getErrorStatus(error) ?? "unknown"}`,
+              );
+            }
           };
 
           if (typeof request.then === "function") {
@@ -431,6 +618,7 @@ export function useCollocationLoader(
                 if (Number.isFinite(count) && count <= 0) {
                   releasePrefetched();
                 }
+                clearActivePrefetch();
               })
               .catch?.(onRejected);
           } else if (typeof request.catch === "function") {
@@ -438,12 +626,49 @@ export function useCollocationLoader(
           }
         } catch (error) {
           releasePrefetched();
-          console.error("[useCollocationLoader] Prefetch failed:", error);
+          clearActivePrefetch();
+          if (!controller.signal.aborted && !isAbortError(error)) {
+            console.error(
+              `[useCollocationLoader] Prefetch failed status=${getErrorStatus(error) ?? "unknown"}`,
+            );
+          }
         }
       }, PREFETCH_DEBOUNCE_MS);
     },
-    [enabled, prefetchAhead],
+    [cancelActivePrefetch, enabled, prefetchAhead],
   );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      foregroundGenerationRef.current += 1;
+      const foreground = foregroundRequestRef.current;
+      foreground?.controller.abort();
+      foreground?.hashes.forEach((hash) => pendingRef.current.delete(hash));
+      foregroundRequestRef.current = null;
+      if (prefetchTimerRef.current !== null) {
+        clearTimeout(prefetchTimerRef.current);
+        prefetchTimerRef.current = null;
+      }
+      cancelActivePrefetch();
+    };
+  }, [cancelActivePrefetch]);
+
+  useEffect(() => {
+    if (enabled) return;
+    foregroundGenerationRef.current += 1;
+    const foreground = foregroundRequestRef.current;
+    foreground?.controller.abort();
+    foreground?.hashes.forEach((hash) => pendingRef.current.delete(hash));
+    foregroundRequestRef.current = null;
+    if (prefetchTimerRef.current !== null) {
+      clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+    cancelActivePrefetch();
+    if (publishLoading) setIsLoading(false);
+  }, [cancelActivePrefetch, enabled, publishLoading]);
 
   return {
     collocationsMap: cacheRef.current,

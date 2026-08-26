@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import logging
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -8,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -22,30 +23,32 @@ from app.models.content.source_subscription_schemas import (
     LearningMode,
     ModeCapabilityState,
     OpenItemResponse,
-    PrepareModeResponse,
 )
-from app.models.content.podcast_orm import PodcastEpisode
-from app.models.orm import (
-    ContentSource,
-    DownloadRecord,
-    SourceItem,
-)
-from app.services.content.podcast.podcast_transcription_service import (
-    queue_episode_transcription,
-)
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.reading.book_conversion_service import (
+    LOCAL_BOOK_MATERIALIZATION_VERSION,
     BookConversionError,
     ensure_local_book_epub,
 )
-from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
-from app.services.content.reading.remote_reading_cover_cache_service import (
-    resolve_remote_reading_cover_id,
+from app.services.content.reading.local_book_cover_service import (
+    prepare_local_book_cover,
 )
+from app.services.content.reading.local_book_library import (
+    LocalBookFormat,
+    LocalBookRecord,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
+    user_can_access_reading_source_item,
+)
+from app.services.content_providers.epub.artifact import current_epub_schema_identity
 from app.services.content_providers.epub_provider import EpubProvider
-from app.services.content.subscription import source_subscription_downloads as download_ops
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
+
+
+logger = logging.getLogger(__name__)
 
 
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
@@ -55,7 +58,6 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
 _DATE_TOKEN_PATTERN = re.compile(r"(20\d{2})[-./](\d{1,2})[-./](\d{1,2})")
-EPUB_UNIT_MODEL_VERSION = 2
 READING_INDEX_BLOCKING_STATUSES = {
     "discovered",
     "queued",
@@ -63,29 +65,26 @@ READING_INDEX_BLOCKING_STATUSES = {
     "failed",
 }
 
-SHARED_DOWNLOAD_USER_ID = download_ops.SHARED_DOWNLOAD_USER_ID
-_download_native_resource = download_ops._download_native_resource
-
 
 def _builtin_source_definitions() -> List[Dict[str, Any]]:
     return [
         {
             "source_id": BUILTIN_READING_SOURCE_ID,
             "source_type": DiscoverSourceType.READING,
-            "title": "Local EPUB Library",
-            "summary": "Auto-managed local EPUB resources.",
+            "title": "Local Reading Library",
+            "summary": "Auto-managed local EPUB and PDF resources.",
         },
         {
             "source_id": BUILTIN_VISUAL_READING_SOURCE_ID,
             "source_type": DiscoverSourceType.VISUAL_READING,
             "title": "Local Comic Library",
-            "summary": "Auto-managed local ZIP/CBZ visual reading resources.",
+            "summary": "Auto-managed local comics and image-page EPUB resources.",
         },
         {
             "source_id": BUILTIN_AUDIOBOOK_SOURCE_ID,
             "source_type": DiscoverSourceType.AUDIOBOOK,
-            "title": "Local Audiobook Library",
-            "summary": "Auto-managed local audiobook resources.",
+            "title": "Audiobook Library",
+            "summary": "Auto-managed audiobook resources.",
         },
     ]
 
@@ -231,7 +230,18 @@ async def _refresh_source_items_for_source(
     stale_ids = [
         item.id
         for key, item in existing_items.items()
-        if key not in active_item_ids and item.status != "inactive"
+        if key not in active_item_ids
+        and item.status != "inactive"
+        and not (
+            source.source_type == DiscoverSourceType.READING.value
+            and str(
+                (item.detail_json if isinstance(item.detail_json, dict) else {}).get(
+                    "source_format"
+                )
+                or ""
+            ).lower()
+            == "plain_text"
+        )
     ]
     if stale_ids:
         result = await db.execute(
@@ -350,31 +360,11 @@ async def get_source_item_for_user_or_raise(
     if row is None:
         raise ValueError("Shelf item not found")
     item, source = row
-    if not await _user_can_access_source_item(db, user_id=user_id, item=item, source=source):
+    if not await _user_can_access_source_item(
+        db, user_id=user_id, item=item, source=source
+    ):
         raise ValueError("Shelf item not found")
     return item
-
-
-async def get_source_item_for_native_download_or_raise(
-    db: AsyncSession, item_db_id: int
-) -> SourceItem:
-    stmt = (
-        select(SourceItem, ContentSource)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(SourceItem.id == item_db_id)
-        .where(SourceItem.status == "active")
-        .where(ContentSource.status == "active")
-    )
-    result = await db.execute(stmt)
-    row = result.first()
-    if row is None:
-        raise ValueError("Shelf item not found")
-    item, source = row
-    if _is_builtin_local_source(source):
-        return item
-    if source.source_type == DiscoverSourceType.READING.value and item.item_type == "book":
-        return item
-    raise ValueError("Shelf item not found")
 
 
 async def _user_can_access_source_item(
@@ -384,21 +374,14 @@ async def _user_can_access_source_item(
     item: SourceItem,
     source: ContentSource,
 ) -> bool:
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    owner_user_id = detail.get("owner_user_id")
-    if isinstance(owner_user_id, str) and owner_user_id != user_id:
-        return False
-    if str(detail.get("source_format") or "").lower() == "plain_text":
-        return owner_user_id == user_id
-    if _is_builtin_local_source(source):
-        return True
+    del db
     if source.source_type == DiscoverSourceType.READING.value:
-        return await has_user_completed_native_download(
-            db,
+        return user_can_access_reading_source_item(
+            source,
+            item,
             user_id=user_id,
-            item_db_id=item.id,
         )
-    return False
+    return _is_builtin_local_source(source)
 
 
 async def get_accessible_local_book_source_item(
@@ -408,7 +391,7 @@ async def get_accessible_local_book_source_item(
     local_book_id: str,
 ) -> SourceItem | None:
     stmt = (
-        select(SourceItem)
+        select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.item_id == local_book_id)
         .where(SourceItem.item_type == "book")
@@ -418,159 +401,115 @@ async def get_accessible_local_book_source_item(
         .limit(1)
     )
     result = await db.execute(stmt)
-    item = result.scalar_one_or_none()
-    if item is None:
+    row = result.first()
+    if row is None:
         return None
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    owner_user_id = detail.get("owner_user_id")
-    if isinstance(owner_user_id, str) and owner_user_id != user_id:
+    item, source = row
+    if not is_instance_library_reading_book(source, item):
         return None
     return item
 
 
-async def get_accessible_remote_reading_cover_item(
+async def _find_accessible_local_book_by_identity(
     db: AsyncSession,
-    *,
-    user_id: str,
-    cover_id: str,
-    version: str | None = None,
-) -> SourceItem | None:
-    parsed = resolve_remote_reading_cover_id(cover_id)
-    if parsed is None:
-        return None
-    item_db_id, signed_version = parsed
-    if version and version != signed_version:
-        return None
-    stmt = (
-        select(SourceItem)
+    item_reference: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    detail = SourceItem.detail_json
+    identity_predicates = (
+        SourceItem.item_id == item_reference,
+        detail["local_book_id"].as_string() == item_reference,
+        detail["indexed_epub_book_id"].as_string() == item_reference,
+        detail["book_id"].as_string() == item_reference,
+        detail["epub_filename"].as_string() == item_reference,
+        detail["filename"].as_string() == item_reference,
+    )
+    identity_rank = case(
+        (identity_predicates[0], 0),
+        (identity_predicates[1], 1),
+        (identity_predicates[2], 2),
+        else_=3,
+    )
+    result = await db.execute(
+        select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .join(
-            DownloadRecord,
-            DownloadRecord.item_db_id == SourceItem.id,
-        )
-        .where(SourceItem.id == item_db_id)
+        .where(or_(*identity_predicates))
+        .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
-        .where(ContentSource.source_type == DiscoverSourceType.READING.value)
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(ContentSource.status == "active")
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
+        .order_by(identity_rank, SourceItem.id)
+    )
+    return next(
+        (
+            (item, source)
+            for item, source in result.all()
+            if is_instance_library_reading_book(source, item)
+        ),
+        None,
+    )
+
+
+async def _find_accessible_local_book_by_source_id(
+    db: AsyncSession,
+    source_id: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItemUnit.source_id == source_id)
+        .where(SourceItemUnit.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.status == "active")
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
         .limit(1)
     )
-    result = await db.execute(stmt)
-    item = result.scalar_one_or_none()
-    if item is None:
+    row = result.first()
+    if row is None:
         return None
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    cover_metadata = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
-    if cover_metadata.get("cover_id") != cover_id:
-        return None
-    if cover_metadata.get("version") != signed_version:
-        return None
-    return item
+    item, source = row
+    return (item, source) if is_instance_library_reading_book(source, item) else None
 
 
-async def list_accessible_epub_filenames(
+async def _materialize_accessible_local_book(
     db: AsyncSession,
+    item: SourceItem,
+    *,
     user_id: str,
-) -> set[str]:
-    stmt = (
-        select(SourceItem.item_id, DownloadRecord)
-        .join(DownloadRecord, DownloadRecord.item_db_id == SourceItem.id)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.status.in_({"completed", "missing"}))
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(SourceItem.item_type == "book")
-        .where(ContentSource.source_type == DiscoverSourceType.READING.value)
-    )
-    result = await db.execute(stmt)
-    accessible: set[str] = set()
-    repaired = False
-    for item_id, record in result.fetchall():
-        if not isinstance(item_id, str) or not item_id.strip():
-            continue
-        if record.status == "completed":
-            accessible.add(item_id)
-            continue
-        if _repair_stale_missing_epub_download(record, item_id):
-            accessible.add(item_id)
-            repaired = True
-    if repaired:
-        await db.commit()
-    return accessible
-
-
-def _canonical_downloaded_epub_path(filename: str) -> Optional[Path]:
-    relative = Path(filename)
-    if relative.is_absolute() or any(part == ".." for part in relative.parts):
+) -> str | None:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    if _local_book_index_blocks_reading(
+        detail,
+        has_active_artifact=bool(item.active_epub_artifact_key),
+    ):
         return None
-    epub_root = content_paths.downloaded_reading.resolve()
-    target = (epub_root / relative).resolve()
+    if not isinstance(detail.get("local_book_id"), str):
+        return None
     try:
-        if not target.is_relative_to(epub_root):
-            return None
+        return await materialize_local_book_epub(db, item, user_id=user_id)
     except ValueError:
         return None
-    return target
-
-
-def _repair_stale_missing_epub_download(
-    record: DownloadRecord,
-    filename: str,
-) -> bool:
-    if record.status != "missing":
-        return False
-    canonical_path = _canonical_downloaded_epub_path(filename)
-    if canonical_path is None or not canonical_path.is_file():
-        return False
-    size_bytes = canonical_path.stat().st_size
-    if record.total_bytes is not None and record.total_bytes != size_bytes:
-        return False
-    record.local_path = str(canonical_path)
-    record.status = "completed"
-    record.progress_bytes = size_bytes
-    if record.total_bytes is None:
-        record.total_bytes = size_bytes
-    record.last_error = None
-    return True
-
-
-async def _user_has_completed_epub_download(
-    db: AsyncSession,
-    user_id: str,
-    filename: str,
-) -> bool:
-    stmt = (
-        select(DownloadRecord)
-        .join(SourceItem, SourceItem.id == DownloadRecord.item_db_id)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.status.in_({"completed", "missing"}))
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.item_id == filename)
-        .where(ContentSource.source_type == DiscoverSourceType.READING.value)
-    )
-    result = await db.execute(stmt)
-    repaired = False
-    for record in result.scalars().all():
-        if record.status == "completed":
-            return True
-        if _repair_stale_missing_epub_download(record, filename):
-            repaired = True
-            break
-    if repaired:
-        await db.commit()
-        return True
-    return False
 
 
 async def resolve_user_accessible_epub_filename(
     db: AsyncSession,
     user_id: str,
     item_reference: str,
+    *,
+    source_id: str | None = None,
 ) -> Optional[str]:
+    if source_id:
+        source_row = await _find_accessible_local_book_by_source_id(db, source_id)
+        if source_row is not None:
+            item, _source = source_row
+            return await _materialize_accessible_local_book(
+                db,
+                item,
+                user_id=user_id,
+            )
+
     if is_local_epub_filename(item_reference):
         return await _resolve_accessible_local_cache_epub(
             db,
@@ -578,17 +517,6 @@ async def resolve_user_accessible_epub_filename(
             user_id=user_id,
         )
 
-    provider = EpubProvider()
-    filename = await run_in_threadpool(provider.resolve_filename, item_reference)
-    if filename:
-        if is_local_epub_filename(filename):
-            return await _resolve_accessible_local_cache_epub(
-                db,
-                filename,
-                user_id=user_id,
-            )
-        if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
-            return filename
     local_filename = await _resolve_user_accessible_local_book_epub_filename(
         db,
         user_id=user_id,
@@ -596,6 +524,15 @@ async def resolve_user_accessible_epub_filename(
     )
     if local_filename:
         return local_filename
+
+    provider = EpubProvider()
+    filename = await run_in_threadpool(provider.resolve_filename, item_reference)
+    if filename and is_local_epub_filename(filename):
+        return await _resolve_accessible_local_cache_epub(
+            db,
+            filename,
+            user_id=user_id,
+        )
     return None
 
 
@@ -605,34 +542,15 @@ async def _resolve_user_accessible_local_book_epub_filename(
     user_id: str,
     item_reference: str,
 ) -> Optional[str]:
-    stmt = (
-        select(SourceItem)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(SourceItem.item_id == item_reference)
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.status == "active")
-        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
-        .limit(1)
+    row = await _find_accessible_local_book_by_identity(db, item_reference)
+    if row is None:
+        return None
+    item, _source = row
+    return await _materialize_accessible_local_book(
+        db,
+        item,
+        user_id=user_id,
     )
-    result = await db.execute(stmt)
-    item = result.scalar_one_or_none()
-    if item is None:
-        return None
-
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    owner_user_id = detail.get("owner_user_id")
-    if isinstance(owner_user_id, str) and owner_user_id != user_id:
-        return None
-    if _local_book_index_blocks_reading(detail):
-        return None
-    if not isinstance(detail.get("local_book_id"), str):
-        return None
-
-    try:
-        return await materialize_local_book_epub(db, item, user_id=user_id)
-    except ValueError:
-        return None
 
 
 async def _resolve_accessible_local_cache_epub(
@@ -641,57 +559,28 @@ async def _resolve_accessible_local_cache_epub(
     *,
     user_id: str,
 ) -> str | None:
-    stmt = (
-        select(SourceItem)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.status == "active")
-        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
+    row = await _find_accessible_local_book_by_identity(db, filename)
+    if row is None:
+        return None
+    item, _source = row
+    return await _materialize_accessible_local_book(
+        db,
+        item,
+        user_id=user_id,
     )
-    result = await db.execute(stmt)
-    for item in result.scalars().all():
-        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-        owner_user_id = detail.get("owner_user_id")
-        if isinstance(owner_user_id, str) and owner_user_id != user_id:
-            continue
-        candidates = (item.item_id, detail.get("epub_filename"), detail.get("filename"))
-        if filename in candidates:
-            if _local_book_index_blocks_reading(detail):
-                return None
-            if isinstance(detail.get("local_book_id"), str):
-                try:
-                    return await materialize_local_book_epub(
-                        db,
-                        item,
-                        user_id=user_id,
-                    )
-                except ValueError:
-                    return None
-            return None
-    return None
 
 
-def _local_book_index_blocks_reading(detail: dict[str, Any]) -> bool:
-    status = detail.get("index_status")
-    return isinstance(status, str) and status in READING_INDEX_BLOCKING_STATUSES
-
-
-async def has_user_completed_native_download(
-    db: AsyncSession,
-    user_id: str,
-    item_db_id: int,
+def _local_book_index_blocks_reading(
+    detail: dict[str, Any],
+    *,
+    has_active_artifact: bool = False,
 ) -> bool:
-    stmt = (
-        select(DownloadRecord.id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.item_db_id == item_db_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
+    status = detail.get("index_status")
+    return (
+        not has_active_artifact
+        and isinstance(status, str)
+        and status in READING_INDEX_BLOCKING_STATUSES
     )
-    result = await db.execute(stmt)
-    return result.scalar_one_or_none() is not None
 
 
 def is_local_epub_filename(filename: str) -> bool:
@@ -748,7 +637,9 @@ def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
         primary_path=source_path,
         cover_path=None,
         metadata_path=None,
-        status=detail.get("status") if isinstance(detail.get("status"), str) else "ready",
+        status=detail.get("status")
+        if isinstance(detail.get("status"), str)
+        else "ready",
         library_root_kind=(
             detail.get("library_root_kind")
             if isinstance(detail.get("library_root_kind"), str)
@@ -824,7 +715,8 @@ def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any])
         "filename": "local-materialization",
         "size_bytes": item.size_bytes,
         "source_format": detail.get("source_format"),
-        "unit_model_version": EPUB_UNIT_MODEL_VERSION,
+        "local_book_materialization_version": LOCAL_BOOK_MATERIALIZATION_VERSION,
+        **current_epub_schema_identity(),
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -843,7 +735,6 @@ async def materialize_local_book_epub(
         filename = await run_in_threadpool(
             ensure_local_book_epub,
             record,
-            local_epub_dir=content_paths.downloaded_reading,
             converted_epub_dir=content_paths.converted_epub_cache,
             converter_binary=settings.EBOOK_CONVERT_BINARY,
             timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
@@ -867,7 +758,31 @@ async def materialize_local_book_epub(
             await db.flush()
         raise ValueError(str(exc)) from exc
 
+    existing_cover_metadata = (
+        detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+    )
+    try:
+        prepared_cover = await run_in_threadpool(
+            prepare_local_book_cover,
+            record,
+            existing_metadata=existing_cover_metadata,
+        )
+    except Exception:
+        logger.warning(
+            "Local book cover preparation failed after materialization: item_id=%s",
+            record.id,
+            exc_info=True,
+        )
+    else:
+        item.cover_url = prepared_cover.cover_url
+        if prepared_cover.metadata:
+            detail["cover"] = dict(prepared_cover.metadata)
+        else:
+            detail.pop("cover", None)
+
     detail["epub_filename"] = filename
+    detail["metadata_status"] = "ready"
+    detail["metadata_message"] = None
     item.detail_json = detail
     capabilities = (
         dict(item.capabilities_json) if isinstance(item.capabilities_json, dict) else {}
@@ -923,182 +838,3 @@ def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse
                 query={"mode": LearningMode.AUDIOBOOK_TIMELINE.value},
             )
     raise ValueError("Unsupported mode for this item")
-
-
-async def prepare_mode_for_item(
-    db: AsyncSession,
-    user_id: str,
-    item: SourceItem,
-    mode: LearningMode,
-) -> PrepareModeResponse:
-    if mode != LearningMode.PODCAST_INTENSIVE:
-        raise ValueError("Only podcast_intensive supports prepare-mode in v1")
-
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    episode_id = detail.get("episode_id")
-    if not isinstance(episode_id, int):
-        raise ValueError("Cannot resolve episode_id for prepare-mode")
-
-    episode = await db.get(PodcastEpisode, episode_id)
-    if episode is None:
-        raise ValueError("Episode not found")
-
-    if episode.transcript_status == "completed":
-        await _upsert_derived_download_record(
-            db,
-            user_id=user_id,
-            item=item,
-            mode=mode,
-            status="completed",
-        )
-        return PrepareModeResponse(
-            item_db_id=item.id,
-            mode=mode,
-            status="completed",
-            message="Transcript already prepared.",
-        )
-
-    if episode.transcript_status in {"pending", "processing"}:
-        await _upsert_derived_download_record(
-            db,
-            user_id=user_id,
-            item=item,
-            mode=mode,
-            status="downloading",
-        )
-        return PrepareModeResponse(
-            item_db_id=item.id,
-            mode=mode,
-            status=episode.transcript_status,
-            message="Prepare task already running.",
-        )
-
-    await _upsert_derived_download_record(
-        db,
-        user_id=user_id,
-        item=item,
-        mode=mode,
-        status="queued",
-    )
-
-    try:
-        _ = await queue_episode_transcription(
-            db=db,
-            episode_id=episode_id,
-            force=False,
-        )
-    except Exception as exc:
-        await _upsert_derived_download_record(
-            db,
-            user_id=user_id,
-            item=item,
-            mode=mode,
-            status="failed",
-            last_error=str(exc),
-        )
-        raise
-
-    return PrepareModeResponse(
-        item_db_id=item.id,
-        mode=mode,
-        status="pending",
-        message="Prepare task queued. Retry manually if it fails.",
-    )
-
-
-async def _upsert_derived_download_record(
-    db: AsyncSession,
-    user_id: str,
-    item: SourceItem,
-    mode: LearningMode,
-    status: str,
-    last_error: Optional[str] = None,
-) -> None:
-    stmt = select(DownloadRecord).where(
-        DownloadRecord.user_id == user_id,
-        DownloadRecord.item_db_id == item.id,
-        DownloadRecord.storage_backend == "server_fs",
-        DownloadRecord.mode == mode.value,
-    )
-    result = await db.execute(stmt)
-    record = result.scalar_one_or_none()
-
-    if record is None:
-        record = DownloadRecord(
-            user_id=user_id,
-            source_db_id=item.source_db_id,
-            item_db_id=item.id,
-            mode=mode.value,
-            storage_backend="server_fs",
-            status=status,
-            progress_bytes=0,
-            total_bytes=None,
-            local_path=None,
-            last_error=last_error,
-        )
-        db.add(record)
-    else:
-        record.status = status
-        record.last_error = last_error
-
-    await db.commit()
-
-
-async def start_native_download(
-    db: AsyncSession,
-    user_id: str,
-    item_db_id: int,
-    mode: Optional[LearningMode],
-) -> DownloadRecord:
-    download_ops._download_native_resource = _download_native_resource
-    return await download_ops.start_native_download(
-        db=db,
-        user_id=user_id,
-        item_db_id=item_db_id,
-        mode=mode,
-    )
-
-
-async def list_download_records(
-    db: AsyncSession,
-    user_id: str,
-) -> List[download_ops.DownloadRecordItem]:
-    return await download_ops.list_download_records(db=db, user_id=user_id)
-
-
-async def get_download_record(
-    db: AsyncSession,
-    user_id: str,
-    download_id: int,
-) -> download_ops.DownloadRecordItem:
-    return await download_ops.get_download_record(
-        db=db,
-        user_id=user_id,
-        download_id=download_id,
-    )
-
-
-async def verify_download_record(
-    db: AsyncSession,
-    user_id: str,
-    download_id: int,
-    strict: bool = False,
-) -> download_ops.DownloadVerifyResponse:
-    return await download_ops.verify_download_record(
-        db=db,
-        user_id=user_id,
-        download_id=download_id,
-        strict=strict,
-    )
-
-
-async def delete_download_record(
-    db: AsyncSession,
-    user_id: str,
-    download_id: int,
-) -> bool:
-    return await download_ops.delete_download_record(
-        db=db,
-        user_id=user_id,
-        download_id=download_id,
-    )

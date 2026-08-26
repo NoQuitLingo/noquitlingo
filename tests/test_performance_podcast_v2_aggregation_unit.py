@@ -52,8 +52,9 @@ class _PodcastModeRow:
 @pytest.mark.asyncio
 async def test_get_performance_data_uses_v2_delta_and_v1_fallback_sources():
     # sentence_ms, sentence_words, sentence_articles, reading_s, reading_words,
-    # reading_active_days, reading_articles, voice_s, review_ms, podcast_s
-    result = _ExecResult(first=(0, 0, 0, 0, 0, 0, 0, 0, 0, 130))
+    # reading_active_days, reading_articles, voice_s, sentence_review_ms,
+    # article_review_ms, podcast_s, visual_s, visual_pages, visual_sources, youtube_s
+    result = _ExecResult(first=(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 130, 0, 0, 0, 0))
     session = _CaptureSession(result)
 
     out = await performance.get_performance_data(days=30, user_id="u1", db=session)
@@ -76,6 +77,7 @@ async def test_get_daily_study_time_merges_v1_and_v2_podcast_days():
             _ExecResult(rows=[]),  # sentence days
             _ExecResult(rows=[]),  # reading days
             _ExecResult(rows=[]),  # visual reading days
+            _ExecResult(rows=[]),  # YouTube days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
             _ExecResult(rows=[(d1, 100)]),  # podcast v1
@@ -106,6 +108,7 @@ async def test_get_daily_study_time_splits_podcast_normal_and_intensive_days():
             _ExecResult(rows=[]),  # sentence days
             _ExecResult(rows=[]),  # reading days
             _ExecResult(rows=[]),  # visual reading days
+            _ExecResult(rows=[]),  # YouTube days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
             _ExecResult(rows=[_PodcastModeRow(d1, "normal", 100)]),  # podcast v1

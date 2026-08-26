@@ -10,10 +10,15 @@ import { StyleSheet } from "react-native";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastPlaylistRailRow } from "./PodcastPlaylistRailRow";
 
+const mockConfirmNativeDialog = jest.fn();
+
+jest.mock("../../components/ui/nativeDialog", () => ({
+  confirmNativeDialog: (...args: unknown[]) => mockConfirmNativeDialog(...args),
+}));
+
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
-    Check: Icon,
     Play: Icon,
     X: Icon,
   };
@@ -55,6 +60,11 @@ function renderRow(
 }
 
 describe("PodcastPlaylistRailRow", () => {
+  beforeEach(() => {
+    mockConfirmNativeDialog.mockReset();
+    mockConfirmNativeDialog.mockResolvedValue(true);
+  });
+
   it("uses static native styles for the horizontal rail geometry", () => {
     renderRow();
 
@@ -95,18 +105,19 @@ describe("PodcastPlaylistRailRow", () => {
     ).toBeNull();
   });
 
-  it("requires a second inline press before deleting", async () => {
+  it("requires native confirmation before deleting", async () => {
     const { props } = renderRow();
 
     fireEvent.press(screen.getByLabelText("Delete playlist Daily Shadowing"));
-    expect(props.onDeletePlaylist).not.toHaveBeenCalled();
-
-    fireEvent.press(
-      screen.getByLabelText("Confirm delete playlist Daily Shadowing"),
-    );
     await waitFor(() => {
       expect(props.onDeletePlaylist).toHaveBeenCalledWith(playlist);
     });
+    expect(mockConfirmNativeDialog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        confirmLabel: "Delete",
+        role: "destructive",
+      }),
+    );
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
   });
 

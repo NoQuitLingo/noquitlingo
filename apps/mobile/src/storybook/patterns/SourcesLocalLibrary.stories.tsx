@@ -1,7 +1,6 @@
 import { View } from "react-native";
 import type {
   LocalSourceLibrarySource,
-  SourceDownloadItem,
   SourceShelfItem,
 } from "@lumoralingo/api";
 
@@ -111,18 +110,6 @@ const sources = [
   },
 ] as unknown as LocalSourceLibrarySource[];
 
-const downloads = new Map<number, SourceDownloadItem>([
-  [
-    102,
-    {
-      item_db_id: 102,
-      status: "downloading",
-      progress_percent: 48,
-      updated_at: "2026-06-14T14:10:00Z",
-    } as unknown as SourceDownloadItem,
-  ],
-]);
-
 export const SourceSelectorStates = {
   render: () => (
     <View className="gap-4">
@@ -141,7 +128,6 @@ export const ShelfGridStates = {
     <View className="h-[720px]">
       <SourceShelfGrid
         activeSourceType="reading"
-        downloadByItemId={downloads}
         imageAuthToken={null}
         isLoading={false}
         items={shelfItems}
@@ -167,7 +153,6 @@ export const LoadingAndEmptyStates = {
       <View className="h-72">
         <SourceShelfGrid
           activeSourceType="reading"
-          downloadByItemId={new Map()}
           imageAuthToken={null}
           isLoading
           items={[]}

@@ -92,7 +92,7 @@ async def test_put_content_progress_saves_anchor(monkeypatch):
             source_id="epub:stable:2",
             anchor_kind=anchor.kind,
             anchor_index=anchor.index,
-            updated_at=updated_at,
+            last_activity_at=updated_at,
         )
 
     monkeypatch.setattr(router.content_progress_service, "save_content_progress", _save)
@@ -152,6 +152,84 @@ async def test_post_content_activity_records_delta(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_post_comic_activity_forwards_page_source_contract(monkeypatch):
+    calls = []
+
+    async def _record(_db, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(active_seconds=30)
+
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "record_content_activity",
+        _record,
+    )
+
+    payload = await router.post_content_activity(
+        ContentActivityRequest(
+            source_type="comic",
+            source_id="comic:comic-id:0",
+            mode="reading",
+            local_date=date(2026, 4, 30),
+            active_seconds_delta=30,
+        ),
+        user_id="u1",
+        db=cast(Any, object()),
+    )
+
+    assert payload == {"status": "ok"}
+    assert calls == [
+        {
+            "user_id": "u1",
+            "source_type": "comic",
+            "source_id": "comic:comic-id:0",
+            "mode": "reading",
+            "local_date": date(2026, 4, 30),
+            "active_seconds_delta": 30,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_post_youtube_activity_forwards_fixed_activity_identity(monkeypatch):
+    calls = []
+
+    async def _record(_db, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(**kwargs)
+
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "record_content_activity",
+        _record,
+    )
+
+    payload = await router.post_content_activity(
+        ContentActivityRequest(
+            source_type="youtube",
+            source_id="youtube",
+            mode="youtube",
+            local_date=date(2026, 7, 25),
+            active_seconds_delta=60,
+        ),
+        user_id="u1",
+        db=cast(Any, object()),
+    )
+
+    assert payload == {"status": "ok"}
+    assert calls == [
+        {
+            "user_id": "u1",
+            "source_type": "youtube",
+            "source_id": "youtube",
+            "mode": "youtube",
+            "local_date": date(2026, 7, 25),
+            "active_seconds_delta": 60,
+        }
+    ]
+
+
+@pytest.mark.asyncio
 async def test_put_content_progress_bumps_content_cache(monkeypatch):
     row = SimpleNamespace(
         source_type="epub",
@@ -196,7 +274,7 @@ async def test_put_content_progress_bumps_content_cache(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch):
+async def test_put_content_progress_completion_does_not_enroll_review(monkeypatch):
     row = SimpleNamespace(
         source_type="epub",
         source_id="epub:stable:0",
@@ -205,7 +283,6 @@ async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch)
         updated_at=None,
     )
     db = _FakeDb(row)
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -221,19 +298,10 @@ async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch)
         async def bump_version(self, _domain: str, _user_id: str):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "get_content_progress", _get)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -243,12 +311,4 @@ async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch)
         anchor=ContentAnchor(kind="sentence", index=4),
     )
 
-    assert enqueued == [
-        {
-            "db": db,
-            "user_id": "u1",
-            "source_id": "epub:stable:0",
-            "title": "epub:stable:0",
-            "total_sentences": 5,
-        }
-    ]
+    assert db.commit_calls == 1

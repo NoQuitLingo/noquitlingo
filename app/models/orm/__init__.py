@@ -11,11 +11,12 @@ from app.models.content.content_orm import (
     ContentOcrJob,
     ContentOcrResultRecord,
     LibraryCollectionGenerationState,
+    LibraryCollectionIntent,
     SourceItem,
     SourceItemUnit,
     ContentAnnotation,
+    ContentNote,
     UserLibraryCollection,
-    DownloadRecord,
 )
 from app.models.learning.learning_orm import (
     VocabLearningLog,
@@ -30,15 +31,24 @@ from app.models.learning.learning_orm import (
     UserWordbook,
     UserWordbookEntry,
 )
-from app.models.voice.voice_orm import VoiceSession, WordProficiency
+from app.models.voice.voice_orm import VoiceSession
+from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.models.ai_tools.cache_orm import (
-    ArticleOverviewCache,
-    ArticleAnalysisFailure,
     SentenceCollocationCache,
     ContextExplanationCache,
     GeneratedImage,
 )
-from app.models.learning.review_orm import ReviewItem, ReviewLog
+from app.models.learning.review_orm import SentenceReviewItem
+from app.models.learning.review_scheduling_orm import (
+    ReviewSchedule,
+    ReviewTransition,
+)
+from app.models.learning.reading_review_orm import (
+    ReadingReviewEvidence,
+    ReadingReviewItem,
+    ReadingReviewSession,
+    ReadingReviewSessionSignal,
+)
 from app.models.learning.content_review_orm import (
     ContentReviewItem,
     ContentReviewSignal,
@@ -66,11 +76,12 @@ __all__ = [
     "ContentOcrJob",
     "ContentOcrResultRecord",
     "LibraryCollectionGenerationState",
+    "LibraryCollectionIntent",
     "SourceItem",
     "SourceItemUnit",
     "ContentAnnotation",
+    "ContentNote",
     "UserLibraryCollection",
-    "DownloadRecord",
     "VocabLearningLog",
     "UserComprehensionProfile",
     "ReadingSession",
@@ -83,14 +94,17 @@ __all__ = [
     "UserWordbook",
     "UserWordbookEntry",
     "VoiceSession",
-    "WordProficiency",
-    "ArticleOverviewCache",
-    "ArticleAnalysisFailure",
+    "UserMasteredLexicalItem",
     "SentenceCollocationCache",
     "ContextExplanationCache",
     "GeneratedImage",
-    "ReviewItem",
-    "ReviewLog",
+    "SentenceReviewItem",
+    "ReviewSchedule",
+    "ReviewTransition",
+    "ReadingReviewEvidence",
+    "ReadingReviewItem",
+    "ReadingReviewSession",
+    "ReadingReviewSessionSignal",
     "ContentReviewItem",
     "ContentReviewSignal",
     "ContentReviewSession",

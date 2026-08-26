@@ -1,12 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import type {
   DesktopProviderConfig,
   DesktopProviderDomain,
   DesktopProviderMode,
   DesktopProviderSettings,
   DesktopRuntimeMode,
+  DesktopSettingsPatch,
   DesktopSettingsSnapshot,
 } from "../shared/ipc";
 
@@ -119,7 +121,9 @@ export function normalizeDesktopSettingsSnapshot(
       typeof source.localMergeRequired === "boolean"
         ? source.localMergeRequired
         : DEFAULT_DESKTOP_SETTINGS_SNAPSHOT.localMergeRequired,
-    dictionaryArtifactDir: normalizeOptionalString(source.dictionaryArtifactDir),
+    dictionaryArtifactDir: normalizeOptionalString(
+      source.dictionaryArtifactDir,
+    ),
     providerSettings: normalizeProviderSettings(source.providerSettings),
   };
 }
@@ -150,12 +154,137 @@ export function readDesktopSettingsSnapshotFromPath(
   }
 }
 
+async function writeNormalizedDesktopSettingsAtomically(
+  settingsPath: string,
+  normalized: DesktopSettingsSnapshot,
+): Promise<void> {
+  const settingsDirectory = dirname(settingsPath);
+  const serialized = JSON.stringify(normalized, null, 2);
+  const temporaryPath = join(
+    settingsDirectory,
+    `.${basename(settingsPath)}.${process.pid}.${randomUUID()}.tmp`,
+  );
+
+  await mkdir(settingsDirectory, { recursive: true });
+  try {
+    await writeFile(temporaryPath, serialized, {
+      encoding: "utf8",
+      flag: "wx",
+      mode: 0o600,
+    });
+    await rename(temporaryPath, settingsPath);
+  } catch (error) {
+    await unlink(temporaryPath).catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function writeDesktopSettingsSnapshotToPath(
   settingsPath: string,
   rawSettings: unknown,
 ): Promise<DesktopSettingsSnapshot> {
   const normalized = normalizeDesktopSettingsSnapshot(rawSettings);
-  await mkdir(dirname(settingsPath), { recursive: true });
-  await writeFile(settingsPath, JSON.stringify(normalized, null, 2), "utf8");
+  await writeNormalizedDesktopSettingsAtomically(settingsPath, normalized);
   return normalized;
+}
+
+function mergeDesktopSettingsPatch(
+  current: DesktopSettingsSnapshot,
+  rawPatch: unknown,
+): DesktopSettingsSnapshot {
+  if (!isRecord(rawPatch)) {
+    throw new TypeError("Desktop settings patch must be an object.");
+  }
+
+  const merged: Record<string, unknown> = { ...current };
+  for (const [key, value] of Object.entries(rawPatch)) {
+    if (key !== "providerSettings" && value !== undefined) {
+      merged[key] = value;
+    }
+  }
+
+  if (isRecord(rawPatch.providerSettings)) {
+    const currentProviderSettings = isRecord(current.providerSettings)
+      ? current.providerSettings
+      : {};
+    const mergedProviderSettings: Record<string, unknown> = {
+      ...currentProviderSettings,
+    };
+
+    for (const domain of VALID_PROVIDER_DOMAINS) {
+      const domainPatch = rawPatch.providerSettings[domain];
+      if (!isRecord(domainPatch)) {
+        continue;
+      }
+      const currentDomain = isRecord(currentProviderSettings[domain])
+        ? currentProviderSettings[domain]
+        : {};
+      mergedProviderSettings[domain] = {
+        ...currentDomain,
+        ...Object.fromEntries(
+          Object.entries(domainPatch).filter(
+            ([, value]) => value !== undefined,
+          ),
+        ),
+      };
+    }
+    merged.providerSettings = mergedProviderSettings;
+  }
+
+  return normalizeDesktopSettingsSnapshot(merged);
+}
+
+export type DesktopSettingsCommitHook = (
+  previousSettings: DesktopSettingsSnapshot,
+  nextSettings: DesktopSettingsSnapshot,
+) => void | Promise<void>;
+
+export type DesktopSettingsStoreOptions = {
+  settingsPath: string;
+  logDesktop?: (message: string) => void;
+  onDidCommit?: DesktopSettingsCommitHook;
+};
+
+export type DesktopSettingsStore = {
+  readSettingsSnapshot: () => DesktopSettingsSnapshot;
+  patchSettingsSnapshot: (
+    patch: DesktopSettingsPatch,
+  ) => Promise<DesktopSettingsSnapshot>;
+};
+
+export function createDesktopSettingsStore({
+  settingsPath,
+  logDesktop,
+  onDidCommit,
+}: DesktopSettingsStoreOptions): DesktopSettingsStore {
+  let patchQueue: Promise<void> = Promise.resolve();
+
+  const readSettingsSnapshot = () =>
+    readDesktopSettingsSnapshotFromPath(settingsPath, logDesktop);
+
+  const patchSettingsSnapshot = (
+    patch: DesktopSettingsPatch,
+  ): Promise<DesktopSettingsSnapshot> => {
+    const pendingPatch = patchQueue.then(async () => {
+      const previousSettings = readSettingsSnapshot();
+      const nextSettings = mergeDesktopSettingsPatch(previousSettings, patch);
+      await writeNormalizedDesktopSettingsAtomically(
+        settingsPath,
+        nextSettings,
+      );
+      await onDidCommit?.(previousSettings, nextSettings);
+      return nextSettings;
+    });
+
+    patchQueue = pendingPatch.then(
+      () => undefined,
+      () => undefined,
+    );
+    return pendingPatch;
+  };
+
+  return {
+    readSettingsSnapshot,
+    patchSettingsSnapshot,
+  };
 }

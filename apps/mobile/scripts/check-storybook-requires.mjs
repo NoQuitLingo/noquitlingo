@@ -1,7 +1,7 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import spawn from "cross-spawn";
 
 const STORYBOOK_REQUIRES_PATH = path.join(
   process.cwd(),
@@ -11,12 +11,17 @@ const STORYBOOK_REQUIRES_PATH = path.join(
 
 export function normalizeGeneratedRequires(source) {
   return source
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\r", "\n")
     .replaceAll("[\\\\/]", "\\/")
     .replaceAll("[^\\\\/]", "[^/]");
 }
 
 export function areGeneratedRequiresEquivalent(original, generated) {
-  return normalizeGeneratedRequires(original) === normalizeGeneratedRequires(generated);
+  return (
+    normalizeGeneratedRequires(original) ===
+    normalizeGeneratedRequires(generated)
+  );
 }
 
 async function main() {
@@ -25,15 +30,9 @@ async function main() {
   let generatorResult;
 
   try {
-    const pnpmCli = process.env.npm_execpath;
-    const command = pnpmCli ? process.execPath : "pnpm";
-    const args = pnpmCli
-      ? [pnpmCli, "exec", "sb-rn-get-stories"]
-      : ["exec", "sb-rn-get-stories"];
-    generatorResult = spawnSync(command, args, {
+    generatorResult = spawn.sync("pnpm", ["exec", "sb-rn-get-stories"], {
       cwd: process.cwd(),
       stdio: "inherit",
-      shell: false,
     });
 
     if (generatorResult.error) {
@@ -61,9 +60,14 @@ async function main() {
   console.log("[storybook-requires] generated storybook.requires.ts is fresh");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch((error) => {
-    console.error("[storybook-requires] failed to check generated requires file");
+    console.error(
+      "[storybook-requires] failed to check generated requires file",
+    );
     console.error(error);
     process.exitCode = 1;
   });

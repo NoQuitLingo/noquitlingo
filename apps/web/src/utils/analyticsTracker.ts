@@ -9,6 +9,7 @@ export interface AnalyticsTrackPayload {
   action: string;
   source?: AnalyticsSource;
   source_type?: string;
+  source_id?: string;
   content_id?: string;
   session_id?: string;
   duration_ms?: number;
@@ -34,6 +35,7 @@ interface AnalyticsQueueEvent {
   action: string;
   source: AnalyticsSource;
   source_type?: string;
+  source_id?: string;
   content_id?: string;
   session_id?: string;
   duration_ms?: number;
@@ -293,6 +295,7 @@ export function createAnalyticsTracker(options: AnalyticsTrackerOptions = {}) {
         action: payload.action,
         source: payload.source || "web",
         source_type: payload.source_type,
+        source_id: payload.source_id,
         content_id: payload.content_id,
         session_id: payload.session_id,
         duration_ms: payload.duration_ms,

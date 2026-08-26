@@ -11,7 +11,14 @@ from app.models.content.podcast_schemas import (
     FeedResponse,
     PodcastArtworkResource,
 )
+from app.services.content.podcast.discovery.categories import (
+    PRODUCT_PODCAST_CATEGORIES,
+)
+from app.services.content.podcast.podcast_artwork_cache_service import (
+    download_artwork_bytes,
+)
 from app.services.content.podcast.podcast_upstream import BROWSER_USER_AGENT
+from app.services.content.podcast.url_policy import UnsafePodcastUrlError
 from app.services.content.core.resource_paths import content_paths
 
 logger = logging.getLogger(__name__)
@@ -25,33 +32,17 @@ __all__ = [
     "build_feed_detail_response",
     "build_feed_response",
     "proxy_image",
+    "sign_discovery_artwork_thumb_url",
     "sign_url",
+    "verify_discovery_artwork_thumb_token",
     "verify_signed_url",
 ]
 
+_DISCOVERY_ARTWORK_THUMB_PREFIX = "podcast-discovery-artwork-thumb-v1:"
+
 PODCAST_CATEGORIES = [
-    Category(id="1301", name="Arts"),
-    Category(id="1303", name="Comedy"),
-    Category(id="1304", name="Education"),
-    Category(id="1305", name="Kids & Family"),
-    Category(id="1309", name="TV & Film"),
-    Category(id="1310", name="Music"),
-    Category(id="1311", name="News"),
-    Category(id="1314", name="Religion & Spirituality"),
-    Category(id="1315", name="Science"),
-    Category(id="1316", name="Sports"),
-    Category(id="1318", name="Technology"),
-    Category(id="1321", name="Business"),
-    Category(id="1323", name="Games"),
-    Category(id="1324", name="Society & Culture"),
-    Category(id="1325", name="Government"),
-    Category(id="1482", name="Health & Fitness"),
-    Category(id="1483", name="Fiction"),
-    Category(id="1484", name="History"),
-    Category(id="1486", name="True Crime"),
-    Category(id="1487", name="Leisure"),
-    Category(id="1488", name="Science Fiction"),
-    Category(id="1489", name="Drama"),
+    Category(slug=category.slug, id=category.slug, name=category.name)
+    for category in PRODUCT_PODCAST_CATEGORIES
 ]
 
 
@@ -72,7 +63,11 @@ def build_feed_response(feed: Any, episode_count: int) -> FeedResponse:
 def build_feed_artwork(feed: Any) -> PodcastArtworkResource | None:
     image_url = getattr(feed, "image_url", None)
     feed_id = getattr(feed, "id", None)
-    if not isinstance(feed_id, int) or not isinstance(image_url, str) or not image_url.strip():
+    if (
+        not isinstance(feed_id, int)
+        or not isinstance(image_url, str)
+        or not image_url.strip()
+    ):
         return None
     return PodcastArtworkResource(
         thumbnail_url=f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
@@ -83,7 +78,11 @@ def build_feed_artwork(feed: Any) -> PodcastArtworkResource | None:
 def build_episode_artwork(ep: dict) -> PodcastArtworkResource | None:
     image_url = ep.get("image_url")
     episode_id = ep.get("id")
-    if not isinstance(episode_id, int) or not isinstance(image_url, str) or not image_url.strip():
+    if (
+        not isinstance(episode_id, int)
+        or not isinstance(image_url, str)
+        or not image_url.strip()
+    ):
         return None
     return PodcastArtworkResource(
         thumbnail_url=f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",
@@ -124,7 +123,7 @@ def build_feed_detail_response(data: dict) -> FeedDetailResponse:
 
 
 async def proxy_image(url: str, filename: str = "image.jpg"):
-    """Stream an image from a remote URL through the server with cache."""
+    """Serve a bounded image fetched through the shared podcast URL policy."""
     import hashlib
     import mimetypes
 
@@ -134,9 +133,6 @@ async def proxy_image(url: str, filename: str = "image.jpg"):
 
     if not url:
         raise HTTPException(status_code=404, detail="No image URL")
-
-    if not url.startswith("http"):
-        raise HTTPException(status_code=400, detail="Invalid URL protocol")
 
     cache_dir = content_paths.downloaded_podcasts
     url_hash = hashlib.md5(url.encode("utf-8")).hexdigest()
@@ -150,57 +146,57 @@ async def proxy_image(url: str, filename: str = "image.jpg"):
                 headers={"Cache-Control": "public, max-age=604800, immutable"},
             )
     except Exception as exc:
-        logger.warning("Cache lookup failed for %s: %s", url, exc)
-
-    proxies = settings.PROXY_URL if settings.PROXY_URL else None
-    headers = {"User-Agent": BROWSER_USER_AGENT}
+        logger.warning(
+            "Podcast image cache lookup failed: key=%s error_type=%s",
+            url_hash,
+            type(exc).__name__,
+        )
 
     try:
-        async with httpx.AsyncClient(
-            timeout=10.0,
-            follow_redirects=True,
-            proxy=proxies,
-            verify=settings.OUTBOUND_SSL_VERIFY,
-            headers=headers,
-        ) as client:
-            response = await client.get(url)
+        content, content_type = await download_artwork_bytes(url)
+        ext = mimetypes.guess_extension(content_type) or ".jpg"
+        if ext == ".jpe":
+            ext = ".jpg"
+        save_path = cache_dir / f"{url_hash}{ext}"
 
-            if response.status_code != 200:
-                logger.warning(
-                    "Proxy upstream returned %s for %s", response.status_code, url
-                )
-                raise HTTPException(status_code=404, detail="Image not found upstream")
+        def write_file() -> None:
+            with open(save_path, "wb") as file_obj:
+                file_obj.write(content)
 
-            content_type = response.headers.get("content-type", "image/jpeg")
-            ext = mimetypes.guess_extension(content_type) or ".jpg"
-            if ext == ".jpe":
-                ext = ".jpg"
-
-            save_path = cache_dir / f"{url_hash}{ext}"
-            content = response.content
-
-            def write_file() -> None:
-                with open(save_path, "wb") as file_obj:
-                    file_obj.write(content)
-
-            await run_in_threadpool(write_file)
-
-            return FileResponse(
-                path=save_path,
-                media_type=content_type,
-                filename=filename,
-                headers={"Cache-Control": "public, max-age=604800, immutable"},
-            )
-    except HTTPException:
-        raise
-    except httpx.RequestError as exc:
-        logger.warning("Proxy fetch failed for %s: %s", url, exc)
+        await run_in_threadpool(write_file)
+        return FileResponse(
+            path=save_path,
+            media_type=content_type,
+            filename=filename,
+            headers={"Cache-Control": "public, max-age=604800, immutable"},
+        )
+    except UnsafePodcastUrlError as exc:
+        raise HTTPException(status_code=400, detail="Invalid image URL") from exc
+    except httpx.HTTPStatusError as exc:
+        logger.warning(
+            "Podcast image upstream rejected request: status=%s",
+            exc.response.status_code,
+        )
+        raise HTTPException(status_code=404, detail="Image not found upstream") from exc
+    except httpx.TransportError as exc:
+        logger.warning(
+            "Podcast image upstream transport failed: error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(
-            status_code=502,
-            detail=f"Failed to fetch upstream image: {str(exc)}",
+            status_code=502, detail="Failed to fetch upstream image"
         ) from exc
+    except ValueError as exc:
+        logger.warning(
+            "Podcast image upstream response rejected: error_type=%s",
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=404, detail="Invalid upstream image") from exc
     except Exception as exc:
-        logger.error("Proxy unexpected error for %s: %s", url, exc)
+        logger.error(
+            "Podcast image proxy failed: error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=500, detail="Internal proxy error") from exc
 
 
@@ -244,3 +240,20 @@ def verify_signed_url(signed_token: str) -> Optional[str]:
         return url
     except Exception:
         return None
+
+
+def sign_discovery_artwork_thumb_url(source_url: str) -> str:
+    """Sign one source URL for the fixed Discovery thumbnail capability."""
+    normalized = source_url.strip()
+    if not normalized:
+        return ""
+    return sign_url(f"{_DISCOVERY_ARTWORK_THUMB_PREFIX}{normalized}")
+
+
+def verify_discovery_artwork_thumb_token(signed_token: str) -> Optional[str]:
+    """Return the source URL only for a Discovery thumbnail capability."""
+    payload = verify_signed_url(signed_token)
+    if not payload or not payload.startswith(_DISCOVERY_ARTWORK_THUMB_PREFIX):
+        return None
+    source_url = payload.removeprefix(_DISCOVERY_ARTWORK_THUMB_PREFIX).strip()
+    return source_url or None

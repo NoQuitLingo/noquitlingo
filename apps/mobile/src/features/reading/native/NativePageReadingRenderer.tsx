@@ -17,15 +17,15 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { colorTokens, rgbaToken } from "../../../styles";
-import { LegendList } from "./LegendListAdapter";
+import { LegendList, type LegendListRef } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
 import type {
   NativeArticleHeaderNode,
@@ -109,27 +109,10 @@ const NEXT_SECTION_PULL_RESET_DURATION = 160;
 const NEXT_SECTION_BOTTOM_TOLERANCE = 4;
 const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
 const PAGE_READING_DRAW_DISTANCE = 1800;
+const PAGE_READING_ESTIMATED_ITEM_SIZE = 620;
 
 const getPageReadingItemType = (item: NativePageReadingItem): string =>
   item.kind;
-
-const getEstimatedPageReadingItemSize = (
-  _index: number,
-  item: NativePageReadingItem,
-): number => {
-  switch (item.kind) {
-    case "article-header":
-      return 220;
-    case "continuation":
-      return 260;
-    case "empty":
-      return 180;
-    case "image":
-      return 620;
-    default:
-      return 240;
-  }
-};
 
 const clampDensePageIndex = (pageIndex: number, totalPages: number): number => {
   if (totalPages <= 0 || !Number.isFinite(pageIndex)) {
@@ -261,7 +244,7 @@ export const NativePageReadingRenderer = forwardRef<
   },
   ref,
 ) {
-  const listRef = useRef<any>(null);
+  const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
   const currentPageKeyRef = useRef<string | null>(null);
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
@@ -403,7 +386,7 @@ export const NativePageReadingRenderer = forwardRef<
       : undefined;
 
   const getItemOffset = useCallback((itemIndex: number) => {
-    const offset = listRef.current?.getState?.()?.positionAtIndex?.(itemIndex);
+    const offset = listRef.current?.getState().positionAtIndex(itemIndex);
     if (typeof offset === "number" && Number.isFinite(offset)) {
       itemOffsetsRef.current.set(itemIndex, offset);
       return offset;
@@ -598,7 +581,7 @@ export const NativePageReadingRenderer = forwardRef<
         if (success && pullReady.value) {
           pullCommitted.value = true;
           pullProgress.value = withTiming(1, { duration: 100 });
-          runOnJS(requestNextSection)();
+          scheduleOnRN(requestNextSection);
           return;
         }
         pullProgress.value = withTiming(0, {
@@ -684,13 +667,7 @@ export const NativePageReadingRenderer = forwardRef<
         Image.prefetch?.(imageUrl);
       }
     });
-  }, [
-    accessToken,
-    baseUrl,
-    currentDensePageIndex,
-    imagePages,
-    sourceId,
-  ]);
+  }, [accessToken, baseUrl, currentDensePageIndex, imagePages, sourceId]);
 
   const publishDensePageIndex = useCallback(
     (densePageIndex: number, options: { forcePublish?: boolean } = {}) => {
@@ -814,7 +791,7 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       publishDensePageIndex(nextPageIndex);
-      listRef.current?.scrollToIndex({
+      void listRef.current?.scrollToIndex({
         index: targetItemIndex,
         animated: options?.animated ?? true,
       });
@@ -1018,6 +995,7 @@ export const NativePageReadingRenderer = forwardRef<
             node={item}
             imageUrl={imageUrl}
             fallbackAspectRatio={2 / 3}
+            presentation="page"
             resolveMissingDimensions={false}
             onPressImage={onImagePress}
           />
@@ -1092,8 +1070,8 @@ export const NativePageReadingRenderer = forwardRef<
           recycleItems
           maintainVisibleContentPosition
           drawDistance={PAGE_READING_DRAW_DISTANCE}
+          estimatedItemSize={PAGE_READING_ESTIMATED_ITEM_SIZE}
           getItemType={getPageReadingItemType}
-          getEstimatedItemSize={getEstimatedPageReadingItemSize}
           scrollEventThrottle={16}
           onScroll={handleScroll}
           onTouchCancel={resetPullProgress}

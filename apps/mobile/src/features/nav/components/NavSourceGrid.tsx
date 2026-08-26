@@ -1,23 +1,20 @@
 import React, { memo, useCallback, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
   type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { MoreHorizontal } from "lucide-react-native";
 
 import { CoverCard } from "../../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
-import {
-  coverOverlayActionIconColor,
-  coverOverlayActionIconSize,
-  coverOverlayActionStyles,
-} from "../../sources/coverOverlayActionStyles";
 import type { MobileSourceCardRenderer } from "../collectionRenderers";
 import type { SourceCard } from "../navTypes";
 
@@ -28,12 +25,16 @@ export const NAV_SOURCE_GRID_COLUMN_GAP = 14;
 
 type NavSourceGridProps = {
   imageAuthToken?: string | null;
+  initialScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  onEndReached?: () => void;
+  isLoadingMore?: boolean;
   sources: SourceCard[];
   sourceCardWidth: number;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
   renderSourceCard?: MobileSourceCardRenderer;
-  renderCoverActions?: (source: SourceCard, close: () => void) => React.ReactNode;
+  renderCoverActions?: (source: SourceCard) => React.ReactNode;
   renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   ListHeaderComponent?: React.ReactElement | null;
   contentContainerStyle?: StyleProp<ViewStyle>;
@@ -47,7 +48,7 @@ type SourceGridCardProps = {
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
   renderSourceCard?: MobileSourceCardRenderer;
-  renderCoverActions?: (source: SourceCard, close: () => void) => React.ReactNode;
+  renderCoverActions?: (source: SourceCard) => React.ReactNode;
   renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   sourceCardWidth: number;
 };
@@ -69,6 +70,11 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  loadingMore: {
+    alignItems: "center",
+    minHeight: 52,
+    paddingVertical: 12,
   },
   coverProblemBadge: {
     alignItems: "center",
@@ -95,28 +101,11 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 0.7,
   },
-  coverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+  coverActionSlot: {
     position: "absolute",
     right: 8,
     top: 8,
     zIndex: 5,
-  },
-  coverActionMenu: {
-    ...coverOverlayActionStyles.actionMenu,
-    alignItems: "center",
-    borderRadius: 999,
-    borderWidth: 0,
-    gap: 4,
-    paddingVertical: 0,
-    position: "absolute",
-    right: 8,
-    top: 8,
-    width: 34,
-    zIndex: 6,
-  },
-  coverActionMenuButton: {
-    ...coverOverlayActionStyles.actionButton,
   },
   problemTooltip: {
     backgroundColor: rgbaToken("255, 255, 255", 0.96),
@@ -161,20 +150,13 @@ export const SourceGridCard = memo(function SourceGridCard({
   sourceCardWidth,
 }: SourceGridCardProps) {
   const [showProblemReason, setShowProblemReason] = useState(false);
-  const [showCoverActions, setShowCoverActions] = useState(false);
   const handlePress = useCallback(() => {
     onOpenSource(source);
   }, [onOpenSource, source]);
   const toggleProblemReason = useCallback(() => {
     setShowProblemReason((value) => !value);
   }, []);
-  const closeCoverActions = useCallback(() => {
-    setShowCoverActions(false);
-  }, []);
-  const toggleCoverActions = useCallback(() => {
-    setShowCoverActions((value) => !value);
-  }, []);
-  const coverActions = renderCoverActions?.(source, closeCoverActions) ?? null;
+  const coverActions = renderCoverActions?.(source) ?? null;
   const coverStatus = renderCoverStatus?.(source) ?? null;
 
   if (renderSourceCard) {
@@ -195,53 +177,24 @@ export const SourceGridCard = memo(function SourceGridCard({
     <View className="mb-2" style={cellStyle}>
       <View style={styles.coverContainer}>
         <TouchableOpacity onPress={handlePress}>
-        <CoverCard
-          title={source.title}
-          subtitle={source.subtitle}
-          coverGlyph={source.coverGlyph}
-          coverImage={resolveRenderCoverUri(source.coverImage)}
-          imageAuthToken={imageAuthToken}
-          toneIndex={source.toneIndex}
-          typeLabel={
-            source.sourceType === "epub" ? "EPUB" : source.sourceType.toUpperCase()
-          }
-          showBorder={false}
-        />
+          <CoverCard
+            title={source.title}
+            subtitle={source.subtitle}
+            coverGlyph={source.coverGlyph}
+            coverImage={resolveRenderCoverUri(source.coverImage)}
+            imageAuthToken={imageAuthToken}
+            recyclingKey={source.id}
+            toneIndex={source.toneIndex}
+            typeLabel={
+              source.sourceType === "epub"
+                ? "EPUB"
+                : source.sourceType.toUpperCase()
+            }
+            showBorder={false}
+          />
         </TouchableOpacity>
         {coverActions ? (
-          showCoverActions ? (
-            <View
-              style={styles.coverActionMenu}
-              testID={`source-cover-action-menu-${source.id}`}
-            >
-              <TouchableOpacity
-                accessibilityLabel={`Close actions for ${source.title}`}
-                accessibilityRole="button"
-                activeOpacity={0.85}
-                onPress={toggleCoverActions}
-                style={styles.coverActionMenuButton}
-              >
-                <MoreHorizontal
-                  size={coverOverlayActionIconSize}
-                  color={coverOverlayActionIconColor}
-                />
-              </TouchableOpacity>
-              {coverActions}
-            </View>
-          ) : (
-            <TouchableOpacity
-              accessibilityLabel={`Actions for ${source.title}`}
-              accessibilityRole="button"
-              activeOpacity={0.85}
-              onPress={toggleCoverActions}
-              style={styles.coverActionButton}
-            >
-              <MoreHorizontal
-                size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
-              />
-            </TouchableOpacity>
-          )
+          <View style={styles.coverActionSlot}>{coverActions}</View>
         ) : null}
         {coverStatus}
         {source.isProblem ? (
@@ -290,8 +243,12 @@ export const SourceGridCard = memo(function SourceGridCard({
 export function NavSourceGrid({
   contentContainerStyle,
   imageAuthToken,
+  initialScrollOffset = 0,
   ListHeaderComponent,
+  onEndReached,
   onOpenSource,
+  onScrollOffsetChange,
+  isLoadingMore = false,
   renderSourceCard,
   renderCoverActions,
   renderCoverStatus,
@@ -332,9 +289,20 @@ export function NavSourceGrid({
   );
 
   const keyExtractor = useCallback((item: SourceCard) => item.id, []);
+  const contentOffset = useMemo(
+    () => ({ x: 0, y: Math.max(0, initialScrollOffset) }),
+    [initialScrollOffset],
+  );
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onScrollOffsetChange?.(Math.max(0, event.nativeEvent.contentOffset.y));
+    },
+    [onScrollOffsetChange],
+  );
 
   return (
     <FlatList
+      testID="nav-source-grid"
       data={sources}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
@@ -344,8 +312,24 @@ export function NavSourceGrid({
       maxToRenderPerBatch={MAX_RENDER_PER_BATCH}
       windowSize={WINDOW_SIZE}
       removeClippedSubviews
+      contentOffset={contentOffset}
+      onScroll={handleScroll}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.35}
+      scrollEventThrottle={16}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={ListHeaderComponent}
+      ListFooterComponent={
+        isLoadingMore ? (
+          <View
+            accessibilityLabel="Loading more reading sources"
+            accessibilityRole="progressbar"
+            style={styles.loadingMore}
+          >
+            <ActivityIndicator size="small" color={colorTokens.text.muted} />
+          </View>
+        ) : null
+      }
       contentContainerStyle={[styles.content, contentContainerStyle]}
       style={[styles.list, style]}
     />

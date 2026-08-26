@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Mapping
+
+
+EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 5
+
+
+@dataclass(frozen=True)
+class SourceTextRange:
+    """Half-open range in one document's normalized retained-text stream."""
+
+    document: str
+    start: int
+    end: int
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.end < self.start:
+            raise ValueError("invalid source text range")
+
+
+@dataclass(frozen=True)
+class RichInlineSpan:
+    """Half-open semantic range inside one rich block."""
+
+    kind: str
+    start: int
+    end: int
+    attributes: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.end < self.start:
+            raise ValueError("invalid inline span")
+        object.__setattr__(self, "attributes", MappingProxyType(dict(self.attributes)))
+
+
+@dataclass(frozen=True)
+class RichSentenceSpan:
+    """Half-open learning-sentence range inside one rich block."""
+
+    start: int
+    end: int
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.end < self.start:
+            raise ValueError("invalid sentence span")
+
+
+@dataclass(frozen=True)
+class RichBlock:
+    """Canonical reading block before compatibility projection."""
+
+    kind: str
+    text: str
+    source_path: str
+    source_range: SourceTextRange
+    inline_spans: tuple[RichInlineSpan, ...] = ()
+    sentence_spans: tuple[RichSentenceSpan, ...] = ()
+    heading_level: int | None = None
+    source_fragment: str | None = None
+    resource: str | None = None
+    alt: str | None = None
+    caption: str | None = None
+    list_kind: str | None = None
+    list_level: int | None = None
+    list_index: int | None = None
+    semantic_role: str | None = None
+    white_space: str = "normal"
+
+    def __post_init__(self) -> None:
+        if self.source_range.end - self.source_range.start != len(self.text):
+            raise ValueError("source range length must equal canonical block text")
+        for span in (*self.inline_spans, *self.sentence_spans):
+            if span.end > len(self.text):
+                raise ValueError("block span exceeds canonical block text")
+        if self.white_space not in {"normal", "pre"}:
+            raise ValueError("unsupported white-space mode")
+
+    @property
+    def sentences(self) -> tuple[str, ...]:
+        return tuple(self.text[span.start : span.end] for span in self.sentence_spans)
+
+
+@dataclass(frozen=True)
+class RichEvent:
+    order: int
+    kind: str
+    source_path: str
+    semantic: str | None = None
+    text_start: int | None = None
+    text_end: int | None = None
+    resource: str | None = None
+
+
+@dataclass(frozen=True)
+class SourceDisposition:
+    source_path: str
+    tag: str
+    disposition: str
+    reason: str | None = None
+    text_length: int = 0
+
+
+@dataclass(frozen=True)
+class CssPropertyDisposition:
+    """Bounded evidence for one author-CSS property disposition."""
+
+    category: str
+    property_name: str
+    declaration_count: int
+    matched_element_count: int = 0
+
+
+@dataclass(frozen=True)
+class RichDocument:
+    """Immutable result of parsing one physical EPUB spine document."""
+
+    document_path: str
+    spine_index: int
+    linear: bool
+    parser_mode: str
+    status: str
+    title: str | None
+    text: str
+    blocks: tuple[RichBlock, ...]
+    events: tuple[RichEvent, ...]
+    dispositions: tuple[SourceDisposition, ...]
+    semantic_counts: Mapping[str, int]
+    resources: tuple[str, ...]
+    css_property_dispositions: tuple[CssPropertyDisposition, ...] = ()
+    warnings: tuple[str, ...] = ()
+    error: str | None = None
+    previous_unit_model_version: int | None = None
+    previous_sentence_count: int = 0
+    previous_sentence_anchor_pairs: tuple[tuple[int, int], ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "semantic_counts",
+            MappingProxyType(dict(sorted(self.semantic_counts.items()))),
+        )
+
+    @property
+    def retained(self) -> bool:
+        return self.status == "parsed"
+
+
+@dataclass(frozen=True)
+class ParsedEpubArtifact:
+    """One immutable whole-book parser generation shared by all projections."""
+
+    artifact_format_version: int
+    artifact_key: str
+    build_fingerprint: str
+    source_sha256: str
+    source_item_id: str
+    parser_schema_version: int
+    unit_model_version: int
+    index_schema_version: int
+    package: Any
+    documents: tuple[RichDocument, ...]
+    articles: tuple[Mapping[str, Any], ...]
+    parse_report: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "articles",
+            tuple(MappingProxyType(dict(article)) for article in self.articles),
+        )
+        object.__setattr__(
+            self,
+            "parse_report",
+            MappingProxyType(dict(self.parse_report)),
+        )

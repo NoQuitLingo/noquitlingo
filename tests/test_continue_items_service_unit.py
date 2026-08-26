@@ -13,7 +13,13 @@ from app.models.content.podcast_orm import (
     PodcastPlaylist,
     PodcastPlaylistItem,
 )
-from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentProgress,
+    ContentProgressCursor,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.core import continue_items_service
 from app.services.content.core.continue_items_service import (
     _build_comic_continue_items,
@@ -91,7 +97,9 @@ async def _seed_indexed_source_item(
 
 
 @pytest.mark.asyncio
-async def test_epub_continue_reads_unit_index_without_provider_scan(db_session, monkeypatch):
+async def test_epub_continue_reads_unit_index_without_provider_scan(
+    db_session, monkeypatch
+):
     user_id = "epub_index_continue"
     source_id = "epub:indexed-book:0"
     await _seed_indexed_source_item(
@@ -110,7 +118,9 @@ async def test_epub_continue_reads_unit_index_without_provider_scan(db_session, 
         )
     )
     await db_session.flush()
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -118,6 +128,246 @@ async def test_epub_continue_reads_unit_index_without_provider_scan(db_session, 
     assert items[0]["title"] == "Indexed Book"
     assert items[0]["source_id"] == source_id
     assert items[0]["progress_percent"] == 40
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_orders_by_user_activity_not_maintenance_time(
+    db_session, monkeypatch
+):
+    user_id = "epub_activity_order"
+    old_activity = datetime(2026, 5, 7, 8, 30, tzinfo=UTC)
+    recent_activity = datetime(2026, 8, 23, 9, 15, tzinfo=UTC)
+    maintenance_at = datetime(2026, 8, 24, 8, 8, tzinfo=UTC)
+
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="reading:weird",
+        item_id="WIRED_2026-03-02.epub",
+        title="WIRED_2026-03-02",
+        unit_source_id="epub:WIRED_2026-03-02@u8:0",
+        progress_total=8,
+    )
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="reading:recent",
+        item_id="recent.epub",
+        title="Actually Recent",
+        unit_source_id="epub:recent@u8:0",
+        progress_total=8,
+    )
+    db_session.add_all(
+        [
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id="epub:WIRED_2026-03-02@u8:0",
+                position_seconds=2,
+                duration_seconds=8,
+                is_finished=False,
+                last_mode="reading",
+                last_activity_at=old_activity,
+                updated_at=maintenance_at,
+            ),
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id="epub:recent@u8:0",
+                position_seconds=2,
+                duration_seconds=8,
+                is_finished=False,
+                last_mode="reading",
+                last_activity_at=recent_activity,
+                updated_at=recent_activity,
+            ),
+        ]
+    )
+    await db_session.commit()
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert [item["title"] for item in items] == [
+        "Actually Recent",
+        "WIRED_2026-03-02",
+    ]
+    assert [item["updated_at"] for item in items] == [
+        recent_activity.isoformat(),
+        old_activity.isoformat(),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_epub_completed_chapter_projects_atomic_handoff_to_next_unread(
+    db_session,
+):
+    user_id = "epub_next_chapter_handoff"
+    current_source_id = "epub:handoff-book:0"
+    next_source_id = "epub:handoff-book:1"
+    item, _current_unit = await _seed_indexed_source_item(
+        db_session,
+        item_id="handoff-book.epub",
+        title="Handoff Book",
+        unit_source_id=current_source_id,
+        unit_title="Arrival",
+        progress_total=3,
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=next_source_id,
+            source_type="epub",
+            unit_index=1,
+            title="Departure",
+            progress_unit="sentence",
+            progress_total=4,
+            content_profile="prose",
+            status="active",
+            detail_json={},
+        )
+    )
+    completed_at = datetime(2026, 8, 15, 12, 0, tzinfo=UTC)
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="epub",
+            source_id=current_source_id,
+            anchor_kind="sentence",
+            anchor_index=2,
+            updated_at=completed_at,
+        )
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=current_source_id,
+            position_seconds=3,
+            duration_seconds=3,
+            is_finished=True,
+            last_mode="reading",
+            updated_at=completed_at,
+        )
+    )
+    await db_session.commit()
+
+    items = await continue_items_service.build_continue_items(db_session, user_id)
+
+    assert items == [
+        {
+            "id": f"epub:{next_source_id}:reading:next-chapter",
+            "source_type": "epub",
+            "content_id": "handoff-book",
+            "source_id": next_source_id,
+            "mode": "reading",
+            "title": "Handoff Book",
+            "subtitle": "Next in Reading - Chapter 2: Departure",
+            "chapter_title": "Departure",
+            "cover_image_url": None,
+            "progress_percent": 0,
+            "updated_at": completed_at.isoformat(),
+            "path": "/reading?source_id=epub%3Ahandoff-book%3A1",
+            "source_collection_id": "reading",
+            "source_card_id": "epub:handoff-book",
+            "next_chapter_handoff": {
+                "kind": "completed_to_next",
+                "completed_source_id": current_source_id,
+                "completed_unit_index": 0,
+                "completed_chapter_title": "Arrival",
+                "completed_subtitle": "Completed - Chapter 1: Arrival",
+            },
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_epub_next_chapter_handoff_omits_finished_final_chapter(db_session):
+    user_id = "epub_final_chapter"
+    source_id = "epub:finished-book:0"
+    await _seed_indexed_source_item(
+        db_session,
+        item_id="finished-book.epub",
+        title="Finished Book",
+        unit_source_id=source_id,
+        progress_total=3,
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=source_id,
+            position_seconds=3,
+            duration_seconds=3,
+            is_finished=True,
+            last_mode="reading",
+        )
+    )
+    await db_session.commit()
+
+    items = await continue_items_service.build_continue_items(db_session, user_id)
+
+    assert [entry for entry in items if entry["source_type"] == "epub"] == []
+
+
+@pytest.mark.asyncio
+async def test_epub_next_chapter_handoff_does_not_duplicate_active_book(
+    db_session,
+):
+    user_id = "epub_active_next_chapter"
+    current_source_id = "epub:active-handoff-book:0"
+    next_source_id = "epub:active-handoff-book:1"
+    item, _current_unit = await _seed_indexed_source_item(
+        db_session,
+        item_id="active-handoff-book.epub",
+        title="Active Handoff Book",
+        unit_source_id=current_source_id,
+        progress_total=3,
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=next_source_id,
+            source_type="epub",
+            unit_index=1,
+            title="Already Started",
+            progress_unit="sentence",
+            progress_total=4,
+            content_profile="prose",
+            status="active",
+            detail_json={},
+        )
+    )
+    db_session.add_all(
+        [
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id=current_source_id,
+                position_seconds=3,
+                duration_seconds=3,
+                is_finished=True,
+                last_mode="reading",
+            ),
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id=next_source_id,
+                position_seconds=1,
+                duration_seconds=4,
+                is_finished=False,
+                last_mode="reading",
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    items = await continue_items_service.build_continue_items(db_session, user_id)
+
+    epub_items = [entry for entry in items if entry["source_type"] == "epub"]
+    assert len(epub_items) == 1
+    assert epub_items[0]["source_id"] == next_source_id
+    assert "next_chapter_handoff" not in epub_items[0]
 
 
 @pytest.mark.asyncio
@@ -152,14 +402,15 @@ async def test_epub_cursor_continue_prefers_local_book_thumbnail_cover(
         )
     )
     await db_session.commit()
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
     assert len(items) == 1
     assert items[0]["cover_image_url"] == (
-        "/api/content/asset?source_id=local-book:thumb-book:0"
-        "&path=cover-thumb&v=v1"
+        "/api/content/asset?source_id=local-book:thumb-book:0&path=cover-thumb&v=v1"
     )
 
 
@@ -196,7 +447,9 @@ async def test_epub_progress_continue_prefers_local_book_thumbnail_cover(
         )
     )
     await db_session.commit()
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -235,7 +488,9 @@ async def test_epub_continue_falls_back_to_original_cover_without_thumbnail(
         )
     )
     await db_session.commit()
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -244,7 +499,9 @@ async def test_epub_continue_falls_back_to_original_cover_without_thumbnail(
 
 
 @pytest.mark.asyncio
-async def test_comic_continue_reads_unit_index_without_provider_scan(db_session, monkeypatch):
+async def test_comic_continue_reads_unit_index_without_provider_scan(
+    db_session, monkeypatch
+):
     user_id = "comic_index_continue"
     source_id = "comic:indexed-comic:0"
     await _seed_indexed_source_item(
@@ -271,7 +528,9 @@ async def test_comic_continue_reads_unit_index_without_provider_scan(db_session,
         )
     )
     await db_session.flush()
-    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "ComicProvider", _provider_boom, raising=False
+    )
 
     items = await _build_comic_continue_items(db_session, user_id)
 
@@ -281,7 +540,9 @@ async def test_comic_continue_reads_unit_index_without_provider_scan(db_session,
 
 
 @pytest.mark.asyncio
-async def test_audiobook_continue_reads_index_without_provider_scan(db_session, monkeypatch):
+async def test_audiobook_continue_reads_index_without_provider_scan(
+    db_session, monkeypatch
+):
     user_id = "audiobook_index_continue"
     await _seed_indexed_source_item(
         db_session,
@@ -308,14 +569,61 @@ async def test_audiobook_continue_reads_index_without_provider_scan(db_session, 
         )
     )
     await db_session.flush()
-    monkeypatch.setattr(continue_items_service, "AudiobookProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "AudiobookProvider", _provider_boom, raising=False
+    )
 
-    item = await continue_items_service._build_audiobook_continue_item(db_session, user_id)
+    item = await continue_items_service._build_audiobook_continue_item(
+        db_session, user_id
+    )
 
     assert item is not None
     assert item["title"] == "Indexed Audio"
     assert item["source_id"] == "audiobook:audio-book:1"
     assert item["progress_percent"] == 33
+    assert item["path"] == "/player/audiobook/audio-book?track=1&origin=remote"
+
+
+@pytest.mark.asyncio
+async def test_device_local_audiobook_continue_keeps_origin_without_remote_index(
+    db_session,
+):
+    user_id = "device_local_audiobook_continue"
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="audiobook",
+            content_id="@device-local/desk-book",
+            track_index=2,
+            position_seconds=40,
+            duration_seconds=100,
+            is_finished=False,
+            last_mode="casual",
+            locator={
+                "kind": "audio_time",
+                "book_id": "desk-book",
+                "content_origin": "local",
+            },
+        )
+    )
+    await db_session.flush()
+
+    mobile_item = await continue_items_service._build_audiobook_continue_item(
+        db_session,
+        user_id,
+    )
+    item = await continue_items_service._build_audiobook_continue_item(
+        db_session,
+        user_id,
+        include_device_local=True,
+    )
+
+    assert mobile_item is None
+    assert item is not None
+    assert item["content_id"] == "desk-book"
+    assert item["source_card_id"] == "audiobook:local:desk-book"
+    assert item["path"] == "/audiobook/desk-book?track=2&origin=local"
+    assert item["progress_percent"] == 40
 
 
 @pytest.mark.asyncio
@@ -355,7 +663,9 @@ async def test_epub_continue_offloads_catalog_and_article_parsing(
         fake_run_in_threadpool,
         raising=False,
     )
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -441,7 +751,9 @@ async def test_podcast_continue_uses_backend_episode_artwork_thumbnail(db_sessio
 
 
 @pytest.mark.asyncio
-async def test_podcast_continue_marks_normal_playback_single_without_context(db_session):
+async def test_podcast_continue_marks_normal_playback_single_without_context(
+    db_session,
+):
     feed = PodcastFeed(
         rss_url="https://example.com/single-continue.xml",
         title="Single Continue Feed",
@@ -913,7 +1225,9 @@ async def test_epub_continue_uses_reading_mode_for_content_progress(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -951,7 +1265,9 @@ async def test_epub_continue_includes_chapter_title_when_available(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -964,9 +1280,7 @@ async def test_epub_continue_includes_chapter_title_when_available(
 
 
 @pytest.mark.asyncio
-async def test_epub_continue_skips_cursor_finished_by_position(
-    db_session, monkeypatch
-):
+async def test_epub_continue_skips_cursor_finished_by_position(db_session, monkeypatch):
     user_id = "epub_continue_cursor_complete"
     source_id = "epub:complete-book:18"
 
@@ -993,7 +1307,9 @@ async def test_epub_continue_skips_cursor_finished_by_position(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -1032,7 +1348,9 @@ async def test_epub_continue_scans_past_filtered_recent_progress(
         )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
@@ -1072,7 +1390,9 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "ComicProvider", _provider_boom, raising=False
+    )
 
     items = await _build_comic_continue_items(db_session, user_id)
 
@@ -1089,7 +1409,7 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
             "cover_image_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
             "progress_percent": 7,
             "native_progress_label": "Page 12/184",
-            "updated_at": "2026-05-05T09:30:00",
+            "updated_at": "2026-05-05T09:30:00+00:00",
             "path": "/comic/comic-id",
             "source_collection_id": "visual-reading",
             "source_card_id": "comic:comic-id",
@@ -1143,9 +1463,9 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
             "cover_image_url": "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
             "progress_percent": 3,
             "native_progress_label": "Page 10/395",
-            "updated_at": "2026-05-05T10:30:00",
+            "updated_at": "2026-05-05T10:30:00+00:00",
             "path": "/pdf/design-patterns",
-            "source_collection_id": "visual-reading",
+            "source_collection_id": "reading",
             "source_card_id": "pdf:design-patterns:0",
         }
     ]
@@ -1181,7 +1501,9 @@ async def test_comic_continue_skips_completed_page_progress(db_session, monkeypa
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "ComicProvider", _provider_boom, raising=False
+    )
 
     items = await _build_comic_continue_items(db_session, user_id)
 
@@ -1222,7 +1544,9 @@ async def test_comic_continue_skips_explicitly_completed_progress(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "ComicProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "ComicProvider", _provider_boom, raising=False
+    )
 
     items = await _build_comic_continue_items(db_session, user_id)
 

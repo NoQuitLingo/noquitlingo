@@ -4,39 +4,17 @@ vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => {
     const trimmed = value?.trim();
     if (!trimmed) return undefined;
-    return trimmed.startsWith("/") ? `http://127.0.0.1:8000${trimmed}` : trimmed;
+    return trimmed.startsWith("/")
+      ? `http://127.0.0.1:8000${trimmed}`
+      : trimmed;
   },
 }));
 
-import { getEpisodeCardPresentation } from "./episodeCardPresentation";
 import {
   shouldRefreshEpisodeMetadata,
   withFeedImageFallback,
 } from "../../features/podcast/episodeMetadata";
-import {
-  STYLE_CURRENT_EPISODE_CARD,
-  STYLE_TINT_ACCENT_CARD,
-} from "./podcastStyles";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
-
-describe("PodcastDetailView episode card presentation", () => {
-  it("uses a light current-episode highlight instead of the dark accent tint", () => {
-    const current = getEpisodeCardPresentation(true, false);
-
-    expect(current.className).toContain("bg-surface-card");
-    expect(current.style).not.toContain(STYLE_TINT_ACCENT_CARD);
-  });
-
-  it("uses an opaque light background for the current episode card", () => {
-    const backgroundColor = String(STYLE_CURRENT_EPISODE_CARD.backgroundColor);
-    const borderColor = String(STYLE_CURRENT_EPISODE_CARD.borderColor);
-
-    expect(backgroundColor).toBe(surfaceStyles.podcastCurrentEpisodeCard.backgroundColor);
-    expect(borderColor).toBe(surfaceStyles.podcastCurrentEpisodeCard.borderColor);
-    expect(backgroundColor).not.toBe(colorTokens.action.primaryBg);
-  });
-
+describe("PodcastDetailView episode metadata", () => {
   it("passes feed cover as episode image fallback for playback metadata", () => {
     const episode = {
       id: 1,
@@ -146,5 +124,4 @@ describe("PodcastDetailView episode card presentation", () => {
       true,
     );
   });
-
 });

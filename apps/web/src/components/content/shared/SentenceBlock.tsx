@@ -1,6 +1,12 @@
 import React, { memo, useCallback, useMemo } from "react";
-import { matchWordbookPhrases } from "@lumoralingo/shared";
+import {
+  isReadingLookupEligible,
+  matchWordbookPhrases,
+  normalizeReadingLookupText,
+  splitReadingLookupRuns,
+} from "@lumoralingo/shared";
 import type { SentenceBlockProps, Collocation } from "../types";
+import { renderInlineTextRange } from "./richText";
 
 interface RenderCollocation extends Collocation {
   isStudiedPhrase: boolean;
@@ -115,11 +121,21 @@ const arePropsEqual = (
   if (!areSetsEqual(prev.highlightSet, next.highlightSet)) return false;
   if (!areSetsEqual(prev.studyWordSet, next.studyWordSet)) return false;
   if (!areSetsEqual(prev.studyPhraseSet, next.studyPhraseSet)) return false;
-  if (!areSetsEqual(prev.wordbookPhraseSet, next.wordbookPhraseSet)) return false;
+  if (!areSetsEqual(prev.emphasizedStudyWordSet, next.emphasizedStudyWordSet))
+    return false;
+  if (
+    !areSetsEqual(prev.emphasizedStudyPhraseSet, next.emphasizedStudyPhraseSet)
+  )
+    return false;
+  if (!areSetsEqual(prev.wordbookPhraseSet, next.wordbookPhraseSet))
+    return false;
   if (!areSetsEqual(prev.knownWords, next.knownWords)) return false;
   if (prev.collocations !== next.collocations) return false;
   if (prev.unclearInfo !== next.unclearInfo) return false;
   if (prev.interactiveWords !== next.interactiveWords) return false;
+  if (prev.interactiveLookupScope !== next.interactiveLookupScope) return false;
+  if (prev.compactSpacing !== next.compactSpacing) return false;
+  if (prev.inlineSpans !== next.inlineSpans) return false;
   return true;
 };
 
@@ -128,12 +144,17 @@ export const SentenceBlock = memo(function SentenceBlock({
   highlightSet,
   studyWordSet = new Set(),
   studyPhraseSet = new Set(),
+  emphasizedStudyWordSet = new Set(),
+  emphasizedStudyPhraseSet = new Set(),
   wordbookPhraseSet = new Set(),
   knownWords = new Set(),
   showHighlights = true,
   collocations = [],
   unclearInfo,
   interactiveWords = true,
+  interactiveLookupScope = "all",
+  compactSpacing = false,
+  inlineSpans,
 }: SentenceBlockProps) {
   const sentenceText = text || "";
 
@@ -160,24 +181,64 @@ export const SentenceBlock = memo(function SentenceBlock({
     return set;
   }, [knownWords]);
 
-  const studiedPhraseMeta = useMemo(
-    () => {
-      const matchedWordbookPhrases = matchWordbookPhrases(sentenceText, wordbookPhraseSet);
-      return (
-      [
-        ...Array.from(studyPhraseSet || []).map((phrase) => ({ phrase, isWordbook: false })),
-        ...Array.from(matchedWordbookPhrases).map((phrase) => ({ phrase, isWordbook: true })),
-      ]
-        .map(({ phrase, isWordbook }) => ({
+  const normalizedEmphasizedStudyWordSet = useMemo(
+    () =>
+      new Set(
+        Array.from(emphasizedStudyWordSet)
+          .map((word) => normalizeWordToken(word))
+          .filter(Boolean),
+      ),
+    [emphasizedStudyWordSet],
+  );
+
+  const emphasizedStudyPhraseMeta = useMemo(
+    () =>
+      Array.from(emphasizedStudyPhraseSet)
+        .map((phrase) => ({
           normalized: normalizePhrase(phrase),
           tokens: tokenizePhrase(phrase),
-          isWordbook,
         }))
-        .filter((item) => item.tokens.length > 1)
+        .filter((phrase) => phrase.normalized && phrase.tokens.length > 1),
+    [emphasizedStudyPhraseSet],
+  );
+
+  const isEmphasizedStudyPhrase = useCallback(
+    (phraseText: string): boolean => {
+      const normalized = normalizePhrase(phraseText);
+      const tokens = tokenizePhrase(phraseText);
+      if (!normalized || tokens.length < 2) return false;
+
+      return emphasizedStudyPhraseMeta.some(
+        (target) =>
+          target.normalized === normalized ||
+          isContiguousSubsequence(target.tokens, tokens),
       );
     },
-    [sentenceText, studyPhraseSet, wordbookPhraseSet],
+    [emphasizedStudyPhraseMeta],
   );
+
+  const studiedPhraseMeta = useMemo(() => {
+    const matchedWordbookPhrases = matchWordbookPhrases(
+      sentenceText,
+      wordbookPhraseSet,
+    );
+    return [
+      ...Array.from(studyPhraseSet || []).map((phrase) => ({
+        phrase,
+        isWordbook: false,
+      })),
+      ...Array.from(matchedWordbookPhrases).map((phrase) => ({
+        phrase,
+        isWordbook: true,
+      })),
+    ]
+      .map(({ phrase, isWordbook }) => ({
+        normalized: normalizePhrase(phrase),
+        tokens: tokenizePhrase(phrase),
+        isWordbook,
+      }))
+      .filter((item) => item.tokens.length > 1);
+  }, [sentenceText, studyPhraseSet, wordbookPhraseSet]);
 
   const isStudiedCollocation = useCallback(
     (collocationText: string): boolean => {
@@ -204,6 +265,13 @@ export const SentenceBlock = memo(function SentenceBlock({
     () => sentenceText.match(TOKEN_SPLIT_REGEX) || [],
     [sentenceText],
   );
+  const tokenOffsets = useMemo(() => {
+    const offsets = [0];
+    tokens.forEach((token) =>
+      offsets.push(offsets[offsets.length - 1] + token.length),
+    );
+    return offsets;
+  }, [tokens]);
 
   // 构建词汇索引映射
   const { wordIndexMap, normalizedWords } = useMemo(() => {
@@ -224,7 +292,11 @@ export const SentenceBlock = memo(function SentenceBlock({
 
   // Match exact looked-up phrases independently from detected collocations.
   const studiedPhraseMatches = useMemo(() => {
-    if (!showHighlights || !studiedPhraseMeta.length || !normalizedWords.length) {
+    if (
+      !showHighlights ||
+      !studiedPhraseMeta.length ||
+      !normalizedWords.length
+    ) {
       return [];
     }
 
@@ -366,6 +438,68 @@ export const SentenceBlock = memo(function SentenceBlock({
   // 渲染 tokens
   const rendered = useMemo(() => {
     const result: React.ReactNode[] = [];
+    const richTokenRange = (
+      startToken: number,
+      endTokenExclusive: number,
+      keyPrefix: string,
+    ) =>
+      renderInlineTextRange(
+        sentenceText,
+        inlineSpans,
+        tokenOffsets[startToken] || 0,
+        tokenOffsets[endTokenExclusive] ?? sentenceText.length,
+        keyPrefix,
+      );
+    const renderLookupRuns = (
+      startToken: number,
+      endTokenExclusive: number,
+      keyPrefix: string,
+      keyWord?: string,
+      highlighted = false,
+    ) => {
+      const rangeStart = tokenOffsets[startToken] || 0;
+      const rangeEnd = tokenOffsets[endTokenExclusive] ?? sentenceText.length;
+      const runs = splitReadingLookupRuns(
+        sentenceText.slice(rangeStart, rangeEnd),
+      );
+      if (!runs.some((run) => run.lookupText)) {
+        return richTokenRange(startToken, endTokenExclusive, keyPrefix);
+      }
+
+      return runs.map((run) => {
+        const canLookup = Boolean(
+          run.lookupText &&
+          interactiveWords &&
+          (interactiveLookupScope === "all" || highlighted),
+        );
+        const exposedLookupText =
+          interactiveLookupScope === "all" || canLookup
+            ? run.lookupText
+            : undefined;
+
+        return (
+          <span
+            key={`${keyPrefix}-lookup-${run.start}`}
+            data-word={exposedLookupText}
+            data-sentence={exposedLookupText ? sentenceText : undefined}
+            data-key-word={exposedLookupText ? keyWord : undefined}
+            className={
+              canLookup
+                ? "reading-word cursor-pointer hover:text-action-primary-bg hover:bg-action-primary-bg/10"
+                : undefined
+            }
+          >
+            {renderInlineTextRange(
+              sentenceText,
+              inlineSpans,
+              rangeStart + run.start,
+              rangeStart + run.end,
+              `${keyPrefix}-lookup-${run.start}`,
+            )}
+          </span>
+        );
+      });
+    };
     let wordIdx = 0;
     let i = 0;
 
@@ -374,14 +508,18 @@ export const SentenceBlock = memo(function SentenceBlock({
 
       // 空白字符
       if (!/\S/.test(token)) {
-        result.push(<span key={`ws-${i}`}>{token}</span>);
+        result.push(
+          <span key={`ws-${i}`}>{richTokenRange(i, i + 1, `ws-${i}`)}</span>,
+        );
         i++;
         continue;
       }
 
       // 非单词标点等字符
       if (!isWordToken(token)) {
-        result.push(<span key={`tok-${i}`}>{token}</span>);
+        result.push(
+          <span key={`tok-${i}`}>{richTokenRange(i, i + 1, `tok-${i}`)}</span>,
+        );
         i++;
         continue;
       }
@@ -402,7 +540,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         wordIdx === studyPhraseInfo.start_word_idx &&
         !shouldExpandStudiedPhraseToCollocation
       ) {
-        const phraseTokens: string[] = [];
+        const phraseStartTokenIdx = i;
         let endTokenIdx = i;
 
         for (
@@ -411,34 +549,52 @@ export const SentenceBlock = memo(function SentenceBlock({
           wIdx++
         ) {
           const tokenIdx = wordIndexMap[wIdx];
-          phraseTokens.push(tokens[tokenIdx]);
-          if (wIdx < studyPhraseInfo.end_word_idx && tokenIdx + 1 < tokens.length) {
-            phraseTokens.push(tokens[tokenIdx + 1]);
-          }
           endTokenIdx = tokenIdx + 1;
         }
 
         const phraseText = studyPhraseInfo.normalized;
+        const phraseLookupText = isReadingLookupEligible(phraseText)
+          ? normalizeReadingLookupText(phraseText)
+          : undefined;
+        const phraseCanLookup = interactiveWords && Boolean(phraseLookupText);
+        const exposedPhraseLookupText =
+          interactiveLookupScope === "all" || phraseCanLookup
+            ? phraseLookupText
+            : undefined;
         const phraseClassName = studyPhraseInfo.isWordbook
-          ? `${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-1 py-0.5 rounded text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5`.trim()
-          : `${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim();
+          ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-1 py-0.5 rounded text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5`.trim()
+          : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(studyPhraseInfo.normalized) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim();
         result.push(
           <span
             key={`study-phrase-${studyPhraseInfo.start_word_idx}`}
-            data-word={phraseText}
-            data-sentence={sentenceText}
+            data-word={exposedPhraseLookupText}
+            data-sentence={exposedPhraseLookupText ? sentenceText : undefined}
             data-study-phrase={studyPhraseInfo.isWordbook ? undefined : "true"}
-            data-wordbook-phrase={studyPhraseInfo.isWordbook ? "true" : undefined}
+            data-wordbook-phrase={
+              studyPhraseInfo.isWordbook ? "true" : undefined
+            }
             className={phraseClassName}
             title={
-              !interactiveWords
+              !phraseCanLookup
                 ? undefined
                 : studyPhraseInfo.isWordbook
                   ? "From your imported Wordbook"
                   : "You looked this phrase up during study"
             }
           >
-            {phraseTokens.join("")}
+            {phraseLookupText
+              ? richTokenRange(
+                  phraseStartTokenIdx,
+                  endTokenIdx,
+                  `study-phrase-${studyPhraseInfo.start_word_idx}`,
+                )
+              : renderLookupRuns(
+                  phraseStartTokenIdx,
+                  endTokenIdx,
+                  `study-phrase-${studyPhraseInfo.start_word_idx}`,
+                  undefined,
+                  true,
+                )}
           </span>,
         );
 
@@ -480,7 +636,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         !isKnownCollocation
       ) {
         // 渲染整个搭配词组
-        const collocationTokens: string[] = [];
+        const collocationStartTokenIdx = i;
         let endTokenIdx = i;
 
         for (
@@ -489,39 +645,56 @@ export const SentenceBlock = memo(function SentenceBlock({
           wIdx++
         ) {
           const tokenIdx = wordIndexMap[wIdx];
-          collocationTokens.push(tokens[tokenIdx]);
-          if (wIdx < collocInfo.end_word_idx && tokenIdx + 1 < tokens.length) {
-            collocationTokens.push(tokens[tokenIdx + 1]);
-          }
           endTokenIdx = tokenIdx + 1;
         }
 
-        const collocationText = collocationTokens.join("");
         const phraseText = collocationLookupKey;
+        const phraseLookupText = isReadingLookupEligible(phraseText)
+          ? normalizeReadingLookupText(phraseText)
+          : undefined;
+        const phraseCanLookup = interactiveWords && Boolean(phraseLookupText);
+        const exposedPhraseLookupText =
+          interactiveLookupScope === "all" || phraseCanLookup
+            ? phraseLookupText
+            : undefined;
         const isStudiedPhrase = showHighlights && collocInfo.isStudiedPhrase;
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
-          ? `${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim()
-          : `${interactiveWords ? "reading-word cursor-pointer hover:bg-action-primary-bg/5 hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
+          ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(collocationTextRaw) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim()
+          : `${phraseCanLookup ? "reading-word cursor-pointer hover:bg-action-primary-bg/5 hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
 
         result.push(
           <span
             key={`coll-${collocInfo.start_word_idx}`}
-            data-word={phraseText}
-            data-key-word={collocInfo.key_word}
-            data-sentence={sentenceText}
+            data-word={exposedPhraseLookupText}
+            data-key-word={
+              exposedPhraseLookupText ? collocInfo.key_word : undefined
+            }
+            data-sentence={exposedPhraseLookupText ? sentenceText : undefined}
             data-collocation="true"
             className={phraseClassName}
             title={
-              !interactiveWords
+              !phraseCanLookup
                 ? undefined
                 : isStudiedPhrase
-                ? `📚 Studying + detected collocation: ${collocInfo.text}`
-                : `Phrase: ${collocInfo.text}`
+                  ? `📚 Studying + detected collocation: ${collocInfo.text}`
+                  : `Phrase: ${collocInfo.text}`
             }
           >
-            {collocationText}
+            {phraseLookupText
+              ? richTokenRange(
+                  collocationStartTokenIdx,
+                  endTokenIdx,
+                  `coll-${collocInfo.start_word_idx}`,
+                )
+              : renderLookupRuns(
+                  collocationStartTokenIdx,
+                  endTokenIdx,
+                  `coll-${collocInfo.start_word_idx}`,
+                  collocInfo.key_word,
+                  true,
+                )}
           </span>,
         );
 
@@ -546,44 +719,62 @@ export const SentenceBlock = memo(function SentenceBlock({
       const isWord = isWordToken(clean);
 
       if (!isWord) {
-        result.push(<span key={`tok-${i}`}>{token}</span>);
+        result.push(
+          <span key={`tok-${i}`}>{richTokenRange(i, i + 1, `tok-${i}`)}</span>,
+        );
       } else {
         const isKnown = normalizedKnownSet.has(clean);
+        const lookupText = isReadingLookupEligible(clean)
+          ? normalizeReadingLookupText(clean)
+          : undefined;
         const isVocabHighlighted =
           !isKnown && showHighlights && highlightSet?.has(clean);
         const isStudyWordHighlighted =
           !isKnown && showHighlights && studyWordSet?.has(clean);
+        const canLookup = Boolean(
+          lookupText &&
+          interactiveWords &&
+          (interactiveLookupScope === "all" ||
+            isVocabHighlighted ||
+            isStudyWordHighlighted),
+        );
+        const exposedLookupText =
+          interactiveLookupScope === "all" || canLookup
+            ? lookupText
+            : undefined;
 
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
-        let className = `${interactiveWords ? "reading-word cursor-pointer" : ""} px-0.5 `;
+        let className = `${canLookup ? "reading-word cursor-pointer" : ""} px-0.5 `;
         if (isStudyWordHighlighted) {
           // Study-highlight words use the same visual language as studied phrases
-          className +=
-            `study-highlight study-highlight-warm text-text-primary rounded ${interactiveWords ? "hover:text-text-primary" : ""}`;
+          className += `study-highlight study-highlight-warm ${normalizedEmphasizedStudyWordSet.has(clean) ? "study-highlight-emphasized" : ""} text-text-primary rounded ${canLookup ? "hover:text-text-primary" : ""}`;
         } else if (isVocabHighlighted) {
           className +=
             "text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 rounded-[2px]";
-        } else if (interactiveWords) {
-          className += "hover:text-action-primary-bg hover:bg-action-primary-bg/10";
+        } else if (canLookup) {
+          className +=
+            "hover:text-action-primary-bg hover:bg-action-primary-bg/10";
         }
 
         result.push(
           <span
             key={`word-${i}`}
-            data-word={clean}
-            data-sentence={sentenceText}
+            data-word={exposedLookupText}
+            data-sentence={exposedLookupText ? sentenceText : undefined}
             className={className}
             title={
-              !interactiveWords
+              !canLookup
                 ? undefined
                 : isStudyWordHighlighted
-                ? "📚 You looked this up during study"
-                : isVocabHighlighted
-                  ? "📘 From your imported wordbook"
-                  : undefined
+                  ? "📚 You looked this up during study"
+                  : isVocabHighlighted
+                    ? "📘 From your imported wordbook"
+                    : undefined
             }
           >
-            {token}
+            {lookupText
+              ? richTokenRange(i, i + 1, `word-${i}`)
+              : renderLookupRuns(i, i + 1, `word-${i}`)}
           </span>,
         );
       }
@@ -603,17 +794,23 @@ export const SentenceBlock = memo(function SentenceBlock({
     showHighlights,
     highlightSet,
     studyWordSet,
+    normalizedEmphasizedStudyWordSet,
+    isEmphasizedStudyPhrase,
     normalizedKnownSet,
     sentenceText,
     interactiveWords,
+    interactiveLookupScope,
+    inlineSpans,
+    tokenOffsets,
   ]);
 
   if (!text) return null;
 
   // 句子容器样式
+  const spacingClass = compactSpacing ? "mb-1" : "mb-6";
   const sentenceClass = unclearInfo
-    ? `mb-6 cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
-    : "mb-6 break-words [overflow-wrap:anywhere]";
+    ? `${spacingClass} cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
+    : `${spacingClass} break-words [overflow-wrap:anywhere]`;
 
   return (
     <p

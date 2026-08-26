@@ -41,13 +41,20 @@ const formatLastRead = (value?: string | null) => {
 };
 
 const getProblemCopy = (item: ComicCatalogItem) => {
-  const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+  const metadata =
+    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
   const parts = [
     getVisualReadingProblemText(item),
-    typeof metadata.problem_detail === "string" ? metadata.problem_detail : null,
-    typeof metadata.recommended_action === "string" ? metadata.recommended_action : null,
+    typeof metadata.problem_detail === "string"
+      ? metadata.problem_detail
+      : null,
+    typeof metadata.recommended_action === "string"
+      ? metadata.recommended_action
+      : null,
   ];
-  return [...new Set(parts.filter((part): part is string => Boolean(part?.trim())))].join(" · ");
+  return [
+    ...new Set(parts.filter((part): part is string => Boolean(part?.trim()))),
+  ].join(" · ");
 };
 
 const stateLabel: Record<VisualReadingCardState, string> = {
@@ -57,7 +64,10 @@ const stateLabel: Record<VisualReadingCardState, string> = {
   unreadable: "Unreadable",
 };
 
-const sectionCopy: Record<VisualReadingCardState, { title: string; empty: string }> = {
+const sectionCopy: Record<
+  VisualReadingCardState,
+  { title: string; empty: string }
+> = {
   continue: {
     title: "Recently read",
     empty: "No in-progress comics yet.",
@@ -82,30 +92,33 @@ export default function ComicLibraryView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadComics = useCallback(async (reason: "initial" | "retry" = "initial") => {
-    if (reason === "retry") {
-      trackEvent({
-        event_name: "visual_reading_retry_catalog_load",
-        module: "visual_reading",
-        action: "retry_catalog_load",
-        source_type: "comic",
-        content_id: "visual-reading",
-      });
-    }
-    setLoading(true);
-    setError(null);
-    try {
+  const loadComics = useCallback(
+    async (reason: "initial" | "retry" = "initial") => {
       if (reason === "retry") {
-        await refreshVisualReadingIndex();
+        trackEvent({
+          event_name: "visual_reading_retry_catalog_load",
+          module: "visual_reading",
+          action: "retry_catalog_load",
+          source_type: "comic",
+          content_id: "visual-reading",
+        });
       }
-      const payload = await listComics();
-      setItems(Array.isArray(payload.items) ? payload.items : []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load comics");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setLoading(true);
+      setError(null);
+      try {
+        if (reason === "retry") {
+          await refreshVisualReadingIndex();
+        }
+        const payload = await listComics();
+        setItems(Array.isArray(payload.items) ? payload.items : []);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load comics");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     trackEvent({
@@ -121,17 +134,23 @@ export default function ComicLibraryView() {
   const sortedItems = useMemo(() => sortVisualReadingItems(items), [items]);
   const sections = useMemo(
     () =>
-      (["continue", "new", "completed", "unreadable"] as const).map((state) => ({
-        state,
-        ...sectionCopy[state],
-        items: sortedItems.filter((item) => deriveVisualReadingCardState(item) === state),
-      })),
+      (["continue", "new", "completed", "unreadable"] as const).map(
+        (state) => ({
+          state,
+          ...sectionCopy[state],
+          items: sortedItems.filter(
+            (item) => deriveVisualReadingCardState(item) === state,
+          ),
+        }),
+      ),
     [sortedItems],
   );
   const readableCount = sortedItems.filter(
     (item) => deriveVisualReadingCardState(item) !== "unreadable",
   ).length;
-  const completedCount = sections.find((section) => section.state === "completed")?.items.length || 0;
+  const completedCount =
+    sections.find((section) => section.state === "completed")?.items.length ||
+    0;
 
   const openComic = useCallback(
     (item: ComicCatalogItem, index: number) => {
@@ -163,7 +182,9 @@ export default function ComicLibraryView() {
           <div className="mb-6 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => navigateBackOr(navigate, "/nav?collection=visual-reading")}
+              onClick={() =>
+                navigateBackOr(navigate, "/nav?collection=visual-reading")
+              }
               className={backButtonClass}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -174,7 +195,9 @@ export default function ComicLibraryView() {
               onClick={() => void loadComics("retry")}
               className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-soft transition hover:bg-surface-raised hover:text-text-primary"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
               Refresh library
             </button>
           </div>
@@ -188,7 +211,8 @@ export default function ComicLibraryView() {
               Local comics
             </h1>
             <p className="mt-2 max-w-2xl text-text-muted">
-              Resume recent comics, revisit completed stories, and spot local archive problems.
+              Resume recent comics, revisit completed stories, and spot local
+              archive problems.
             </p>
           </div>
 
@@ -218,16 +242,18 @@ export default function ComicLibraryView() {
                 <Images className="h-6 w-6" />
               </div>
               <p className="text-base font-bold text-text-primary">
-                Add local comics to start visual reading.
+                Add comics or image-page EPUBs to start visual reading.
               </p>
               <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                Put CBZ, ZIP, CBR, RAR, or image-page EPUB files in the local Visual Reading library, then refresh to scan them.
+                Put CBZ, ZIP, CBR, RAR, or image-page EPUB files in the local
+                Visual Reading library, then refresh to scan them.
               </p>
             </div>
           ) : (
             <div className="space-y-9">
               <p className="text-sm font-semibold text-text-muted">
-                {readableCount} readable, {completedCount} completed, {items.length - readableCount} needing attention
+                {readableCount} readable, {completedCount} completed,{" "}
+                {items.length - readableCount} needing attention
               </p>
               {sections.map((section) =>
                 section.items.length > 0 ? (
@@ -238,25 +264,31 @@ export default function ComicLibraryView() {
                           {section.title}
                         </h2>
                         <p className="text-xs text-text-muted">
-                          {section.items.length} {section.items.length === 1 ? "item" : "items"}
+                          {section.items.length}{" "}
+                          {section.items.length === 1 ? "item" : "items"}
                         </p>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                       {section.items.map((item, index) => {
                         const id = getComicItemId(item, index);
-                        const title = item.title || item.filename || "Untitled comic";
+                        const title =
+                          item.title || item.filename || "Untitled comic";
                         const state = deriveVisualReadingCardState(item);
                         const problemText = getProblemCopy(item);
                         const progress = getVisualReadingProgressInfo(item);
-                        const coverUrl = resolveCoverImageUrl(item.thumbnail_url);
+                        const coverUrl = resolveCoverImageUrl(
+                          item.thumbnail_url,
+                        );
                         const lastRead = formatLastRead(
                           item.last_read_at || item.progress?.updated_at,
                         );
                         const canOpen = state !== "unreadable";
                         const content = (
                           <>
-                            <div className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}>
+                            <div
+                              className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+                            >
                               {coverUrl ? (
                                 <CoverArtwork
                                   src={coverUrl}
@@ -298,7 +330,9 @@ export default function ComicLibraryView() {
                                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-raised">
                                   <div
                                     className="h-full rounded-full bg-action-primary-bg"
-                                    style={{ width: `${Math.max(progress.percent, 4)}%` }}
+                                    style={{
+                                      width: `${Math.max(progress.percent, 4)}%`,
+                                    }}
                                   />
                                 </div>
                               ) : null}

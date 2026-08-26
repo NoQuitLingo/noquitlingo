@@ -1,10 +1,63 @@
-from sqlalchemy import select
+from datetime import datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.learning.sentence_study_schemas import RecordRequest
-from app.models.orm import ReviewItem, SentenceLearningRecord
+from app.models.learning.sentence_study_schemas import (
+    RecordRequest,
+    SentenceReviewEvidenceRequest,
+)
+from app.models.orm import SentenceLearningRecord
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
+from app.services.learning import review_command_service
+from app.services.learning.lexical_item import canonicalize_unique_lexical_items
+
+
+async def record_review_evidence_command(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    req: SentenceReviewEvidenceRequest,
+    enrolled_at: datetime | None = None,
+):
+    """Persist a qualifying Sentence Study event before later UI work continues."""
+    try:
+        item = await review_command_service.enroll_sentence_review_item(
+            db=db,
+            user_id=user_id,
+            source_id=req.source_id,
+            sentence_index=req.sentence_index,
+            sentence_text=req.sentence_text,
+            highlighted_items=req.highlighted_items,
+            difficulty_type=req.difficulty_type,
+            enrollment_reasons=[req.reason],
+            enrolled_at=enrolled_at or utc_now(),
+        )
+        response = {"id": item.id, "due_at": item.schedule.due_at}
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="append_only_event",
+            domain="learning",
+            entity_type="sentence_review_item",
+            entity_id=str(item.id),
+            operation="enroll_evidence",
+            payload={
+                "request": req.model_dump(mode="json"),
+                "response": response,
+            },
+            commit=False,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+    await invalidate_vocab_review_content(user_id)
+    return response
 
 
 async def record_learning_command(
@@ -14,110 +67,119 @@ async def record_learning_command(
     req: RecordRequest,
     diagnosis_service,
 ):
-    unique_word_clicks = list(dict.fromkeys(req.word_clicks))
-    unique_phrase_clicks = list(dict.fromkeys(req.phrase_clicks))
-
-    record = SentenceLearningRecord(
-        user_id=user_id,
-        source_type=req.source_type,
-        source_id=req.source_id,
-        sentence_index=req.sentence_index,
-        sentence_text=req.sentence_text,
-        initial_response=req.initial_response,
-        unclear_choice=req.unclear_choice,
-        simplified_response=req.simplified_response,
-        word_clicks=unique_word_clicks,
-        phrase_clicks=unique_phrase_clicks,
-        dwell_time_ms=req.dwell_time_ms,
-        word_count=req.word_count,
-        interaction_log=req.interaction_events or [],
-    )
-
-    diagnosis_result = await diagnosis_service.perform_deep_diagnosis(
-        db=db,
-        user_id=user_id,
-        initial=req.initial_response,
-        choice=req.unclear_choice,
-        simplified=req.simplified_response,
-        word_clicks=unique_word_clicks,
-        phrase_clicks=unique_phrase_clicks,
-        interactions=req.interaction_events or [],
-        dwell_ms=req.dwell_time_ms,
-        word_count=req.word_count,
-        max_simplify_stage=req.max_simplify_stage,
-    )
-
-    record.diagnosed_gap_type = diagnosis_result["gap_type"]
-    record.diagnosed_patterns = diagnosis_result["patterns"]
-    record.confidence = diagnosis_result["confidence"]
-
-    if diagnosis_result["gap_type"] is not None:
-        record.scheduled_review = (
-            utc_now()
-            + diagnosis_service.calculate_review_interval(
-                0, diagnosis_result["gap_type"]
-            )
+    try:
+        clicked_identities = canonicalize_unique_lexical_items(
+            [*(req.word_clicks or []), *(req.phrase_clicks or [])]
         )
-        record.review_count = 0
+        unique_word_clicks = [
+            identity.canonical_text
+            for identity in clicked_identities
+            if identity.item_type == "word"
+        ]
+        unique_phrase_clicks = [
+            identity.canonical_text
+            for identity in clicked_identities
+            if identity.item_type == "phrase"
+        ]
 
-    db.add(record)
-
-    await diagnosis_service.update_user_profile_deep(
-        db,
-        user_id,
-        diagnosis_result,
-        unique_word_clicks,
-    )
-
-    should_create_review = req.initial_response == "unclear" or (
-        req.initial_response == "clear" and (unique_word_clicks or unique_phrase_clicks)
-    )
-
-    review_item_id = None
-    if should_create_review and req.sentence_text:
-        existing_review = await db.execute(
-            select(ReviewItem)
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewItem.source_id == req.source_id)
-            .where(ReviewItem.sentence_index == req.sentence_index)
+        record = SentenceLearningRecord(
+            user_id=user_id,
+            source_type=req.source_type,
+            source_id=req.source_id,
+            sentence_index=req.sentence_index,
+            sentence_text=req.sentence_text,
+            initial_response=req.initial_response,
+            unclear_choice=req.unclear_choice,
+            simplified_response=req.simplified_response,
+            word_clicks=unique_word_clicks,
+            phrase_clicks=unique_phrase_clicks,
+            dwell_time_ms=req.dwell_time_ms,
+            word_count=req.word_count,
+            interaction_log=req.interaction_events or [],
         )
-        existing = existing_review.scalar_one_or_none()
 
-        if existing:
-            current_items = set(existing.highlighted_items or [])
-            current_items.update(unique_word_clicks)
-            current_items.update(unique_phrase_clicks)
-            existing.highlighted_items = list(current_items)
-            review_item_id = existing.id
-        else:
-            highlighted = list(set(unique_word_clicks + unique_phrase_clicks))
-            review_item = ReviewItem(
+        diagnosis_result = await diagnosis_service.perform_deep_diagnosis(
+            db=db,
+            user_id=user_id,
+            initial=req.initial_response,
+            choice=req.unclear_choice,
+            simplified=req.simplified_response,
+            word_clicks=unique_word_clicks,
+            phrase_clicks=unique_phrase_clicks,
+            interactions=req.interaction_events or [],
+            dwell_ms=req.dwell_time_ms,
+            word_count=req.word_count,
+            max_simplify_stage=req.max_simplify_stage,
+        )
+
+        record.diagnosed_gap_type = diagnosis_result["gap_type"]
+        record.diagnosed_patterns = diagnosis_result["patterns"]
+        record.confidence = diagnosis_result["confidence"]
+        db.add(record)
+
+        await diagnosis_service.update_user_profile_deep(
+            db,
+            user_id,
+            diagnosis_result,
+            unique_word_clicks,
+        )
+
+        should_create_review = req.initial_response == "unclear" or (
+            req.initial_response == "clear"
+            and (unique_word_clicks or unique_phrase_clicks)
+        )
+
+        review_item_id = None
+        if should_create_review and req.sentence_text:
+            enrollment_reasons = []
+            if unique_word_clicks or unique_phrase_clicks:
+                enrollment_reasons.append("lookup")
+            if req.initial_response == "unclear":
+                enrollment_reasons.append("sentence_unclear")
+
+            review_item = await review_command_service.enroll_sentence_review_item(
+                db=db,
                 user_id=user_id,
                 source_id=req.source_id,
                 sentence_index=req.sentence_index,
                 sentence_text=req.sentence_text,
-                highlighted_items=highlighted,
+                highlighted_items=[*unique_word_clicks, *unique_phrase_clicks],
                 difficulty_type=diagnosis_result.get("gap_type")
                 or req.unclear_choice
                 or "vocabulary",
-                easiness_factor=2.5,
-                interval_days=1.0,
-                repetition=0,
-                next_review_at=utc_now(),
+                enrollment_reasons=enrollment_reasons,
+                enrolled_at=utc_now(),
             )
-            db.add(review_item)
-            await db.flush()
             review_item_id = review_item.id
 
-    await db.commit()
+        await db.flush()
+        result = {
+            "status": "ok",
+            "record_id": record.id,
+            "diagnosed_gap": diagnosis_result["gap_type"],
+            "confidence": diagnosis_result["confidence"],
+            "patterns": diagnosis_result["patterns"],
+            "review_item_id": review_item_id,
+        }
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="append_only_event",
+            domain="learning",
+            entity_type="sentence_study_record",
+            entity_id=f"{req.source_id}:{req.sentence_index}",
+            operation="record",
+            payload={
+                "request": req.model_dump(mode="json"),
+                "response": result,
+            },
+            commit=False,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
     await invalidate_vocab_review_content(user_id)
     await db.refresh(record)
-
-    return {
-        "status": "ok",
-        "record_id": record.id,
-        "diagnosed_gap": diagnosis_result["gap_type"],
-        "confidence": diagnosis_result["confidence"],
-        "patterns": diagnosis_result["patterns"],
-        "review_item_id": review_item_id,
-    }
+    return result

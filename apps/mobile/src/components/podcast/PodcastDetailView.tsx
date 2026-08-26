@@ -9,10 +9,10 @@ import {
   TextInput,
   StyleSheet,
 } from "react-native";
-import { LegendList } from "@legendapp/list";
+import { LegendList } from "@legendapp/list/react-native";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { TextStyle, ViewStyle } from "react-native";
+import type { TextStyle } from "react-native";
 import type {
   FeedDetailResponse,
   PodcastEpisode,
@@ -22,7 +22,6 @@ import {
   Play,
   Pause,
   Check,
-  Music,
   Plus,
   CheckCircle2,
   Heart,
@@ -46,6 +45,7 @@ import {
   selectScopedPodcastDownloads,
 } from "../../features/podcast/downloadScope";
 import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
+import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkSourceUrl,
@@ -55,16 +55,15 @@ import { resolveTranscriptStatus } from "./transcriptStatus";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   ACCENT_PRIMARY_HEX,
-  ACCENT_PRIMARY_RGB,
   STYLE_BORDER_DEFAULT,
   STYLE_BORDER_PRIMARY,
   STYLE_BORDER_SUBTLE,
-  STYLE_TINT_DANGER,
+  STYLE_PODCAST_EPISODE_LIST_ROW,
+  STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT,
   STYLE_TINT_PRIMARY,
   STYLE_TINT_SUCCESS,
 } from "./podcastStyles";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
-import { getEpisodeCardPresentation } from "./episodeCardPresentation";
 import {
   getPodcastTranscriptAction,
   isPodcastTranscriptActionPressDisabled,
@@ -77,9 +76,7 @@ interface Props {
   isRefreshDisabled?: boolean;
   onRefresh?: () => void;
   onSubscribe?: () => void;
-  onUnsubscribe?: () => void;
   isSubscribing?: boolean;
-  isUnsubscribing?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
   favoriteEpisodeIds?: Set<number>;
@@ -104,9 +101,9 @@ interface Props {
 
 interface SwipeActionItem {
   key: string;
+  accessibilityLabel: string;
   icon: ReactNode;
   onPress: () => void;
-  style?: ViewStyle;
   disabled?: boolean;
 }
 
@@ -115,8 +112,6 @@ interface TranscriptMeta {
   icon: React.ComponentType<{ size?: number; color?: string }>;
   iconColor: string;
   labelColor: string;
-  badgeStyle: ViewStyle;
-  actionStyle: ViewStyle;
 }
 
 interface EpisodeDownloadState {
@@ -148,62 +143,44 @@ const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
 const ICON_DANGER = colorTokens.status.error;
 const ICON_INVERSE = colorTokens.text.inverse;
 const ICON_MUTED = colorTokens.text.muted;
-const ICON_PRIMARY = colorTokens.text.primary;
 const ICON_SUCCESS = colorTokens.status.success;
 
 interface PodcastSubscriptionActionProps {
   title: string;
   isSubscribed: boolean;
   isSubscribing?: boolean;
-  isUnsubscribing?: boolean;
   onSubscribe?: () => void;
-  onUnsubscribe?: () => void;
 }
 
 export function PodcastSubscriptionAction({
   title,
   isSubscribed,
   isSubscribing = false,
-  isUnsubscribing = false,
   onSubscribe,
-  onUnsubscribe,
 }: PodcastSubscriptionActionProps) {
-  const onPress = isSubscribed ? onUnsubscribe : onSubscribe;
-  if (!onPress) {
+  if (isSubscribed || !onSubscribe) {
     return null;
   }
 
-  const isPending = isSubscribed ? isUnsubscribing : isSubscribing;
-  const accessibilityLabel = isSubscribed
-    ? `Unsubscribe from ${title}`
-    : `Subscribe to ${title}`;
-
   return (
     <Pressable
-      onPress={onPress}
-      disabled={isPending}
+      onPress={onSubscribe}
+      disabled={isSubscribing}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ busy: isPending, disabled: isPending }}
+      accessibilityLabel={`Subscribe to ${title}`}
+      accessibilityState={{
+        busy: isSubscribing,
+        disabled: isSubscribing,
+      }}
       className="flex-row items-center"
       style={[
         styles.subscriptionAction,
-        isSubscribed ? STYLE_TINT_SUCCESS : STYLE_TINT_PRIMARY,
-        isPending ? styles.disabledAction : undefined,
+        STYLE_TINT_PRIMARY,
+        isSubscribing ? styles.disabledAction : undefined,
       ]}
     >
-      {isPending ? (
-        <ActivityIndicator
-          size="small"
-          color={isSubscribed ? ICON_SUCCESS : ACCENT_PRIMARY_HEX}
-        />
-      ) : isSubscribed ? (
-        <>
-          <Check size={12} color={ICON_SUCCESS} />
-          <Text className="ml-1 text-status-success-fg text-[10px] font-bold uppercase">
-            Subscribed
-          </Text>
-        </>
+      {isSubscribing ? (
+        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
       ) : (
         <>
           <Plus size={12} color={ACCENT_PRIMARY_HEX} />
@@ -241,8 +218,6 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
       icon: CheckCircle2,
       iconColor: ICON_SUCCESS,
       labelColor: ICON_SUCCESS,
-      badgeStyle: STYLE_TINT_SUCCESS,
-      actionStyle: STYLE_TINT_SUCCESS,
     };
   }
   if (normalized === "pending" || normalized === "processing") {
@@ -251,8 +226,6 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
       icon: Info,
       iconColor: ACCENT_PRIMARY_HEX,
       labelColor: ACCENT_PRIMARY_HEX,
-      badgeStyle: STYLE_TINT_PRIMARY,
-      actionStyle: STYLE_TINT_PRIMARY,
     };
   }
   if (normalized === "failed") {
@@ -261,8 +234,6 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
       icon: AlertCircle,
       iconColor: ICON_DANGER,
       labelColor: ICON_DANGER,
-      badgeStyle: STYLE_TINT_DANGER,
-      actionStyle: STYLE_TINT_DANGER,
     };
   }
   return {
@@ -270,8 +241,6 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
     icon: MinusCircle,
     iconColor: ICON_MUTED,
     labelColor: ICON_MUTED,
-    badgeStyle: {},
-    actionStyle: {},
   };
 };
 
@@ -287,18 +256,117 @@ const styles = StyleSheet.create({
   disabledAction: {
     opacity: 0.6,
   },
-  episodeCardShadow: {
-    shadowColor: colorTokens.text.primary,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
+  episodeRow: {
+    alignItems: "flex-start",
+    flexDirection: "row",
+    marginHorizontal: 16,
+    minHeight: 80,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    position: "relative",
+  },
+  episodeArtworkShell: {
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 10,
+    height: 64,
+    overflow: "hidden",
+    position: "relative",
+    width: 64,
+  },
+  episodeArtwork: {
+    height: 64,
+    width: 64,
+  },
+  episodePlayBadge: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+    borderRadius: 999,
+    bottom: 4,
+    height: 22,
+    justifyContent: "center",
+    position: "absolute",
+    right: 4,
+    width: 22,
+  },
+  episodeBody: {
+    flex: 1,
+    justifyContent: "space-between",
+    marginLeft: 10,
+    minHeight: 64,
+    minWidth: 0,
+  },
+  episodeCopyAction: {
+    minWidth: 0,
+  },
+  episodeTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 13,
+    fontWeight: "500",
+    lineHeight: 16,
+  },
+  episodeTitleCurrent: {
+    color: colorTokens.action.primaryBg,
+  },
+  episodeTitleFinished: {
+    color: colorTokens.text.muted,
+  },
+  episodeMetadata: {
+    color: colorTokens.text.muted,
+    fontSize: 10,
+    lineHeight: 12,
+    marginTop: 2,
+  },
+  episodeFooter: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 2,
+    minHeight: 28,
+  },
+  episodeTranscriptStatus: {
+    alignItems: "center",
+    flex: 1,
+    flexDirection: "row",
+    marginRight: 4,
+    minWidth: 0,
+  },
+  episodeTranscriptLabel: {
+    fontSize: 9,
+    lineHeight: 11,
+    marginLeft: 4,
+  },
+  episodeActions: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+  },
+  episodeActionButton: {
+    alignItems: "center",
+    height: 28,
+    justifyContent: "center",
+    width: 30,
+  },
+  episodeProgressTrack: {
+    backgroundColor: colorTokens.surface.raised,
+    bottom: 0,
+    height: 2,
+    left: 0,
+    overflow: "hidden",
+    position: "absolute",
+    right: 0,
+  },
+  episodeProgressFill: {
+    backgroundColor: colorTokens.action.primaryBg,
+    height: "100%",
   },
   descriptionScroll: {
     maxHeight: 180,
   },
 });
 
+const EPISODE_PRESS_RIPPLE = {
+  color: rgbaToken(colorTokens.surface.cardRgb, 0.6),
+};
+const EPISODE_ACTION_HIT_SLOP = 7;
 const LIST_CONTENT_CONTAINER_STYLE = { paddingBottom: 24 };
 
 const PROGRESS_FILTER_OPTIONS: Array<{
@@ -312,65 +380,98 @@ const PROGRESS_FILTER_OPTIONS: Array<{
 
 function EpisodeCoverPlayButton({
   imageUrl,
-  isCurrent,
   isPlaying,
   isBuffering,
   isFinished,
   isDownloading,
   onPress,
+  testID,
 }: {
   imageUrl?: string;
-  isCurrent: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
   isFinished: boolean;
   isDownloading: boolean;
   onPress: () => void;
+  testID: string;
 }) {
   return (
-    <TouchableOpacity
+    <Pressable
+      accessible={false}
+      android_ripple={EPISODE_PRESS_RIPPLE}
       onPress={onPress}
-      disabled={isDownloading}
-      accessibilityState={{ busy: isDownloading || isBuffering }}
-      activeOpacity={0.9}
-      className="relative h-10 w-10 overflow-hidden rounded-xl border"
-      style={
-        isCurrent
-          ? { borderColor: rgbaToken(ACCENT_PRIMARY_RGB, 0.5) }
-          : STYLE_BORDER_DEFAULT
-      }
+      style={styles.episodeArtworkShell}
+      testID={`${testID}-artwork-action`}
     >
-      {imageUrl ? (
-        <Image source={{ uri: imageUrl }} className="h-full w-full" />
-      ) : (
-        <View className="h-full w-full items-center justify-center bg-surface-raised">
-          <Music size={14} color={ICON_MUTED} />
-        </View>
-      )}
-
-      <View
-        className="absolute inset-0 items-center justify-center"
-        style={{
-          backgroundColor: isCurrent
-            ? rgbaToken(ACCENT_PRIMARY_RGB, 0.35)
-            : rgbaToken(ACCENT_PRIMARY_RGB, 0.55),
-        }}
-      >
-        {isDownloading ? (
-          <ActivityIndicator size="small" color={ICON_INVERSE} />
-        ) : isBuffering ? (
+      <PodcastArtworkImage
+        fallbackIconSize={18}
+        fallbackTestID={`${testID}-artwork`}
+        style={styles.episodeArtwork}
+        testID={`${testID}-artwork`}
+        uri={imageUrl}
+      />
+      <View style={styles.episodePlayBadge} testID={`${testID}-play-badge`}>
+        {isDownloading || isBuffering ? (
           <ActivityIndicator size="small" color={ICON_INVERSE} />
         ) : isPlaying ? (
-          <Pause size={14} color={ICON_INVERSE} fill={ICON_INVERSE} />
+          <Pause size={12} color={ICON_INVERSE} />
         ) : isFinished ? (
-          <Check size={14} color={ICON_SUCCESS} strokeWidth={3} />
+          <Check size={12} color={ICON_SUCCESS} strokeWidth={3} />
         ) : (
-          <Play size={14} color={ICON_INVERSE} fill={ICON_INVERSE} />
+          <Play size={12} color={ICON_INVERSE} />
         )}
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
+
+function EpisodeProgressBar({ progressPercent }: { progressPercent: number }) {
+  return (
+    <View style={styles.episodeProgressTrack}>
+      <View
+        style={[styles.episodeProgressFill, { width: `${progressPercent}%` }]}
+      />
+    </View>
+  );
+}
+
+const PodcastEpisodeLiveProgress = memo(function PodcastEpisodeLiveProgress({
+  currentDurationSeconds,
+  currentPositionSeconds,
+  episode,
+}: {
+  currentDurationSeconds?: number;
+  currentPositionSeconds?: number;
+  episode: PodcastEpisode;
+}) {
+  const livePositionMillis = usePodcastStore((state) =>
+    state.currentEpisode?.id === episode.id ? state.position : undefined,
+  );
+  const liveDurationMillis = usePodcastStore((state) =>
+    state.currentEpisode?.id === episode.id ? state.duration : undefined,
+  );
+  const livePositionSeconds =
+    typeof livePositionMillis === "number" &&
+    Number.isFinite(livePositionMillis)
+      ? livePositionMillis / 1000
+      : currentPositionSeconds;
+  const liveDurationSeconds =
+    typeof liveDurationMillis === "number" &&
+    Number.isFinite(liveDurationMillis) &&
+    liveDurationMillis > 1
+      ? liveDurationMillis / 1000
+      : currentDurationSeconds;
+  const { effectivePosition, progressPercent, isFinished } =
+    resolvePodcastEpisodeProgress({
+      episode,
+      isCurrentEpisode: true,
+      currentPositionSeconds: livePositionSeconds,
+      currentDurationSeconds: liveDurationSeconds,
+    });
+
+  if (effectivePosition <= 0 || isFinished) return null;
+  return <EpisodeProgressBar progressPercent={progressPercent} />;
+});
 
 export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   item,
@@ -391,57 +492,64 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   onToggleFavorite,
   onAddToPlaylist,
 }: PodcastEpisodeRowProps) {
-  const playableEpisode = withFeedImageFallback(
-    item,
-    feedImageUrl,
-    feedImageSourceUrl,
+  const playableEpisode = useMemo(
+    () => withFeedImageFallback(item, feedImageUrl, feedImageSourceUrl),
+    [feedImageSourceUrl, feedImageUrl, item],
   );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
-  const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
+  const transcriptMeta = useMemo(
+    () => getTranscriptMeta(mergedTranscriptStatus),
+    [mergedTranscriptStatus],
+  );
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const TranscriptIcon = transcriptMeta.icon;
-  const livePositionMillis = usePodcastStore((state) =>
-    state.currentEpisode?.id === item.id ? state.position : undefined,
-  );
-  const liveDurationMillis = usePodcastStore((state) =>
-    state.currentEpisode?.id === item.id ? state.duration : undefined,
-  );
-  const livePositionSeconds =
-    typeof livePositionMillis === "number" && Number.isFinite(livePositionMillis)
-      ? livePositionMillis / 1000
-      : currentPositionSeconds;
-  const liveDurationSeconds =
-    typeof liveDurationMillis === "number" &&
-    Number.isFinite(liveDurationMillis) &&
-    liveDurationMillis > 1
-      ? liveDurationMillis / 1000
-      : currentDurationSeconds;
-
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
       episode: item,
       isCurrentEpisode,
-      currentPositionSeconds: livePositionSeconds,
-      currentDurationSeconds: liveDurationSeconds,
+      currentPositionSeconds,
+      currentDurationSeconds,
     });
 
   const isDownloading = activeDownload?.status === "downloading";
   const isDownloadError = activeDownload?.status === "error";
-  const actions: SwipeActionItem[] = [];
-  const cardPresentation = getEpisodeCardPresentation(
-    isCurrentEpisode,
-    isFinished,
-    styles.episodeCardShadow,
+  const episodeStateLabel = isDownloading
+    ? `Downloading ${Math.round((activeDownload?.progress || 0) * 100)}%`
+    : isDownloadError
+      ? "Download failed"
+      : activeDownload?.status === "paused"
+        ? "Download paused"
+        : isOffline
+          ? "Offline"
+          : isFinished
+            ? "Completed"
+            : effectivePosition > 0
+              ? `${progressPercent}% complete`
+              : "";
+  const staticMetadataLabels = useMemo(
+    () => [
+      formatDateLabel(item.published_at),
+      formatDurationLabel(item.duration_seconds),
+    ],
+    [item.duration_seconds, item.published_at],
   );
+  const metadataLabel = [...staticMetadataLabels, episodeStateLabel]
+    .filter(Boolean)
+    .join(" · ");
+  const rowTestID = `podcast-detail-episode-row-${item.id}`;
+  const actions: SwipeActionItem[] = [];
 
   if (onToggleFavorite) {
     actions.push({
       key: "favorite",
+      accessibilityLabel: isFavorite
+        ? `Remove ${item.title} from favorites`
+        : `Add ${item.title} to favorites`,
       icon: isFavoriteLoading ? (
         <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
       ) : (
         <Heart
-          size={16}
+          size={15}
           color={isFavorite ? ICON_DANGER : ICON_MUTED}
           fill={isFavorite ? ICON_DANGER : "none"}
         />
@@ -449,7 +557,6 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       onPress: () => {
         onToggleFavorite(item.id, !isFavorite);
       },
-      style: isFavorite && !isFavoriteLoading ? STYLE_TINT_DANGER : undefined,
       disabled: !!isFavoriteLoading,
     });
   }
@@ -457,7 +564,8 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (onAddToPlaylist) {
     actions.push({
       key: "playlist",
-      icon: <ListPlus size={16} color={ICON_MUTED} />,
+      accessibilityLabel: `Add ${item.title} to playlist`,
+      icon: <ListPlus size={15} color={ICON_MUTED} />,
       onPress: () => {
         onAddToPlaylist(item.id);
       },
@@ -467,17 +575,17 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (onIntensiveEpisode) {
     actions.push({
       key: "intensive",
+      accessibilityLabel: `Open ${item.title} in Intensive Listening`,
       icon:
         mergedTranscriptStatus === "pending" ||
         mergedTranscriptStatus === "processing" ? (
           <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
         ) : (
-          <BookOpen size={16} color={transcriptMeta.iconColor} />
+          <BookOpen size={15} color={transcriptMeta.iconColor} />
         ),
       onPress: () => {
         onIntensiveEpisode(item);
       },
-      style: transcriptMeta.actionStyle,
       disabled: isPodcastTranscriptActionPressDisabled(transcriptAction),
     });
   }
@@ -485,34 +593,38 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (isOffline) {
     actions.push({
       key: "remove-download",
-      icon: <CloudOff size={16} color={ICON_SUCCESS} />,
+      accessibilityLabel: `Delete download for ${item.title}`,
+      icon: <CloudOff size={15} color={ICON_SUCCESS} />,
       onPress: () => {
         void downloadService.deleteDownload(item.id);
       },
-      style: STYLE_TINT_PRIMARY,
     });
   } else if (isDownloading) {
     actions.push({
       key: "cancel-download",
+      accessibilityLabel: `Cancel download for ${item.title}`,
       icon: <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />,
       onPress: () => {
         void downloadService.cancelDownload(item.id);
       },
-      style: STYLE_TINT_PRIMARY,
     });
-  } else if (activeDownload?.status === "error" || activeDownload?.status === "paused") {
+  } else if (
+    activeDownload?.status === "error" ||
+    activeDownload?.status === "paused"
+  ) {
     actions.push({
       key: "retry-download",
-      icon: <RotateCcw size={16} color={ICON_DANGER} />,
+      accessibilityLabel: `Retry download for ${item.title}`,
+      icon: <RotateCcw size={15} color={ICON_DANGER} />,
       onPress: () => {
         void downloadService.retryDownload(item.id);
       },
-      style: STYLE_TINT_DANGER,
     });
   } else {
     actions.push({
       key: "download",
-      icon: <Download size={16} color={ICON_MUTED} />,
+      accessibilityLabel: `Download ${item.title}`,
+      icon: <Download size={15} color={ICON_MUTED} />,
       onPress: () => {
         void downloadService.downloadEpisode(playableEpisode);
       },
@@ -520,126 +632,99 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   }
 
   return (
-    <TouchableOpacity
-      className="mx-4 mb-1.5"
-      activeOpacity={0.9}
-      onPress={() => onPlayEpisode(playableEpisode)}
+    <View
+      accessibilityState={{ selected: isCurrentEpisode }}
+      style={[
+        STYLE_PODCAST_EPISODE_LIST_ROW,
+        styles.episodeRow,
+        isCurrentEpisode ? STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT : null,
+      ]}
+      testID={rowTestID}
     >
-      <View className={cardPresentation.className} style={cardPresentation.style}>
-        <View className="flex-row items-center gap-3">
-          <EpisodeCoverPlayButton
-            imageUrl={playableEpisode.image_url || feedImageUrl}
-            isCurrent={isCurrentEpisode}
-            isPlaying={isCurrentEpisode && isCurrentEpisodePlaying}
-            isBuffering={isCurrentEpisode && isCurrentEpisodeBuffering}
-            isFinished={isFinished}
-            isDownloading={isDownloading}
-            onPress={() => onPlayEpisode(playableEpisode)}
-          />
+      <EpisodeCoverPlayButton
+        imageUrl={playableEpisode.image_url || feedImageUrl}
+        isPlaying={isCurrentEpisode && isCurrentEpisodePlaying}
+        isBuffering={isCurrentEpisode && isCurrentEpisodeBuffering}
+        isFinished={isFinished}
+        isDownloading={isDownloading}
+        onPress={() => onPlayEpisode(playableEpisode)}
+        testID={rowTestID}
+      />
 
-          <View className="flex-1 min-w-0">
-            <View className="flex-row items-start">
-              <Text
-                className={`flex-1 mb-1.5 text-sm font-medium leading-snug ${
-                  isCurrentEpisode
-                    ? "text-action-primary-bg"
-                    : isFinished
-                      ? "text-text-muted"
-                      : "text-text-primary"
-                }`}
-                numberOfLines={2}
-              >
-                {item.title}
-              </Text>
-            </View>
-
-            <View className="flex-row flex-wrap items-center gap-2">
-              {formatDateLabel(item.published_at) ? (
-                <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
-                  {formatDateLabel(item.published_at)}
-                </Text>
-              ) : null}
-              {formatDurationLabel(item.duration_seconds) ? (
-                <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
-                  {formatDurationLabel(item.duration_seconds)}
-                </Text>
-              ) : null}
-              {isOffline ? (
-                <View
-                  className="flex-row items-center rounded-md border bg-surface-raised px-2 py-0.5"
-                  style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
-                >
-                  <CloudOff size={10} color={ICON_SUCCESS} />
-                  <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                    Offline
-                  </Text>
-                </View>
-              ) : null}
-              {!isFinished && effectivePosition > 0 ? (
-                <Text className="ml-auto text-action-primary-bg text-[10px] font-mono uppercase tracking-wider">
-                  {progressPercent}% COMPLETE
-                </Text>
-              ) : null}
-            </View>
-
-            {isDownloading ? (
-              <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase tracking-wider">
-                DOWNLOADING {Math.round((activeDownload?.progress || 0) * 100)}%
-              </Text>
-            ) : isDownloadError ? (
-              <Text className="mt-1 text-status-error-fg text-[10px] font-mono uppercase tracking-wider">
-                DOWNLOAD FAILED
-              </Text>
-            ) : null}
-          </View>
-        </View>
-
-        <View className="mt-2 flex-row items-center">
-          <View
-            className="rounded-md border bg-surface-raised px-2 py-0.5 flex-row items-center"
-            style={[STYLE_BORDER_DEFAULT, transcriptMeta.badgeStyle]}
+      <View style={styles.episodeBody}>
+        <Pressable
+          accessibilityLabel={`Play episode ${item.title}`}
+          accessibilityRole="button"
+          android_ripple={EPISODE_PRESS_RIPPLE}
+          onPress={() => onPlayEpisode(playableEpisode)}
+          style={styles.episodeCopyAction}
+        >
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.episodeTitle,
+              isCurrentEpisode ? styles.episodeTitleCurrent : null,
+              !isCurrentEpisode && isFinished
+                ? styles.episodeTitleFinished
+                : null,
+            ]}
           >
-            <TranscriptIcon size={11} color={transcriptMeta.iconColor} />
+            {item.title}
+          </Text>
+          {metadataLabel ? (
+            <Text numberOfLines={1} style={styles.episodeMetadata}>
+              {metadataLabel}
+            </Text>
+          ) : null}
+        </Pressable>
+
+        <View style={styles.episodeFooter}>
+          <View
+            style={styles.episodeTranscriptStatus}
+            testID={`${rowTestID}-transcript-status`}
+          >
+            <TranscriptIcon size={10} color={transcriptMeta.iconColor} />
             <Text
-              className="ml-1 text-[10px] font-mono uppercase"
-              style={{ color: transcriptMeta.labelColor } as TextStyle}
+              numberOfLines={1}
+              style={[
+                styles.episodeTranscriptLabel,
+                { color: transcriptMeta.labelColor } as TextStyle,
+              ]}
             >
               {transcriptMeta.label}
             </Text>
           </View>
-          <View className="ml-auto flex-row items-center gap-1.5">
+          <View style={styles.episodeActions} testID={`${rowTestID}-actions`}>
             {actions.map((action) => (
-              <TouchableOpacity
+              <Pressable
                 key={action.key}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  action.onPress();
-                }}
+                accessibilityLabel={action.accessibilityLabel}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: Boolean(action.disabled) }}
+                android_ripple={EPISODE_PRESS_RIPPLE}
                 disabled={action.disabled}
-                activeOpacity={action.key === "favorite" ? 1 : undefined}
-                className={`h-9 w-9 items-center justify-center rounded-lg border bg-surface-raised ${
-                  action.disabled && action.key !== "favorite"
-                    ? "opacity-50"
-                    : ""
-                }`}
-                style={[STYLE_BORDER_DEFAULT, action.style]}
+                hitSlop={EPISODE_ACTION_HIT_SLOP}
+                onPress={action.onPress}
+                style={styles.episodeActionButton}
+                testID={`${rowTestID}-action-${action.key}`}
               >
                 {action.icon}
-              </TouchableOpacity>
+              </Pressable>
             ))}
           </View>
         </View>
-
-        {effectivePosition > 0 && !isFinished ? (
-          <View className="mt-2 h-1 rounded-full bg-surface-raised overflow-hidden">
-            <View
-              className="h-full bg-action-primary-bg"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </View>
-        ) : null}
       </View>
-    </TouchableOpacity>
+
+      {isCurrentEpisode ? (
+        <PodcastEpisodeLiveProgress
+          currentDurationSeconds={currentDurationSeconds}
+          currentPositionSeconds={currentPositionSeconds}
+          episode={item}
+        />
+      ) : effectivePosition > 0 && !isFinished ? (
+        <EpisodeProgressBar progressPercent={progressPercent} />
+      ) : null}
+    </View>
   );
 }, areEpisodeRowsEqual);
 
@@ -670,9 +755,7 @@ export const PodcastDetailView = ({
   isRefreshDisabled,
   onRefresh,
   onSubscribe,
-  onUnsubscribe,
   isSubscribing,
-  isUnsubscribing,
   onPlayEpisode,
   onIntensiveEpisode,
   favoriteEpisodeIds,
@@ -810,9 +893,7 @@ export const PodcastDetailView = ({
                 title={feed.title}
                 isSubscribed={is_subscribed}
                 isSubscribing={isSubscribing}
-                isUnsubscribing={isUnsubscribing}
                 onSubscribe={onSubscribe}
-                onUnsubscribe={onUnsubscribe}
               />
             </View>
           </View>
@@ -948,15 +1029,19 @@ export const PodcastDetailView = ({
       currentEpisodeId,
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
+      offlineEpisodeIds,
+      activeDownloads,
       favoriteEpisodeIds,
       favoriteLoading,
     }),
     [
+      activeDownloads,
       currentEpisodeId,
       favoriteEpisodeIds,
       favoriteLoading,
       isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
+      offlineEpisodeIds,
     ],
   );
 
@@ -1018,12 +1103,13 @@ export const PodcastDetailView = ({
     <LegendList<PodcastEpisode>
       data={visibleEpisodes}
       keyExtractor={keyExtractor}
-      ListHeaderComponent={renderHeader}
+      ListHeaderComponent={renderHeader()}
       extraData={listExtraData}
       contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
       recycleItems
+      maintainVisibleContentPosition={false}
       drawDistance={900}
-      getEstimatedItemSize={() => 150}
+      estimatedItemSize={88}
       ListEmptyComponent={
         <View className="px-6 py-8">
           <Text className="text-center text-text-muted text-sm">

@@ -26,6 +26,7 @@ vi.mock("react-native", async () => {
   return {
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     Image: createHostComponent("ReactNativeImage"),
+    Modal: createHostComponent("Modal"),
     Pressable: createHostComponent("Pressable"),
     StyleSheet: {
       absoluteFill,
@@ -86,14 +87,17 @@ describe("PodcastDiscoveryCard artwork", () => {
   it("tries the original artwork url before local fallback when thumbnail loading fails", () => {
     render(
       <PodcastDiscoveryCard
-        item={{
-          title: "Backend Thumb",
-          author: "Example",
-          artwork: {
-            thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
-            image_url: "https://cdn.example.com/feed-original.jpg",
-          },
-        } as any}
+        item={
+          {
+            title: "Backend Thumb",
+            author: "Example",
+            artwork: {
+              thumbnail_url:
+                "/api/podcast/discovery/artwork?token=scoped-token",
+              image_url: "https://cdn.example.com/feed-original.jpg",
+            },
+          } as any
+        }
         onPress={vi.fn()}
         width={160}
       />,
@@ -101,7 +105,7 @@ describe("PodcastDiscoveryCard artwork", () => {
 
     const image = screen.getByTestId("podcast-artwork-image");
     expect(image.props.source).toEqual({
-      uri: "/api/podcast/feed/7/artwork?variant=thumb",
+      uri: "/api/podcast/discovery/artwork?token=scoped-token",
     });
 
     fireEvent(image, "error");
@@ -120,13 +124,15 @@ describe("PodcastDiscoveryCard artwork", () => {
   it("renders artwork through a sized native wrapper with an absolute fill image", () => {
     render(
       <PodcastDiscoveryCard
-        item={{
-          title: "Backend Thumb",
-          author: "Example",
-          artwork: {
-            thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
-          },
-        } as any}
+        item={
+          {
+            title: "Backend Thumb",
+            author: "Example",
+            artwork: {
+              thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+            },
+          } as any
+        }
         onPress={vi.fn()}
         width={160}
       />,
@@ -190,11 +196,13 @@ describe("PodcastDiscoveryCard subscription action", () => {
   it("shows the current subscription state instead of another subscribe button", () => {
     render(
       <PodcastDiscoveryCard
-        item={{
-          title: "Already Added",
-          rss_url: "https://example.com/added.xml",
-          is_subscribed: false,
-        } as any}
+        item={
+          {
+            title: "Already Added",
+            rss_url: "https://example.com/added.xml",
+            is_subscribed: false,
+          } as any
+        }
         isSubscribed
         onPress={vi.fn()}
         onSubscribePress={vi.fn()}
@@ -210,12 +218,14 @@ describe("PodcastDiscoveryCard subscription action", () => {
 });
 
 describe("LibraryFeedCard cover actions", () => {
-  it("uses the shared translucent overlay style for podcast library options", () => {
+  it("expands inline cover icons before requesting unsubscribe", () => {
+    const onUnsubscribePress = vi.fn();
+    const onPress = vi.fn();
     render(
       <LibraryFeedCard
         item={{ id: 7, title: "Library Podcast", author: "Host" } as any}
-        onPress={vi.fn()}
-        onUnsubscribePress={vi.fn()}
+        onPress={onPress}
+        onUnsubscribePress={onUnsubscribePress}
         width={160}
       />,
     );
@@ -223,42 +233,42 @@ describe("LibraryFeedCard cover actions", () => {
     const optionsButton = screen.getByLabelText(
       "Podcast options for Library Podcast",
     );
-
-    expect(optionsButton.props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
-      borderRadius: 999,
-      borderWidth: 1,
-    });
-    expect(
-      optionsButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
-    ).toBeTruthy();
-
-    fireEvent.press(optionsButton, { stopPropagation: vi.fn() });
-
-    const closeButton = screen.getByLabelText(
-      "Close podcast options for Library Podcast",
+    const trigger = screen.getByTestId(
+      "podcast-library-cover-action-trigger-7",
     );
-    expect(
-      screen.getByTestId("podcast-library-cover-action-menu-7").props.style,
-    ).toMatchObject({
-      backgroundColor: "transparent",
-      borderWidth: 0,
-      elevation: 0,
-    });
-    expect(closeButton.props.style).toMatchObject({
+
+    expect(trigger.props.style).toMatchObject({
       backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
       borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
       borderRadius: 999,
       borderWidth: 1,
     });
     expect(
-      closeButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+      trigger.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+    ).toBeTruthy();
+
+    fireEvent.press(optionsButton);
+    expect(onPress).not.toHaveBeenCalled();
+    expect(
+      screen.getByTestId("podcast-library-cover-action-menu-7"),
     ).toBeTruthy();
     expect(
-      screen
-        .getByLabelText("Unsubscribe from Library Podcast")
-        .findByProps({ color: colorTokens.text.inverse, size: 16 }),
+      screen.getByTestId("podcast-library-cover-action-unsubscribe-7"),
     ).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("podcast-library-cover-action-close-7"));
+    expect(
+      screen.queryByTestId("podcast-library-cover-action-menu-7"),
+    ).toBeNull();
+
+    fireEvent.press(
+      screen.getByLabelText("Podcast options for Library Podcast"),
+    );
+    fireEvent.press(screen.getByLabelText("Unsubscribe from Library Podcast"));
+    expect(onUnsubscribePress).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+    expect(
+      screen.queryByTestId("podcast-library-cover-action-menu-7"),
+    ).toBeNull();
   });
 });

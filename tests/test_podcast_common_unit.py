@@ -1,43 +1,13 @@
-import sys
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_common as module
-
-
-class _FakeResponse:
-    def __init__(self, status_code=200, headers=None, content=b"img"):
-        self.status_code = status_code
-        self.headers = headers or {"content-type": "image/jpeg"}
-        self.content = content
-
-
-class _FakeAsyncClient:
-    status_code = 200
-    error = None
-
-    def __init__(self, **kwargs):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, exc_type, exc, tb):
-        return False
-
-    async def get(self, url):
-        if _FakeAsyncClient.error is not None:
-            raise _FakeAsyncClient.error
-        return _FakeResponse(status_code=_FakeAsyncClient.status_code)
-
-
-def _patch_httpx(monkeypatch):
-    fake_httpx = SimpleNamespace(
-        AsyncClient=_FakeAsyncClient, RequestError=ConnectionError
-    )
-    monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
+from app.services.content.podcast.url_policy import (
+    UnsafePodcastUrlError,
+    validate_podcast_url,
+)
 
 
 def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
@@ -74,9 +44,27 @@ def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
     assert detail.feed.title == "Feed"
 
     monkeypatch.setattr(module.settings, "SECRET_KEY", "secret")
-    signed = module.sign_url("https://example.com/img.jpg")
-    assert module.verify_signed_url(signed) == "https://example.com/img.jpg"
+    source_url = "https://example.com/img.jpg"
+    signed = module.sign_url(source_url)
+    assert module.verify_signed_url(signed) == source_url
     assert module.verify_signed_url("bad-token") is None
+
+    scoped = module.sign_discovery_artwork_thumb_url(source_url)
+    assert module.verify_discovery_artwork_thumb_token(scoped) == source_url
+    assert module.verify_discovery_artwork_thumb_token(signed) is None
+    assert module.verify_discovery_artwork_thumb_token(f"{scoped}tampered") is None
+    assert module.sign_discovery_artwork_thumb_url("   ") == ""
+
+    legacy_payload = module.verify_signed_url(scoped)
+    assert legacy_payload is not None
+    with pytest.raises(UnsafePodcastUrlError):
+        validate_podcast_url(legacy_payload)
+
+    monkeypatch.setattr(module.settings, "SECRET_KEY", "rotated-secret")
+    rotated = module.sign_discovery_artwork_thumb_url(source_url)
+    assert rotated != scoped
+    assert module.verify_discovery_artwork_thumb_token(scoped) is None
+    assert module.verify_discovery_artwork_thumb_token(rotated) == source_url
 
 
 @pytest.mark.asyncio
@@ -130,7 +118,18 @@ async def test_proxy_image_fetch_paths(monkeypatch, tmp_path):
         "content_paths",
         SimpleNamespace(downloaded_podcasts=tmp_path),
     )
-    _patch_httpx(monkeypatch)
+    import httpx
+
+    async def fake_download(url):
+        if url.endswith("404.jpg"):
+            request = httpx.Request("GET", url)
+            response = httpx.Response(404, request=request)
+            raise httpx.HTTPStatusError("not found", request=request, response=response)
+        if url.endswith("err.jpg"):
+            raise httpx.ConnectError("network")
+        return b"image-bytes", "image/jpeg"
+
+    monkeypatch.setattr(module, "download_artwork_bytes", fake_download)
 
     async def fake_run_in_threadpool(func):
         func()
@@ -145,23 +144,16 @@ async def test_proxy_image_fetch_paths(monkeypatch, tmp_path):
 
     monkeypatch.setattr(concurrency, "run_in_threadpool", fake_run_in_threadpool)
 
-    _FakeAsyncClient.status_code = 200
-    _FakeAsyncClient.error = None
     ok = await module.proxy_image("https://example.com/a.jpg", filename="a.jpg")
     assert ok.media_type == "image/jpeg"
 
-    _FakeAsyncClient.status_code = 404
     with pytest.raises(HTTPException) as exc:
         await module.proxy_image("https://example.com/404.jpg", filename="x.jpg")
     assert exc.value.status_code == 404
 
-    _FakeAsyncClient.status_code = 200
-    _FakeAsyncClient.error = ConnectionError("network")
     with pytest.raises(HTTPException) as exc2:
         await module.proxy_image("https://example.com/err.jpg", filename="x.jpg")
     assert exc2.value.status_code == 502
-
-    _FakeAsyncClient.error = None
 
     async def boom_threadpool(func):
         raise RuntimeError("io fail")

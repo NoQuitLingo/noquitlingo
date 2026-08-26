@@ -71,9 +71,9 @@ This assessment is based on direct comparison of current route entry points and 
 
 - Web Voice Mode shell: `apps/web/src/views/VoiceMode.tsx:6-40`
 - Web content-source switching in voice workflow: `apps/web/src/components/voice/NegotiationInterface.tsx:958-1077`
-- Mobile voice roleplay flow: `apps/mobile/app/(tabs)/voice.tsx:31-121`, `191-305`
+- Mobile Voice Conversation V1 flow: `apps/mobile/src/features/voice/screens/VoiceScreen.tsx`
 - Web Voice Lab: `apps/web/src/views/VoiceLab.tsx:33-89`, `152-260`
-- Mobile Voice Lab: `apps/mobile/app/voice-lab.tsx:42-60`, `103-260`
+- Mobile Voice Lab: `apps/mobile/src/features/voice/screens/VoiceLabScreen.tsx`
 
 ### Settings / Platform-Specific Capability
 
@@ -271,8 +271,8 @@ This assessment is based on direct comparison of current route entry points and 
 
 **Files:**
 
-- Modify: `apps/mobile/app/(tabs)/voice.tsx`
-- Possibly modify: `apps/mobile/src/services/voice/MobileVoiceClient.ts`
+- Modify: `apps/mobile/app/voice.tsx`
+- Modify: `apps/mobile/src/features/voice/screens/VoiceScreen.tsx`
 - Reference: `apps/web/src/views/VoiceMode.tsx:6-40`
 - Reference: `apps/web/src/components/voice/NegotiationInterface.tsx:958-1077`
 

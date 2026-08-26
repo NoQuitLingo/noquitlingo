@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -26,6 +26,9 @@ class _ExecResult:
 
     def scalars(self):
         return SimpleNamespace(all=lambda: list(self._scalars_all))
+
+    def all(self):
+        return list(self._scalars_all)
 
 
 class _FakeDB:
@@ -56,9 +59,19 @@ class _FakeDB:
     async def commit(self):
         self.commits += 1
 
+    def begin_nested(self):
+        class _NestedTransaction:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        return _NestedTransaction()
+
 
 @pytest.mark.asyncio
-async def test_last_session_progress_and_review_paths(monkeypatch):
+async def test_last_session_and_progress_paths():
     now = datetime.utcnow()
     record = SimpleNamespace(
         source_id="epub:book:1",
@@ -80,34 +93,6 @@ async def test_last_session_progress_and_review_paths(monkeypatch):
     assert prog.studied_count == 3
     assert prog.current_index == 6
 
-    review_record = SimpleNamespace(
-        id=5,
-        user_id="u1",
-        review_count=0,
-        diagnosed_gap_type="vocabulary",
-        scheduled_review=now,
-    )
-    db_review = _FakeDB([_ExecResult(scalar_one_or_none=review_record)])
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "calculate_review_interval",
-        lambda review_count, gap: timedelta(days=review_count + 1),
-    )
-    clear = await router.complete_review(
-        router.ReviewRequest(record_id=5, result="clear"), user_id="u1", db=db_review
-    )
-    assert clear["review_count"] == 1
-    assert db_review.commits == 1
-
-    missing_db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    with pytest.raises(HTTPException) as exc:
-        await router.complete_review(
-            router.ReviewRequest(record_id=99, result="clear"),
-            user_id="u1",
-            db=missing_db,
-        )
-    assert exc.value.status_code == 404
-
 
 @pytest.mark.asyncio
 async def test_explain_sync_and_streaming_validations(monkeypatch):
@@ -126,6 +111,11 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
     async def _ok(**kwargs):
         return "explanation"
 
+    monkeypatch.setattr(
+        router.sentence_study_service,
+        "get_explanation_from_memory",
+        lambda _cache_key: "cached explanation",
+    )
     monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _ok)
     ok = await router.explain_word_sync(
         router.ExplainWordRequest(word="run", text=None, sentence="I run")
@@ -145,9 +135,9 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_collocation_prefetch_and_batch(monkeypatch):
-    async def _detect(db, sentence):
+    async def _detect(sentence, _session_factory=None):
         if "bad" in sentence:
-            raise RuntimeError("failed")
+            raise router.CollocationGenerationError("failed")
         return [
             {
                 "text": "kick off",
@@ -160,18 +150,15 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
             }
         ]
 
+    async def _prefetch(_sentence, _session_factory):
+        return []
+
+    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _detect)
     monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+        router.collocation_detection_coordinator,
+        "prefetch",
+        _prefetch,
     )
-
-    class _Ctx:
-        async def __aenter__(self):
-            return object()
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return None
-
-    monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _Ctx())
 
     created = []
     import asyncio
@@ -195,34 +182,24 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_task", original_create_task)
 
-    batch = await router.detect_collocations_batch(
-        router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
-    )
-    assert "ok one" in batch.results
-    assert "bad one" in batch.results
-    assert batch.results["bad one"] == []
+    with pytest.raises(HTTPException) as exc:
+        await router.detect_collocations_batch(
+            router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
+        )
+    assert exc.value.status_code == 503
+    assert exc.value.headers == {"Retry-After": "5"}
 
 
 @pytest.mark.asyncio
 async def test_prefetch_collocations_logs_background_failures(monkeypatch):
-    async def _detect(_db, _sentence):
+    async def _detect(_sentence, _session_factory):
         raise RuntimeError("prefetch boom")
 
     monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+        router.collocation_detection_coordinator,
+        "prefetch",
+        _detect,
     )
-
-    class _Ctx:
-        async def __aenter__(self):
-            return object()
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return None
-
-    import app.core.db as core_db
-
-    monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _Ctx())
-    monkeypatch.setattr(core_db, "AsyncSessionLocal", lambda: _Ctx())
 
     logs = []
 
@@ -255,7 +232,8 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
 
     assert logs
     assert "Collocation prefetch failed" in logs[0][0]
-    assert "prefetch boom" in logs[0][0]
+    assert "RuntimeError" in logs[0][0]
+    assert "prefetch boom" not in logs[0][0]
 
 
 @pytest.mark.asyncio
@@ -263,7 +241,6 @@ async def test_user_profile_recommendation_and_insights():
     stats = SimpleNamespace(
         total=6, clear=2, vocab=1, grammar=1, meaning=1, collocation=3
     )
-    words = [SimpleNamespace(word="run", difficulty_score=0.88, exposure_count=4)]
     profile = SimpleNamespace(
         common_grammar_gaps=[
             "phrase_lookup",
@@ -276,14 +253,12 @@ async def test_user_profile_recommendation_and_insights():
     db = _FakeDB(
         [
             _ExecResult(one=stats),
-            _ExecResult(scalars_all=words),
             _ExecResult(scalar_one_or_none=profile),
         ]
     )
     out = await router.get_user_profile(user_id="u1", db=db)
     assert out.total_sentences_studied == 6
     assert out.collocation_gap_count == 3
-    assert out.words_to_review[0].word == "run"
     assert any("固定搭配" in text for text in out.insights)
     assert out.recommendation is not None
 
@@ -353,11 +328,6 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
     monkeypatch.setattr(
         router.sentence_study_service, "update_user_profile_deep", _update_profile
     )
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "calculate_review_interval",
-        lambda review_count, gap: timedelta(days=review_count + 2),
-    )
 
     async def _noop_progress(*args, **kwargs):
         _ = (args, kwargs)
@@ -377,8 +347,17 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
         _noop_bump,
     )
 
-    existing = SimpleNamespace(id=7, highlighted_items=["known"])
-    db = _FakeDB([_ExecResult(scalar_one_or_none=existing)])
+    existing = SimpleNamespace(
+        id=7,
+        highlighted_items=["known"],
+        enrollment_reasons=[],
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalars_all=[]),
+            _ExecResult(scalar_one_or_none=existing),
+        ]
+    )
 
     req = router.RecordRequest(
         source_type="epub",
@@ -400,14 +379,12 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
     assert out["status"] == "ok"
     assert out["diagnosed_gap"] == "vocabulary"
     assert out["review_item_id"] == 7
-    assert db.commits == 1
     assert len(db.added) == 1
     record = db.added[0]
     assert record.word_clicks == ["take"]
     assert record.phrase_clicks == ["take off"]
-    assert record.review_count == 0
-    assert record.scheduled_review is not None
     assert set(existing.highlighted_items) == {"known", "take", "take off"}
+    assert existing.enrollment_reasons == ["lookup", "sentence_unclear"]
     assert updated_profiles
 
 
@@ -446,7 +423,12 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
         _noop_bump,
     )
 
-    db_create = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    db_create = _FakeDB(
+        [
+            _ExecResult(scalars_all=[]),
+            _ExecResult(scalar_one_or_none=None),
+        ]
+    )
     req_create = router.RecordRequest(
         source_type="epub",
         source_id="epub:book:2",
@@ -458,8 +440,11 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
     )
     out_create = await router.record_learning(req_create, user_id="u1", db=db_create)
     assert out_create["review_item_id"] is not None
-    assert db_create.flushed == 1
-    assert len(db_create.added) == 2
+    assert len(db_create.added) == 3
+    review_item = next(
+        item for item in db_create.added if hasattr(item, "enrollment_reasons")
+    )
+    assert review_item.enrollment_reasons == ["lookup"]
 
     db_skip = _FakeDB([])
     req_skip = router.RecordRequest(
@@ -482,13 +467,11 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         yield '{"type":"chunk","text":"a"}'
         yield '{"type":"done"}'
 
-    async def _stream_overview_generation(**kwargs):
-        yield '{"type":"overview","text":"summary"}'
-
     async def _stream_word_explanation(**kwargs):
         yield '{"type":"explain","text":"detail"}'
+        yield '{"type":"done"}'
 
-    async def _detect(db, sentence):
+    async def _detect(sentence, _session_factory=None):
         return [
             {
                 "text": "take off",
@@ -506,17 +489,15 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     )
     monkeypatch.setattr(
         router.sentence_study_service,
-        "stream_overview_generation",
-        _stream_overview_generation,
-    )
-    monkeypatch.setattr(
-        router.sentence_study_service,
         "stream_word_explanation",
         _stream_word_explanation,
     )
     monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+        router.sentence_study_service,
+        "get_explanation_from_memory",
+        lambda _cache_key: "cached explanation",
     )
+    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _detect)
 
     simplify_resp = await router.simplify_sentence(
         router.SimplifyRequest(sentence="Complex.", simplify_type="normal", stage=1)
@@ -526,68 +507,16 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     assert "chunk" in simplify_text
     assert simplify_resp.headers["x-accel-buffering"] == "no"
 
-    db = _FakeDB([])
-    overview_resp = await router.generate_overview(
-        router.OverviewRequest(title="T", full_text="F", total_sentences=1), db=db
-    )
-    overview_chunks = [chunk async for chunk in overview_resp.body_iterator]
-    assert "overview" in "".join(overview_chunks)
-
     explain_resp = await router.explain_word_in_context(
         router.ExplainWordRequest(word="take off", sentence="They take off at noon.")
     )
     explain_chunks = [chunk async for chunk in explain_resp.body_iterator]
     explain_text = "".join(explain_chunks)
     assert "explain" in explain_text
-    assert '"type": "done"' in explain_text
+    assert explain_text.count('"type":"done"') == 1
     assert explain_resp.headers["x-accel-buffering"] == "no"
 
     colloc = await router.detect_collocations(
         router.DetectCollocationsRequest(sentence="They take off at noon.")
     )
     assert colloc.collocations[0].text == "take off"
-
-
-@pytest.mark.asyncio
-async def test_review_queue_and_unclear_review_path():
-    now = datetime.utcnow()
-    due = SimpleNamespace(
-        id=11,
-        source_type="epub",
-        source_id="epub:book:1",
-        sentence_index=3,
-        sentence_text="Text",
-        diagnosed_gap_type="meaning",
-        scheduled_review=now,
-        review_count=None,
-    )
-    no_schedule = SimpleNamespace(
-        id=12,
-        source_type="epub",
-        source_id="epub:book:1",
-        sentence_index=4,
-        sentence_text="Text 2",
-        diagnosed_gap_type="structure",
-        scheduled_review=None,
-        review_count=2,
-    )
-    db_queue = _FakeDB([_ExecResult(scalars_all=[due, no_schedule])])
-    queue = await router.get_review_queue(user_id="u1", db=db_queue)
-    assert len(queue) == 2
-    assert queue[0].review_count == 0
-    assert queue[1].scheduled_review == ""
-
-    record = SimpleNamespace(
-        id=11,
-        user_id="u1",
-        review_count=4,
-        diagnosed_gap_type="meaning",
-        scheduled_review=now,
-    )
-    db_review = _FakeDB([_ExecResult(scalar_one_or_none=record)])
-    result = await router.complete_review(
-        router.ReviewRequest(record_id=11, result="unclear"), user_id="u1", db=db_review
-    )
-    assert result["status"] == "ok"
-    assert result["review_count"] == 4
-    assert db_review.commits == 1

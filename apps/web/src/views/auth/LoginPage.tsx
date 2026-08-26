@@ -302,7 +302,7 @@ export default function LoginPage() {
       </div>
 
       {/* Login Card */}
-      <div className="relative w-full max-w-md z-10">
+      <div className="relative z-10 my-auto w-full max-w-md">
         <div className="backdrop-blur-2xl bg-surface-card/90 border border-border rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden group">
           {/* Subtle gradient overlay */}
           <div className="absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent pointer-events-none" />
@@ -310,11 +310,6 @@ export default function LoginPage() {
           <div className="relative z-10">
             {/* Header */}
             <div className="text-center mb-10">
-              <div className="inline-flex p-3 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/20 mb-6 shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.1)]">
-                <span className="text-2xl font-bold text-action-primary-bg tracking-tighter">
-                  LumoraLingo
-                </span>
-              </div>
               <h1 className="text-3xl font-serif font-bold text-text-primary mb-3 tracking-tight">
                 {isAddAccountMode ? "Add Account" : "Welcome Back"}
               </h1>

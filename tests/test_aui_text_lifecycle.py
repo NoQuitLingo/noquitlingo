@@ -11,6 +11,8 @@ from app.services.aui.aui_events import (
     AUIEventType,
 )
 
+pytestmark = pytest.mark.usefixtures("fast_aui_streaming")
+
 
 def test_text_message_start_event_creation():
     """Test TEXT_MESSAGE_START event creation"""

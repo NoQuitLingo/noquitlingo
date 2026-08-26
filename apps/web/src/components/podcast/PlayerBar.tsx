@@ -18,14 +18,24 @@ import {
   X,
   Loader2,
   Gauge,
+  Captions,
+  Minus,
+  Plus,
   MessageCircle,
   ChevronLeft,
   ListMusic,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 import * as podcastApi from "../../api/podcast";
 import type {
   PodcastCurrentListItem,
@@ -33,6 +43,7 @@ import type {
   PodcastPlaybackContext,
 } from "../../api/podcast";
 import { getCurrentPodcastListItems } from "./playerBarCurrentList";
+import type { PodcastPlaybackRecoveryPhase } from "../../context/podcast/playbackRecovery";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -45,10 +56,104 @@ function formatTime(seconds: number) {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+type ProgressPreview = {
+  percent: number;
+  seconds: number;
+};
+
+function getProgressPreview(
+  clientX: number,
+  rect: Pick<DOMRect, "left" | "width">,
+  duration: number,
+): ProgressPreview | null {
+  if (!Number.isFinite(duration) || duration <= 0 || rect.width <= 0) {
+    return null;
+  }
+
+  const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  return {
+    percent: fraction * 100,
+    seconds: Math.min(duration, Math.round(fraction * duration)),
+  };
+}
+
+const SPEED_MIN = 0.5;
+const SPEED_MAX = 2;
+const SPEED_STEP = 0.1;
+const SPEED_OPTIONS = [SPEED_MIN, 0.75, 1, 1.25, 1.5, 1.75, SPEED_MAX];
+
+type PlaybackRateStepDirection = -1 | 1;
+
+function normalizePlaybackRate(rate: number): number {
+  const safeRate = Number.isFinite(rate) ? rate : 1;
+  return Math.max(
+    SPEED_MIN,
+    Math.min(SPEED_MAX, Math.round(safeRate * 100) / 100),
+  );
+}
+
+function formatPlaybackRateLabel(rate: number): string {
+  const normalizedRate = normalizePlaybackRate(rate);
+  const fractionDigits = Number.isInteger(normalizedRate * 10) ? 1 : 2;
+  return `${normalizedRate.toFixed(fractionDigits)}x`;
+}
+
+function getSteppedPlaybackRate(
+  rate: number,
+  direction: PlaybackRateStepDirection,
+): number {
+  const normalizedRate = normalizePlaybackRate(rate);
+  const nextStep =
+    direction === 1
+      ? Math.ceil((normalizedRate + 0.001) / SPEED_STEP) * SPEED_STEP
+      : Math.floor((normalizedRate - 0.001) / SPEED_STEP) * SPEED_STEP;
+  return normalizePlaybackRate(nextStep);
+}
+
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
+const DESKTOP_SPEED_HOTKEY_FEEDBACK_MS = 2000;
+const PODCAST_SEEK_SEQUENCE_RESET_MS = 1000;
+
+type PodcastSeekDirection = "backward" | "forward";
+
+type PodcastSeekSequence = {
+  direction: PodcastSeekDirection;
+  pressCount: number;
+  lastTriggeredAtMs: number;
+};
+
+function getPodcastSeekSecondsForPressCount(pressCount: number): number {
+  if (pressCount > 8) return 30;
+  if (pressCount > 5) return 10;
+  return 5;
+}
+
 const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
+const PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR =
+  "input, textarea, select, button, a[href], summary, [contenteditable], [role='button'], [role='link'], [role='slider'], [role='textbox'], [role='combobox'], [role='menuitem'], [role='option'], [tabindex]:not([tabindex='-1'])";
+const PLAYER_BAR_SEEK_HOTKEY_BLOCKING_SELECTOR =
+  "[data-player-title-scroll], input, textarea, select, audio, video, [contenteditable]:not([contenteditable='false']), [role='slider'], [role='textbox'], [role='combobox'], [role='menu'], [role='menuitem'], [role='listbox'], [role='option'], [role='tree'], [role='grid'], [role='application']";
+const PLAYER_BAR_CHARACTER_HOTKEY_BLOCKING_SELECTOR =
+  "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+
+function blocksPlayerBarSpaceHotkey(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(target.closest(PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR));
+}
+
+function blocksPlayerBarSeekHotkey(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(target.closest(PLAYER_BAR_SEEK_HOTKEY_BLOCKING_SELECTOR));
+}
+
+function blocksPlayerBarCharacterHotkey(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(target.closest(PLAYER_BAR_CHARACTER_HOTKEY_BLOCKING_SELECTOR));
+}
 
 type PlayerBarEpisode = {
   id: number;
@@ -87,6 +192,7 @@ export interface PlayerBarSurfaceProps {
   currentFeed: PlayerBarFeed | null;
   isPlaying: boolean;
   isLoading: boolean;
+  playbackPhase: PodcastPlaybackRecoveryPhase;
   currentTime: number;
   duration: number;
   playbackRate: number;
@@ -110,6 +216,103 @@ export interface PlayerBarSurfaceProps {
   initialMobileHubView?: MobileHubView;
 }
 
+type PodcastTitleMarqueeStyle = CSSProperties & {
+  "--podcast-title-scroll-distance": string;
+  "--podcast-title-scroll-duration": string;
+};
+
+function getPodcastTitleScrollDuration(distancePixels: number): number {
+  const seconds = Math.max(8, Math.min(28, 6 + distancePixels / 14));
+  return Math.round(seconds * 10) / 10;
+}
+
+function DesktopPodcastTitle({
+  episodeTitle,
+  subtitle,
+  subtitleIsStatus,
+}: {
+  episodeTitle: string;
+  subtitle?: string | null;
+  subtitleIsStatus: boolean;
+}) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLParagraphElement>(null);
+  const [scrollDistance, setScrollDistance] = useState(0);
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!viewport || !track) return undefined;
+
+    viewport.scrollLeft = 0;
+    const measure = () => {
+      const nextDistance = Math.max(
+        0,
+        Math.ceil(track.scrollWidth - viewport.clientWidth),
+      );
+      setScrollDistance((current) =>
+        current === nextDistance ? current : nextDistance,
+      );
+    };
+
+    measure();
+    window.addEventListener("resize", measure);
+
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(measure);
+    observer?.observe(viewport);
+    observer?.observe(track);
+
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [episodeTitle, subtitle]);
+
+  const isOverflowing = scrollDistance > 1;
+  const marqueeStyle: PodcastTitleMarqueeStyle | undefined = isOverflowing
+    ? {
+        "--podcast-title-scroll-distance": `-${scrollDistance}px`,
+        "--podcast-title-scroll-duration": `${getPodcastTitleScrollDuration(scrollDistance)}s`,
+      }
+    : undefined;
+
+  return (
+    <div className="flex min-w-0 max-w-full flex-col justify-center">
+      <div
+        ref={viewportRef}
+        data-testid="desktop-podcast-title"
+        data-player-title-scroll
+        data-overflowing={isOverflowing ? "true" : "false"}
+        tabIndex={0}
+        aria-label="Podcast episode title"
+        title={episodeTitle}
+        className="no-scrollbar min-w-0 max-w-full overflow-x-auto overscroll-x-contain whitespace-nowrap focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-action-primary-bg"
+      >
+        <p
+          ref={trackRef}
+          data-testid="desktop-podcast-title-track"
+          className={`w-max min-w-full whitespace-nowrap text-sm font-semibold text-text-primary drop-shadow-sm ${
+            isOverflowing ? "podcast-title-marquee" : ""
+          }`}
+          style={marqueeStyle}
+        >
+          {episodeTitle}
+        </p>
+      </div>
+      <p
+        className="truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg"
+        role={subtitleIsStatus ? "status" : undefined}
+        aria-live={subtitleIsStatus ? "polite" : undefined}
+      >
+        {subtitle}
+      </p>
+    </div>
+  );
+}
+
 function LiveCaptionPanel({
   status,
   partialText,
@@ -129,7 +332,7 @@ function LiveCaptionPanel({
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden h-[9.5rem] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
+    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden min-h-[9.5rem] max-h-[calc(100dvh-7rem-var(--lumoralingo-titlebar-height,0px))] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-action-primary-bg">
           Live captions · {status}
@@ -145,22 +348,24 @@ function LiveCaptionPanel({
       {error ? (
         <p className="text-sm text-status-error-fg">{error}</p>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col justify-end gap-1">
-          {recentSegments.map((segment, index) => (
-            <p
-              key={`${segment}-${index}`}
-              className={`line-clamp-1 whitespace-pre-wrap text-xs leading-5 ${
-                index === recentSegments.length - 1
-                  ? "text-text-muted"
-                  : "text-text-muted/70"
-              }`}
-            >
-              {segment}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1">
+          <div className="flex min-h-full flex-col justify-end gap-1">
+            {recentSegments.map((segment, index) => (
+              <p
+                key={`${segment}-${index}`}
+                className={`whitespace-pre-wrap text-xs leading-5 ${
+                  index === recentSegments.length - 1
+                    ? "text-text-muted"
+                    : "text-text-muted/70"
+                }`}
+              >
+                {segment}
+              </p>
+            ))}
+            <p className="min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
+              {partialText || "Listening for speech..."}
             </p>
-          ))}
-          <p className="line-clamp-2 min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
-            {partialText || "Listening for speech..."}
-          </p>
+          </div>
         </div>
       )}
     </div>
@@ -219,7 +424,7 @@ function buildLocalCurrentListFromPlaybackSnapshot({
     queueItems?.some((item) => item.episode.id === currentEpisode.id),
   );
   const items = queueContainsCurrent
-    ? queueItems ?? []
+    ? (queueItems ?? [])
     : [{ episode: currentEpisode, feed: fallbackFeed }];
   const matchedQueueIndex =
     playbackQueueIndex >= 0 &&
@@ -236,7 +441,7 @@ function buildLocalCurrentListFromPlaybackSnapshot({
   let sourceId: string | null = String(currentEpisode.id);
   let sourceName: string | null =
     playbackContext.mode === "single"
-      ? playbackContext.sourceName ?? fallbackFeed.title
+      ? (playbackContext.sourceName ?? fallbackFeed.title)
       : fallbackFeed.title;
   let sourceOrder: PodcastCurrentListResponse["source_order"] = null;
 
@@ -250,7 +455,9 @@ function buildLocalCurrentListFromPlaybackSnapshot({
     sourceType = "channel";
     sourceId = String(playbackContext.feedId);
     sourceName =
-      playbackContext.sourceName ?? playbackContext.feedTitle ?? fallbackFeed.title;
+      playbackContext.sourceName ??
+      playbackContext.feedTitle ??
+      fallbackFeed.title;
     sourceOrder = playbackContext.sourceOrder ?? null;
   }
 
@@ -345,7 +552,9 @@ export function CurrentPodcastListPanel({
                 onClick={() => onSelect(item)}
                 aria-current={isCurrent ? "true" : undefined}
                 className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition ${
-                  isCurrent ? "bg-action-primary-bg/10" : "hover:bg-surface-raised"
+                  isCurrent
+                    ? "bg-action-primary-bg/10"
+                    : "hover:bg-surface-raised"
                 }`}
               >
                 {isCurrent ? (
@@ -387,6 +596,7 @@ export default function PlayerBar() {
     currentPlaybackContext,
     isPlaying,
     isLoading,
+    playbackPhase,
     playbackRate,
     togglePlayPause,
     skip,
@@ -399,7 +609,8 @@ export default function PlayerBar() {
     stopLiveCaptions,
   } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
-  const localOnlyMode = desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const localOnlyMode =
+    desktopRuntimeState?.desktopRuntimeMode === "local-only";
   const loadLocalCurrentList = () => {
     if (!currentEpisode) {
       return Promise.reject(new Error("No active podcast episode."));
@@ -422,6 +633,7 @@ export default function PlayerBar() {
       currentFeed={currentFeed}
       isPlaying={isPlaying}
       isLoading={isLoading}
+      playbackPhase={playbackPhase}
       currentTime={currentTime}
       duration={duration}
       playbackRate={playbackRate}
@@ -445,6 +657,7 @@ export function PlayerBarSurface({
   currentFeed,
   isPlaying,
   isLoading,
+  playbackPhase,
   currentTime,
   duration,
   playbackRate,
@@ -461,49 +674,154 @@ export function PlayerBarSurface({
   initialMobileHubOpen = false,
   initialMobileHubView = "menu",
 }: PlayerBarSurfaceProps) {
-
-  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [isDesktopSpeedExpanded, setIsDesktopSpeedExpanded] = useState(false);
+  const [podcastSeekSequence, setPodcastSeekSequence] =
+    useState<PodcastSeekSequence | null>(null);
+  const [showMobileSpeedMenu, setShowMobileSpeedMenu] = useState(false);
   const [isCurrentListOpen, setIsCurrentListOpen] = useState(false);
   const [currentList, setCurrentList] =
     useState<PodcastCurrentListResponse | null>(null);
   const [isCurrentListLoading, setIsCurrentListLoading] = useState(false);
   const [currentListError, setCurrentListError] = useState<string | null>(null);
   const [isMobileHubOpen, setIsMobileHubOpen] = useState(initialMobileHubOpen);
-  const [isMobileHubVisible, setIsMobileHubVisible] = useState(
-    initialMobileHubOpen,
-  );
-  const [mobileHubView, setMobileHubView] = useState<MobileHubView>(
-    initialMobileHubView,
-  );
+  const [isMobileHubVisible, setIsMobileHubVisible] =
+    useState(initialMobileHubOpen);
+  const [mobileHubView, setMobileHubView] =
+    useState<MobileHubView>(initialMobileHubView);
   const currentListLoadSeqRef = useRef(0);
+  const desktopSpeedHotkeyCollapseTimerRef = useRef<number | null>(null);
+  const podcastSeekSequenceRef = useRef<PodcastSeekSequence | null>(null);
+  const podcastSeekSequenceResetTimerRef = useRef<number | null>(null);
 
-  const [isHoveringProgress, setIsHoveringProgress] = useState(false);
+  const [progressPreview, setProgressPreview] =
+    useState<ProgressPreview | null>(null);
   const episode = currentEpisode;
+  const isRecovering = playbackPhase === "recovering";
+  const hasPlaybackFailed = playbackPhase === "failed";
+  const playbackStatusText = isRecovering
+    ? "Reconnecting…"
+    : hasPlaybackFailed
+      ? "Playback interrupted — retry"
+      : null;
   const coverImage =
     resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
   const hasEpisode = Boolean(episode);
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
   const isAuthRoute = isAuthRoutePath(pathname);
+  const shouldShowPlayerBar = shouldRenderPlayerBar({
+    pathname,
+    hasEpisode,
+    showMobileHub,
+    isUnifiedPlayerRoute,
+  });
   const liveCaptionsActive =
     liveCaptions.status !== "idle" && liveCaptions.status !== "error";
-  const liveCaptionButtonLabel = liveCaptionsActive ? "CC Off" : "Live CC";
+  const normalizedPlaybackRate = normalizePlaybackRate(playbackRate);
+  const playbackRateLabel = formatPlaybackRateLabel(normalizedPlaybackRate);
+  const canDecreasePlaybackRate = normalizedPlaybackRate > SPEED_MIN + 0.001;
+  const canIncreasePlaybackRate = normalizedPlaybackRate < SPEED_MAX - 0.001;
   const showMobileLiveCaptions = Boolean(
     liveCaptions.status !== "idle" ||
-      liveCaptions.partialText ||
-      liveCaptions.recentSegments.length ||
-      liveCaptions.error,
+    liveCaptions.partialText ||
+    liveCaptions.recentSegments.length ||
+    liveCaptions.error,
   );
   const latestMobileCaption =
     liveCaptions.recentSegments[liveCaptions.recentSegments.length - 1] || "";
+  const nextBackwardPressCount =
+    podcastSeekSequence?.direction === "backward"
+      ? podcastSeekSequence.pressCount + 1
+      : 1;
+  const nextForwardPressCount =
+    podcastSeekSequence?.direction === "forward"
+      ? podcastSeekSequence.pressCount + 1
+      : 1;
+  const skipBackSeconds = getPodcastSeekSecondsForPressCount(
+    nextBackwardPressCount,
+  );
+  const skipForwardSeconds = getPodcastSeekSecondsForPressCount(
+    nextForwardPressCount,
+  );
+  const skipBackLabel = `Back ${skipBackSeconds}s`;
+  const skipForwardLabel = `Forward ${skipForwardSeconds}s`;
 
-  const toggleLiveCaptions = () => {
+  const clearDesktopSpeedHotkeyCollapseTimer = useCallback(() => {
+    if (desktopSpeedHotkeyCollapseTimerRef.current === null) return;
+    window.clearTimeout(desktopSpeedHotkeyCollapseTimerRef.current);
+    desktopSpeedHotkeyCollapseTimerRef.current = null;
+  }, []);
+
+  const setDesktopSpeedExpandedManually = useCallback(
+    (expanded: boolean) => {
+      clearDesktopSpeedHotkeyCollapseTimer();
+      setIsDesktopSpeedExpanded(expanded);
+    },
+    [clearDesktopSpeedHotkeyCollapseTimer],
+  );
+
+  const showDesktopSpeedHotkeyFeedback = useCallback(() => {
+    clearDesktopSpeedHotkeyCollapseTimer();
+    setIsDesktopSpeedExpanded(true);
+    desktopSpeedHotkeyCollapseTimerRef.current = window.setTimeout(() => {
+      desktopSpeedHotkeyCollapseTimerRef.current = null;
+      setIsDesktopSpeedExpanded(false);
+    }, DESKTOP_SPEED_HOTKEY_FEEDBACK_MS);
+  }, [clearDesktopSpeedHotkeyCollapseTimer]);
+
+  const clearPodcastSeekSequenceResetTimer = useCallback(() => {
+    if (podcastSeekSequenceResetTimerRef.current === null) return;
+    window.clearTimeout(podcastSeekSequenceResetTimerRef.current);
+    podcastSeekSequenceResetTimerRef.current = null;
+  }, []);
+
+  const triggerPodcastSeek = useCallback(
+    (direction: PodcastSeekDirection) => {
+      const now = Date.now();
+      const previousSequence = podcastSeekSequenceRef.current;
+      const continuesSequence = Boolean(
+        previousSequence &&
+        previousSequence.direction === direction &&
+        now - previousSequence.lastTriggeredAtMs <
+          PODCAST_SEEK_SEQUENCE_RESET_MS,
+      );
+      const pressCount = continuesSequence
+        ? (previousSequence?.pressCount ?? 0) + 1
+        : 1;
+      const nextSequence: PodcastSeekSequence = {
+        direction,
+        pressCount,
+        lastTriggeredAtMs: now,
+      };
+      const seconds = getPodcastSeekSecondsForPressCount(pressCount);
+
+      podcastSeekSequenceRef.current = nextSequence;
+      setPodcastSeekSequence(nextSequence);
+      clearPodcastSeekSequenceResetTimer();
+      podcastSeekSequenceResetTimerRef.current = window.setTimeout(() => {
+        podcastSeekSequenceResetTimerRef.current = null;
+        podcastSeekSequenceRef.current = null;
+        setPodcastSeekSequence(null);
+      }, PODCAST_SEEK_SEQUENCE_RESET_MS);
+      skip(direction === "backward" ? -seconds : seconds);
+    },
+    [clearPodcastSeekSequenceResetTimer, skip],
+  );
+
+  const stepPlaybackRate = (direction: PlaybackRateStepDirection) => {
+    clearDesktopSpeedHotkeyCollapseTimer();
+    const nextRate = getSteppedPlaybackRate(normalizedPlaybackRate, direction);
+    if (Math.abs(nextRate - normalizedPlaybackRate) < 0.001) return;
+    setPlaybackRate(nextRate);
+  };
+
+  const toggleLiveCaptions = useCallback(() => {
     if (liveCaptionsActive) {
       void stopLiveCaptions();
     } else {
       void startLiveCaptions();
     }
-  };
+  }, [liveCaptionsActive, startLiveCaptions, stopLiveCaptions]);
 
   const loadCurrentListForPanel = async ({
     openAfterLoad,
@@ -529,7 +847,9 @@ export function PlayerBarSurface({
       if (currentListLoadSeqRef.current !== requestSeq) return;
       if (showLoading || !currentList) {
         setCurrentListError(
-          error instanceof Error ? error.message : "Failed to load current list",
+          error instanceof Error
+            ? error.message
+            : "Failed to load current list",
         );
       }
       if (openAfterLoad) {
@@ -547,10 +867,14 @@ export function PlayerBarSurface({
       setIsCurrentListOpen(false);
       return;
     }
-    setShowSpeedMenu(false);
+    setDesktopSpeedExpandedManually(false);
+    setShowMobileSpeedMenu(false);
     if (currentList) {
       setIsCurrentListOpen(true);
-      void loadCurrentListForPanel({ openAfterLoad: false, showLoading: false });
+      void loadCurrentListForPanel({
+        openAfterLoad: false,
+        showLoading: false,
+      });
       return;
     }
     if (isCurrentListLoading) {
@@ -575,9 +899,24 @@ export function PlayerBarSurface({
     setIsCurrentListOpen(false);
   };
 
+  useEffect(
+    () => () => {
+      clearDesktopSpeedHotkeyCollapseTimer();
+      clearPodcastSeekSequenceResetTimer();
+    },
+    [clearDesktopSpeedHotkeyCollapseTimer, clearPodcastSeekSequenceResetTimer],
+  );
+
   useEffect(() => {
-    setShowSpeedMenu(false);
-  }, [pathname]);
+    clearPodcastSeekSequenceResetTimer();
+    podcastSeekSequenceRef.current = null;
+    setPodcastSeekSequence(null);
+  }, [clearPodcastSeekSequenceResetTimer, episode?.id]);
+
+  useEffect(() => {
+    setDesktopSpeedExpandedManually(false);
+    setShowMobileSpeedMenu(false);
+  }, [pathname, setDesktopSpeedExpandedManually]);
 
   useEffect(() => {
     if (!isAuthRoute) {
@@ -596,14 +935,14 @@ export function PlayerBarSurface({
 
   useEffect(() => {
     if (!isMobileHubOpen) {
-      setShowSpeedMenu(false);
+      setShowMobileSpeedMenu(false);
       setIsCurrentListOpen(false);
     }
   }, [isMobileHubOpen]);
 
   useEffect(() => {
     if (mobileHubView !== "player") {
-      setShowSpeedMenu(false);
+      setShowMobileSpeedMenu(false);
     }
   }, [mobileHubView]);
 
@@ -621,18 +960,95 @@ export function PlayerBarSurface({
     };
   }, [isMobileHubOpen]);
 
-  if (
-    !shouldRenderPlayerBar({
-      pathname,
-      hasEpisode,
-      showMobileHub,
-      isUnifiedPlayerRoute,
-    })
-  ) {
+  useEffect(() => {
+    if (!hasEpisode || !shouldShowPlayerBar) return;
+
+    const handleKeyDown = (event: WindowEventMap["keydown"]) => {
+      const hasCommandModifier = event.altKey || event.ctrlKey || event.metaKey;
+      const hasModifier = hasCommandModifier || event.shiftKey;
+      const isBareSpace =
+        (event.key === " " || event.code === "Space") && !hasModifier;
+      const playbackRateDirection = !hasCommandModifier
+        ? event.key === "+" || event.key === "="
+          ? "increase"
+          : event.key === "-" || event.key === "_"
+            ? "decrease"
+            : null
+        : null;
+      const isLiveCaptionsHotkey =
+        !hasCommandModifier && event.key.toLowerCase() === "c";
+      const seekDirection: PodcastSeekDirection | null =
+        !hasModifier && event.key === "ArrowLeft"
+          ? "backward"
+          : !hasModifier && event.key === "ArrowRight"
+            ? "forward"
+            : null;
+      if (event.defaultPrevented || event.isComposing) {
+        return;
+      }
+      if (
+        playbackRateDirection &&
+        !blocksPlayerBarCharacterHotkey(event.target)
+      ) {
+        event.preventDefault();
+        showDesktopSpeedHotkeyFeedback();
+        const nextPlaybackRate = getAdjacentPlayerPlaybackRate(
+          playbackRate,
+          playbackRateDirection,
+        );
+        if (nextPlaybackRate !== playbackRate) {
+          setPlaybackRate(nextPlaybackRate);
+        }
+        return;
+      }
+      if (
+        isLiveCaptionsHotkey &&
+        !blocksPlayerBarCharacterHotkey(event.target)
+      ) {
+        event.preventDefault();
+        if (!event.repeat) {
+          toggleLiveCaptions();
+        }
+        return;
+      }
+      if (isBareSpace && !blocksPlayerBarSpaceHotkey(event.target)) {
+        event.preventDefault();
+        if (!event.repeat) {
+          togglePlayPause();
+        }
+        return;
+      }
+      if (seekDirection && !blocksPlayerBarSeekHotkey(event.target)) {
+        event.preventDefault();
+        triggerPodcastSeek(seekDirection);
+      }
+    };
+
+    // Rebind after route changes so route-level shortcuts can claim arrows first.
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    hasEpisode,
+    pathname,
+    playbackRate,
+    setPlaybackRate,
+    shouldShowPlayerBar,
+    showDesktopSpeedHotkeyFeedback,
+    toggleLiveCaptions,
+    triggerPodcastSeek,
+    togglePlayPause,
+  ]);
+
+  if (!shouldShowPlayerBar) {
     return null;
   }
 
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const hasValidDuration = Number.isFinite(duration) && duration > 0;
+  const safeCurrentTime =
+    hasValidDuration && Number.isFinite(currentTime)
+      ? Math.max(0, Math.min(currentTime, duration))
+      : 0;
+  const progress = hasValidDuration ? (safeCurrentTime / duration) * 100 : 0;
   const safeProgress = Math.max(0, Math.min(progress, 100));
   const bubbleCircumference = 2 * Math.PI * 22;
   const bubbleDash = (safeProgress / 100) * bubbleCircumference;
@@ -644,6 +1060,55 @@ export function PlayerBarSurface({
     : currentList?.source_type === "single"
       ? "Single episode"
       : "Current podcast list";
+
+  const updateProgressPreview = (event: MouseEvent<HTMLDivElement>) => {
+    setProgressPreview(
+      getProgressPreview(
+        event.clientX,
+        event.currentTarget.getBoundingClientRect(),
+        duration,
+      ),
+    );
+  };
+
+  const seekFromProgressPointer = (event: MouseEvent<HTMLDivElement>) => {
+    const preview = getProgressPreview(
+      event.clientX,
+      event.currentTarget.getBoundingClientRect(),
+      duration,
+    );
+    if (preview) {
+      seek(preview.seconds);
+    }
+  };
+
+  const handleProgressKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!hasValidDuration) return;
+
+    const step = event.shiftKey ? 30 : 5;
+    let nextTime: number | null = null;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        nextTime = safeCurrentTime - step;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        nextTime = safeCurrentTime + step;
+        break;
+      case "Home":
+        nextTime = 0;
+        break;
+      case "End":
+        nextTime = duration;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    seek(Math.max(0, Math.min(nextTime, duration)));
+  };
 
   return (
     <>
@@ -659,31 +1124,67 @@ export function PlayerBarSurface({
         <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block">
           <div
             className="group relative h-1 cursor-pointer bg-surface-raised transition-all duration-300 hover:h-2"
-            onMouseEnter={() => setIsHoveringProgress(true)}
-            onMouseLeave={() => setIsHoveringProgress(false)}
-            onClick={(e: MouseEvent<HTMLDivElement>) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const percent = (e.clientX - rect.left) / rect.width;
-              seek(percent * duration);
-            }}
+            role="slider"
+            tabIndex={0}
+            aria-label="Podcast playback position"
+            aria-valuemin={0}
+            aria-valuemax={hasValidDuration ? duration : 0}
+            aria-valuenow={safeCurrentTime}
+            aria-valuetext={`${formatTime(safeCurrentTime)} of ${formatTime(duration)}`}
+            onMouseEnter={updateProgressPreview}
+            onMouseMove={updateProgressPreview}
+            onMouseLeave={() => setProgressPreview(null)}
+            onFocus={() =>
+              setProgressPreview({
+                percent: safeProgress,
+                seconds: safeCurrentTime,
+              })
+            }
+            onBlur={() => setProgressPreview(null)}
+            onKeyDown={handleProgressKeyDown}
+            onClick={seekFromProgressPointer}
           >
             <div
-              className="h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear relative"
-              style={{ width: `${progress}%` }}
+              className="relative h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear"
+              style={{ width: `${safeProgress}%` }}
             >
               <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80" />
             </div>
 
             <div
-              className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${isHoveringProgress ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
+              className={`pointer-events-none absolute top-1/2 h-3 w-3 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${progressPreview ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
               style={{
-                left: `${progress}%`,
-                transform: `translate(-50%, -50%)`,
+                left: `${safeProgress}%`,
+                transform: "translate(-50%, -50%)",
               }}
             />
+
+            {progressPreview ? (
+              <>
+                <div
+                  className="pointer-events-none absolute top-1/2 z-10 h-3 w-3 rounded-full border-2 border-surface-card bg-action-primary-bg shadow-lg"
+                  style={{
+                    left: `${progressPreview.percent}%`,
+                    transform: "translate(-50%, -50%)",
+                  }}
+                />
+                <div
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-border-default bg-surface-canvas px-2 py-1 font-mono text-xs font-semibold text-text-primary shadow-lg"
+                  style={{
+                    left: `clamp(2rem, ${progressPreview.percent}%, calc(100% - 2rem))`,
+                  }}
+                >
+                  {formatTime(progressPreview.seconds)}
+                </div>
+              </>
+            ) : null}
           </div>
 
-          <div className="flex items-center gap-4 px-4 py-3 md:px-6">
+          <div
+            data-testid="desktop-podcast-player-bar"
+            className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 py-3 md:px-6"
+          >
             <div className="flex items-center gap-3 flex-1 min-w-0">
               <div className="relative flex-shrink-0">
                 {coverImage ? (
@@ -705,28 +1206,42 @@ export function PlayerBarSurface({
                 ) : null}
               </div>
 
-              <div className="min-w-0 flex flex-col justify-center">
-                <p className="truncate text-sm font-semibold text-text-primary drop-shadow-sm">
-                  {episode.title}
-                </p>
-                <p className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg">
-                  {currentFeed?.title}
-                </p>
-              </div>
+              <DesktopPodcastTitle
+                episodeTitle={episode.title}
+                subtitle={playbackStatusText || currentFeed?.title}
+                subtitleIsStatus={Boolean(playbackStatusText)}
+              />
             </div>
 
-            <div className="flex items-center gap-2 md:gap-4">
+            <div
+              data-testid="desktop-podcast-playback-controls"
+              className="flex shrink-0 items-center justify-self-center gap-2 md:gap-4"
+            >
               <button
-                onClick={() => skip(-15)}
+                onClick={() => triggerPodcastSeek("backward")}
                 className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                title="Back 15s"
+                title={skipBackLabel}
+                aria-label={skipBackLabel}
+                aria-keyshortcuts="ArrowLeft"
               >
                 <SkipBack className="w-5 h-5" />
               </button>
 
               <button
-                onClick={togglePlayPause}
+                onClick={() => {
+                  setDesktopSpeedExpandedManually(false);
+                  togglePlayPause();
+                }}
                 disabled={isLoading}
+                aria-label={
+                  isRecovering
+                    ? "Reconnecting podcast audio"
+                    : hasPlaybackFailed
+                      ? "Retry podcast playback"
+                      : isPlaying
+                        ? "Pause podcast"
+                        : "Play podcast"
+                }
                 className="rounded-full bg-action-primary-bg p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.4)] transition-all hover:scale-105 hover:bg-action-primary-bg/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
               >
                 {isLoading ? (
@@ -739,97 +1254,121 @@ export function PlayerBarSurface({
               </button>
 
               <button
-                onClick={() => skip(30)}
+                onClick={() => triggerPodcastSeek("forward")}
                 className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                title="Forward 30s"
+                title={skipForwardLabel}
+                aria-label={skipForwardLabel}
+                aria-keyshortcuts="ArrowRight"
               >
                 <SkipForward className="w-5 h-5" />
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleOpenCurrentList}
-              className={`rounded-full p-2 transition-colors ${
-                isCurrentListOpen
-                  ? "bg-action-primary-bg/10 text-action-primary-bg"
-                  : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
-              }`}
-              title="Current list"
-              aria-label="Open current podcast list"
+            <div
+              data-testid="desktop-podcast-trailing-controls"
+              className="flex min-w-0 items-center justify-self-end gap-2 overflow-x-auto overscroll-x-contain no-scrollbar xl:gap-4"
             >
-              <ListMusic className="w-5 h-5" />
-            </button>
-
-            <div className="relative">
               <button
-                onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-                className="flex items-center gap-1 rounded-lg border border-border-default bg-surface-raised px-2 py-1 text-xs text-text-primary transition-colors hover:bg-surface-card md:px-3 md:py-1.5 md:text-sm"
+                type="button"
+                onClick={handleOpenCurrentList}
+                className={`shrink-0 rounded-full p-2 transition-colors ${
+                  isCurrentListOpen
+                    ? "bg-action-primary-bg/10 text-action-primary-bg"
+                    : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                }`}
+                title="Current list"
+                aria-label="Open current podcast list"
               >
-                <Gauge className="w-3 h-3 md:w-4 md:h-4 text-action-primary-bg" />
-                <span className="font-mono">{playbackRate}x</span>
+                <ListMusic className="w-5 h-5" />
               </button>
 
-              {showSpeedMenu ? (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowSpeedMenu(false)}
-                  />
-                  <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[80px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl backdrop-blur-xl md:min-w-[100px]">
-                    {SPEED_OPTIONS.map((speed) => (
-                      <button
-                        key={speed}
-                        onClick={() => {
-                          setPlaybackRate(speed);
-                          setShowSpeedMenu(false);
-                        }}
-                        className={`w-full px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm text-left font-mono transition-colors ${
-                          playbackRate === speed
-                            ? "bg-action-primary-bg/20 text-action-primary-bg"
-                            : "text-text-primary hover:bg-surface-raised"
-                        }`}
-                      >
-                        {speed}x
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : null}
+              {isDesktopSpeedExpanded ? (
+                <div
+                  data-testid="desktop-podcast-speed-stepper"
+                  className="flex h-9 shrink-0 items-center rounded-full border border-border-default bg-surface-raised text-text-primary"
+                >
+                  <button
+                    type="button"
+                    onClick={() => stepPlaybackRate(-1)}
+                    disabled={!canDecreasePlaybackRate}
+                    className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35"
+                    title="Decrease playback speed"
+                    aria-label="Decrease playback speed"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDesktopSpeedExpandedManually(false)}
+                    className="flex h-9 min-w-14 items-center justify-center gap-1 px-1 font-mono text-xs text-text-primary transition-colors hover:text-action-primary-bg"
+                    title="Collapse playback speed controls"
+                    aria-label="Collapse playback speed controls"
+                    aria-expanded="true"
+                  >
+                    <Gauge className="h-4 w-4" />
+                    <span aria-live="polite">{playbackRateLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepPlaybackRate(1)}
+                    disabled={!canIncreasePlaybackRate}
+                    className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35"
+                    title="Increase playback speed"
+                    aria-label="Increase playback speed"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setDesktopSpeedExpandedManually(true)}
+                  className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                  title={`Playback speed ${playbackRateLabel}`}
+                  aria-label={`Playback speed ${playbackRateLabel}`}
+                  aria-expanded="false"
+                >
+                  <Gauge className="h-5 w-5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleLiveCaptions}
+                className={`shrink-0 rounded-full p-2 transition-colors ${
+                  liveCaptionsActive
+                    ? "bg-action-primary-bg/10 text-action-primary-bg"
+                    : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                }`}
+                title={
+                  liveCaptions.isAvailable
+                    ? liveCaptionsActive
+                      ? "Turn off Live CC"
+                      : "Live CC"
+                    : "Download episode first to use live captions"
+                }
+                aria-label={liveCaptionsActive ? "Turn off Live CC" : "Live CC"}
+                aria-pressed={liveCaptionsActive}
+              >
+                <Captions className="h-5 w-5" />
+              </button>
+
+              <div className="hidden w-28 shrink-0 text-right font-mono text-xs text-text-muted sm:block">
+                <span className="text-action-primary-bg">
+                  {formatTime(currentTime)}
+                </span>
+                <span className="mx-1">/</span>
+                <span>{formatTime(duration)}</span>
+              </div>
+
+              <button
+                onClick={stop}
+                className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
+                title="Close player"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={toggleLiveCaptions}
-              className={`rounded-lg border px-2 py-1 text-xs font-mono transition-colors md:px-3 md:py-1.5 md:text-sm ${
-                liveCaptionsActive
-                  ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-                  : "border-border-default bg-surface-raised text-text-primary hover:bg-surface-card"
-              }`}
-              title={
-                liveCaptions.isAvailable
-                  ? "Toggle realtime captions"
-                  : "Download episode first to use live captions"
-              }
-            >
-              {liveCaptionButtonLabel}
-            </button>
-
-            <div className="hidden w-28 text-right font-mono text-xs text-text-muted sm:block">
-              <span className="text-action-primary-bg">
-                {formatTime(currentTime)}
-              </span>
-              <span className="mx-1">/</span>
-              <span>{formatTime(duration)}</span>
-            </div>
-
-            <button
-              onClick={stop}
-              className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
-              title="Close player"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
         </div>
       ) : null}
@@ -936,15 +1475,26 @@ export function PlayerBarSurface({
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => skip(-15)}
+                        onClick={() => triggerPodcastSeek("backward")}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                        title="Back 15s"
+                        title={skipBackLabel}
+                        aria-label={skipBackLabel}
+                        aria-keyshortcuts="ArrowLeft"
                       >
                         <SkipBack className="h-4 w-4" />
                       </button>
                       <button
                         onClick={togglePlayPause}
                         disabled={isLoading}
+                        aria-label={
+                          isRecovering
+                            ? "Reconnecting podcast audio"
+                            : hasPlaybackFailed
+                              ? "Retry podcast playback"
+                              : isPlaying
+                                ? "Pause podcast"
+                                : "Play podcast"
+                        }
                         className="rounded-full bg-action-primary-bg p-2 text-text-inverse transition disabled:opacity-50"
                       >
                         {isLoading ? (
@@ -957,9 +1507,11 @@ export function PlayerBarSurface({
                       </button>
 
                       <button
-                        onClick={() => skip(30)}
+                        onClick={() => triggerPodcastSeek("forward")}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                        title="Forward 30s"
+                        title={skipForwardLabel}
+                        aria-label={skipForwardLabel}
+                        aria-keyshortcuts="ArrowRight"
                       >
                         <SkipForward className="h-4 w-4" />
                       </button>
@@ -981,18 +1533,18 @@ export function PlayerBarSurface({
 
                     <div className="relative">
                       <button
-                        onClick={() => setShowSpeedMenu((open) => !open)}
+                        onClick={() => setShowMobileSpeedMenu((open) => !open)}
                         className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-raised px-1.5 py-1 text-[10px] font-mono text-text-primary"
                       >
                         <Gauge className="h-3 w-3 text-action-primary-bg" />
                         <span>{playbackRate}x</span>
                       </button>
 
-                      {showSpeedMenu ? (
+                      {showMobileSpeedMenu ? (
                         <>
                           <div
                             className="fixed inset-0 z-40"
-                            onClick={() => setShowSpeedMenu(false)}
+                            onClick={() => setShowMobileSpeedMenu(false)}
                           />
                           <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl">
                             {SPEED_OPTIONS.map((speed) => (
@@ -1000,7 +1552,7 @@ export function PlayerBarSurface({
                                 key={`mobile-${speed}`}
                                 onClick={() => {
                                   setPlaybackRate(speed);
-                                  setShowSpeedMenu(false);
+                                  setShowMobileSpeedMenu(false);
                                 }}
                                 className={`w-full px-3 py-1.5 text-left text-xs font-mono ${
                                   playbackRate === speed
@@ -1026,7 +1578,7 @@ export function PlayerBarSurface({
                       }`}
                       title={
                         liveCaptions.isAvailable
-                          ? "Toggle realtime captions"
+                          ? "Toggle podcast captions"
                           : "Download episode first to use live captions"
                       }
                     >
@@ -1141,6 +1693,15 @@ export function PlayerBarSurface({
                 : "translate-y-0 scale-100 opacity-100"
             }`}
           >
+            {playbackStatusText ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-border-default bg-surface-card/95 px-2.5 py-1 text-[11px] font-medium text-text-muted shadow-lg backdrop-blur-xl"
+              >
+                {playbackStatusText}
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => {

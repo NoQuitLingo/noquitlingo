@@ -1,99 +1,132 @@
 import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import VoiceScreen from "./VoiceScreen";
 
-const voiceMocks = vi.hoisted(() => {
-  let listener: ((event: { type: string; payload?: any }) => void) | null = null;
-  const unsubscribe = vi.fn();
-  return {
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    startRecording: vi.fn(),
-    stopRecordingAndSend: vi.fn(),
-    unsubscribe,
-    on: vi.fn((callback) => {
-      listener = callback;
-      return unsubscribe;
-    }),
-    emit(event: { type: string; payload?: any }) {
-      listener?.(event);
-    },
-    reset() {
-      listener = null;
-      unsubscribe.mockReset();
-    },
-  };
-});
-
-vi.mock("expo-router", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+const harness = vi.hoisted(() => ({
+  panelProps: null as Record<string, any> | null,
+  push: vi.fn(),
+  back: vi.fn(),
+  trackEvent: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ data: { items: [] }, isLoading: false }),
-}));
-
-vi.mock("@lumoralingo/store", () => ({
-  useSettingsStore: () => ({ voiceId: "Puck" }),
-}));
-
-vi.mock("lucide-react-native", async () => {
-  const React = await import("react");
-  const { View } = await import("react-native");
-  const Icon = (props: Record<string, unknown>) =>
-    React.createElement(View, props);
+vi.mock("lucide-react-native", () => {
+  const Icon = () => null;
   return {
     Beaker: Icon,
     BookOpen: Icon,
-    MessageSquare: Icon,
+    ChevronLeft: Icon,
     Mic: Icon,
-    Volume2: Icon,
-    X: Icon,
     Zap: Icon,
   };
 });
 
-vi.mock("../../../services/voice/MobileVoiceClient", () => ({
-  mobileVoiceClient: voiceMocks,
+vi.mock("expo-router", () => ({
+  useRouter: () => ({ push: harness.push, back: harness.back }),
+}));
+
+vi.mock("@lumoralingo/api", () => ({
+  apiGet: vi.fn(async () => ({
+    items: [
+      {
+        id: "reading-1",
+        source_type: "epub",
+        title: "The Test Book",
+        subtitle: "Chapter 2",
+        source_id: "epub:test-book",
+      },
+    ],
+  })),
 }));
 
 vi.mock("../../../utils/analyticsTracker", () => ({
-  trackEvent: vi.fn(),
+  trackEvent: harness.trackEvent,
 }));
 
-describe("VoiceScreen behavior", () => {
+vi.mock("../components/MobileRealtimeConversationPanel", async () => {
+  const { Pressable, Text, View } = await import("react-native");
+  return {
+    default: (props: Record<string, any>) => {
+      harness.panelProps = props;
+      return (
+        <View testID="mock-conversation-panel">
+          <Text>{props.title}</Text>
+          <Text>{props.startLabel}</Text>
+          <Pressable
+            testID="mock-session-start"
+            onPress={() =>
+              props.onSessionStarted?.("gemini-conversation-default")
+            }
+          />
+        </View>
+      );
+    },
+  };
+});
+
+function renderVoiceScreen() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={queryClient}>
+      <VoiceScreen />
+    </QueryClientProvider>,
+  );
+}
+
+describe("VoiceScreen Conversation V1 migration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    voiceMocks.reset();
+    harness.panelProps = null;
   });
 
-  it("appends transcript events, updates status events, and disconnects on unmount", () => {
-    const rendered = renderWithProviders(<VoiceScreen />);
+  it("builds backend-neutral scenario and reading practice instructions", async () => {
+    renderVoiceScreen();
 
-    act(() => {
-      voiceMocks.emit({ type: "status", payload: "ready" });
-      voiceMocks.emit({
-        type: "transcript",
-        payload: { text: "Hello from the learner", isUser: true },
-      });
-      voiceMocks.emit({ type: "audio_start" });
-    });
+    expect(screen.getByText("VOICE PRACTICE")).toBeTruthy();
+    expect(screen.getAllByText("Scenario").length).toBeGreaterThan(0);
+    expect(screen.getByText("Target tense")).toBeTruthy();
+    expect(screen.getByText("Voice conversation")).toBeTruthy();
+    expect(harness.panelProps?.initialInstruction).toContain("daily life");
+    expect(harness.panelProps?.showInstruction).toBe(false);
 
-    expect(screen.getByText("Hello from the learner")).toBeTruthy();
-    expect(screen.getByText("speaking")).toBeTruthy();
+    fireEvent.press(screen.getByText("Travel"));
+    fireEvent.press(screen.getByText("Past"));
+    expect(harness.panelProps?.initialInstruction).toContain("travel");
+    expect(harness.panelProps?.initialInstruction).toContain("past tense");
 
-    act(() => {
-      voiceMocks.emit({ type: "audio_end" });
-    });
+    fireEvent.press(screen.getByText("Reading-linked"));
+    await waitFor(() => expect(screen.getByText("The Test Book")).toBeTruthy());
+    expect(harness.panelProps?.initialInstruction).toContain("The Test Book");
+    expect(harness.panelProps?.initialInstruction).toContain("epub:test-book");
+    expect(screen.getByText("Start reading practice")).toBeTruthy();
+  });
 
-    expect(screen.getByText("ready")).toBeTruthy();
+  it("tracks a V1 session and locks the active practice context", () => {
+    renderVoiceScreen();
 
-    rendered.unmount();
+    fireEvent.press(screen.getByTestId("mock-session-start"));
+    expect(harness.trackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_name: "voice_mode_start",
+        attributes: expect.objectContaining({
+          protocol_version: 1,
+          profile_id: "gemini-conversation-default",
+        }),
+      }),
+    );
 
-    expect(voiceMocks.unsubscribe).toHaveBeenCalledTimes(1);
-    expect(voiceMocks.disconnect).toHaveBeenCalledTimes(1);
+    act(() => harness.panelProps?.onConnectionStateChange?.("ready"));
+    expect(screen.getByText("Active practice context")).toBeTruthy();
+    expect(screen.queryByText("Target tense")).toBeNull();
   });
 });

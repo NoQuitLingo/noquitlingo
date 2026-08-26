@@ -13,13 +13,38 @@ description: Guidelines for automatically verifying code changes before notifyin
 
 ## Core Principles
 
-- 🎯 **Only verify what you changed** - Don't do full-site testing
+- 🎯 **Scope local checks to changed behavior** - Don't do unrelated full-site testing
+- 📦 **Verify the full release delta** - A deployment includes every unshipped commit, migration, generated artifact, and configuration change in the candidate, not only the current task
 - 🧠 **Use multimodal flexibly** - Like a real engineer, decide what needs visual verification
 - ⚡ **Fast feedback loop** - If something breaks, fix it before telling the user
+
+## Release Delta And Cross-Client State
+
+Before production deployment, compare the observed production release/revision with the candidate and enumerate the complete delta. If any included migration is destructive or changes the meaning of persisted state, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate) against a recent verified production backup and assert user-visible before/after invariants.
+
+When one client writes state that another client consumes, verify that real boundary at least once—for example, Web/Mobile mutation -> backend persistence or migration -> extension refresh. Independent unit suites and mock-backed E2E can all pass while the integrated user workflow is broken.
+
+## Self-host Release Changes
+
+For `deploy/self-host/`, `scripts/self_host_*`, the image builder, or production
+deploy tooling, run the focused contracts and shell checks from
+[Single-host Deployment](self-host-release.md#verification). Run the Linux-only
+manifest update, Runtime installer, lifecycle lock, and rollback tests under WSL
+or a Linux host.
+
+If image construction or archive output changed, build and validate a real
+descriptor, load the final gzip archive, and compare loaded image IDs with its
+manifest. If first install, restore, HTTPS, protected mounts, or Runtime layout
+changed, also exercise the lifecycle on a clean disposable Linux host. This
+clean-host check is a pre-release gate, not a step repeated by every ordinary
+internal deployment. Ordinary deployment also does not run a duplicate remote
+update dry-run.
 
 ## Verification Steps
 
 For frontend/mobile changes, first choose the relevant automated layer from [Frontend And Mobile Testing](frontend-mobile-testing.md). Use this post-change flow for health checks and manual visual/interaction verification that automated tests do not cover.
+
+For multi-state or cross-platform visual acceptance, follow [Visual Automation Verification](visual-automation-verification.md). Keep the simple route screenshot below for one-off checks that do not need a capture matrix.
 
 ### Step 1: Wait for HMR (3 seconds)
 
@@ -77,13 +102,13 @@ curl https://localhost:8000/api/verify/health
 
 When a change addresses route latency or a slow interaction:
 
-1. Capture before and after timings against the same semantic ready condition.
+1. Capture before and after timings against the same semantic ready condition. For Mobile UI latency, use a painted milestone; Router, store, and native state timestamps are supporting evidence only.
 2. Prefer an existing Desktop route performance scenario; add a small scenario when the journey will be reused.
 3. Retain the sanitized JSON report when the result matters to the issue or review.
 4. Treat real remote measurements as diagnostic evidence, not a required PR gate.
 5. Convert the identified root behavior into a deterministic test or controlled-fixture budget whenever possible.
 
-See [Desktop E2E Automation](desktop-e2e-automation.md) for the scenario contract and [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md) for trace-based attribution.
+See [Mobile React Profiler](mobile-react-profiler.md) for painted Mobile latency, [Desktop E2E Automation](desktop-e2e-automation.md) for the Desktop scenario contract, and [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md) for browser trace-based attribution.
 
 ## Page Inference Rules
 

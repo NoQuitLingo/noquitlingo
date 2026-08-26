@@ -88,6 +88,60 @@ describe("podcastApi", () => {
     vi.restoreAllMocks();
   });
 
+  it("attaches the podcast channel name to episodes loaded from a feed", async () => {
+    apiGetMock.mockResolvedValue({
+      feed: {
+        id: 7,
+        title: "Acquired",
+        rss_url: "https://example.com/acquired.xml",
+      },
+      episodes: [
+        {
+          id: 42,
+          guid: "episode-42",
+          title: "The Stubborn Genius of James Dyson",
+          audio_url: "https://cdn.example.com/audio.mp3",
+          transcript_status: "none",
+          position_seconds: 0,
+          is_finished: false,
+        },
+      ],
+      is_subscribed: true,
+      total_episodes: 1,
+    });
+
+    const detail = await podcastApi.getFeed(7);
+
+    expect(detail.episodes[0]?.feed_title).toBe("Acquired");
+  });
+
+  it("forwards AbortSignal cancellation to player content requests", async () => {
+    const controller = new AbortController();
+    const abortError = new Error("aborted");
+    abortError.name = "AbortError";
+    apiGetMock.mockImplementationOnce(
+      (_path: string, options?: RequestInit) =>
+        new Promise<never>((_, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => reject(abortError),
+            { once: true },
+          );
+        }),
+    );
+
+    const request = podcastApi.getPlayerContent(42, {
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    await expect(request).rejects.toBe(abortError);
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/player/podcast/42",
+      { signal: controller.signal },
+    );
+  });
+
   it("uses the feed image as the episode image fallback", async () => {
     apiPostMock.mockResolvedValue([
       {
@@ -111,6 +165,54 @@ describe("podcastApi", () => {
     const episode = await podcastApi.getEpisode(42);
 
     expect(episode.image_url).toBe("https://cdn.example.com/feed-cover.jpg");
+  });
+
+  it("attaches the podcast channel name to an episode loaded by id", async () => {
+    apiPostMock.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          guid: "episode-42",
+          title: "A demo episode",
+          audio_url: "https://cdn.example.com/audio.mp3",
+          transcript_status: "none",
+          position_seconds: 0,
+          is_finished: false,
+        },
+        feed: {
+          id: 7,
+          title: "Acquired",
+        },
+      },
+    ]);
+
+    const episode = await podcastApi.getEpisode(42);
+
+    expect(episode.feed_title).toBe("Acquired");
+  });
+
+  it("attaches each podcast channel name to episodes loaded in a batch", async () => {
+    apiPostMock.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          guid: "episode-42",
+          title: "A demo episode",
+          audio_url: "https://cdn.example.com/audio.mp3",
+          transcript_status: "none",
+          position_seconds: 0,
+          is_finished: false,
+        },
+        feed: {
+          id: 7,
+          title: "Acquired",
+        },
+      },
+    ]);
+
+    const items = await podcastApi.getEpisodesBatch([42]);
+
+    expect(items[0]?.episode.feed_title).toBe("Acquired");
   });
 
   it("requests web-aligned podcast discovery categories and filters", async () => {
@@ -505,5 +607,79 @@ describe("podcastApi", () => {
       },
       source_type: "channel",
     });
+  });
+
+  it("attaches channel names to every episode in the current podcast list", async () => {
+    const current = {
+      episode: {
+        id: 42,
+        guid: "episode-42",
+        title: "Current episode",
+        audio_url: "https://cdn.example.com/42.mp3",
+        transcript_status: "none",
+        position_seconds: 0,
+        is_finished: false,
+      },
+      feed: { id: 7, title: "Acquired", rss_url: "https://example.com/a.xml" },
+    };
+    const next = {
+      episode: {
+        id: 43,
+        guid: "episode-43",
+        title: "Next episode",
+        audio_url: "https://cdn.example.com/43.mp3",
+        transcript_status: "none",
+        position_seconds: 0,
+        is_finished: false,
+      },
+      feed: {
+        id: 8,
+        title: "Decoder Ring",
+        rss_url: "https://example.com/d.xml",
+      },
+    };
+    apiGetMock.mockResolvedValue({
+      source_type: "playlist",
+      source_id: "pl_1",
+      source_name: "Favorites",
+      order_mode: "ordered",
+      current_episode_id: 42,
+      current_episode: current,
+      upcoming: [next],
+      items: [current, next],
+      is_complete: false,
+    });
+
+    const list = await podcastApi.session.getCurrentList(2);
+
+    expect([
+      list.current_episode.episode.feed_title,
+      list.upcoming[0]?.episode.feed_title,
+      list.items?.[0]?.episode.feed_title,
+      list.items?.[1]?.episode.feed_title,
+    ]).toEqual(["Acquired", "Decoder Ring", "Acquired", "Decoder Ring"]);
+  });
+
+  it("attaches the channel name to the next current-list episode", async () => {
+    apiGetMock.mockResolvedValue({
+      episode: {
+        id: 43,
+        guid: "episode-43",
+        title: "Next episode",
+        audio_url: "https://cdn.example.com/43.mp3",
+        transcript_status: "none",
+        position_seconds: 0,
+        is_finished: false,
+      },
+      feed: {
+        id: 8,
+        title: "Decoder Ring",
+        rss_url: "https://example.com/d.xml",
+      },
+    });
+
+    const item = await podcastApi.session.getCurrentListNext(42);
+
+    expect(item?.episode.feed_title).toBe("Decoder Ring");
   });
 });

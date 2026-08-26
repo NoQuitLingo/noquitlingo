@@ -1,4 +1,10 @@
 import {
+  lexicalMasteryApi,
+  type LexicalMasteryResponse,
+  type SetLexicalMasteryRequest,
+} from "@lumoralingo/api";
+
+import {
   LEGACY_ACCESS_TOKEN_KEY,
   readAccountRegistry,
 } from "../auth/accountProfiles";
@@ -18,17 +24,17 @@ export const apiPost = async (...args: Parameters<typeof authApiPost>) => {
   if (args[0] === "/api/review/create") {
     invalidateUnfamiliarItemsCache();
   }
-  if (args[0] === "/api/proficiency/sweep") {
-    invalidateUnfamiliarItemsCache();
-  }
   return response;
 };
 
-export const apiPut = async (...args: Parameters<typeof authApiPut>) => {
-  const response = await authApiPut(...args);
-  if (args[0] === "/api/proficiency/word") {
-    invalidateUnfamiliarItemsCache();
-  }
+export const apiPut = async (...args: Parameters<typeof authApiPut>) =>
+  authApiPut(...args);
+
+export const setLexicalMastery = async (
+  payload: SetLexicalMasteryRequest,
+): Promise<LexicalMasteryResponse> => {
+  const response = await lexicalMasteryApi.set(payload);
+  invalidateUnfamiliarItemsCache();
   return response;
 };
 
@@ -116,9 +122,29 @@ export interface DeleteVocabularyLookupResponse {
   review_item_deleted: boolean;
 }
 
-export const deleteVocabularyLookup = async (logId: number) => {
+export const deleteVocabularyLookup = async (
+  logId: number,
+  currentSourceId?: string,
+  currentSentenceIndex?: number,
+) => {
+  const params = new URLSearchParams();
+  if (currentSourceId?.trim()) {
+    params.set("current_source_id", currentSourceId.trim());
+  }
+  if (
+    typeof currentSentenceIndex === "number" &&
+    Number.isFinite(currentSentenceIndex) &&
+    currentSentenceIndex >= 0
+  ) {
+    params.set(
+      "current_sentence_index",
+      String(Math.floor(currentSentenceIndex)),
+    );
+  }
+  const queryString = params.toString();
+  const query = queryString ? `?${queryString}` : "";
   const response = (await apiDelete(
-    `/api/vocabulary/logs/${logId}`,
+    `/api/vocabulary/logs/${logId}${query}`,
   )) as DeleteVocabularyLookupResponse;
   invalidateUnfamiliarItemsCache();
   return response;
@@ -131,6 +157,9 @@ export interface VocabularyLookupLogItem {
   source_id?: string | null;
   context_sentence?: string | null;
   created_at: string;
+  lookup_count?: number;
+  first_looked_up_at?: string;
+  last_looked_up_at?: string;
   is_mastered?: boolean;
 }
 
@@ -138,6 +167,7 @@ export const getVocabularyLookupLogs = async (
   sourceId?: string,
   limit: number = 100,
   offset: number = 0,
+  scope: "unit" | "current_book" = "unit",
 ) => {
   const params = new URLSearchParams({
     limit: String(limit),
@@ -145,6 +175,9 @@ export const getVocabularyLookupLogs = async (
   });
   if (sourceId && sourceId.trim()) {
     params.set("source_id", sourceId.trim());
+  }
+  if (scope !== "unit") {
+    params.set("scope", scope);
   }
   return apiGet(`/api/vocabulary/logs?${params.toString()}`) as Promise<
     VocabularyLookupLogItem[]
@@ -156,7 +189,7 @@ export const getDifficultWords = async () => {
 };
 
 export type UnfamiliarItemType = "all" | "word" | "phrase";
-export type UnfamiliarSortType = "recent" | "count" | "difficulty";
+export type UnfamiliarSortType = "recent" | "count";
 
 export interface UnfamiliarItemContext {
   source_type: string;
@@ -172,12 +205,8 @@ export interface UnfamiliarItem {
   last_seen_at?: string | null;
   source_types: string[];
   in_review_queue: boolean;
-  next_review_at?: string | null;
-  review_repetition: number;
-  difficulty_score?: number | null;
-  proficiency_status?: string | null;
-  exposure_count: number;
-  huh_count: number;
+  next_due_at?: string | null;
+  review_count: number;
   sample_contexts: UnfamiliarItemContext[];
 }
 

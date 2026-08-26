@@ -1,58 +1,10 @@
 from datetime import datetime
 import uuid
-from typing import Dict, List, Optional
+from typing import Dict, List
 from sqlalchemy import String, Integer, Text, TIMESTAMP, JSON, Index, LargeBinary, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
-
-
-class ArticleOverviewCache(Base):
-    """Cached article overviews (persisted across restarts)."""
-
-    __tablename__ = "article_overview_cache"
-    __table_args__ = (Index("idx_overview_hash", "title_hash", unique=True),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    title_hash: Mapped[str] = mapped_column(
-        String(32), unique=True, index=True
-    )  # MD5 hash
-    title: Mapped[str] = mapped_column(Text)  # Original title for debugging
-
-    # Cached content
-    summary_en: Mapped[str] = mapped_column(Text)
-    summary_zh: Mapped[str] = mapped_column(Text)
-    key_topics: Mapped[List[str]] = mapped_column(JSON, default=list)
-    difficulty_hint: Mapped[str] = mapped_column(Text)
-
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-
-
-class ArticleAnalysisFailure(Base):
-    """
-    Tracks failed article analysis attempts to prevent infinite retries.
-    """
-
-    __tablename__ = "article_analysis_failures"
-    __table_args__ = (Index("idx_analysis_failure_hash", "title_hash", unique=True),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    title_hash: Mapped[str] = mapped_column(
-        String(32), unique=True, index=True
-    )  # MD5 hash
-    title: Mapped[str] = mapped_column(Text)  # Original title for debugging
-
-    failure_count: Mapped[int] = mapped_column(Integer, default=1)
-    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
 
 
 class SentenceCollocationCache(Base):
@@ -123,5 +75,10 @@ class GeneratedImage(Base):
     )
 
     __table_args__ = (
-        Index("ix_generated_images_word_context", "word", "context_hash"),
+        Index(
+            "ux_generated_images_word_context",
+            "word",
+            "context_hash",
+            unique=True,
+        ),
     )

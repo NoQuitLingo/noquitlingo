@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import utc_now
 from app.models.core.preferences_orm import UserPreference
 from app.models.core.preferences_schemas import (
+    DEPRECATED_SYNCED_PREFERENCE_KEYS,
     SYNCABLE_PREFERENCE_DEFAULTS,
     UserPreferencesRead,
     UserPreferencesUpdate,
@@ -49,12 +50,24 @@ class PreferencesService:
         return row
 
     def to_read(self, row: UserPreference) -> UserPreferencesRead:
-        merged = {**SYNCABLE_PREFERENCE_DEFAULTS, **(row.preferences_json or {})}
+        stored_preferences = {
+            key: value
+            for key, value in dict(row.preferences_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
+        field_updated_at = {
+            key: value
+            for key, value in dict(row.field_updated_at_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
+        for key in DEPRECATED_SYNCED_PREFERENCE_KEYS:
+            stored_preferences.pop(key, None)
+            field_updated_at.pop(key, None)
         return UserPreferencesRead(
             schema_version=row.schema_version,
             revision=row.revision,
-            preferences=merged,
-            field_updated_at=row.field_updated_at_json or {},
+            preferences={**SYNCABLE_PREFERENCE_DEFAULTS, **stored_preferences},
+            field_updated_at=field_updated_at,
             updated_at=row.updated_at,
         )
 
@@ -73,8 +86,19 @@ class PreferencesService:
             return self.to_read(row)
 
         now = utc_now().isoformat()
-        current = dict(row.preferences_json or {})
-        field_updated_at = dict(row.field_updated_at_json or {})
+        current = {
+            key: value
+            for key, value in dict(row.preferences_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
+        field_updated_at = {
+            key: value
+            for key, value in dict(row.field_updated_at_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
+        for key in DEPRECATED_SYNCED_PREFERENCE_KEYS:
+            current.pop(key, None)
+            field_updated_at.pop(key, None)
         for key, value in changes.items():
             current[key] = value
             field_updated_at[key] = now

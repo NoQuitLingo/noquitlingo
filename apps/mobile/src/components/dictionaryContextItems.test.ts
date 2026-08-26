@@ -1,6 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { groupVocabularyUsagesBySource } from "./dictionaryContextItems";
+import {
+  emphasizeVocabularyTermInMarkdown,
+  groupVocabularyUsagesBySource,
+} from "./dictionaryContextItems";
+
+describe("emphasizeVocabularyTermInMarkdown", () => {
+  it("strongly emphasizes the selected word without matching a longer word", () => {
+    expect(
+      emphasizeVocabularyTermInMarkdown(
+        "Tenacious readers stay tenaciously focused.",
+        "tenacious",
+      ),
+    ).toBe("**Tenacious** readers stay tenaciously focused.");
+  });
+
+  it("strongly emphasizes a selected collocation", () => {
+    expect(
+      emphasizeVocabularyTermInMarkdown(
+        "Please take care when crossing the road.",
+        "take care",
+      ),
+    ).toBe("Please **take care** when crossing the road.");
+  });
+});
 
 describe("groupVocabularyUsagesBySource", () => {
   it("groups usages by source so mobile can show web-aligned usage buckets", () => {

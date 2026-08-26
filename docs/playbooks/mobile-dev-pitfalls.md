@@ -729,7 +729,9 @@ import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 新增或修改高风险页面时，给裸边框加静态回归测试，确保 `border` / `border-b` / `border-l` 不会只停留在 className 中：
 
 ```tsx
-expect(source).not.toMatch(/className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*style=)/);
+expect(source).not.toMatch(
+  /className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*style=)/,
+);
 ```
 
 现有参考测试：
@@ -821,10 +823,10 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 2. **真实 cell layout 是定位基础**：`NativeReadingRenderer` 用 `CellRendererComponent` 记录真实 cell `y/height`，同时必须把 `onLayout` 转发给 `VirtualizedList`；不要把 estimated offset fallback 当成 collocation 加载或恢复定位的主方案。
 3. **批量挂载极小化**：真机验证当前正文路径应保持 `initialNumToRender={1}`、`maxToRenderPerBatch={1}`、`updateCellsBatchingPeriod={100}`、`windowSize={5}`。这会让新内容加载更分散，代价是极快 fling 时可能更依赖轻量占位和后续 hydrate；不要凭直觉调大批量参数。
 4. **滚动中新挂载非 critical 段落可 lightweight**：active scroll 中、尚未 viewable 且不在 restore/critical range 的 paragraph 可以先渲染普通 `Text`，不订阅 collocation snapshot，不构建 token spans；停滚后用 `scrollRenderEpoch` hydrate 成完整 semantic token tree。这个优化只用于摊平加载边界峰值，不是恢复长期 rich/plain 点击 gate。
-5. **交互态 paragraph 使用 semantic token tree**：稳定/可交互的 mounted paragraph 按 word/space/punctuation token spans 渲染，word token 挂 lookup `onPress`。
-6. **删除 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定 token 是否可点；它们最多影响预加载或视觉刷新策略。
-7. **collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。
-8. **点击时读取最新 collocation store**：token press 先用 sentence word index 查询当前 store 中覆盖该词的 collocation；如果没有加载或没有匹配，回退到 base word lookup。lookup 请求不依赖 decoration 是否已经显示。
+5. **普通 Reading 的交互态 paragraph 使用 semantic token tree**：稳定/可交互的 mounted paragraph 按 word/space/punctuation token spans 渲染，word token 挂 lookup `onPress`。Article Review 的 `highlighted` lookup scope 是窄例外：没有可见 review target/collocation 的句子复用 inline plain renderer，只有实际可查高亮的句子挂 token tree。
+6. **删除滚动状态拥有的 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定普通 Reading token 是否可点；它们最多影响预加载或视觉刷新策略。Article Review 的 highlighted-only 规则是产品 scope，不是滚动窗口。
+7. **普通 Reading collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。Article Review 允许无高亮句子从 plain inline renderer 一次 hydrate 为 stable token renderer，但高亮短语本身仍必须保持 word/space/word 边界。
+8. **点击时有条件读取最新 collocation store**：只有当前渲染目标仍是 base `word` / `vocab` 时，token press 才用 sentence word index 查询当前 store 中覆盖该词的 collocation，以覆盖“数据已到但 decoration 通知尚未提交”的窗口。已经明确渲染成 study word、study phrase、wordbook phrase 或 collocation 时，屏幕上的 lookup target 必须优先，不能被另一个重叠 collocation 覆盖。
 9. **collocation 加载和句子可见性解耦**：article/focus/bootstrap ready 后由 item range + lookahead + restore critical range 确定性加载，不依赖句子级 visible tracking；正文先到时 word lookup 也必须立即可用。
 10. **前台近处优先，远处后台预取**：current-screen / near-window collocation 用 foreground load，远处 lookahead 只走 `prefetchCollocations`，避免远处 pending 队列拖慢即将看到的句子。
 11. **通知策略只影响视觉刷新**：restore critical range、当前屏和滚动方向前方可尽快通知并局部刷新；远离窗口的预取结果不要触发大范围 rerender。`FlatList extraData` 不承载 collocation 全局版本，collocation 数据更新通过 paragraph 内部订阅局部刷新。
@@ -841,18 +843,28 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - 不要用 `textDecorationLine` 实现 study highlight 的橙色下划线；Android 会退成黑线。
 - 不要把短 study phrase 合并成单个 RN `Text`；点击前后 token 结构必须稳定，只有样式变化。
 - 不要恢复“全局 scroll idle 后才加载 collocation”的 gate；请求可以在滚动中继续，视觉通知可以局部延迟，但点击 lookup 不能延迟。
+- 不要用最新 collocation store 覆盖已渲染的显式 study/collocation target；重叠短语场景中，弹窗词条必须和用户实际看到并点击的高亮一致。
 - 不要让远处预取结果通过 `FlatList extraData` 触发全列表刷新；collocation 通知必须尽量局部化。
-- 不要把滚动中新挂载的 lightweight rows 变成长期状态；停滚后必须 hydrate，且 critical/current rows 不能为了性能长期失去 token lookup。
-- 不要恢复 mounted row 内 rich/plain 点击 gate；如果 semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。
+- 不要把滚动中新挂载的 lightweight rows 变成长期状态；停滚后必须 hydrate，且普通 Reading 的 critical/current rows 不能为了性能长期失去 token lookup。Article Review 无可见 lookup 高亮的 sentence-level plain path 不属于该滚动 gate。
+- 不要恢复由滚动、可见窗口或 hydration 状态决定的 mounted-row 点击 gate；如果普通 Reading semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。Article Review 仅可按 `interactiveLookupScope="highlighted"` 和实际可见 lookup 高亮选择 sentence-level plain renderer。
 - 不要只在模拟器或截图上判断 Reading 性能；快速上下滚动、恢复阅读、collocation level 切换和点击查询都要手动过一遍。
 - 新增 native text rendering 前，必须先证明它在虚拟列表 recycling、动态高度测量、prop 批量更新、快速滚动和恢复定位下稳定。
+- 把 memoized renderer 的引用稳定视为性能契约：底层数据没有变化时，传给 paragraph/sentence 的数组、Set、对象和 callback 不应只因为父组件重渲染而换引用。
+- 按源数组 identity 缓存过滤结果时，源数组必须是 immutable/replaced-on-write；如果调用方会原地修改数组，必须改用显式 version 或内容 key 失效缓存。
+- 不要在 sentence/token/collocation 热循环里重复构造 `RegExp`、`Intl` formatter、parser 或其他不可变工具；提升到模块级或按配置缓存，并用结构性测试约束构造次数。
+- `onContentSizeChange`、layout 和 `onScroll` 可能乱序到达。对只增不减的 pinned content，不要让携带旧 `contentSize` 的 scroll event 覆盖较新的已测量高度。
+- lazy/pinned renderer 必须限制单次手势和单次 scheduler turn 的追加规模；一次 near-bottom 判断不能通过过期几何递归挂载大量 rich chunks。
+- 性能回归测试优先断言稳定引用、构造次数、通知范围、批量上限和乱序事件行为，不要用易抖动的毫秒阈值替代真机验收。
+- 通用排障顺序和证据解释见 [Mobile React Profiler Playbook](mobile-react-profiler.md#interaction-stall-sop)。
 
 ### Useful Files
 
 - `apps/mobile/src/features/reading/native/NativeSentence.tsx`
 - `apps/mobile/src/features/reading/native/NativeParagraphBlock.tsx`
 - `apps/mobile/src/features/reading/native/NativeReadingRenderer.tsx`
+- `apps/mobile/src/features/reading/native/NativePinnedReadingRenderer.tsx`
 - `apps/mobile/src/features/reading/native/renderSentenceTokens.tsx`
+- `packages/shared/src/utils/collocationHighlight.ts`
 
 ---
 
@@ -1008,6 +1020,9 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 拖动和松手 settle 驱动不同的 animated value，释放时容易出现位置跳变。
 - 在 release 当帧立即 `setState`，会让 React rerender 和 UI thread 动画竞争关键帧。
 - 在 `ScrollView` 上挂 raw touch handler，容易和滚动/press responder 抢事件。
+- 横滑只挂在高度随内容变化的 card 上时，短标题一侧相对同排长标题留下的区域可能位于 card tree 之外，因此成为手势死区。
+- `LegendList` 多列布局会绝对定位并独立测量 item container；短 item 的父容器没有同排最大高度可供拉伸，所以只给 card shell 加 `flex: 1` 并不能把手势区撑到行高。
+- `activeOffsetX` 太大而 `failOffsetY` 太小，会让稍有纵向偏移的横滑在激活前就失败，即使松手时明显是横向意图。
 - 非当前 page 被卸载后，邻近页面没有真实空间位置，无法形成连续横向运动。
 
 ### Fix
@@ -1017,6 +1032,10 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 所有 page/pane 并排渲染在同一个横向 strip 中，外层 viewport `overflow: "hidden"`。
 - 拖动和 settle 都只驱动同一个 `translateX` shared value；不要在 release 时切换到另一套动画。
 - 用 `react-native-gesture-handler` 识别横向 pan，例如 `activeOffsetX` 配合 `failOffsetY`，不要在滚动容器上手写 raw touch。
+- 需要整排都可横滑时，把数据显式组成双列 row，由一个真实 row wrapper 渲染两张卡，并把手势挂在 row 上。row 自然采用较高卡片的高度，短卡片下方的空白也属于同一手势 surface。
+- 卡片内部继续按内容自然排版；不要为了扩大手势区给所有标题强制两行 `minHeight`，否则同排都是单行标题时会制造无意义的标题—时间间距。
+- `LegendList` item 内盲目添加 `flex: 1` 也不是替代方案；只有真正拥有整行高度的共同 wrapper 才能覆盖这个区域。
+- 联动调整激活与失败阈值：较小的横向激活距离配合更宽容的纵向失败范围；结束时仍以 `abs(translationX) > abs(translationY)` 拒绝纵向主导手势。
 - 用 Reanimated shared value 在 UI thread 上跟手更新 `translateX`；React state 只保存语义状态，例如当前 mode/page。
 - 松手后先让 strip 用 `withSpring` settle 到目标位置，再在 animation callback 中提交 React state。
 - tab 点击也移动同一个 strip 到目标 index，不要复用“淡出/淡入换内容”的路径。
@@ -1029,24 +1048,56 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 不要在 release 的关键帧同时做 `setState`、重新计算 layout、切换 mounted tree。
 - 不要只渲染当前 page 再假装横滑；相邻 page 必须在同一坐标系里有真实位置。
 - 不要让非当前 pane 保持可点击或可被测试/读屏查询到；mounted 不等于 interactive。
+- 不要只测试一次大幅、完全水平的 swipe；回归测试还应覆盖短距离轻微斜滑可切换、纵向主导手势不切换、同排两张卡共享同一手势，以及单行标题没有强制高度。
 - 测试 mock 若让 `withTiming` / `withSpring` 立即返回，也要同步调用 completion callback，否则测试环境会偏离真实 Reanimated 语义。
 - 单元测试只能兜住状态和渲染契约；连贯性、跟手感和 release jank 必须在模拟器/真机上实际滑动确认。
 
 ---
 
+## 25. LegendList v3 分页切源后内容透明但仍可点击
+
+### Symptom
+
+分页列表从已有内容切到尚未加载的 source，再由 loading/empty 状态补入新数据后，卡片会短暂出现并立刻变成空白。列表仍可滚动，空白位置的 `Pressable` 也仍能打开正确详情。
+
+### Root Cause
+
+`LegendList` v3 会把显式的 `initialScrollOffset={0}` 也视为一个 initial-scroll session。列表经历“非空 -> 空 -> 非空”的逻辑数据集切换时，这个无意义的零偏移 session 可能让 recycled containers 的可见层停在 `opacity: 0`；节点和点击区域并未卸载，所以会出现“看不见但点得到”。
+
+### Fix And Guardrail
+
+- 没有真实恢复位置时传 `undefined` 或直接省略 `initialScrollOffset`，不要传 `0`。
+- 只有保存的偏移严格大于 0 时才向 `LegendList` 传该 prop；非零滚动恢复仍按原逻辑执行。
+- 不要用关闭 `recycleItems` 掩盖这个状态问题。
+- Sources 回归覆盖在 `apps/mobile/src/features/sources/screens/SourcesScreen.behavior.test.tsx`，需同时验证相邻 shelf 懒加载和非零详情返回恢复。
+
+---
+
+## 26. 移动端紧凑操作与动态列表
+
+- Quick reply 使用短而可扫读的 chip 标签；完整指令只作为点击后写入输入框的 payload。仅用于填充输入框时，发送控件必须紧邻输入框，并复用产品已有的 composer 视觉语法。
+- Chip 自身通过轮廓、触控面积、pressed 和 selected 状态表达可点击性，不依赖 `Tap here` 一类说明文字。必须完整展示的长句应纵向排列并自然换行，不要塞进横向 rail。
+- Chevron 只表示导航或展开/收起，不表示应用或选择。可变高度文本行应为图标预留固定槽位，必要时将图标锚定，避免被挤到单独一行；展开态使用明确的上、下图标。
+- 短 prompt 使用内容自适应且有最大高度的 Bottom Sheet，不用 `flex: 1` 或全屏容器硬撑空白。承载未提交审核状态的 preview 应使用有界内部滚动、nested scrolling 和明确关闭操作，并禁用与内部滚动冲突的下拉关闭。
+- 在 `@expo/ui` Bottom Sheet 的 hosted RN tree 内，背景、padding、行列方向和触控尺寸等关键样式使用静态 `StyleSheet` 对象或静态 style array；pressed 反馈不要承载基础布局。
+- 横向 rail 内容被替换且新内容可能更短时，显式把滚动位置重置到起点；低频小型 rail 可以通过 remount 原生 `ScrollView` 完成重置，并避免 clipped subviews 保留越界空白。
+- 新内容本身足以表达成功时，不再叠加页面级成功 banner；相邻控件已经表达的信息也不要用辅助文案重复一遍。
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
-| 功能            | Tailwind Web | NativeWind v4                                          |
-| --------------- | ------------ | ------------------------------------------------------ |
-| `bg-black/50`   | ✅           | ❌ 用 `style={{ backgroundColor: "rgba(0,0,0,0.5)" }}` |
-| `bg-opacity-50` | ✅           | ❌ 用 `style={{ opacity: 0.5 }}`                       |
-| `bg-inherit`    | ✅           | ❌ 用具体颜色                                          |
-| `bg-current`    | ✅           | ❌ 用具体颜色                                          |
-| 条件 className  | ✅           | ⚠️ 警告，用显式样式                                    |
-| 模板动态类名    | ✅           | ❌ 用内联样式                                          |
-| `border-white/10` | ✅         | ⚠️ 需显式 `style={{ borderColor: "rgba(...)" }}`      |
-| flex-direction  | row (默认)   | column (默认)                                          |
-| 低透明度背景    | ✅ (有 blur) | ❌ (无 blur，需用实色或 Expo Blur)                     |
+| 功能              | Tailwind Web | NativeWind v4                                          |
+| ----------------- | ------------ | ------------------------------------------------------ |
+| `bg-black/50`     | ✅           | ❌ 用 `style={{ backgroundColor: "rgba(0,0,0,0.5)" }}` |
+| `bg-opacity-50`   | ✅           | ❌ 用 `style={{ opacity: 0.5 }}`                       |
+| `bg-inherit`      | ✅           | ❌ 用具体颜色                                          |
+| `bg-current`      | ✅           | ❌ 用具体颜色                                          |
+| 条件 className    | ✅           | ⚠️ 警告，用显式样式                                    |
+| 模板动态类名      | ✅           | ❌ 用内联样式                                          |
+| `border-white/10` | ✅           | ⚠️ 需显式 `style={{ borderColor: "rgba(...)" }}`       |
+| flex-direction    | row (默认)   | column (默认)                                          |
+| 低透明度背景      | ✅ (有 blur) | ❌ (无 blur，需用实色或 Expo Blur)                     |
 
 ---
 

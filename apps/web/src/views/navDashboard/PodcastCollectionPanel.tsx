@@ -12,7 +12,7 @@ export function PodcastCollectionPanel({
   onOpenPodcastHub,
   onOpenSource,
 }: {
-  collectionDescription: string;
+  collectionDescription?: string;
   collectionTitle: string;
   onBack: () => void;
   onOpenPodcastHub: () => void;

@@ -4,12 +4,20 @@ from types import SimpleNamespace
 from PIL import Image
 
 from app.services.content.reading import local_book_cover_service as service
-from app.services.content.reading.local_book_cache_names import build_local_book_cache_path
+from app.services.content.reading.local_book_cache_names import (
+    build_local_book_cache_path,
+)
 from app.services.content.reading.local_book_library import scan_local_book_library
-from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
+from tests.helpers.epub_fixtures import (
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
-def test_local_epub_cover_asset_reads_manifest_path_under_opf_dir(monkeypatch, tmp_path):
+def test_local_epub_cover_asset_reads_manifest_path_under_opf_dir(
+    monkeypatch, tmp_path
+):
     library_root = tmp_path / "library" / "books"
     epub_path = library_root / "book.epub"
     write_epub_fixture(
@@ -54,7 +62,9 @@ def test_local_epub_cover_metadata_falls_back_to_manifest_image(monkeypatch, tmp
         epub_path,
         EpubFixtureSpec(
             resources=[
-                EpubResource("title-image", "Images/titlepage.png", _png_bytes(), "image/png")
+                EpubResource(
+                    "title-image", "Images/titlepage.png", _png_bytes(), "image/png"
+                )
             ],
         ),
     )
@@ -181,7 +191,9 @@ def test_local_book_cover_asset_finds_user_library_folder_record(monkeypatch, tm
     )
 
 
-def test_convertible_local_book_cover_uses_readable_cache_filename(monkeypatch, tmp_path):
+def test_convertible_local_book_cover_uses_readable_cache_filename(
+    monkeypatch, tmp_path
+):
     library_root = tmp_path / "library" / "books"
     mobi_path = library_root / "Book" / "Readable Book.mobi"
     mobi_path.parent.mkdir(parents=True, exist_ok=True)
@@ -239,6 +251,7 @@ def test_local_book_cover_metadata_generates_cached_thumbnail(monkeypatch, tmp_p
     assert metadata["thumbnail_mime"] == "image/webp"
     assert metadata["large_mime"] == "image/webp"
     assert metadata["version"]
+    assert metadata["source_version"]
     assert metadata["width"] <= 320
     assert metadata["height"] <= 480
     thumbnail_path = cover_cache / metadata["thumbnail_asset_key"]
@@ -259,6 +272,12 @@ def test_local_book_cover_metadata_generates_cached_thumbnail(monkeypatch, tmp_p
     with Image.open(BytesIO(large_asset[0])) as image:
         assert image.width <= 768
         assert image.height <= 1152
+
+    def fail_source_read(_record):
+        raise AssertionError("unchanged cover metadata should use filesystem identity")
+
+    monkeypatch.setattr(service, "_read_cover_source", fail_source_read)
+    assert service.reuse_local_book_cover_metadata(record, metadata) == metadata
 
 
 def test_local_book_cover_large_lazily_generates_for_old_metadata(

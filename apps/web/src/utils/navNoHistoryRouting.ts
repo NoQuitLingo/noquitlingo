@@ -4,7 +4,7 @@ export const getNoHistoryPrimaryPath = (
   sourceType: NoHistorySourceType,
 ): string => {
   if (sourceType === "reading") return "/reading";
-  if (sourceType === "podcast") return "/podcast?from=nav&collection=podcast";
+  if (sourceType === "podcast") return "/podcast";
   return "/audiobook";
 };
 

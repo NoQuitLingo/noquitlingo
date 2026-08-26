@@ -109,6 +109,29 @@ describe("normalizeArticleNodes", () => {
     });
   });
 
+  it("preserves list presentation metadata on paragraph nodes", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            sentences: ["A nested ordered item."],
+            list_kind: "ordered",
+            list_level: 1,
+            list_index: 3,
+          },
+        ],
+      }),
+    );
+
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      listKind: "ordered",
+      listLevel: 1,
+      listIndex: 3,
+    });
+  });
+
   it("splits long paragraphs into small virtualized list cells", () => {
     const sentences = Array.from(
       { length: 11 },
@@ -149,6 +172,50 @@ describe("normalizeArticleNodes", () => {
       8: 5,
       9: 5,
       10: 6,
+    });
+  });
+
+  it("preserves rich semantics without creating learning anchors", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            text: "Area is x2. Next.",
+            sentences: ["Area is x2.", "Next."],
+            sentence_spans: [
+              { start: 0, end: 11 },
+              { start: 12, end: 17 },
+            ],
+            inline_spans: [{ kind: "superscript", start: 9, end: 10 }],
+          },
+          {
+            type: "paragraph",
+            text: "first\n  second",
+            sentences: [],
+            semantic_role: "preformatted",
+            white_space: "pre",
+          },
+          { type: "horizontal_rule" },
+        ],
+        sentence_count: 2,
+      }),
+    );
+
+    expect(normalized.totalSentenceCount).toBe(2);
+    expect(normalized.nodes.map((node) => node.kind)).toEqual([
+      "article-header",
+      "paragraph",
+      "non-sentence",
+      "horizontal-rule",
+    ]);
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      sentenceInlineSpans: [[{ kind: "superscript", start: 9, end: 10 }], []],
+    });
+    expect(normalized.nodes[2]).toMatchObject({
+      kind: "non-sentence",
+      whiteSpace: "pre",
     });
   });
 

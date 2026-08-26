@@ -3,7 +3,7 @@ Podcast Pydantic Schemas.
 Moved from app/api/routers/podcast.py to separate concerns.
 """
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 
@@ -116,15 +116,9 @@ class DeviceListResponse(BaseModel):
     devices: List[DeviceInfo]
 
 
-class ItunesSearchResult(BaseModel):
-    itunes_id: Optional[int] = None
-    title: str
-    author: Optional[str] = None
-    rss_url: Optional[str] = None
-    artwork_url: Optional[str] = None
-    genre: Optional[str] = None
-    episode_count: Optional[int] = None
-    is_subscribed: bool = False
+class PodcastDiscoveryCategory(BaseModel):
+    slug: str
+    name: str
 
 
 class PodcastArtworkResource(BaseModel):
@@ -133,9 +127,30 @@ class PodcastArtworkResource(BaseModel):
     version: Optional[str] = None
 
 
+class PodcastDiscoveryEntry(BaseModel):
+    title: str
+    rss_url: str
+    author: Optional[str] = None
+    artwork_url: Optional[str] = None
+    artwork: Optional[PodcastArtworkResource] = None
+    description: Optional[str] = None
+    categories: List[PodcastDiscoveryCategory] = Field(default_factory=list)
+    language: Optional[str] = None
+    episode_count: Optional[int] = None
+    explicit: Optional[bool] = None
+    is_subscribed: bool = False
+    itunes_id: Optional[int] = Field(default=None, deprecated=True)
+    genre: Optional[str] = Field(default=None, deprecated=True)
+
+
+class ItunesSearchResult(PodcastDiscoveryEntry):
+    """Deprecated Apple-shaped compatibility wrapper."""
+
+
 class Category(BaseModel):
-    id: str
+    slug: str
     name: str
+    id: str = Field(deprecated=True)
 
 
 class SubscribeRequest(BaseModel):
@@ -147,6 +162,8 @@ class PreviewRequest(BaseModel):
 
 
 class FeedResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: Optional[str]
@@ -157,11 +174,10 @@ class FeedResponse(BaseModel):
     category: Optional[str] = None
     artwork: Optional[PodcastArtworkResource] = None
 
-    class Config:
-        from_attributes = True
-
 
 class EpisodeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     guid: str
     title: str
@@ -179,9 +195,6 @@ class EpisodeResponse(BaseModel):
     position_seconds: float = 0.0
     progress_percent: Optional[float] = None
     is_finished: bool = False
-
-    class Config:
-        from_attributes = True
 
 
 class FeedDetailResponse(BaseModel):
@@ -354,7 +367,14 @@ class SaveTranscriptionResultRequest(BaseModel):
     segments: List[Dict[str, Any]]
 
 
+class FailTranscriptionJobRequest(BaseModel):
+    error_code: Optional[str] = Field(default=None, max_length=80)
+    error_message: Optional[str] = Field(default=None, max_length=1000)
+
+
 class PodcastTranscriptionJobResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     episode_id: int
     status: str
@@ -366,9 +386,6 @@ class PodcastTranscriptionJobResponse(BaseModel):
     completed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class PodcastTranscriptionJobBatchRequest(BaseModel):

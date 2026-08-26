@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,9 +14,12 @@ const mocks = vi.hoisted(() => ({
   usePodcast: vi.fn(),
   usePodcastPlaybackProgress: vi.fn(),
   getEpisodesBatch: vi.fn(),
+  getPodcastTranscriptionJobsBatch: vi.fn(),
   getFavoriteEpisodeIds: vi.fn(),
   addFavoriteEpisode: vi.fn(),
   removeFavoriteEpisode: vi.fn(),
+  saveTranscriptionResult: vi.fn(),
+  isDesktopRuntime: vi.fn(),
 }));
 
 vi.mock("../../components/podcast/PodcastLayout", () => ({
@@ -43,16 +52,17 @@ vi.mock("../../context/GlobalContext", () => ({
 
 vi.mock("../../api/podcast", () => ({
   getEpisodesBatch: mocks.getEpisodesBatch,
-  getPodcastTranscriptionJobsBatch: vi.fn(async () => ({ jobs: {} })),
+  getPodcastTranscriptionJobsBatch: mocks.getPodcastTranscriptionJobsBatch,
   getFavoriteEpisodeIds: mocks.getFavoriteEpisodeIds,
   addFavoriteEpisode: mocks.addFavoriteEpisode,
   removeFavoriteEpisode: mocks.removeFavoriteEpisode,
+  saveTranscriptionResult: mocks.saveTranscriptionResult,
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
   getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
-  isDesktopRuntime: () => false,
+  isDesktopRuntime: mocks.isDesktopRuntime,
   listDesktopTasks: vi.fn(async () => []),
   removeDesktopTask: vi.fn(async () => undefined),
   upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
@@ -64,11 +74,15 @@ import PodcastDownloadsView from "./PodcastDownloadsView";
 describe("PodcastDownloadsView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.isDesktopRuntime.mockReturnValue(false);
+    localStorage.clear();
     mocks.usePodcastPlaybackProgress.mockReturnValue({
       currentTime: 0,
       duration: 0,
     });
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
+    mocks.getPodcastTranscriptionJobsBatch.mockResolvedValue({ jobs: {} });
+    mocks.saveTranscriptionResult.mockResolvedValue(undefined);
     mocks.getEpisodesBatch.mockResolvedValue([
       {
         episode: {
@@ -119,13 +133,38 @@ describe("PodcastDownloadsView", () => {
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
     expect(screen.getByText("Downloading")).toBeInTheDocument();
     expect(screen.getByText("64%")).toBeInTheDocument();
+    expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
   });
 
-  it("does not show a redundant offline badge on downloaded items", async () => {
+  it("asks the player to resolve saved progress for a downloaded episode", async () => {
+    const playEpisode = vi.fn();
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      playEpisode,
+      downloadState: {},
+    });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Science Hour");
+    fireEvent.click(screen.getByTitle("Play"));
+
+    expect(playEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42 }),
+      expect.objectContaining({ id: 7 }),
+      null,
+    );
+  });
+
+  it("uses the shared muted background without a redundant offline badge", async () => {
     const previousContext = mocks.usePodcast();
     mocks.usePodcast.mockReturnValue({
       ...previousContext,
       downloadState: {},
+      finishedEpisodes: new Set([42]),
     });
 
     render(
@@ -136,6 +175,25 @@ describe("PodcastDownloadsView", () => {
 
     expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
     expect(screen.queryByText("Offline")).not.toBeInTheDocument();
+
+    const episodeSurface = screen.getByText("Science Hour").closest(".group");
+    expect(episodeSurface).toHaveClass(
+      "border-border/60",
+      "bg-surface-canvas/40",
+      "hover:bg-surface-raised/60",
+      "sm:rounded-lg",
+    );
+    expect(episodeSurface).not.toHaveClass("bg-surface-raised/50");
+    expect(screen.getByTitle("Play")).toHaveClass(
+      "h-12",
+      "w-12",
+      "sm:h-14",
+      "sm:w-14",
+    );
+    const desktopFavoriteAction = screen
+      .getAllByTitle("Add to favorites")
+      .find((element) => element.classList.contains("h-10"));
+    expect(desktopFavoriteAction).toHaveClass("h-10", "w-10", "rounded-lg");
   });
 
   it("does not refetch metadata when only download progress changes", async () => {
@@ -163,7 +221,9 @@ describe("PodcastDownloadsView", () => {
     );
 
     expect(screen.getByText("65%")).toBeInTheDocument();
-    await waitFor(() => expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1),
+    );
   });
 
   it("uses an inline status description instead of a summary card", async () => {
@@ -249,6 +309,150 @@ describe("PodcastDownloadsView", () => {
     expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Retry download" }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("stops a hydrated transcription spinner after the durable job fails", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(
+      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      JSON.stringify({
+        "job-42": {
+          podcastJobId: "job-42",
+          episodeId: 42,
+          updatedAt: "2026-07-21T00:00:00.000Z",
+        },
+      }),
+    );
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    mocks.getEpisodesBatch
+      .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: "pending",
+          },
+          feed: { id: 7, title: "Learning Feed" },
+        },
+      ])
+      .mockResolvedValue([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: "failed",
+          },
+          feed: { id: 7, title: "Learning Feed" },
+        },
+      ]);
+    mocks.getPodcastTranscriptionJobsBatch
+      .mockResolvedValueOnce({
+        jobs: {
+          42: {
+            id: "job-42",
+            episode_id: 42,
+            status: "queued",
+            trigger: "desktop_local",
+          },
+        },
+      })
+      .mockResolvedValue({ jobs: {} });
+
+    try {
+      render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
+      await vi.waitFor(() =>
+        expect(screen.getByText("Transcribing")).toBeInTheDocument(),
+      );
+
+      localStorage.setItem(
+        "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+        "{}",
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("Transcribing")).not.toBeInTheDocument();
+      expect(screen.getByText("Transcript Failed")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("PodcastDownloadsView desktop transcript badge visibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isDesktopRuntime.mockReturnValue(false);
+    localStorage.clear();
+    mocks.usePodcastPlaybackProgress.mockReturnValue({
+      currentTime: 0,
+      duration: 0,
+    });
+    mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
+    mocks.getPodcastTranscriptionJobsBatch.mockResolvedValue({ jobs: {} });
+    mocks.saveTranscriptionResult.mockResolvedValue(undefined);
+  });
+
+  it("hides 'Transcript Ready' badge on desktop runtime for completed transcripts", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+
+    mocks.getEpisodesBatch.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Science Hour",
+          audio_url: "https://example.com/science.mp3",
+          transcript_status: "completed",
+        },
+        feed: { id: 7, title: "Learning Feed" },
+      },
+    ]);
+    mocks.usePodcast.mockReturnValue({
+      currentEpisode: null,
+      playbackErrorEpisodeId: null,
+      isPlaying: false,
+      playEpisode: vi.fn(),
+      togglePlayPause: vi.fn(),
+      offlineEpisodes: new Set([42]),
+      storageInfo: {
+        used: 1048576,
+        quota: 10485760,
+        usedMB: "1.0",
+      },
+      downloadState: {},
+      finishedEpisodes: new Set(),
+      startDownload: vi.fn(),
+      removeDownload: vi.fn(),
+      cancelDownload: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Science Hour")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Transcript Ready")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByTitle(
+        "Click to enter intensive listening. Press and hold to retranscribe.",
+      ).length,
     ).toBeGreaterThan(0);
   });
 });

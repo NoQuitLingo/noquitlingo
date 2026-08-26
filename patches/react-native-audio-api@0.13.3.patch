@@ -1,0 +1,192 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 0033a2b241128ccba7073f739205815f9ea949e7..13057c153e80c3e82df93b806a0198ec738c4c9c 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -320,7 +320,9 @@ def assertMinimalReactNativeVersion = task assertMinimalReactNativeVersionTask {
+ task downloadPrebuiltBinaries(type: Exec) {
+   def isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
+   if (isWindows) {
+-    commandLine 'C:\\Program Files\\Git\\usr\\bin\\bash.exe', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
++    // Git for Windows is not always installed on C:. Resolve bash from PATH
++    // instead of assuming the default installer location.
++    commandLine 'bash', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
+   } else {
+     commandLine 'chmod', '+x', '../scripts/download-prebuilt-binaries.sh'
+     commandLine 'bash', '../scripts/download-prebuilt-binaries.sh', 'android', isFFmpegDisabled() ? 'skipffmpeg' : ''
+diff --git a/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp b/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp
+index adb0512b5b0466c7fed268e41fa2f8f607798541..902e1e9827ec5ebd2daf4ad7bfdd56ab15779e5f 100644
+--- a/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp
++++ b/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp
+@@ -71,6 +71,7 @@ Result<NoneType, std::string> AndroidAudioRecorder::openAudioStream() {
+   oboe::AudioStreamBuilder builder;
+   builder.setSharingMode(oboe::SharingMode::Exclusive)
+       ->setDirection(oboe::Direction::Input)
++      ->setInputPreset(oboe::InputPreset::VoiceCommunication)
+       ->setFormat(oboe::AudioFormat::Float)
+       ->setFormatConversionAllowed(true)
+       ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+diff --git a/android/src/main/cpp/audioapi/android/core/AudioPlayer.cpp b/android/src/main/cpp/audioapi/android/core/AudioPlayer.cpp
+index 76c51aa868b15d98ac74fbd83f73a99116afef88..851eb525562d5827b16a28da8e0a971ef8d89685 100644
+--- a/android/src/main/cpp/audioapi/android/core/AudioPlayer.cpp
++++ b/android/src/main/cpp/audioapi/android/core/AudioPlayer.cpp
+@@ -32,6 +32,8 @@ bool AudioPlayer::openAudioStream() {
+   AudioStreamBuilder builder;
+ 
+   builder.setSharingMode(SharingMode::Exclusive)
++      ->setUsage(Usage::VoiceCommunication)
++      ->setContentType(ContentType::Speech)
+       ->setFormat(AudioFormat::Float)
+       ->setFormatConversionAllowed(true)
+       ->setPerformanceMode(PerformanceMode::LowLatency)
+@@ -55,13 +57,28 @@ bool AudioPlayer::openAudioStream() {
+ }
+ 
+ bool AudioPlayer::start() {
+-  if (mStream_ != nullptr) {
+-    auto result = mStream_->requestStart() == oboe::Result::OK;
+-    isRunning_.store(result, std::memory_order_release);
+-    return result;
++  if (mStream_ == nullptr) {
++    return false;
+   }
+ 
+-  return false;
++  auto result = mStream_->requestStart();
++  if (result == oboe::Result::ErrorDisconnected) {
++    // Android can switch communication devices while a newly opened stream is
++    // starting. A disconnected Oboe stream cannot be resumed, so rebuild it
++    // once after the route change has completed.
++    __android_log_print(
++        ANDROID_LOG_WARN, "AudioPlayer", "Stream disconnected while starting; reopening once");
++    cleanup();
++    if (!openAudioStream()) {
++      isRunning_.store(false, std::memory_order_release);
++      return false;
++    }
++    result = mStream_->requestStart();
++  }
++
++  const bool didStart = result == oboe::Result::OK;
++  isRunning_.store(didStart, std::memory_order_release);
++  return didStart;
+ }
+ 
+ void AudioPlayer::stop() {
+@@ -76,13 +93,7 @@ bool AudioPlayer::resume() {
+     return true;
+   }
+ 
+-  if (mStream_ != nullptr) {
+-    auto result = mStream_->requestStart() == oboe::Result::OK;
+-    isRunning_.store(result, std::memory_order_release);
+-    return result;
+-  }
+-
+-  return false;
++  return start();
+ }
+ 
+ void AudioPlayer::suspend() {
+diff --git a/android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt b/android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt
+index 30865917a718d83c0d1bb8242a36c689fb201d56..c0ecc7a68790a2fe65bb9b564c86f5451f4f667d 100644
+--- a/android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt
++++ b/android/src/main/java/com/swmansion/audioapi/AudioAPIModule.kt
+@@ -1,5 +1,7 @@
+ package com.swmansion.audioapi
+ 
++import android.content.Context
++import android.media.AudioDeviceInfo
+ import android.media.AudioManager
+ import android.os.Build
+ import android.util.Base64
+@@ -118,6 +120,7 @@ class AudioAPIModule(
+     promise?.resolve(null)
+   }
+ 
++  @Suppress("DEPRECATION")
+   override fun setAudioSessionOptions(
+     category: String?,
+     mode: String?,
+@@ -125,7 +128,81 @@ class AudioAPIModule(
+     allowHaptics: Boolean,
+     notifyOthersOnDeactivation: Boolean,
+   ) {
+-    // noting to do here
++    val context = reactContext.get() ?: return
++    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
++    val useVoiceCommunication =
++      category == "playAndRecord" && mode in setOf("voiceChat", "videoChat", "gameChat")
++
++    if (useVoiceCommunication) {
++      configureVoiceCommunicationRoute(
++        audioManager,
++        allowBluetoothHfp = options?.toArrayList()?.contains("allowBluetoothHFP") == true,
++        defaultToSpeaker = options?.toArrayList()?.contains("defaultToSpeaker") == true,
++      )
++    } else {
++      releaseVoiceCommunicationRoute(audioManager)
++    }
++  }
++
++  @Suppress("DEPRECATION")
++  private fun configureVoiceCommunicationRoute(
++    audioManager: AudioManager,
++    allowBluetoothHfp: Boolean,
++    defaultToSpeaker: Boolean,
++  ) {
++    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      val devices = audioManager.availableCommunicationDevices
++      val externalDevice =
++        listOf(
++          AudioDeviceInfo.TYPE_BLE_HEADSET,
++          AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
++          AudioDeviceInfo.TYPE_HEARING_AID,
++          AudioDeviceInfo.TYPE_USB_HEADSET,
++          AudioDeviceInfo.TYPE_WIRED_HEADSET,
++          AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
++        ).asSequence()
++          .filter { type ->
++            allowBluetoothHfp ||
++              type !in setOf(
++                AudioDeviceInfo.TYPE_BLE_HEADSET,
++                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
++                AudioDeviceInfo.TYPE_HEARING_AID,
++              )
++          }
++          .mapNotNull { type -> devices.firstOrNull { device -> device.type == type } }
++          .firstOrNull()
++      val fallbackType =
++        if (defaultToSpeaker) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
++      val targetDevice = externalDevice ?: devices.firstOrNull { device -> device.type == fallbackType }
++      if (targetDevice != null && audioManager.setCommunicationDevice(targetDevice)) {
++        return
++      }
++    } else if (allowBluetoothHfp) {
++      val bluetoothScoConnected =
++        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
++          .any { device -> device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
++      if (bluetoothScoConnected) {
++        audioManager.isSpeakerphoneOn = false
++        audioManager.startBluetoothSco()
++        audioManager.isBluetoothScoOn = true
++        return
++      }
++    }
++
++    audioManager.isSpeakerphoneOn = defaultToSpeaker
++  }
++
++  @Suppress("DEPRECATION")
++  private fun releaseVoiceCommunicationRoute(audioManager: AudioManager) {
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      audioManager.clearCommunicationDevice()
++    } else {
++      audioManager.stopBluetoothSco()
++      audioManager.isBluetoothScoOn = false
++    }
++    audioManager.isSpeakerphoneOn = false
++    audioManager.mode = AudioManager.MODE_NORMAL
+   }
+ 
+   override fun disableSessionManagement() {

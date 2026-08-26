@@ -3,6 +3,40 @@ import { describe, expect, it } from "vitest";
 import { buildSourceModes } from "./sourceModes";
 
 describe("buildSourceModes", () => {
+  it("resumes an unfinished reading chapter when no sentence-study session exists", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "epub:economics-101",
+        sourceType: "epub",
+        itemId: "economics-101",
+        collectionId: "reading",
+        title: "Economics 101",
+        subtitle: "Local EPUB Library",
+        summary: "A local EPUB",
+        stat: "9 chapters active",
+        coverGlyph: "EC",
+        coverTone: "nav-card-tone-0",
+      },
+      epubDetails: {
+        "economics-101": {
+          loading: false,
+          resumeSourceId: "epub:economics-101:5",
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: true,
+          chapterCount: 67,
+          studiedCount: 9,
+        },
+      },
+    });
+
+    expect(modes).toContainEqual(
+      expect.objectContaining({
+        id: "resume-last",
+        path: "/reading?source_id=epub%3Aeconomics-101%3A5",
+      }),
+    );
+  });
+
   it("does not offer EPUB study modes for failed source cards", () => {
     const modes = buildSourceModes({
       activeSource: {
@@ -22,6 +56,54 @@ describe("buildSourceModes", () => {
     });
 
     expect(modes).toEqual([]);
+  });
+
+  it("retains the selected audiobook content plane in both listening modes", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "audiobook:local:device-book",
+        sourceType: "audiobook",
+        itemId: "device-book",
+        collectionId: "audiobook",
+        title: "Device Book",
+        subtitle: "This computer",
+        summary: "Local audiobook",
+        stat: "2 tracks",
+        coverGlyph: "DB",
+        coverTone: "nav-card-tone-0",
+        audiobookOrigin: "local",
+        audiobookAvailability: ["local"],
+      },
+      epubDetails: {},
+    });
+
+    expect(modes.map((mode) => mode.path)).toEqual([
+      "/audiobook/device-book?origin=local",
+      "/player/audiobook/device-book?origin=local",
+    ]);
+  });
+
+  it("treats legacy audiobook source-summary cards as remote", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "audiobook:cloud-book",
+        sourceType: "audiobook",
+        itemId: "cloud-book",
+        collectionId: "audiobook",
+        title: "Cloud Book",
+        subtitle: "Remote library",
+        summary: "Remote audiobook",
+        stat: "Ready",
+        coverGlyph: "CB",
+        coverTone: "nav-card-tone-0",
+      },
+      epubDetails: {},
+    });
+
+    expect(modes.map((mode) => mode.path)).toEqual([
+      "/audiobook/cloud-book?origin=remote",
+      "/player/audiobook/cloud-book?origin=remote",
+    ]);
   });
 
   it("opens PDF source cards in the fixed-layout PDF reader", () => {

@@ -1,8 +1,8 @@
-import asyncio
 import uuid
 import copy
 from typing import AsyncGenerator
 
+from app.services.aui import timing as aui_timing
 from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
@@ -40,7 +40,7 @@ class InteractiveDemosMixin:
             intention="get_confirmation", ui=initial_ui, fallback_text="Analyzing..."
         )
 
-        await asyncio.sleep(1.0)
+        await aui_timing.delay(1.0)
 
         confirm_ui = copy.deepcopy(initial_ui)
         confirm_ui["props"]["status"] = "waiting_input"
@@ -95,7 +95,7 @@ class InteractiveDemosMixin:
             metadata={"demo_type": "interrupt", "difficulty": difficulty},
         )
 
-        await asyncio.sleep(0.2)
+        await aui_timing.delay(0.2)
 
         activity_id = f"act-{uuid.uuid4()}"
         yield ActivitySnapshotEvent(
@@ -105,7 +105,7 @@ class InteractiveDemosMixin:
             progress=0.3,
             current_step="Reviewing vocabulary history...",
         )
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         yield ActivitySnapshotEvent(
             activity_id=activity_id,
@@ -114,7 +114,7 @@ class InteractiveDemosMixin:
             progress=1.0,
             current_step="Analysis complete",
         )
-        await asyncio.sleep(0.3)
+        await aui_timing.delay(0.3)
 
         msg_id = f"msg-{uuid.uuid4()}"
         yield TextMessageStartEvent(
@@ -127,10 +127,10 @@ class InteractiveDemosMixin:
 
         for word in analysis_text.split():
             yield TextDeltaEvent(message_id=msg_id, delta=word + " ")
-            await asyncio.sleep(0.03)
+            await aui_timing.delay(0.03)
 
         yield TextMessageEndEvent(message_id=msg_id)
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         interrupt_id = f"interrupt-{uuid.uuid4()}"
         interrupt = InterruptEvent(
@@ -233,6 +233,6 @@ class InteractiveDemosMixin:
             )
             yield TextMessageEndEvent(message_id=result_msg_id)
 
-        await asyncio.sleep(0.3)
+        await aui_timing.delay(0.3)
 
         yield StreamEndEvent(session_id=session_id)

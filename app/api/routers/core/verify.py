@@ -11,9 +11,11 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from app.api.security.auth_deps import get_current_user
+from app.api.security.auth_deps import (
+    AuthenticatedPrincipal,
+    get_optional_authenticated_principal,
+)
 from app.config import settings
-from app.models.orm import User
 from app.services.core.log_collector import log_collector
 from app.core.db import get_db_health
 
@@ -54,7 +56,11 @@ class HealthCheckResponse(BaseModel):
 
 
 @router.get("/health", response_model=HealthCheckResponse)
-async def get_health(current_user: User | None = Depends(get_current_user)):
+async def get_health(
+    principal: AuthenticatedPrincipal | None = Depends(
+        get_optional_authenticated_principal
+    ),
+):
     """
     Get system health status for autonomous verification.
 
@@ -64,7 +70,7 @@ async def get_health(current_user: User | None = Depends(get_current_user)):
     if not (
         settings.DEBUG_PUBLIC_HEALTH and os.getenv("DEBUG", "false").lower() == "true"
     ):
-        if current_user is None:
+        if principal is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Not authenticated",

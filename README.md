@@ -6,16 +6,16 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 
 ## Current Scope
 
-| Area | What is in the repository today |
-| --- | --- |
-| Hybrid Dictionary | Collins COBUILD and LDOCE structured lookups, local dictionary assets, shared parser package, standalone dictionary service |
-| Reading and Sentence Study | EPUB reading, sentence splitting, word and collocation highlighting, progress tracking, unfamiliar-item flows |
-| Podcast Learning | Feed subscriptions, offline and progress tracking, AI transcription, intensive listening player |
-| Audiobooks | Local audiobook library, subtitle-synced playback, shared resume cursor |
-| Voice Practice | Realtime voice flows, Voice Lab, coach and agent-style interactions |
-| Review and Analytics | SM-2 sentence review, content review queues, weak-points dashboard, study-time and performance stats |
-| Cross-Platform Clients | React web app, Expo mobile app, Electron desktop shell |
-| Additional Content Providers | Comic provider, local content subscriptions, shared content catalog and bundle APIs |
+| Area                         | What is in the repository today                                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Hybrid Dictionary            | Collins COBUILD and LDOCE structured lookups, local dictionary assets, shared parser package, standalone dictionary service |
+| Reading and Sentence Study   | EPUB reading, sentence splitting, word and collocation highlighting, progress tracking, unfamiliar-item flows               |
+| Podcast Learning             | Feed subscriptions, offline and progress tracking, AI transcription, intensive listening player                             |
+| Audiobooks                   | Local audiobook library, subtitle-synced playback, shared resume cursor                                                     |
+| Voice Practice               | Realtime voice flows, Voice Lab, coach and agent-style interactions                                                         |
+| Review and Analytics         | SM-2 sentence review, content review queues, weak-points dashboard, study-time and performance stats                        |
+| Cross-Platform Clients       | React web app, Expo mobile app, Electron desktop shell                                                                      |
+| Additional Content Providers | Comic provider, local content subscriptions, shared content catalog and bundle APIs                                         |
 
 ## Architecture Snapshot
 
@@ -56,15 +56,15 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 22.12+
 - pnpm 9+
-- Python 3.11+
+- Python 3.13+
 - `uv`
 - PostgreSQL
 
 Optional but recommended:
 
-- Local MDX or MDD dictionary support via `uv sync --extra dictionary`
+- Offline MDX/MDD artifact compilation via `uv sync --extra dictionary-build`
 - Local CPU Content OCR via `uv sync --extra content-ocr-local-cpu`
 - Local dictionary assets under `resources/dictionaries/`
 - Calibre `ebook-convert` on the backend runtime `PATH` when running outside the default Docker image and local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
@@ -73,13 +73,19 @@ Optional but recommended:
 
 ```bash
 pnpm install
-uv sync --extra dictionary
-# If you do not need local MDX/MDD dictionary parsing, plain `uv sync` is enough.
+uv sync
+# For an offline MDX/MDD artifact build only:
+# uv sync --extra dictionary-build
 
 # Copy .env.example to .env and update the values you need.
 
 uv run alembic upgrade head
 ```
+
+Electron 42+ installs its JavaScript package during `pnpm install` and downloads
+the pinned platform runtime on demand. Desktop launch commands run a preflight
+that invokes Electron's documented `install-electron` bin when the runtime is
+missing or incomplete; web, mobile, and backend-only installs do not download it.
 
 At minimum, configure the database and auth settings in `.env`:
 
@@ -97,15 +103,15 @@ Provider keys are feature-specific. Add the ones you need from `.env.example`, s
 
 ## Local Development
 
-| Workflow | Command |
-| --- | --- |
-| Full stack development | `pnpm dev` |
-| Backend only | `pnpm --filter @lumoralingo/backend dev` |
-| Web only | `pnpm --filter @lumoralingo/web dev` |
-| Mobile app | `pnpm --filter @lumoralingo/mobile dev` |
-| Desktop app | `pnpm dev:desktop` |
-| PowerShell backend helper | `./scripts/dev.ps1` |
-| PowerShell backend helper with HTTPS | `./scripts/dev.ps1 -Https` |
+| Workflow                             | Command                                  |
+| ------------------------------------ | ---------------------------------------- |
+| Full stack development               | `pnpm dev`                               |
+| Backend only                         | `pnpm --filter @lumoralingo/backend dev` |
+| Web only                             | `pnpm --filter @lumoralingo/web dev`     |
+| Mobile app                           | `pnpm --filter @lumoralingo/mobile dev`  |
+| Desktop app                          | `pnpm dev:desktop`                       |
+| PowerShell backend helper            | `./scripts/dev.ps1`                      |
+| PowerShell backend helper with HTTPS | `./scripts/dev.ps1 -Https`               |
 
 Default local URLs:
 
@@ -147,6 +153,27 @@ uv run uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-se
 
 More details: `apps/services/dictionary-service/README.md`
 
+## Self-host Docker
+
+The current Self-host runtime targets one Linux Docker Compose host. App
+Releases use a small manifest plus versioned App/Gateway images; images can be
+loaded from one locally transferred archive or pulled from a registry.
+Install the host Runtime, configure the environment, and apply a Release:
+
+```bash
+sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
+cp ./deploy/self-host/.env.example lumora.env
+# Configure secrets and absolute protected-data paths in lumora.env.
+sudo lumora install <release-manifest.json> \
+  --image-archive <images.tar.gz> \
+  --env-file ./lumora.env
+sudo lumora status
+```
+
+Updates, verified backups, rollback, restore, and Compose access all go through
+the installed `lumora` CLI. See `deploy/self-host/README.md` for the operator
+guide and `docs/playbooks/offline-image-deploy.md` for release transfer details.
+
 ## Content OCR
 
 Content OCR powers image-backed reading surfaces such as Comic current-page OCR. The standard Docker runtime defaults OCR to disabled because PaddleOCR-VL dependencies are optional and heavy.
@@ -163,22 +190,18 @@ CPU local OCR for source/server installs:
 uv sync --extra content-ocr-local-cpu
 ```
 
-Docker deployments have two runtime shapes:
+Self-host App Releases use the standard image. Configure remote OCR in the
+operator environment before installation:
 
-```bash
-# Standard image with remote OCR API.
+```env
 CONTENT_OCR_PROVIDER=official_api
 BAIDU_AISTUDIO_ACCESS_TOKEN=<token>
-docker compose -f deploy/docker-compose.yml up -d
 ```
 
-```bash
-# OCR CPU image/override with local PaddleOCR-VL dependencies.
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml build app dictionary-service
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml up -d
-```
-
-The deploy helper can build the OCR CPU image with `bash deploy/scripts/deploy.sh --build --with-ocr-cpu`. Do not install PaddleOCR manually inside a running container; rebuild the OCR-capable image instead.
+Official Self-host images do not contain local PaddleOCR dependencies. Use
+`official_api`, leave OCR disabled, or operate a source-based backend with the
+appropriate CPU/GPU dependencies. Do not install PaddleOCR manually inside a
+running container.
 
 NVIDIA GPU local OCR is hardware/CUDA-specific and should be installed manually. CUDA 12.6 example:
 
@@ -223,7 +246,7 @@ When backend OpenAPI models change, run `pnpm gen:types` to regenerate frontend 
 
 ## Content and Local Resources
 
-Dictionary resources remain under `resources/dictionaries/`. Learning content uses one root configured by `CONTENT_ROOT`.
+Dictionary resources remain under `resources/dictionaries/`. Learning content uses one root configured by `CONTENT_ROOT`; when that override is empty or absent, it defaults to `<USER_HOME>/content` (`~/.lumoralingo/content` with both settings unset).
 
 Backend-owned content layout:
 

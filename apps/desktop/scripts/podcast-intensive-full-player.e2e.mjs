@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 const podcastEpisodeId = "9319";
@@ -185,11 +186,6 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/downloads") {
-    sendJson(res, { schema_version: "1", items: [] });
-    return true;
-  }
-
   if (
     url.pathname === "/api/content/catalog/epub" ||
     url.pathname === "/api/content/catalog/comic" ||
@@ -204,6 +200,31 @@ async function handleApiRoute(req, res, url, state) {
       day: { session_count: 0 },
       active_session: null,
     });
+    return true;
+  }
+
+  if (url.pathname === "/api/review/queue") {
+    sendJson(res, {
+      items: [
+        {
+          id: 8101,
+          source_id: "manual:desktop-review",
+          sentence_index: 0,
+          sentence_text: "Desktop Review active time is tracked.",
+          highlighted_items: ["tracked"],
+          difficulty_type: "word",
+          due_at: "2026-08-23T00:00:00.000Z",
+          enrolled_at: "2026-08-22T00:00:00.000Z",
+          is_first_review: false,
+        },
+      ],
+      count: 1,
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/review/stats") {
+    sendJson(res, { total_items: 1, due_items: 1, total_reviews: 0 });
     return true;
   }
 
@@ -362,7 +383,7 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/tts") {
+  if (url.pathname === "/api/speech-synthesis") {
     res.writeHead(200, {
       "Content-Type": "audio/mpeg",
       "Cache-Control": "no-store",
@@ -496,7 +517,7 @@ async function run() {
   try {
     electronApp = await electron.launch({
       args: [
-        "--no-sandbox",
+        ...getElectronTestSandboxArgs(),
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",
@@ -567,6 +588,8 @@ async function run() {
 
         constructor(src) {
           super();
+          window.__podcastTestAudios ??= [];
+          window.__podcastTestAudios.push(this);
           if (src) this.src = src;
         }
 
@@ -635,11 +658,59 @@ async function run() {
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowUp");
+    const isEpisodeAudioPaused = () =>
+      window.evaluate((episodeId) => {
+        const episodeAudio = window.__podcastTestAudios?.find((audio) =>
+          audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+        );
+        return episodeAudio?.paused ?? null;
+      }, podcastEpisodeId);
+    const waitForEpisodeAudioPaused = (paused) =>
+      window.waitForFunction(
+        ({ episodeId, paused }) => {
+          const episodeAudio = window.__podcastTestAudios?.find((audio) =>
+            audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+          );
+          return episodeAudio?.paused === paused;
+        },
+        { episodeId: podcastEpisodeId, paused },
+      );
+    if (await isEpisodeAudioPaused()) {
+      await window.keyboard.press("Space");
+    }
+    await waitForEpisodeAudioPaused(false);
     await window.keyboard.press("Space");
+    await waitForEpisodeAudioPaused(true);
+    await window.keyboard.press("Space");
+    await waitForEpisodeAudioPaused(false);
+
     await window
       .locator('[data-audio-segment-index="0"] span[data-word]')
       .first()
       .waitFor({ state: "visible", timeout: 5000 });
+    const activeTranscriptSegment = window.locator(
+      '[data-audio-segment-active="true"]',
+    );
+    const readActiveSubtitleMetrics = () =>
+      activeTranscriptSegment.evaluate((segment) => {
+        const textContainer =
+          segment.querySelector('[data-audio-segment-text="true"]') ?? segment;
+        const bounds = textContainer.getBoundingClientRect();
+        const style = window.getComputedStyle(textContainer);
+        return {
+          top: bounds.top,
+          width: bounds.width,
+          height: bounds.height,
+          lineHeight: style.lineHeight,
+          wordSpacing: style.wordSpacing,
+          paddingTop: style.paddingTop,
+          paddingBottom: style.paddingBottom,
+          paddingLeft: style.paddingLeft,
+          paddingRight: style.paddingRight,
+        };
+      });
+    const subtitleMetricsBeforeQuickJump = await readActiveSubtitleMetrics();
+
     await window.keyboard.press("Control+Enter");
     await window
       .getByText(/Quick Jump/)
@@ -648,8 +719,51 @@ async function run() {
         state: "visible",
         timeout: 5000,
       });
+    await waitForEpisodeAudioPaused(true);
+    const subtitleMetricsDuringQuickJump = await readActiveSubtitleMetrics();
+    assert.deepEqual(
+      {
+        wordSpacing: subtitleMetricsDuringQuickJump.wordSpacing,
+        paddingBottom: subtitleMetricsDuringQuickJump.paddingBottom,
+        paddingLeft: subtitleMetricsDuringQuickJump.paddingLeft,
+        paddingRight: subtitleMetricsDuringQuickJump.paddingRight,
+      },
+      {
+        wordSpacing: subtitleMetricsBeforeQuickJump.wordSpacing,
+        paddingBottom: subtitleMetricsBeforeQuickJump.paddingBottom,
+        paddingLeft: subtitleMetricsBeforeQuickJump.paddingLeft,
+        paddingRight: subtitleMetricsBeforeQuickJump.paddingRight,
+      },
+      "Quick Jump must preserve horizontal subtitle text metrics",
+    );
+    assert(
+      Number.parseFloat(subtitleMetricsDuringQuickJump.lineHeight) >
+        Number.parseFloat(subtitleMetricsBeforeQuickJump.lineHeight),
+      "Quick Jump must add vertical line spacing for badge lanes",
+    );
+    assert(
+      Number.parseFloat(subtitleMetricsDuringQuickJump.paddingTop) >
+        Number.parseFloat(subtitleMetricsBeforeQuickJump.paddingTop),
+      "Quick Jump must add top clearance for badge lanes",
+    );
+    assert(
+      Math.abs(
+        subtitleMetricsDuringQuickJump.width -
+          subtitleMetricsBeforeQuickJump.width,
+      ) < 1,
+      "Quick Jump must not change subtitle width",
+    );
+    assert(
+      subtitleMetricsDuringQuickJump.height >
+        subtitleMetricsBeforeQuickJump.height,
+      "Quick Jump must expand only the vertical subtitle geometry",
+    );
     await window.keyboard.press("Enter");
+    const wordInspector = window.locator("[data-word-inspector]");
+    await wordInspector.waitFor({ state: "visible", timeout: 5000 });
     await window.keyboard.press("Escape");
+    await wordInspector.waitFor({ state: "hidden", timeout: 5000 });
+    await waitForEpisodeAudioPaused(false);
     await window.getByRole("button", { name: "Focus" }).click();
     await window.keyboard.press("m");
 
@@ -695,7 +809,42 @@ async function run() {
     assert.equal(quickJumpEvent.attributes.key, "Enter");
     assert.equal(quickJumpEvent.attributes.term, "analytics");
 
-    process.stdout.write("Desktop podcast full-player E2E passed.\n");
+    await window.goto(`${baseUrl}/review/sentences`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30_000,
+    });
+    await window
+      .getByText("Desktop Review active time is tracked.", { exact: true })
+      .waitFor({ state: "visible", timeout: 10_000 });
+    await waitForCondition(
+      () =>
+        flattenAnalyticsEvents(state).some(
+          (event) => event.event_name === "review_active_delta",
+        ),
+      "desktop Review heartbeat should emit active time",
+      10_000,
+    );
+
+    const reviewActiveEvent = flattenAnalyticsEvents(state).find(
+      (event) => event.event_name === "review_active_delta",
+    );
+    assert(reviewActiveEvent, "review_active_delta event should be emitted");
+    assert.equal(reviewActiveEvent.event_version, 2);
+    assert.equal(reviewActiveEvent.module, "review");
+    assert.equal(reviewActiveEvent.action, "active_delta");
+    assert.equal(reviewActiveEvent.source, "desktop");
+    assert.equal(reviewActiveEvent.content_id, "8101");
+    assert.equal(reviewActiveEvent.attributes.review_mode, "due");
+    assert.equal(
+      reviewActiveEvent.attributes.timing_authority,
+      "review_active_v2",
+    );
+    assert(reviewActiveEvent.duration_ms > 0);
+    assert(reviewActiveEvent.duration_ms <= 60_000);
+
+    process.stdout.write(
+      "Desktop podcast full-player and Review activity E2E passed.\n",
+    );
   } catch (error) {
     runError = error;
     throw error;

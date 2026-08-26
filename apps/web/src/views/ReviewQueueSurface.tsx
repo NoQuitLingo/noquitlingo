@@ -2,10 +2,13 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { CSSProperties, MouseEvent } from "react";
+import type { SentenceReviewAction } from "@lumoralingo/api";
+import { normalizeStudyHighlights } from "@lumoralingo/shared";
 import {
   ArrowLeft,
   BookOpen,
@@ -29,8 +32,7 @@ export interface ReviewQueueItem {
   difficulty_type: string;
   sentence_text: string;
   highlighted_items?: string[];
-  repetition: number;
-  interval_days: number;
+  is_first_review: boolean;
 }
 
 export interface ReviewContextData {
@@ -58,17 +60,16 @@ export interface ReviewQueueSurfaceProps {
   helpContent?: string;
   isLoadingHelp?: boolean;
   isSubmitting?: boolean;
-  isRandomMode?: boolean;
-  undoMode?: "undo" | "redo" | null;
+  selectedAction?: SentenceReviewAction | null;
   onBack: () => void;
   onPlayAudio: (text: string) => void;
   onToggleContext: () => void;
-  onUndoRedo: () => void;
   onRefreshQueue: () => void;
   onStartRandomReview: () => void;
   onWordClick: (word: string, sentence: string) => void;
   onForgot: () => void;
-  onRate: (quality: number) => void;
+  onAction: (action: SentenceReviewAction) => void;
+  onNext: () => void;
   onHelpResponse: (remembered: boolean) => void;
   onRetryHelp: () => void;
   onSkipHelp: () => void;
@@ -84,21 +85,21 @@ interface HighlightedSentenceProps {
 
 const RATING_OPTIONS = [
   {
-    quality: 1,
+    action: "forgot",
     label: "Forgot",
     icon: RotateCcw,
   },
   {
-    quality: 3,
+    action: "remembered",
     label: "Remembered",
     icon: CheckCircle,
   },
   {
-    quality: 5,
+    action: "easy",
     label: "Easy",
     icon: Zap,
   },
-];
+] as const;
 
 const HighlightedSentence = ({
   text,
@@ -182,17 +183,16 @@ export function ReviewQueueSurface({
   helpContent = "",
   isLoadingHelp = false,
   isSubmitting = false,
-  isRandomMode = false,
-  undoMode = null,
+  selectedAction = null,
   onBack,
   onPlayAudio,
   onToggleContext,
-  onUndoRedo,
   onRefreshQueue,
   onStartRandomReview,
   onWordClick,
   onForgot,
-  onRate,
+  onAction,
+  onNext,
   onHelpResponse,
   onRetryHelp,
   onSkipHelp,
@@ -200,6 +200,10 @@ export function ReviewQueueSurface({
   const [isSentenceOverflowing, setIsSentenceOverflowing] = useState(false);
   const sentenceViewportRef = useRef<HTMLDivElement | null>(null);
   const sentenceContentRef = useRef<HTMLDivElement | null>(null);
+  const reviewTargetSets = useMemo(
+    () => normalizeStudyHighlights(currentItem?.highlighted_items || []),
+    [currentItem?.highlighted_items],
+  );
 
   const resetSentenceViewportScroll = useCallback(() => {
     const viewport = sentenceViewportRef.current;
@@ -390,33 +394,6 @@ export function ReviewQueueSurface({
               </button>
 
               <button
-                onClick={onUndoRedo}
-                disabled={isSubmitting || isRandomMode || !undoMode}
-                className={`
-                  w-7 h-7 md:w-auto md:h-8 md:px-2.5 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
-                  ${
-                    !isRandomMode && undoMode === "redo"
-                      ? "bg-action-primary-bg/10 border-action-primary-bg/30 text-action-primary-bg hover:bg-action-primary-bg/20"
-                      : "bg-surface-card border-border text-text-muted hover:text-text-primary hover:bg-surface-raised"
-                  }
-                  ${isRandomMode || !undoMode ? "opacity-45 cursor-not-allowed hover:text-text-muted hover:bg-surface-card" : ""}
-                `}
-                title={
-                  isRandomMode
-                    ? "Undo unavailable in random mode"
-                    : undoMode
-                      ? undoMode === "undo"
-                        ? "Undo"
-                        : "Redo"
-                      : "Undo unavailable"
-                }
-              >
-                <RotateCcw
-                  className={`w-3 h-3 ${!isRandomMode && undoMode === "redo" ? "scale-x-[-1]" : ""}`}
-                />
-              </button>
-
-              <button
                 onClick={onRefreshQueue}
                 className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised hover:rotate-180 transition-all duration-500"
                 title="Reload Queue"
@@ -474,20 +451,19 @@ export function ReviewQueueSurface({
                   const word = target.dataset?.word;
                   const sentence = target.dataset?.sentence;
                   if (!word) return;
-                  onWordClick(word.toLowerCase(), sentence || currentItem.sentence_text);
+                  onWordClick(
+                    word.toLowerCase(),
+                    sentence || currentItem.sentence_text,
+                  );
                 }}
               >
                 <SentenceBlock
                   text={currentItem.sentence_text}
                   showHighlights={true}
-                  highlightSet={
-                    new Set(
-                      (currentItem.highlighted_items || []).map((item) =>
-                        item.toLowerCase(),
-                      ),
-                    )
-                  }
+                  studyWordSet={reviewTargetSets.studyWordSet}
+                  studyPhraseSet={reviewTargetSets.studyPhraseSet}
                   collocations={collocations}
+                  interactiveLookupScope="highlighted"
                 />
               </div>
             </div>
@@ -495,19 +471,11 @@ export function ReviewQueueSurface({
 
           <div className="px-6 py-3 border-t border-border/60 bg-surface-card/90 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-widest text-text-muted">
-              {currentItem.repetition > 0 ? (
-                <>
-                  <span className="whitespace-nowrap">
-                    Rep: {currentItem.repetition}
-                  </span>
-                  <span className="w-1 h-1 rounded-full bg-text-muted/40 hidden sm:block" />
-                  <span className="whitespace-nowrap">
-                    Int: {Math.round(currentItem.interval_days)}d
-                  </span>
-                </>
-              ) : (
-                <span>First Review</span>
-              )}
+              <span>
+                {currentItem.is_first_review
+                  ? "First Review"
+                  : "Scheduled Review"}
+              </span>
             </div>
           </div>
         </div>
@@ -531,7 +499,7 @@ export function ReviewQueueSurface({
                 className="flex items-center gap-2 px-4 py-2 text-text-muted hover:text-text-secondary transition-colors text-xs font-mono uppercase tracking-widest group"
               >
                 <SkipForward className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
-                <span>Skip for now</span>
+                <span>Continue</span>
               </button>
             </div>
           </div>
@@ -541,16 +509,16 @@ export function ReviewQueueSurface({
               {RATING_OPTIONS.map((option) => {
                 const Icon = option.icon;
                 const handleClick =
-                  option.quality === 1
+                  option.action === "forgot"
                     ? onForgot
-                    : () => onRate(option.quality);
+                    : () => onAction(option.action);
 
                 let toneStyles = "";
 
-                if (option.quality === 1) {
+                if (option.action === "forgot") {
                   toneStyles =
                     "border-status-error-fg/35 text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/12";
-                } else if (option.quality === 3) {
+                } else if (option.action === "remembered") {
                   toneStyles =
                     "border-action-primary-bg/35 text-action-primary-bg bg-action-primary-bg/5 hover:bg-action-primary-bg/12";
                 } else {
@@ -560,13 +528,18 @@ export function ReviewQueueSurface({
 
                 return (
                   <button
-                    key={option.quality}
+                    key={option.action}
                     onClick={handleClick}
-                    disabled={isSubmitting}
+                    disabled={
+                      isSubmitting ||
+                      (selectedAction === "forgot" &&
+                        option.action !== "forgot")
+                    }
                     className={`
                       group inline-flex min-h-[48px] md:min-h-[60px] items-center justify-center gap-1.5 md:gap-2 rounded-lg md:rounded-xl
                       border px-2 py-2 text-[10px] md:text-sm font-bold uppercase tracking-wide transition-all duration-200
                       active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${toneStyles}
+                      ${selectedAction === option.action ? "ring-2 ring-offset-2 ring-offset-surface-card ring-current" : ""}
                     `}
                   >
                     {isSubmitting ? (
@@ -581,6 +554,17 @@ export function ReviewQueueSurface({
                 );
               })}
             </div>
+            {selectedAction ? (
+              <button
+                type="button"
+                onClick={onNext}
+                disabled={isSubmitting}
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-bold uppercase tracking-wide text-text-inverse transition hover:bg-action-primary-bg/90 disabled:opacity-50"
+              >
+                <span>Next</span>
+                <SkipForward className="h-4 w-4" />
+              </button>
+            ) : null}
           </div>
         )}
       </div>

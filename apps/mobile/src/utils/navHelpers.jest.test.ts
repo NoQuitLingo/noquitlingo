@@ -5,15 +5,10 @@ jest.mock("../lib/platform-init", () => ({
 import { isProtectedAssetUrl } from "./navHelpers";
 
 describe("isProtectedAssetUrl under Jest", () => {
-  it("treats content assets and cover asset thumbnails as protected", () => {
+  it("treats content assets as protected", () => {
     expect(isProtectedAssetUrl("https://api.test/api/content/asset?path=cover")).toBe(
       true,
     );
-    expect(
-      isProtectedAssetUrl(
-        "https://api.test/api/content/cover-asset?cover_id=abc&variant=thumb&v=v1",
-      ),
-    ).toBe(true);
   });
 
   it("does not mark public podcast artwork routes as protected", () => {

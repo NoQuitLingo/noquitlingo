@@ -1,11 +1,8 @@
-import base64
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
-from types import SimpleNamespace
 
 import pytest
-from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.dialects import postgresql
 
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
@@ -14,20 +11,27 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import (
     ContentIndexState,
     ContentSource,
-    DownloadRecord,
-    SourceItem,
+    SourceItem as OrmSourceItem,
     UserLibraryCollection,
 )
-from app.services.content.reading import remote_reading_cover_cache_service
-from app.services.content.subscription import source_summary_service
-from app.services.content.subscription import source_subscription_service
+from app.services.content.subscription import (
+    library_collection_intent_service,
+    library_collection_service,
+    source_subscription_service,
+    source_summary_service,
+)
 from app.services.content.reading import visual_reading_library_service
 
 
-def _data_image_uri(color: str = "blue") -> str:
-    output = BytesIO()
-    Image.new("RGB", (800, 1200), color).save(output, format="JPEG")
-    return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+def SourceItem(*args, **kwargs):
+    detail = dict(kwargs.get("detail_json") or {})
+    if kwargs.get("item_type") == "book":
+        source_format = str(detail.get("source_format") or "epub").lower()
+        detail.setdefault("source_format", source_format)
+        if source_format != "plain_text":
+            detail.setdefault("local_book_id", str(kwargs.get("item_id") or "book"))
+    kwargs["detail_json"] = detail
+    return OrmSourceItem(*args, **kwargs)
 
 
 class _FakeSessionContext:
@@ -122,7 +126,7 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
     assert swr.refresh_calls == [
         (
-            "content:source-summary:local-reading-v1:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
+            "content:source-summary:instance-reading-v3:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
             30,
             900,
         )
@@ -149,7 +153,7 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
             collections={
                 "reading": SourceCollectionSummary(count=len(build_calls)),
             }
-            )
+        )
 
     monkeypatch.setattr(source_summary_service, "cache_service", fake_cache)
     monkeypatch.setattr(source_summary_service, "swr_cache", swr)
@@ -160,7 +164,9 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     )
 
     request_db = object()
-    first = await source_summary_service.get_content_source_summary(request_db, user_id="u1")
+    first = await source_summary_service.get_content_source_summary(
+        request_db, user_id="u1"
+    )
     second = await source_summary_service.get_content_source_summary(
         object(), user_id="u1"
     )
@@ -169,12 +175,12 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
-        "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
         (
-            "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+            "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
             30,
             900,
         )
@@ -199,7 +205,9 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     async def fake_build(db, *, user_id, preview_limit=3, collection=None):
         build_calls.append((user_id, preview_limit, collection))
         return ContentSourceSummaryResponse(
-            collections={"visual-reading": SourceCollectionSummary(count=len(build_calls))}
+            collections={
+                "visual-reading": SourceCollectionSummary(count=len(build_calls))
+            }
         )
 
     state = ContentIndexState(scope="visual-reading", generation=1, status="idle")
@@ -207,7 +215,9 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     await db_session.flush()
     monkeypatch.setattr(source_summary_service, "cache_service", FakeCacheService())
     monkeypatch.setattr(source_summary_service, "swr_cache", swr)
-    monkeypatch.setattr(source_summary_service, "_build_content_source_summary", fake_build)
+    monkeypatch.setattr(
+        source_summary_service, "_build_content_source_summary", fake_build
+    )
 
     first = await source_summary_service.get_content_source_summary(
         db_session,
@@ -225,13 +235,15 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
     assert swr.get_calls == [
-        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:1,reading:0:preview:3:collection:visual-reading",
-        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:2,reading:0:preview:3:collection:visual-reading",
+        "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
+        "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
     ]
 
 
 def _boom(*_args, **_kwargs):
-    raise AssertionError("provider-backed visual catalog must not run in source summary")
+    raise AssertionError(
+        "provider-backed visual catalog must not run in source summary"
+    )
 
 
 @pytest.mark.asyncio
@@ -249,7 +261,7 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     audiobook_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
         status="active",
     )
@@ -278,6 +290,10 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         item_type="audiobook_book",
         status="active",
         cover_url="/audio.jpg",
+        detail_json={
+            "canonical_id": "urn:uuid:summary-audio",
+            "track_count": 2,
+        },
     )
     comic_item = SourceItem(
         source_db_id=visual_source.id,
@@ -305,10 +321,63 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     assert response.collections["reading"].count == 1
     assert response.collections["reading"].previews[0].title == "Summary Reading"
     assert response.collections["audiobook"].count == 1
-    assert response.collections["audiobook"].previews[0].cover_url == "/audio.jpg"
+    audiobook_preview = response.collections["audiobook"].previews[0]
+    assert audiobook_preview.cover_url == "/audio.jpg"
+    assert audiobook_preview.canonical_id == "urn:uuid:summary-audio"
+    assert audiobook_preview.track_count == 2
+    assert audiobook_preview.stat == "2 tracks"
     assert response.collections["visual-reading"].count == 1
     assert response.collections["visual-reading"].previews[0].title == "Summary Comic"
     assert response.collections["visual-reading"].previews[0].stat == "9 pages"
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_marks_blocked_epub_migration_as_problem(
+    db_session,
+):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=reading_source.id,
+            item_id="blocked-book",
+            title="Blocked Book",
+            item_type="book",
+            status="active",
+            capabilities_json={"reading": "native", "sentence_study": "native"},
+            detail_json={
+                "source_format": "epub",
+                "index_status": "migration_blocked",
+                "index_error": "EPUB reference migration cannot commit",
+            },
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=3,
+        collection="reading",
+    )
+
+    assert response.collections["reading"].count == 1
+    preview = response.collections["reading"].previews[0]
+    assert preview.title == "Blocked Book"
+    assert preview.is_problem is True
+    assert preview.stat == "Learning migration"
+    assert preview.problem_label == "Learning migration"
+    assert preview.problem_detail == (
+        "Saved reading and review positions are being migrated. "
+        "Your learning data is preserved; try this book again after indexing finishes."
+    )
 
 
 @pytest.mark.asyncio
@@ -360,7 +429,7 @@ async def test_content_source_summary_does_not_sort_all_source_items(
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_session):
+async def test_content_source_summary_counts_local_pdf_as_reading(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -394,15 +463,24 @@ async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_sess
         preview_limit=10,
     )
 
-    assert response.collections["reading"].count == 0
-    assert response.collections["reading"].previews == []
-    assert response.collections["visual-reading"].count == 1
-    preview = response.collections["visual-reading"].previews[0]
+    assert response.collections["reading"].count == 1
+    assert response.collections["visual-reading"].count == 0
+    assert response.collections["visual-reading"].previews == []
+    preview = response.collections["reading"].previews[0]
     assert preview.id == "pdf:local-pdf-id:0"
     assert preview.source_type == "pdf"
     assert preview.item_id == "local-pdf-id"
     assert preview.title == "Local PDF"
     assert preview.stat == "12 pages"
+
+    reading_only = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=10,
+        collection="reading",
+    )
+    assert reading_only.collections["reading"].count == 1
+    assert reading_only.collections["reading"].previews[0].source_type == "pdf"
 
     visual_only = await source_summary_service._build_content_source_summary(
         db_session,
@@ -410,8 +488,8 @@ async def test_content_source_summary_counts_local_pdf_as_visual_reading(db_sess
         preview_limit=10,
         collection="visual-reading",
     )
-    assert visual_only.collections["visual-reading"].count == 1
-    assert visual_only.collections["visual-reading"].previews[0].source_type == "pdf"
+    assert visual_only.collections["visual-reading"].count == 0
+    assert visual_only.collections["visual-reading"].previews == []
 
 
 @pytest.mark.asyncio
@@ -446,11 +524,11 @@ async def test_content_source_summary_excludes_failed_pdf_from_home_summary(db_s
         db_session,
         user_id="u1",
         preview_limit=10,
-        collection="visual-reading",
+        collection="reading",
     )
 
-    assert response.collections["visual-reading"].count == 0
-    assert response.collections["visual-reading"].previews == []
+    assert response.collections["reading"].count == 0
+    assert response.collections["reading"].previews == []
 
 
 @pytest.mark.asyncio
@@ -500,7 +578,9 @@ async def test_content_source_summary_marks_visual_reading_problem_preview(db_se
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_can_build_one_collection_only(db_session, monkeypatch):
+async def test_content_source_summary_can_build_one_collection_only(
+    db_session, monkeypatch
+):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -511,7 +591,7 @@ async def test_content_source_summary_can_build_one_collection_only(db_session, 
     audiobook_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
         status="active",
     )
@@ -552,7 +632,7 @@ async def test_content_source_summary_omits_remote_audiobook_sources(db_session)
     local_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local"},
         status="active",
     )
@@ -628,19 +708,13 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
         title="The_Economist_2026-02-28",
         item_type="book",
         status="active",
+        detail_json={
+            "local_book_id": "local-book-cf6022eb1a7d0f9a",
+            "source_format": "epub",
+        },
         capabilities_json={"reading": "native"},
     )
     db_session.add_all([remote_item, local_item])
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="u1",
-            source_db_id=remote_source.id,
-            item_db_id=remote_item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
 
     response = await source_summary_service._build_content_source_summary(
@@ -656,7 +730,9 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_excludes_failed_local_conversion_preview(db_session):
+async def test_content_source_summary_excludes_failed_local_conversion_preview(
+    db_session,
+):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -718,7 +794,10 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
                 status="active",
                 created_at=base_time + timedelta(days=3),
                 detail_json={"index_status": "failed"},
-                capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+                capabilities_json={
+                    "reading": "derivable",
+                    "sentence_study": "derivable",
+                },
             ),
             SourceItem(
                 source_db_id=local_source.id,
@@ -767,6 +846,177 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
     ]
 
 
+def test_local_source_library_query_literals_static_shelf_index_predicates():
+    source = ContentSource(
+        id=2,
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        status="active",
+    )
+    conditions = source_summary_service._source_item_page_conditions(
+        source=source,
+        item_id=None,
+        collection=None,
+        library_kind=None,
+    )
+    statement = (
+        select(OrmSourceItem.id)
+        .where(*conditions)
+        .order_by(*source_summary_service._source_item_order_by())
+        .limit(36)
+    )
+
+    compiled = statement.compile(
+        dialect=postgresql.dialect(),
+        compile_kwargs={"render_postcompile": True},
+    )
+    sql = str(compiled)
+
+    assert "source_items.status = 'active'" in sql
+    assert "source_items.item_type = 'book'" in sql
+    assert "source_items.detail_json ->> 'local_book_id'" in sql
+    assert "source_items.detail_json ->> 'source_format'" in sql
+    assert "source_items.detail_json ->> 'index_status'" in sql
+    assert "source_items.detail_json ->> 'index_error'" in sql
+    assert set(compiled.params.values()) <= {2, 36}
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_filters_an_exact_item_id(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="first-book",
+                title="First Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="target:book",
+                title="Target Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        item_id="target:book",
+        items_limit=1,
+        include_collections=False,
+    )
+
+    source = response.sources[0]
+    assert [item.item_id for item in source.items] == ["target:book"]
+    assert source.item_count == 1
+    assert source.has_more_items is False
+    assert source.library_collections == []
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_searches_full_shelf_before_paginating(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="unrelated-newest",
+                title="Unrelated Newest",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=4),
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-101-alpha",
+                title="Course 101 Alpha",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=3),
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-notes",
+                title="Course Notes",
+                summary="Course 101 Beta",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=2),
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="folder-match",
+                title="Folder Match",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=1),
+                detail_json={
+                    "library_rel_path": "archive/course-101/folder-match.epub",
+                },
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    first_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        search_query="course 101",
+        items_limit=2,
+    )
+    second_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        search_query="course 101",
+        items_limit=2,
+        items_offset=2,
+    )
+
+    assert [item.item_id for item in first_page.sources[0].items] == [
+        "course-101-alpha",
+        "course-notes",
+    ]
+    assert first_page.sources[0].item_count == 3
+    assert first_page.sources[0].has_more_items is True
+    assert [item.item_id for item in second_page.sources[0].items] == [
+        "folder-match",
+    ]
+    assert second_page.sources[0].has_more_items is False
+
+
 @pytest.mark.asyncio
 async def test_local_source_library_pages_by_client_shelf_status_rank(db_session):
     local_source = ContentSource(
@@ -789,7 +1039,10 @@ async def test_local_source_library_pages_by_client_shelf_status_rank(db_session
                 status="active",
                 created_at=base_time + timedelta(days=6),
                 detail_json={"index_status": "failed", "index_error": "DRMError"},
-                capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+                capabilities_json={
+                    "reading": "derivable",
+                    "sentence_study": "derivable",
+                },
             ),
             SourceItem(
                 source_db_id=local_source.id,
@@ -799,7 +1052,10 @@ async def test_local_source_library_pages_by_client_shelf_status_rank(db_session
                 status="active",
                 created_at=base_time + timedelta(days=5),
                 detail_json={"index_status": "pending_materialization"},
-                capabilities_json={"reading": "unsupported", "sentence_study": "unsupported"},
+                capabilities_json={
+                    "reading": "unsupported",
+                    "sentence_study": "unsupported",
+                },
             ),
             SourceItem(
                 source_db_id=local_source.id,
@@ -879,8 +1135,7 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
             item_type="book",
             status="active",
             cover_url=(
-                "/api/content/asset?source_id=local-book:local-book-thumb:0"
-                "&path=cover"
+                "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover"
             ),
             detail_json={
                 "local_book_id": "local-book-thumb",
@@ -954,7 +1209,9 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
         user_id="default_user",
     )
 
-    assert [source.source_id for source in response.sources] == ["builtin:reading:local"]
+    assert [source.source_id for source in response.sources] == [
+        "builtin:reading:local"
+    ]
     assert response.sources[0].items[0].item_db_id == local_item.id
     assert response.sources[0].items[0].item_id == "local-book"
     assert response.sources[0].items[0].mode_capabilities == {
@@ -1018,12 +1275,16 @@ async def test_local_source_library_keeps_local_pdfs_in_reading_shelf(db_session
         "local-pdf",
         "local-epub",
     ]
-    assert [collection.item_count for collection in reading_source.library_collections] == [2]
+    assert [
+        collection.item_count for collection in reading_source.library_collections
+    ] == [2]
     collection_source_ids = [
         source_id
         for source_id in (
             await db_session.execute(select(UserLibraryCollection.source_id))
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     ]
     assert sorted(collection_source_ids) == ["builtin:reading:local"]
 
@@ -1070,7 +1331,9 @@ async def test_local_source_library_can_page_source_items(db_session):
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_pages_by_created_order_not_updated_order(db_session):
+async def test_local_source_library_pages_by_created_order_not_updated_order(
+    db_session,
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1168,7 +1431,228 @@ async def test_local_source_library_can_return_counts_without_items(db_session):
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_metadata_count_includes_items_without_folder(db_session):
+async def test_local_source_library_can_skip_collection_metadata(
+    db_session, monkeypatch
+):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=local_source.id,
+            item_id="paged-book",
+            title="Paged Book",
+            item_type="book",
+            status="active",
+            detail_json={
+                "local_book_id": "paged-book",
+                "source_format": "epub",
+                "index_status": "indexed",
+            },
+            capabilities_json={"reading": "native"},
+        )
+    )
+    await db_session.flush()
+
+    async def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("collection metadata should be skipped")
+
+    monkeypatch.setattr(
+        library_collection_intent_service,
+        "sync_pending_classification_state",
+        fail_if_called,
+    )
+    monkeypatch.setattr(
+        library_collection_service,
+        "ensure_source_library_collections",
+        fail_if_called,
+    )
+
+    response = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=36,
+        include_collections=False,
+    )
+
+    source = response.sources[0]
+    assert source.library_collections == []
+    assert source.classification_status is None
+    assert source.item_count == 1
+    assert [item.item_id for item in source.items] == ["paged-book"]
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_metadata_does_not_hydrate_item_payloads(
+    db_session,
+):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"large-book-{index}",
+                title=f"Large Book {index}",
+                item_type="book",
+                status="active",
+                detail_json={"unused_payload": "x" * 20_000},
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(12)
+        ]
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+
+    loaded_item_ids: list[int] = []
+
+    def record_load(item, _context):
+        loaded_item_ids.append(item.id)
+
+    event.listen(OrmSourceItem, "load", record_load)
+    try:
+        response = await source_summary_service.get_local_source_library(
+            db_session,
+            user_id="default_user",
+            source_id="builtin:reading:local",
+            items_limit=0,
+        )
+    finally:
+        event.remove(OrmSourceItem, "load", record_load)
+
+    assert response.sources[0].item_count == 12
+    assert response.sources[0].items == []
+    assert loaded_item_ids == []
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_hydrates_only_requested_page(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"page-book-{index}",
+                title=f"Page Book {index}",
+                item_type="book",
+                status="active",
+                detail_json={"unused_payload": "x" * 20_000},
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(20)
+        ]
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+
+    loaded_item_ids: list[int] = []
+
+    def record_load(item, _context):
+        loaded_item_ids.append(item.id)
+
+    event.listen(OrmSourceItem, "load", record_load)
+    try:
+        response = await source_summary_service.get_local_source_library(
+            db_session,
+            user_id="default_user",
+            source_id="builtin:reading:local",
+            items_limit=3,
+            items_offset=4,
+        )
+    finally:
+        event.remove(OrmSourceItem, "load", record_load)
+
+    page_item_ids = [item.item_db_id for item in response.sources[0].items]
+    assert response.sources[0].item_count == 20
+    assert len(page_item_ids) == 3
+    assert set(loaded_item_ids) == set(page_item_ids)
+    assert len(loaded_item_ids) == 3
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_search_hydrates_only_matching_page(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"search-book-{index}",
+                title=(
+                    f"Course 101 Volume {index}"
+                    if index % 2 == 0
+                    else f"Unrelated Volume {index}"
+                ),
+                item_type="book",
+                status="active",
+                detail_json={"unused_payload": "x" * 20_000},
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(20)
+        ]
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+
+    loaded_item_ids: list[int] = []
+
+    def record_load(item, _context):
+        loaded_item_ids.append(item.id)
+
+    event.listen(OrmSourceItem, "load", record_load)
+    try:
+        response = await source_summary_service.get_local_source_library(
+            db_session,
+            user_id="default_user",
+            source_id="builtin:reading:local",
+            search_query="course 101",
+            items_limit=2,
+        )
+    finally:
+        event.remove(OrmSourceItem, "load", record_load)
+
+    page = response.sources[0]
+    page_item_ids = [item.item_db_id for item in page.items]
+    assert page.item_count == 10
+    assert len(page_item_ids) == 2
+    assert set(loaded_item_ids) == set(page_item_ids)
+    assert len(loaded_item_ids) == 2
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_metadata_count_includes_items_without_folder(
+    db_session,
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1317,9 +1801,7 @@ async def test_local_source_library_filters_non_mode_capability_flags(db_session
         user_id="default_user",
     )
 
-    assert response.sources[0].items[0].mode_capabilities == {
-        "reading": "unsupported"
-    }
+    assert response.sources[0].items[0].mode_capabilities == {"reading": "unsupported"}
 
 
 @pytest.mark.asyncio
@@ -1342,7 +1824,7 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
         item_type="book",
         status="active",
         cover_url="data:image/jpeg;base64,abc",
-        detail_json={},
+        detail_json={"local_book_id": "remote-inline", "source_format": "epub"},
         capabilities_json={"reading": "native"},
     )
     db_session.add(item)
@@ -1361,47 +1843,68 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
-    db_session, monkeypatch, tmp_path
-):
-    monkeypatch.setattr(
-        remote_reading_cover_cache_service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
-    reading_source = ContentSource(
+async def test_source_summary_and_shelf_share_files_but_hide_plain_text(db_session):
+    source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
-        title="Local EPUB Library",
+        title="Local Books",
         detail_json={"provider": "builtin_local"},
         status="active",
     )
-    db_session.add(reading_source)
+    db_session.add(source)
     await db_session.flush()
-    item = SourceItem(
-        source_db_id=reading_source.id,
-        item_id="remote-inline-backfill.epub",
-        title="Remote Inline Cover Backfill",
+    shared_book = SourceItem(
+        source_db_id=source.id,
+        item_id="shared-book",
+        title="Shared Book",
         item_type="book",
         status="active",
-        cover_url=_data_image_uri(),
-        detail_json={},
         capabilities_json={"reading": "native"},
+        detail_json={
+            "local_book_id": "shared-book",
+            "owner_user_id": "owner-user",
+            "source_format": "epub",
+        },
     )
-    db_session.add(item)
+    private_text = SourceItem(
+        source_db_id=source.id,
+        item_id="private-notes",
+        title="Private Notes",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+    )
+    db_session.add_all([shared_book, private_text])
     await db_session.flush()
 
-    response = await source_summary_service._build_content_source_summary(
+    owner_summary = await source_summary_service._build_content_source_summary(
         db_session,
-        user_id="u_inline_backfill",
+        user_id="owner-user",
         preview_limit=10,
         collection="reading",
     )
+    other_summary = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="other-user",
+        preview_limit=10,
+        collection="reading",
+    )
+    owner_shelf = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="owner-user",
+    )
+    other_shelf = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="other-user",
+    )
 
-    preview = response.collections["reading"].previews[0]
-    assert preview.cover_url is None
-    assert preview.thumbnail_url.startswith("/api/content/cover-asset?")
-    assert "data:image" not in response.model_dump_json()
-    assert item.cover_url is None
-    assert item.detail_json["cover"]["thumbnail_mime"] == "image/webp"
-    assert "original_cover_url" not in item.detail_json
+    assert owner_summary.collections["reading"].count == 1
+    assert other_summary.collections["reading"].count == 1
+    assert owner_summary.collections["reading"].previews[0].item_id == "shared-book"
+    assert other_summary.collections["reading"].previews[0].item_id == "shared-book"
+    assert [item.item_id for item in owner_shelf.sources[0].items] == ["shared-book"]
+    assert [item.item_id for item in other_shelf.sources[0].items] == ["shared-book"]

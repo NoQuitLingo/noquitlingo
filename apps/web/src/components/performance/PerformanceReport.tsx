@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   Clock,
   BookOpen,
   FileText,
-  Brain,
   AlertTriangle,
-  RefreshCw,
   Target,
   Download,
 } from "lucide-react";
@@ -21,13 +18,22 @@ import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
 import PerformanceReportSkeleton from "./PerformanceReportSkeleton";
 import { formatDuration, formatWordCount } from "./utils";
-import { selectLearningActivityDailyData } from "./learningActivityData";
+import {
+  buildLearningTrendsCsv,
+  selectLearningActivityDailyData,
+} from "./learningActivityData";
 
 import { apiGet } from "../../api/auth";
 import AppTopNav from "../layout/AppTopNav";
 
 interface StudyTimeSummary {
   total_minutes: number;
+  breakdown?: {
+    youtube?: number;
+    sentence_review?: number;
+    article_review?: number;
+    review?: number;
+  };
 }
 
 interface DailyStudyEntry {
@@ -38,8 +44,11 @@ interface DailyStudyEntry {
   total: number;
   reading: number;
   visual_reading?: number;
+  youtube?: number;
   sentence_study: number;
   voice: number;
+  sentence_review?: number;
+  article_review?: number;
   review?: number;
   podcast?: number;
   podcast_normal?: number;
@@ -86,7 +95,6 @@ interface PerformanceData {
  * Combines: Study Time, Reading Stats, and Sentence Study Profile
  */
 const PerformanceReport = () => {
-  const navigate = useNavigate();
   const [data, setData] = useState<PerformanceData | null>(null);
   const [profile, setProfile] = useState<SentenceProfile | null>(null);
   const [studyTimeDetail, setStudyTimeDetail] =
@@ -95,8 +103,7 @@ const PerformanceReport = () => {
     [],
   );
   const [loading, setLoading] = useState(true);
-  const [granularity, setGranularity] =
-    useState<PerformanceGranularity>("day");
+  const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
   const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -185,25 +192,6 @@ const PerformanceReport = () => {
                   </button>
                 ))}
               </div>
-              {/* Debug Links */}
-              {import.meta.env.DEV ? (
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => navigate("/debug/review-schedule")}
-                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-action-primary-bg"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    Algo
-                  </button>
-                  <button
-                    onClick={() => navigate("/debug/memory-curve")}
-                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-status-info-fg"
-                  >
-                    <Brain className="w-3 h-3" />
-                    Curve
-                  </button>
-                </div>
-              ) : null}
             </div>
           </header>
           {loading ? (
@@ -223,7 +211,10 @@ const PerformanceReport = () => {
               {/* KPI Cards Row */}
               <div className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
                 {/* Study Time Card */}
-                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
+                <div
+                  data-testid="stats-kpi-card"
+                  className="relative flex items-center min-w-0 gap-2 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6"
+                >
                   <Clock
                     className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
@@ -239,7 +230,10 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Reading Words Card */}
-                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
+                <div
+                  data-testid="stats-kpi-card"
+                  className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6"
+                >
                   <BookOpen
                     className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
@@ -255,7 +249,10 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Articles Count Card */}
-                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
+                <div
+                  data-testid="stats-kpi-card"
+                  className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6"
+                >
                   <FileText
                     className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
@@ -271,14 +268,20 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Clear Rate Card */}
-                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
+                <div
+                  data-testid="stats-kpi-card"
+                  className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6"
+                >
                   <Target
                     className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+                      {profile
+                        ? Math.round((profile.clear_rate || 0) * 100)
+                        : 0}
+                      %
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       Clear Rate
@@ -295,33 +298,9 @@ const PerformanceReport = () => {
                       aria-label="Export Learning Trends"
                       title="Export Learning Trends"
                       onClick={() => {
-                        const data = studyTimeDetail?.daily || [];
-                        const headers = [
-                          "Period",
-                          "Total (min)",
-                          "Reading (min)",
-                          "Visual Reading (min)",
-                          "Sentence (min)",
-                          "Voice (min)",
-                          "Review (min)",
-                          "Podcast Normal (min)",
-                          "Podcast Intensive (min)",
-                        ];
-                        const rows = data.map((d) => [
-                          d.label || d.date,
-                          Math.round(d.total / 60),
-                          Math.round(d.reading / 60),
-                          Math.round((d.visual_reading || 0) / 60),
-                          Math.round(d.sentence_study / 60),
-                          Math.round(d.voice / 60),
-                          Math.round((d.review || 0) / 60),
-                          Math.round(((d.podcast_normal ?? d.podcast) || 0) / 60),
-                          Math.round((d.podcast_intensive || 0) / 60),
-                        ]);
-                        const csv = [
-                          headers.join(","),
-                          ...rows.map((r) => r.join(",")),
-                        ].join("\n");
+                        const csv = buildLearningTrendsCsv(
+                          studyTimeDetail?.daily || [],
+                        );
                         const blob = new Blob([csv], { type: "text/csv" });
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");

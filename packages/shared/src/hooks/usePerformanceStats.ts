@@ -4,9 +4,17 @@ import type { PerformanceGranularity } from "../utils/performanceGranularity";
 
 export interface PerformanceData {
   study_time: {
+    total_seconds?: number;
     total_minutes: number;
     daily_avg: number;
     history: Record<string, number>;
+    breakdown?: {
+      youtube?: number;
+      sentence_review?: number;
+      article_review?: number;
+      review?: number;
+      [key: string]: number | undefined;
+    };
   };
   reading_stats: {
     total_words: number;
@@ -16,11 +24,6 @@ export interface PerformanceData {
       visual_reading_pages?: number;
       visual_reading_sources?: number;
     };
-  };
-  memory_curve: {
-    actual: { day: number; retention: number | null }[];
-    ebbinghaus: { day: number; retention: number }[];
-    total_words_analyzed: number;
   };
 }
 
@@ -33,13 +36,8 @@ export interface ProfileData {
   grammar_gap_count: number;
   meaning_gap_count: number;
   collocation_gap_count: number;
-  recommendation: string;
+  recommendation: string | null;
   insights: string[];
-  words_to_review: Array<{
-    word: string;
-    difficulty_score: number;
-    exposure_count: number;
-  }>;
 }
 
 export function usePerformanceStats(

@@ -39,6 +39,20 @@ interface ReaderCollocationLoadingOptions {
   restorePhase: ReaderRestorePhase;
 }
 
+interface ReaderInitialRestoreDecisionOptions {
+  hasAppliedResume: boolean;
+  provisionalSentenceIndex: number | null;
+  readerBootstrapReady: boolean;
+  resumeSentenceIndex: number | null;
+}
+
+export type ReaderInitialRestoreDecision =
+  | "none"
+  | "wait-for-bootstrap"
+  | "restore-provisional"
+  | "commit-provisional"
+  | "restore-final";
+
 interface ReaderRichSentenceWindowOptions {
   isExpanded: boolean;
   resumeSentenceIndex: number | null;
@@ -143,7 +157,10 @@ export const getInitialReaderCollocationSentences = (
   resumeAnchor: ReaderResumeAnchor | null,
 ): string[] => {
   if (resumeAnchor?.kind === "sentence") {
-    return getReaderCollocationSentencesAroundIndex(sentences, resumeAnchor.index);
+    return getReaderCollocationSentencesAroundIndex(
+      sentences,
+      resumeAnchor.index,
+    );
   }
 
   if (resumeAnchor?.kind === "page") {
@@ -182,6 +199,27 @@ export const getReaderRichSentenceWindow = ({
   };
 };
 
+export const getReaderInitialRestoreDecision = ({
+  hasAppliedResume,
+  provisionalSentenceIndex,
+  readerBootstrapReady,
+  resumeSentenceIndex,
+}: ReaderInitialRestoreDecisionOptions): ReaderInitialRestoreDecision => {
+  const normalizedResume = normalizeSentenceIndex(resumeSentenceIndex);
+  if (normalizedResume === null || hasAppliedResume) {
+    return "none";
+  }
+
+  const normalizedProvisional = normalizeSentenceIndex(
+    provisionalSentenceIndex,
+  );
+  if (normalizedProvisional === normalizedResume) {
+    return readerBootstrapReady ? "commit-provisional" : "wait-for-bootstrap";
+  }
+
+  return readerBootstrapReady ? "restore-final" : "restore-provisional";
+};
+
 export const canStartReaderCollocationLoading = ({
   readerBootstrapReady,
   resumeAnchor,
@@ -201,6 +239,21 @@ export const canStartReaderCollocationLoading = ({
 export const shouldSuppressAnchorReportForRestore = (
   phase: ReaderRestorePhase,
 ): boolean => phase === "restorePending" || phase === "restoring";
+
+export const shouldSuppressReaderProgressReport = ({
+  hasPendingInitialRestore,
+  restorePhase,
+  resumeRequestKey,
+  userOwnedResumeRequestKey,
+}: {
+  hasPendingInitialRestore: boolean;
+  restorePhase: ReaderRestorePhase;
+  resumeRequestKey: string | null;
+  userOwnedResumeRequestKey: string | null;
+}): boolean =>
+  shouldSuppressAnchorReportForRestore(restorePhase) ||
+  hasPendingInitialRestore ||
+  Boolean(resumeRequestKey && userOwnedResumeRequestKey !== resumeRequestKey);
 
 export const scheduleReaderRestoreSettled = (
   onSettled: () => void,

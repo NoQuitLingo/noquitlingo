@@ -16,6 +16,11 @@ export function sliceBlocksForVisibleCount(
       globalSentenceIndex += paragraphLength;
 
       if (paragraphLength === 0) {
+        // Preformatted and other presentation-only blocks intentionally have
+        // no learning-sentence anchors, but they are still reading content.
+        if (block.text && safeVisibleCount >= globalSentenceIndex) {
+          visibleBlocks.push(block);
+        }
         continue;
       }
 

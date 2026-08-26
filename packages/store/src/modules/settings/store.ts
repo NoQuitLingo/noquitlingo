@@ -3,6 +3,32 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
 import type { SettingsState } from "./types";
 
+const SETTINGS_PERSIST_VERSION = 1;
+const DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10;
+
+function normalizeContextualLookupMaxTurns(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS;
+  }
+  return Math.min(10, Math.max(1, Math.floor(value)));
+}
+
+export function stripDeprecatedPodcastSubtitleOffset(
+  persistedState: unknown,
+): Record<string, unknown> {
+  if (!persistedState || typeof persistedState !== "object") {
+    return {};
+  }
+  const supportedState = {
+    ...(persistedState as Record<string, unknown>),
+  };
+  delete supportedState.podcastSubtitleOffsetSeconds;
+  delete supportedState.setPodcastSubtitleOffsetSeconds;
+  delete supportedState.autoAddLookupToReview;
+  delete supportedState.setAutoAddLookupToReview;
+  return supportedState;
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -16,20 +42,19 @@ export const useSettingsStore = create<SettingsState>()(
       notificationsEnabled: false,
       reminderTime: "20:00",
       autoPronounce: true,
-      autoAddLookupToReview: true,
       markerModePrefetchExplanation: true,
       collocationDisplayLevel: "core",
       focusListeningQuickMarkEnabled: true,
       focusListeningTranscriptRevealOnDemand: true,
       activeWordbookWords: [],
       activeWordbookPhrases: [],
-      podcastSubtitleOffsetSeconds: 0,
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
       backendOverrideEnabled: false,
       backendBaseUrl: "",
       realtimeCaptionProvider: "",
       enabledDictionarySourceIds: [],
+      contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
       lastReviewMode: null,
       setTheme: (theme) => set({ theme }),
@@ -46,8 +71,6 @@ export const useSettingsStore = create<SettingsState>()(
         set({ notificationsEnabled }),
       setReminderTime: (reminderTime) => set({ reminderTime }),
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
-      setAutoAddLookupToReview: (autoAddLookupToReview) =>
-        set({ autoAddLookupToReview }),
       setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
         set({ markerModePrefetchExplanation }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>
@@ -61,8 +84,6 @@ export const useSettingsStore = create<SettingsState>()(
         set({ activeWordbookWords }),
       setActiveWordbookPhrases: (activeWordbookPhrases) =>
         set({ activeWordbookPhrases }),
-      setPodcastSubtitleOffsetSeconds: (podcastSubtitleOffsetSeconds) =>
-        set({ podcastSubtitleOffsetSeconds }),
       setAudiobookSubtitleOffsetSeconds: (audiobookSubtitleOffsetSeconds) =>
         set({ audiobookSubtitleOffsetSeconds }),
       setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount) =>
@@ -74,18 +95,37 @@ export const useSettingsStore = create<SettingsState>()(
         set({ realtimeCaptionProvider }),
       setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
         set({ enabledDictionarySourceIds }),
+      setContextualLookupMaxTurns: (contextualLookupMaxTurns) =>
+        set({
+          contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
+            contextualLookupMaxTurns,
+          ),
+        }),
       setLearningLanguage: () => set({ learningLanguage: "en" }),
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {
       name: "lumoralingo-settings",
       storage: createJSONStorage(() => zustandStorage),
-      merge: (persisted, current) => ({
-        ...current,
-        ...(persisted as Partial<SettingsState>),
-        activeWordbookWords: [],
-        activeWordbookPhrases: [],
-      }),
+      version: SETTINGS_PERSIST_VERSION,
+      migrate: (persistedState) =>
+        stripDeprecatedPodcastSubtitleOffset(
+          persistedState,
+        ) as unknown as SettingsState,
+      merge: (persisted, current) => {
+        const supportedPersisted =
+          stripDeprecatedPodcastSubtitleOffset(persisted);
+        return {
+          ...current,
+          ...supportedPersisted,
+          contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
+            supportedPersisted.contextualLookupMaxTurns ??
+              current.contextualLookupMaxTurns,
+          ),
+          activeWordbookWords: [],
+          activeWordbookPhrases: [],
+        };
+      },
     },
   ),
 );

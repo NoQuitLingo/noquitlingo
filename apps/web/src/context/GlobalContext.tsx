@@ -10,14 +10,16 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
+  DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   SYNCED_PREFERENCE_KEYS,
+  normalizeContextualLookupMaxTurns,
   useSyncedPreferences,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
 import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
-  saveDesktopSettingsSnapshot,
+  patchDesktopSettingsSnapshot,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { getActiveWordbookEntries } from "../api/userSettings";
@@ -26,7 +28,6 @@ import { getActiveAccountProfile } from "../auth/accountProfiles";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
-  autoAddLookupToReview: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
   activeWordbookPhrases: string[];
@@ -46,6 +47,7 @@ export interface GlobalSettings {
   realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
   enabledDictionarySourceIds: string[];
+  contextualLookupMaxTurns: number;
   learningLanguage: string;
   desktopContentDownloadDir?: string;
 }
@@ -66,7 +68,6 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
   autoPronounce: true,
-  autoAddLookupToReview: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
   activeWordbookPhrases: [] as string[],
@@ -86,6 +87,7 @@ export const DEFAULT_SETTINGS = {
   realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
   enabledDictionarySourceIds: [] as string[],
+  contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   learningLanguage: "en",
   desktopContentDownloadDir: "",
 };
@@ -109,10 +111,18 @@ const readCachedWordbookSnapshot = (
   if (!key) return null;
   try {
     const value = JSON.parse(localStorage.getItem(key) || "null");
-    if (!value || !Array.isArray(value.words) || !Array.isArray(value.phrases)) {
+    if (
+      !value ||
+      !Array.isArray(value.words) ||
+      !Array.isArray(value.phrases)
+    ) {
       return null;
     }
-    return { etag: typeof value.etag === "string" ? value.etag : null, words: value.words, phrases: value.phrases };
+    return {
+      etag: typeof value.etag === "string" ? value.etag : null,
+      words: value.words,
+      phrases: value.phrases,
+    };
   } catch {
     return null;
   }
@@ -168,16 +178,19 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const cachedWordbookSnapshot = readCachedWordbookSnapshot();
       localStorage.removeItem("shared-wordbooks-active-v1");
       const normalized = parsed
-          ? {
-              ...parsed,
-              learningLanguage: DEFAULT_SETTINGS.learningLanguage,
-              activeWordbookWords: cachedWordbookSnapshot?.words || [],
-              activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
+        ? {
+            ...parsed,
+            learningLanguage: DEFAULT_SETTINGS.learningLanguage,
+            activeWordbookWords: cachedWordbookSnapshot?.words || [],
+            activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
             enabledDictionarySourceIds: Array.isArray(
               parsed.enabledDictionarySourceIds,
             )
               ? parsed.enabledDictionarySourceIds
               : [],
+            contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
+              parsed.contextualLookupMaxTurns,
+            ),
           }
         : null;
       return saved ? { ...DEFAULT_SETTINGS, ...normalized } : DEFAULT_SETTINGS;
@@ -308,9 +321,20 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         const cached = readCachedWordbookSnapshot(selectedCacheKey);
         const data = await getActiveWordbookEntries(cached?.etag);
         if (data.notModified || !data.snapshot) return;
-        const nextWords = Array.isArray(data.snapshot.words) ? data.snapshot.words : [];
-        const nextPhrases = Array.isArray(data.snapshot.phrases) ? data.snapshot.phrases : [];
-        localStorage.setItem(selectedCacheKey, JSON.stringify({ etag: data.etag, words: nextWords, phrases: nextPhrases }));
+        const nextWords = Array.isArray(data.snapshot.words)
+          ? data.snapshot.words
+          : [];
+        const nextPhrases = Array.isArray(data.snapshot.phrases)
+          ? data.snapshot.phrases
+          : [];
+        localStorage.setItem(
+          selectedCacheKey,
+          JSON.stringify({
+            etag: data.etag,
+            words: nextWords,
+            phrases: nextPhrases,
+          }),
+        );
         if (
           cancelled ||
           selectedGeneration !== wordbookSelectionGenerationRef.current
@@ -360,7 +384,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
     desktopSnapshotSaveTimerRef.current = setTimeout(() => {
       desktopSnapshotSaveTimerRef.current = null;
-      void saveDesktopSettingsSnapshot(toDesktopSettingsSnapshot(settings));
+      void patchDesktopSettingsSnapshot(toDesktopSettingsSnapshot(settings));
     }, 500);
 
     return () => {
@@ -382,13 +406,18 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     key: K,
     value: GlobalSettings[K],
   ) => {
-    const normalizedValue = (key === "learningLanguage" ? "en" : value) as GlobalSettings[K];
+    const normalizedValue = (
+      key === "learningLanguage" ? "en" : value
+    ) as GlobalSettings[K];
     setSettings((prev) => ({
       ...prev,
       [key]: normalizedValue,
     }));
     if (syncedPreferenceKeySet.has(String(key))) {
-      void syncedPreferences.actions.updatePreference(key as never, normalizedValue);
+      void syncedPreferences.actions.updatePreference(
+        key as never,
+        normalizedValue,
+      );
     }
   };
 

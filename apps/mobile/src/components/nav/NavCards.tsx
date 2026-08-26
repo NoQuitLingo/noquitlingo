@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   StyleSheet,
   Text,
@@ -68,7 +69,7 @@ export function SectionHeader({
   );
 }
 
-export function CoverCard({
+export const CoverCard = memo(function CoverCard({
   title,
   subtitle,
   coverGlyph,
@@ -80,6 +81,7 @@ export function CoverCard({
   chapterBadge,
   problemLabel,
   progress,
+  recyclingKey,
   square,
   showBorder = true,
 }: {
@@ -94,6 +96,7 @@ export function CoverCard({
   chapterBadge?: string;
   problemLabel?: string;
   progress?: number;
+  recyclingKey?: string;
   square?: boolean;
   showBorder?: boolean;
 }) {
@@ -129,7 +132,9 @@ export function CoverCard({
       {imageSource ? (
         <Image
           source={imageSource}
+          cachePolicy="memory-disk"
           contentFit="cover"
+          recyclingKey={recyclingKey ?? `${typeLabel}:${title}`}
           style={navCardStyles.imageFill}
         />
       ) : (
@@ -225,7 +230,7 @@ export function CoverCard({
       ) : null}
     </View>
   );
-}
+});
 
 export function MiniCoverStack({
   imageAuthToken,

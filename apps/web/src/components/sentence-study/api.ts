@@ -2,7 +2,8 @@
  * Sentence Study API Client
  * Unified API calls for the SentenceStudy module.
  */
-import { authFetch, apiGet, apiPost, apiPut } from "../../api/auth";
+import { authFetch, apiGet, apiPost } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
 import {
@@ -126,6 +127,10 @@ export const sentenceStudyApi = {
     return apiPost(`${BASE_URL}/api/sentence-study/record`, data);
   },
 
+  async recordReviewEvidence(data: JsonRecord) {
+    return apiPost(`${BASE_URL}/api/sentence-study/review-evidence`, data);
+  },
+
   async simplify(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
   },
@@ -167,24 +172,6 @@ export const sentenceStudyApi = {
     }
     const params = new URLSearchParams({ source_id: sourceId });
     return apiGet(`${BASE_URL}/api/content/bundle?${params}`);
-  },
-
-  async getOverview(
-    title: string,
-    fullText: string | undefined,
-    totalSentences: number,
-    signal?: AbortSignal,
-  ) {
-    return authFetch(`${BASE_URL}/api/sentence-study/overview`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        full_text: fullText || "",
-        total_sentences: totalSentences,
-      }),
-      signal,
-    });
   },
 
   async getLastSession() {
@@ -252,10 +239,7 @@ export const sentenceStudyApi = {
   },
 
   async markWordAsMastered(word: string) {
-    return apiPut(`${BASE_URL}/api/proficiency/word`, {
-      word,
-      status: "mastered",
-    });
+    return setLexicalMastery({ text: word, mastered: true });
   },
 };
 

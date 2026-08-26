@@ -172,6 +172,37 @@ export async function moveEpisodeInPlaylist(
   );
 }
 
+export async function reorderEpisodeInPlaylist(
+  playlist: PodcastPlaylist,
+  episodeId: number,
+  fromIndex: number,
+  toIndex: number,
+): Promise<PodcastPlaylist> {
+  if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= playlist.items.length ||
+    toIndex >= playlist.items.length ||
+    playlist.items[fromIndex]?.episodeId !== episodeId
+  ) {
+    throw new Error("Playlist order changed before the episode could be moved");
+  }
+  if (fromIndex === toIndex) return playlist;
+
+  const direction = toIndex < fromIndex ? "up" : "down";
+  let updatedPlaylist = playlist;
+  for (let index = 0; index < Math.abs(toIndex - fromIndex); index += 1) {
+    updatedPlaylist = await moveEpisodeInPlaylist(
+      playlist.id,
+      episodeId,
+      direction,
+    );
+  }
+  return updatedPlaylist;
+}
+
 export async function pruneMissingEpisodesFromPlaylist(
   playlistId: string,
   existingEpisodeIds: number[],

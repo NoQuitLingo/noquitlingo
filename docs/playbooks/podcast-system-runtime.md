@@ -32,13 +32,47 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web feed detail uses `q` for paginated filter consistency.
 - Target source-context contract: normal podcast Continue should open/resume the podcast player directly and restore the active podcast source context; avoid routing through playlist detail only to trigger playback as a side effect.
 
+## Podcast Discovery Contract
+
+- Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a discovery provider.
+- `PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting. Search concurrently queries every listed provider and deduplicates by normalized RSS URL; there is no account-level provider preference or settings UI.
+- English filtering and explicit-content filtering are backend policy decisions. Podcast Index credentials and request signing stay on the server, and search terms must not appear in logs or metric labels.
+- Apple chart snapshots remain Apple-specific. Trending is not aggregated: Apple is preferred when enabled, with the next enabled provider used only after an eligible technical failure. Podcast Index responses use the discovery service cache and are not written into the Apple snapshot.
+- `app/services/content/podcast/discovery/metrics.py` is an internal, exporter-neutral process-local metrics sink. Labels are bounded provider/operation/status values only; URLs, queries, user IDs, exception text, and response bodies are excluded.
+- Discovery only supplies podcast metadata and RSS URLs. Episode subscription, playback, progress, and the existing server-generated AI transcript fields keep their existing contracts. Product category slugs are mapped inside each provider adapter, so Apple/Podcast Index aggregation does not change Web/Mobile category values.
+
+Configuration details and URL-fetch boundaries live in [Environment Configuration](environment-configuration.md).
+
+## Podcast RSS and outbound URL safety
+
+- RSS, Podcasting 2.0 chapter documents, and artwork use normal hostname transport so operating-system routing remains authoritative. They validate HTTP/HTTPS URL structure, credentials, literal unsafe destinations, and every redirect while retaining request-specific timeout and byte limits. Artwork additionally validates image MIME and decoded bytes. These paths do not pre-resolve hostname destinations for IP classification.
+- Backend audio proxy/download requests retain the strict shared URL policy: private/loopback/metadata DNS answers are blocked, redirects are checked hop by hop, and the approved DNS answer is used for the connection while the logical hostname remains in HTTP `Host` and TLS SNI.
+- Podcast HTTP clients reuse one process-level TLS verification context. On Windows, rebuilding the CA context per artwork or media request can block the event loop for more than a second; do not move default context construction back into request-time client creation.
+- `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` remains a self-host-only opt-in for operator-supplied literal-private or local-host RSS/chapter URLs; discovery and artwork requests remain public-network-only.
+- The backend extracts Podcasting 2.0 `podcast:chapters` references, fetches chapter JSON through the same system-hostname/redirect-validated feed boundary, and persists normalized entries in `PodcastEpisode.chapters`. Documents are bounded to an internal 2 MiB limit, structurally validated, cached in memory (including short negative caching), and fetched only for missing data or a changed source URL. Chapter UI/UX remains deferred.
+- Publisher transcript bodies are still not fetched. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
+
 ## Subscribed Feed Auto-Refresh
 
-- Backend startup schedules a subscribed podcast feed refresher when `PODCAST_AUTO_REFRESH_ENABLED=true`.
-- Default cadence is 12 hours via `PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200`; first run delay defaults to `PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300`.
-- The refresher scans shared `PodcastFeed` rows with at least one `PodcastFeedSubscription` and only refreshes feeds whose `last_fetched_at` is missing or older than the cadence.
-- A failed RSS refresh logs a warning and rolls back that feed's transaction without stopping the rest of the cycle.
-- Manual feed refresh and feed-detail silent refresh remain available for immediate user-triggered updates.
+Phase 1 of the memory-bounded refresh design is active:
+
+- Backend startup still schedules the refresher in the API process when `PODCAST_AUTO_REFRESH_ENABLED=true`. The dedicated worker, distributed schedule, conditional validators, and parser process remain later phases and must not be assumed to exist yet.
+- Default cadence remains 12 hours via `PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200`; first run delay defaults to `PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300`.
+- These three settings are the complete auto-refresh tuning surface. RSS body, elapsed-time, and database batch guardrails are intentionally internal until production measurements justify exposing them.
+- `PodcastFeedRefreshRunner` discovers scalar IDs for shared feeds that have a subscription and whose `last_fetched_at` is stale. Discovery closes before feed work begins.
+- Every feed gets separate source-read and reconcile sessions. Network fetch and `feedparser` execution happen without an open row transaction; reconciliation locks and rechecks the feed only after parsing.
+- RSS transport streams bounded bytes (currently a fixed internal 32 MiB ceiling) and passes bytes—not `response.text`—to `feedparser` in a worker thread. Phase 1 threads avoid event-loop CPU blocking but are not a memory-reclamation boundary.
+- Reconciliation deduplicates incoming GUIDs and queries them in fixed batches of 400 with `load_only`. It never selects Episode description or transcript columns, preserves existing transcript/description values, and derives `episode_count` with an explicit `COUNT(*)` after inserts.
+- One bounded HTTP client is reused for a scheduled run. Work yields between database batches and feeds; one feed failure or lock contention does not stop later feeds.
+- Manual refresh uses the same bounded one-feed runner. Its subscription check runs in a short runner-owned session that closes before network/parser work; the request-scoped API session does not span the refresh.
+- A cancelled reconcile explicitly rolls back. An oversized, malformed, timed-out, or failed feed preserves its previous successful state.
+
+Focused verification:
+
+```powershell
+uv run pytest tests/test_podcast_chapter_service_unit.py tests/test_podcast_feed_fetch_unit.py tests/test_podcast_feed_refresh_runner_unit.py tests/test_podcast_feed_service_unit.py tests/test_podcast_feed_routes_unit.py -q
+uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
+```
 
 ## Progress Authority
 
@@ -49,7 +83,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration so stale RSS/enclosure durations do not make progress look complete too early.
 - Android Media3 background completion can occur while RN JS is suspended or after the JS listening session has ended. Foreground/checkpoint reconciliation must replay native progress snapshots and Media3 playback ledger independently of `sessionId`; only heartbeat/session sync is gated by an active session token.
 - Mobile player UI state must be reconciled from native completion facts: after `playlist_ended` or completed native facts, clear loading/buffering state and advance stale JS current-episode state to the native final item when possible.
-- Continue/recently-played surfaces should include completed episodes replayed to a mid-track position and exclude only rows with no useful resume point (`position_seconds <= 1` or `position_seconds >= duration_seconds - 3`).
+- Continue/recently-played surfaces should include completed episodes replayed to a mid-track position and exclude only rows with no useful resume point (`position_seconds <= 5` or `position_seconds >= duration_seconds - 3`).
 - Podcast read paths should derive resume, finished state, and completion UI from `PodcastEpisodeProgress`; do not restore podcast progress authority through `content_progress_cursors`, `user_episode_states`, or high-water/furthest progress fields.
 - `content_progress_cursors` remains the shared cursor for EPUB/audiobook only; `user_episode_states` is no longer a podcast runtime table.
 
@@ -107,19 +141,72 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
 - Podcast surfaces that render many backend artwork URLs must use the shared `PodcastArtworkImage` queue. Keep artwork low-priority and bounded so slow cache misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
 
+## Podcast Artwork Recovery
+
+- Artwork downloads use the configured outbound proxy first. If that attempt raises an `httpx.TransportError`, retry exactly once without environment proxies; explicit upstream HTTP status failures and validation failures do not trigger direct retry.
+- A source that still fails records the existing 15-minute file-backed failure marker. Requests during that window do not contact the upstream or extend the marker; the first later request retries lazily.
+- When episode artwork is unavailable, `GET /api/podcast/episode/{episode_id}/artwork` returns a `307 Temporary Redirect` with `Cache-Control: no-store` to the associated feed artwork route. This keeps fallback temporary while allowing the feed asset itself to use normal public caching.
+- An unsupported variant, missing episode/feed artwork, or failed feed artwork still ends as a no-store `404`.
+
+## Trending Artwork Proxy and Cache
+
+- `GET /api/podcast/trending` preserves provider `artwork_url` and adds `artwork.thumbnail_url` only while mapping the HTTP response. Capability tokens and backend paths never enter the Apple/Podcast Index metadata cache or `podcast-trending-v1.json` snapshot. Search continues returning direct provider artwork without a backend thumbnail.
+- Trending thumbnail capabilities sign the fixed `podcast-discovery-artwork-thumb-v1:` payload through the existing HMAC helper. `GET /api/podcast/discovery/artwork` accepts only that capability, strips the prefix, and always requests the existing `thumb` variant. Generic legacy image-proxy tokens are rejected by this route; the scoped payload is not a valid HTTP URL in the legacy proxy. Uvicorn access logging and FastAPI validation logging redact this route's `token` value, while the Self-host Gateway access format already records `$uri` without query arguments.
+- The scheduled US Apple refresh submits only global/ALL ranks 1-50 to the existing best-effort artwork coordinator after global metadata is cached. Missing and duplicate URLs are skipped. Category charts, non-US charts, and global ranks 51-100 remain lazy. The coordinator keeps its existing two-worker and six-second per-source bounds; artwork failures never fail chart refresh.
+- Web resolves `artwork.thumbnail_url` through the active backend and retains its global three-request image window. Mobile preserves its ordered structured-thumbnail-to-original fallback. Older clients continue using `artwork_url`.
+- Feed, Episode, and Trending variants share `CONTENT_ROOT/cache/covers/podcast/`. Successful reads and prewarm hits refresh the WebP mtime. Lifespan cleanup starts after 120 seconds and repeats daily: remove WebPs not read/prewarmed for 30 days, then prune oldest retained WebPs to 512 MiB. Expired `.failed` markers, stale `.tmp` files, and empty hash directories are also removed. Cleanup errors are cache misses/retention until the next pass, not request failures.
+
 ## Podcast Layout and Background Playback (Web)
 
 - Shared layout wrapper: `apps/web/src/components/podcast/PodcastLayout.tsx` with global `AppTopNav` + podcast sub-tabs.
 - Top-level tabs (`/podcast`, `/podcast/search`, `/podcast/downloads`, `/podcast/favorites`, `/podcast/playlists`) should hide extra local title/header row.
 - `apps/web/src/context/PodcastContext.tsx` should treat native `audio` events (`play`/`pause`/`waiting`/`stalled`) as source-of-truth for UI state.
+- A `play` event records intent only; `playing` is the point where normal playback becomes active. `waiting`, `stalled`, `pause`, and `error` must stop session activity until a later `playing` event.
+- Retrying a terminal media error must re-resolve and explicitly reload the source at the last known position. Calling `play()` again on the poisoned media element is not a retry.
+- Web/Desktop normal playback uses one bounded automatic source rebuild for network errors, four seconds without advancing media time, or 45 seconds of continuous buffering. Liveness timers are suspended while the document is hidden.
+- Automatic recovery preserves the current queue, progress, and `PodcastSessionTracker`; duplicate errors from the failed source do not consume the retry budget before the replacement source is assigned. A replacement-source failure becomes explicit `failed` state, and a manual Retry resets the budget.
+- Normal Podcast playback and Podcast Intensive Listening are mutually exclusive. Entering or starting the unified Podcast player must pause `PodcastContext`, and a pending normal source must not auto-play after that handoff.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
 - Backend proxy playback is client opt-in (`podcastProxyPlaybackEnabled`, default off) and reuses `/api/podcast/episode/{id}/download`; local/offline playback remains first priority. Web and native playback URLs must use the scoped `/api/podcast/episode/{id}/playback-token` `media_token`, not the normal short-lived access token, because browser and native media elements may issue delayed Range requests after background/network interruptions.
+
+## Intensive Player Bundle Memory Boundary
+
+- `/api/content/player/podcast/{id}` must not retain its large transcript bundle in a process-local cache.
+- The route selects only required database columns and builds a Podcast-specific lean block payload in a worker thread. Do not expand each transcript segment into the default-heavy generic `ContentBlock` wire shape.
+- User-specific progress is merged after static bundle construction and remains authoritative.
+- Final JSON encoding and optional GZip compression run in a worker thread. The response sets `Content-Encoding: gzip` when negotiated and `identity` otherwise so the global GZip middleware cannot repeat compression on the event loop; always include `Vary: Accept-Encoding`.
+- Diagnose slow loads with `Podcast player bundle built:`, `Podcast player response encoded:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
+
+## Proxy Playback Reliability (Android and Production)
+
+- The public media contract remains `GET|HEAD /api/podcast/episode/{episode_id}/download`. Production Nginx owns the shared L2 cache; direct calls to FastAPI are a development/rollback passthrough, do not maintain a second disk cache, and return `Cache-Control: private, no-store` so downstream caches cannot bypass authentication.
+- Nginx authenticates every public request through `/_internal/podcast/episode/{episode_id}/authorize`, including cache hits. Auth headers, cookies, and public query parameters must be cleared before the internal media data-plane request.
+- The data plane accepts only loopback/RFC1918/link-local callers, resolves the upstream URL from the database, accepts one fixed range of at most 1 MiB, forces `Accept-Encoding: identity`, and validates `206`, `Content-Range`, `Content-Length`, and identity encoding before returning cacheable raw bytes.
+- L2 cache identity is `episode_id + media_revision + slice_range`. `media_revision` derives from the normalized enclosure URL plus persisted enclosure length and excludes rotating signed-query credentials.
+- Only complete slices commit. A short response is valid only when its end is exactly the enclosure EOF; disconnects, invalid ranges, timeouts, and incomplete bodies must not replace an existing slice or create a hit.
+- Timeout ordering is an invariant: FastAPI has a 30-second aggregate first-byte deadline with at most one short pre-header retry, Nginx has a 35-second read/lock budget, and Android Media3 has a 45-second read-idle timeout. Keep the inner layer strictly shorter than the outer layer.
+- Android Media3 keeps a 512 MiB per-device L1 `SimpleCache` with stable key `podcast_episode:{episodeId}`. Rewind checks L1 first, then authenticated L2; a hit in either layer avoids a third-party origin request.
+- Android Media3 startup liveness belongs to the native `MediaSessionService`, because RN JS timers and callbacks may pause in the background. With active play intent, an unexpected native `IDLE` state or the outer startup timeout consumes the same single recovery budget as a retriable player error. JS projects native status/events; it must not run a competing Media3 initial-playback timeout.
+- A proxy-backed Media3 request may carry the episode's direct URL as a one-time initial fallback. Native recovery may switch to it only before playback has ever been confirmed, while preserving the queue position and stable episode cache key; it must never switch sources after playback has started.
+- Native automatic recovery gets one full rebuild. After exhaustion it emits `playback_failed` with category, recoverability, media id, and saved position. A recoverable manual retry refreshes the proxy token, rebuilds from that position, never switches to the direct URL midstream, and clears the UI error only after playback is confirmed.
+- Decoder/non-recoverable source errors remain explicit and do not expose a Retry action. User pause, buffering/recovery, and terminal failure are separate states.
+- The retired FastAPI `.bin` read-ahead/warming cache (`PodcastFileStore`) must not be reintroduced; explicit offline downloads remain an independent user-owned subsystem.
+
+Focused verification:
+
+```powershell
+uv run pytest tests/test_podcast_download_routes_unit.py tests/test_podcast_nginx_slice_config.py -q
+uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
+pnpm --filter @lumoralingo/mobile typecheck
+```
 
 ## Podcast Live CC
 
 - Product naming stays aligned with web: use `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`; do not introduce separate mobile-only names such as `Study`, `Listen`, or `Prepared Transcript` in user-facing UI.
 - Live CC belongs to normal podcast playback, not to Intensive Listening.
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
+- For desktop-file playback, Web Live CC first reuses a completed timed transcript from `/api/content/player/podcast/{episode_id}` and synchronizes those segments to the local audio playhead. It starts the realtime caption controller only when no usable prepared transcript is available. The audio remains local even when the active account backend—and transcript bundle—is remote. Prepared-caption sync must sample the media clock as a fallback instead of relying only on `timeupdate`, which is not reliable enough for Electron local-file playback.
+- Prepared-caption loads must be aborted and discarded when Live CC is turned off or the episode changes. Until the audio-asset hash contract is implemented, this reuse is an episode-level best-effort optimization and must not be described as hash-verified.
 - Native mobile Live CC belongs in `apps/mobile/app/podcast/player.tsx`; when active, it may replace the large artwork/title stage with a live-caption stage while keeping playback controls stable.
 - Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled PCM to `/api/realtime-captions/ws`.
 - Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the current native transport reports audio sampling support; otherwise show an unavailable reason such as `Live CC requires a playable audio source.`
@@ -153,13 +240,17 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Probe API: `POST /api/podcast/transcription/probe`.
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
 - Remote mode supports `audio_url` so worker can fetch media directly.
+- Desktop local executor failures report through `POST /api/podcast/transcription-jobs/{job_id}/failure`. The backend accepts this transition only for the owning user's `desktop_local` job and updates the episode summary to `failed`, so list surfaces do not rehydrate a permanent active spinner.
 
 ### Data and Frontend Contracts
 
 - Transcript storage: `PodcastEpisode.transcript_segments` (JSONB).
+- The static podcast player bundle cache uses a short TTL; the app-wide cache sweep must remain periodic so expired transcript payloads do not accumulate in a long-running Uvicorn process.
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
+- Web intensive bundle loads must pass an `AbortSignal` so route disposal and development StrictMode remounts do not leave duplicate transcript responses running.
 - `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
+- Study Basket item navigation uses `Shift+ArrowUp` / `Shift+ArrowDown`, with `Shift+K` / `Shift+J` aliases outside Quick Jump; activating an item must match its pointer-click behavior.
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).
 - Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
@@ -168,13 +259,21 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## Audio Format Support
 
 - Native (soundfile): WAV, FLAC, OGG, AIFF.
-- Requires ffmpeg: MP3, M4A, M4V, AAC, MP4, WebM, Opus.
+- faster-whisper uses PyAV for MP3, M4A, M4V, AAC, MP4, WebM, and Opus.
+- A system FFmpeg is optional for healthy compressed audio but required to repair malformed packets or an inconsistent playback timeline.
+- Resolution order is `TRANSCRIPTION_FFMPEG_PATH`, then `ffmpeg` on `PATH`; Desktop does not bundle or auto-download FFmpeg.
+- Desktop `local_file_path` transcription jobs request `repair_playback_audio=true`. The loopback runtime compares declared duration with fully decoded duration (0.5-second tolerance) in addition to detecting decoder errors.
+- When FFmpeg is unavailable, the playback-repair preflight fully decodes through PyAV without buffering. Healthy files continue unchanged; a decoder error or duration mismatch fails with `ffmpeg_required_for_playback_repair` before local or remote ASR runs. The separate faster-whisper truncation guard can return `ffmpeg_required_for_audio_recovery` for jobs that did not request persistent playback repair.
+- When FFmpeg is available, an affected file is transcoded to a staged 128 kbps MP3 and validated before either local or configured remote ASR consumes it.
+- The repaired sibling is committed as `<source-stem>.lumora-repaired.mp3` only after ASR succeeds. The original download is not overwritten; it remains rollback material and is tracked in the scoped Desktop audio record.
+- Completed local ASR results may include `playback_audio_repair`. Before saving the transcript, Web validates and registers that path, scales existing position from the old declared duration to the repaired duration, and clears the episode's stored subtitle offset. Removing the offline episode removes both the repaired asset and its retained source.
+- Playback repair is the primary response to a malformed local media timeline. Automatic subtitle alignment remains a separate future fallback for dynamic-ad or genuinely different audio variants.
 
-Install ffmpeg when needed:
+Install FFmpeg when recovery is needed, restart the transcription runtime, and retry:
 
 ```bash
 # Windows
-winget install ffmpeg
+winget install --id Gyan.FFmpeg -e
 
 # Ubuntu/Debian
 sudo apt install ffmpeg

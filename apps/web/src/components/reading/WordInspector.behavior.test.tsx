@@ -1,13 +1,21 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
-import { getWordUsages } from "../../api/client";
+import { getWordContexts, getWordUsages } from "../../api/client";
+import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
+
+const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
 
 vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
   getWordUsages: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("../ui/Toast", () => ({
+  useToast: () => ({ addToast: toastMocks.addToast }),
 }));
 
 const baseProps = {
@@ -35,9 +43,131 @@ const makeDictionarySources = () =>
     entries: [{ headword: "history", senses: [{ definition: "the past" }] }],
   }));
 
+const makeConversation = (
+  overrides: Partial<ContextualLookupConversationViewModel["data"]> = {},
+): ContextualLookupConversationViewModel => ({
+  data: {
+    messages: [],
+    status: "idle",
+    error: null,
+    canSubmit: true,
+    remainingTurns: 10,
+    maxTurns: 10,
+    ...overrides,
+  },
+  actions: {
+    submit: vi.fn(),
+    retry: vi.fn(),
+    cancel: vi.fn(),
+    reset: vi.fn(),
+  },
+});
+
 describe("WordInspector behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("shows the shared unavailable message when the dictionary is not configured", () => {
+    render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unconfigured",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("暂无可用词典")).toBeInTheDocument();
+    expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
+  });
+
+  it("keeps lookup history accessible when the dictionary is not configured", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "tenacious",
+        source_type: "epub",
+        source_id: "epub:book-a@u2:3",
+        source_title: "A Test Book",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "She remained tenacious during practice.",
+      },
+    ]);
+
+    render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unconfigured",
+        }}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+
+    expect(screen.getByText("Lookup History")).toBeInTheDocument();
+    expect(screen.getByText("A Test Book")).toBeInTheDocument();
+    expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
+  });
+
+  it("shows both the book and chapter for reading lookup history", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "perennial",
+        source_type: "epub",
+        source_id: "epub:book-a@u2:3",
+        source_title: "A Test Book",
+        chapter_title: "Chapter 2",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "These perennial plants return every spring.",
+      },
+    ]);
+
+    render(
+      <WordInspector
+        {...baseProps}
+        selectedWord="perennial"
+        currentSentenceContext="These perennial plants return every spring."
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+
+    expect(screen.getByText("A Test Book")).toBeInTheDocument();
+    expect(screen.getByText("Chapter 2")).toBeInTheDocument();
+  });
+
+  it("uses a browser-extension icon for extension lookup history", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "tenacious",
+        source_type: "browser_extension",
+        source_id: "https://example.com/article",
+        source_title: "Example article",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "The writer remained tenacious.",
+      },
+    ]);
+
+    const { container } = render(<WordInspector {...baseProps} />);
+
+    await user.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+
+    expect(screen.getByText("browser extension")).toBeInTheDocument();
+    expect(container.querySelector("svg.lucide-puzzle")).not.toBeNull();
   });
 
   it("marks the selected word through the visible footer action", async () => {
@@ -49,6 +179,32 @@ describe("WordInspector behavior", () => {
     await user.click(screen.getByRole("button", { name: /mark known/i }));
 
     expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+  });
+
+  it("hides vocabulary mutation actions during a review lookup", () => {
+    render(<WordInspector {...baseProps} showVocabularyActions={false} />);
+
+    expect(
+      screen.queryByRole("button", { name: /mark known/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /add to review/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes the lookup dialog with Escape", () => {
+    const onClose = vi.fn();
+
+    render(<WordInspector {...baseProps} onClose={onClose} />);
+
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: /lookup tenacious/i }),
+      {
+        key: "Escape",
+      },
+    );
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("loads usages only after opening the usages tab with current-book scope", async () => {
@@ -106,6 +262,47 @@ describe("WordInspector behavior", () => {
     expect(screen.getByRole("button", { name: /history/i })).toBeTruthy();
   });
 
+  it("splits the tab bar between usages and history when every dictionary misses", async () => {
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "dysmorphia",
+        source_type: "epub",
+        source_id: "epub:book-a@u2:3",
+        source_title: "A Test Book",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "The article discusses dysmorphia.",
+      },
+    ]);
+
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        selectedWord="dysmorphia"
+        inspectorData={{
+          found: false,
+          sources: dictionarySourceIds.map((sourceId) => ({
+            sourceId,
+            displayName: sourceId,
+            found: false,
+            entries: [],
+          })),
+        }}
+      />,
+    );
+
+    const historyTab = await screen.findByRole("button", {
+      name: /history \(1\)/i,
+    });
+    const usagesTab = screen.getByRole("button", { name: /usages \(0\)/i });
+
+    expect(
+      container.querySelector(".reading-dictionary-tab-scrollbar"),
+    ).toBeNull();
+    expect(historyTab.parentElement).toHaveClass("flex-1");
+    expect(historyTab).toHaveClass("flex-1");
+    expect(usagesTab).toHaveClass("flex-1");
+  });
+
   it("renders Wiktextract source display labels from dictionary metadata", () => {
     render(
       <WordInspector
@@ -117,7 +314,9 @@ describe("WordInspector behavior", () => {
               sourceId: "free_wiktextract_en",
               displayName: "Wiktextract",
               found: true,
-              entries: [{ headword: "history", senses: [{ definition: "the past" }] }],
+              entries: [
+                { headword: "history", senses: [{ definition: "the past" }] },
+              ],
             },
           ],
         }}
@@ -166,4 +365,336 @@ describe("WordInspector behavior", () => {
     ]);
   });
 
+  it("scrolls each typed follow-up to the newest user turn", () => {
+    const requestAnimationFrameSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        callback(0);
+        return 1;
+      });
+    const offsetTopSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetTop", "get")
+      .mockImplementation(function getOffsetTop(this: HTMLElement) {
+        if (this.dataset.testid === "contextual-conversation-scroll-anchor") {
+          return 420;
+        }
+        if (this.dataset.testid === "contextual-latest-user-turn") {
+          return this.textContent?.includes("second question") ? 180 : 40;
+        }
+        return 0;
+      });
+
+    try {
+      const { container, rerender } = render(
+        <WordInspector
+          {...baseProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation()}
+        />,
+      );
+      const scroller = container.querySelector<HTMLDivElement>(
+        "[data-word-inspector] .custom-scrollbar",
+      );
+      expect(scroller).not.toBeNull();
+      const scrollTo = vi.fn();
+      Object.defineProperty(scroller as HTMLDivElement, "scrollTo", {
+        configurable: true,
+        value: scrollTo,
+      });
+
+      rerender(
+        <WordInspector
+          {...baseProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-1",
+                role: "user",
+                content: "first question",
+                status: "complete",
+              },
+              {
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+            ],
+          })}
+        />,
+      );
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 460,
+        behavior: "smooth",
+      });
+
+      scrollTo.mockClear();
+      rerender(
+        <WordInspector
+          {...baseProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-1",
+                role: "user",
+                content: "first question",
+                status: "complete",
+              },
+              {
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+              {
+                id: "user-2",
+                role: "user",
+                content: "second question",
+                status: "complete",
+              },
+              {
+                id: "assistant-2",
+                role: "assistant",
+                content: "",
+                status: "streaming",
+              },
+            ],
+          })}
+        />,
+      );
+
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 600,
+        behavior: "smooth",
+      });
+      expect(scrollTo).not.toHaveBeenCalledWith({
+        top: 420,
+        behavior: "smooth",
+      });
+    } finally {
+      offsetTopSpy.mockRestore();
+      requestAnimationFrameSpy.mockRestore();
+    }
+  });
+
+  it("shows the composer only for contextual sessions and sends Enter", () => {
+    const conversation = makeConversation();
+    const { rerender } = render(<WordInspector {...baseProps} />);
+    expect(
+      screen.queryByLabelText("Ask a follow-up question"),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <WordInspector
+        {...baseProps}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+    const input = screen.getByLabelText("Ask a follow-up question");
+    expect(input).toHaveAttribute(
+      "placeholder",
+      "Ask about this word or phrase…",
+    );
+    expect(input).toHaveAttribute("rows", "1");
+    expect(input).toHaveClass("min-h-8", "text-base", "leading-6", "py-1");
+    expect(
+      screen.queryByText("10 questions remaining"),
+    ).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "What tone is this?" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(conversation.actions.submit).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(conversation.actions.submit).toHaveBeenCalledWith(
+      "What tone is this?",
+    );
+    expect(input).toHaveValue("");
+  });
+
+  it("keeps the follow-up composer and footer on cohesive neutral surfaces", () => {
+    render(
+      <WordInspector
+        {...baseProps}
+        contextualLookupSessionKey="session-1"
+        conversation={makeConversation()}
+      />,
+    );
+
+    const input = screen.getByLabelText("Ask a follow-up question");
+    expect(input.parentElement).toHaveClass("bg-surface-card");
+    expect(input.parentElement).not.toHaveClass("bg-surface-raised");
+
+    const markKnown = screen.getByRole("button", { name: /mark known/i });
+    const addToReview = screen.getByRole("button", { name: /add to review/i });
+    const footer = markKnown.parentElement;
+    expect(addToReview.parentElement).toBe(footer);
+    expect(footer).toHaveClass("bg-surface-canvas/95", "md:bg-surface-canvas");
+    expect(footer).not.toHaveClass(
+      "bg-surface-raised/60",
+      "md:bg-surface-raised",
+    );
+  });
+
+  it("toasts once when the configured limit is reached", () => {
+    const conversation = makeConversation({
+      status: "streaming",
+      canSubmit: false,
+      remainingTurns: 1,
+      maxTurns: 4,
+    });
+    const { rerender, unmount } = render(
+      <ContextualLookupConversation conversation={conversation} />,
+    );
+
+    rerender(
+      <ContextualLookupConversation
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+    rerender(
+      <ContextualLookupConversation
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+    unmount();
+    render(
+      <ContextualLookupConversation
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+
+    expect(toastMocks.addToast).toHaveBeenCalledTimes(1);
+    expect(toastMocks.addToast).toHaveBeenCalledWith(
+      "This lookup reached the 4-question limit.",
+      "warning",
+    );
+    expect(
+      screen.queryByText("This lookup reached the 4-question limit."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders streamed messages and retries a failed assistant message", async () => {
+    const user = userEvent.setup();
+    const conversation = makeConversation({
+      status: "error",
+      messages: [
+        {
+          id: "user-1",
+          role: "user",
+          content: "Can I replace it?",
+          status: "complete",
+        },
+        {
+          id: "assistant-1",
+          role: "assistant",
+          content: "Only in",
+          status: "error",
+          error: {
+            code: "upstream_error",
+            message: "Please retry.",
+            retryable: true,
+          },
+        },
+      ],
+      error: {
+        code: "upstream_error",
+        message: "Please retry.",
+        retryable: true,
+      },
+    });
+    render(
+      <WordInspector
+        {...baseProps}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    expect(screen.getByText("Can I replace it?")).toBeInTheDocument();
+    expect(screen.getByText("Only in")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+    expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
+  });
+
+  it("turns progressive actions into presets without replacing the original explanation", async () => {
+    const user = userEvent.setup();
+    const conversation = makeConversation({ canSubmit: false });
+    const onExplainStyle = vi.fn();
+    render(
+      <WordInspector
+        {...baseProps}
+        contextExplanation="Original contextual explanation."
+        currentStyle="default"
+        onExplainStyle={onExplainStyle}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    const simpler = screen.getByRole("button", { name: /simpler/i });
+    const deepDive = screen.getByRole("button", { name: /deep dive/i });
+    expect(simpler).toBeEnabled();
+    expect(deepDive).toBeEnabled();
+    await user.click(simpler);
+    await user.click(deepDive);
+
+    expect(
+      screen.getByText("Original contextual explanation."),
+    ).toBeInTheDocument();
+    expect(onExplainStyle).toHaveBeenNthCalledWith(1, "simple");
+    expect(onExplainStyle).toHaveBeenNthCalledWith(2, "chinese_deep");
+    expect(conversation.actions.submit).not.toHaveBeenCalled();
+  });
+
+  it("keeps dictionary footer actions usable when follow-up AI is unavailable", async () => {
+    const user = userEvent.setup();
+    const onMarkAsKnown = vi.fn();
+    const conversation = makeConversation({
+      status: "error",
+      canSubmit: false,
+      error: {
+        code: "provider_unavailable",
+        message: "AI is unavailable in this runtime.",
+        retryable: false,
+      },
+    });
+    render(
+      <WordInspector
+        {...baseProps}
+        onMarkAsKnown={onMarkAsKnown}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    expect(
+      screen.getByText("AI is unavailable in this runtime."),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Send follow-up question")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /mark known/i }));
+    expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+  });
 });

@@ -45,16 +45,57 @@ describe("NativeParagraphBlock", () => {
       />,
     );
 
-    expect(screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID)).toEqual([
-      "sentence-4",
-      "sentence-5",
-    ]);
+    expect(
+      screen.getAllByTestId(/^sentence-/).map((node) => node.props.testID),
+    ).toEqual(["sentence-4", "sentence-5"]);
+    expect(screen.getByTestId("sentence-4").props.style).toEqual({
+      marginBottom: 18,
+    });
 
     fireEvent(screen.getByTestId("sentence-4"), "layout", {
       nativeEvent: { layout: { y: 32, height: 48 } },
     });
 
     expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, 48);
+  });
+
+  it("renders an ordered marker only on the first virtualized chunk", () => {
+    const { rerender } = render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          listKind: "ordered",
+          listLevel: 1,
+          listIndex: 3,
+          paragraphChunkIndex: 0,
+          paragraphChunkCount: 2,
+        }}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("3.")).toBeVisible();
+    expect(screen.getByTestId("sentence-4").props.style).toEqual({
+      marginBottom: 4,
+    });
+
+    rerender(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          listKind: "ordered",
+          listLevel: 1,
+          listIndex: 3,
+          paragraphChunkIndex: 1,
+          paragraphChunkCount: 2,
+        }}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("3.")).toBeNull();
   });
 
   it("emits the selected word together with its source sentence", () => {
@@ -80,6 +121,118 @@ describe("NativeParagraphBlock", () => {
     );
   });
 
+  it("looks up the visible studied phrase when it overlaps a detected collocation", () => {
+    const sentence = "The possibility shined like a beacon for the future.";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: [sentence],
+        }}
+        showHighlights={true}
+        getCollocations={() => [
+          {
+            text: "shined like a beacon",
+            key_word: "beacon",
+            start_word_idx: 2,
+            end_word_idx: 5,
+          },
+        ]}
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+        studyPhraseSet={new Set(["a beacon for"])}
+      />,
+    );
+
+    const visibleBeacon = screen
+      .getAllByTestId("token-4-a beacon for")
+      .find((token) => token.props.children === "beacon");
+    expect(visibleBeacon).toBeDefined();
+
+    fireEvent.press(visibleBeacon!);
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "a beacon for",
+      sentence,
+      4,
+      undefined,
+    );
+  });
+
+  it("keeps an explicit studied-word target when it suppresses a collocation", () => {
+    const sentence = "The possibility shined like a beacon for the future.";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: [sentence],
+        }}
+        showHighlights={true}
+        getCollocations={() => [
+          {
+            text: "shined like a beacon",
+            key_word: "beacon",
+            start_word_idx: 2,
+            end_word_idx: 5,
+          },
+        ]}
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+        studyWordSet={new Set(["beacon"])}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("token-4-beacon"));
+
+    expect(onWordPress).toHaveBeenCalledWith("beacon", sentence, 4, undefined);
+  });
+
+  it("resolves a collocation that arrives after the base word renders", () => {
+    let collocationsLoaded = false;
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: ["Focus on clarity."],
+        }}
+        showHighlights={true}
+        getCollocations={() =>
+          collocationsLoaded
+            ? [
+                {
+                  text: "focus on",
+                  key_word: "focus",
+                  start_word_idx: 0,
+                  end_word_idx: 1,
+                },
+              ]
+            : []
+        }
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    collocationsLoaded = true;
+    fireEvent.press(screen.getByTestId("token-4-focus"));
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "focus on",
+      "Focus on clarity.",
+      4,
+      undefined,
+    );
+  });
+
   it("keeps highlighted token decoration attached to the text span", () => {
     render(
       <NativeParagraphBlock
@@ -92,7 +245,9 @@ describe("NativeParagraphBlock", () => {
       />,
     );
 
-    expect(flattenStyle(screen.getByTestId("token-4-focus").props.style)).toMatchObject({
+    expect(
+      flattenStyle(screen.getByTestId("token-4-focus").props.style),
+    ).toMatchObject({
       backgroundColor: "rgba(255, 192, 0, 0.1)",
     });
   });
@@ -108,7 +263,9 @@ describe("NativeParagraphBlock", () => {
       />,
     );
 
-    expect(screen.getByTestId("token-4-focus").props.pressRetentionOffset).toMatchObject({
+    expect(
+      screen.getByTestId("token-4-focus").props.pressRetentionOffset,
+    ).toMatchObject({
       bottom: 8,
       left: 4,
       right: 4,
@@ -134,10 +291,14 @@ describe("NativeParagraphBlock", () => {
 
       fireEvent.press(screen.getByTestId("token-4-focus"));
 
-      expect(flattenStyle(screen.getByTestId("token-4-focus").props.style)).toMatchObject({
+      expect(
+        flattenStyle(screen.getByTestId("token-4-focus").props.style),
+      ).toMatchObject({
         backgroundColor: "rgba(255, 192, 0, 0.1)",
       });
-      expect(flattenStyle(screen.getByTestId("token-5-focus").props.style)).not.toMatchObject({
+      expect(
+        flattenStyle(screen.getByTestId("token-5-focus").props.style),
+      ).not.toMatchObject({
         backgroundColor: "rgba(255, 192, 0, 0.1)",
       });
 
@@ -145,7 +306,9 @@ describe("NativeParagraphBlock", () => {
         jest.runAllTimers();
       });
 
-      expect(flattenStyle(screen.getByTestId("token-5-focus").props.style)).toMatchObject({
+      expect(
+        flattenStyle(screen.getByTestId("token-5-focus").props.style),
+      ).toMatchObject({
         backgroundColor: "rgba(255, 192, 0, 0.1)",
       });
     } finally {
@@ -234,11 +397,11 @@ describe("NativeImageBlock", () => {
   });
 
   it("uses remote image dimensions when backend metadata is missing", () => {
-    const getSizeSpy = jest.spyOn(Image, "getSize").mockImplementation(
-      (_uri, onSuccess) => {
+    const getSizeSpy = jest
+      .spyOn(Image, "getSize")
+      .mockImplementation((_uri, onSuccess) => {
         onSuccess(900, 1600);
-      },
-    );
+      });
 
     render(
       <NativeImageBlock
@@ -252,8 +415,53 @@ describe("NativeImageBlock", () => {
       expect.any(Function),
       expect.any(Function),
     );
-    expect(screen.getByLabelText("Cover").props.style).toMatchObject({
+    expect(
+      flattenStyle(screen.getByLabelText("Cover").props.style),
+    ).toMatchObject({
       aspectRatio: 900 / 1600,
+    });
+  });
+
+  it("keeps a tiny prose ornament at its intrinsic width", () => {
+    jest.spyOn(Image, "getSize").mockImplementation((_uri, onSuccess) => {
+      onSuccess(82, 3);
+    });
+
+    render(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/ornament.jpg"
+      />,
+    );
+
+    expect(
+      flattenStyle(screen.getByTestId("image-2").props.style),
+    ).toMatchObject({
+      alignSelf: "center",
+      maxWidth: "100%",
+      width: 82,
+    });
+    expect(
+      flattenStyle(screen.getByLabelText("Cover").props.style),
+    ).toMatchObject({
+      aspectRatio: 82 / 3,
+    });
+  });
+
+  it("keeps page images full width even when their source dimensions are small", () => {
+    render(
+      <NativeImageBlock
+        node={{ ...imageNode, imageWidth: 82, imageHeight: 3 }}
+        imageUrl="https://cdn.example.com/page.jpg"
+        presentation="page"
+        resolveMissingDimensions={false}
+      />,
+    );
+
+    expect(
+      flattenStyle(screen.getByTestId("image-2").props.style),
+    ).toMatchObject({
+      width: "100%",
     });
   });
 
@@ -270,7 +478,9 @@ describe("NativeImageBlock", () => {
     );
 
     expect(getSizeSpy).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Cover").props.style).toMatchObject({
+    expect(
+      flattenStyle(screen.getByLabelText("Cover").props.style),
+    ).toMatchObject({
       aspectRatio: 1.4,
     });
   });

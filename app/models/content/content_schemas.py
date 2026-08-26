@@ -35,9 +35,9 @@ class ContentProgressResponse(BaseModel):
 
 
 class ContentActivityRequest(BaseModel):
-    source_type: Literal["epub", "comic", "pdf", "plain_text"]
+    source_type: Literal["epub", "comic", "pdf", "plain_text", "youtube"]
     source_id: str
-    mode: Literal["reading", "sentence_study"]
+    mode: Literal["reading", "sentence_study", "youtube"]
     local_date: date
     active_seconds_delta: int = Field(gt=0, le=300)
     anchor: Optional[ContentAnchor] = None
@@ -129,7 +129,9 @@ class ContentOcrRegion(BaseModel):
         "direct_word",
         "text_only",
     ] = "region_token_chooser"
-    text_consistency: Literal["normalized", "provider_inconsistent", "unknown"] = "normalized"
+    text_consistency: Literal["normalized", "provider_inconsistent", "unknown"] = (
+        "normalized"
+    )
     lines: List[ContentOcrLine] = Field(default_factory=list)
     words: List[ContentOcrWord] = Field(default_factory=list)
 
@@ -180,9 +182,9 @@ class ContentOcrResult(BaseModel):
         default_factory=ContentOcrTriggerPolicy
     )
     source_context: Optional[Dict[str, Any]] = None
-    coordinate_space: Literal["original_image_pixels", "preprocessed_image_pixels", "unknown"] = (
-        "original_image_pixels"
-    )
+    coordinate_space: Literal[
+        "original_image_pixels", "preprocessed_image_pixels", "unknown"
+    ] = "original_image_pixels"
     coordinate_origin: Literal["top_left"] = "top_left"
     coordinate_unit: Literal["pixel", "relative", "unknown"] = "pixel"
     geometry_backprojected: bool = True
@@ -264,7 +266,43 @@ class BlockType(str, Enum):
     IMAGE = "image"
     HEADING = "heading"
     SUBTITLE = "subtitle"
+    HORIZONTAL_RULE = "horizontal_rule"
     AUDIO_SEGMENT = "audio_segment"
+
+
+class ListKind(str, Enum):
+    """Presentation semantics retained from an EPUB list item."""
+
+    UNORDERED = "unordered"
+    ORDERED = "ordered"
+
+
+class ContentInlineSpan(BaseModel):
+    """A semantic range inside normalized block text."""
+
+    kind: str
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    attributes: Dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_range(self) -> "ContentInlineSpan":
+        if self.end < self.start:
+            raise ValueError("inline span end must not precede start")
+        return self
+
+
+class ContentSentenceSpan(BaseModel):
+    """A sentence range inside normalized block text."""
+
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _validate_range(self) -> "ContentSentenceSpan":
+        if self.end < self.start:
+            raise ValueError("sentence span end must not precede start")
+        return self
 
 
 class ContentBlock(BaseModel):
@@ -285,7 +323,16 @@ class ContentBlock(BaseModel):
 
     # For PARAGRAPH/HEADING/SUBTITLE
     text: Optional[str] = None
-    sentences: List[str] = []  # Paragraph split into sentences
+    sentences: List[str] = Field(default_factory=list)
+    sentence_spans: List[ContentSentenceSpan] = Field(default_factory=list)
+    inline_spans: List[ContentInlineSpan] = Field(default_factory=list)
+    semantic_role: Optional[str] = None
+    white_space: Literal["normal", "pre"] = "normal"
+
+    # Optional list presentation for paragraph blocks
+    list_kind: Optional[ListKind] = None
+    list_level: Optional[int] = None
+    list_index: Optional[int] = None
 
     # For IMAGE
     image_path: Optional[str] = None

@@ -34,6 +34,10 @@ const readingSurface: LearningContextSurface = {
       sentenceIndex: 3,
       sentenceText: "Sentence 3 stumbled.",
     },
+    recentLookups: [2, 5, 1, 4, 3].map((day) => ({
+      term: `lookup-${day}`,
+      createdAt: `2026-06-0${day}T00:00:00.000Z`,
+    })),
   },
   metadata: {
     rawHtml: "<p>unsafe</p>",
@@ -101,9 +105,9 @@ describe("serializeLearningContextForAI", () => {
 
     expect(payload.route?.pathname).toBe("/reading");
     expect(payload.active?.kind).toBe("reading");
-    expect(payload.companions.some((surface) => surface.kind === "global_media")).toBe(
-      true,
-    );
+    expect(
+      payload.companions.some((surface) => surface.kind === "global_media"),
+    ).toBe(true);
     expect(payload.recentEvents[0]?.type).toBe("reading.lookup.v1");
 
     const json = JSON.stringify(payload).toLowerCase();
@@ -124,5 +128,10 @@ describe("serializeLearningContextForAI", () => {
       payload.active?.focus?.type === "reading" ? payload.active.focus : null;
 
     expect(activeFocus?.sentences).toHaveLength(10);
+    expect(activeFocus?.recentLookups?.map((lookup) => lookup.term)).toEqual([
+      "lookup-5",
+      "lookup-4",
+      "lookup-3",
+    ]);
   });
 });

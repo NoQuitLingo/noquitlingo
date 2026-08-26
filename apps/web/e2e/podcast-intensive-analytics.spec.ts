@@ -13,8 +13,10 @@ const podcastEpisodeId = "9307";
 const podcastSegments = [
   {
     type: "audio_segment",
-    text: "Analytics tracking begins with a clear opening sentence.",
-    sentences: ["Analytics tracking begins with a clear opening sentence."],
+    text: "Analytics tracking begins with a clear opening sentence. a i a i a i a i a i a i a i a i a i a i a i a i a i a i.",
+    sentences: [
+      "Analytics tracking begins with a clear opening sentence. a i a i a i a i a i a i a i a i a i a i a i a i a i a i.",
+    ],
     start_time: 0,
     end_time: 4,
   },
@@ -60,6 +62,11 @@ async function installPodcastTestAudio(page: Page) {
 
       constructor(src?: string) {
         super();
+        const testWindow = window as Window & {
+          __podcastTestAudios?: FakeAudio[];
+        };
+        testWindow.__podcastTestAudios ??= [];
+        testWindow.__podcastTestAudios.push(this);
         if (src) this.src = src;
       }
 
@@ -117,6 +124,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
 }) => {
   test.setTimeout(35_000);
   const analyticsBatches: AnalyticsBatchBody[] = [];
+  const pronunciationRequests: Array<{ text?: string }> = [];
   let sessionStartCount = 0;
 
   await installAuthenticatedSession(page);
@@ -132,6 +140,31 @@ test("podcast intensive interactions emit normalized analytics events", async ({
           deduped: 0,
           rejected: 0,
           errors: [],
+        });
+        return true;
+      }
+
+      if (url.pathname === "/api/speech-synthesis") {
+        pronunciationRequests.push(
+          await readJsonBody<{ text?: string }>(route),
+        );
+        await route.fulfill({
+          status: 200,
+          contentType: "audio/mpeg",
+          body: "",
+        });
+        return true;
+      }
+
+      if (
+        url.pathname === "/api/settings/preferences" &&
+        route.request().method() === "GET"
+      ) {
+        await fulfillJson(route, {
+          revision: 1,
+          preferences: { autoPronounce: true },
+          field_updated_at: {},
+          updated_at: null,
         });
         return true;
       }
@@ -230,17 +263,325 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await expect.poll(() => sessionStartCount).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Intensive" }).click();
+  const firstTranscriptWord = page
+    .locator('[data-audio-segment-index="0"] span[data-word]')
+    .first();
+  await expect(firstTranscriptWord).toBeVisible();
+  const activeTranscriptWord = page
+    .locator('[data-audio-segment-active="true"] span[data-word]')
+    .first();
+  await expect(activeTranscriptWord).toBeVisible();
+  await page.evaluate(() => {
+    document.addEventListener(
+      "transitionrun",
+      (event) => {
+        if (
+          event instanceof TransitionEvent &&
+          event.propertyName.startsWith("outline") &&
+          event.target instanceof HTMLElement &&
+          event.target.matches("[data-word-inspector]")
+        ) {
+          document.documentElement.dataset.wordInspectorOutlineTransition =
+            event.propertyName;
+        }
+      },
+      true,
+    );
+  });
+
+  const clickedWord = (await activeTranscriptWord.textContent())
+    ?.trim()
+    .toLowerCase();
+  expect(clickedWord).toBeTruthy();
+  await activeTranscriptWord.click();
+  await expect
+    .poll(() => pronunciationRequests.map((request) => request.text))
+    .toContain(clickedWord);
+  const wordInspector = page.locator("[data-word-inspector]");
+  await expect(wordInspector).toBeVisible();
+  await expect(wordInspector.locator("..").locator("..")).not.toHaveClass(
+    /(?:^|\s)md:w-96(?:\s|$)/,
+  );
+  await expect(wordInspector).toBeFocused();
+  await wordInspector.blur();
+  await wordInspector.focus();
+  await page.waitForTimeout(50);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-word-inspector-outline-transition",
+  );
+  await page.keyboard.press("Escape");
+  await expect(wordInspector).toBeHidden();
+
+  const activeTranscriptSegment = page.locator(
+    '[data-audio-segment-active="true"]',
+  );
+  const bookmarkButton = activeTranscriptSegment.getByRole("button", {
+    name: "Bookmark sentence (B)",
+  });
+  await expect(bookmarkButton).toHaveAttribute("title", "Save (B)");
+  await bookmarkButton.hover();
+  await page.keyboard.press("b");
+  await expect(
+    activeTranscriptSegment.getByRole("button", {
+      name: "Remove bookmark (B)",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const playerControls = page.locator("[data-audio-player-controls]");
+  await expect(
+    playerControls.getByText("Loop: Off", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("l");
+  await expect(
+    playerControls.getByText("Loop: Line", { exact: true }),
+  ).toBeVisible();
+  await expect(playerControls.getByText("1x", { exact: true })).toBeVisible();
+  await page.keyboard.press("Shift+Equal");
+  await expect(
+    playerControls.getByText("1.25x", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("-");
+  await expect(playerControls.getByText("1x", { exact: true })).toBeVisible();
+
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowUp");
+  const isEpisodeAudioPaused = () =>
+    page.evaluate((episodeId) => {
+      const testWindow = window as Window & {
+        __podcastTestAudios?: Array<{ paused: boolean; src: string }>;
+      };
+      const episodeAudio = testWindow.__podcastTestAudios?.find((audio) =>
+        audio.src.includes(`/api/podcast/episode/${episodeId}/audio`),
+      );
+      return episodeAudio?.paused ?? null;
+    }, podcastEpisodeId);
+  if (await isEpisodeAudioPaused()) {
+    await page.keyboard.press("Space");
+  }
+  await expect.poll(isEpisodeAudioPaused).toBe(false);
   await page.keyboard.press("Space");
-  await expect(
-    page.locator('[data-audio-segment-index="0"] span[data-word]').first(),
-  ).toBeVisible();
-  await page.keyboard.press("Control+Enter");
+  await expect.poll(isEpisodeAudioPaused).toBe(true);
+  await page.keyboard.press("Space");
+  await expect.poll(isEpisodeAudioPaused).toBe(false);
+  await expect(firstTranscriptWord).toBeVisible();
+
+  await page.waitForTimeout(350);
+  await page.evaluate(() => document.fonts.ready);
+  await activeTranscriptSegment.evaluate((segment) => {
+    const textContainer =
+      segment.querySelector<HTMLElement>('[data-audio-segment-text="true"]') ??
+      segment;
+    textContainer.style.display = "block";
+    textContainer.style.width = "280px";
+    textContainer.style.maxWidth = "280px";
+    textContainer.style.marginInline = "auto";
+  });
+  const quickJumpWords = activeTranscriptSegment.locator(
+    "span[data-word][data-sentence]",
+  );
+  const readQuickJumpWordRects = () =>
+    quickJumpWords.evaluateAll((elements) =>
+      elements.map((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          word: element.getAttribute("data-word"),
+          left: bounds.left,
+          top: bounds.top,
+          width: bounds.width,
+          height: bounds.height,
+        };
+      }),
+    );
+  await expect
+    .poll(async () => {
+      const positions = await readQuickJumpWordRects();
+      return new Set(positions.map((position) => Math.round(position.top)))
+        .size;
+    })
+    .toBeGreaterThan(1);
+  const wordRectsBeforeQuickJump = await readQuickJumpWordRects();
+
+  const readActiveSubtitleMetrics = () =>
+    activeTranscriptSegment.evaluate((segment) => {
+      const textContainer =
+        segment.querySelector<HTMLElement>(
+          '[data-audio-segment-text="true"]',
+        ) ?? segment;
+      const bounds = textContainer.getBoundingClientRect();
+      const style = window.getComputedStyle(textContainer);
+      return {
+        left: bounds.left,
+        top: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+        lineHeight: style.lineHeight,
+        wordSpacing: style.wordSpacing,
+        paddingTop: style.paddingTop,
+        paddingBottom: style.paddingBottom,
+        paddingLeft: style.paddingLeft,
+        paddingRight: style.paddingRight,
+      };
+    });
+  const subtitleMetricsBeforeQuickJump = await readActiveSubtitleMetrics();
+
+  await page.keyboard.press("s");
   await expect(page.getByText(/Quick Jump/).first()).toBeVisible();
+  await expect.poll(isEpisodeAudioPaused).toBe(true);
+
+  const quickJumpBadges = page.locator("[data-quick-jump-badge]");
+  const quickJumpWordCount = await quickJumpWords.count();
+  expect(quickJumpWordCount).toBeGreaterThan(1);
+  await expect(quickJumpBadges).toHaveCount(quickJumpWordCount);
+  await expect(page.locator("[data-quick-jump-legend]")).toHaveCount(0);
+
+  const readQuickJumpBadgeRects = () =>
+    quickJumpBadges.evaluateAll((elements) =>
+      elements.map((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          id: element.getAttribute("data-quick-jump-badge"),
+          label: element.textContent?.trim() || "",
+          left: bounds.left,
+          top: bounds.top,
+          right: bounds.right,
+          bottom: bounds.bottom,
+          width: bounds.width,
+          height: bounds.height,
+        };
+      }),
+    );
+  await expect
+    .poll(async () => {
+      const [badges, words] = await Promise.all([
+        readQuickJumpBadgeRects(),
+        readQuickJumpWordRects(),
+      ]);
+      return Math.max(
+        ...badges.map((badge, index) =>
+          Math.abs(
+            badge.left +
+              badge.width / 2 -
+              (words[index].left + words[index].width / 2),
+          ),
+        ),
+      );
+    })
+    .toBeLessThan(1);
+
+  const [badgeRects, wordRects] = await Promise.all([
+    readQuickJumpBadgeRects(),
+    readQuickJumpWordRects(),
+  ]);
+  const toVisualRowSignature = (
+    positions: Array<{ top: number }>,
+  ): number[] => {
+    const rowTops: number[] = [];
+    return positions.map(({ top }) => {
+      let rowIndex = rowTops.findIndex((rowTop) => Math.abs(rowTop - top) < 2);
+      if (rowIndex < 0) {
+        rowIndex = rowTops.length;
+        rowTops.push(top);
+      }
+      return rowIndex;
+    });
+  };
+  const wordRowSignature = toVisualRowSignature(wordRects);
+  expect(wordRowSignature).toEqual(
+    toVisualRowSignature(wordRectsBeforeQuickJump),
+  );
+  const badgeLanesByWordRow = new Map<number, Set<number>>();
+  badgeRects.forEach((badge, index) => {
+    const rowIndex = wordRowSignature[index];
+    const lanes = badgeLanesByWordRow.get(rowIndex) || new Set<number>();
+    lanes.add(Math.round(badge.top));
+    badgeLanesByWordRow.set(rowIndex, lanes);
+  });
+  expect(
+    Math.max(
+      ...Array.from(badgeLanesByWordRow.values(), (lanes) => lanes.size),
+    ),
+  ).toBeGreaterThan(1);
+
+  for (let index = 0; index < wordRects.length; index++) {
+    expect(badgeRects[index].id).toBe(`jump-${index}`);
+    expect(
+      Math.abs(wordRects[index].left - wordRectsBeforeQuickJump[index].left),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(wordRects[index].width - wordRectsBeforeQuickJump[index].width),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(
+        wordRects[index].height - wordRectsBeforeQuickJump[index].height,
+      ),
+    ).toBeLessThan(1);
+
+    const badgeCenter = badgeRects[index].left + badgeRects[index].width / 2;
+    const wordCenter = wordRects[index].left + wordRects[index].width / 2;
+    expect(Math.abs(badgeCenter - wordCenter)).toBeLessThan(1);
+    expect(badgeRects[index].bottom).toBeLessThanOrEqual(wordRects[index].top);
+
+    for (let otherIndex = 0; otherIndex < wordRects.length; otherIndex++) {
+      const word = wordRects[otherIndex];
+      const coversWord = !(
+        badgeRects[index].right <= word.left ||
+        word.left + word.width <= badgeRects[index].left ||
+        badgeRects[index].bottom <= word.top ||
+        word.top + word.height <= badgeRects[index].top
+      );
+      expect(
+        coversWord,
+        `${badgeRects[index].id} covers word ${word.word}`,
+      ).toBe(false);
+    }
+
+    for (
+      let otherIndex = index + 1;
+      otherIndex < badgeRects.length;
+      otherIndex++
+    ) {
+      const overlaps = !(
+        badgeRects[index].right <= badgeRects[otherIndex].left ||
+        badgeRects[otherIndex].right <= badgeRects[index].left ||
+        badgeRects[index].bottom <= badgeRects[otherIndex].top ||
+        badgeRects[otherIndex].bottom <= badgeRects[index].top
+      );
+      expect(
+        overlaps,
+        `${badgeRects[index].id} overlaps ${badgeRects[otherIndex].id}`,
+      ).toBe(false);
+    }
+  }
+
+  const subtitleMetricsDuringQuickJump = await readActiveSubtitleMetrics();
+  expect(subtitleMetricsDuringQuickJump).toMatchObject({
+    wordSpacing: subtitleMetricsBeforeQuickJump.wordSpacing,
+    paddingBottom: subtitleMetricsBeforeQuickJump.paddingBottom,
+    paddingLeft: subtitleMetricsBeforeQuickJump.paddingLeft,
+    paddingRight: subtitleMetricsBeforeQuickJump.paddingRight,
+  });
+  expect(parseFloat(subtitleMetricsDuringQuickJump.lineHeight)).toBeGreaterThan(
+    parseFloat(subtitleMetricsBeforeQuickJump.lineHeight),
+  );
+  expect(parseFloat(subtitleMetricsDuringQuickJump.paddingTop)).toBeGreaterThan(
+    parseFloat(subtitleMetricsBeforeQuickJump.paddingTop),
+  );
+  expect(subtitleMetricsDuringQuickJump.width).toBeCloseTo(
+    subtitleMetricsBeforeQuickJump.width,
+    0,
+  );
+  expect(subtitleMetricsDuringQuickJump.height).toBeGreaterThan(
+    subtitleMetricsBeforeQuickJump.height,
+  );
+
+  expect(badgeRects[0].label).toBe("a");
+  await page.keyboard.press("a");
   await page.keyboard.press("Enter");
+  await expect(wordInspector).toHaveAttribute("aria-label", "Lookup analytics");
   await page.keyboard.press("Escape");
+  await expect(wordInspector).toBeHidden();
+  await expect.poll(isEpisodeAudioPaused).toBe(false);
   await page.getByRole("button", { name: "Focus" }).click();
   await page.keyboard.press("m");
 
@@ -256,6 +597,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     .toEqual(
       expect.arrayContaining([
         "seek_backward",
+        "save_sentence",
         "sentence_prev",
         "pause",
         "quick_jump_lookup",
@@ -271,6 +613,9 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   );
   const quickJumpEvent = controlEvents.find(
     (event) => event.action === "quick_jump_lookup",
+  );
+  const saveSentenceEvent = controlEvents.find(
+    (event) => event.action === "save_sentence",
   );
 
   expect(seekEvent).toMatchObject({
@@ -290,6 +635,13 @@ test("podcast intensive interactions emit normalized analytics events", async ({
       input_method: "keyboard",
       key: "Enter",
       term: "analytics",
+    }),
+  );
+  expect(saveSentenceEvent?.attributes).toEqual(
+    expect.objectContaining({
+      input_method: "keyboard",
+      key: "b",
+      bookmark_action: "add",
     }),
   );
 });

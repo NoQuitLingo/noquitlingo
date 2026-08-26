@@ -19,6 +19,7 @@ export const IPC_CHANNELS = {
   cancelPodcastEpisodeDownloadToPath: "desktop:podcast-download-cancel",
   podcastDownloadProgress: "desktop:podcast-download-progress",
   getSettingsSnapshot: "desktop:get-settings-snapshot",
+  patchSettingsSnapshot: "desktop:patch-settings-snapshot",
   saveSettingsSnapshot: "desktop:save-settings-snapshot",
   exportDiagnosticsBundle: "desktop:export-diagnostics-bundle",
   openDirectoryDialog: "desktop:open-directory-dialog",
@@ -89,6 +90,20 @@ export type DesktopProviderSettings = Partial<
   Record<DesktopProviderDomain, DesktopProviderConfig>
 >;
 
+export type DesktopProviderSettingsPatch = Partial<
+  Record<DesktopProviderDomain, Partial<DesktopProviderConfig>>
+>;
+
+export type DesktopSettingsPatch = Record<string, unknown> & {
+  desktopRuntimeMode?: DesktopRuntimeMode;
+  backendBaseUrl?: string;
+  backendOverrideEnabled?: boolean;
+  cloudSyncEnabled?: boolean;
+  localMergeRequired?: boolean;
+  dictionaryArtifactDir?: string;
+  providerSettings?: DesktopProviderSettingsPatch;
+};
+
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode: DesktopRuntimeMode;
   backendBaseUrl: string;
@@ -109,6 +124,8 @@ export type RuntimeInfo = {
   backendMode: string;
   backendBaseUrl: string;
   backendIsLocal: boolean;
+  /** Loopback backend used only for device-local content discovery and media. */
+  localContentBaseUrl?: string;
   contentRoot?: string;
   dictionaryMode: "external" | "managed" | "sidecar" | "off";
   dictionaryBaseUrl: string;
@@ -309,7 +326,11 @@ export type LumoraDesktopApi = {
   cancelPodcastEpisodeDownloadToPath: (
     request: CancelPodcastEpisodeDownloadToPathRequest,
   ) => Promise<boolean>;
-  getSettingsSnapshot: () => Promise<Record<string, unknown> | null>;
+  getSettingsSnapshot: () => Promise<DesktopSettingsSnapshot | null>;
+  patchSettingsSnapshot: (
+    patch: DesktopSettingsPatch,
+  ) => Promise<DesktopSettingsSnapshot | null>;
+  /** Compatibility alias. This merges through patchSettingsSnapshot. */
   saveSettingsSnapshot: (settings: Record<string, unknown>) => Promise<boolean>;
   exportDiagnosticsBundle: () => Promise<string | null>;
   openDirectoryDialog: (
