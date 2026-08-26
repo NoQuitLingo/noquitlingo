@@ -1191,6 +1191,29 @@ async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
   });
 }
 
+function isSameOriginNavigationAbort(
+  error: unknown,
+  targetUrl: string,
+  currentUrl: string,
+): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? String(error.code)
+      : "";
+  if (code !== "ERR_ABORTED" && !message.includes("ERR_ABORTED")) {
+    return false;
+  }
+  try {
+    return (
+      Boolean(currentUrl) &&
+      new URL(currentUrl).origin === new URL(targetUrl).origin
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function loadWindowUrl(win: BrowserWindow, retries = 30) {
   const url = resolveAppUrl();
   try {
@@ -1199,6 +1222,14 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
     scheduleSmokeExitIfNeeded();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const currentUrl = win.webContents.getURL();
+    if (isSameOriginNavigationAbort(error, url, currentUrl)) {
+      logDesktop(
+        `Initial load was replaced by same-origin navigation: ${currentUrl}`,
+      );
+      scheduleSmokeExitIfNeeded();
+      return;
+    }
     logDesktop(`Failed to load URL ${url}: ${message}`);
     if (retries <= 0) {
       await showStartupIssue(win, {

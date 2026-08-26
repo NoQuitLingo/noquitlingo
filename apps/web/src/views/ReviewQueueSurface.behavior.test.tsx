@@ -70,6 +70,7 @@ describe("ReviewQueueSurface lookup interactions", () => {
     );
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(props.onNext).toHaveBeenCalledTimes(1);
+    expect(props.onNext.mock.calls[0]).toEqual([]);
 
     view.rerender(
       <ReviewQueueSurface

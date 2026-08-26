@@ -204,6 +204,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const reviewedItemIdsRef = useRef(new Set<string>());
   const observationSequenceRef = useRef(0);
   const sessionTerminalOutcomeRef = useRef<"completed" | "exited" | null>(null);
+  const queueRequestIdRef = useRef(0);
+  const automaticFetchKeyRef = useRef<string | null>(null);
 
   const notifyObservation = useCallback(
     (event: ReviewQueueObservation) => {
@@ -258,6 +260,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       random = false,
       sessionMode: "new" | "continue" = "new",
     ): Promise<ReviewItem[] | null> => {
+      const requestId = ++queueRequestIdRef.current;
       setLoading(true);
       try {
         const limit = options.limit || 20;
@@ -265,6 +268,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           random ? reviewApi.getRandom(limit) : reviewApi.getQueue(limit),
           reviewApi.getStats(),
         ]);
+        if (requestId !== queueRequestIdRef.current) return null;
+
         const items = queueData.items || [];
         setQueue(items);
         setStats(statsData);
@@ -294,18 +299,26 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
         return items;
       } catch (error) {
-        console.error("Failed to load review queue:", error);
+        if (requestId === queueRequestIdRef.current) {
+          console.error("Failed to load review queue:", error);
+        }
         return null;
       } finally {
-        setLoading(false);
+        if (requestId === queueRequestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [notifyObservation, options.createSessionId, options.limit, resetItemState],
   );
 
   useEffect(() => {
-    void fetchQueue(!!options.randomMode);
-  }, [fetchQueue, options.randomMode]);
+    const randomMode = !!options.randomMode;
+    const fetchKey = `${randomMode ? "random" : "due"}:${options.limit || 20}`;
+    if (automaticFetchKeyRef.current === fetchKey) return;
+    automaticFetchKeyRef.current = fetchKey;
+    void fetchQueue(randomMode);
+  }, [fetchQueue, options.limit, options.randomMode]);
 
   const refreshQueue = useCallback(() => fetchQueue(false), [fetchQueue]);
   const startRandomReview = useCallback(() => fetchQueue(true), [fetchQueue]);

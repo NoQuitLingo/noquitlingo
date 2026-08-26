@@ -93,6 +93,30 @@ describe("useReviewQueue assistance streaming", () => {
     apiPost.mockResolvedValue({});
   });
 
+  it("publishes one session start when Strict Mode replays effects", async () => {
+    const onObservation = vi.fn();
+
+    function Harness() {
+      useReviewQueue({ onObservation });
+      return null;
+    }
+
+    await act(async () => {
+      create(
+        <React.StrictMode>
+          <Harness />
+        </React.StrictMode>,
+      );
+      await flushPromises();
+    });
+
+    expect(
+      onObservation.mock.calls.filter(
+        ([observation]) => observation.type === "session_started",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("uses an injected streamer so assistance content updates before completion", async () => {
     let handlersRef: ReviewExplanationHandlers | null = null;
     const streamExplanation = vi.fn((_request, handlers) => {
