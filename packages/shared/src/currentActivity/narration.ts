@@ -58,6 +58,57 @@ function genericData(snapshot: ActivitySnapshotV1): Record<string, unknown> {
   return state && "data" in state && state.data ? state.data : {};
 }
 
+function quotedText(value: unknown): string | undefined {
+  const text = plainText(value);
+  return text ? `“${text}”` : undefined;
+}
+
+function lookupSectionLabel(value: unknown): string | undefined {
+  switch (value) {
+    case "dictionary":
+      return "词典解释";
+    case "usages":
+      return "其他语境";
+    case "history":
+      return "查询历史";
+    case "conversation":
+      return "追问记录";
+    default: {
+      const section = plainText(value);
+      return section ? `${section} 内容` : undefined;
+    }
+  }
+}
+
+function lookupStyleLabel(value: unknown): string | undefined {
+  switch (value) {
+    case "default":
+      return "默认解释";
+    case "simple":
+      return "简明解释";
+    case "chinese_deep":
+      return "中文深度解释";
+    default: {
+      const style = plainText(value);
+      return style ? `${style} 解释` : undefined;
+    }
+  }
+}
+
+function lookupTarget(
+  payload: Record<string, unknown>,
+  item?: RecentActivityItemV1,
+): string | undefined {
+  const term = quotedText(payload.term);
+  if (term) return term;
+  const resource = item?.resource;
+  return resource?.type === "word" ||
+    resource?.type === "phrase" ||
+    resource?.type === "lookup_term"
+    ? quotedText(resource.title)
+    : undefined;
+}
+
 export function formatOngoingActivityText(primary: ActivitySnapshotV1): string {
   const title = plainText(primary.resource?.title || primary.title);
   const data = genericData(primary);
@@ -68,6 +119,14 @@ export function formatOngoingActivityText(primary: ActivitySnapshotV1): string {
       ? `Podcast ${view}`
       : plainText(data.sourceName) || title || "Podcasts";
     return `正在浏览 ${target}`;
+  }
+  if (primary.domain === "lookup") {
+    const term = quotedText(data.term);
+    const details = [
+      lookupSectionLabel(data.activeSection),
+      lookupStyleLabel(data.explanationStyle),
+    ].filter(Boolean);
+    return `正在查询${term || "当前词条"}${details.length > 0 ? `（${details.join(" · ")}）` : ""}`;
   }
   if (primary.domain === "reading") {
     return title ? `正在阅读《${title}》` : "正在阅读";
@@ -211,29 +270,56 @@ export function formatRecentActivityItemText(
       return `${payload.windowSeconds ?? 40} 秒内反复回听 ${payload.startSec ?? 0} 秒附近 ${payload.count ?? 3} 次`;
     case "media.playback_rewound.v1":
       return `从 ${finiteInteger(payload.fromSec) ?? 0} 秒回听到 ${finiteInteger(payload.toSec) ?? 0} 秒`;
-    case "lookup.pronunciation_requested.v1":
-      return "播放了查词发音";
+    case "lookup.pronunciation_requested.v1": {
+      const term = lookupTarget(payload, item);
+      return term ? `播放了${term}的发音` : "播放了查词发音";
+    }
     case "reading.lookup_opened.v1":
     case "sentence_study.lookup_opened.v1":
     case "review.lookup_opened.v1":
     case "media.lookup_opened.v1":
     case "pdf.lookup_opened.v1":
-    case "comic.lookup_opened.v1":
-      return "打开了上下文查词";
-    case "lookup.section_viewed.v1":
-      return "查看了查词内容";
-    case "lookup.explanation_style_selected.v1":
-      return "切换了查词解释方式";
-    case "lookup.related_term_selected.v1":
+    case "comic.lookup_opened.v1": {
+      const term = lookupTarget(payload, item);
+      return term ? `查询了${term}` : "打开了上下文查词";
+    }
+    case "lookup.section_viewed.v1": {
+      const term = lookupTarget(payload, item);
+      const section = lookupSectionLabel(payload.section);
+      if (term && section) return `查看了${term}的${section}`;
+      if (section) return `查看了查词${section}`;
+      return term ? `查看了${term}的查词内容` : "查看了查词内容";
+    }
+    case "lookup.explanation_style_selected.v1": {
+      const term = lookupTarget(payload, item);
+      const style = lookupStyleLabel(payload.style);
+      if (term && style) return `将${term}的解释切换为${style}`;
+      if (style) return `将查词解释切换为${style}`;
+      return term ? `切换了${term}的解释方式` : "切换了查词解释方式";
+    }
+    case "lookup.related_term_selected.v1": {
+      const term = lookupTarget(payload, item);
+      const selectedTerm = quotedText(payload.selectedTerm);
+      if (term && selectedTerm) return `从${term}切换到相关词${selectedTerm}`;
+      if (selectedTerm) return `查看了相关词${selectedTerm}`;
       return "查看了相关词条";
-    case "lookup.visualization_requested.v1":
-      return "请求生成查词可视化";
-    case "lookup.visualization_completed.v1":
-      return "生成了查词可视化";
-    case "contextual_lookup.follow_up_submitted.v1":
-      return "提交了上下文查词追问";
-    case "contextual_lookup.follow_up_completed.v1":
-      return "完成了上下文查词追问";
+    }
+    case "lookup.visualization_requested.v1": {
+      const term = lookupTarget(payload, item);
+      return term ? `请求生成${term}的可视化` : "请求生成查词可视化";
+    }
+    case "lookup.visualization_completed.v1": {
+      const term = lookupTarget(payload, item);
+      return term ? `生成了${term}的可视化` : "生成了查词可视化";
+    }
+    case "contextual_lookup.follow_up_submitted.v1": {
+      const term = lookupTarget(payload, item);
+      return term ? `围绕${term}提交了追问` : "提交了上下文查词追问";
+    }
+    case "contextual_lookup.follow_up_completed.v1": {
+      const term = lookupTarget(payload, item);
+      return term ? `完成了围绕${term}的追问` : "完成了上下文查词追问";
+    }
     case "review.help_requested.v1":
       return "请求了复习帮助";
     case "review.help_response.v1":

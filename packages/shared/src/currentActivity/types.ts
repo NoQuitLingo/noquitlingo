@@ -309,6 +309,12 @@ interface RecentActivityItemBaseV1 {
   updatedAt: string;
   expiresAt?: string;
   resource?: ActivityResourceRef;
+  /**
+   * Bounded domain-owned semantic parameters for Consumers, including Agents.
+   * A future Tool maps explicitly required fields into its typed Domain Capability
+   * input or resolves more data through a domain read operation; it must not parse
+   * narration or depend on Advanced diagnostics.
+   */
   payload?: Record<string, unknown>;
 }
 

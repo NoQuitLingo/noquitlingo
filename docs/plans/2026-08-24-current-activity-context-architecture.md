@@ -1,86 +1,89 @@
-# Current Activity Context 一次性替换架构
+# Current Activity Context Clean-Cut Replacement Architecture
 
-**状态：** 已接受并实施；当前运行 V1  
-**日期：** 2026-08-24  
-**范围：** Shared、Web、Mobile、Desktop Context Inspector，以及最小化的未来 Agent Tool 扩展缝隙  
-**迁移策略：** 一次性替换已完成。当前实现不保留旧 Consumer 合同、不双写 old/new 路径，也不提供 compatibility adapter。
+**Status:** Accepted and implemented; current runtime V1
 
-**阅读约定：** 标为“当前运行 V1”的内容描述仓库现状；“目标/方向”描述已接受的长期约束或用于解释迁移决策的概念模型，不代表存在第二套尚在运行的 API。精确导出合同以 `packages/shared/src/currentActivity/types.ts` 和 `@lumoralingo/shared/current-activity` 为准。
+**Date:** 2026-08-24
 
-## 1. 决策
+**Scope:** Shared, Web, Mobile, Desktop Context Inspector, and the minimal extension seam for future Agent Tools
 
-LumoraLingo 只向 Context Consumer 暴露一个实时模型：
+**Migration strategy:** The clean-cut replacement is complete. The current implementation retains no legacy Consumer contract, does not dual-write old and new paths, and provides no compatibility adapter.
 
-> **Current Activity Context：** 对“用户正在进行什么、刚刚确认发生了什么”的有界、结构化回答。
+**Reading convention:** Sections labeled “current runtime V1” describe the repository as it exists today. “Target” or “direction” describes accepted long-term constraints or the conceptual model used to explain migration decisions; it does not imply that a second API is running. The exact exported contract is defined by `packages/shared/src/currentActivity/types.ts` and `@lumoralingo/shared/current-activity`.
 
-现有 Current Context、Context Event、Derived Behavior Signal 和泛化 Activity Behavior 不再作为 Consumer 必须分别理解的产品概念。目标链路是：
+## 1. Decision
+
+LumoraLingo exposes exactly one real-time model to Context Consumers:
+
+> **Current Activity Context:** A bounded, structured answer to “What is the user doing now, and what was just authoritatively confirmed?”
+
+Legacy Current Context, Context Event, Derived Behavior Signal, and generalized Activity Behavior are no longer separate product concepts that Consumers must understand. The target flow is:
 
 ```text
-权威领域状态 + 近期已确认 Activity Facts
-                    ↓
-             各领域 Activity Projector
-                    ↓
-             Current Activity Context
-                    ↓
-             结构化数据 + narration
-                    ↓
-             Inspector / 未来 Agent
+Authoritative domain state + recent confirmed Activity Facts
+                         ↓
+              Per-domain Activity Projectors
+                         ↓
+                Current Activity Context
+                         ↓
+               Structured data + narration
+                         ↓
+                Inspector / future Agent
 ```
 
-这不是 Event Sourcing。当前状态直接来自领域拥有者并进入 `ongoing`；近期事实只保留无法从最新状态恢复、但在短时间内仍有意义的确认动作。确定性短窗 Pattern 在内部基于 Facts 计算。单次 Action 与多 Fact Pattern 保持不同生成方式和 TTL，但统一进入有界 `recent` 列表，不再形成多个 Consumer 层。
+This is not Event Sourcing. Current state comes directly from domain owners and enters `ongoing`. Recent facts retain only confirmed operations that cannot be reliably reconstructed from the latest state but remain useful for a short period. Deterministic short-window Patterns are computed internally from Facts. A single Action and a multi-Fact Pattern retain different production rules and TTLs, but both enter the same bounded `recent` list instead of creating separate Consumer layers.
 
-Current Activity Context 是唯一 Consumer read contract，但不是产品状态的真相源。Podcast Store/Native ledger、backend Review transition、词汇掌握状态、进度记录等仍然权威；Context 可以随时清空和重新投影。
+Current Activity Context is the only Consumer read contract, but it is not the source of truth for product state. The Podcast Store or Native ledger, backend Review transitions, vocabulary mastery state, and progress records remain authoritative. Context may be cleared and reprojected at any time.
 
-## 2. 产品目标
+## 2. Product Goal
 
-感知层只有一个核心职责：
+The awareness layer has one core responsibility:
 
-> 可靠检测并描述用户正在进行什么，以及刚刚确认发生了什么。
+> Reliably detect and describe what the user is doing now and what was just authoritatively confirmed.
 
-它必须能表达例如：
+It must express situations such as:
 
-- 用户正在浏览 Podcast Downloads，同时 Episode 继续在后台播放；
-- 当前播放到 02:31 / 30:00，速度为 1.5×，Live CC 已同步；
-- 用户正在阅读某一句，同时打开了一个 lookup companion；
-- 用户正在回答 Review item，并请求了第二阶段帮助；
-- 用户在当前短时间窗口内反复播放了同一媒体片段。
+- the user is browsing Podcast Downloads while an Episode continues playing in the background;
+- playback is at 02:31 / 30:00, at 1.5× speed, with Live CC synchronized;
+- the user is reading a sentence while a lookup companion is open;
+- the user is answering a Review item and has requested second-stage help;
+- the user replayed the same media segment repeatedly within the current short time window.
 
-Inspector 用户不应先理解内部 Event JSON 才能判断捕获结果。未来 Agent 也读取同一份有界结构；它以后可以调用已注册的客户端或后端 Tool，但 Agent orchestration 和 Tool 系统不属于本次实现。
+Inspector users must not need to understand internal Event JSON to determine whether an operation was captured. A future Agent reads the same bounded structure. It may eventually invoke registered client or backend Tools, but Agent orchestration and the Tool system are outside this implementation.
 
-## 3. 对外与内部语言
+## 3. External and Internal Language
 
-### 3.1 Consumer 只认识一个模型
+### 3.1 Consumers understand one model
 
-Consumer 只需要理解：
+Consumers only need to understand:
 
-- `CurrentActivityContextV1`；
-- `ongoing`：现在仍在进行的 activity，其中 primary/companion 只是并发选择角色；
-- `recent`：刚刚确认的 Action 或确定性 Pattern；
-- freshness 与 provenance；
-- 从结构确定性生成的瞬时 narration。
+- `CurrentActivityContextV1`;
+- `ongoing`: activities that are still in progress, where primary and companion are concurrency-selection roles;
+- `recent`: a just-confirmed Action or deterministic Pattern;
+- freshness and provenance;
+- ephemeral narration generated deterministically from the structure.
 
-### 3.2 Runtime 内部可以保留不同生命周期
+### 3.2 The runtime may retain different lifecycles internally
 
-Runtime 可以在内部使用：
+The runtime may use:
 
-- **Domain state：** 领域 Store、service 或 Native ledger 拥有的最新状态；
-- **Activity Fact：** 无法从最新状态可靠恢复、已被权威边界确认的有界语义事实；
-- **Pattern Reducer：** 从 Facts 确定性计算会过期的短窗 Pattern，例如 40 秒内回放 3 次；
-- **Activity Contribution：** 一个 domain/source 投影出的当前 activity 贡献。
+- **Domain state:** the latest state owned by a domain Store, service, or Native ledger;
+- **Activity Fact:** a bounded semantic fact, confirmed at an authoritative boundary, that cannot be reliably recovered from the latest state;
+- **Pattern Reducer:** a deterministic reducer that derives an expiring short-window Pattern from Facts, such as three replays within 40 seconds;
+- **Activity Contribution:** the current activity contribution projected by one domain or source.
 
-这些是 runtime/diagnostic 概念，不是多个并列的 Consumer 数据层。
+These are runtime and diagnostic concepts, not parallel Consumer data layers.
 
-### 3.3 持久数据继续独立
+### 3.3 Persistent data remains independent
 
-Current Activity Context 保持本地、易失：
+Current Activity Context stays local and ephemeral:
 
-- 内容安全 Analytics 可以继续把非权威行为事实写入现有持久管线；
-- Domain Evidence 继续保存普通业务 mutation 的权威结果；
-- Context Runtime 不增加新的 backend 历史、推荐数据库或 Evidence 副本。
+- content-safe Analytics may continue writing non-authoritative behavioral facts through existing persistent pipelines;
+- Domain Evidence continues storing authoritative results of normal business mutations;
+- Context Runtime adds no backend history, recommendation database, or duplicate Evidence store.
 
-## 4. 当前运行 V1 数据模型与已接受类型方向
+## 4. Current Runtime V1 Data Model and Accepted Type Direction
 
-模型必须支持并发 activity。前台页面、后台播放和当前 lookup 可以同时重要。以下顶层结构是当前运行合同；示例省略的实际导出名称带 `V1` 后缀。
+The model must support concurrent activities. A foreground page, background playback, and current lookup may all matter simultaneously. The following top-level structure is the current runtime contract. Names omitted from the example carry a `V1` suffix in the actual exports.
 
 ```ts
 export interface CurrentActivityContextV1 {
@@ -126,7 +129,7 @@ export interface ActivityContextFreshness {
 }
 ```
 
-当前运行 V1 使用 `ActivitySnapshotV1` 外壳和 discriminated `ActivityState` union，而不是把状态降级为统一 `Record<string, unknown>`：
+Current runtime V1 uses an `ActivitySnapshotV1` envelope and a discriminated `ActivityState` union rather than degrading all state to one `Record<string, unknown>`:
 
 ```ts
 export interface ActivitySnapshotV1 extends ActivitySnapshotBase {
@@ -144,9 +147,9 @@ export type ActivityState =
   | GenericActivityState;
 ```
 
-其中稳定学习领域使用有判别字段的 typed state；route/低信息量旅程才使用受限 generic state。`PodcastPlaybackActivityState` 明确承载 playback、source/queue 和 bounded Live CC 状态。将来若拆成按领域命名的 `ActivitySnapshot` union，仍必须保持这一 Consumer 形状和相同边界，不得引入第二套模型。
+Stable learning domains use typed state with discriminators. Routes and low-information journeys use constrained generic state. `PodcastPlaybackActivityState` explicitly carries playback, source and queue data, and bounded Live CC state. A future split into domain-named `ActivitySnapshot` variants must preserve this Consumer shape and the same boundaries; it must not introduce a second model.
 
-近期内容必须是复数且有界。单次确认动作与多 Fact 模式使用 discriminated union；共同外壳只负责 Consumer 列表形状，不抹平生成和生命周期差异：
+Recent content is plural and bounded. A single confirmed Action and a multi-Fact Pattern use a discriminated union. Their shared envelope defines only the Consumer list shape and does not erase their different production rules or lifecycles:
 
 ```ts
 export type RecentActivityItemV1 =
@@ -162,34 +165,34 @@ export interface RecentActivityPatternV1 extends RecentActivityItemBaseV1 {
 }
 ```
 
-重复回听不会替换稳定 Ongoing Activity identity：
+Repeated listening never replaces a stable Ongoing Activity identity:
 
 ```text
 ongoing.primary = podcast/listening
 recent += { kind: "pattern", type: "media.segment_repeated.v1" }
 ```
 
-禁止把 primary activity 改成 `repeated_listening`。
+Changing the primary activity to `repeated_listening` is prohibited.
 
-## 5. 目标架构
+## 5. Target Architecture
 
 ```mermaid
 flowchart TB
-  subgraph Entry[业务入口]
+  subgraph Entry[Business entry points]
     UI[UI / Screen]
     KEY[Keyboard / Shortcut]
     EXT[OS / Native external fact]
-    FUTURE[未来 Tool wrapper]
+    FUTURE[Future Tool wrapper]
   end
 
-  subgraph Domain[领域拥有的感知 seam]
+  subgraph Domain[Domain-owned awareness seam]
     CAP[Observable Domain Capability]
-    AUTH[权威 state / outcome]
+    AUTH[Authoritative state / outcome]
     FACT[Confirmed Activity Facts]
     PROJ[Per-domain Activity Projector]
   end
 
-  subgraph Core[通用 Activity Context Core]
+  subgraph Core[Generic Activity Context Core]
     AGG[Activity Context Aggregator]
     PATTERN[Bounded Pattern Reducers]
     CURRENT[Current Activity Context]
@@ -199,12 +202,12 @@ flowchart TB
   subgraph Consumer[Consumers]
     NAR[Deterministic Narrator]
     INS[Context Inspector]
-    AGENT[未来 Agent]
+    AGENT[Future Agent]
   end
 
   UI --> CAP
   KEY --> CAP
-  FUTURE -. 以后 .-> CAP
+  FUTURE -. later .-> CAP
   EXT --> CAP
   CAP --> AUTH
   AUTH --> FACT
@@ -218,45 +221,45 @@ flowchart TB
   CURRENT --> NAR
   CURRENT --> INS
   NAR --> INS
-  CURRENT -. 以后 .-> AGENT
+  CURRENT -. later .-> AGENT
 ```
 
-### 5.1 领域所有权
+### 5.1 Domain ownership
 
-每个领域理解并拥有自己的：
+Each domain understands and owns its:
 
-- public commands；
-- authoritative success/no-op/failure 边界；
-- Web Audio、Native、OS 或 backend external facts；
-- current-state selector；
-- Activity Snapshot projector；
-- bounded recent Action Facts；
-- Analytics disposition 与 privacy projection。
+- public commands;
+- authoritative success, no-op, and failure boundaries;
+- Web Audio, Native, OS, or backend external facts;
+- current-state selector;
+- Activity Snapshot projector;
+- bounded recent Action Facts;
+- Analytics disposition and privacy projection.
 
-通用 Core 不解释 Podcast、Review、Lookup、Reading payload。它只负责：
+The generic Core does not interpret Podcast, Review, Lookup, or Reading payloads. It only owns:
 
-- `ongoing` 的 primary/companion 选择；
-- source identity 与 provenance；
-- bounded memory；
-- ordering/deduplication；
-- TTL 与 freshness；
-- 通用 pattern reducer 生命周期；
-- diagnostics；
-- 最终 Context revision。
+- selection of `ongoing` primary and companions;
+- source identity and provenance;
+- bounded memory;
+- ordering and deduplication;
+- TTL and freshness;
+- generic Pattern Reducer lifecycle;
+- diagnostics;
+- final Context revision.
 
-禁止一个全局 business switch。各领域 projector 必须保持为理解自身业务的 deep module。
+A global business switch is prohibited. Each domain projector must remain a deep module that understands its own business semantics.
 
 ## 6. Observable Domain Capability
 
-系统性遗漏必须在业务边界解决，而不是通过 DOM click 监听解决。
+Systematic omissions must be solved at the business boundary, not with DOM click listeners.
 
-### 6.1 强制规则
+### 6.1 Mandatory rule
 
-> 对用户有语义的 domain mutation 必须经过 Domain Capability，或作为 authoritative external fact 进入同一领域边界。
+> A semantically meaningful domain mutation must pass through a Domain Capability or enter the same domain boundary as an authoritative external fact.
 
-UI 不拥有 Context emission，也不直接修改底层领域状态。
+The UI does not own Context emission and does not directly mutate underlying domain state.
 
-迁移前：
+Before migration:
 
 ```ts
 function onSpeedClick() {
@@ -266,7 +269,7 @@ function onSpeedClick() {
 }
 ```
 
-迁移后：
+After migration:
 
 ```ts
 function onSpeedClick() {
@@ -274,7 +277,7 @@ function onSpeedClick() {
 }
 ```
 
-Domain Capability 拥有结果：
+The Domain Capability owns the outcome:
 
 ```ts
 export interface SetPlaybackRateInput {
@@ -291,37 +294,37 @@ export interface PodcastPlaybackCapability {
 }
 ```
 
-Capability 只有在速度确实应用后才更新权威 Store 并发布有界内部 Fact。Context/Analytics sink 失败永远不能让 playback command 失败。
+The Capability updates the authoritative Store and publishes a bounded internal Fact only after the rate was actually applied. Failure of a Context or Analytics sink must never fail the playback command.
 
-### 6.2 Public command 与 external fact 必须穷尽分类
+### 6.2 Public commands and external facts require exhaustive classification
 
-每个领域维护一份穷尽定义：
+Each domain maintains one exhaustive definition covering:
 
-- public semantic commands；
-- authoritative external facts；
-- 每一项是更新 Ongoing Activity、投影 Recent Action、作为 Pattern input、同时贡献后两者，还是明确与 activity 无关。
+- public semantic commands;
+- authoritative external facts;
+- whether each entry updates Ongoing Activity, projects a Recent Action, contributes Pattern input, contributes to both, or is explicitly unrelated to activity.
 
-Public API 与 coverage metadata 必须来自同一份定义，或由紧邻 API 的 exhaustive typed map 检查。不能把旧手工 interaction catalog 换成另一份无关的手工 Registry。
+The public API and coverage metadata must come from the same definition or be checked by an exhaustive typed map adjacent to the API. Replacing the legacy hand-maintained interaction catalog with another unrelated manual registry is prohibited.
 
-新增 command/fact 不能静默未分类。显式 `none` 必须说明原因。
+A new command or fact cannot remain silently unclassified. An explicit `none` classification must explain why.
 
-### 6.3 保持抽象最小
+### 6.3 Keep abstractions minimal
 
-本架构不要求通用 command framework 或事件平台。普通 typed controller/hook/service 只要满足所有权和穷尽分类规则，就可以作为 Domain Capability。
+This architecture does not require a universal command framework or event platform. A normal typed controller, hook, or service qualifies as a Domain Capability if it satisfies ownership and exhaustive-classification rules.
 
-只有在 Podcast 切片证明重复后，才抽取例如：
+Only extract repeated infrastructure after the Podcast slice proves duplication, for example:
 
-- sink failure isolation；
-- ID/sequence 生成；
-- bounded fact publication；
-- state-confirmed outcome correlation；
-- test contract generation。
+- sink failure isolation;
+- ID and sequence generation;
+- bounded Fact publication;
+- correlation with state-confirmed outcomes;
+- test contract generation.
 
-禁止预先建设通用 workflow engine、Event Sourcing system 或 Agent SDK。
+Do not prebuild a universal workflow engine, Event Sourcing system, or Agent SDK.
 
-## 7. State、Fact 与 Pattern
+## 7. State, Fact, and Pattern
 
-内部 Fact 至少保留稳定身份、source、单调 sequence 和 timestamp，以便 ordering/dedupe；payload 仍由各领域定义并受预算约束：
+An internal Fact retains at least stable identity, source, monotonic sequence, and timestamp for ordering and deduplication. Its payload remains domain-owned and budget-bound:
 
 ```ts
 export interface ActivityFactV1 {
@@ -343,63 +346,63 @@ export interface ActivityFactV1 {
 }
 ```
 
-同一 session 使用稳定 `sessionId` 和单调 `sequence`；completion/exit 等 terminal fact 必须在领域边界去重。该 envelope 是内部协议，不暴露给 Consumer。
+One session uses a stable `sessionId` and monotonic `sequence`. Terminal Facts such as completion and exit must be deduplicated at the domain boundary. This envelope is an internal protocol and is not exposed to Consumers.
 
-### 7.1 State 回答“现在什么是真的”
+### 7.1 State answers “What is true now?”
 
-例如：
+Examples include:
 
-- 当前 Episode 与 feed；
-- playing/paused；
-- position 与 duration；
-- playback rate；
-- Live CC status/source；
-- 当前 Review item 与 help stage；
-- 当前 Reading sentence 与 active lookup。
+- current Episode and feed;
+- playing or paused;
+- position and duration;
+- playback rate;
+- Live CC status and source;
+- current Review item and help stage;
+- current Reading sentence and active lookup.
 
-高频 state 只替换旧值。播放位置更新不能每秒制造一个 Activity Fact。
+High-frequency state replaces its previous value. Playback-position updates must not create an Activity Fact every second.
 
-### 7.2 Fact 保留有意义的近期 transition
+### 7.2 Facts retain meaningful recent transitions
 
-例如：
+Examples include:
 
-- playback 确实开始；
-- seek/rewind 已应用；
-- playback rate 已应用；
-- Live CC 进入 listening/synced；
-- lookup 已完成；
-- Review response 已接受；
-- assistance 已请求；
-- item 已推进。
+- playback actually started;
+- seek or rewind was applied;
+- playback rate was applied;
+- Live CC entered listening or synchronized state;
+- lookup completed;
+- Review response was accepted;
+- assistance was requested;
+- item advanced.
 
-UI request 不自动等于成功事实：
+A UI request does not automatically equal a successful fact:
 
 ```text
-点击 Play                  != playback started
-playing confirmed           == playback started
+Click Play                   != playback started
+playing confirmed            == playback started
 
-点击 Live CC               != captions active
-listening/synced confirmed  == captions active
+Click Live CC                != captions active
+listening/synced confirmed   == captions active
 
-点击 Review response       != response accepted
-backend transition accepted == response recorded
+Click Review response        != response accepted
+backend transition accepted  == response recorded
 ```
 
-如果 request 本身已经改变 activity，它也可以成为合法事实，但必须明确命名为 `requested`，不能冒充 terminal result。
+If the request itself changes activity, it may be a valid Fact, but it must be explicitly named `requested`; it cannot impersonate a terminal result.
 
-### 7.3 Pattern 是内部计算
+### 7.3 Patterns are computed internally
 
-例如：
+Examples include:
 
-- 40 秒内同一媒体范围播放 3 次；
-- 当前 item 使用了多个 assistance stage；
-- 当前 activity window 内反复显式播放 pronunciation。
+- the same media range played three times within 40 seconds;
+- multiple assistance stages used on the current item;
+- pronunciation explicitly played repeatedly within the current activity window.
 
-Pattern 必须 deterministic、bounded、expiring 且基于 Facts。结果以 `kind: "pattern"` 进入 Current Activity Context 的 `recent`，不形成独立 Consumer 模型，也不得诊断用户意图或能力。单次 Fact 若声明 `recent_action`，则独立投影为 `kind: "action"`；二者不会伪装成同一种运行时证据。
+A Pattern must be deterministic, bounded, expiring, and Fact-based. Its result enters Current Activity Context `recent` with `kind: "pattern"`; it does not form a separate Consumer model and must not diagnose user intent or ability. A single Fact classified as `recent_action` projects independently with `kind: "action"`. The two never pretend to be the same runtime evidence.
 
-## 8. Podcast 垂直切片示例
+## 8. Podcast Vertical-Slice Example
 
-从 Downloads 播放：
+Playing from Downloads:
 
 ```mermaid
 sequenceDiagram
@@ -411,7 +414,7 @@ sequenceDiagram
   participant Runtime as Activity Runtime
   participant Inspector
 
-  User->>Downloads: 播放已下载 Episode A
+  User->>Downloads: Play downloaded Episode A
   Downloads->>Capability: playEpisode(source=downloads)
   Capability->>Audio: request playback
   Audio-->>Capability: playing confirmed
@@ -420,7 +423,7 @@ sequenceDiagram
   Runtime->>Inspector: Current Activity Context
 ```
 
-目标结构化结果：
+Target structured result:
 
 ```json
 {
@@ -506,70 +509,83 @@ sequenceDiagram
 }
 ```
 
-目标 narration：
+Target narration:
 
-> 正在浏览 Podcast Downloads，同时播放《Episode A》，当前 02:31 / 30:00，速度 1.5×，Live CC 已同步。
+> Browsing Podcast Downloads while playing “Episode A”; currently 02:31 / 30:00 at 1.5× speed, with Live CC synchronized.
 
-Narration 只是 projection，不保存为领域真相，也不替代结构化 Context。
+Narration is only a projection. It is not stored as domain truth and does not replace structured Context.
 
-## 9. Context Inspector 目标
+## 9. Context Inspector Goals
 
-默认 Inspector 只面向两个时间维度，不暴露结构角色或版本化类型：
+The default Inspector presents only two time dimensions and does not expose structural roles or versioned types:
 
 ```text
-正在进行
-  正在浏览 Podcast Downloads
-  后台：播放《Episode A》
+ONGOING
+  Current: Browsing Podcast Downloads
+  Background: Playing “Episode A”
 
-刚刚发生
-  开启了 Live CC
-  播放速度调整为 1.5×
-  40 秒内重复回听同一片段 3 次
+JUST HAPPENED
+  Enabled Live CC
+  Changed playback speed to 1.5×
+  Replayed the same segment three times within 40 seconds
 ```
 
-Primary/companion 仍用于 `ongoing` 的机器选择，但默认 UI 将它们合并在“正在进行”下，并用“当前/后台”表达。Action/Pattern 同处“刚刚发生”；当 aggregate Pattern 已解释一组 replay actions 时，默认 UI 折叠底层重复项。`.v1`、kind、payload 和 source 只出现在 Advanced diagnostics。
+Primary and companion still drive machine selection inside `ongoing`, but the default UI combines them under Ongoing and expresses their current or background relationship. Actions and Patterns share Just Happened. When an aggregate Pattern already explains a group of replay Actions, the default UI collapses those underlying repeated entries.
 
-Narration 只驱动短时气泡，不再维护第二份 narration history 或单独的 Recent Activity section。
+Versioned `.v1` names, `kind`, raw payloads, and source provenance appear only in Advanced diagnostics. Task-relevant targets, modes, and accepted outcomes must also be projected into default natural language. For example, use “Viewed lookup history for ‘subtle’” or “Changed the explanation for ‘subtle’ to the simpler style,” not the lossy “Viewed lookup content.”
 
-Advanced diagnostics 可以展示内部证据：
+Narration drives only the short-lived bubble. It does not maintain a second narration history or a separate Recent Activity section.
 
-- producer/source freshness；
-- confirmed fact type 与有界 payload 摘要；
-- pattern reducer state；
-- duplicate/drop/sanitizer counters；
-- active product journey 缺少领域 contribution。
+Advanced diagnostics may display internal evidence:
 
-内部 Fact/Pattern 不是默认产品 section，也不属于未来 Agent Consumer contract。
+- producer and source freshness;
+- confirmed Fact type and bounded payload summary;
+- Pattern Reducer state;
+- duplicate, drop, and sanitizer counters;
+- an active product journey that lacks a domain contribution.
 
-## 10. 隐私与持久边界
+Internal Facts and reducer state are not default product sections and are not part of the future Agent Consumer contract.
 
-Current Activity Context 继续保持：
+## 10. Privacy and Persistence Boundaries
 
-- 本地、内存态；
-- 按领域和全局预算有界；
-- JSON-safe；
-- runtime/account scope 切换时重置；
-- 不依赖 Analytics 网络可用性。
+Current Activity Context remains:
 
-持久 Analytics 禁止包含：
+- local and in memory;
+- bounded by per-domain and global budgets;
+- JSON-safe;
+- reset on runtime or account-scope changes;
+- independent of Analytics network availability.
 
-- 隐私合同禁止的完整 lookup term；
-- 完整句子或 transcript；
-- question、answer、prompt 或 dictionary evidence；
-- provider error text；
-- token、cookie、secret、raw HTML、base64、binary 或任意 API response。
+Persistent Analytics must not contain:
 
-领域状态可以保留产品功能本身需要的 identifier/content；Analytics 不是本地 Context 的副本。
+- a full lookup term when prohibited by the Analytics privacy contract;
+- complete sentences or transcripts;
+- questions, answers, prompts, or dictionary evidence;
+- provider error text;
+- tokens, cookies, secrets, raw HTML, base64, binary data, or arbitrary API responses.
 
-## 11. 最小未来 Agent seam
+Domain state may retain identifiers and content required by the product feature. Analytics is not a copy of local Context.
 
-本次不设计或实现 Agent Tool 系统。
+Sentences, questions, answers, transcripts, dictionary evidence, and user-visible provider-generated results are not automatically sensitive merely because they are learning content. When directly relevant to the current task, they are eligible for short-lived, local, bounded Current Activity Context.
 
-只保留一个扩展性质：
+A domain decides between two delivery forms according to content size, freshness requirements, and authoritative ownership:
 
-> Domain Capability 不依赖 React/UI，使用 typed input、领域明确的 structured result，并自己负责权威成功边界。
+1. include the complete task-relevant logical unit directly in Context; or
+2. include resource, session, and index parameters that let a future read-only Tool retrieve it.
 
-未来 Tool 可以是薄包装：
+This choice may remain capability-specific. It does not require one universal policy for all content.
+
+Hidden prompts, authentication data, secrets, raw provider or backend errors, internal request metadata, and undisplayed raw responses remain excluded from Consumer Context. Real-account learning content also remains excluded from persistent Analytics and unattended Journey artifacts. Deterministic fixture content may appear in local test artifacts because it contains no user data.
+
+## 11. Minimal Future Agent Seam
+
+This work does not design or implement an Agent Tool system.
+
+It preserves one extension property:
+
+> A Domain Capability is independent of React and UI, accepts typed input, returns a domain-specific structured result, and owns its authoritative success boundary.
+
+A future Tool can be a thin wrapper:
 
 ```ts
 registerTool({
@@ -578,259 +594,271 @@ registerTool({
 });
 ```
 
-现在不增加：
+The Agent’s normal read model is structured `CurrentActivityContextV1`, not Inspector prose, Advanced diagnostics, or internal Fact history. Each domain must expose the bounded parameters required to understand the current target, mode, and outcome through `ongoing.state/resource` or `recent.payload/resource`.
 
-- Agent runtime 或 orchestration；
-- Tool Registry/Router/transport；
-- client/backend tool-host protocol；
-- 通用 Agent invocation metadata；
-- `TargetRef` 或通用 action targeting contract；
-- `origin`、`actionId`、`causationId` 或 action-bound `contextRevision`；
-- universal Capability outcome envelope；
-- Agent permission UI；
-- action budget/cooldown/feedback-loop logic；
-- Agent 部署位置假设。
+When a future Tool needs concrete parameters, the domain explicitly chooses one of two approaches:
 
-Tool execution feedback 属于未来 Agent/tool protocol。本次 activity-context 工作只保证未来 Tool 能复用同一 Domain Capability，并且权威结果会通过正常 state/fact 路径自然更新 Current Activity Context。
+1. put small, current, user-visible content that is already in product state directly into short-lived Context—for example a lookup `term`, active section, explanation style, sentence index, or currently visible answer;
+2. expose stable domain identifiers and indexes for large content, content that requires the latest authoritative version, or content that should not be retransmitted, then let the Agent call a domain read Tool.
 
-## 12. 已完成的一次性迁移方案
+A Tool wrapper must validate and explicitly map these fields into its typed Domain Capability input. It must not parse narration or pass an unvalidated `payload` through as Tool arguments. This rule does not require a universal `TargetRef` and does not prematurely decide whether each content type must be inline or fetched on demand.
 
-本节保留已执行的迁移顺序，作为为什么没有兼容层或双写期的决策记录。全部实现位于同一 feature branch；所有必需领域和 Consumer 完成后才合入，不设 production compatibility period。
+The current architecture does not add:
+
+- Agent runtime or orchestration;
+- Tool Registry, Router, or transport;
+- client/backend tool-host protocol;
+- generic Agent invocation metadata;
+- `TargetRef` or a universal action-targeting contract;
+- `origin`, `actionId`, `causationId`, or action-bound `contextRevision`;
+- a universal Capability outcome envelope;
+- Agent permission UI;
+- action budget, cooldown, or feedback-loop logic;
+- assumptions about Agent deployment location.
+
+Tool execution feedback belongs to a future Agent and Tool protocol. Current Activity work guarantees only that a future Tool can reuse the same Domain Capability and that authoritative outcomes naturally update Current Activity Context through normal state and Fact paths.
+
+## 12. Completed Clean-Cut Migration
+
+This section retains the executed migration sequence to document why no compatibility layer or dual-write period exists. All implementation landed on one feature branch. Required domains and Consumers were completed before integration; there was no production compatibility period.
 
 ```mermaid
 flowchart LR
-  A[冻结目标合同]
-  B[建立 Activity Context Core]
-  C[迁移 Podcast 垂直切片]
-  D[迁移其余领域]
-  E[替换 Desktop Transport / Inspector]
-  F[删除旧 public paths]
-  G[启用强制 Gates]
+  A[Freeze target contract]
+  B[Build Activity Context Core]
+  C[Migrate Podcast vertical slice]
+  D[Migrate remaining domains]
+  E[Replace Desktop Transport / Inspector]
+  F[Delete legacy public paths]
+  G[Enable enforcement Gates]
 
   A --> B --> C --> D --> E --> F --> G
 ```
 
-### Phase 1 — 新 Shared Core
+### Phase 1 — New Shared Core
 
-- 定义 `CurrentActivityContextV1`、typed Ongoing Activity snapshots 与 `RecentActivityItemV1` Action/Pattern union；
-- 定义 per-domain Activity Projector contract；
-- 实现通用 aggregator、TTL/freshness、bounded internal fact ring 与 diagnostics；
-- 从最终 Current Activity Context 生成 deterministic narration；
-- 在符合新内部合同的前提下复用现有 sanitizer/provenance/sequence 逻辑。
+- Define `CurrentActivityContextV1`, typed Ongoing Activity snapshots, and the `RecentActivityItemV1` Action and Pattern union.
+- Define the per-domain Activity Projector contract.
+- Implement the generic aggregator, TTL and freshness, bounded internal Fact ring, and diagnostics.
+- Generate deterministic narration from final Current Activity Context.
+- Reuse proven sanitizer, provenance, and sequence logic where it satisfies the new internal contract.
 
-### Phase 2 — Podcast 垂直切片
+### Phase 2 — Podcast vertical slice
 
-架构被认为有效前，必须迁移 normal Podcast playback 的完整路径：
+Before the architecture was considered valid, the complete normal Podcast playback path had to migrate:
 
-- Downloads、feed、favorites、playlist 与 current-list 入口；
-- play/pause 与 natural completion；
-- position/duration；
-- seek/rewind；
-- playback rate；
-- Live CC connecting/listening/synced/paused/error；
-- Web Audio 与 Android Media3 authoritative facts；
-- background companion state。
+- Downloads, feed, favorites, playlist, and current-list entry points;
+- play and pause, plus natural completion;
+- position and duration;
+- seek and rewind;
+- playback rate;
+- Live CC connecting, listening, synchronized, paused, and error states;
+- authoritative Web Audio and Android Media3 facts;
+- background companion state.
 
-不保留 old/new 双发。
+No old and new dual emission remained.
 
-### Phase 3 — 迁移现有 typed-observation 领域
+### Phase 3 — Existing typed-observation domains
 
-按以下顺序迁移：
+The remaining domains migrated in this order:
 
-1. Sentence Review；
-2. Contextual Lookup；
-3. Sentence Study；
-4. Reading 与 Reading Review；
-5. Unified Media 与 Audiobook；
-6. PDF 与 Comic；
-7. Podcast Review；
-8. Voice、Navigation 与 Library；
-9. Account、Settings、Insights 与 Desktop Runtime。
+1. Sentence Review;
+2. Contextual Lookup;
+3. Sentence Study;
+4. Reading and Reading Review;
+5. Unified Media and Audiobook;
+6. PDF and Comic;
+7. Podcast Review;
+8. Voice, Navigation, and Library;
+9. Account, Settings, Insights, and Desktop Runtime.
 
-每个领域提供：
+Each domain provides:
 
-- public commands 与 external facts；
-- current-state selector；
-- Activity Projector；
-- Recent Action projection 与 Pattern input 分类；
-- Analytics disposition/privacy projector；
-- success/failure/no-op semantic fixtures 与 tests。
+- public commands and external facts;
+- current-state selector;
+- Activity Projector;
+- Recent Action projection and Pattern input classification;
+- Analytics disposition and privacy projector;
+- success, failure, no-op semantic fixtures, and tests.
 
 ### Phase 4 — Desktop Consumer cutover
 
-- 将新的 bounded activity contributions/facts/diagnostics 发送到 Electron main；
-- 只生成 `CurrentActivityContextV1` 作为 Inspector Consumer state；
-- 默认界面收敛为“正在进行 / 刚刚发生”，primary/companion role 与 Action/Pattern type 只在结构合同或 Advanced diagnostics 中保留；
-- 内部 Fact/Pattern 只保留 advanced diagnostic view；
-- 保留现有 secure preload、sender validation、sandbox、transparency、pointer-through、freshness 与 bounded transport 性质。
+- Send new bounded activity contributions, Facts, and diagnostics to Electron main.
+- Generate only `CurrentActivityContextV1` as Inspector Consumer state.
+- Converge the default UI on Ongoing and Just Happened; retain primary and companion roles plus Action and Pattern types only in the structured contract or Advanced diagnostics.
+- Keep internal Facts and Pattern reducer state only in the Advanced diagnostic view.
+- Preserve secure preload, sender validation, sandboxing, transparency, pointer-through behavior, freshness, and bounded transport.
 
-### Phase 5 — 硬删除
+### Phase 5 — Hard deletion
 
-所有 call site 迁移后删除：
+After all call sites migrated, delete:
 
-- 页面级 `emitLearningContextEvent`；
-- 把 Analytics 当作 Context 或在 UI 中手工拼装内容型学习语义 payload；
-- 应由 domain owner 提供、却在页面里重复实现业务 switch 的 semantic Context registration；
-- Web/Mobile 旧式手工 Event/Signal projector callbacks；
-- Consumer 对 `ContextEventV1` 的暴露；
-- Consumer 对 `DerivedBehaviorSignalV1`、`ActivityBehaviorV1` 或 `recentBehaviors` 的暴露；
-- 旧 narration input contract 与重复 narration history；
-- 手工 semantic interaction catalog；
-- 旧 public model compatibility adapters；
-- Inspector 默认 Event/Signal 产品区域。
+- page-level `emitLearningContextEvent` calls;
+- code that treats Analytics as Context or manually assembles content-bearing learning-semantic payloads in UI;
+- page-level business switches that duplicate semantic Context registration owned by a domain;
+- legacy manual Web and Mobile Event or Signal projector callbacks;
+- Consumer exposure of `ContextEventV1`;
+- Consumer exposure of `DerivedBehaviorSignalV1`, `ActivityBehaviorV1`, or `recentBehaviors`;
+- the legacy narration input contract and duplicate narration history;
+- the manual semantic interaction catalog;
+- legacy public-model compatibility adapters;
+- default Inspector Event and Signal product sections.
 
-内部 bounded Fact 与 pattern reducer 可以复用已经验证的实现逻辑，但不再保留旧 public Consumer contract。
+The internal bounded Fact and Pattern Reducer may reuse proven implementation logic, but the legacy public Consumer contract does not remain.
 
-## 13. Enforcement 与 Coverage
+## 13. Enforcement and Coverage
 
-### 13.1 依赖边界
+### 13.1 Dependency boundaries
 
-UI/screen 禁止直接 import 或访问：
+A UI or screen must not directly import or access:
 
-- raw Context store/fact publisher；
-- UI 自行解释成功语义的 Event/Signal projector；
-- raw domain Store setter；
-- 绕开权威边界的 raw audio/native mutation handle。
+- the raw Context Store or Fact publisher;
+- an Event or Signal projector in which UI interprets success semantics;
+- a raw domain Store setter;
+- a raw audio or Native mutation handle that bypasses the authoritative boundary.
 
-UI 可以调用 typed Domain Capability，也可以把共享 privacy projector 生成的内容安全 Analytics event 交给平台 transport；不得把 Analytics 当作 Context，或自行复制 term、句子、问题、回答、prompt、provider error 等内容。明确分类的 operational/debug Analytics 可以留在 learning-semantic capability 路径之外。
+UI may call a typed Domain Capability and may pass a content-safe Analytics event produced by a shared privacy projector to platform transport. It must not treat Analytics as Context or independently duplicate terms, sentences, questions, answers, prompts, provider errors, or similar content into learning-semantic Analytics. Explicitly classified operational and debug Analytics may stay outside the learning-semantic Capability path.
 
-### 13.2 穷尽领域合同
+### 13.2 Exhaustive domain contract
 
-每个 public command 与 authoritative external fact 必须分类为：
+Every public command and authoritative external fact must be classified as one of:
 
-- 只更新 Ongoing Activity；
-- 投影 Recent Action；
-- 只作为 Pattern input；
-- 同时投影 Recent Action 并作为 Pattern input；
-- diagnostic 或明确 not activity-relevant，并给出原因。
+- Ongoing Activity update only;
+- Recent Action projection;
+- Pattern input only;
+- both Recent Action projection and Pattern input;
+- diagnostic or explicitly not activity-relevant, with a reason.
 
-每个内部 Fact 明确声明：
+Every internal Fact explicitly declares:
 
-- Fact projection（`recent_action`、`pattern_input`、`recent_action_and_pattern`、`diagnostic` 或 `none`）；
-- Analytics disposition（`emit`、`none`、`evidence-owned` 或现有专用管线）；
-- privacy classification；
-- semantic validation fixture。
+- Fact projection: `recent_action`, `pattern_input`, `recent_action_and_pattern`, `diagnostic`, or `none`;
+- Analytics disposition: `emit`, `none`, `evidence-owned`, or an existing specialized pipeline;
+- privacy classification;
+- semantic validation fixture.
 
-### 13.3 从定义生成证据
+### 13.3 Evidence generated from definitions
 
-Coverage 来自 runtime 实际使用的 Domain Capability/fact 定义，不能依赖另一份靠人记得更新的 interaction list。
+Coverage comes from Domain Capability and Fact definitions used by the runtime. It must not depend on a separate interaction list that requires someone to remember to update it.
 
-Gate 检查：
+The Gate checks:
 
-- 所有 command/fact 均已分类；
-- activity 与 Analytics projector 对 union 穷尽处理；
-- 适用场景覆盖 success、failure、no-op、duplicate callback、stale/late result；
-- Shared domain 的 Web/Mobile parity；
-- Context bounds 与 forbidden fields；
-- direct-emit dependency restrictions；
-- 代表性 E2E outcomes。
+- every command and Fact is classified;
+- activity and Analytics projectors exhaustively handle their unions;
+- applicable scenarios cover success, failure, no-op, duplicate callbacks, and stale or late results;
+- Web and Mobile parity for Shared domains;
+- Context bounds and forbidden fields;
+- direct-emission dependency restrictions;
+- representative end-to-end outcomes.
 
 ### 13.4 Runtime diagnostics
 
-只保留有界 counter，不保留内容历史：
+Diagnostics retain only bounded counters, not content history:
 
-- Domain Capability registered/unregistered；
-- activity contribution freshness；
-- unhandled/invalid fact；
-- duplicate/stale fact；
-- projector/sink failure；
-- sanitizer drop；
-- active product journey 缺少 Current Activity contribution。
+- Domain Capability registration and unregistration;
+- activity contribution freshness;
+- unhandled or invalid Facts;
+- duplicate or stale Facts;
+- projector or sink failures;
+- sanitizer drops;
+- an active product journey without a Current Activity contribution.
 
-Observation/runtime diagnostic 永远不能让用户主要操作失败。
+Observation or runtime diagnostics must never fail the user’s primary operation.
 
-## 14. 验收标准
+## 14. Acceptance Criteria
 
-### 产品模型
+### Product model
 
-- Inspector 与未来 Consumer 只使用 `CurrentActivityContextV1`；
-- 模型通过 `ongoing.primary + ongoing.companions` 表达前台与真实并发 activity；
-- 近期确认动作和可验证模式以有界 `recent` Action/Pattern union 提供；
-- Consumer 不需要理解 Event、Derived Signal 或泛化 Behavior 独立产品层；
-- structured Context 是主合同，narration 是不保留历史的 deterministic projection。
+- Inspector and future Consumers use only `CurrentActivityContextV1`.
+- `ongoing.primary + ongoing.companions` expresses the foreground and real concurrent activities.
+- Recent confirmed operations and verifiable Patterns are provided through one bounded `recent` Action and Pattern union.
+- Consumers do not need separate Event, Derived Signal, or generalized Behavior product layers.
+- Structured Context is the primary contract; narration is a deterministic projection with no retained history.
+- Task-relevant targets, modes, and outcomes are present as structured parameters and appear in useful default narration.
 
-### 捕获正确性
+### Capture correctness
 
-- 新 mutation 入口复用现有 Domain Capability，不直接 publish Fact 或修改 Context Store，也能获得正确 recent activity；页面的当前状态仍由对应 typed contribution/projector 提供；
-- Domain command 只在权威边界报告成功；
-- failure/no-op/duplicate/stale result 不制造虚假 Recent Action 或 Pattern；
-- 高频 position/caption state 不淹没 fact buffer；
-- Web/Mobile shared domain 产生语义一致的 activity 输出。
+- A new mutation entry point that reuses an existing Domain Capability receives correct recent activity without publishing a Fact or modifying the Context Store directly. The page’s current state still comes from the corresponding typed contribution and projector.
+- A domain command reports success only at its authoritative boundary.
+- Failure, no-op, duplicate, and stale outcomes do not create false Recent Actions or Patterns.
+- High-frequency position and caption state does not flood the Fact buffer.
+- Shared Web and Mobile domains produce semantically equivalent activity output.
 
-### Podcast 场景
+### Podcast scenarios
 
-- 播放下载 Episode 时，同时显示 Downloads foreground activity 与 listening companion；
-- position、duration、playing、rate、playback source 和 Live CC state 均可读；
-- rate 与 Live CC 只在权威成功后出现一次；
-- `connecting` 是可见状态，但不能被描述为“已开启”成功结果；
-- route 切换后 background playback 仍然可见；
-- 重复回听以 `kind: "pattern"` 进入 `recent`，并按 TTL 正确过期；
-- Inspector 默认只展示“正在进行 / 刚刚发生”，不保留重复 narration history。
+- Playing a downloaded Episode shows Downloads as foreground activity and listening as a companion.
+- Position, duration, playing state, rate, playback source, and Live CC state are readable.
+- Rate and Live CC Facts appear exactly once and only after authoritative success.
+- `connecting` is visible state but is never described as successful activation.
+- Background playback remains visible after route changes.
+- Repeated listening enters `recent` with `kind: "pattern"` and expires according to TTL.
+- The default Inspector shows only Ongoing and Just Happened and retains no duplicate narration history.
 
-### 隐私与可靠性
+### Privacy and reliability
 
-- Current Activity Context 保持本地、有界、sanitized、non-blocking；内部 Fact ring 与直接 Recent Action 最长保留五分钟，短窗 Pattern 使用自己的更短 TTL；
-- Analytics 独立执行 privacy filtering：Web/Mobile queue 在持久化前统一经过 `packages/shared/src/utils/analyticsPrivacy.ts`，不保存完整词条、单词、句子、问题、回答、prompt、transcript、provider/backend error 文本或 secret；
-- Domain Evidence 仍是唯一权威持久业务结果；
-- Context failure 不得让 navigation、playback、lookup、review 等流程失败。
+- Current Activity Context remains local, bounded, sanitized, and non-blocking. The internal Fact ring and direct Recent Actions live for at most five minutes; short-window Patterns use their own shorter TTL.
+- Task-relevant user-visible learning content may exist in short-lived Context or be retrieved through a future domain read Tool; it does not automatically become persistent Analytics.
+- Analytics applies privacy filtering independently. Before persistence, Web and Mobile queues pass through `packages/shared/src/utils/analyticsPrivacy.ts` and do not store complete terms, words, sentences, questions, answers, prompts, transcripts, provider or backend error text, or secrets.
+- Domain Evidence remains the only authoritative persisted business result.
+- Context failure never fails navigation, playback, lookup, Review, or another primary product flow.
 
-### 架构
+### Architecture
 
-- UI learning flow 不直接 publish Context Fact 或手工拼装内容型 learning-semantic Analytics；它调用 typed capability，并只传输共享 privacy projector 的结果；
-- 不剩 compatibility 或 dual-write path；
-- 通用 Core 不包含 Podcast/Review/Lookup 中央业务 switch；
-- 未来 Agent Tool 可以包装 typed Domain Capability，而不修改业务实现；
-- 不引入 Agent Tool framework 或 speculative orchestration。
+- UI learning flows do not directly publish Context Facts or manually assemble content-bearing learning-semantic Analytics. They call typed Capabilities and transport only output from shared privacy projectors.
+- No compatibility or dual-write path remains.
+- The generic Core contains no central Podcast, Review, or Lookup business switch.
+- A future Agent Tool can wrap a typed Domain Capability without changing business implementation.
+- Agent Tools obtain concrete arguments from explicitly validated Context fields or domain read Tools, never by parsing narration or Advanced diagnostics.
+- No Agent Tool framework or speculative orchestration is introduced.
 
-## 15. 明确非目标
+## 15. Explicit Non-Goals
 
-- 全局 DOM/click 拦截；
-- 从 label、component name 或任意 Store diff 推断语义；
-- 对整个应用做 Event Sourcing；
-- 无类型通用事件总线；
-- 用 Analytics 重建实时 activity；
-- 把 Current Activity Context 持久化到新的 backend store；
-- 向 Consumer 暴露完整内部 fact history；
-- 保留 Derived Signal 作为独立 Consumer 层；
-- 让 narration 成为真相源；
-- 构建 Agent、Tool Registry、Tool Router、transport、permission 或 autonomy policy；
-- cutover 后继续支持旧 Consumer API。
+- Global DOM or click interception;
+- inference from labels, component names, or arbitrary Store diffs;
+- Event Sourcing for the entire application;
+- an untyped universal event bus;
+- rebuilding real-time activity from Analytics;
+- persisting Current Activity Context in a new backend store;
+- exposing complete internal Fact history to Consumers;
+- retaining Derived Signal as a separate Consumer layer;
+- making narration the source of truth;
+- building an Agent, Tool Registry, Tool Router, transport, permission system, or autonomy policy;
+- continuing to support the legacy Consumer API after cutover.
 
-## 16. 后果与权衡
+## 16. Consequences and Trade-offs
 
-### 收益
+### Benefits
 
-- Consumer 获得一个连贯答案，不必 join 三个产品概念；
-- 新 UI 复用已有 Domain Capability 就自动继承 activity 捕获；
-- 领域成功语义留在最有能力证明它的业务边界；
-- primary + companions 可以表达真实并发行为，而不是把一切压成 route；
-- 未来薄 Agent Tool 可以复用同一 typed capability，同时 Context 不依赖任何 Agent 设计；
-- Coverage 可以在 public command/fact 未分类时失败，而不是只能发现已登记 token 消失。
+- Consumers receive one coherent answer instead of joining three product concepts.
+- New UI that reuses an existing Domain Capability inherits activity capture automatically.
+- Domain success semantics remain at the boundary best able to prove them.
+- Primary and companions express real concurrency instead of collapsing everything into a route.
+- A future thin Agent Tool can reuse the same typed Capability while Context remains independent of any Agent design.
+- Coverage can fail when a public command or Fact is unclassified instead of only detecting the disappearance of already-registered tokens.
 
-### 成本与取舍
+### Costs and trade-offs
 
-- clean cut 是一次较大的 branch-level migration，不能以半迁移状态合入；
-- 每个领域都必须维护 typed state selector/projector 和显式 command/Fact projection；
-- Web Audio、Native、backend 与 Store 的权威边界不同，不能用一个通用 Promise 规则确认成功；
-- Current Activity Context 有意不能回答长期历史或推荐问题，这些查询仍由 Analytics 与 Domain Evidence 支持；
-- 正式文档明确区分已接受的长期方向、已完成的迁移记录和当前运行 V1 精确合同。
+- The clean cut was a large branch-level migration and could not be integrated in a partially migrated state.
+- Every domain must maintain a typed state selector and projector plus explicit command and Fact projections.
+- Web Audio, Native, backend, and Store authority boundaries differ; one universal Promise rule cannot confirm success for all of them.
+- Current Activity Context intentionally cannot answer long-term history or recommendation questions. Those queries remain the responsibility of Analytics and Domain Evidence.
+- Formal documentation must distinguish accepted long-term direction, completed migration history, and the exact current runtime V1 contract.
 
-## 17. 被否决的替代方案
+## 17. Rejected Alternatives
 
-- **继续向 Consumer 暴露 Current Context、Event、Signal 三个模型：** 暴露内部生命周期差异，并迫使每个 Consumer 重复组装同一个答案。
-- **建立处理 generic event 的中央 God Reducer：** 把业务语义从领域拥有者移走，最终形成脆弱的全局 switch。
-- **继续 page-level emit，只加强 review discipline：** 无法发现从未登记的新语义动作。
-- **从 DOM click 或任意 Store diff 自动推断：** 缺少领域含义，也无法证明成功。
-- **把持久 Analytics 当实时总线：** 违反 latency、privacy、offline 与 source-of-truth 边界。
-- **old/new 双写：** 在没有已发布兼容需求时引入 duplicate/reconciliation 语义。
-- **先建立 universal command/Event/Agent framework：** 在 Podcast 切片证明稳定重复前冻结了推测性抽象。
+- **Continue exposing Current Context, Event, and Signal as three Consumer models:** This leaks internal lifecycle differences and forces every Consumer to reconstruct the same answer.
+- **Build a central God Reducer for generic events:** This moves business semantics away from domain owners and creates a brittle global switch.
+- **Continue page-level emission with stronger review discipline:** This cannot discover a semantic operation that was never registered.
+- **Infer semantics from DOM clicks or arbitrary Store diffs:** These mechanisms lack domain meaning and cannot prove success.
+- **Use persistent Analytics as the real-time bus:** This violates latency, privacy, offline, and source-of-truth boundaries.
+- **Dual-write old and new paths:** This introduces duplicate and reconciliation semantics without a published compatibility requirement.
+- **Build a universal command, Event, or Agent framework first:** This freezes speculative abstractions before the Podcast slice proves stable repetition.
 
-## 18. 被取代的文档口径
+## 18. Superseded Documentation
 
-本决策取代以下文档中的 Consumer 模型与迁移策略：
+This decision supersedes the Consumer model and migration strategy in:
 
-- `docs/plans/2026-06-28-learning-context-automation-implementation-plan-2.md`；
-- `docs/local/desktop-context-hub-v1/design.md` 的目标架构部分；
-- `docs/local/desktop-context-hub-v1/behavior-capture-audit.md` 的未来集成策略。
+- `docs/plans/2026-06-28-learning-context-automation-implementation-plan-2.md`;
+- the target-architecture section of `docs/local/desktop-context-hub-v1/design.md`;
+- the future-integration strategy in `docs/local/desktop-context-hub-v1/behavior-capture-audit.md`.
 
-这些文档现在只用于理解迁移前历史和审计基线；当前运行 V1 以本文、根目录 `CONTEXT.md` 和代码合同为准。
+Those documents now serve only as pre-migration history and audit baselines. The current runtime V1 is defined by this document, root `CONTEXT.md`, and the code contract.

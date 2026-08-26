@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createActivityNarrationProjector,
+  formatOngoingActivityText,
   formatRecentActivityItemText,
 } from "../narration";
 import type { ActivityHubSnapshotV1 } from "../types";
@@ -132,5 +133,78 @@ describe("Current Activity narration", () => {
 
     expect(text).toBe("回听了第 3 个片段");
     expect(text).not.toContain(".v1");
+  });
+
+  it("describes the active lookup target, section, and explanation style", () => {
+    expect(
+      formatOngoingActivityText({
+        domain: "lookup",
+        activity: "inspecting_term",
+        title: "Lookup Inspector",
+        source: {
+          producerId: "desktop-renderer",
+          sourceId: "web:lookup-inspector",
+          platform: "desktop",
+          role: "companion",
+          attention: "focused",
+        },
+        state: {
+          type: "generic",
+          kind: "lookup",
+          data: {
+            term: "subtle",
+            activeSection: "history",
+            explanationStyle: "simple",
+          },
+        },
+        updatedAt: "2026-08-24T00:00:00.000Z",
+      }),
+    ).toBe("正在查询“subtle”（查询历史 · 简明解释）");
+  });
+
+  it("includes authoritative lookup parameters in recent narration", () => {
+    const base = {
+      id: "action-1",
+      kind: "action" as const,
+      domain: "lookup",
+      startedAt: "2026-08-24T00:00:00.000Z",
+      updatedAt: "2026-08-24T00:00:00.000Z",
+    };
+
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "reading.lookup_opened.v1",
+        payload: { term: "subtle" },
+      }),
+    ).toBe("查询了“subtle”");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "lookup.section_viewed.v1",
+        payload: { term: "subtle", section: "history" },
+      }),
+    ).toBe("查看了“subtle”的查询历史");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "lookup.explanation_style_selected.v1",
+        payload: { term: "subtle", style: "simple" },
+      }),
+    ).toBe("将“subtle”的解释切换为简明解释");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "lookup.related_term_selected.v1",
+        payload: { term: "subtle", selectedTerm: "nuanced" },
+      }),
+    ).toBe("从“subtle”切换到相关词“nuanced”");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "reading.lookup_opened.v1",
+        resource: { type: "article", title: "Article title" },
+      }),
+    ).toBe("打开了上下文查词");
   });
 });
