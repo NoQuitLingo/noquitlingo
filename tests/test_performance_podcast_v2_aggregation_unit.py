@@ -30,8 +30,10 @@ class _CaptureSession:
 class _FakeSession:
     def __init__(self, results=None):
         self._results = list(results or [])
+        self.statements = []
 
-    async def execute(self, _stmt):
+    async def execute(self, stmt):
+        self.statements.append(stmt)
         return self._results.pop(0)
 
 
@@ -50,7 +52,7 @@ class _PodcastModeRow:
 
 
 @pytest.mark.asyncio
-async def test_get_performance_data_uses_v2_delta_and_v1_fallback_sources():
+async def test_get_performance_data_uses_shared_podcast_daily_activity():
     # sentence_ms, sentence_words, sentence_articles, reading_s, reading_words,
     # reading_active_days, reading_articles, voice_s, sentence_review_ms,
     # article_review_ms, podcast_s, visual_s, visual_pages, visual_sources, youtube_s
@@ -60,15 +62,17 @@ async def test_get_performance_data_uses_v2_delta_and_v1_fallback_sources():
     out = await performance.get_performance_data(days=30, user_id="u1", db=session)
     assert out["study_time"]["breakdown"]["podcast"] == 130
 
-    compiled_sql = str(session.statement)
-    assert "podcast_listening_deltas" in compiled_sql
-    assert "tracking_version" in compiled_sql
-    assert "total_active_seconds" in compiled_sql
-    assert "delta_seconds" in compiled_sql
+    compiled_sql = str(
+        session.statement.compile(compile_kwargs={"literal_binds": True})
+    )
+    assert "content_activity_daily" in compiled_sql
+    assert "podcast_normal" in compiled_sql
+    assert "podcast_intensive" in compiled_sql
+    assert "podcast_listening_deltas" not in compiled_sql
 
 
 @pytest.mark.asyncio
-async def test_get_daily_study_time_merges_v1_and_v2_podcast_days():
+async def test_get_daily_study_time_reads_migrated_podcast_daily_activity():
     d1 = datetime(2026, 1, 1, 12, 0, 0)
     d2 = datetime(2026, 1, 2, 8, 0, 0)
 
@@ -80,8 +84,12 @@ async def test_get_daily_study_time_merges_v1_and_v2_podcast_days():
             _ExecResult(rows=[]),  # YouTube days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
-            _ExecResult(rows=[(d1, 100)]),  # podcast v1
-            _ExecResult(rows=[(d1, 20), (d2, 10)]),  # podcast v2
+            _ExecResult(
+                rows=[
+                    _PodcastModeRow(d1, "podcast_normal", 120),
+                    _PodcastModeRow(d2, "podcast_normal", 10),
+                ]
+            ),  # podcast activity
             _ExecResult(rows=[]),  # podcast channels
         ]
     )
@@ -96,6 +104,11 @@ async def test_get_daily_study_time_merges_v1_and_v2_podcast_days():
     daily = {row["date"]: row for row in out["daily"]}
     assert daily["2026-01-01"]["podcast"] == 120
     assert daily["2026-01-02"]["podcast"] == 10
+    channel_sql = str(
+        session.statements[-1].compile(compile_kwargs={"literal_binds": True})
+    )
+    assert "content_activity_daily" in channel_sql
+    assert "podcast_listening_sessions" not in channel_sql
 
 
 @pytest.mark.asyncio
@@ -111,13 +124,13 @@ async def test_get_daily_study_time_splits_podcast_normal_and_intensive_days():
             _ExecResult(rows=[]),  # YouTube days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
-            _ExecResult(rows=[_PodcastModeRow(d1, "normal", 100)]),  # podcast v1
             _ExecResult(
                 rows=[
-                    _PodcastModeRow(d1, "intensive", 20),
-                    _PodcastModeRow(d2, "normal", 10),
+                    _PodcastModeRow(d1, "podcast_normal", 100),
+                    _PodcastModeRow(d1, "podcast_intensive", 20),
+                    _PodcastModeRow(d2, "podcast_normal", 10),
                 ]
-            ),  # podcast v2
+            ),  # podcast activity
             _ExecResult(rows=[]),  # podcast channels
         ]
     )

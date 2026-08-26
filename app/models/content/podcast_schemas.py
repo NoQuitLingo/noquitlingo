@@ -87,6 +87,7 @@ class NativeListeningCatchupRequest(BaseModel):
     occurred_at: float = Field(gt=0, allow_inf_nan=False)
     playback_rate: float = Field(default=1.0, gt=0, allow_inf_nan=False)
     listening_mode: Literal["normal", "intensive"] = "normal"
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
 
 
 class NativeListeningCatchupResponse(BaseModel):
@@ -207,6 +208,7 @@ class FeedDetailResponse(BaseModel):
 class ListeningSessionRequest(BaseModel):
     episode_id: int
     listening_mode: Literal["normal", "intensive"] = "normal"
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
     playback_mode: Literal["single", "playlist", "channel"] = "single"
     playlist_id: Optional[str] = None
     source_type: Optional[Literal["single", "playlist", "channel"]] = None

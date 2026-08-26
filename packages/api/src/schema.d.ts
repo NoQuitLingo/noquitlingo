@@ -6871,6 +6871,11 @@ export interface components {
              */
             listening_mode: "normal" | "intensive";
             /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+            /**
              * Playback Mode
              * @default single
              * @enum {string}
@@ -7276,6 +7281,11 @@ export interface components {
              * @enum {string}
              */
             listening_mode: "normal" | "intensive";
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
         };
         /** NativeListeningCatchupResponse */
         NativeListeningCatchupResponse: {

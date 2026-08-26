@@ -843,6 +843,7 @@ class PodcastService:
         source_id: str | None = None,
         order_mode: str = "ordered",
         source_order: dict[str, Any] | None = None,
+        timezone_name: str = "UTC",
     ) -> Tuple[PodcastListeningSession, str]:
         if listening_mode == "normal":
             effective_source_type = source_type or playback_mode or "single"
@@ -878,6 +879,7 @@ class PodcastService:
             user_id=user_id,
             episode_id=episode_id,
             listening_mode=listening_mode,
+            timezone_name=timezone_name,
         )
 
     async def ingest_listening_snapshot_v2(

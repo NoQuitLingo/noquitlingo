@@ -9,6 +9,14 @@ import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 const BASE_URL = "/api/podcast";
 const inFlightReadRequests = new Map<string, Promise<unknown>>();
 
+function resolveClientTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone?.trim() || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
 interface SearchPodcastsOptions {
   limit?: number;
   country?: string;
@@ -489,11 +497,13 @@ export async function startListeningSessionV2(
   episodeId: number,
   listeningMode: "normal" | "intensive" = "normal",
   playbackContext: PodcastPlaybackContext = { mode: "single" },
+  timezone = resolveClientTimezone(),
 ): Promise<ListeningSessionStartV2Response> {
   const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
   return apiPost(`${BASE_URL}/session/start-v2`, {
     episode_id: episodeId,
     listening_mode: listeningMode,
+    timezone,
     ...contextPayload,
   });
 }

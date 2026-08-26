@@ -90,11 +90,14 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 ## Performance Aggregation Contracts
 
 - `GET /api/performance/study-time` includes `podcast_channels` (Top 10 by study seconds with channel `image_url`).
-- Aggregation path remains `podcast -> episode -> feed`, but source differs by tracking version:
-  - v2 (`tracking_version=2`): aggregate from `podcast_listening_deltas.delta_seconds` grouped by `occurred_at` day in user timezone.
-  - v1 (`tracking_version=1`): fallback from `podcast_listening_sessions.total_active_seconds` grouped by `started_at`.
-- Do not double count: v2 sessions must not contribute via `podcast_listening_sessions.total_active_seconds` in performance queries.
-- `podcast_listening_sessions.listening_mode` still tags `normal` vs `intensive`; totals remain unified under `podcast` for now.
+- Podcast daily study time lives in the shared `content_activity_daily` aggregate:
+  - `source_type='podcast'`
+  - `source_id='<episode_id>'`
+  - `mode='podcast_normal'|'podcast_intensive'`
+  - `local_date` is derived from the IANA timezone frozen on the listening session.
+- Overall, daily, and top-channel Podcast totals read from `content_activity_daily`; channel ranking joins its episode `source_id` to `podcast_episodes -> podcast_feeds`.
+- The former `podcast_listening_deltas` heartbeat ledger is retired. Migration `e9a4c7d2b6f1` verifies v2 session/delta totals, backfills v1 and v2 history, verifies the aggregate total, and only then drops the ledger.
+- `podcast_listening_sessions.listening_mode` still tags `normal` vs `intensive`; API totals remain unified under `podcast` while detailed rows retain the split.
 
 ## Session Tracking V2 Contracts
 
@@ -102,23 +105,37 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
   - `POST /api/podcast/session/start-v2`
   - `POST /api/podcast/session/ingest-v2`
   - `POST /api/podcast/session/end-v2`
+- Start request includes the client-detected IANA `timezone`; omitted values default to `UTC` for old clients. Never derive it from the server or container timezone.
 - Start response provides `session_id`, `session_token`, `tracking_version=2`.
 - Ingest/end payload uses ordered snapshots: `session_id`, `session_token`, `seq`, `client_ts_ms`, `position_seconds`, `playback_rate`, `is_playing`, `reason`, optional `is_finished`.
 - Server-side rules:
   - `seq` must be strictly increasing per session.
   - duplicate/out-of-order (`seq <= last_seq`) are safe no-op and must never reduce totals.
-  - committed study time is derived from elapsed clock delta when the previous snapshot was study-active, then persisted to `podcast_listening_deltas`.
-  - intensive mode can mark a snapshot as active through bounded transcript interaction windows (`is_interacting`) even when audio is paused, so repeated jump/lookup work still contributes through the same committed delta ledger.
+  - committed study time is derived from elapsed clock delta when the previous snapshot was study-active, then upserted into `content_activity_daily` in the same transaction as the session and progress update.
+  - an interval crossing local midnight is split between both local dates before the aggregate upserts.
+  - zero-second snapshots update session/progress state but do not create an activity row.
+  - intensive mode can mark a snapshot as active through bounded transcript interaction windows (`is_interacting`) even when audio is paused.
   - `podcast_listening_sessions.total_active_seconds` is monotonic committed total.
-  - Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+- Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+
+```mermaid
+flowchart LR
+  C[Web / Mobile player] -->|start + device IANA timezone| S[Podcast session]
+  C -->|immediate events + 15 s heartbeat| I[Ordered snapshot ingest]
+  I -->|row lock + seq check| S
+  I -->|split at session-local midnight| D[content_activity_daily]
+  I -->|same transaction| P[podcast_episode_progress]
+  D --> A[Overall / daily / channel stats]
+```
 
 ## Web Tracker Contract
 
 - Shared tracker: `apps/web/src/context/podcast/PodcastSessionTracker.ts`.
 - Both normal mode (`PodcastContext.tsx`) and intensive mode (`UnifiedPlayerView.tsx`) must use this tracker; avoid separate active-time implementations.
 - Trigger points to preserve:
-  - periodic heartbeat while playing
-  - periodic heartbeat while intensive transcript interaction is still active
+  - one immediate active snapshot when playback starts/resumes
+  - a 15-second periodic heartbeat while playing
+  - a 15-second periodic heartbeat while intensive transcript interaction is still active
   - pause
   - `visibilitychange` hidden
   - `pagehide` / `beforeunload`

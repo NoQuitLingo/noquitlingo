@@ -34,7 +34,10 @@ import {
 } from "./podcast/usePodcastDownloadManager";
 import { trackEvent } from "../utils/analyticsTracker";
 import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  notifyContentProgressChanged,
+  PODCAST_SESSION_HEARTBEAT_MS,
+} from "@lumoralingo/shared";
 import {
   createPodcastTasksActivityContribution,
   mediaActivity,
@@ -1437,7 +1440,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
     }, 1000);
 
-    // 2. Lower-frequency Cloud Sync (5s)
+    // 2. Lower-frequency Cloud Sync (15s)
     const cloudSyncInterval = setInterval(async () => {
       if (localOnlyMode) {
         return;
@@ -1463,7 +1466,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             .catch((e) => console.warn("[Podcast] Cloud sync failed:", e));
         }
       }
-    }, 5000);
+    }, PODCAST_SESSION_HEARTBEAT_MS);
 
     // Save on pause (Immediate Local + Sync)
     const handlePause = async () => {

@@ -94,6 +94,7 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
+  PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
 vi.mock("../features/podcast/media3Audio", () => ({

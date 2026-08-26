@@ -243,14 +243,15 @@ class ContentProgress(Base):
 
 
 class ContentActivityDaily(Base):
-    """Best-effort active learning seconds by local day and mode."""
+    """Active learning seconds aggregated by local day and mode."""
 
     __tablename__ = "content_activity_daily"
     __table_args__ = (
         Index("idx_content_activity_daily_user_date", "user_id", "local_date"),
         Index("idx_content_activity_daily_source", "source_type", "source_id"),
         CheckConstraint(
-            "mode IN ('reading', 'sentence_study', 'youtube')",
+            "mode IN ('reading', 'sentence_study', 'youtube', "
+            "'podcast_normal', 'podcast_intensive')",
             name="ck_content_activity_daily_mode",
         ),
         CheckConstraint(

@@ -8,7 +8,6 @@ Schema Design (2026-01-22):
 - PodcastEpisode: Episodes belong to Feed
 - PodcastEpisodeProgress: User's current playback position & sticky finished status per episode
 - PodcastListeningSession: Analytics logs for listening history
-- PodcastListeningDelta: Ordered committed deltas for v2 tracking
 """
 
 import uuid
@@ -155,11 +154,6 @@ class PodcastEpisode(Base):
     feed: Mapped["PodcastFeed"] = relationship("PodcastFeed", back_populates="episodes")
     listening_sessions: Mapped[List["PodcastListeningSession"]] = relationship(
         "PodcastListeningSession",
-        back_populates="episode",
-        cascade="all, delete-orphan",
-    )
-    listening_deltas: Mapped[List["PodcastListeningDelta"]] = relationship(
-        "PodcastListeningDelta",
         back_populates="episode",
         cascade="all, delete-orphan",
     )
@@ -454,44 +448,14 @@ class PodcastListeningSession(Base):
     listening_mode: Mapped[str] = mapped_column(
         String, default="normal", server_default="normal"
     )
+    timezone: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="UTC",
+        server_default="UTC",
+    )
 
     # Relationships
     episode: Mapped["PodcastEpisode"] = relationship(
         "PodcastEpisode", back_populates="listening_sessions"
-    )
-    deltas: Mapped[List["PodcastListeningDelta"]] = relationship(
-        "PodcastListeningDelta",
-        back_populates="session",
-        cascade="all, delete-orphan",
-    )
-
-
-class PodcastListeningDelta(Base):
-    """Committed per-snapshot delta rows for podcast tracking v2."""
-
-    __tablename__ = "podcast_listening_deltas"
-    __table_args__ = (
-        UniqueConstraint("session_id", "seq", name="uq_pld_session_seq"),
-        Index("idx_pld_user_occurred", "user_id", "occurred_at"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    session_id: Mapped[int] = mapped_column(ForeignKey("podcast_listening_sessions.id"))
-    user_id: Mapped[str] = mapped_column(Text)
-    episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
-    seq: Mapped[int] = mapped_column(Integer)
-    delta_seconds: Mapped[int] = mapped_column(Integer, default=0)
-    occurred_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False
-    )
-    ingest_source: Mapped[str] = mapped_column(String(20), default="heartbeat")
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-
-    session: Mapped["PodcastListeningSession"] = relationship(
-        "PodcastListeningSession", back_populates="deltas"
-    )
-    episode: Mapped["PodcastEpisode"] = relationship(
-        "PodcastEpisode", back_populates="listening_deltas"
     )

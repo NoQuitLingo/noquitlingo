@@ -43,12 +43,9 @@ describe("buildPodcastFeedArtworkPath", () => {
     Number.POSITIVE_INFINITY,
     Number.MAX_SAFE_INTEGER + 1,
     "42" as unknown as number,
-  ])(
-    "rejects invalid feed id %s",
-    (feedId) => {
-      expect(() => buildPodcastFeedArtworkPath(feedId)).toThrow(RangeError);
-    },
-  );
+  ])("rejects invalid feed id %s", (feedId) => {
+    expect(() => buildPodcastFeedArtworkPath(feedId)).toThrow(RangeError);
+  });
 
   it("rejects unsupported artwork variants at runtime", () => {
     expect(() =>
@@ -71,10 +68,7 @@ describe("buildPodcastEpisodeArtworkPath", () => {
   it("rejects invalid episode ids and unsupported variants", () => {
     expect(() => buildPodcastEpisodeArtworkPath(0)).toThrow(RangeError);
     expect(() =>
-      buildPodcastEpisodeArtworkPath(
-        42,
-        "original" as PodcastArtworkVariant,
-      ),
+      buildPodcastEpisodeArtworkPath(42, "original" as PodcastArtworkVariant),
     ).toThrow(RangeError);
   });
 });
@@ -122,11 +116,9 @@ describe("podcastApi", () => {
     apiGetMock.mockImplementationOnce(
       (_path: string, options?: RequestInit) =>
         new Promise<never>((_, reject) => {
-          options?.signal?.addEventListener(
-            "abort",
-            () => reject(abortError),
-            { once: true },
-          );
+          options?.signal?.addEventListener("abort", () => reject(abortError), {
+            once: true,
+          });
         }),
     );
 
@@ -136,10 +128,9 @@ describe("podcastApi", () => {
     controller.abort();
 
     await expect(request).rejects.toBe(abortError);
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/content/player/podcast/42",
-      { signal: controller.signal },
-    );
+    expect(apiGetMock).toHaveBeenCalledWith("/api/content/player/podcast/42", {
+      signal: controller.signal,
+    });
   });
 
   it("uses the feed image as the episode image fallback", async () => {
@@ -222,10 +213,7 @@ describe("podcastApi", () => {
     await podcastApi.getTrending(20, "1304");
     await podcastApi.search("speech & sound", 12, "1304");
 
-    expect(apiGetMock).toHaveBeenNthCalledWith(
-      1,
-      "/api/podcast/categories",
-    );
+    expect(apiGetMock).toHaveBeenNthCalledWith(1, "/api/podcast/categories");
     expect(apiGetMock).toHaveBeenNthCalledWith(
       2,
       "/api/podcast/trending?limit=20&category=1304",
@@ -268,9 +256,7 @@ describe("podcastApi", () => {
 
     await expect(podcastApi.getPositionPreflight(42)).resolves.toEqual(state);
 
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/podcast/episode/42/position",
-    );
+    expect(apiGetMock).toHaveBeenCalledWith("/api/podcast/episode/42/position");
   });
 
   it("requests batch podcast playback tokens", async () => {
@@ -282,9 +268,9 @@ describe("podcastApi", () => {
     };
     apiPostMock.mockResolvedValue(tokens);
 
-    await expect(
-      podcastApi.getPlaybackTokens([42, 43]),
-    ).resolves.toEqual(tokens);
+    await expect(podcastApi.getPlaybackTokens([42, 43])).resolves.toEqual(
+      tokens,
+    );
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/podcast/episodes/playback-tokens",
       { episode_ids: [42, 43] },
@@ -400,6 +386,7 @@ describe("podcastApi", () => {
       occurred_at: 1780653600000,
       playback_rate: 1.25,
       listening_mode: "normal",
+      timezone: "America/Los_Angeles",
     });
 
     expect(response.applied_delta_seconds).toBe(40);
@@ -413,6 +400,7 @@ describe("podcastApi", () => {
         occurred_at: 1780653600000,
         playback_rate: 1.25,
         listening_mode: "normal",
+        timezone: "America/Los_Angeles",
       },
     );
   });
@@ -423,7 +411,9 @@ describe("podcastApi", () => {
       message: "Transcription queued.",
     });
 
-    const response = await podcastApi.startTranscriptionJob(42, { force: true });
+    const response = await podcastApi.startTranscriptionJob(42, {
+      force: true,
+    });
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/podcast/episode/42/transcription-job",
@@ -445,9 +435,9 @@ describe("podcastApi", () => {
       jobs: { 42: { id: "job-42", episode_id: 42, status: "running" } },
     });
 
-    await expect(podcastApi.getCurrentTranscriptionJob(42)).resolves.toMatchObject(
-      { id: "job-42" },
-    );
+    await expect(
+      podcastApi.getCurrentTranscriptionJob(42),
+    ).resolves.toMatchObject({ id: "job-42" });
     await expect(podcastApi.getTranscriptionJobsBatch([42])).resolves.toEqual({
       jobs: { 42: { id: "job-42", episode_id: 42, status: "running" } },
     });
@@ -464,14 +454,20 @@ describe("podcastApi", () => {
   it("calls server-backed playlist endpoints", async () => {
     apiGetMock.mockResolvedValueOnce([]);
     apiPostMock.mockResolvedValueOnce({ id: "pl_1", name: "Focus", items: [] });
-    apiPatchMock.mockResolvedValueOnce({ id: "pl_1", name: "Commute", items: [] });
+    apiPatchMock.mockResolvedValueOnce({
+      id: "pl_1",
+      name: "Commute",
+      items: [],
+    });
     apiDeleteMock.mockResolvedValueOnce({ success: true });
 
     await expect(podcastApi.getPlaylists()).resolves.toEqual([]);
     await expect(podcastApi.createPlaylist("Focus")).resolves.toMatchObject({
       id: "pl_1",
     });
-    await expect(podcastApi.renamePlaylist("pl_1", "Commute")).resolves.toMatchObject({
+    await expect(
+      podcastApi.renamePlaylist("pl_1", "Commute"),
+    ).resolves.toMatchObject({
       name: "Commute",
     });
     await expect(podcastApi.deletePlaylist("pl_1")).resolves.toEqual({
@@ -557,7 +553,8 @@ describe("podcastApi", () => {
   it("surfaces mobile transcription failure detail from the backend", async () => {
     authFetchMock.mockResolvedValue({
       ok: false,
-      text: async () => JSON.stringify({ detail: "faster-whisper is not installed" }),
+      text: async () =>
+        JSON.stringify({ detail: "faster-whisper is not installed" }),
     });
 
     await expect(
@@ -572,30 +569,36 @@ describe("podcastApi", () => {
   it("serializes channel source order for filtered current-list playback", async () => {
     apiPostMock.mockResolvedValue({ session_id: 123 });
 
-    await podcastApi.session.startV2(42, "normal", {
-      mode: "channel",
-      feedId: 7,
-      feedTitle: "Filtered Feed",
-      sourceOrder: {
-        progress_filter: "unfinished",
-        query: "focus",
-      },
-      queue: [
-        {
-          id: 42,
-          guid: "guid-42",
-          title: "Episode 42",
-          audio_url: "https://example.com/42.mp3",
-          transcript_status: "none",
-          position_seconds: 0,
-          is_finished: false,
+    await podcastApi.session.startV2(
+      42,
+      "normal",
+      {
+        mode: "channel",
+        feedId: 7,
+        feedTitle: "Filtered Feed",
+        sourceOrder: {
+          progress_filter: "unfinished",
+          query: "focus",
         },
-      ],
-    });
+        queue: [
+          {
+            id: 42,
+            guid: "guid-42",
+            title: "Episode 42",
+            audio_url: "https://example.com/42.mp3",
+            transcript_status: "none",
+            position_seconds: 0,
+            is_finished: false,
+          },
+        ],
+      },
+      "Asia/Shanghai",
+    );
 
     expect(apiPostMock).toHaveBeenCalledWith("/api/podcast/session/start-v2", {
       episode_id: 42,
       listening_mode: "normal",
+      timezone: "Asia/Shanghai",
       order_mode: "ordered",
       playback_mode: "channel",
       playlist_id: null,

@@ -1,7 +1,8 @@
 import hashlib
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from hmac import compare_digest
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 def hash_session_token(token: str) -> str:
@@ -14,6 +15,61 @@ def verify_session_token(
     if not stored_hash or not provided_token:
         return False
     return compare_digest(stored_hash, hash_session_token(provided_token))
+
+
+def normalize_timezone_name(value: Optional[str]) -> str:
+    candidate = str(value or "UTC").strip() or "UTC"
+    try:
+        ZoneInfo(candidate)
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError(f'Unknown timezone "{candidate}"') from exc
+    return candidate
+
+
+def split_activity_seconds_by_local_date(
+    *,
+    interval_end_utc: datetime,
+    total_seconds: int,
+    timezone_name: str,
+) -> dict[date, int]:
+    """Split one committed UTC interval across local calendar dates."""
+
+    total = max(0, int(total_seconds))
+    if total == 0:
+        return {}
+
+    zone = ZoneInfo(normalize_timezone_name(timezone_name))
+    interval_end = ensure_utc_datetime(interval_end_utc) or datetime.now(timezone.utc)
+    cursor = interval_end - timedelta(seconds=total)
+    exact_segments: list[tuple[date, float]] = []
+
+    while cursor < interval_end:
+        local_cursor = cursor.astimezone(zone)
+        next_local_midnight = datetime.combine(
+            local_cursor.date() + timedelta(days=1),
+            time.min,
+            tzinfo=zone,
+        )
+        segment_end = min(interval_end, next_local_midnight.astimezone(timezone.utc))
+        if segment_end <= cursor:
+            segment_end = interval_end
+        exact_segments.append(
+            (local_cursor.date(), (segment_end - cursor).total_seconds())
+        )
+        cursor = segment_end
+
+    remaining = total
+    result: dict[date, int] = {}
+    for index, (local_date, exact_seconds) in enumerate(exact_segments):
+        seconds = (
+            remaining
+            if index == len(exact_segments) - 1
+            else min(remaining, max(0, int(round(exact_seconds))))
+        )
+        if seconds > 0:
+            result[local_date] = result.get(local_date, 0) + seconds
+        remaining -= seconds
+    return result
 
 
 def clamp_seconds(value: Optional[float], max_seconds: float) -> float:

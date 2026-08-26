@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  PODCAST_SESSION_HEARTBEAT_MS,
   type AudioPlayerActions,
   type AudioPlayerState,
 } from "@lumoralingo/shared";
@@ -47,8 +48,9 @@ export function resolvePodcastInitialSeekPosition({
 function isPodcastInteractionActiveAt({
   idleUntilMs,
   nowMs = Date.now(),
-  isDocumentHidden =
-    typeof document !== "undefined" ? Boolean(document.hidden) : false,
+  isDocumentHidden = typeof document !== "undefined"
+    ? Boolean(document.hidden)
+    : false,
 }: Omit<ShouldHeartbeatPodcastSessionArgs, "isPlaying">): boolean {
   return !isDocumentHidden && nowMs <= idleUntilMs;
 }
@@ -57,8 +59,9 @@ export function shouldHeartbeatPodcastSession({
   isPlaying,
   idleUntilMs,
   nowMs = Date.now(),
-  isDocumentHidden =
-    typeof document !== "undefined" ? Boolean(document.hidden) : false,
+  isDocumentHidden = typeof document !== "undefined"
+    ? Boolean(document.hidden)
+    : false,
 }: ShouldHeartbeatPodcastSessionArgs): boolean {
   return (
     isPlaying ||
@@ -174,7 +177,10 @@ export function usePodcastSessionLifecycle({
     void podcastSessionTrackerRef.current
       ?.recordInteraction()
       .catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Failed to record podcast interaction:", error);
+        console.warn(
+          "[UnifiedPlayer] Failed to record podcast interaction:",
+          error,
+        );
       });
   }, [markPodcastInteractionWindow, sourceType]);
 
@@ -258,8 +264,8 @@ export function usePodcastSessionLifecycle({
         durationSeconds: Math.round(audioState.duration || 0),
         desktopLocal,
       }).catch((error: unknown) => {
-          console.warn("[UnifiedPlayer] Position sync failed:", error);
-        });
+        console.warn("[UnifiedPlayer] Position sync failed:", error);
+      });
     }, 5000);
 
     return () => {
@@ -305,8 +311,8 @@ export function usePodcastSessionLifecycle({
       durationSeconds: Math.round(audioState.duration || 0),
       desktopLocal,
     }).catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Pause sync failed:", error);
-      });
+      console.warn("[UnifiedPlayer] Pause sync failed:", error);
+    });
   }, [
     sourceType,
     bundle?.metadata?.episode_id,
@@ -422,7 +428,7 @@ export function usePodcastSessionLifecycle({
       void tracker.ingest("heartbeat").catch((error: unknown) => {
         console.warn("[UnifiedPlayer] Failed to update session:", error);
       });
-    }, 5000);
+    }, PODCAST_SESSION_HEARTBEAT_MS);
 
     return () => {
       window.clearInterval(timer);

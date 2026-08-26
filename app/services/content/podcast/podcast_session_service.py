@@ -6,18 +6,23 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.upsert import with_for_update_if_supported
-from app.models.content.podcast_orm import (
-    PodcastListeningDelta,
-    PodcastListeningSession,
+from app.core.datetime_utils import utc_now
+from app.db.upsert import (
+    insert_for_session,
+    on_conflict_do_update_for_session,
+    with_for_update_if_supported,
 )
+from app.models.content.podcast_orm import PodcastListeningSession
+from app.models.learning.learning_orm import ContentActivityDaily
 from app.services.core.cache_service import cache_service
 from app.services.content.podcast.podcast_session_math import (
     coerce_occurred_at,
     ensure_utc_datetime,
     hash_session_token,
+    normalize_timezone_name,
     resolve_position_elapsed_seconds_v2,
     resolve_elapsed_seconds_v2,
+    split_activity_seconds_by_local_date,
     verify_session_token,
 )
 
@@ -45,6 +50,7 @@ class PodcastSessionService:
         user_id: str,
         episode_id: int,
         listening_mode: str = "normal",
+        timezone_name: str = "UTC",
     ) -> Tuple[PodcastListeningSession, str]:
         session_token = secrets.token_urlsafe(32)
         now_utc = datetime.now(timezone.utc)
@@ -60,12 +66,61 @@ class PodcastSessionService:
             last_position_seconds=0.0,
             last_is_playing=False,
             last_playback_rate=1.0,
+            timezone=normalize_timezone_name(timezone_name),
         )
         db.add(session)
 
         await db.commit()
         await db.refresh(session)
         return session, session_token
+
+    @staticmethod
+    async def _record_daily_activity(
+        db: AsyncSession,
+        *,
+        session: PodcastListeningSession,
+        interval_end_utc: datetime,
+        active_seconds: int,
+    ) -> None:
+        mode = (
+            "podcast_intensive"
+            if session.listening_mode == "intensive"
+            else "podcast_normal"
+        )
+        now = utc_now()
+        for local_date, seconds in split_activity_seconds_by_local_date(
+            interval_end_utc=interval_end_utc,
+            total_seconds=active_seconds,
+            timezone_name=session.timezone,
+        ).items():
+            stmt = insert_for_session(db, ContentActivityDaily).values(
+                user_id=session.user_id,
+                source_type="podcast",
+                source_id=str(session.episode_id),
+                mode=mode,
+                local_date=local_date,
+                active_seconds=seconds,
+                word_count_delta=0,
+                created_at=now,
+                updated_at=now,
+            )
+            stmt = on_conflict_do_update_for_session(
+                stmt,
+                db,
+                constraint="uq_content_activity_daily_user_source_mode_date",
+                index_elements=[
+                    "user_id",
+                    "source_type",
+                    "source_id",
+                    "mode",
+                    "local_date",
+                ],
+                set_={
+                    "active_seconds": ContentActivityDaily.active_seconds + seconds,
+                    "updated_at": now,
+                },
+            )
+            await db.execute(stmt)
 
     async def ingest_listening_snapshot_v2(
         self,
@@ -126,9 +181,7 @@ class PodcastSessionService:
         )
         previous_position_seconds = float(session.last_position_seconds or 0.0)
         current_position_seconds = float(position_seconds or 0.0)
-        position_moved = (
-            abs(current_position_seconds - previous_position_seconds) > 0.1
-        )
+        position_moved = abs(current_position_seconds - previous_position_seconds) > 0.1
         stale_paused_interaction_resume = (
             bool(session.last_is_playing)
             and not bool(is_playing)
@@ -169,17 +222,13 @@ class PodcastSessionService:
         applied_delta_seconds = max(0, applied_delta_seconds)
 
         occurred_at = coerce_occurred_at(int(client_ts_ms), fallback_now=now_utc)
-
-        delta = PodcastListeningDelta(
-            session_id=session.id,
-            user_id=session.user_id,
-            episode_id=session.episode_id,
-            seq=int(seq),
-            delta_seconds=applied_delta_seconds,
-            occurred_at=occurred_at,
-            ingest_source=str(reason or "manual"),
-        )
-        db.add(delta)
+        if applied_delta_seconds > 0:
+            await self._record_daily_activity(
+                db,
+                session=session,
+                interval_end_utc=occurred_at,
+                active_seconds=applied_delta_seconds,
+            )
 
         session.total_active_seconds = int(session.total_active_seconds or 0) + int(
             applied_delta_seconds
@@ -279,14 +328,13 @@ class PodcastSessionService:
         occurred_at: datetime,
         playback_rate: float = 1.0,
         listening_mode: str = "normal",
+        timezone_name: str = "UTC",
     ) -> Dict[str, Any]:
         key = str(idempotency_key or "").strip()
         if not key:
             raise ValueError("idempotency_key is required")
 
-        dedupe_hash = hash_session_token(
-            f"native-catchup:{user_id}:{episode_id}:{key}"
-        )
+        dedupe_hash = hash_session_token(f"native-catchup:{user_id}:{episode_id}:{key}")
         existing = await db.execute(
             select(PodcastListeningSession).where(
                 PodcastListeningSession.user_id == str(user_id),
@@ -323,20 +371,16 @@ class PodcastSessionService:
             last_position_seconds=to_position,
             last_is_playing=False,
             last_playback_rate=playback_rate,
+            timezone=normalize_timezone_name(timezone_name),
         )
         try:
             db.add(session)
             await db.flush()
-            db.add(
-                PodcastListeningDelta(
-                    session_id=session.id,
-                    user_id=session.user_id,
-                    episode_id=session.episode_id,
-                    seq=1,
-                    delta_seconds=delta_seconds,
-                    occurred_at=occurred_at,
-                    ingest_source="native_catchup",
-                )
+            await self._record_daily_activity(
+                db,
+                session=session,
+                interval_end_utc=occurred_at,
+                active_seconds=delta_seconds,
             )
 
             await db.commit()
@@ -350,4 +394,3 @@ class PodcastSessionService:
             "applied_delta_seconds": delta_seconds,
             "equivalent": False,
         }
-

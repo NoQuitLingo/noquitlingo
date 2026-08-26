@@ -1,5 +1,13 @@
 import { apiGet, apiPost, apiDelete, apiPatch, authFetch } from "../auth";
 
+function resolveClientTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone?.trim() || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
 export type PodcastArtworkVariant = "thumb" | "large";
 
 export type PodcastFeedArtworkPath =
@@ -420,6 +428,7 @@ export interface NativeListeningCatchupPayload {
   occurred_at: number;
   playback_rate?: number;
   listening_mode?: ListeningMode;
+  timezone?: string;
 }
 
 export interface NativeListeningCatchupResponse {
@@ -857,6 +866,7 @@ export const podcastApi = {
         occurred_at: payload.occurred_at,
         playback_rate: payload.playback_rate ?? 1,
         listening_mode: payload.listening_mode ?? "normal",
+        timezone: payload.timezone ?? resolveClientTimezone(),
       },
     ) as Promise<NativeListeningCatchupResponse>;
   },
@@ -867,6 +877,7 @@ export const podcastApi = {
       episodeId: number,
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
+      timezone = resolveClientTimezone(),
     ) {
       const contextPayload = toSessionPlaybackPayload(
         episodeId,
@@ -875,6 +886,7 @@ export const podcastApi = {
       return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,
+        timezone,
         ...contextPayload,
       }) as Promise<ListeningSessionStartV2Response>;
     },

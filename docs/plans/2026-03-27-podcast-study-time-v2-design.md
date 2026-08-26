@@ -1,5 +1,11 @@
 # Podcast Study Time V2 Design (Committed-Only)
 
+> Historical design note: the per-heartbeat `podcast_listening_deltas` ledger
+> described below was retired by migration `e9a4c7d2b6f1`. Current sessions
+> keep ordered snapshot/idempotency state, while committed seconds are written
+> transactionally to `content_activity_daily`. See
+> `docs/playbooks/podcast-system-runtime.md` for the current contract.
+
 Date: 2026-03-27
 Status: Approved for implementation
 Owner: Web + Backend

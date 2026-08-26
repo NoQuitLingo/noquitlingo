@@ -119,8 +119,20 @@ async def test_get_daily_study_time_and_channels_success():
             _ExecResult(rows=[(date(2026, 1, 1), 120)]),
             _ExecResult(rows=[(d2, 30)]),
             _ExecResult(rows=[(d1, "sentence", 2000), (d1, "article", 1500)]),
-            _ExecResult(rows=[(d2, 100)]),
-            _ExecResult(rows=[(d2, 20)]),
+            _ExecResult(
+                rows=[
+                    SimpleNamespace(
+                        day=date(2026, 1, 2),
+                        listening_mode="podcast_normal",
+                        total_seconds=100,
+                    ),
+                    SimpleNamespace(
+                        day=date(2026, 1, 2),
+                        listening_mode="podcast_intensive",
+                        total_seconds=20,
+                    ),
+                ]
+            ),
             _ExecResult(
                 rows=[
                     SimpleNamespace(
@@ -194,8 +206,20 @@ async def test_daily_study_time_sqlite_buckets_event_rows_by_user_timezone():
                     (event_time, "article", 1700),
                 ]
             ),
-            _ExecResult(rows=[(event_time, "normal", 40)]),
-            _ExecResult(rows=[(event_time, "intensive", 20)]),
+            _ExecResult(
+                rows=[
+                    SimpleNamespace(
+                        day=date(2026, 1, 2),
+                        listening_mode="podcast_normal",
+                        total_seconds=40,
+                    ),
+                    SimpleNamespace(
+                        day=date(2026, 1, 2),
+                        listening_mode="podcast_intensive",
+                        total_seconds=20,
+                    ),
+                ]
+            ),
             _ExecResult(rows=[]),
         ],
     )

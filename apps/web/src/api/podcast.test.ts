@@ -184,15 +184,25 @@ describe("podcast API request dedupe", () => {
 
   it("calls server-backed playlist endpoints", async () => {
     mockedApiGet.mockResolvedValueOnce([]);
-    mockedApiPost.mockResolvedValueOnce({ id: "pl_1", name: "Focus", items: [] });
-    mockedApiPatch.mockResolvedValueOnce({ id: "pl_1", name: "Commute", items: [] });
+    mockedApiPost.mockResolvedValueOnce({
+      id: "pl_1",
+      name: "Focus",
+      items: [],
+    });
+    mockedApiPatch.mockResolvedValueOnce({
+      id: "pl_1",
+      name: "Commute",
+      items: [],
+    });
     mockedApiDelete.mockResolvedValueOnce({ success: true });
 
     await expect(getPodcastPlaylists()).resolves.toEqual([]);
     await expect(createPodcastPlaylist("Focus")).resolves.toMatchObject({
       id: "pl_1",
     });
-    await expect(renamePodcastPlaylist("pl_1", "Commute")).resolves.toMatchObject({
+    await expect(
+      renamePodcastPlaylist("pl_1", "Commute"),
+    ).resolves.toMatchObject({
       name: "Commute",
     });
     await expect(deletePodcastPlaylist("pl_1")).resolves.toEqual({
@@ -223,9 +233,12 @@ describe("podcast API request dedupe", () => {
 
     await expect(importPodcastPlaylists(legacy)).resolves.toEqual(legacy);
 
-    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists/import", {
-      playlists: legacy,
-    });
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/playlists/import",
+      {
+        playlists: legacy,
+      },
+    );
   });
 
   it("calls podcast transcription job endpoints", async () => {
@@ -314,25 +327,34 @@ describe("podcast API request dedupe", () => {
     mockedApiPost.mockResolvedValueOnce(response);
 
     await expect(
-      startListeningSessionV2(42, "normal", {
-        mode: "channel",
-        feedId: 7,
-        feedTitle: "Focus Feed",
-        sourceOrder: { progress_filter: "unfinished", query: "focus" },
-      }),
+      startListeningSessionV2(
+        42,
+        "normal",
+        {
+          mode: "channel",
+          feedId: 7,
+          feedTitle: "Focus Feed",
+          sourceOrder: { progress_filter: "unfinished", query: "focus" },
+        },
+        "Asia/Shanghai",
+      ),
     ).resolves.toEqual(response);
 
-    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/session/start-v2", {
-      episode_id: 42,
-      listening_mode: "normal",
-      playback_mode: "channel",
-      playlist_id: null,
-      source_type: "channel",
-      source_id: "7",
-      source_name: "Focus Feed",
-      order_mode: "ordered",
-      source_order: { progress_filter: "unfinished", query: "focus" },
-    });
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/session/start-v2",
+      {
+        episode_id: 42,
+        listening_mode: "normal",
+        timezone: "Asia/Shanghai",
+        playback_mode: "channel",
+        playlist_id: null,
+        source_type: "channel",
+        source_id: "7",
+        source_name: "Focus Feed",
+        order_mode: "ordered",
+        source_order: { progress_filter: "unfinished", query: "focus" },
+      },
+    );
   });
 
   it("ignores invalid runtime source order values", async () => {

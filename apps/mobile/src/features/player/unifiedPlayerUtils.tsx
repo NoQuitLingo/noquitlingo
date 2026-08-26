@@ -11,7 +11,7 @@ export {
 
 export const DEFAULT_UNCLEAR_REWIND_SECONDS = 2;
 export const DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS = 4;
-export const PODCAST_SESSION_HEARTBEAT_MS = 5000;
+export { PODCAST_SESSION_HEARTBEAT_MS } from "@lumoralingo/shared";
 
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -27,7 +27,10 @@ export const formatSeconds = (seconds: number) => {
 const normalizeWordToken = (token: string) =>
   token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
 
-export const renderHighlightedText = (text: string, highlights: Set<string>) => {
+export const renderHighlightedText = (
+  text: string,
+  highlights: Set<string>,
+) => {
   if (!text.trim() || highlights.size === 0) {
     return text;
   }

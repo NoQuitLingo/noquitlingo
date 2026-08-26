@@ -1,5 +1,7 @@
 export type PodcastListeningMode = "normal" | "intensive";
 
+export const PODCAST_SESSION_HEARTBEAT_MS = 15_000;
+
 export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
 
 export interface PodcastPlaybackSourceOrder {
@@ -71,7 +73,11 @@ const isMissingPodcastSessionError = (error: unknown): boolean => {
   if (!error || typeof error !== "object") {
     return false;
   }
-  const candidate = error as { status?: unknown; message?: unknown; details?: unknown };
+  const candidate = error as {
+    status?: unknown;
+    message?: unknown;
+    details?: unknown;
+  };
   if (candidate.status !== 404) {
     return false;
   }
@@ -156,7 +162,10 @@ export class PodcastSessionTrackerCore {
           this.listeningMode,
           this.playbackContext,
         )
-      : await this.api.startListeningSessionV2(this.episodeId, this.listeningMode);
+      : await this.api.startListeningSessionV2(
+          this.episodeId,
+          this.listeningMode,
+        );
     this.sessionIdValue = response.session_id;
     this.sessionTokenValue = response.session_token;
     this.seq = 0;

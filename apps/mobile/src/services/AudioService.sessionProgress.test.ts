@@ -94,6 +94,7 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
+  PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
 vi.mock("../features/podcast/media3Audio", () => ({
@@ -907,9 +908,9 @@ describe("AudioService session progress", () => {
         }),
       );
 
-      vi.setSystemTime(new Date("2026-01-01T00:00:06Z"));
+      vi.setSystemTime(new Date("2026-01-01T00:00:16Z"));
       await (audioService as any).onPlaybackStatusUpdate({
-        currentTime: 6.2,
+        currentTime: 16.2,
         didJustFinish: false,
         duration: 60,
         isLoaded: true,
@@ -922,7 +923,7 @@ describe("AudioService session progress", () => {
           session_id: 123,
           session_token: "token-123",
           seq: 2,
-          position_seconds: 6.2,
+          position_seconds: 16.2,
           duration_seconds: 60,
           is_playing: true,
           reason: "heartbeat",

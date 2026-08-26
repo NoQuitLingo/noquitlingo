@@ -102,6 +102,7 @@ async def start_session_v2(
             source_id=req.source_id,
             order_mode=req.order_mode,
             source_order=req.source_order,
+            timezone_name=req.timezone,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -123,6 +124,7 @@ async def start_session_v2(
             "source_id": req.source_id,
             "order_mode": req.order_mode,
             "source_order": req.source_order,
+            "timezone": req.timezone,
             "started_at": session.started_at.isoformat(),
             "tracking_version": 2,
         },
@@ -207,7 +209,9 @@ def _typed_sync_response(result) -> PodcastPositionSyncResponse:
         conflict=bool(getattr(result, "conflict", False)),
         state=_position_state_response(getattr(result, "state", None)),
         message=getattr(result, "message", None),
-        progress_percent=getattr(getattr(result, "state", None), "progress_percent", None),
+        progress_percent=getattr(
+            getattr(result, "state", None), "progress_percent", None
+        ),
     )
 
 
@@ -453,6 +457,7 @@ async def record_native_listening_catchup(
             occurred_at=occurred_at,
             playback_rate=request.playback_rate,
             listening_mode=request.listening_mode,
+            timezone_name=request.timezone,
         )
         await record_desktop_local_mutation_if_enabled(
             db,

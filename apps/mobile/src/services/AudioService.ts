@@ -10,7 +10,10 @@ import {
   isPodcastPlaybackErrorCategory,
   type PodcastPlaybackErrorCategory,
 } from "@lumoralingo/store";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  notifyContentProgressChanged,
+  PODCAST_SESSION_HEARTBEAT_MS,
+} from "@lumoralingo/shared";
 import {
   authService,
   podcastApi,
@@ -89,7 +92,6 @@ import {
   isActionableMedia3LedgerEvent,
 } from "./media3Ledger";
 
-const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PROBE_SOFT_CHECK_MS = 4000;
 const RESUME_PROBE_HARD_TIMEOUT_MS = 15000;
 const INITIAL_PLAYBACK_HARD_TIMEOUT_MS = 15000;

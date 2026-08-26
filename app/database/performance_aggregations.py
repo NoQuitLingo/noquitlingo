@@ -3,18 +3,13 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, exists, func, or_, select, union_all
+from sqlalchemy import String, and_, case, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.database.core import SentenceLearningRecord
 from app.db.capabilities import dialect_name_from_session
-from app.models.content.podcast_orm import (
-    PodcastEpisode,
-    PodcastFeed,
-    PodcastListeningDelta,
-    PodcastListeningSession,
-)
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import (
     ContentActivityDaily,
     ContentProgress,
@@ -198,29 +193,14 @@ async def fetch_overall_totals(
         .scalar_subquery()
     )
 
-    podcast_v1_scalar = (
-        select(func.coalesce(func.sum(PodcastListeningSession.total_active_seconds), 0))
+    podcast_time_scalar = (
+        select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0))
         .where(
             and_(
-                PodcastListeningSession.started_at >= cutoff,
-                PodcastListeningSession.user_id == user_id,
-                PodcastListeningSession.tracking_version == 1,
-            )
-        )
-        .scalar_subquery()
-    )
-    podcast_v2_scalar = (
-        select(func.coalesce(func.sum(PodcastListeningDelta.delta_seconds), 0))
-        .select_from(PodcastListeningDelta)
-        .join(
-            PodcastListeningSession,
-            PodcastListeningDelta.session_id == PodcastListeningSession.id,
-        )
-        .where(
-            and_(
-                PodcastListeningDelta.occurred_at >= cutoff,
-                PodcastListeningDelta.user_id == user_id,
-                PodcastListeningSession.tracking_version == 2,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "podcast",
+                ContentActivityDaily.mode.in_(("podcast_normal", "podcast_intensive")),
             )
         )
         .scalar_subquery()
@@ -286,7 +266,7 @@ async def fetch_overall_totals(
         voice_time_scalar.label("v_time"),
         sentence_review_time_scalar.label("srv_time"),
         article_review_time_scalar.label("arv_time"),
-        (podcast_v1_scalar + podcast_v2_scalar).label("p_time"),
+        podcast_time_scalar.label("p_time"),
         visual_reading_seconds_scalar.label("vr_time"),
         visual_reading_pages_scalar.label("vr_pages"),
         visual_reading_sources_scalar.label("vr_sources"),
@@ -489,7 +469,11 @@ def _result_row_value(row, attr: str, index: int, default=None):
 
 
 def _normalize_podcast_listening_mode(mode: Any) -> str:
-    return "intensive" if str(mode or "").lower() == "intensive" else "normal"
+    return (
+        "intensive"
+        if str(mode or "").lower() in {"intensive", "podcast_intensive"}
+        else "normal"
+    )
 
 
 def _add_podcast_seconds(
@@ -719,190 +703,56 @@ async def fetch_daily_study_data(
         )
         destination[day_key] = destination.get(day_key, 0) + int(row[2] or 0)
 
-    if is_sqlite:
-        podcast_v1_stmt = (
-            select(
-                PodcastListeningSession.started_at.label("day"),
-                PodcastListeningSession.listening_mode.label("listening_mode"),
-                PodcastListeningSession.total_active_seconds.label("total_seconds"),
-            )
-            .where(
-                and_(
-                    PodcastListeningSession.started_at >= cutoff,
-                    PodcastListeningSession.user_id == user_id,
-                    PodcastListeningSession.tracking_version == 1,
-                )
-            )
-            .order_by(PodcastListeningSession.started_at.asc())
+    podcast_stmt = (
+        select(
+            ContentActivityDaily.local_date.label("day"),
+            ContentActivityDaily.mode.label("listening_mode"),
+            func.sum(ContentActivityDaily.active_seconds).label("total_seconds"),
         )
-    else:
-        podcast_v1_stmt = (
-            select(
-                _day_bucket_expr(
-                    session, user_tz, PodcastListeningSession.started_at
-                ).label("day"),
-                PodcastListeningSession.listening_mode.label("listening_mode"),
-                func.sum(PodcastListeningSession.total_active_seconds).label(
-                    "total_seconds"
-                ),
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "podcast",
+                ContentActivityDaily.mode.in_(("podcast_normal", "podcast_intensive")),
             )
-            .where(
-                and_(
-                    PodcastListeningSession.started_at >= cutoff,
-                    PodcastListeningSession.user_id == user_id,
-                    PodcastListeningSession.tracking_version == 1,
-                )
-            )
-            .group_by("day", PodcastListeningSession.listening_mode)
-            .order_by("day")
         )
-    podcast_v1_res = await session.execute(podcast_v1_stmt)
+        .group_by(ContentActivityDaily.local_date, ContentActivityDaily.mode)
+        .order_by(ContentActivityDaily.local_date)
+    )
+    podcast_res = await session.execute(podcast_stmt)
     podcast_normal_days: dict[str, int] = {}
     podcast_intensive_days: dict[str, int] = {}
-    for row in podcast_v1_res:
-        if is_sqlite:
-            _add_podcast_seconds(
-                day_key=_event_local_day_key(row[0], user_tz=user_tz),
-                raw_mode=row[1],
-                seconds=int(row[2] or 0),
-                podcast_normal_days=podcast_normal_days,
-                podcast_intensive_days=podcast_intensive_days,
-            )
-        else:
-            _add_podcast_day_seconds(
-                row,
-                podcast_normal_days=podcast_normal_days,
-                podcast_intensive_days=podcast_intensive_days,
-            )
-
-    if is_sqlite:
-        podcast_v2_stmt = (
-            select(
-                PodcastListeningDelta.occurred_at.label("day"),
-                PodcastListeningSession.listening_mode.label("listening_mode"),
-                PodcastListeningDelta.delta_seconds.label("total_seconds"),
-            )
-            .join(
-                PodcastListeningSession,
-                PodcastListeningDelta.session_id == PodcastListeningSession.id,
-            )
-            .where(
-                and_(
-                    PodcastListeningDelta.occurred_at >= cutoff,
-                    PodcastListeningDelta.user_id == user_id,
-                    PodcastListeningSession.tracking_version == 2,
-                )
-            )
-            .order_by(PodcastListeningDelta.occurred_at.asc())
+    for row in podcast_res:
+        _add_podcast_day_seconds(
+            row,
+            podcast_normal_days=podcast_normal_days,
+            podcast_intensive_days=podcast_intensive_days,
         )
-    else:
-        podcast_v2_stmt = (
-            select(
-                _day_bucket_expr(
-                    session, user_tz, PodcastListeningDelta.occurred_at
-                ).label("day"),
-                PodcastListeningSession.listening_mode.label("listening_mode"),
-                func.sum(PodcastListeningDelta.delta_seconds).label("total_seconds"),
-            )
-            .join(
-                PodcastListeningSession,
-                PodcastListeningDelta.session_id == PodcastListeningSession.id,
-            )
-            .where(
-                and_(
-                    PodcastListeningDelta.occurred_at >= cutoff,
-                    PodcastListeningDelta.user_id == user_id,
-                    PodcastListeningSession.tracking_version == 2,
-                )
-            )
-            .group_by("day", PodcastListeningSession.listening_mode)
-            .order_by("day")
-        )
-    podcast_v2_res = await session.execute(podcast_v2_stmt)
-    for row in podcast_v2_res:
-        if is_sqlite:
-            _add_podcast_seconds(
-                day_key=_event_local_day_key(row[0], user_tz=user_tz),
-                raw_mode=row[1],
-                seconds=int(row[2] or 0),
-                podcast_normal_days=podcast_normal_days,
-                podcast_intensive_days=podcast_intensive_days,
-            )
-        else:
-            _add_podcast_day_seconds(
-                row,
-                podcast_normal_days=podcast_normal_days,
-                podcast_intensive_days=podcast_intensive_days,
-            )
-
-    podcast_channel_v1_stmt = (
-        select(
-            PodcastFeed.id.label("feed_id"),
-            PodcastFeed.title.label("feed_title"),
-            PodcastFeed.image_url.label("feed_image_url"),
-            func.sum(PodcastListeningSession.total_active_seconds).label(
-                "total_seconds"
-            ),
-        )
-        .join(
-            PodcastEpisode,
-            PodcastListeningSession.episode_id == PodcastEpisode.id,
-        )
-        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-        .where(
-            and_(
-                PodcastListeningSession.started_at >= cutoff,
-                PodcastListeningSession.user_id == user_id,
-                PodcastListeningSession.tracking_version == 1,
-            )
-        )
-        .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
-    )
-
-    podcast_channel_v2_stmt = (
-        select(
-            PodcastFeed.id.label("feed_id"),
-            PodcastFeed.title.label("feed_title"),
-            PodcastFeed.image_url.label("feed_image_url"),
-            func.sum(PodcastListeningDelta.delta_seconds).label("total_seconds"),
-        )
-        .join(
-            PodcastListeningSession,
-            PodcastListeningDelta.session_id == PodcastListeningSession.id,
-        )
-        .join(
-            PodcastEpisode,
-            PodcastListeningSession.episode_id == PodcastEpisode.id,
-        )
-        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-        .where(
-            and_(
-                PodcastListeningDelta.occurred_at >= cutoff,
-                PodcastListeningDelta.user_id == user_id,
-                PodcastListeningSession.tracking_version == 2,
-            )
-        )
-        .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
-    )
-
-    podcast_channel_union = union_all(
-        podcast_channel_v1_stmt,
-        podcast_channel_v2_stmt,
-    ).subquery()
 
     podcast_channel_stmt = (
         select(
-            podcast_channel_union.c.feed_id,
-            podcast_channel_union.c.feed_title,
-            podcast_channel_union.c.feed_image_url,
-            func.sum(podcast_channel_union.c.total_seconds).label("total_seconds"),
+            PodcastFeed.id.label("feed_id"),
+            PodcastFeed.title.label("feed_title"),
+            PodcastFeed.image_url.label("feed_image_url"),
+            func.sum(ContentActivityDaily.active_seconds).label("total_seconds"),
         )
-        .group_by(
-            podcast_channel_union.c.feed_id,
-            podcast_channel_union.c.feed_title,
-            podcast_channel_union.c.feed_image_url,
+        .select_from(ContentActivityDaily)
+        .join(
+            PodcastEpisode,
+            ContentActivityDaily.source_id == cast(PodcastEpisode.id, String),
         )
-        .order_by(func.sum(podcast_channel_union.c.total_seconds).desc())
+        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "podcast",
+                ContentActivityDaily.mode.in_(("podcast_normal", "podcast_intensive")),
+            )
+        )
+        .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
+        .order_by(func.sum(ContentActivityDaily.active_seconds).desc())
         .limit(10)
     )
     podcast_channel_res = await session.execute(podcast_channel_stmt)
