@@ -8,8 +8,12 @@ import { ToastProvider } from "./components/ui";
 import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeRenderers } from "./components/content";
 import { initAnalyticsTracker } from "./utils/analyticsTracker";
-import { initializeAuthBaseUrlFromStorage, initializeMobilePdfAuthFromStorage } from "./api/auth";
-import { installLearningContextProbeForE2E } from "./test/installLearningContextProbe";
+import {
+  initializeAuthBaseUrlFromStorage,
+  initializeMobilePdfAuthFromStorage,
+} from "./api/auth";
+import { installCurrentActivityProbeForE2E } from "./test/installCurrentActivityProbe";
+import { initializeDesktopActivityPublisher } from "./currentActivity/desktopActivityPublisher";
 
 // Initialize logging bridge for development
 if (import.meta.env.DEV) {
@@ -19,7 +23,9 @@ if (import.meta.env.DEV) {
 // Initialize content renderers
 initializeRenderers();
 
-const isMobilePdfRoute = typeof window !== "undefined" && window.location.pathname.startsWith("/mobile-pdf/");
+const isMobilePdfRoute =
+  typeof window !== "undefined" &&
+  window.location.pathname.startsWith("/mobile-pdf/");
 
 // Initialize auth API target from persisted settings
 if (isMobilePdfRoute) {
@@ -31,7 +37,8 @@ if (isMobilePdfRoute) {
 // Initialize analytics tracker
 initAnalyticsTracker();
 
-installLearningContextProbeForE2E();
+installCurrentActivityProbeForE2E();
+initializeDesktopActivityPublisher();
 
 const rootElement = document.getElementById("root");
 

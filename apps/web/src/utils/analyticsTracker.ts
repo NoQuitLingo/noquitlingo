@@ -1,4 +1,8 @@
 import { analyticsApi, authService } from "@lumoralingo/api";
+import {
+  sanitizeAnalyticsAttributes,
+  sanitizeAnalyticsErrorCode,
+} from "@lumoralingo/shared";
 import { resolveApiUrl } from "./backendEndpoint";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";
@@ -132,7 +136,11 @@ function loadPersistedDebugHistory(): PersistedAnalyticsTrackerDebugHistory {
     ) as Partial<PersistedAnalyticsTrackerDebugHistory>;
     return {
       recentEvents: Array.isArray(parsed.recentEvents)
-        ? parsed.recentEvents
+        ? parsed.recentEvents.map((event) => ({
+            ...event,
+            error_code: sanitizeAnalyticsErrorCode(event.error_code),
+            attributes: sanitizeAnalyticsAttributes(event.attributes),
+          }))
         : [],
       flushHistory: Array.isArray(parsed.flushHistory)
         ? parsed.flushHistory
@@ -302,11 +310,11 @@ export function createAnalyticsTracker(options: AnalyticsTrackerOptions = {}) {
         position_seconds: payload.position_seconds,
         count: payload.count,
         success: payload.success,
-        error_code: payload.error_code,
+        error_code: sanitizeAnalyticsErrorCode(payload.error_code),
         event_version: payload.event_version || 1,
         client_event_id: clientEventId,
         dedupe_key: payload.dedupe_key || clientEventId,
-        attributes: payload.attributes || {},
+        attributes: sanitizeAnalyticsAttributes(payload.attributes),
         occurred_at: payload.occurred_at || new Date().toISOString(),
       });
       pushRecentDebugEvent(queue[queue.length - 1]);

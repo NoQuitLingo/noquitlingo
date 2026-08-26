@@ -9,12 +9,15 @@ Contextual lookup adds an in-memory, streaming follow-up conversation to a dicti
 
 The standalone Dictionary page deliberately has no follow-up conversation because it has no sentence scene. The per-lookup question limit is configured in Learning Settings and syncs across Web and Mobile.
 
+> [!NOTE]
+> Current Activity Context is the running V1 Consumer model. Contextual Lookup reads only its matching `ongoing.primary` when direct click data does not already provide the scene window; it never consumes internal Activity Facts or Recent Patterns.
+
 ## Ownership
 
 | Layer                                          | Source of truth                                                                       |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Frozen session contract and conversation state | `packages/shared/src/contextualLookup/`                                               |
-| Normalized scene builders                      | `packages/shared/src/learningContext/surfaceBuilders.ts`                              |
+| Normalized activity state builders             | `packages/shared/src/currentActivity/builders.ts`                                     |
 | Shared dictionary facade                       | `packages/shared/src/hooks/useWordExplainer.ts`                                       |
 | Web transport and UI                           | `apps/web/src/contextualLookup/`, `apps/web/src/components/reading/WordInspector.tsx` |
 | Mobile transport and UI                        | `apps/mobile/src/contextualLookup/`, `apps/mobile/src/components/DictionaryModal.tsx` |
@@ -36,9 +39,9 @@ New contextual entry points must call `openLookup({...})`, not add more position
 - a bounded `contextWindow`;
 - `lookupOrigin` when selecting a related term.
 
-`freezeContextualLookupSession` runs synchronously when the modal opens. The click data overrides a stale LearningContext selection. The resulting nested session is deeply frozen and remains unchanged while playback, scrolling, or page state advances.
+`freezeContextualLookupSession` runs synchronously when the modal opens. Direct click data overrides a stale Current Activity selection. Only a matching `ongoing.primary` and matching resource may supplement the scene; `ongoing.companions` and `recent` are ignored. The resulting nested session is deeply frozen and remains unchanged while playback, scrolling, or page state advances.
 
-Context collection is best-effort. A LearningContext failure must not stop the ordinary dictionary lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer.
+Context collection is best-effort. A Current Activity failure must not stop the ordinary dictionary lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer.
 
 ## Scene Limits
 
@@ -48,7 +51,7 @@ Context collection is best-effort. A LearningContext failure must not stop the o
 - Review: the current review sentence only.
 - PDF/Comic: the current selected text/OCR region only; never upload whole-page OCR.
 
-Text is sanitized and budgeted in the shared session builder. Do not add arbitrary metadata, routes, recent events, raw HTML, full text/transcripts, asset URLs, authentication data, or provider objects to the context contract.
+Text is sanitized and budgeted in the shared session builder. Do not add arbitrary metadata, routes, Recent Activity Items, internal Facts, raw HTML, full text/transcripts, asset URLs, authentication data, or provider objects to the contextual lookup session contract.
 
 ## Conversation Lifecycle
 
@@ -112,7 +115,7 @@ For contract changes, run the focused backend contextual lookup suite, API/share
 
 For UI or entry-point changes, also run:
 
-- Web `test`, `test:ui`, typecheck, lint, and `learning-context.spec.ts`;
+- Web `test`, `test:ui`, typecheck, lint, and `current-activity.spec.ts`;
 - Mobile Vitest, Jest, typecheck, and lint;
 - Desktop smoke tests when the inherited Web dialog changes.
 

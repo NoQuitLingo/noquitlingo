@@ -87,6 +87,7 @@ import {
   type PodcastFavoriteListRow,
   type PodcastFavoriteSortMode,
 } from "./podcastFavoritesRows";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface FavoriteItem {
   episode: {
@@ -535,7 +536,11 @@ export default function PodcastFavoritesView() {
     async (episodeId: number) => {
       try {
         setRemoving((prev) => ({ ...prev, [episodeId]: true }));
-        await removePodcastFavoriteEpisode(episodeId);
+        const item = items.find((entry) => entry.episode.id === episodeId);
+        await removePodcastFavoriteEpisode(
+          item?.episode || episodeId,
+          item?.feed,
+        );
         setItems((prev) =>
           prev.filter((item) => item.episode.id !== episodeId),
         );
@@ -549,7 +554,7 @@ export default function PodcastFavoritesView() {
         setRemoving((prev) => ({ ...prev, [episodeId]: false }));
       }
     },
-    [addToast],
+    [addToast, items],
   );
 
   const handleDownloadClick = useCallback(
@@ -728,6 +733,17 @@ export default function PodcastFavoritesView() {
             );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
+          activity: {
+            episodeTitle: episode.title,
+            operation: forceRestart ? "retranscribe" : "transcribe",
+            resource: {
+              type: "podcast_episode",
+              id: String(episode.id),
+              title: episode.title,
+              sourceId: feed?.id === undefined ? undefined : String(feed.id),
+              sourceTitle: feed?.title,
+            },
+          },
         });
 
         clearRetranscribingEpisode(episode.id);
@@ -1089,7 +1105,14 @@ export default function PodcastFavoritesView() {
                 isCurrent={isCurrent}
                 isPlaying={isCurrentAndPlaying}
                 isFinished={isFinished}
-                onClick={() => playEpisode(episode, item.feed, null)}
+                onClick={() =>
+                  playEpisode(episode, item.feed, null, null, {
+                    mode: "single",
+                    sourceName: "Favorites",
+                    entryPoint: "favorites",
+                    orderMode: "ordered",
+                  })
+                }
                 sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
                 iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
                 fallbackIconClassName={
@@ -1184,6 +1207,41 @@ export default function PodcastFavoritesView() {
       swipedEpisodeId,
     ],
   );
+
+  useDetailedActivitySource({
+    ownerId: "web:podcast-favorites",
+    domain: "podcast",
+    activity: "browsing",
+    title: "Podcast favorites",
+    data: {
+      view: "Favorites",
+      loading,
+      favoriteCount: items.length,
+      sortMode: renderSortMode,
+      collapsedFeedCount: collapsedFeedIds.size,
+      visibleEpisodes: items.slice(0, 12).map((item) => ({
+        id: item.episode.id,
+        title: item.episode.title,
+        feedId: item.feed.id,
+        feedTitle: item.feed.title,
+        positionSec: item.episode.position_seconds,
+        durationSec: item.episode.duration_seconds,
+        progressPercent: item.episode.progress_percent,
+        finished: item.episode.is_finished,
+        transcriptStatus: item.episode.transcript_status,
+      })),
+      currentEpisode: currentEpisode
+        ? {
+            id: currentEpisode.id,
+            title: currentEpisode.title,
+            playing: isPlaying,
+          }
+        : undefined,
+      selectedEpisode: playlistDialogEpisode
+        ? { id: playlistDialogEpisode.id, title: playlistDialogEpisode.title }
+        : undefined,
+    },
+  });
 
   return (
     <PodcastLayout title="Favorites" scrollMode="contained">

@@ -24,6 +24,8 @@ import {
   elevatedCardClass,
   withTone,
 } from "../navDashboard/coverCard";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { libraryActivity } from "@lumoralingo/shared/current-activity";
 
 const getComicItemId = (item: ComicCatalogItem, index: number) =>
   String(item.id || item.filename || `comic-${index}`).trim();
@@ -168,10 +170,49 @@ export default function ComicLibraryView() {
         content_id: id,
         attributes: { card_state: state },
       });
+      libraryActivity.itemOpened({
+        sourceId: "web:comic-library",
+        resource: {
+          type: "comic",
+          id,
+          title: item.title || item.filename,
+        },
+        librarySource: {
+          id: "visual-reading",
+          title: "Comics",
+          type: "comic",
+        },
+        mode: state === "continue" ? "resume" : "read",
+      });
       navigate(`/comic/${encodeURIComponent(id)}`);
     },
     [navigate],
   );
+
+  useDetailedActivitySource({
+    ownerId: "web:comic-library",
+    domain: "comic",
+    activity: "browsing",
+    title: "Comics",
+    data: {
+      loading,
+      error: Boolean(error),
+      comicCount: sortedItems.length,
+      readableCount,
+      completedCount,
+      sections: sections.map((section) => ({
+        state: section.state,
+        count: section.items.length,
+      })),
+      comics: sortedItems.slice(0, 12).map((item, index) => ({
+        id: getComicItemId(item, index),
+        title: item.title || item.filename,
+        state: deriveVisualReadingCardState(item),
+        pageCount: item.page_count,
+        progressPercent: item.progress_percent,
+      })),
+    },
+  });
 
   return (
     <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col">

@@ -24,6 +24,7 @@ import { View, ActivityIndicator, AppState } from "react-native";
 import {
   useAuthStore,
   useCurrentUser,
+  usePodcastStore,
   useSettingsStore,
 } from "@lumoralingo/store";
 import {
@@ -44,6 +45,14 @@ import {
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens } from "../src/styles/tokens";
+import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
+import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
+import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
+import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
+import {
+  resetCurrentActivityRuntime,
+  useSemanticBackgroundActivitySources,
+} from "@lumoralingo/shared/current-activity";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -59,6 +68,7 @@ initializePlatformAdapters();
 SplashScreen.preventAutoHideAsync();
 
 function RootContent() {
+  useSemanticBackgroundActivitySources("mobile", "mobile");
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();
@@ -128,7 +138,14 @@ function RootContent() {
     queryCacheScopeRef.current = nextScope;
 
     if (previousScope !== null && previousScope !== nextScope) {
+      usePodcastStore.getState().reset();
+      resetPodcastPlaybackContextSnapshot();
+      resetMobilePodcastActivityMetadata();
+      resetCurrentActivityRuntime();
       queryClient.clear();
+      void audioService.unload().catch((error) => {
+        console.warn("Failed to stop account-scoped podcast playback", error);
+      });
     }
   }, [
     backendBaseUrl,
@@ -212,6 +229,8 @@ function RootContent() {
         <Stack.Screen name="books/[filename]" />
         <Stack.Screen name="player/[sourceType]/[contentId]" />
       </Stack>
+      <MobileRouteActivityBridge />
+      <MobilePodcastActivityBridge />
       <PodcastPlaybackErrorAlert />
       <NativeDialogHost />
       <NativeNoticeHost />

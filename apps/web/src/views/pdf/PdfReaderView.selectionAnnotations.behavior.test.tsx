@@ -1,6 +1,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),
@@ -157,6 +160,7 @@ describe("PdfReaderView selection and annotations", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
+    activityProbe.clear();
     apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
@@ -267,6 +271,16 @@ describe("PdfReaderView selection and annotations", () => {
         location: { pageIndex: 0 },
         contextWindow: [{ text: "opaque" }],
         lookupOrigin: undefined,
+      }),
+    );
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "pdf.lookup_opened.v1",
+        domain: "pdf",
+        payload: expect.objectContaining({
+          pageIndex: 0,
+          term: "opaque",
+        }),
       }),
     );
   });

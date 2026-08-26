@@ -30,6 +30,7 @@ import {
 } from "../lib/persistenceScope";
 import { mobileStorageAsync } from "../lib/mmkvStorage";
 import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurrentListLoader";
+import { publishPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import {
   isMedia3AudioAvailable,
   ackMedia3PodcastProgressSnapshots,
@@ -627,6 +628,7 @@ class AudioService {
     ) {
       if (playbackContext) {
         this.playbackContext = playbackContext;
+        publishPodcastPlaybackContextSnapshot(playbackContext);
       }
       if (
         buildPodcastMetadataFingerprint(episode) !==
@@ -764,6 +766,7 @@ class AudioService {
     });
     if (playbackGeneration !== this.playerGeneration) return;
     this.playbackContext = playbackPlan.playbackContext;
+    publishPodcastPlaybackContextSnapshot(this.playbackContext);
     const playbackEpisode = withPodcastChannelTitle(
       episode,
       getPlaybackChannelTitle(playbackPlan.playbackContext),
@@ -812,6 +815,7 @@ class AudioService {
       if (playbackGeneration !== this.playerGeneration) return;
       const media3PlaybackPlan = repairResult.playbackPlan;
       this.playbackContext = media3PlaybackPlan.playbackContext;
+      publishPodcastPlaybackContextSnapshot(this.playbackContext);
       const nativeQueue =
         this.buildMedia3NativeQueueFromPlan(media3PlaybackPlan);
       this.warnIfMedia3AutoplayQueueUnderSeeded(
@@ -1817,22 +1821,20 @@ class AudioService {
 
   async setRate(rate: number) {
     const safeRate = normalizePlaybackRate(rate);
-    usePodcastStore.getState().setRate(safeRate);
-    useSettingsStore.getState().setPodcastSpeed(safeRate);
 
     if (this.media3PlaybackSession) {
       this.media3PlaybackSession.setPlaybackRate(safeRate);
-      return;
-    }
-
-    if (this.media3TapLiveCaptionControls) {
+    } else if (this.media3TapLiveCaptionControls) {
       this.media3TapLiveCaptionControls.setPlaybackRate(safeRate);
-      return;
-    }
-
-    if (this.player && this.isLoaded) {
+    } else if (this.player && this.isLoaded) {
       this.applyPlaybackRate(this.player, safeRate);
     }
+
+    // Store state is the authoritative external-fact boundary consumed by the
+    // Current Activity bridge. Publish it only after the active player accepts
+    // the requested rate.
+    usePodcastStore.getState().setRate(safeRate);
+    useSettingsStore.getState().setPodcastSpeed(safeRate);
   }
 
   async unload() {

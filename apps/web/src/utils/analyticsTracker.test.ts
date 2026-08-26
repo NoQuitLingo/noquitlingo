@@ -144,6 +144,35 @@ describe("analyticsTracker", () => {
     tracker.dispose();
   });
 
+  it("drops learning content and provider prose at the persistence boundary", async () => {
+    const tracker = createAnalyticsTracker({ maxBatchSize: 10 });
+
+    tracker.trackEvent({
+      event_name: "lookup_failed",
+      module: "lookup",
+      action: "fail",
+      error_code: "Provider failed with a private API response",
+      attributes: {
+        sentence_index: 3,
+        response: "got_it",
+        text: "private term",
+        question: "private question",
+        providerMessage: "private backend details",
+      },
+    });
+    await tracker.flushNow();
+
+    expect(batchEventsMock).toHaveBeenCalledWith({
+      events: [
+        expect.objectContaining({
+          error_code: "unclassified_error",
+          attributes: { sentence_index: 3, response: "got_it" },
+        }),
+      ],
+    });
+    tracker.dispose();
+  });
+
   it("drains multiple batches during explicit flush", async () => {
     const tracker = createAnalyticsTracker({
       flushIntervalMs: 5000,

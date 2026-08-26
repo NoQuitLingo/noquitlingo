@@ -1,6 +1,10 @@
 import { AppState } from "react-native";
 import { analyticsApi } from "@lumoralingo/api";
 import {
+  sanitizeAnalyticsAttributes,
+  sanitizeAnalyticsErrorCode,
+} from "@lumoralingo/shared";
+import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
@@ -158,11 +162,12 @@ const parseStoredQueue = (raw: string | null): AnalyticsQueueEvent[] => {
         const clientEventId =
           String((item as any).client_event_id || "").trim() || newEventId();
 
-        const attributes =
+        const attributes = sanitizeAnalyticsAttributes(
           (item as any).attributes &&
-          typeof (item as any).attributes === "object"
+            typeof (item as any).attributes === "object"
             ? ((item as any).attributes as Record<string, unknown>)
-            : {};
+            : {},
+        );
 
         return {
           event_name: eventName,
@@ -197,9 +202,11 @@ const parseStoredQueue = (raw: string | null): AnalyticsQueueEvent[] => {
             typeof (item as any).success === "boolean"
               ? (item as any).success
               : undefined,
-          error_code: (item as any).error_code
-            ? String((item as any).error_code)
-            : undefined,
+          error_code: sanitizeAnalyticsErrorCode(
+            (item as any).error_code
+              ? String((item as any).error_code)
+              : undefined,
+          ),
           event_version:
             typeof (item as any).event_version === "number"
               ? (item as any).event_version
@@ -360,11 +367,11 @@ export function createAnalyticsTracker(options?: {
         position_seconds: payload.position_seconds,
         count: payload.count,
         success: payload.success,
-        error_code: payload.error_code,
+        error_code: sanitizeAnalyticsErrorCode(payload.error_code),
         event_version: payload.event_version || 1,
         client_event_id: clientEventId,
         dedupe_key: payload.dedupe_key || clientEventId,
-        attributes: payload.attributes || {},
+        attributes: sanitizeAnalyticsAttributes(payload.attributes),
         occurred_at: payload.occurred_at || new Date().toISOString(),
       });
 

@@ -71,6 +71,7 @@ import {
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
@@ -723,7 +724,10 @@ export default function PodcastFeedDetailView() {
 
     try {
       setSubscribing(true);
-      await podcastApi.subscribeToPodcast(feed?.rss_url ?? "");
+      await podcastApi.subscribeToPodcast(feed?.rss_url ?? "", {
+        id: feed?.id,
+        title: feed?.title,
+      });
       addToast("Subscribed successfully", "success");
       // Refresh data to update is_subscribed status
       setIsSubscribed(true);
@@ -832,7 +836,7 @@ export default function PodcastFeedDetailView() {
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
       if (isFavorite) {
-        await removePodcastFavoriteEpisode(episodeId);
+        await removePodcastFavoriteEpisode(episode || episodeId, feed);
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.delete(episodeId);
@@ -996,6 +1000,17 @@ export default function PodcastFeedDetailView() {
             );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
+          activity: {
+            episodeTitle: episode.title,
+            operation: forceRestart ? "retranscribe" : "transcribe",
+            resource: {
+              type: "podcast_episode",
+              id: String(episode.id),
+              title: episode.title,
+              sourceId: feed?.id === undefined ? undefined : String(feed.id),
+              sourceTitle: feed?.title,
+            },
+          },
         });
 
         clearRetranscribingEpisode(episode.id);
@@ -1341,6 +1356,51 @@ export default function PodcastFeedDetailView() {
       </button>
     );
   };
+
+  useDetailedActivitySource({
+    ownerId: "web:podcast-feed",
+    domain: "podcast",
+    activity: "browsing",
+    title: feed?.title || loadingFeedTitle,
+    resource: {
+      type: "podcast_feed",
+      id: String(feedIdParam || feedId),
+      title: feed?.title || loadingFeedTitle,
+    },
+    data: {
+      view: "Feed",
+      loading,
+      error: Boolean(error),
+      subscribed: isSubscribed,
+      query: episodeQuery.trim() || undefined,
+      progressFilter,
+      visibleEpisodeCount: visibleEpisodes.length,
+      loadedEpisodeCount: episodes.length,
+      totalEpisodeCount: totalEpisodes,
+      visibleEpisodes: visibleEpisodes.slice(0, 12).map((episode) => ({
+        id: episode.id,
+        title: episode.title,
+        positionSec: episode.position_seconds,
+        durationSec: episode.duration_seconds,
+        progressPercent: episode.progress_percent,
+        finished: episode.is_finished,
+        favorite: favoriteEpisodeIds.has(episode.id),
+        transcriptStatus: episode.transcript_status,
+      })),
+      currentEpisode:
+        currentEpisode &&
+        episodes.some((episode) => episode.id === currentEpisode.id)
+          ? {
+              id: currentEpisode.id,
+              title: currentEpisode.title,
+              playing: isPlaying,
+            }
+          : undefined,
+      selectedEpisode: playlistDialogEpisode
+        ? { id: playlistDialogEpisode.id, title: playlistDialogEpisode.title }
+        : undefined,
+    },
+  });
 
   if (loading) {
     return (

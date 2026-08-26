@@ -557,7 +557,7 @@ export function ReviewQueueSurface({
             {selectedAction ? (
               <button
                 type="button"
-                onClick={onNext}
+                onClick={() => onNext()}
                 disabled={isSubmitting}
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-bold uppercase tracking-wide text-text-inverse transition hover:bg-action-primary-bg/90 disabled:opacity-50"
               >

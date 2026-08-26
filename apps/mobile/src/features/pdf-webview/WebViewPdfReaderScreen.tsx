@@ -3,11 +3,12 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import Constants from "expo-constants";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { authService } from "@lumoralingo/api";
+import { authService, lexicalMasteryApi } from "@lumoralingo/api";
+import { type LookupOrigin } from "@lumoralingo/shared";
 import {
-  createVisualTextRegionLearningContextSurface,
-  type LookupOrigin,
-} from "@lumoralingo/shared";
+  createVisualTextRegionActivityContribution,
+  pdfActivity,
+} from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -22,7 +23,7 @@ import {
   type NativePdfReaderMessage,
 } from "./pdfBridge";
 import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
-import { useFocusedLearningContextSource } from "../../learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
@@ -92,12 +93,14 @@ export function WebViewPdfReaderScreen({
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
   const sourceId = useMemo(() => (itemId ? `pdf:${itemId}:0` : ""), [itemId]);
-  const pdfLearningContextSurface = useMemo(
+  const pdfActivityContribution = useMemo(
     () =>
       sourceId
-        ? createVisualTextRegionLearningContextSurface({
+        ? createVisualTextRegionActivityContribution({
             id: "mobile:webview-pdf-reader",
             platform: "mobile",
             kind: "pdf",
@@ -124,11 +127,11 @@ export function WebViewPdfReaderScreen({
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:webview-pdf-reader",
-    pdfLearningContextSurface
+    pdfActivityContribution
       ? {
-          surface: pdfLearningContextSurface,
+          contribution: pdfActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext || focusedRegionText}`,
@@ -194,6 +197,22 @@ export function WebViewPdfReaderScreen({
     }
   }, []);
 
+  const markDictionaryTermKnown = useCallback(
+    async (word: string) => {
+      try {
+        await lexicalMasteryApi.set({ text: word, mastered: true });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
+        closeInspector();
+      } catch (masteryError) {
+        console.error("Failed to mark PDF term as known", masteryError);
+      }
+    },
+    [closeInspector, recordLookupInteraction],
+  );
+
   const openPdfLookup = useCallback(
     (
       text: string,
@@ -214,6 +233,13 @@ export function WebViewPdfReaderScreen({
         location: { pageIndex: lookupPageIndex },
         contextWindow: [{ text: context }],
         lookupOrigin,
+      });
+      pdfActivity.lookupOpened({
+        sourceId: "mobile:webview-pdf-reader",
+        resource: { type: "pdf", id: sourceId },
+        pageIndex: lookupPageIndex,
+        term: text,
+        sentence: context,
       });
     },
     [openLookup, sourceId],
@@ -346,9 +372,10 @@ export function WebViewPdfReaderScreen({
         imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
         onGenerateImage={generateImage}
-        onMarkAsKnown={() => {}}
-        onAddToReview={() => {}}
+        onMarkAsKnown={markDictionaryTermKnown}
+        onAddToReview={addToReview}
         onPlayAudio={playDictionaryAudio}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openPdfLookup(term, currentSentenceContext || term, pageIndex, origin)
         }

@@ -1,0 +1,157 @@
+import React from "react";
+import { act, cleanup, render } from "@testing-library/react-native/pure";
+import { usePodcastStore } from "@lumoralingo/store";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MobilePodcastActivityBridge } from "./MobilePodcastActivityBridge";
+import { resetPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
+import {
+  clearMobilePodcastActivityMetadataForTest,
+  setMobilePodcastActivityMetadata,
+} from "./mobilePodcastActivityMetadata";
+
+const activityProbe = createCurrentActivityTestProbe();
+const episode = {
+  id: 41,
+  guid: "episode-41",
+  title: "Authoritative episode",
+  feed_title: "Activity feed",
+  audio_url: "https://example.test/41.mp3",
+  transcript_status: "completed",
+  position_seconds: 30,
+  duration_seconds: 120,
+  is_finished: false,
+};
+
+function recentItem(type: string) {
+  return activityProbe.getContext().recent.find((entry) => entry.type === type);
+}
+
+describe("MobilePodcastActivityBridge", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    activityProbe.clear();
+    clearMobilePodcastActivityMetadataForTest();
+    resetPodcastPlaybackContextSnapshot();
+    usePodcastStore.setState({
+      currentEpisode: episode,
+      isPlaying: false,
+      position: 30_000,
+      duration: 120_000,
+      playbackRate: 1,
+      isBuffering: false,
+      playbackError: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    activityProbe.clear();
+    clearMobilePodcastActivityMetadataForTest();
+    vi.useRealTimers();
+  });
+
+  it("projects authoritative playback state and confirmed transitions", () => {
+    render(<MobilePodcastActivityBridge />);
+
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        activity: "listening",
+        resource: expect.objectContaining({ id: "41" }),
+        state: expect.objectContaining({
+          type: "podcast_playback",
+          playback: expect.objectContaining({
+            isPlaying: false,
+            positionSec: 30,
+            playbackRate: 1,
+          }),
+        }),
+      }),
+    );
+
+    act(() => usePodcastStore.getState().setIsPlaying(true));
+    expect(recentItem("podcast.playback_started.v1")).toBeDefined();
+
+    act(() => usePodcastStore.getState().setRate(1.5));
+    expect(recentItem("podcast.playback_rate_changed.v1")).toMatchObject({
+      payload: { rate: 1.5 },
+    });
+
+    act(() => usePodcastStore.getState().setProgress(10_000, 120_000));
+    expect(recentItem("media.playback_rewound.v1")).toMatchObject({
+      payload: expect.objectContaining({
+        fromSec: 30,
+        toSec: 10,
+        trigger: "native",
+      }),
+    });
+
+    act(() => usePodcastStore.getState().setIsPlaying(false));
+    expect(recentItem("podcast.playback_paused.v1")).toBeUndefined();
+    act(() => vi.advanceTimersByTime(100));
+    expect(recentItem("podcast.playback_paused.v1")).toBeDefined();
+  });
+
+  it("records completion without manufacturing a pause", () => {
+    usePodcastStore.setState({ isPlaying: true });
+    render(<MobilePodcastActivityBridge />);
+
+    act(() => {
+      usePodcastStore.setState({ isPlaying: false });
+      usePodcastStore.getState().setEpisode({
+        ...episode,
+        is_finished: true,
+        position_seconds: 120,
+      });
+      usePodcastStore.getState().setProgress(120_000, 120_000);
+    });
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(recentItem("podcast.playback_completed.v1")).toBeDefined();
+    expect(recentItem("podcast.playback_paused.v1")).toBeUndefined();
+  });
+
+  it("publishes Live CC state and facts without provider error text", () => {
+    render(<MobilePodcastActivityBridge />);
+
+    act(() =>
+      setMobilePodcastActivityMetadata({
+        liveCaptions: {
+          enabled: false,
+          status: "connecting",
+          source: "realtime",
+        },
+      }),
+    );
+    expect(recentItem("podcast.live_captions_activated.v1")).toBeUndefined();
+
+    act(() =>
+      setMobilePodcastActivityMetadata({
+        liveCaptions: {
+          enabled: true,
+          status: "listening",
+          source: "realtime",
+          partialText: "A bounded current caption",
+        },
+      }),
+    );
+    expect(recentItem("podcast.live_captions_activated.v1")).toMatchObject({
+      payload: { status: "listening", source: "realtime" },
+    });
+
+    act(() =>
+      setMobilePodcastActivityMetadata({
+        liveCaptions: {
+          enabled: false,
+          status: "error",
+          source: "realtime",
+        },
+      }),
+    );
+    expect(recentItem("podcast.live_captions_failed.v1")).toBeUndefined();
+    expect(JSON.stringify(activityProbe.getContext())).not.toContain(
+      "provider error",
+    );
+  });
+});

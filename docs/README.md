@@ -8,6 +8,8 @@
 - Changing a subsystem: find and follow its current document in [playbooks/](playbooks/). The complete agent-facing index is in [AGENTS.md](../AGENTS.md#playbook-index).
 - Operating a remote transcription worker: use the [Transcription service guide](guides/transcription-service.md), then its linked deployment playbook.
 - Researching a prior decision: search [plans/](plans/) by date and topic.
+- Changing Context perception/Inspector architecture: read the implemented [Current Activity Context clean-cut architecture](plans/2026-08-24-current-activity-context-architecture.md).
+- Continuing local, uncommitted work: inspect [local/](local/) and its initiative directories.
 
 ## Directory Guide
 
@@ -17,6 +19,7 @@
 | [playbooks/](playbooks/) | Current implementation, testing, debugging, deployment, and operational rules. | Yes.                                  |
 | [plans/](plans/)         | Dated design, implementation, and migration history.                           | Historical context only.              |
 | [evals/](evals/)         | Evaluation experiments, evidence, and review artifacts.                        | Evidence for the named evaluation.    |
+| [local/](local/)         | Local-only plans, generated reports, and notes grouped by initiative.          | No; never a shared source of truth.   |
 | [research/](research/)   | Dated primary-source research supporting maintained guidance.                  | Evidence for the named investigation. |
 | [voice/](voice/)         | Checked-in third-party API references for voice providers.                     | Provider-reference material only.     |
 
@@ -30,9 +33,12 @@
 - [Visual automation verification](playbooks/visual-automation-verification.md)
 - [Mobile architecture](playbooks/mobile-architecture.md)
 - [Podcast runtime](playbooks/podcast-system-runtime.md)
+- [Current Activity Context architecture](plans/2026-08-24-current-activity-context-architecture.md)
 - [Desktop runtime and release](playbooks/desktop-runtime-release.md)
 - [Desktop Linux sandbox and `.deb` release](playbooks/desktop-linux-sandbox-release.md)
 - [Design tokens](playbooks/design-tokens-best-practices.md)
 - [Content source library](playbooks/content-source-subscriptions-v1.md)
 
 Do not add a second copy of a playbook under another documentation directory. Update the canonical file in `playbooks/` and link to it instead.
+
+Put non-versioned working material in `docs/local/<initiative>/`, grouped by initiative rather than artifact type. Keep shared contracts, tests, playbooks, and durable decisions in their normal tracked locations.

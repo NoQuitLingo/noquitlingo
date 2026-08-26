@@ -1,3 +1,5 @@
+import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
+
 type DialogFilter = {
   name: string;
   extensions: string[];
@@ -69,6 +71,7 @@ export type DesktopSettingsSnapshot = Record<string, unknown> & {
   localMergeRequired?: boolean;
   dictionaryArtifactDir?: string;
   providerSettings?: DesktopProviderSettings;
+  contextInspectorEnabled?: boolean;
 };
 
 export type DesktopProviderDomain =
@@ -99,6 +102,7 @@ export type DesktopSettingsPatch = Record<string, unknown> & {
   localMergeRequired?: boolean;
   dictionaryArtifactDir?: string;
   providerSettings?: DesktopProviderSettings;
+  contextInspectorEnabled?: boolean;
 };
 
 export type DesktopLocalProfile = {
@@ -277,6 +281,11 @@ export type DesktopApi = {
   minimizeWindow?: () => Promise<boolean>;
   toggleMaximizeWindow?: () => Promise<boolean>;
   closeWindow?: () => Promise<boolean>;
+  getActivityCaptureEnabled?: () => Promise<boolean>;
+  publishActivityFrame?: (frame: ActivityProducerFrameV1) => void;
+  subscribeActivityCaptureEnabled?: (
+    listener: (enabled: boolean) => void,
+  ) => () => void;
 };
 
 function getDesktopApi() {

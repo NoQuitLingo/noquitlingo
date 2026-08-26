@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  podcastActivity,
+  podcastTaskActivity,
+  removePodcastBackgroundTask,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../../currentActivity/platform";
 import { getStorageEstimate } from "../../utils/offline";
 import {
   getDesktopSystemPath,
@@ -52,6 +59,7 @@ const getErrorMessage = (error: unknown): string => {
 
 const PENDING_DESKTOP_DOWNLOADS_KEY =
   "lumoralingo.podcast.pendingDesktopDownloads.v1";
+const DOWNLOAD_ACTIVITY_SOURCE_ID = "web:podcast-download-manager";
 
 type PendingDesktopDownloadRecord = {
   episodeId: number;
@@ -59,7 +67,10 @@ type PendingDesktopDownloadRecord = {
   updatedAt: string;
 };
 
-function readPendingDesktopDownloads(): Record<string, PendingDesktopDownloadRecord> {
+function readPendingDesktopDownloads(): Record<
+  string,
+  PendingDesktopDownloadRecord
+> {
   try {
     const raw = localStorage.getItem(PENDING_DESKTOP_DOWNLOADS_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
@@ -68,7 +79,9 @@ function readPendingDesktopDownloads(): Record<string, PendingDesktopDownloadRec
     }
 
     const records: Record<string, PendingDesktopDownloadRecord> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    for (const [key, value] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
       if (!value || typeof value !== "object") {
         continue;
       }
@@ -102,18 +115,24 @@ function writePendingDesktopDownloads(
   records: Record<string, PendingDesktopDownloadRecord>,
 ): void {
   try {
-    localStorage.setItem(PENDING_DESKTOP_DOWNLOADS_KEY, JSON.stringify(records));
+    localStorage.setItem(
+      PENDING_DESKTOP_DOWNLOADS_KEY,
+      JSON.stringify(records),
+    );
   } catch {
     // Pending download recovery is best-effort.
   }
 }
 
-function rememberPendingDesktopDownload(episode: PodcastDownloadEpisode): void {
+function rememberPendingDesktopDownload(
+  episode: PodcastDownloadEpisode,
+  updatedAt = new Date().toISOString(),
+): void {
   const records = readPendingDesktopDownloads();
   records[String(episode.id)] = {
     episodeId: episode.id,
     title: episode.title || `Episode ${episode.id}`,
-    updatedAt: new Date().toISOString(),
+    updatedAt,
   };
   writePendingDesktopDownloads(records);
 }
@@ -139,6 +158,25 @@ function clearCompletedPendingDesktopDownloads(offlineIds: number[]): void {
   if (changed) {
     writePendingDesktopDownloads(records);
   }
+}
+
+function createDownloadActivityRef(
+  episode: Pick<PodcastDownloadEpisode, "id" | "title">,
+  startedAt = new Date().toISOString(),
+) {
+  const attemptStartedAt = Number.isFinite(Date.parse(startedAt))
+    ? startedAt
+    : new Date().toISOString();
+  return {
+    taskId: `podcast-download:${episode.id}:${Date.parse(attemptStartedAt)}`,
+    platform: getActivityPlatform(),
+    sourceId: DOWNLOAD_ACTIVITY_SOURCE_ID,
+    resource: {
+      type: "podcast_episode",
+      id: String(episode.id),
+      title: episode.title,
+    } satisfies ActivityResourceRef,
+  };
 }
 
 interface UsePodcastDownloadManagerParams {
@@ -175,6 +213,18 @@ export const usePodcastDownloadManager = ({
   const offlineScopeHash = getPodcastOfflineScope().scopeHash;
 
   const downloadTaskTitlesRef = useRef<Record<number, string>>({});
+  const downloadActivityProgressRef = useRef<Record<number, number>>({});
+  const downloadActivityRefs = useRef<
+    Record<
+      number,
+      {
+        taskId: string;
+        platform: ReturnType<typeof getActivityPlatform>;
+        sourceId: string;
+        resource: ActivityResourceRef;
+      }
+    >
+  >({});
   const desktopDownloadTaskSyncReadyRef = useRef(false);
   const syncedDesktopDownloadTaskSignaturesRef = useRef<Map<string, string>>(
     new Map(),
@@ -198,6 +248,17 @@ export const usePodcastDownloadManager = ({
         const pending = readPendingDesktopDownloads();
         for (const record of Object.values(pending)) {
           downloadTaskTitlesRef.current[record.episodeId] = record.title;
+          if (ids.includes(record.episodeId)) continue;
+          const activityRef = createDownloadActivityRef(
+            { id: record.episodeId, title: record.title },
+            record.updatedAt,
+          );
+          downloadActivityRefs.current[record.episodeId] = activityRef;
+          podcastTaskActivity.downloadProgress({
+            ...activityRef,
+            progress: 0,
+            stage: "downloading",
+          });
         }
         setDownloadState((prev) => {
           const next = { ...prev };
@@ -372,6 +433,13 @@ export const usePodcastDownloadManager = ({
         }
         clearCompletedPendingDesktopDownloads(ids);
         setOfflineEpisodes(new Set(ids));
+        for (const episodeId of ids) {
+          const activityRef = downloadActivityRefs.current[episodeId];
+          if (!activityRef) continue;
+          podcastTaskActivity.downloadCompleted(activityRef);
+          delete downloadActivityRefs.current[episodeId];
+          delete downloadActivityProgressRef.current[episodeId];
+        }
         setDownloadState((prev) => {
           let changed = false;
           const next = { ...prev };
@@ -390,12 +458,7 @@ export const usePodcastDownloadManager = ({
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [
-    allowBackendMetadataLookup,
-    authReady,
-    desktopRuntime,
-    downloadState,
-  ]);
+  }, [allowBackendMetadataLookup, authReady, desktopRuntime, downloadState]);
 
   const resolvePodcastSubdirectory = useCallback((basePath: string): string => {
     const trimmed = basePath.trim().replace(/[\\/]+$/g, "");
@@ -451,11 +514,21 @@ export const usePodcastDownloadManager = ({
       }
 
       const controller = new AbortController();
+      const startedAt = new Date().toISOString();
+      const activityRef = createDownloadActivityRef(episode, startedAt);
       abortControllersRef.current[episodeId] = controller;
+      downloadActivityRefs.current[episodeId] = activityRef;
       downloadTaskTitlesRef.current[episodeId] = episode.title;
       if (desktopRuntime) {
-        rememberPendingDesktopDownload(episode);
+        rememberPendingDesktopDownload(episode, startedAt);
       }
+      podcastTaskActivity.downloadStarted({
+        ...activityRef,
+        occurredAt: startedAt,
+        operation: "download",
+        stage: "downloading",
+        progress: 0,
+      });
 
       setDownloadState((prev) => ({
         ...prev,
@@ -481,19 +554,19 @@ export const usePodcastDownloadManager = ({
               0,
               Math.min(100, Math.round((received / total) * 100)),
             );
-            setDownloadState((prev) => {
-              const current = prev[episodeId];
-              if (
-                current?.status === "downloading" &&
-                current.progress === progress
-              ) {
-                return prev;
-              }
-              return {
-                ...prev,
-                [episodeId]: { status: "downloading", progress },
-              };
+            if (downloadActivityProgressRef.current[episodeId] === progress) {
+              return;
+            }
+            downloadActivityProgressRef.current[episodeId] = progress;
+            podcastTaskActivity.downloadProgress({
+              ...activityRef,
+              progress: progress / 100,
+              stage: "downloading",
             });
+            setDownloadState((prev) => ({
+              ...prev,
+              [episodeId]: { status: "downloading", progress },
+            }));
           },
           controller.signal,
           useBackendAudioProxy,
@@ -512,6 +585,9 @@ export const usePodcastDownloadManager = ({
           void cacheDesktopLocalPodcastEpisode(episode);
         }
         getStorageEstimate().then(setStorageInfo);
+        podcastTaskActivity.downloadCompleted(activityRef);
+        delete downloadActivityRefs.current[episodeId];
+        delete downloadActivityProgressRef.current[episodeId];
         addToast(`Downloaded "${episode.title}"`, "success");
       } catch (error) {
         if (controller.signal.aborted) {
@@ -523,6 +599,9 @@ export const usePodcastDownloadManager = ({
           if (desktopRuntime) {
             forgetPendingDesktopDownload(episodeId);
           }
+          podcastTaskActivity.downloadCancelled(activityRef);
+          delete downloadActivityRefs.current[episodeId];
+          delete downloadActivityProgressRef.current[episodeId];
           return;
         }
 
@@ -542,6 +621,15 @@ export const usePodcastDownloadManager = ({
         if (desktopRuntime) {
           forgetPendingDesktopDownload(episodeId);
         }
+        podcastTaskActivity.downloadFailed({
+          ...activityRef,
+          errorCode:
+            errorMsg === "Storage full. Please free up space."
+              ? "storage_quota_exceeded"
+              : "download_failed",
+        });
+        delete downloadActivityRefs.current[episodeId];
+        delete downloadActivityProgressRef.current[episodeId];
         addToast(`Download failed: ${errorMsg}`, "error");
         console.error("[Download] Failed:", error);
       } finally {
@@ -569,6 +657,20 @@ export const usePodcastDownloadManager = ({
         if (desktopRuntime) {
           forgetPendingDesktopDownload(episodeId);
         }
+        const activityRef = downloadActivityRefs.current[episodeId];
+        if (activityRef) {
+          removePodcastBackgroundTask(activityRef.taskId);
+          delete downloadActivityRefs.current[episodeId];
+          delete downloadActivityProgressRef.current[episodeId];
+        }
+        podcastActivity.downloadRemoved({
+          sourceId: DOWNLOAD_ACTIVITY_SOURCE_ID,
+          resource: {
+            type: "podcast_episode",
+            id: String(episodeId),
+            title: downloadTaskTitlesRef.current[episodeId],
+          },
+        });
         setOfflineEpisodes((prev) => {
           const next = new Set(prev);
           next.delete(episodeId);
@@ -587,17 +689,32 @@ export const usePodcastDownloadManager = ({
   );
 
   const clearAllDownloads = useCallback(async () => {
+    const removedCount = offlineEpisodes.size;
     const success = await clearOfflineForRuntime(desktopRuntime);
     if (success) {
       if (desktopRuntime) {
         writePendingDesktopDownloads({});
       }
+      for (const activityRef of Object.values(downloadActivityRefs.current)) {
+        removePodcastBackgroundTask(activityRef.taskId);
+      }
+      downloadActivityRefs.current = {};
+      downloadActivityProgressRef.current = {};
+      podcastActivity.downloadsCleared({
+        sourceId: DOWNLOAD_ACTIVITY_SOURCE_ID,
+        resource: {
+          type: "podcast_download_collection",
+          id: offlineScopeHash,
+          title: "Podcast downloads",
+        },
+        removedCount,
+      });
       setOfflineEpisodes(new Set());
       setDownloadState({});
       getStorageEstimate().then(setStorageInfo);
     }
     return success;
-  }, [desktopRuntime]);
+  }, [desktopRuntime, offlineEpisodes.size, offlineScopeHash]);
 
   return {
     downloadState,

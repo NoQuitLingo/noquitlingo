@@ -10,6 +10,20 @@ Keep new entries concise and structured:
 - Fix: copyable commands where possible.
 - Verification: commands or observations that prove the fix is active.
 
+## Windows Electron GUI/E2E crashes inside the Codex outer sandbox
+
+- Symptom: an agent-launched Electron fails before UI load with GPU
+  `exitCode=-1073741515`, renderer `launch-failed 49`, or a Windows
+  `0x80000003` dialog.
+- Scope: apply only when `whoami` is a Codex sandbox account and the same launch
+  succeeds as the interactive Windows user.
+- Root cause: Codex's outer sandbox conflicts with Electron's process sandbox.
+- Fix: run GUI/E2E commands outside the Codex sandbox through normal approval;
+  keep Electron's sandbox enabled and never add `--no-sandbox` or
+  `sandbox: false`.
+- Verification: the normal-user run passes without a dialog or residual
+  `electron.exe`. If it also fails, investigate it as a separate host issue.
+
 ## Linux Argent Android emulator exits before ADB registration
 
 ### Symptom

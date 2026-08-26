@@ -136,7 +136,10 @@ describe("VisualReadingCollectionPanel OCR jobs", () => {
     await user.click(screen.getByRole("menuitem", { name: /ocr all pages/i }));
 
     await waitFor(() => {
-      expect(startComicOcrItemJob).toHaveBeenCalledWith("comic:book-one:0");
+      expect(startComicOcrItemJob).toHaveBeenCalledWith(
+        "comic:book-one:0",
+        "Book One",
+      );
     });
   });
 

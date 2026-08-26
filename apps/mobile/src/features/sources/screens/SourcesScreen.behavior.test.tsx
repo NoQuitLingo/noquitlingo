@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react-native/pure";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { colorTokens } from "../../../styles/tokens";
@@ -20,6 +21,8 @@ import {
 } from "./SourcesScreen";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const sourcesScreenMocks = vi.hoisted(() => ({
   accessTokenListener: null as ((token: string | null) => void) | null,
@@ -382,6 +385,7 @@ const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
 
 describe("SourcesScreen local library", () => {
   beforeEach(() => {
+    activityProbe.clear();
     sourcesScreenMocks.accessTokenListener = null;
     sourcesScreenMocks.appStateChangeListener = null;
     sourcesScreenMocks.back.mockReset();
@@ -780,6 +784,24 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
       "/player/audiobook/audio-one",
     );
+    expect(
+      activityProbe
+        .getContext()
+        .recent.filter((entry) => entry.type === "library.item_opened.v1"),
+    ).toHaveLength(3);
+
+    sourcesScreenMocks.openItem.mockRejectedValueOnce(
+      new Error("open rejected"),
+    );
+    fireEvent.press(screen.getByText("Casual"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      activityProbe
+        .getContext()
+        .recent.filter((entry) => entry.type === "library.item_opened.v1"),
+    ).toHaveLength(3);
   });
 
   it("searches the full shelf and renders one stable result page", async () => {

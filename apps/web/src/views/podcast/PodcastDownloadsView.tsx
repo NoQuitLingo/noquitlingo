@@ -97,6 +97,7 @@ import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 interface PodcastFeed {
   id: number;
@@ -452,7 +453,12 @@ export default function PodcastDownloadsView() {
     } else {
       const resumePosition =
         currentEpisode?.id === item.episode.id ? currentTime : null;
-      playEpisode(item.episode, item.feed, resumePosition);
+      playEpisode(item.episode, item.feed, resumePosition, null, {
+        mode: "single",
+        sourceName: "Downloads",
+        entryPoint: "downloads",
+        orderMode: "ordered",
+      });
     }
   };
 
@@ -656,7 +662,10 @@ export default function PodcastDownloadsView() {
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
       if (isFavorite) {
-        await removePodcastFavoriteEpisode(episodeId);
+        await removePodcastFavoriteEpisode(
+          item?.episode || episodeId,
+          item?.feed,
+        );
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.delete(episodeId);
@@ -776,6 +785,17 @@ export default function PodcastDownloadsView() {
             );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
+          activity: {
+            episodeTitle: episode.title,
+            operation: forceRestart ? "retranscribe" : "transcribe",
+            resource: {
+              type: "podcast_episode",
+              id: String(episode.id),
+              title: episode.title,
+              sourceId: feed?.id === undefined ? undefined : String(feed.id),
+              sourceTitle: feed?.title,
+            },
+          },
         });
 
         clearRetranscribingEpisode(episode.id);
@@ -978,6 +998,51 @@ export default function PodcastDownloadsView() {
       </button>
     );
   };
+
+  useDetailedActivitySource({
+    ownerId: "web:podcast-downloads",
+    domain: "podcast",
+    activity: "browsing",
+    title: "Podcast downloads",
+    data: {
+      view: "Downloads",
+      loading,
+      episodeCount: episodes.length,
+      offlineCount: offlineEpisodes.size,
+      downloadingCount: Object.values(downloadState).filter(
+        (state) => state.status === "downloading",
+      ).length,
+      retranscribingCount: Object.values(retranscribingEpisodeIds).filter(
+        Boolean,
+      ).length,
+      visibleEpisodes: episodes.slice(0, 12).map((item) => ({
+        id: item.episode.id,
+        title: item.episode.title,
+        feedId: item.feed.id,
+        feedTitle: item.feed.title,
+        positionSec: item.episode.position_seconds,
+        durationSec: item.episode.duration_seconds,
+        finished: item.episode.is_finished ?? item.is_finished,
+        offline: offlineEpisodes.has(item.episode.id),
+        downloadStatus: downloadState[item.episode.id]?.status,
+        transcriptStatus:
+          transcriptStatus[item.episode.id] || item.episode.transcript_status,
+      })),
+      storage: storageInfo
+        ? { usedMB: storageInfo.usedMB, quotaMB: storageInfo.quotaMB }
+        : undefined,
+      currentEpisode: currentEpisode
+        ? {
+            id: currentEpisode.id,
+            title: currentEpisode.title,
+            playing: isPlaying,
+          }
+        : undefined,
+      selectedEpisode: playlistDialogEpisode
+        ? { id: playlistDialogEpisode.id, title: playlistDialogEpisode.title }
+        : undefined,
+    },
+  });
 
   return (
     <PodcastLayout title="Downloads">

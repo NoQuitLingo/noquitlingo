@@ -22,6 +22,7 @@ import {
   useSubscriptions,
   useTrendingPodcasts,
 } from "@lumoralingo/shared";
+import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   podcastApi,
   type PodcastEpisode,
@@ -850,7 +851,7 @@ export function PodcastHomeScreen() {
       if (!confirmed) return;
 
       try {
-        await unsubscribe(feed.id);
+        await unsubscribe(feed.id, feed.title);
       } catch (error) {
         void showNativeAlert({
           title: "Couldn't unsubscribe",
@@ -862,9 +863,25 @@ export function PodcastHomeScreen() {
   );
 
   const handlePlay = (episodeId: number) => {
+    const sourceType =
+      activeTab === "favorites" ||
+      activeTab === "downloads" ||
+      activeTab === "library" ||
+      activeTab === "search"
+        ? activeTab
+        : undefined;
     router.push({
       pathname: "/podcast/player",
-      params: { episodeId: episodeId.toString() },
+      params: {
+        episodeId: episodeId.toString(),
+        ...(sourceType
+          ? {
+              sourceType,
+              sourceName:
+                sourceType.charAt(0).toUpperCase() + sourceType.slice(1),
+            }
+          : {}),
+      },
     });
   };
 
@@ -956,7 +973,7 @@ export function PodcastHomeScreen() {
   const handleDeletePlaylist = useCallback(
     async (playlist: PodcastPlaylist) => {
       try {
-        await deletePlaylist(playlist.id);
+        await deletePlaylist(playlist.id, playlist.name);
         setPlaylists((current) =>
           current.filter((item) => item.id !== playlist.id),
         );
@@ -1025,6 +1042,18 @@ export function PodcastHomeScreen() {
         asset.uri,
         asset.name || "podcasts.opml",
       );
+      podcastActivity.subscriptionsImported({
+        sourceId: "mobile:podcast-opml",
+        resource: {
+          type: "podcast_subscription_collection",
+          id: "subscriptions",
+          title: "Podcast subscriptions",
+        },
+        imported: report?.imported ?? 0,
+        skipped: report?.skipped,
+        failed: report?.failed,
+        total: report?.total,
+      });
       setImportReport(report as any);
       setImportStatusText("Import complete");
       await refetch();

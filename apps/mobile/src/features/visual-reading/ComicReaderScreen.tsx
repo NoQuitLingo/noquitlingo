@@ -40,12 +40,16 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { contentProgressApi } from "@lumoralingo/api";
+import { contentProgressApi, lexicalMasteryApi } from "@lumoralingo/api";
 import {
-  createVisualTextRegionLearningContextSurface,
   notifyContentProgressChanged,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  comicActivity,
+  createVisualTextRegionActivityContribution,
+  pdfActivity,
+} from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -105,7 +109,7 @@ import {
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
-import { useFocusedLearningContextSource } from "../../learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
@@ -673,6 +677,8 @@ function VisualPageReaderScreen({
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
 
   const [bundle, setBundle] = useState<ComicBundle | null>(null);
@@ -708,10 +714,17 @@ function VisualPageReaderScreen({
   const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
-  const studyWordSet = useMemo(
-    () => new Set([...highlightState.studyWordSet, ...sessionStudyWordSet]),
-    [highlightState.studyWordSet, sessionStudyWordSet],
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
   );
+  const studyWordSet = useMemo(() => {
+    const next = new Set([
+      ...highlightState.studyWordSet,
+      ...sessionStudyWordSet,
+    ]);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords, sessionStudyWordSet]);
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
   const pageSwipeX = useSharedValue(0);
@@ -778,10 +791,10 @@ function VisualPageReaderScreen({
     !imageError &&
     !currentPageImageReady,
   );
-  const visualLearningContextSurface = useMemo(
+  const visualActivityContribution = useMemo(
     () =>
       sourceId
-        ? createVisualTextRegionLearningContextSurface({
+        ? createVisualTextRegionActivityContribution({
             id: `mobile:visual-${config.sourceType}-reader`,
             platform: "mobile",
             kind: config.sourceType,
@@ -822,11 +835,11 @@ function VisualPageReaderScreen({
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     `mobile:visual-${config.sourceType}-reader`,
-    visualLearningContextSurface
+    visualActivityContribution
       ? {
-          surface: visualLearningContextSurface,
+          contribution: visualActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId}:${currentPage}:${activeOcrRegion?.id || ""}:${selectedWord || ""}`,
@@ -1136,7 +1149,7 @@ function VisualPageReaderScreen({
         content_id: config.contentId,
         attributes: { page_index: pageIndex, status: response.status },
       });
-    } catch (err) {
+    } catch {
       setOcrResponses((previous) => ({
         ...previous,
         [pageIndex]: {
@@ -1144,7 +1157,7 @@ function VisualPageReaderScreen({
           source_id: sourceId,
           target: { kind: "page", id: String(pageIndex), index: pageIndex },
           result: null,
-          error_code: err instanceof Error ? err.message : "scan_failed",
+          error_code: "scan_failed",
           retry_eligible: true,
         },
       }));
@@ -1193,6 +1206,20 @@ function VisualPageReaderScreen({
         contextWindow: [{ text: context }],
         lookupOrigin,
       });
+      const capability =
+        config.sourceType === "pdf" ? pdfActivity : comicActivity;
+      capability.lookupOpened({
+        sourceId: `mobile:visual-${config.sourceType}-reader`,
+        resource: {
+          type: config.sourceType,
+          id: sourceId,
+          title: bundle?.title || config.fallbackTitle,
+        },
+        pageIndex: currentPage,
+        term: keyWord || text,
+        sentence: context,
+        regionId,
+      });
     },
     [
       bundle?.title,
@@ -1232,6 +1259,35 @@ function VisualPageReaderScreen({
       console.error("Failed to play comic OCR dictionary audio", e);
     }
   }, []);
+
+  const markDictionaryTermKnown = useCallback(
+    async (word: string) => {
+      try {
+        const mastery = await lexicalMasteryApi.set({
+          text: word,
+          mastered: true,
+        });
+        const normalized = normalizeOcrStudyToken(mastery.canonical_text);
+        if (normalized) {
+          setSessionKnownWords((previous) => new Set(previous).add(normalized));
+          setSessionStudyWordSet((previous) => {
+            if (!previous.has(normalized)) return previous;
+            const next = new Set(previous);
+            next.delete(normalized);
+            return next;
+          });
+        }
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
+        closeInspector();
+      } catch (error) {
+        console.error("Failed to mark comic OCR term as known", error);
+      }
+    },
+    [closeInspector, recordLookupInteraction],
+  );
 
   const renderComicOcrOverlay = useCallback(
     ({
@@ -2192,9 +2248,10 @@ function VisualPageReaderScreen({
         imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
         onGenerateImage={generateImage}
-        onMarkAsKnown={() => {}}
-        onAddToReview={() => {}}
+        onMarkAsKnown={markDictionaryTermKnown}
+        onAddToReview={addToReview}
         onPlayAudio={playDictionaryAudio}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openVisualLookup(
             term,

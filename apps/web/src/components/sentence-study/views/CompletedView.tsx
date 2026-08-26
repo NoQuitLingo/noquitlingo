@@ -42,6 +42,11 @@ interface CompletedViewProps {
   progress?: Progress;
   onBack: () => void;
   onWordClick?: (word: string, sentence: string) => void;
+  onAssistanceRequested?: (
+    sentenceIndex: number,
+    stage: number,
+    trigger: "inspector_opened" | "stage_selected" | "go_deeper",
+  ) => void;
 }
 
 // Get border/bg class based on unclear type
@@ -107,6 +112,7 @@ const CompletedView = ({
   progress = { studied_count: 0, clear_count: 0 },
   onBack,
   onWordClick,
+  onAssistanceRequested,
 }: CompletedViewProps) => {
   const navigate = useNavigate();
   const { currentEpisode } = usePodcast();
@@ -315,6 +321,15 @@ const CompletedView = ({
         unclearInfo={selectedSentenceInfo}
         isOpen={!!selectedSentence}
         onClose={closeSentenceInspector}
+        onAssistanceRequested={(stage, trigger) => {
+          if (selectedSentenceInfo) {
+            onAssistanceRequested?.(
+              selectedSentenceInfo.sentence_index,
+              stage,
+              trigger,
+            );
+          }
+        }}
       />
     </div>
   );

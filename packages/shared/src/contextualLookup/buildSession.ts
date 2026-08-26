@@ -1,14 +1,13 @@
 import {
-  getLearningContextSnapshot,
-  isContextualLookupSceneKind,
-  normalizeLearningContextText,
-  serializeLearningContextForAI,
-  type LearningContextFocus,
-  type LearningContextSnapshot,
-  type LearningContextSurface,
-  type MediaLearningContextFocus,
-  type ReadingLearningContextFocus,
-} from "../learningContext";
+  getCurrentActivityContext,
+  isActivitySceneKind,
+  normalizeActivityText,
+  type ActivitySnapshotV1,
+  type ActivityState,
+  type CurrentActivityContextV1,
+  type MediaActivityState,
+  type ReadingActivityState,
+} from "../currentActivity";
 import type {
   ContextualLookupContext,
   ContextualLookupSceneKind,
@@ -40,7 +39,7 @@ function truncate(value: string, maxChars: number): string {
 }
 
 function cleanText(value: unknown, maxChars = TEXT_FIELD_CHARS): string {
-  return truncate(normalizeLearningContextText(value), maxChars);
+  return truncate(normalizeActivityText(value), maxChars);
 }
 
 function cleanId(value: unknown): string | undefined {
@@ -70,28 +69,25 @@ function normalizeEnd(
 
 function inferSceneKind(
   input: OpenLookupInput,
-  activeSurface?: LearningContextSurface,
+  primaryActivity?: ActivitySnapshotV1,
 ): ContextualLookupSceneKind | null {
-  if (isContextualLookupSceneKind(input.sceneKind)) return input.sceneKind;
+  if (isActivitySceneKind(input.sceneKind)) return input.sceneKind;
 
   const sourceType = cleanText(input.source?.sourceType).toLowerCase();
-  if (isContextualLookupSceneKind(sourceType)) {
+  if (isActivitySceneKind(sourceType)) {
     return sourceType;
   }
   if (sourceType === "epub" || sourceType === "article") return "reading";
 
-  if (input.sentence && activeSurface) {
-    if (activeSurface.kind === "reading") return "reading";
-    if (activeSurface.kind === "sentence_study") return "sentence_study";
-    if (activeSurface.kind === "review") return "review";
-    if (activeSurface.kind === "pdf") return "pdf";
-    if (activeSurface.kind === "comic") return "comic";
-    if (
-      activeSurface.kind === "media" &&
-      activeSurface.focus?.type === "media"
-    ) {
-      const mediaKind = (activeSurface.focus as MediaLearningContextFocus)
-        .sourceType;
+  if (input.sentence && primaryActivity) {
+    const state = primaryActivity.state;
+    if (state?.type === "reading") return "reading";
+    if (state?.type === "sentence_study") return "sentence_study";
+    if (state?.type === "review") return "review";
+    if (state?.type === "pdf") return "pdf";
+    if (state?.type === "comic") return "comic";
+    if (state?.type === "media") {
+      const mediaKind = state.sourceType;
       if (mediaKind === "podcast" || mediaKind === "audiobook") {
         return mediaKind;
       }
@@ -101,38 +97,32 @@ function inferSceneKind(
   return input.sentence ? "sentence_study" : null;
 }
 
-function activeMatchesScene(
-  activeSurface: LearningContextSurface | undefined,
+function primaryMatchesScene(
+  primaryActivity: ActivitySnapshotV1 | undefined,
   sceneKind: ContextualLookupSceneKind,
 ): boolean {
-  if (!activeSurface) return false;
+  const state = primaryActivity?.state;
+  if (!state) return false;
   if (sceneKind === "podcast" || sceneKind === "audiobook") {
-    return (
-      activeSurface.kind === "media" &&
-      activeSurface.focus?.type === "media" &&
-      (activeSurface.focus as MediaLearningContextFocus).sourceType ===
-        sceneKind
-    );
+    return state.type === "media" && state.sourceType === sceneKind;
   }
   if (sceneKind === "review") {
     return (
-      activeSurface.kind === "review" ||
-      (activeSurface.kind === "reading" &&
-        activeSurface.focus?.type === "reading" &&
-        (activeSurface.focus as ReadingLearningContextFocus).mode === "review")
+      state.type === "review" ||
+      (state.type === "reading" && state.mode === "review")
     );
   }
-  return activeSurface.kind === sceneKind;
+  return state.type === sceneKind;
 }
 
-function activeMatchesResource(
-  activeSurface: LearningContextSurface,
+function primaryMatchesResource(
+  primaryActivity: ActivitySnapshotV1,
   input: OpenLookupInput,
 ): boolean {
   const expectedResourceId = cleanId(input.source?.resourceId);
   const locatorId = cleanId(input.source?.sourceId);
-  const activeResourceId = cleanId(activeSurface.resource?.id);
-  const activeSourceId = cleanId(activeSurface.resource?.sourceId);
+  const activeResourceId = cleanId(primaryActivity.resource?.id);
+  const activeSourceId = cleanId(primaryActivity.resource?.sourceId);
 
   if (expectedResourceId) {
     return Boolean(activeResourceId && activeResourceId === expectedResourceId);
@@ -163,21 +153,19 @@ function normalizeSnippet(
   };
 }
 
-function activeFocusSnippets(
-  focus: LearningContextFocus | undefined,
+function activityStateSnippets(
+  state: ActivityState | undefined,
 ): ContextualLookupSnippet[] {
-  if (!focus) return [];
-  if (focus.type === "reading") {
-    const reading = focus as ReadingLearningContextFocus;
-    return reading.sentences
+  if (!state) return [];
+  if (state.type === "reading") {
+    return state.sentences
       .map((entry) =>
         normalizeSnippet({ text: entry.text, index: entry.index }),
       )
       .filter((entry): entry is ContextualLookupSnippet => Boolean(entry));
   }
-  if (focus.type === "media") {
-    const media = focus as MediaLearningContextFocus;
-    return media.surroundingSegments
+  if (state.type === "media") {
+    return state.surroundingSegments
       .map((entry) =>
         normalizeSnippet({
           text: entry.text,
@@ -188,73 +176,45 @@ function activeFocusSnippets(
       )
       .filter((entry): entry is ContextualLookupSnippet => Boolean(entry));
   }
-  if (focus.type === "sentence_study" || focus.type === "review") {
-    const focused = focus as Extract<
-      LearningContextFocus,
-      { type: "sentence_study" | "review" }
-    >;
-    return ("sentences" in focused ? focused.sentences : [])
+  if (state.type === "sentence_study" || state.type === "review") {
+    return state.sentences
       .map((entry) =>
         normalizeSnippet({ text: entry.text, index: entry.index }),
       )
       .filter((entry): entry is ContextualLookupSnippet => Boolean(entry));
   }
-  if (focus.type === "pdf" || focus.type === "comic") {
-    const visual = focus as Extract<
-      LearningContextFocus,
-      { type: "pdf" | "comic" }
-    >;
-    const region = "region" in visual ? visual.region : undefined;
-    const snippet = region?.text
-      ? normalizeSnippet({ text: region.text })
+  if (state.type === "pdf" || state.type === "comic") {
+    const snippet = state.region?.text
+      ? normalizeSnippet({ text: state.region.text })
       : null;
     return snippet ? [snippet] : [];
   }
   return [];
 }
 
-function activeSelectionSentence(
-  focus: LearningContextFocus | undefined,
-): string {
-  if (!focus) return "";
-  if (focus.type === "reading") {
-    const reading = focus as ReadingLearningContextFocus;
+function activitySelectionSentence(state: ActivityState | undefined): string {
+  if (!state) return "";
+  if (state.type === "reading") {
     return cleanText(
-      reading.selectedLookup?.sentenceText || reading.currentSentence?.text,
+      state.selectedLookup?.sentenceText || state.currentSentence?.text,
       SELECTION_SENTENCE_CHARS,
     );
   }
-  if (focus.type === "media") {
-    const media = focus as MediaLearningContextFocus;
+  if (state.type === "media") {
     return cleanText(
-      media.selectedLookup?.sentenceText || media.activeSegment?.text,
+      state.selectedLookup?.sentenceText || state.activeSegment?.text,
       SELECTION_SENTENCE_CHARS,
     );
   }
-  if (focus.type === "sentence_study" || focus.type === "review") {
-    const focused = focus as Extract<
-      LearningContextFocus,
-      { type: "sentence_study" | "review" }
-    >;
+  if (state.type === "sentence_study" || state.type === "review") {
     return cleanText(
-      ("selectedLookup" in focused
-        ? focused.selectedLookup?.sentenceText
-        : undefined) ||
-        ("currentSentence" in focused
-          ? focused.currentSentence?.text
-          : undefined),
+      state.selectedLookup?.sentenceText || state.currentSentence?.text,
       SELECTION_SENTENCE_CHARS,
     );
   }
-  if (focus.type === "pdf" || focus.type === "comic") {
-    const visual = focus as Extract<
-      LearningContextFocus,
-      { type: "pdf" | "comic" }
-    >;
+  if (state.type === "pdf" || state.type === "comic") {
     return cleanText(
-      ("selectedLookup" in visual
-        ? visual.selectedLookup?.sentenceText
-        : undefined) || ("region" in visual ? visual.region?.text : undefined),
+      state.selectedLookup?.sentenceText || state.region?.text,
       SELECTION_SENTENCE_CHARS,
     );
   }
@@ -381,43 +341,31 @@ function sessionKey(context: ContextualLookupContext): string {
 
 export function freezeContextualLookupSession(
   input: OpenLookupInput,
-  snapshot: LearningContextSnapshot = getLearningContextSnapshot(),
+  activityContext: CurrentActivityContextV1 = getCurrentActivityContext(),
 ): ContextualLookupSession | null {
   const text = cleanText(input.text, TARGET_CHARS).toLowerCase();
   if (text.length < 2) return null;
 
-  const activeSurface = snapshot.activeSurface;
-  const sceneKind = inferSceneKind(input, activeSurface);
+  const primaryActivity = activityContext.ongoing.primary;
+  const sceneKind = inferSceneKind(input, primaryActivity);
   if (!sceneKind) return null;
 
-  let activeFocus: LearningContextFocus | undefined;
-  if (
-    activeMatchesScene(activeSurface, sceneKind) &&
-    activeSurface &&
-    activeMatchesResource(activeSurface, input)
-  ) {
-    try {
-      activeFocus = serializeLearningContextForAI(snapshot, {
-        readingSentences: MAX_SNIPPETS.reading,
-        mediaSegments: MAX_SNIPPETS.podcast,
-        textFieldChars: TEXT_FIELD_CHARS,
-        aiPayloadTextChars: SCENE_TEXT_BUDGET,
-        recentEvents: 0,
-      }).active?.focus;
-    } catch {
-      activeFocus = undefined;
-    }
-  }
+  const primaryState =
+    primaryActivity &&
+    primaryMatchesScene(primaryActivity, sceneKind) &&
+    primaryMatchesResource(primaryActivity, input)
+      ? primaryActivity.state
+      : undefined;
 
   const directSnippets = (input.contextWindow || [])
     .map(normalizeSnippet)
     .filter((entry): entry is ContextualLookupSnippet => Boolean(entry));
-  const activeSnippets = activeFocusSnippets(activeFocus);
+  const activitySnippets = activityStateSnippets(primaryState);
   const sentence =
     cleanText(input.sentence, SELECTION_SENTENCE_CHARS) ||
-    activeSelectionSentence(activeFocus) ||
+    activitySelectionSentence(primaryState) ||
     directSnippets[0]?.text ||
-    activeSnippets[0]?.text ||
+    activitySnippets[0]?.text ||
     "";
   if (!sentence) return null;
 
@@ -439,7 +387,7 @@ export function freezeContextualLookupSession(
   if (!current) return null;
 
   const snippets = boundSceneSnippets(
-    mergeSnippets(directSnippets, activeSnippets, current),
+    mergeSnippets(directSnippets, activitySnippets, current),
     current,
     sceneKind,
     sentenceIndex ?? segmentIndex,

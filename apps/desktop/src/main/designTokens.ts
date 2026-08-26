@@ -17,6 +17,12 @@ function rgbChannels(hex: string): string {
   return `${red} ${green} ${blue}`;
 }
 
+function electronWindowColor(value: string): string {
+  // BrowserWindow resolves the CSS keyword to opaque white, so express the
+  // generated transparent token in Electron's explicit RGBA form.
+  return value === "transparent" ? `#${"0".repeat(8)}` : value;
+}
+
 export const desktopColorTokens = {
   borderDefault: colorToken("color.border.default"),
   borderDefaultRgb: rgbChannels(colorToken("color.border.default")),
@@ -27,4 +33,8 @@ export const desktopColorTokens = {
   textMuted: colorToken("color.text.muted"),
   textPrimary: colorToken("color.text.primary"),
   textPrimaryRgb: rgbChannels(colorToken("color.text.primary")),
+  transparent: colorToken("color.core.transparent"),
+  transparentWindowBackground: electronWindowColor(
+    colorToken("color.core.transparent"),
+  ),
 };

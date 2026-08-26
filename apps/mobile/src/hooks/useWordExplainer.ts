@@ -1,13 +1,20 @@
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
+import { useCallback, useMemo } from "react";
 import {
+  buildLookupObservationAnalyticsEvent,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type ExplainWordPayload,
+  type LookupObservation,
   type UseWordExplainerOptions,
   type WordExplanationCleanup,
   type WordExplanationPrefetcher,
   type WordExplanationStreamer,
 } from "@lumoralingo/shared";
+import {
+  recordLookupObservationActivity,
+  type ActivityContributionV1,
+} from "@lumoralingo/shared/current-activity";
 import { useSettingsStore } from "@lumoralingo/store";
 import EventSource, { type EventSourceOptions } from "react-native-sse";
 
@@ -20,6 +27,7 @@ import {
 } from "../lib/authenticatedSse";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { trackEvent } from "../utils/analyticsTracker";
+import { useFocusedActivitySource } from "../currentActivity/useFocusedActivitySource";
 
 export type {
   ExtraContext,
@@ -194,14 +202,27 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const contextualLookupMaxTurns = useSettingsStore(
     (state) => state.contextualLookupMaxTurns,
   );
-  const onContextualLookupTelemetry = (
-    event: ContextualLookupTelemetryEvent,
-  ) => {
-    trackEvent(buildContextualLookupAnalyticsPayload(event));
-    options.onContextualLookupTelemetry?.(event);
-  };
+  const onContextualLookupTelemetry = useCallback(
+    (event: ContextualLookupTelemetryEvent) => {
+      trackEvent(buildContextualLookupAnalyticsPayload(event));
+      options.onContextualLookupTelemetry?.(event);
+    },
+    [options.onContextualLookupTelemetry],
+  );
+  const onLookupObservation = useCallback(
+    (observation: LookupObservation) => {
+      recordLookupObservationActivity(observation, "mobile:lookup-inspector");
+      const analyticsEvent = buildLookupObservationAnalyticsEvent(
+        observation,
+        "mobile",
+      );
+      if (analyticsEvent) trackEvent(analyticsEvent);
+      options.onLookupObservation?.(observation);
+    },
+    [options.onLookupObservation],
+  );
 
-  return useSharedWordExplainer({
+  const explainer = useSharedWordExplainer({
     ...options,
     streamExplanation: options.streamExplanation ?? streamMobileExplanation,
     prefetchExplanation:
@@ -210,12 +231,94 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       options.contextualLookupStreamClient ??
       mobileContextualLookupStreamClient,
     onContextualLookupTelemetry,
+    onLookupObservation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? true,
     dictionarySourceIds:
       options.dictionarySourceIds ?? enabledDictionarySourceIds,
     contextualLookupMaxTurns:
       options.contextualLookupMaxTurns ?? contextualLookupMaxTurns,
   });
+
+  const addToReview = useCallback(
+    async (word: string) => {
+      const term = word.trim();
+      if (!term) return;
+      await lexicalMasteryApi.set({ text: term, mastered: false });
+      explainer.recordLookupInteraction({
+        type: "vocabulary_review_enrolled",
+      });
+    },
+    [explainer.recordLookupInteraction],
+  );
+
+  const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {
+    const context = explainer.lookupObservationContext;
+    if (!context || !explainer.selectedWord) return null;
+    const turnCount = explainer.conversation.data.messages.filter(
+      (message) => message.role === "user",
+    ).length;
+    return {
+      id: "mobile:lookup-inspector",
+      platform: "mobile",
+      domain: "lookup",
+      activity: "inspecting_term",
+      title: "Lookup Inspector",
+      priority: 60,
+      updatedAt: new Date().toISOString(),
+      resource: {
+        type: context.sourceType || context.sceneKind || "lookup",
+        id: context.resourceId || context.inspectorSessionId,
+      },
+      state: {
+        type: "generic",
+        kind: "lookup",
+        data: {
+          inspectorSessionId: context.inspectorSessionId,
+          sceneKind: context.sceneKind,
+          term: context.term,
+          activeSection: explainer.activeInspectorSection,
+          explanationStyle: explainer.explainStyle,
+          explanationStatus: explainer.isExplaining ? "loading" : "ready",
+          visualizationStatus: explainer.isGeneratingImage
+            ? "loading"
+            : explainer.generatedImage
+              ? "ready"
+              : "idle",
+          conversationStatus: explainer.conversation.data.status,
+          turnCount,
+        },
+      },
+    };
+  }, [
+    explainer.activeInspectorSection,
+    explainer.conversation.data.messages,
+    explainer.conversation.data.status,
+    explainer.explainStyle,
+    explainer.generatedImage,
+    explainer.isExplaining,
+    explainer.isGeneratingImage,
+    explainer.lookupObservationContext,
+    explainer.selectedWord,
+  ]);
+
+  const lookupSourceInput = useMemo(
+    () =>
+      lookupContribution
+        ? {
+            contribution: lookupContribution,
+            role: "companion" as const,
+            attention: "focused" as const,
+            signature: `${explainer.lookupObservationContext?.inspectorSessionId || ""}:${lookupContribution.updatedAt}`,
+          }
+        : null,
+    [
+      explainer.lookupObservationContext?.inspectorSessionId,
+      lookupContribution,
+    ],
+  );
+  useFocusedActivitySource("mobile:lookup-inspector", lookupSourceInput);
+
+  return { ...explainer, addToReview };
 }
 
 export default useWordExplainer;

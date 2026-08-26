@@ -26,12 +26,16 @@ import {
   type AudiobookProgressResponse,
 } from "@lumoralingo/api";
 import {
-  createMediaLearningContextSurface,
   filterCollocationsByLevel,
   notifyContentProgressChanged,
   useCollocationLoader,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  createMediaActivityContribution,
+  mediaActivity,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
 import { useSettingsStore } from "@lumoralingo/store";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
@@ -44,7 +48,7 @@ import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
-import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import {
   clampAudiobookSeekSeconds,
   getAudiobookResumeSeconds,
@@ -153,6 +157,7 @@ export default function AudiobookPlayerScreen() {
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
   } = useWordExplainer();
 
   const { data, isLoading, error } = useQuery({
@@ -229,18 +234,29 @@ export default function AudiobookPlayerScreen() {
       }) ?? -1,
     [segments, currentTime],
   );
-  const [learningContextSegmentIndex, setLearningContextSegmentIndex] =
-    useState<number | null>(null);
+  const [activitySegmentIndex, setActivitySegmentIndex] = useState<
+    number | null
+  >(null);
   const audiobookResourceId = bookId
     ? `audiobook:${bookId}:${Math.max(0, track)}`
     : "";
-  const roundedLearningContextPositionSeconds = Math.floor(
-    Math.max(0, currentTime),
-  );
-  const audiobookLearningContextSurface = useMemo(
+  const audiobookActivityResource = useMemo<ActivityResourceRef | null>(
     () =>
       audiobookResourceId
-        ? createMediaLearningContextSurface({
+        ? {
+            type: "audiobook_chapter",
+            id: audiobookResourceId,
+            title: data?.title,
+            sourceId: bookId,
+          }
+        : null,
+    [audiobookResourceId, bookId, data?.title],
+  );
+  const roundedActivityPositionSeconds = Math.floor(Math.max(0, currentTime));
+  const audiobookActivityContribution = useMemo(
+    () =>
+      audiobookResourceId
+        ? createMediaActivityContribution({
             id: "mobile:audiobook-player",
             platform: "mobile",
             title: data?.title || "Audiobook",
@@ -254,11 +270,11 @@ export default function AudiobookPlayerScreen() {
             sourceType: "audiobook",
             playback: {
               isPlaying,
-              positionSec: roundedLearningContextPositionSeconds,
+              positionSec: roundedActivityPositionSeconds,
               durationSec: durationMillis / 1000,
             },
             activeSegmentIndex:
-              learningContextSegmentIndex ?? Math.max(0, activeSegmentIndex),
+              activitySegmentIndex ?? Math.max(0, activeSegmentIndex),
             segments: segments.map((segment, index) => ({
               index,
               text: segment.text,
@@ -268,7 +284,7 @@ export default function AudiobookPlayerScreen() {
             selectedLookup: selectedWord
               ? {
                   term: selectedWord,
-                  sentenceIndex: learningContextSegmentIndex ?? undefined,
+                  sentenceIndex: activitySegmentIndex ?? undefined,
                   sentenceText: currentSentenceContext,
                   sourceId: audiobookResourceId,
                 }
@@ -283,21 +299,21 @@ export default function AudiobookPlayerScreen() {
       data?.title,
       durationMillis,
       isPlaying,
-      learningContextSegmentIndex,
-      roundedLearningContextPositionSeconds,
+      activitySegmentIndex,
+      roundedActivityPositionSeconds,
       segments,
       selectedWord,
     ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:audiobook-player",
-    audiobookLearningContextSurface
+    audiobookActivityContribution
       ? {
-          surface: audiobookLearningContextSurface,
+          contribution: audiobookActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${audiobookResourceId}:${learningContextSegmentIndex ?? Math.max(0, activeSegmentIndex)}:${roundedLearningContextPositionSeconds}:${isPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
+          signature: `${audiobookResourceId}:${activitySegmentIndex ?? Math.max(0, activeSegmentIndex)}:${roundedActivityPositionSeconds}:${isPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
         }
       : null,
   );
@@ -333,7 +349,7 @@ export default function AudiobookPlayerScreen() {
     ) => {
       const resolvedIndex = Math.max(0, sentenceIndex);
       const segment = segments[resolvedIndex];
-      setLearningContextSegmentIndex(resolvedIndex);
+      setActivitySegmentIndex(resolvedIndex);
       setExtraContext({
         prevSentence:
           resolvedIndex > 0 ? segments[resolvedIndex - 1]?.text || null : null,
@@ -371,8 +387,27 @@ export default function AudiobookPlayerScreen() {
           })),
         lookupOrigin,
       });
+      if (audiobookActivityResource) {
+        mediaActivity.lookupOpened({
+          sourceId: "mobile:audiobook-player",
+          resource: audiobookActivityResource,
+          term: word,
+          sentenceIndex: resolvedIndex,
+          sentence,
+          keyWord,
+          startSec: segment?.startTime,
+          endSec: segment?.endTime,
+        });
+      }
     },
-    [audiobookResourceId, data?.title, openLookup, segments, setExtraContext],
+    [
+      audiobookActivityResource,
+      audiobookResourceId,
+      data?.title,
+      openLookup,
+      segments,
+      setExtraContext,
+    ],
   );
 
   const renderSegmentText = useCallback(
@@ -600,8 +635,13 @@ export default function AudiobookPlayerScreen() {
   };
 
   const seekTo = useCallback(
-    async (seconds: number) => {
-      if (!soundRef.current) return;
+    async (
+      seconds: number,
+      trigger: "seek" | "skip" | "touch" = "seek",
+      triggerDetail?: string,
+    ) => {
+      if (!soundRef.current) return false;
+      const fromSeconds = Math.max(0, latestPositionSecondsRef.current);
       const knownDurationSeconds =
         latestDurationSecondsRef.current > 0
           ? latestDurationSecondsRef.current
@@ -612,6 +652,16 @@ export default function AudiobookPlayerScreen() {
       );
       await soundRef.current.seekTo(nextSeconds);
       publishPlaybackPosition(nextSeconds, true);
+      if (audiobookActivityResource && nextSeconds < fromSeconds - 0.05) {
+        mediaActivity.playbackRewound({
+          sourceId: "mobile:audiobook-player",
+          resource: audiobookActivityResource,
+          fromSec: fromSeconds,
+          toSec: nextSeconds,
+          trigger,
+          triggerDetail,
+        });
+      }
       void persistProgressAt(nextSeconds).catch((e) => {
         console.warn("Failed to persist audiobook progress", e);
       });
@@ -623,18 +673,31 @@ export default function AudiobookPlayerScreen() {
         content_id: bookId,
         position_seconds: nextSeconds,
       });
+      return true;
     },
-    [bookId, durationMillis, persistProgressAt, publishPlaybackPosition],
+    [
+      audiobookActivityResource,
+      bookId,
+      durationMillis,
+      persistProgressAt,
+      publishPlaybackPosition,
+    ],
   );
 
   const handleSeekMillis = useCallback(
-    (millis: number) => seekTo(millis / 1000),
+    async (millis: number) => {
+      await seekTo(millis / 1000, "seek", "scrubber");
+    },
     [seekTo],
   );
 
   const handleSkipBy = useCallback(
     (seconds: number) => {
-      void seekTo(latestPositionSecondsRef.current + seconds);
+      void seekTo(
+        latestPositionSecondsRef.current + seconds,
+        "skip",
+        seconds < 0 ? "skip_back" : "skip_forward",
+      );
     },
     [seekTo],
   );
@@ -644,6 +707,10 @@ export default function AudiobookPlayerScreen() {
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
+          mastered: true,
+        });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
           mastered: true,
         });
         setSessionKnownWords((previous) =>
@@ -657,13 +724,14 @@ export default function AudiobookPlayerScreen() {
         });
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const onAddToReview = useCallback(
     async (word: string) => {
       try {
         await lexicalMasteryApi.set({ text: word, mastered: false });
+        recordLookupInteraction({ type: "vocabulary_review_enrolled" });
         closeInspector();
       } catch {
         void showNativeAlert({
@@ -672,7 +740,7 @@ export default function AudiobookPlayerScreen() {
         });
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   const renderTranscriptSegment = useCallback(
@@ -688,7 +756,9 @@ export default function AudiobookPlayerScreen() {
             ? nativeWindFallbacks.primarySoft
             : nativeWindFallbacks.borderDefault
         }
-        onPress={() => void seekTo(segment.startTime)}
+        onPress={() =>
+          void seekTo(segment.startTime, "touch", "transcript_segment")
+        }
       >
         {renderSegmentText(segment.text, index)}
       </TouchableOpacity>
@@ -839,11 +909,12 @@ export default function AudiobookPlayerScreen() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddToReview}
         onPlayAudio={() => {}}
+        onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           handleAudiobookWordPress(
             term,
             currentSentenceContext || term,
-            learningContextSegmentIndex ?? Math.max(0, activeSegmentIndex),
+            activitySegmentIndex ?? Math.max(0, activeSegmentIndex),
             term,
             origin,
           )

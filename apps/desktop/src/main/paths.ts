@@ -42,6 +42,23 @@ export function resolvePreloadPath(): string {
   return candidates[0];
 }
 
+export function resolveContextInspectorPreloadPath(): string {
+  const candidates = [
+    join(__dirname, "../preload/contextInspector.js"),
+    join(__dirname, "../preload/contextInspector.mjs"),
+    join(__dirname, "../preload/contextInspector.cjs"),
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return candidates[0];
+}
+
+export function resolveContextInspectorHtmlPath(): string {
+  return join(__dirname, "../renderer/context-inspector/index.html");
+}
+
 export function getDesktopLogPath(): string {
   return join(app.getPath("userData"), "logs", "desktop-main.log");
 }

@@ -25,6 +25,7 @@ const baseProps = {
   onClose: vi.fn(),
   onPlayAudio: vi.fn(),
   onMarkAsKnown: vi.fn(),
+  onAddToReview: vi.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
 };
 
@@ -168,6 +169,41 @@ describe("WordInspector behavior", () => {
 
     expect(screen.getByText("browser extension")).toBeInTheDocument();
     expect(container.querySelector("svg.lucide-puzzle")).not.toBeNull();
+  });
+
+  it("reports pronunciation and inspector-section semantics", async () => {
+    const user = userEvent.setup();
+    const onLookupInteraction = vi.fn();
+    render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{ found: true, sources: makeDictionarySources() }}
+        onLookupInteraction={onLookupInteraction}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /play pronunciation/i }),
+    );
+    await user.click(screen.getByRole("button", { name: /usages/i }));
+
+    expect(onLookupInteraction).toHaveBeenNthCalledWith(1, {
+      type: "pronunciation_requested",
+    });
+    expect(onLookupInteraction).toHaveBeenNthCalledWith(2, {
+      type: "section_viewed",
+      section: "usages",
+    });
+  });
+
+  it("adds the selected word through the visible footer action", async () => {
+    const user = userEvent.setup();
+    const onAddToReview = vi.fn();
+    render(<WordInspector {...baseProps} onAddToReview={onAddToReview} />);
+
+    await user.click(screen.getByRole("button", { name: /add to review/i }));
+
+    expect(onAddToReview).toHaveBeenCalledWith("tenacious");
   });
 
   it("marks the selected word through the visible footer action", async () => {

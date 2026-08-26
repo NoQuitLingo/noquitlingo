@@ -156,6 +156,13 @@ describe("PodcastDownloadsView", () => {
       expect.objectContaining({ id: 42 }),
       expect.objectContaining({ id: 7 }),
       null,
+      null,
+      {
+        mode: "single",
+        sourceName: "Downloads",
+        entryPoint: "downloads",
+        orderMode: "ordered",
+      },
     );
   });
 

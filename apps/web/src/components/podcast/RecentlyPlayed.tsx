@@ -19,6 +19,26 @@ import {
 
 type RecentlyPlayedItem = PodcastRecentlyPlayedItem;
 
+export interface RecentlyPlayedContextItem {
+  episodeId: number;
+  episodeTitle: string;
+  feedId: number;
+  feedTitle: string;
+  positionSec: number;
+  durationSec: number;
+  progressPercent: number;
+}
+
+export interface RecentlyPlayedContextState {
+  loading: boolean;
+  items: RecentlyPlayedContextItem[];
+}
+
+interface RecentlyPlayedProps {
+  onContextChange?: (state: RecentlyPlayedContextState) => void;
+  onResume?: (item: RecentlyPlayedContextItem) => void;
+}
+
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
@@ -31,12 +51,34 @@ function formatProgress(position: number, duration: number) {
   return Math.min(100, Math.round((position / duration) * 1000) / 10);
 }
 
-export default function RecentlyPlayed() {
+export default function RecentlyPlayed({
+  onContextChange,
+  onResume,
+}: RecentlyPlayedProps = {}) {
   const { playEpisode, currentEpisode } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const desktopRuntime = useOptionalDesktopRuntime();
   const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    onContextChange?.({
+      loading,
+      items: items.slice(0, 8).map((item) => {
+        const positionSec = item.episode.position_seconds ?? 0;
+        const durationSec = item.episode.duration_seconds ?? 0;
+        return {
+          episodeId: item.episode.id,
+          episodeTitle: item.episode.title,
+          feedId: item.feed.id,
+          feedTitle: item.feed.title,
+          positionSec,
+          durationSec,
+          progressPercent: formatProgress(positionSec, durationSec),
+        };
+      }),
+    });
+  }, [items, loading, onContextChange]);
 
   useEffect(() => {
     void loadRecentlyPlayed();
@@ -67,6 +109,17 @@ export default function RecentlyPlayed() {
   }
 
   function handleResume(item: RecentlyPlayedItem) {
+    const positionSec = item.episode.position_seconds ?? 0;
+    const durationSec = item.episode.duration_seconds ?? 0;
+    onResume?.({
+      episodeId: item.episode.id,
+      episodeTitle: item.episode.title,
+      feedId: item.feed.id,
+      feedTitle: item.feed.title,
+      positionSec,
+      durationSec,
+      progressPercent: formatProgress(positionSec, durationSec),
+    });
     const episode: PodcastEpisode = {
       id: item.episode.id,
       title: item.episode.title,
@@ -80,7 +133,12 @@ export default function RecentlyPlayed() {
       image_url: item.feed.image_url,
       artwork: item.feed.artwork,
     };
-    void playEpisode(episode, feed, item.episode.position_seconds ?? 0);
+    void playEpisode(episode, feed, positionSec, null, {
+      mode: "single",
+      sourceName: "Continue Listening",
+      entryPoint: "continue_listening",
+      orderMode: "ordered",
+    });
   }
 
   if (loading) {

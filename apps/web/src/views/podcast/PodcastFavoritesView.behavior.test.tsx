@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   getPodcastFavorites: vi.fn(),
+  playEpisode: vi.fn(),
 }));
 
 vi.mock("react-virtuoso", () => ({
@@ -83,7 +84,7 @@ vi.mock("../../context/PodcastContext", () => ({
     finishedEpisodes: new Set<number>(),
     isPlaying: false,
     offlineEpisodes: new Set<number>(),
-    playEpisode: vi.fn(),
+    playEpisode: mocks.playEpisode,
     removeDownload: vi.fn(),
     startDownload: vi.fn(),
   }),
@@ -194,5 +195,29 @@ describe("PodcastFavoritesView", () => {
       screen.getByRole("button", { name: "By favorite time" }),
     ).toHaveClass("border-transparent");
     expect(screen.queryByText("NOW")).not.toBeInTheDocument();
+  });
+
+  it("identifies Favorites as the playback entry point", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Transcript not generated");
+    fireEvent.click(screen.getAllByRole("button", { name: "Play cover" })[0]);
+
+    expect(mocks.playEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42 }),
+      expect.objectContaining({ id: 7 }),
+      null,
+      null,
+      {
+        mode: "single",
+        sourceName: "Favorites",
+        entryPoint: "favorites",
+        orderMode: "ordered",
+      },
+    );
   });
 });

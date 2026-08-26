@@ -53,6 +53,136 @@ Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the
 - For media-dependent flows, install a deterministic `Audio` stub before the real route loads.
 - For analytics flows, assert the request body received by the local server, including event name, source, content/session IDs, position, input method, and feature-specific attributes.
 
+## Desktop Activity Journey Runner
+
+Use the Activity Journey Runner for exploratory audits where an agent opens real feature pages, chooses semantically meaningful controls, performs the interactions in a real Electron window, and checks whether Current Activity captured the expected domain result.
+
+The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifecycle and evidence capture live in `activity-journey-runner-lib.mjs`. Scenarios live under `apps/desktop/scripts/activity-journeys/`. The baseline scenario is `home-review-sentence.mjs`.
+
+Start the local Web app first. The default scenario and Catalog use deterministic authenticated fixtures and do not require a backend or credentials:
+
+```powershell
+$env:LL_ACTIVITY_APP_URL = "http://127.0.0.1:5173"
+pnpm --filter @lumoralingo/desktop diagnose:activity-journey
+
+# Run another scenario.
+pnpm --filter @lumoralingo/desktop diagnose:activity-journey -- scripts/activity-journeys/<scenario>.mjs
+```
+
+A separately approved scenario may set `credentialsRequired: true`. Inject its local diagnostic account only through `LL_ACTIVITY_EMAIL` and `LL_ACTIVITY_PASSWORD`; never place credentials in a scenario, command line, Electron child environment, or artifact.
+
+`LL_ACTIVITY_OUTPUT` may select an artifact directory. Otherwise reports go under ignored `.tmp/desktop-activity-journeys/<scenario>/<timestamp>/`. Never commit credentials or journey artifacts.
+
+A scenario exports a small driver. Every step must provide a deterministic `waitUntil`; do not substitute `networkidle`:
+
+```js
+export default {
+  name: "feature-audit",
+  startPath: "/login",
+  credentialsRequired: true,
+  async prepare({ page }) {
+    await page.getByRole("heading", { name: "Welcome Back" }).waitFor();
+  },
+  async run(journey) {
+    await journey.step({
+      id: "open-feature",
+      intent: "Open the feature and inspect its domain context.",
+      control: { role: "button", name: "Feature" },
+      expect: {
+        capture: "required",
+        primary: { sourceId: "web:feature", domain: "feature" },
+      },
+      async action({ page }) {
+        await page.getByRole("button", { name: "Feature" }).click();
+      },
+      async waitUntil({ page, waitForPrimary }) {
+        await page.getByTestId("feature-ready").waitFor();
+        await waitForPrimary({ sourceId: "web:feature" });
+      },
+    });
+  },
+};
+```
+
+The default mode is an audit, not a hard gate. A missing capture or contract mismatch becomes a finding, the scenario continues, and later pages can still be inspected. Step status is `captured`, `no_context_change`, `finding`, `action_failed`, or `readiness_failed`. Set `strict: true` on a step only when that contract is stable enough to fail the run. A thrown action or failed readiness marker stops the scenario unless `continueOnError: true` is deliberate and the next step can recover safely.
+
+Each step records:
+
+- complete bounded Inspector state before and after the interaction;
+- every retained bounded Inspector subscription update observed during the step, including transient Facts; recorder overflow is reported as `activity_update_capture_truncated`;
+- a semantic classification (`confirmed_activity`, `ongoing_activity`, `diagnostic_only`, `narration_only`, or `none`);
+- expected/missing Fact and Recent types, duplicate Fact counts, primary activity, companion exclusions, narration and coverage findings;
+- rendered default and Advanced diagnostics text;
+- visible interactive-control inventories without input values;
+- app, default Inspector, and Advanced Inspector screenshots.
+
+The control inventory is automation evidence only. It must never be published as Current Activity or treated as domain intent. The agent chooses which controls are semantically meaningful. The Runner refuses controls marked `destructiveCandidate` unless the step explicitly sets `allowDestructive: true`; never add that override for account mutations, purchases, deletions, or external side effects without user approval.
+
+The Runner enforces loopback URLs, isolated Electron `userData` and app-data paths, disabled sidecars, removal of diagnostic credentials from the Electron child environment, artifact redaction, masked credential inputs, report persistence on failure, Electron shutdown, and temporary-directory cleanup. “Complete Inspector state” still means the sanitizer-, capacity-, and TTL-bounded local read model, not permanent history.
+
+Run the pure mechanism tests with:
+
+```powershell
+pnpm --filter @lumoralingo/desktop test:activity-journey-runner
+```
+
+### Journey Catalog And Orchestration
+
+`apps/desktop/scripts/activity-journey-catalog.mjs` is the audit plan. It loads the 27 product routes and records scenarios by Current Activity domain, implementation lifecycle, prerequisite, state, semantic control, expected Context, capability ID, mutation type, risk, and reset policy. The current baseline has 20 implemented safe fixture scenarios covering all 9 Current Activity domains and all 27 registered routes. Keep future planned scenarios in the catalog so gaps remain visible; only bind a module and mark a scenario `implemented` when its readiness and reset contract are executable.
+
+The Orchestrator runs implemented scenarios sequentially, with a fresh Electron profile per scenario:
+
+```powershell
+# Inspect all implemented and planned scenarios without launching Electron.
+pnpm --filter @lumoralingo/desktop list:activity-journeys
+
+# Run all implemented safe scenarios (also the default with no selector).
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --all
+
+# Run one domain or one scenario.
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --domain review
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-sentence
+
+# Resume the latest failed/interrupted run, or name its directory.
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume
+pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume .tmp/desktop-activity-orchestrations/<run>
+```
+
+Safe scenarios run by default. Account-mutating scenarios require `--include-mutations` and a cataloged seeded/reset contract. `external` and `destructive` scenarios are never selected automatically; user approval and a separately designed boundary are required before changing that policy.
+
+Each orchestration directory contains:
+
+- `ledger.json`: atomically persisted attempts and scenario lifecycle;
+- `coverage.json` and `COVERAGE.md`: Domain, Route, Scenario, State, planned-control, runtime-control, Primary source, Fact, and Recent coverage;
+- `scenarios/<scenario-id>/`: the Runner's complete per-step evidence.
+
+`completed_with_findings` is resumable success: findings remain visible but do not block later scenarios. Resume skips `completed` and `completed_with_findings` scenarios and reruns only pending, interrupted, or failed scenarios. A run exits non-zero when a selected scenario still fails, while retaining all prior evidence and aggregate coverage. Route status comes only from route-local before/after step evidence; a completed linked scenario without a recorded visit leaves that route `not_run`.
+
+Use this expansion loop instead of a blind DOM crawler:
+
+1. Add the business journey as `planned`, including prerequisites, mutation risk, states, and reset policy.
+2. Run a safe discovery/checkpoint scenario to inventory real controls and reachable states.
+3. Let the agent choose semantic controls. UI-only controls should use `capture: "none"` only when no independent ongoing producer can update Context during the step; otherwise use non-asserting `capture: "observe"` while explicitly forbidding the relevant Fact/Recent types.
+4. Implement deterministic actions and route-owned readiness markers.
+5. Mark the scenario `implemented`, run it, and reconcile Context coverage.
+6. Keep missing data as `blocked`, dangerous controls as `skipped_risk`, and product defects as non-blocking findings.
+
+Every V1 scenario installs its authenticated browser state, API interception, media capabilities, and fixture data before application bootstrap. Undeclared `/api/**` requests receive `501` and become `fixture_api_unhandled` findings. Fixture mutations are isolated to one client profile; real account mutations still require `--include-mutations` plus a seeded/reset contract. Media Facts continue to cross the browser media authority (`playing`, `pause`, seek, `ended`) rather than being injected directly.
+
+The current baseline is 20/20 scenarios, 71/71 states, 59/59 planned semantic controls, 27/27 routes, and 9/9 domains with zero findings. Setup/navigation steps may contribute route evidence without being counted as planned semantic controls. The larger observed-control inventory is discovery evidence, not a requirement to click every visible control.
+
+Journey linkage alone is not semantic evidence. A capability marked `journey` in the shared domain manifest must be listed in `capabilityIds`, and the scenario's `expectedContext.factTypes` must explicitly include every Fact associated with that capability. Capabilities that are deterministic without UI, including bounded cross-route task lifecycles, may instead use focused `contract` evidence. Run the semantic recall gate whenever either manifest or catalog changes:
+
+```powershell
+pnpm context:coverage:check
+```
+
+Run orchestration mechanism tests with:
+
+```powershell
+pnpm --filter @lumoralingo/desktop test:activity-journey-orchestrator
+```
+
 ## Route Performance Probes
 
 The generic runner is `apps/desktop/scripts/route-performance-probe-lib.mjs`. A scenario owns only feature preparation and measurements:

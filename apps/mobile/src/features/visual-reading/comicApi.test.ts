@@ -83,7 +83,20 @@ describe("mobile comic api", () => {
 
   it("scans a comic page and starts item OCR jobs through shared content OCR API", async () => {
     apiMocks.contentOcrApi.scan.mockResolvedValue({ status: "ready" });
-    apiMocks.contentOcrApi.startItemJob.mockResolvedValue({ status: "queued" });
+    apiMocks.contentOcrApi.startItemJob.mockResolvedValue({
+      job_id: 17,
+      source_id: "comic:book-one:0",
+      source_type: "comic",
+      scope: "item",
+      trigger: "manual_item_batch",
+      status: "queued",
+      total_targets: 4,
+      processed_targets: 0,
+      ready_targets: 0,
+      no_text_targets: 0,
+      failed_targets: 0,
+      progress_percent: 0,
+    });
     apiMocks.contentOcrApi.getItemJob.mockResolvedValue({ job: null });
 
     await scanComicOcrPage("comic:book-one:0", 3);

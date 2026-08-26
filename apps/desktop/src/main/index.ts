@@ -53,6 +53,9 @@ import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import { createDesktopAutoUpdater } from "./autoUpdater";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
+import { createDesktopActivityHub } from "./activityHub";
+import { createContextInspectorWindowController } from "./contextInspectorWindow";
+import { registerActivityIpcHandlers } from "./activityIpcHandlers";
 import { createDesktopTaskStore } from "./desktopTaskStore";
 import {
   DESKTOP_PROTOCOL,
@@ -98,6 +101,9 @@ let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
 let desktopProfileStore: DesktopProfileStore | null = null;
 let desktopSettingsStore: DesktopSettingsStore | null = null;
+let activityHubTickTimer: ReturnType<typeof setInterval> | null = null;
+let activityCaptureEnabled = false;
+let refreshTrayMenu = (): void => {};
 
 const LINUX_SANDBOX_RUNTIME_REPORT_FILE = "linux-sandbox-runtime-report.json";
 const LINUX_SANDBOX_NAMESPACE_NAMES = [
@@ -156,6 +162,14 @@ const managedDictionaryServiceController =
     logDesktop,
     getManagedDictionaryEnv,
   });
+
+const desktopActivityHub = createDesktopActivityHub();
+const contextInspectorController = createContextInspectorWindowController({
+  getMainWindow: () => mainWindow,
+  getState: () => desktopActivityHub.getState(),
+  subscribeState: desktopActivityHub.subscribe,
+  logDesktop,
+});
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS;
@@ -231,6 +245,13 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
           logDesktop(
             `Desktop settings were committed, but managed services could not apply them: ${error instanceof Error ? error.message : String(error)}`,
           );
+        }
+        if (
+          previousSettings.contextInspectorEnabled !==
+          nextSettings.contextInspectorEnabled
+        ) {
+          syncContextInspectorRuntime();
+          refreshTrayMenu();
         }
       },
     });
@@ -352,6 +373,80 @@ function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
 function parseBool(value: string | undefined): boolean {
   if (!value) return false;
   return value === "1" || value.toLowerCase() === "true";
+}
+
+function getContextInspectorEnvOverride(): boolean | undefined {
+  const value = process.env.LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR;
+  return value === undefined ? undefined : parseBool(value);
+}
+
+function isContextInspectorFeatureAvailable(): boolean {
+  return !app.isPackaged || getContextInspectorEnvOverride() !== undefined;
+}
+
+function resolveContextInspectorEnabled(): boolean {
+  const override = getContextInspectorEnvOverride();
+  if (override !== undefined) return override;
+  if (!isContextInspectorFeatureAvailable()) return false;
+  return readDesktopSettingsSnapshot().contextInspectorEnabled === true;
+}
+
+function notifyActivityCaptureEnabled(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send(
+    IPC_CHANNELS.activityCaptureEnabledChanged,
+    activityCaptureEnabled,
+  );
+}
+
+function syncContextInspectorRuntime(): void {
+  const enabled = resolveContextInspectorEnabled();
+  activityCaptureEnabled = enabled;
+  if (enabled && mainWindow && !mainWindow.isDestroyed()) {
+    contextInspectorController.create();
+    if (!activityHubTickTimer) {
+      activityHubTickTimer = setInterval(
+        () => desktopActivityHub.tick(),
+        1_000,
+      );
+    }
+  } else {
+    contextInspectorController.destroy();
+    desktopActivityHub.reset();
+    if (activityHubTickTimer) {
+      clearInterval(activityHubTickTimer);
+      activityHubTickTimer = null;
+    }
+  }
+  notifyActivityCaptureEnabled();
+}
+
+async function setContextInspectorEnabled(enabled: boolean): Promise<void> {
+  if (getContextInspectorEnvOverride() !== undefined) return;
+  await getDesktopSettingsStore().patchSettingsSnapshot({
+    contextInspectorEnabled: enabled,
+  });
+}
+
+async function showContextInspector(): Promise<boolean> {
+  if (!isContextInspectorFeatureAvailable()) return false;
+  if (!resolveContextInspectorEnabled()) {
+    if (getContextInspectorEnvOverride() !== undefined) return false;
+    await setContextInspectorEnabled(true);
+  }
+  if (!resolveContextInspectorEnabled()) return false;
+  contextInspectorController.show();
+  return true;
+}
+
+async function closeContextInspector(): Promise<void> {
+  const override = getContextInspectorEnvOverride();
+  if (override !== undefined) {
+    if (override) contextInspectorController.hide();
+    refreshTrayMenu();
+    return;
+  }
+  await setContextInspectorEnabled(false);
 }
 
 function shouldEnableTray(): boolean {
@@ -1096,6 +1191,29 @@ async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
   });
 }
 
+function isSameOriginNavigationAbort(
+  error: unknown,
+  targetUrl: string,
+  currentUrl: string,
+): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? String(error.code)
+      : "";
+  if (code !== "ERR_ABORTED" && !message.includes("ERR_ABORTED")) {
+    return false;
+  }
+  try {
+    return (
+      Boolean(currentUrl) &&
+      new URL(currentUrl).origin === new URL(targetUrl).origin
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function loadWindowUrl(win: BrowserWindow, retries = 30) {
   const url = resolveAppUrl();
   try {
@@ -1104,6 +1222,14 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
     scheduleSmokeExitIfNeeded();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const currentUrl = win.webContents.getURL();
+    if (isSameOriginNavigationAbort(error, url, currentUrl)) {
+      logDesktop(
+        `Initial load was replaced by same-origin navigation: ${currentUrl}`,
+      );
+      scheduleSmokeExitIfNeeded();
+      return;
+    }
     logDesktop(`Failed to load URL ${url}: ${message}`);
     if (retries <= 0) {
       await showStartupIssue(win, {
@@ -1195,8 +1321,14 @@ function createMainWindow() {
   attachLinuxSandboxRuntimeReport(win);
 
   mainWindow = win;
+  syncContextInspectorRuntime();
+  win.webContents.on("render-process-gone", () => {
+    desktopActivityHub.disconnectDesktopRenderer();
+  });
   win.on("closed", () => {
+    desktopActivityHub.disconnectDesktopRenderer();
     mainWindow = null;
+    syncContextInspectorRuntime();
   });
 
   win.on("close", (event) => {
@@ -1253,6 +1385,13 @@ const trayManager = createTrayManager({
   shouldEnableTray,
   loadDesktopIcon,
   getDesktopTaskSummary: () => desktopTaskStore.getSummary(),
+  contextInspector: {
+    isAvailable: isContextInspectorFeatureAvailable,
+    isEnabled: resolveContextInspectorEnabled,
+    isLocked: () => getContextInspectorEnvOverride() !== undefined,
+    setEnabled: setContextInspectorEnabled,
+    show: showContextInspector,
+  },
   showMainWindow: () => {
     if (!mainWindow) {
       createMainWindow();
@@ -1282,6 +1421,17 @@ const trayManager = createTrayManager({
     isQuitting = true;
     app.quit();
   },
+});
+refreshTrayMenu = trayManager.rebuildTrayMenu;
+
+registerActivityIpcHandlers({
+  getMainWindow: () => mainWindow,
+  getActivityCaptureEnabled: () => activityCaptureEnabled,
+  isTrustedMainWindowSender: isTrustedIpcSender,
+  hub: desktopActivityHub,
+  inspector: contextInspectorController,
+  closeInspector: closeContextInspector,
+  logDesktop,
 });
 
 ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
@@ -1658,7 +1808,7 @@ app.whenReady().then(async () => {
   }
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (!mainWindow || mainWindow.isDestroyed()) {
       createMainWindow();
     }
   });
@@ -1696,6 +1846,13 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  activityCaptureEnabled = false;
+  if (activityHubTickTimer) {
+    clearInterval(activityHubTickTimer);
+    activityHubTickTimer = null;
+  }
+  contextInspectorController.dispose();
+  desktopActivityHub.reset();
   desktopProfileStore?.close();
   desktopProfileStore = null;
   void managedBackendController.stop();

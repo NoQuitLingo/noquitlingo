@@ -22,6 +22,7 @@ import {
   type UnfamiliarSortType,
 } from "../api/client";
 import { navigateBackOr } from "../utils/navigation";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 
 export type WeakPointsOpenMenu = "type" | "sort" | null;
 
@@ -180,6 +181,22 @@ const WeakPointsView = () => {
     }
     setExpandedItems(new Set(items.map((item) => getItemKey(item))));
   };
+
+  useDetailedActivitySource({
+    ownerId: "web:weak-points",
+    domain: "insights",
+    activity: "inspecting",
+    title: "Weak points",
+    data: {
+      loading,
+      query: debouncedQuery || undefined,
+      itemType: typeFilter,
+      sort,
+      visibleResultCount: items.length,
+      totalResultCount: total,
+      expandedItems: Array.from(expandedItems).slice(0, 5),
+    },
+  });
 
   return (
     <WeakPointsSurface
@@ -498,8 +515,7 @@ export const WeakPointsSurface = ({
                     <p className="font-mono">Reviews: {item.review_count}</p>
                     {item.next_due_at && (
                       <p className="font-mono">
-                        Next:{" "}
-                        {new Date(item.next_due_at).toLocaleDateString()}
+                        Next: {new Date(item.next_due_at).toLocaleDateString()}
                       </p>
                     )}
                     <span className="inline-flex items-center gap-1 text-[10px] text-text-secondary">

@@ -2,10 +2,8 @@
  * Podcast API client.
  */
 
-import type {
-  PodcastCategory,
-  PodcastDiscoveryEntry,
-} from "@lumoralingo/api";
+import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
@@ -101,22 +99,29 @@ export interface PodcastPlaylistResponse {
   items: PodcastPlaylistItemResponse[];
 }
 
-export type PodcastPlaybackContext =
-  | { mode: "single"; sourceName?: string }
-  | {
-      mode: "channel";
-      feedId: number;
-      feedTitle?: string;
-      sourceName?: string;
-      sourceOrder?: PodcastPlaybackSourceOrder;
-    }
-  | {
-      mode: "playlist";
-      playlistId: string;
-      playlistName?: string;
-      sourceName?: string;
-      sourceOrder?: PodcastPlaybackSourceOrder;
-    };
+interface PodcastPlaybackContextMetadata {
+  entryPoint?: string;
+  orderMode?: "ordered" | "shuffle";
+}
+
+export type PodcastPlaybackContext = PodcastPlaybackContextMetadata &
+  (
+    | { mode: "single"; sourceName?: string }
+    | {
+        mode: "channel";
+        feedId: number;
+        feedTitle?: string;
+        sourceName?: string;
+        sourceOrder?: PodcastPlaybackSourceOrder;
+      }
+    | {
+        mode: "playlist";
+        playlistId: string;
+        playlistName?: string;
+        sourceName?: string;
+        sourceOrder?: PodcastPlaybackSourceOrder;
+      }
+  );
 
 export interface PodcastCurrentListItem {
   episode: {
@@ -218,8 +223,9 @@ function toSessionPlaybackPayload(
       playlist_id: playbackContext.playlistId,
       source_type: "playlist",
       source_id: playbackContext.playlistId,
-      source_name: playbackContext.sourceName ?? playbackContext.playlistName ?? null,
-      order_mode: "ordered",
+      source_name:
+        playbackContext.sourceName ?? playbackContext.playlistName ?? null,
+      order_mode: playbackContext.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -232,8 +238,9 @@ function toSessionPlaybackPayload(
       playlist_id: null,
       source_type: "channel",
       source_id: String(playbackContext.feedId),
-      source_name: playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
-      order_mode: "ordered",
+      source_name:
+        playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
+      order_mode: playbackContext.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -243,7 +250,7 @@ function toSessionPlaybackPayload(
     source_type: "single",
     source_id: String(episodeId),
     source_name: playbackContext.sourceName ?? null,
-    order_mode: "ordered",
+    order_mode: playbackContext.orderMode ?? "ordered",
   };
 }
 
@@ -303,12 +310,40 @@ export async function previewPodcast(rssUrl: string) {
   return apiPost(`${BASE_URL}/preview`, { rss_url: rssUrl });
 }
 
-export async function subscribeToPodcast(rssUrl: string) {
-  return apiPost(`${BASE_URL}/subscribe`, { rss_url: rssUrl });
+export async function subscribeToPodcast(
+  rssUrl: string,
+  target?: { id?: number | string; title?: string },
+) {
+  const result = (await apiPost(`${BASE_URL}/subscribe`, {
+    rss_url: rssUrl,
+  })) as { id?: number | string; title?: string };
+  podcastActivity.feedSubscribed({
+    sourceId: "web:podcast-subscriptions",
+    resource: {
+      type: "podcast_feed",
+      id:
+        result?.id === undefined
+          ? target?.id === undefined
+            ? undefined
+            : String(target.id)
+          : String(result.id),
+      title: result?.title || target?.title,
+    },
+  });
+  return result;
 }
 
-export async function unsubscribeFromPodcast(feedId: number) {
-  return apiDelete(`${BASE_URL}/feed/${feedId}`);
+export async function unsubscribeFromPodcast(feedId: number, title?: string) {
+  const result = await apiDelete(`${BASE_URL}/feed/${feedId}`);
+  podcastActivity.feedUnsubscribed({
+    sourceId: "web:podcast-subscriptions",
+    resource: {
+      type: "podcast_feed",
+      id: String(feedId),
+      title,
+    },
+  });
+  return result;
 }
 
 export async function getSubscriptions() {
@@ -350,7 +385,17 @@ export async function importOPML(file: File) {
     body: formData,
   });
   if (!response.ok) throw new Error("Import failed");
-  return response.json();
+  const result = (await response.json()) as ImportOPMLResult;
+  podcastActivity.subscriptionsImported({
+    sourceId: "web:podcast-opml",
+    resource: {
+      type: "podcast_subscription_collection",
+      id: "subscriptions",
+      title: "Podcast subscriptions",
+    },
+    ...result,
+  });
+  return result;
 }
 
 export async function importOPMLStreaming(
@@ -422,6 +467,15 @@ export async function importOPMLStreaming(
     }
   }
 
+  podcastActivity.subscriptionsImported({
+    sourceId: "web:podcast-opml",
+    resource: {
+      type: "podcast_subscription_collection",
+      id: "subscriptions",
+      title: "Podcast subscriptions",
+    },
+    ...result,
+  });
   return result;
 }
 
@@ -529,7 +583,9 @@ export async function getPodcastTranscriptionJob(
 export async function getCurrentPodcastTranscriptionJob(
   episodeId: number,
 ): Promise<PodcastTranscriptionJob | null> {
-  return apiGet(`${BASE_URL}/transcription-jobs/current?episode_id=${episodeId}`);
+  return apiGet(
+    `${BASE_URL}/transcription-jobs/current?episode_id=${episodeId}`,
+  );
 }
 
 export async function getPodcastTranscriptionJobsBatch(

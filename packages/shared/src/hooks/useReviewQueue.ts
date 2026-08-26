@@ -12,16 +12,105 @@ import { parseJSONSSEStream } from "../utils/sseParser";
 export type ReviewItem = ReviewQueueItem;
 export type { ReviewStats, SentenceReviewAction };
 
+export type ReviewMode = "due" | "random";
+export type ReviewAnswerTrigger = "explicit" | "lookup" | "help";
+export type ReviewAdvanceReason =
+  | "next_after_answer"
+  | "help_got_it"
+  | "help_skipped"
+  | "help_max_stage";
+
+export interface ReviewObservationItem {
+  id: string;
+  sourceId: string;
+  sourceType?: string;
+  sourceTitle?: string;
+  chapterTitle?: string;
+  sentenceText: string;
+}
+
+interface ReviewObservationBase {
+  reviewSessionId: string;
+  reviewMode: ReviewMode;
+  sequence: number;
+  observedAt: string;
+}
+
+interface ReviewItemObservationBase extends ReviewObservationBase {
+  item: ReviewObservationItem;
+}
+
+export type ReviewQueueObservation =
+  | (ReviewItemObservationBase & {
+      type: "response_recorded";
+      responseKind: "answer" | "correction";
+      action: SentenceReviewAction;
+      trigger: ReviewAnswerTrigger;
+      durationMs: number;
+      outcomeAuthority: "schedule_transition" | "session_state";
+      result?: CompleteReviewResponse;
+    })
+  | (ReviewItemObservationBase & {
+      type: "help_requested";
+      helpStage: number;
+      trigger: "explicit" | "help";
+    })
+  | (ReviewItemObservationBase & {
+      type: "help_responded";
+      response: "got_it" | "still_unclear";
+      helpStage: number;
+      advances: boolean;
+    })
+  | (ReviewItemObservationBase & {
+      type: "help_skipped";
+      helpStage: number;
+      reason: "continue";
+    })
+  | (ReviewItemObservationBase & {
+      type: "item_advanced";
+      toItemId?: string;
+      reason: ReviewAdvanceReason;
+      queueCompleted: boolean;
+    })
+  | (ReviewItemObservationBase & {
+      type: "context_visibility_changed";
+      visible: boolean;
+    })
+  | (ReviewItemObservationBase & {
+      type: "audio_played";
+      target: "sentence" | "lookup_term";
+      trigger: "explicit" | "auto";
+    })
+  | (ReviewObservationBase & {
+      type: "session_started";
+      initialItemCount: number;
+    })
+  | (ReviewObservationBase & {
+      type: "session_completed";
+      reviewedItemCount: number;
+    })
+  | (ReviewObservationBase & {
+      type: "session_exited";
+      reviewedItemCount: number;
+      reason: "route_exit";
+    });
+
 export interface ReviewQueueOptions {
   limit?: number;
   randomMode?: boolean;
   streamExplanation?: ReviewExplanationStreamer;
   onAnswerAccepted?: (event: ReviewAnswerAcceptedEvent) => void;
+  onObservation?: (event: ReviewQueueObservation) => void;
+  createSessionId?: () => string;
 }
 
 export interface ReviewAnswerAcceptedEvent {
   kind: "answer" | "correction";
   action: SentenceReviewAction;
+  trigger: ReviewAnswerTrigger;
+  reviewMode: "due";
+  reviewSessionId: string;
+  sequence: number;
   durationMs: number;
   result: CompleteReviewResponse;
 }
@@ -45,10 +134,7 @@ export type ReviewExplanationCleanup = () => void;
 export type ReviewExplanationStreamer = (
   request: ReviewExplanationRequest,
   handlers: ReviewExplanationHandlers,
-) =>
-  | void
-  | ReviewExplanationCleanup
-  | Promise<void | ReviewExplanationCleanup>;
+) => void | ReviewExplanationCleanup | Promise<void | ReviewExplanationCleanup>;
 
 export interface ContextData {
   previous_sentence?: string | null;
@@ -57,6 +143,23 @@ export interface ContextData {
   source_title?: string | null;
   chapter_title?: string | null;
 }
+
+const createDefaultReviewSessionId = (): string => {
+  const cryptoRef = globalThis.crypto as
+    | { randomUUID?: () => string }
+    | undefined;
+  if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+};
+
+const toObservationItem = (item: ReviewItem): ReviewObservationItem => ({
+  id: String(item.id),
+  sourceId: item.source_id,
+  sourceType: item.source_type || undefined,
+  sourceTitle: item.source_title || undefined,
+  chapterTitle: item.chapter_title || undefined,
+  sentenceText: item.sentence_text,
+});
 
 export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [queue, setQueue] = useState<ReviewItem[]>([]);
@@ -88,6 +191,35 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [isLoadingHelp, setIsLoadingHelp] = useState(false);
   const helpRequestIdRef = useRef(0);
   const helpCleanupRef = useRef<ReviewExplanationCleanup | null>(null);
+
+  const reviewSessionIdRef = useRef<string | null>(null);
+  if (!reviewSessionIdRef.current) {
+    reviewSessionIdRef.current =
+      options.createSessionId?.() ?? createDefaultReviewSessionId();
+  }
+  const [reviewSessionId, setReviewSessionId] = useState(
+    reviewSessionIdRef.current,
+  );
+  const hasStartedSessionRef = useRef(false);
+  const reviewedItemIdsRef = useRef(new Set<string>());
+  const observationSequenceRef = useRef(0);
+  const sessionTerminalOutcomeRef = useRef<"completed" | "exited" | null>(null);
+  const queueRequestIdRef = useRef(0);
+  const automaticFetchKeyRef = useRef<string | null>(null);
+
+  const notifyObservation = useCallback(
+    (event: ReviewQueueObservation) => {
+      try {
+        options.onObservation?.(event);
+      } catch (observationError) {
+        console.error(
+          "Failed to record Sentence Review observation:",
+          observationError,
+        );
+      }
+    },
+    [options.onObservation],
+  );
 
   const startTimeRef = useRef(Date.now());
   const currentItem = queue[currentIndex];
@@ -124,7 +256,11 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   }, []);
 
   const fetchQueue = useCallback(
-    async (random = false) => {
+    async (
+      random = false,
+      sessionMode: "new" | "continue" = "new",
+    ): Promise<ReviewItem[] | null> => {
+      const requestId = ++queueRequestIdRef.current;
       setLoading(true);
       try {
         const limit = options.limit || 20;
@@ -132,38 +268,92 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           random ? reviewApi.getRandom(limit) : reviewApi.getQueue(limit),
           reviewApi.getStats(),
         ]);
-        setQueue(queueData.items || []);
+        if (requestId !== queueRequestIdRef.current) return null;
+
+        const items = queueData.items || [];
+        setQueue(items);
         setStats(statsData);
         setCurrentIndex(0);
         setIsRandomMode(random);
         resetItemState();
+
+        if (sessionMode === "new") {
+          const nextSessionId = hasStartedSessionRef.current
+            ? (options.createSessionId?.() ?? createDefaultReviewSessionId())
+            : reviewSessionIdRef.current!;
+          hasStartedSessionRef.current = true;
+          reviewSessionIdRef.current = nextSessionId;
+          reviewedItemIdsRef.current = new Set();
+          observationSequenceRef.current = 0;
+          sessionTerminalOutcomeRef.current = null;
+          setReviewSessionId(nextSessionId);
+          notifyObservation({
+            type: "session_started",
+            reviewSessionId: nextSessionId,
+            reviewMode: random ? "random" : "due",
+            sequence: ++observationSequenceRef.current,
+            observedAt: new Date().toISOString(),
+            initialItemCount: items.length,
+          });
+        }
+
+        return items;
       } catch (error) {
-        console.error("Failed to load review queue:", error);
+        if (requestId === queueRequestIdRef.current) {
+          console.error("Failed to load review queue:", error);
+        }
+        return null;
       } finally {
-        setLoading(false);
+        if (requestId === queueRequestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [options.limit, resetItemState],
+    [notifyObservation, options.createSessionId, options.limit, resetItemState],
   );
 
   useEffect(() => {
-    void fetchQueue(!!options.randomMode);
-  }, [fetchQueue, options.randomMode]);
+    const randomMode = !!options.randomMode;
+    const fetchKey = `${randomMode ? "random" : "due"}:${options.limit || 20}`;
+    if (automaticFetchKeyRef.current === fetchKey) return;
+    automaticFetchKeyRef.current = fetchKey;
+    void fetchQueue(randomMode);
+  }, [fetchQueue, options.limit, options.randomMode]);
 
   const refreshQueue = useCallback(() => fetchQueue(false), [fetchQueue]);
   const startRandomReview = useCallback(() => fetchQueue(true), [fetchQueue]);
 
   const handleAction = useCallback(
-    async (action: SentenceReviewAction): Promise<boolean> => {
+    async (
+      action: SentenceReviewAction,
+      trigger: ReviewAnswerTrigger = "explicit",
+    ): Promise<boolean> => {
       if (!currentItem || isSubmitting) return false;
       if (selectedAction === "forgot" && action !== "forgot") return false;
 
       setIsSubmitting(true);
       setSubmissionError(null);
       const durationMs = Date.now() - startTimeRef.current;
+      const item = toObservationItem(currentItem);
+      const sessionId = reviewSessionIdRef.current!;
       try {
         if (isRandomMode) {
+          const responseKind = selectedAction ? "correction" : "answer";
           setSelectedAction(action);
+          reviewedItemIdsRef.current.add(item.id);
+          notifyObservation({
+            type: "response_recorded",
+            reviewSessionId: sessionId,
+            reviewMode: "random",
+            sequence: ++observationSequenceRef.current,
+            observedAt: new Date().toISOString(),
+            item,
+            responseKind,
+            action,
+            trigger,
+            durationMs,
+            outcomeAuthority: "session_state",
+          });
           return true;
         }
 
@@ -178,6 +368,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
         setLastResult(result);
         setSelectedAction(action);
+        reviewedItemIdsRef.current.add(item.id);
         if (kind === "answer") {
           setStats((current) => ({
             ...current,
@@ -185,8 +376,31 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
             total_reviews: current.total_reviews + 1,
           }));
         }
+        notifyObservation({
+          type: "response_recorded",
+          reviewSessionId: sessionId,
+          reviewMode: "due",
+          sequence: ++observationSequenceRef.current,
+          observedAt: new Date().toISOString(),
+          item,
+          responseKind: kind,
+          action,
+          trigger,
+          durationMs,
+          outcomeAuthority: "schedule_transition",
+          result,
+        });
         try {
-          options.onAnswerAccepted?.({ kind, action, durationMs, result });
+          options.onAnswerAccepted?.({
+            kind,
+            action,
+            trigger,
+            reviewMode: "due",
+            reviewSessionId: sessionId,
+            sequence: observationSequenceRef.current,
+            durationMs,
+            result,
+          });
         } catch (telemetryError) {
           console.error(
             "Failed to record accepted Sentence Review action:",
@@ -207,40 +421,107 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       isRandomMode,
       isSubmitting,
       lastResult,
-      options,
+      notifyObservation,
+      options.onAnswerAccepted,
       selectedAction,
     ],
   );
 
-  const handleNext = useCallback(async () => {
-    if (!selectedAction || isSubmitting) return;
-    if (currentIndex < queue.length - 1) {
-      setCurrentIndex((index) => index + 1);
-      return;
-    }
-    if (isRandomMode) {
-      setQueue([]);
-      setCurrentIndex(0);
-      return;
-    }
-    await fetchQueue(false);
-  }, [
-    currentIndex,
-    fetchQueue,
-    isRandomMode,
-    isSubmitting,
-    queue.length,
-    selectedAction,
-  ]);
+  const handleNext = useCallback(
+    async (
+      reason: ReviewAdvanceReason = "next_after_answer",
+    ): Promise<boolean> => {
+      if (
+        !currentItem ||
+        !selectedAction ||
+        isSubmitting ||
+        sessionTerminalOutcomeRef.current
+      ) {
+        return false;
+      }
+
+      const item = toObservationItem(currentItem);
+      const sessionId = reviewSessionIdRef.current!;
+      const reviewMode: ReviewMode = isRandomMode ? "random" : "due";
+      const emitAdvance = (toItem: ReviewItem | undefined) => {
+        const queueCompleted = !toItem;
+        notifyObservation({
+          type: "item_advanced",
+          reviewSessionId: sessionId,
+          reviewMode,
+          sequence: ++observationSequenceRef.current,
+          observedAt: new Date().toISOString(),
+          item,
+          toItemId: toItem ? String(toItem.id) : undefined,
+          reason,
+          queueCompleted,
+        });
+        if (queueCompleted) {
+          sessionTerminalOutcomeRef.current = "completed";
+          notifyObservation({
+            type: "session_completed",
+            reviewSessionId: sessionId,
+            reviewMode,
+            sequence: ++observationSequenceRef.current,
+            observedAt: new Date().toISOString(),
+            reviewedItemCount: reviewedItemIdsRef.current.size,
+          });
+        }
+      };
+
+      if (currentIndex < queue.length - 1) {
+        const nextItem = queue[currentIndex + 1];
+        setCurrentIndex((index) => index + 1);
+        emitAdvance(nextItem);
+        return true;
+      }
+      if (isRandomMode) {
+        setQueue([]);
+        setCurrentIndex(0);
+        emitAdvance(undefined);
+        return true;
+      }
+
+      const nextItems = await fetchQueue(false, "continue");
+      if (!nextItems) return false;
+      emitAdvance(nextItems[0]);
+      return true;
+    },
+    [
+      currentIndex,
+      currentItem,
+      fetchQueue,
+      isRandomMode,
+      isSubmitting,
+      notifyObservation,
+      queue,
+      selectedAction,
+    ],
+  );
 
   const toggleContext = useCallback(async () => {
     if (!currentItem) return;
+    const item = toObservationItem(currentItem);
+    const notifyVisibilityChanged = (visible: boolean) => {
+      notifyObservation({
+        type: "context_visibility_changed",
+        reviewSessionId: reviewSessionIdRef.current!,
+        reviewMode: isRandomMode ? "random" : "due",
+        sequence: ++observationSequenceRef.current,
+        observedAt: new Date().toISOString(),
+        item,
+        visible,
+      });
+    };
+
     if (showContext) {
       setShowContext(false);
+      notifyVisibilityChanged(false);
       return;
     }
     if (contextData) {
       setShowContext(true);
+      notifyVisibilityChanged(true);
       return;
     }
 
@@ -257,6 +538,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       }
       setContextData(data);
       setShowContext(true);
+      notifyVisibilityChanged(true);
     } catch (error) {
       console.error("Failed to load Sentence Review context:", error);
     } finally {
@@ -264,7 +546,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         setLoadingContext(false);
       }
     }
-  }, [contextData, currentItem, showContext]);
+  }, [contextData, currentItem, isRandomMode, notifyObservation, showContext]);
 
   const streamExplanation = useCallback(
     async (stage: number) => {
@@ -325,46 +607,150 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           setHelpContent("Loading failed. Please try again.");
         }
       } finally {
-        if (!isCustomStreamer && helpRequestIdRef.current === currentRequestId) {
+        if (
+          !isCustomStreamer &&
+          helpRequestIdRef.current === currentRequestId
+        ) {
           setIsLoadingHelp(false);
         }
       }
     },
-    [currentItem, options],
+    [currentItem, options.streamExplanation],
   );
 
-  const ensureForgotBeforeAnswerHelp = useCallback(async () => {
-    if (selectedAction === "forgot") return true;
-    return handleAction("forgot");
-  }, [handleAction, selectedAction]);
+  const ensureForgotBeforeAnswerHelp = useCallback(
+    async (trigger: "lookup" | "help" = "help") => {
+      if (selectedAction === "forgot") return true;
+      return handleAction("forgot", trigger);
+    },
+    [handleAction, selectedAction],
+  );
 
   const handleForgot = useCallback(async () => {
+    if (!currentItem) return;
     const accepted =
-      selectedAction === "forgot" ? true : await handleAction("forgot");
+      selectedAction === "forgot"
+        ? true
+        : await handleAction("forgot", "explicit");
     if (!accepted) return;
     setShowHelpPanel(true);
+    notifyObservation({
+      type: "help_requested",
+      reviewSessionId: reviewSessionIdRef.current!,
+      reviewMode: isRandomMode ? "random" : "due",
+      sequence: ++observationSequenceRef.current,
+      observedAt: new Date().toISOString(),
+      item: toObservationItem(currentItem),
+      helpStage: 1,
+      trigger: "explicit",
+    });
     await streamExplanation(1);
-  }, [handleAction, selectedAction, streamExplanation]);
+  }, [
+    currentItem,
+    handleAction,
+    isRandomMode,
+    notifyObservation,
+    selectedAction,
+    streamExplanation,
+  ]);
 
   const handleHelpResponse = useCallback(
     async (understood: boolean) => {
-      if (understood || helpStage >= 4) {
-        await handleNext();
+      if (!currentItem) return;
+      const advances = understood || helpStage >= 4;
+      notifyObservation({
+        type: "help_responded",
+        reviewSessionId: reviewSessionIdRef.current!,
+        reviewMode: isRandomMode ? "random" : "due",
+        sequence: ++observationSequenceRef.current,
+        observedAt: new Date().toISOString(),
+        item: toObservationItem(currentItem),
+        response: understood ? "got_it" : "still_unclear",
+        helpStage,
+        advances,
+      });
+      if (advances) {
+        await handleNext(understood ? "help_got_it" : "help_max_stage");
         return;
       }
       await streamExplanation(helpStage + 1);
     },
-    [handleNext, helpStage, streamExplanation],
+    [
+      currentItem,
+      handleNext,
+      helpStage,
+      isRandomMode,
+      notifyObservation,
+      streamExplanation,
+    ],
   );
 
   const handleSkipHelp = useCallback(async () => {
-    await handleNext();
-  }, [handleNext]);
+    if (!currentItem) return;
+    notifyObservation({
+      type: "help_skipped",
+      reviewSessionId: reviewSessionIdRef.current!,
+      reviewMode: isRandomMode ? "random" : "due",
+      sequence: ++observationSequenceRef.current,
+      observedAt: new Date().toISOString(),
+      item: toObservationItem(currentItem),
+      helpStage,
+      reason: "continue",
+    });
+    await handleNext("help_skipped");
+  }, [currentItem, handleNext, helpStage, isRandomMode, notifyObservation]);
 
-  const retryHelp = useCallback(() => streamExplanation(helpStage), [
-    helpStage,
-    streamExplanation,
-  ]);
+  const retryHelp = useCallback(
+    () => streamExplanation(helpStage),
+    [helpStage, streamExplanation],
+  );
+
+  const recordSessionExit = useCallback(() => {
+    if (!hasStartedSessionRef.current || sessionTerminalOutcomeRef.current) {
+      return;
+    }
+    sessionTerminalOutcomeRef.current = "exited";
+    notifyObservation({
+      type: "session_exited",
+      reviewSessionId: reviewSessionIdRef.current!,
+      reviewMode: isRandomMode ? "random" : "due",
+      sequence: ++observationSequenceRef.current,
+      observedAt: new Date().toISOString(),
+      reviewedItemCount: reviewedItemIdsRef.current.size,
+      reason: "route_exit",
+    });
+  }, [isRandomMode, notifyObservation]);
+
+  const recordSessionExitRef = useRef(recordSessionExit);
+  useEffect(() => {
+    recordSessionExitRef.current = recordSessionExit;
+  }, [recordSessionExit]);
+  useEffect(
+    () => () => {
+      recordSessionExitRef.current();
+    },
+    [],
+  );
+
+  const recordAudioPlayed = useCallback(
+    (
+      target: "sentence" | "lookup_term",
+      trigger: "explicit" | "auto" = "explicit",
+    ) => {
+      if (!currentItem) return;
+      notifyObservation({
+        type: "audio_played",
+        reviewSessionId: reviewSessionIdRef.current!,
+        reviewMode: isRandomMode ? "random" : "due",
+        sequence: ++observationSequenceRef.current,
+        observedAt: new Date().toISOString(),
+        item: toObservationItem(currentItem),
+        target,
+        trigger,
+      });
+    },
+    [currentItem, isRandomMode, notifyObservation],
+  );
 
   return {
     queue,
@@ -374,6 +760,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     currentIndex,
     isSubmitting,
     isRandomMode,
+    reviewSessionId,
     lastResult,
     selectedAction,
     submissionError,
@@ -394,6 +781,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     handleHelpResponse,
     handleSkipHelp,
     retryHelp,
+    recordAudioPlayed,
+    recordSessionExit,
   };
 }
 

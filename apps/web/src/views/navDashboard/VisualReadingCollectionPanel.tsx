@@ -178,7 +178,7 @@ export function VisualReadingCollectionPanel({
     const ocrSourceId = `comic:${source.itemId}:0`;
     setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: true }));
     try {
-      const job = await startComicOcrItemJob(ocrSourceId);
+      const job = await startComicOcrItemJob(ocrSourceId, source.title);
       setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
       setOpenOcrMenuSourceId(null);
     } finally {

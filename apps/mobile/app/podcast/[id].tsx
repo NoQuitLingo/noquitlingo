@@ -316,7 +316,14 @@ export default function PodcastDetailScreen() {
         return;
       }
 
-      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
+      const episode = data?.episodes.find(
+        (item) => item.id === playlistTargetEpisodeId,
+      );
+      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId, {
+        title: episode?.title,
+        feed_id: data?.feed.id,
+        feed_title: data?.feed.title,
+      });
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (e) {
@@ -351,10 +358,16 @@ export default function PodcastDetailScreen() {
   ) => {
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
+      const episode = data?.episodes.find((item) => item.id === episodeId);
+      const activityTarget = {
+        title: episode?.title,
+        feedId: data?.feed.id,
+        feedTitle: data?.feed.title,
+      };
       if (nextFavorite) {
-        await addFavorite(episodeId);
+        await addFavorite(episodeId, activityTarget);
       } else {
-        await removeFavorite(episodeId);
+        await removeFavorite(episodeId, activityTarget);
       }
     } catch (e) {
       console.error(e);

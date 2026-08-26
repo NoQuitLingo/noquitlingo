@@ -1,14 +1,24 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReviewQueue from "./ReviewQueue";
 
+const activityProbe = createCurrentActivityTestProbe();
+
+function findRecentItem(type: string) {
+  return activityProbe.getContext().recent.find((item) => item.type === type);
+}
+
 const mocks = vi.hoisted(() => ({
   wordInspector: vi.fn((_props: Record<string, unknown>) => null),
   reviewQueueOptions: [] as Array<{
-    onAnswerAccepted?: (event: Record<string, unknown>) => void;
+    onObservation?: (event: Record<string, unknown>) => void;
   }>,
   trackEvent: vi.fn(),
+  openLookup: vi.fn(),
+  ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
+  recordAudioPlayed: vi.fn(),
   activityOptions: [] as Array<Record<string, unknown>>,
 }));
 
@@ -18,13 +28,12 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  createFocusedSentenceLearningContextSurface: vi.fn(() => null),
   useCollocationLoader: () => ({
     getCollocations: vi.fn(() => []),
     loadCollocations: vi.fn(),
   }),
   useReviewQueue: (options: {
-    onAnswerAccepted?: (event: Record<string, unknown>) => void;
+    onObservation?: (event: Record<string, unknown>) => void;
   }) => {
     mocks.reviewQueueOptions.push(options);
     return {
@@ -45,13 +54,15 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
       },
       currentIndex: 0,
       isSubmitting: false,
+      isRandomMode: false,
+      reviewSessionId: "review-session-1",
       selectedAction: null,
       submissionError: null,
       refreshQueue: vi.fn(),
       startRandomReview: vi.fn(),
       handleAction: vi.fn(),
       handleNext: vi.fn(),
-      ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
+      ensureForgotBeforeAnswerHelp: mocks.ensureForgotBeforeAnswerHelp,
       showContext: false,
       contextData: null,
       loadingContext: false,
@@ -64,6 +75,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
       handleHelpResponse: vi.fn(),
       handleSkipHelp: vi.fn(),
       retryHelp: vi.fn(),
+      recordAudioPlayed: mocks.recordAudioPlayed,
     };
   },
 }));
@@ -86,7 +98,7 @@ vi.mock("../hooks/useWordExplainer", () => ({
     explainStyle: "default",
     contextualLookupSession: null,
     conversation: undefined,
-    openLookup: vi.fn(),
+    openLookup: mocks.openLookup,
     closeInspector: vi.fn(),
     changeExplainStyle: vi.fn(),
     generatedImage: null,
@@ -129,8 +141,8 @@ vi.mock("../utils/ttsAudio", () => ({
   },
 }));
 
-vi.mock("../utils/learningContext", () => ({
-  useLearningContextSource: vi.fn(),
+vi.mock("../utils/currentActivity", () => ({
+  useActivitySource: vi.fn(),
 }));
 
 vi.mock("../utils/analyticsTracker", () => ({
@@ -140,11 +152,12 @@ vi.mock("../utils/analyticsTracker", () => ({
 describe("ReviewQueue dictionary lookup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    activityProbe.clear();
     mocks.reviewQueueOptions.length = 0;
     mocks.activityOptions.length = 0;
   });
 
-  it("marks v2 answers as non-timing telemetry", () => {
+  it("projects accepted responses to Current Activity and privacy-safe Analytics", () => {
     render(<ReviewQueue />);
 
     expect(mocks.activityOptions.at(-1)).toEqual({
@@ -154,15 +167,29 @@ describe("ReviewQueue dictionary lookup", () => {
         reviewMode: "due",
         sourceType: "epub",
         sourceId: "epub:book:4",
+        reviewSessionId: "review-session-1",
       },
     });
 
-    const onAnswerAccepted = mocks.reviewQueueOptions.at(-1)?.onAnswerAccepted;
-    expect(onAnswerAccepted).toBeTypeOf("function");
-    onAnswerAccepted?.({
-      kind: "answer",
+    const onObservation = mocks.reviewQueueOptions.at(-1)?.onObservation;
+    expect(onObservation).toBeTypeOf("function");
+    onObservation?.({
+      type: "response_recorded",
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      sequence: 2,
+      observedAt: new Date().toISOString(),
+      item: {
+        id: "42",
+        sourceId: "epub:book:4",
+        sourceType: "epub",
+        sentenceText: "The answer is opaque.",
+      },
+      responseKind: "answer",
       action: "remembered",
+      trigger: "explicit",
       durationMs: 4_200,
+      outcomeAuthority: "schedule_transition",
       result: {
         item_id: 42,
         rating: "Good",
@@ -170,23 +197,150 @@ describe("ReviewQueue dictionary lookup", () => {
       },
     });
 
-    expect(mocks.trackEvent).toHaveBeenCalledWith({
-      event_name: "review_submit",
-      module: "review",
-      action: "remembered",
-      source_type: "review",
-      content_id: "42",
-      event_version: 2,
-      attributes: {
-        rating: "Good",
-        transition_id: 9,
-        answer_latency_ms: 4_200,
-        timing_authority: "review_active_v2",
-      },
-    });
+    expect(mocks.trackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_name: "review_submit",
+        module: "review",
+        action: "remembered",
+        source: "web",
+        source_type: "review",
+        source_id: "epub:book:4",
+        content_id: "42",
+        session_id: "review-session-1",
+        event_version: 2,
+        attributes: expect.objectContaining({
+          rating: "Good",
+          transition_id: 9,
+          answer_latency_ms: 4_200,
+          trigger: "explicit",
+          timing_authority: "review_active_v2",
+        }),
+      }),
+    );
     expect(mocks.trackEvent.mock.calls[0]?.[0]).not.toHaveProperty(
       "duration_ms",
     );
+    expect(findRecentItem("review.response_recorded.v1")).toMatchObject({
+      domain: "review",
+      payload: expect.objectContaining({
+        reviewItemId: "42",
+        action: "remembered",
+        kind: "answer",
+        durationMs: 4_200,
+      }),
+    });
+  });
+
+  it("keeps Still unclear and Next as separate semantic facts", () => {
+    render(<ReviewQueue />);
+
+    const onObservation = mocks.reviewQueueOptions.at(-1)?.onObservation;
+    const base = {
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      observedAt: new Date().toISOString(),
+      item: {
+        id: "42",
+        sourceId: "epub:book:4",
+        sourceType: "epub",
+        sentenceText: "The answer is opaque.",
+      },
+    };
+    onObservation?.({
+      ...base,
+      type: "help_responded",
+      sequence: 3,
+      response: "still_unclear",
+      helpStage: 2,
+      advances: false,
+    });
+    onObservation?.({
+      ...base,
+      type: "item_advanced",
+      sequence: 4,
+      toItemId: "43",
+      reason: "next_after_answer",
+      queueCompleted: false,
+    });
+
+    expect(findRecentItem("review.help_response.v1")).toMatchObject({
+      payload: expect.objectContaining({
+        response: "still_unclear",
+        helpStage: 2,
+        advances: false,
+        initialResponse: "unclear",
+      }),
+    });
+    expect(findRecentItem("review.item_advanced.v1")).toMatchObject({
+      payload: expect.objectContaining({
+        toItemId: "43",
+        reason: "next_after_answer",
+      }),
+    });
+    expect(
+      mocks.trackEvent.mock.calls.map(([event]) => event.event_name),
+    ).toEqual(["review_help_response", "review_item_advanced"]);
+  });
+
+  it("projects context, audio, and lifecycle observations", () => {
+    render(<ReviewQueue />);
+    const onObservation = mocks.reviewQueueOptions.at(-1)?.onObservation;
+    const base = {
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      observedAt: new Date().toISOString(),
+      item: {
+        id: "42",
+        sourceId: "epub:book:4",
+        sourceType: "epub",
+        sentenceText: "The answer is opaque.",
+      },
+    };
+    onObservation?.({
+      ...base,
+      type: "help_skipped",
+      sequence: 4,
+      helpStage: 2,
+      reason: "continue",
+    });
+    onObservation?.({
+      ...base,
+      type: "context_visibility_changed",
+      sequence: 5,
+      visible: true,
+    });
+    onObservation?.({
+      ...base,
+      type: "audio_played",
+      sequence: 6,
+      target: "sentence",
+      trigger: "explicit",
+    });
+    onObservation?.({
+      type: "session_completed",
+      reviewSessionId: "review-session-1",
+      reviewMode: "due",
+      sequence: 7,
+      observedAt: new Date().toISOString(),
+      reviewedItemCount: 1,
+    });
+
+    expect(activityProbe.getContext().recent.map((item) => item.type)).toEqual(
+      expect.arrayContaining([
+        "review.help_skipped.v1",
+        "review.context_revealed.v1",
+        "review.audio_played.v1",
+        "review.session_completed.v1",
+      ]),
+    );
+    expect(
+      mocks.trackEvent.mock.calls.map(([event]) => event.event_name),
+    ).toEqual([
+      "review_help_skipped",
+      "review_context_revealed",
+      "review_audio_played",
+      "review_session_completed",
+    ]);
   });
 
   it("hides vocabulary mutation actions while reviewing", () => {
@@ -195,5 +349,50 @@ describe("ReviewQueue dictionary lookup", () => {
     expect(mocks.wordInspector).toHaveBeenCalled();
     const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
     expect(props?.showVocabularyActions).toBe(false);
+  });
+
+  it("records lookup pronunciation separately from sentence audio", async () => {
+    render(<ReviewQueue />);
+
+    const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
+    const onPlayAudio = props?.onPlayAudio as
+      | ((text: string) => void)
+      | undefined;
+    onPlayAudio?.("opaque");
+
+    await waitFor(() => {
+      expect(mocks.recordAudioPlayed).toHaveBeenCalledWith(
+        "lookup_term",
+        "explicit",
+      );
+    });
+  });
+
+  it("publishes a Review lookup only when the lookup is accepted", async () => {
+    render(<ReviewQueue />);
+
+    const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
+    const onLookupTerm = props?.onLookupTerm as
+      | ((term: string) => void)
+      | undefined;
+    expect(onLookupTerm).toBeTypeOf("function");
+    onLookupTerm?.("opaque");
+
+    await waitFor(() => {
+      expect(mocks.ensureForgotBeforeAnswerHelp).toHaveBeenCalledWith("lookup");
+      expect(findRecentItem("review.lookup_opened.v1")).toMatchObject({
+        domain: "review",
+        payload: expect.objectContaining({
+          reviewItemId: "42",
+          term: "opaque",
+        }),
+      });
+    });
+    expect(mocks.openLookup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "opaque",
+        sceneKind: "review",
+      }),
+    );
   });
 });

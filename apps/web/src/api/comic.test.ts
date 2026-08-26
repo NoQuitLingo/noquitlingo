@@ -44,6 +44,21 @@ describe("comic api", () => {
   });
 
   it("starts a comic OCR item job", async () => {
+    vi.mocked(apiPost).mockResolvedValueOnce({
+      job_id: 17,
+      source_id: "comic:book-one:0",
+      source_type: "comic",
+      scope: "item",
+      trigger: "manual_item_batch",
+      status: "completed",
+      total_targets: 4,
+      processed_targets: 4,
+      ready_targets: 4,
+      no_text_targets: 0,
+      failed_targets: 0,
+      progress_percent: 100,
+    });
+
     await startComicOcrItemJob("comic:book-one:0");
 
     expect(apiPost).toHaveBeenCalledWith("/api/content/ocr/jobs", {
@@ -55,6 +70,8 @@ describe("comic api", () => {
   });
 
   it("fetches the latest comic OCR item job", async () => {
+    vi.mocked(apiGet).mockResolvedValueOnce({ job: null });
+
     await getComicOcrItemJob("comic:book-one:0", { signal: undefined });
 
     expect(apiGet).toHaveBeenCalledWith(

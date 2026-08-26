@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
@@ -26,7 +27,7 @@ import type {
   DesktopSettingsSnapshot,
   LumoraDesktopApi,
 } from "../shared/ipc";
-import { IPC_CHANNELS } from "../shared/ipc";
+import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
   platform: process.platform,
@@ -303,5 +304,26 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
   closeWindow: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
     return Boolean(result);
+  },
+  getActivityCaptureEnabled: async () => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.activityCaptureGetEnabled,
+    );
+    return result === true;
+  },
+  publishActivityFrame: (frame: ActivityProducerFrameV1) => {
+    ipcRenderer.send(IPC_CHANNELS.activityPublishFrame, frame);
+  },
+  subscribeActivityCaptureEnabled: (listener: (enabled: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, enabled: unknown) => {
+      listener(enabled === true);
+    };
+    ipcRenderer.on(IPC_CHANNELS.activityCaptureEnabledChanged, handler);
+    return () => {
+      ipcRenderer.removeListener(
+        IPC_CHANNELS.activityCaptureEnabledChanged,
+        handler,
+      );
+    };
   },
 } satisfies LumoraDesktopApi);

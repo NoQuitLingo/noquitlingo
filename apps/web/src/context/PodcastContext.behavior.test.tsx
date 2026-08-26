@@ -1,6 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const activityProbe = createCurrentActivityTestProbe();
 
 const mocks = vi.hoisted(() => ({
   notifyContentProgressChanged: vi.fn(),
@@ -36,9 +39,9 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   notifyContentProgressChanged: mocks.notifyContentProgressChanged,
-  useLearningContextSource: vi.fn(),
 }));
 
 vi.mock("./GlobalContext", () => ({
@@ -194,7 +197,10 @@ class MockAudio {
     this.listeners.set(type, listeners);
   }
 
-  removeEventListener(type: string, callback: EventListenerOrEventListenerObject) {
+  removeEventListener(
+    type: string,
+    callback: EventListenerOrEventListenerObject,
+  ) {
     const listeners = this.listeners.get(type) || [];
     this.listeners.set(
       type,
@@ -332,6 +338,7 @@ describe("PodcastProvider playlist completion", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    activityProbe.clear();
     mocks.trackerInstances.length = 0;
     mocks.notifyContentProgressChanged.mockClear();
     mocks.savePositionLocal.mockResolvedValue(undefined);
@@ -373,13 +380,17 @@ describe("PodcastProvider playlist completion", () => {
       null as never,
     );
     audio = new MockAudio();
-    vi.stubGlobal("Audio", vi.fn(() => audio));
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(() => audio),
+    );
     latestPodcast = null;
     podcastStateRenderCount = 0;
     podcastProgressRenderCount = 0;
   });
 
   afterEach(() => {
+    activityProbe.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     if (originalRevokeObjectUrlDescriptor) {
@@ -552,6 +563,14 @@ describe("PodcastProvider playlist completion", () => {
     });
     await finishMetadataLoad();
 
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "podcast.playback_started.v1",
+        domain: "podcast",
+        payload: expect.objectContaining({ trigger: "native" }),
+      }),
+    );
+
     await act(async () => {
       await latestPodcast?.startLiveCaptions();
       await flushPromises();
@@ -599,6 +618,13 @@ describe("PodcastProvider playlist completion", () => {
     act(() => {
       latestPodcast?.seek(1);
     });
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "media.playback_rewound.v1",
+        domain: "media",
+        payload: expect.objectContaining({ fromSec: 9, toSec: 1 }),
+      }),
+    );
     expect(latestPodcast?.liveCaptions).toMatchObject({
       partialText: "First prepared caption",
       recentSegments: [],
@@ -1240,9 +1266,10 @@ describe("PodcastProvider playlist completion", () => {
 
   it("does not let a duplicate old-source error cancel the replacement load", async () => {
     await startPlaylist();
-    let resolveRecoverySource: (
-      source: { audioUrl: string; source: string },
-    ) => void = () => undefined;
+    let resolveRecoverySource: (source: {
+      audioUrl: string;
+      source: string;
+    }) => void = () => undefined;
     mocks.resolvePodcastAudioSource.mockImplementationOnce(
       () =>
         new Promise((resolve) => {

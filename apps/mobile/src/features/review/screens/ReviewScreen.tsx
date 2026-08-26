@@ -11,14 +11,14 @@ import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import {
-  createFocusedSentenceLearningContextSurface,
   filterCollocationsByLevel,
   useCollocationLoader,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../../hooks/useWordExplainer";
 import { useMobileReviewQueue } from "../hooks/useMobileReviewQueue";
-import { useFocusedLearningContextSource } from "../../../learningContext/useFocusedLearningContextSource";
+import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import {
   SentenceReviewActions,
   SentenceReviewCard,
@@ -41,6 +41,8 @@ export default function ReviewScreen() {
     currentItem,
     currentIndex,
     stats,
+    isRandomMode,
+    reviewSessionId,
     handleAction,
     handleNext,
     selectedAction,
@@ -61,6 +63,8 @@ export default function ReviewScreen() {
     handleHelpResponse,
     handleSkipHelp,
     recordReviewInteraction,
+    recordAudioPlayed,
+    recordSessionExit,
   } = useMobileReviewQueue({ activityEnabled: isScreenFocused });
 
   const {
@@ -81,11 +85,12 @@ export default function ReviewScreen() {
     closeInspector,
     changeExplainStyle,
     generateImage,
+    recordLookupInteraction,
   } = useWordExplainer();
-  const reviewLearningContextSurface = useMemo(
+  const reviewActivityContribution = useMemo(
     () =>
       currentItem?.sentence_text
-        ? createFocusedSentenceLearningContextSurface({
+        ? createFocusedSentenceActivityContribution({
             id: "mobile:sentence-review",
             platform: "mobile",
             kind: "review",
@@ -98,6 +103,26 @@ export default function ReviewScreen() {
             },
             sentences: [{ index: 0, text: currentItem.sentence_text }],
             currentSentenceIndex: 0,
+            session: {
+              id: reviewSessionId,
+              current: currentIndex + 1,
+              total: queue.length,
+              mode: isRandomMode ? "random" : "due",
+            },
+            review: {
+              phase: showHelpPanel
+                ? "assistance"
+                : selectedAction
+                  ? "answered"
+                  : "answering",
+              selectedAction: selectedAction || undefined,
+              contextVisible: showContext,
+            },
+            help: {
+              active: showHelpPanel,
+              stage: helpStage || undefined,
+              loading: isLoadingHelp,
+            },
             selectedLookup: selectedWord
               ? {
                   term: selectedWord,
@@ -108,17 +133,29 @@ export default function ReviewScreen() {
               : undefined,
           })
         : null,
-    [currentItem, selectedWord],
+    [
+      currentIndex,
+      currentItem,
+      helpStage,
+      isLoadingHelp,
+      isRandomMode,
+      queue.length,
+      reviewSessionId,
+      selectedAction,
+      selectedWord,
+      showContext,
+      showHelpPanel,
+    ],
   );
 
-  useFocusedLearningContextSource(
+  useFocusedActivitySource(
     "mobile:sentence-review",
-    reviewLearningContextSurface
+    reviewActivityContribution
       ? {
-          surface: reviewLearningContextSurface,
+          contribution: reviewActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${currentItem?.id || ""}:${selectedWord || ""}`,
+          signature: `${currentItem?.id || ""}:${currentIndex}:${queue.length}:${isRandomMode ? "random" : "due"}:${selectedWord || ""}:${showHelpPanel}:${helpStage}:${isLoadingHelp}:${showContext}:${selectedAction || ""}`,
         }
       : null,
   );
@@ -143,12 +180,13 @@ export default function ReviewScreen() {
   }, [currentItem?.sentence_text, loadCollocations]);
 
   const backToReviewHub = useCallback(() => {
+    recordSessionExit();
     if (router.canGoBack()) {
       router.back();
       return;
     }
     router.replace(mobileRoutes.tabReview({ tab: "sentence" }) as never);
-  }, [router]);
+  }, [recordSessionExit, router]);
 
   // Audio Logic
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
@@ -156,19 +194,27 @@ export default function ReviewScreen() {
     ttsSessionRef.current = new TtsPlaybackSession();
   }
 
-  const playAudio = useCallback(async (text: string) => {
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      console.error("Failed to play audio", e);
-    }
-  }, []);
+  const playAudio = useCallback(
+    async (
+      text: string,
+      target: "sentence" | "lookup_term" = "sentence",
+      trigger: "explicit" | "auto" = "explicit",
+    ) => {
+      try {
+        await ttsSessionRef.current!.play(text);
+        recordAudioPlayed(target, trigger);
+      } catch (e) {
+        if (e instanceof Error && e.name === "AbortError") return;
+        console.error("Failed to play audio", e);
+      }
+    },
+    [recordAudioPlayed],
+  );
 
   const openReviewLookup = useCallback(
     async (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
       if (!currentItem) return;
-      const persisted = await ensureForgotBeforeAnswerHelp();
+      const persisted = await ensureForgotBeforeAnswerHelp("lookup");
       if (!persisted) return;
       const resourceId = currentItem.source_id || String(currentItem.id);
       openLookup({
@@ -196,7 +242,7 @@ export default function ReviewScreen() {
   // Auto-pronounce on card change
   useEffect(() => {
     if (autoPronounce && currentItem?.sentence_text) {
-      playAudio(currentItem.sentence_text);
+      playAudio(currentItem.sentence_text, "sentence", "auto");
     }
   }, [currentItem?.id, autoPronounce, playAudio]);
 
@@ -339,7 +385,8 @@ export default function ReviewScreen() {
         onMarkAsKnown={handleDictionaryMarkAsKnown}
         onAddToReview={handleDictionaryAddToReview}
         showVocabularyActions={false}
-        onPlayAudio={playAudio}
+        onPlayAudio={(text) => playAudio(text, "lookup_term", "explicit")}
+        onLookupInteraction={recordLookupInteraction}
         onUserActivity={recordReviewInteraction}
         onLookupTerm={(term, origin) =>
           openReviewLookup(term, currentSentenceContext || term, origin)

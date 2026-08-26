@@ -1,0 +1,90 @@
+import {
+  createMediaActivityContribution,
+  type ActivityContributionV1,
+  type LookupSelectionActivityState,
+  type MediaActivityState,
+  type PlaybackActivityState,
+  type StudyBasketItemActivityState,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "./platform";
+
+interface MediaContentInput {
+  id?: string | number;
+  title?: string;
+  metadata?: Record<string, unknown>;
+}
+interface MediaSegmentInput {
+  index: number;
+  text?: string;
+  sentences?: string[];
+  startTime?: number;
+  endTime?: number;
+}
+export interface BuildMediaActivityContributionInput {
+  sourceType?: "podcast" | "audiobook" | "video" | string;
+  contentId?: string;
+  content?: MediaContentInput | null;
+  playback: PlaybackActivityState;
+  activeSegmentIndex: number;
+  segments: MediaSegmentInput[];
+  transcriptVisibleRange?: { start: number; end: number } | null;
+  subtitleOffsetSeconds?: number;
+  intensiveListening?: MediaActivityState["intensiveListening"];
+  selectedLookup?: LookupSelectionActivityState;
+  studyBasket?: { count: number; recentItems: StudyBasketItemActivityState[] };
+  updatedAt?: string;
+}
+function segmentText(segment: MediaSegmentInput): string {
+  return ((segment.sentences || []).join(" ") || segment.text || "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function resourceType(sourceType: string | undefined): string {
+  if (sourceType === "podcast") return "podcast_episode";
+  if (sourceType === "audiobook") return "audiobook_chapter";
+  return sourceType || "media";
+}
+export function buildMediaActivityContribution(
+  input: BuildMediaActivityContributionInput,
+): ActivityContributionV1 | null {
+  const contentId = String(
+    input.content?.metadata?.episode_id ||
+      input.content?.id ||
+      input.contentId ||
+      "",
+  );
+  if (!contentId) return null;
+  const title =
+    input.content?.title || `${input.sourceType || "Media"} ${contentId}`;
+  const feedTitle =
+    typeof input.content?.metadata?.feed_title === "string"
+      ? input.content.metadata.feed_title
+      : undefined;
+  return createMediaActivityContribution({
+    id: "web:unified-player",
+    platform: getActivityPlatform(),
+    title,
+    priority: 50,
+    updatedAt: input.updatedAt,
+    resource: {
+      type: resourceType(input.sourceType),
+      id: contentId,
+      title,
+      sourceTitle: feedTitle,
+    },
+    sourceType: input.sourceType,
+    playback: input.playback,
+    activeSegmentIndex: input.activeSegmentIndex,
+    segments: input.segments.map((segment) => ({
+      index: segment.index,
+      text: segmentText(segment),
+      startSeconds: segment.startTime,
+      endSeconds: segment.endTime,
+    })),
+    transcriptVisibleRange: input.transcriptVisibleRange,
+    subtitleOffsetSeconds: input.subtitleOffsetSeconds,
+    intensiveListening: input.intensiveListening,
+    selectedLookup: input.selectedLookup,
+    studyBasket: input.studyBasket,
+  });
+}

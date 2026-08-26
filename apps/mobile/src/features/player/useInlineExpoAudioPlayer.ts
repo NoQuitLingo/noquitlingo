@@ -160,7 +160,12 @@ export function useInlineExpoAudioPlayer({
 
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
-      if (!soundRef.current) return;
+      if (!soundRef.current) return false;
+      const previousPositionMillis = Math.max(
+        0,
+        audioPositionSecondsRef.current * 1000,
+      );
+      const previousCommittedStatus = committedAudioStatusRef.current;
       const nextMillis = getInlineExpoAudioSeekTargetMillis({
         targetSeconds: seconds,
         audioDurationMillis: audioDurationMillisRef.current,
@@ -183,7 +188,11 @@ export function useInlineExpoAudioPlayer({
         await soundRef.current.seekTo(nextMillis / 1000);
       } catch (seekError) {
         optimisticSeekRef.current = null;
+        setAudioPositionMillis(previousPositionMillis);
+        audioPositionSecondsRef.current = previousPositionMillis / 1000;
+        committedAudioStatusRef.current = previousCommittedStatus;
         console.warn("[UnifiedPlayer] Failed to seek audio:", seekError);
+        return false;
       }
       if (reason === "manual") {
         onResetReplay();
@@ -196,6 +205,7 @@ export function useInlineExpoAudioPlayer({
           position_seconds: nextMillis / 1000,
         });
       }
+      return true;
     },
     [contentId, onResetReplay, sourceType],
   );
@@ -317,7 +327,7 @@ export function useInlineExpoAudioPlayer({
               Boolean(playbackOverride && now <= playbackOverride.until) ||
               Boolean(
                 optimisticSeekRef.current &&
-                  now <= optimisticSeekRef.current.until,
+                now <= optimisticSeekRef.current.until,
               );
             const nextIsBuffering = keepOptimisticControlState
               ? false
@@ -329,7 +339,8 @@ export function useInlineExpoAudioPlayer({
             let optimisticSeekPositionMillis: number | null = null;
             if (seekOverride) {
               const reachedSeekTarget =
-                Math.abs(nativePositionMillis - seekOverride.positionMillis) < 450;
+                Math.abs(nativePositionMillis - seekOverride.positionMillis) <
+                450;
               if (reachedSeekTarget || now > seekOverride.until) {
                 optimisticSeekRef.current = null;
               } else {

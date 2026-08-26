@@ -99,6 +99,59 @@ describe("createAnalyticsTracker", () => {
     tracker.dispose();
   });
 
+  it("sanitizes restored and newly queued analytics before persistence", async () => {
+    analyticsMocks.getItem.mockResolvedValue(
+      JSON.stringify([
+        {
+          ...eventPayload("reading"),
+          source: "mobile",
+          error_code: "Backend said private details",
+          event_version: 1,
+          client_event_id: "restored-1",
+          dedupe_key: "restored-1",
+          attributes: {
+            sentence_index: 2,
+            text: "private sentence",
+            provider_error: "private provider details",
+          },
+          occurred_at: "2026-06-30T00:00:00.000Z",
+        },
+      ]),
+    );
+    analyticsMocks.batchEvents.mockResolvedValue({
+      accepted: 2,
+      deduped: 0,
+      rejected: 0,
+      errors: [],
+    });
+    const tracker = createAnalyticsTracker();
+    tracker.trackEvent({
+      ...eventPayload("lookup"),
+      attributes: {
+        response: "got_it",
+        question: "private question",
+        providerMessage: "private backend details",
+      },
+    });
+
+    await tracker.flushNow();
+
+    expect(analyticsMocks.batchEvents).toHaveBeenCalledWith({
+      events: expect.arrayContaining([
+        expect.objectContaining({
+          client_event_id: "restored-1",
+          error_code: "unclassified_error",
+          attributes: { sentence_index: 2 },
+        }),
+        expect.objectContaining({
+          content_id: "lookup",
+          attributes: { response: "got_it" },
+        }),
+      ]),
+    });
+    tracker.dispose();
+  });
+
   it("backs off after auth failures instead of retrying every flush tick", async () => {
     const tracker = createAnalyticsTracker({
       authFailureBackoffMs: 60000,

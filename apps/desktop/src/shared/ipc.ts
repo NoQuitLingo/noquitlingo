@@ -1,44 +1,34 @@
+import type {
+  ActivityHubSnapshotV1,
+  ActivityNarrationItemV1,
+  ActivityProducerFrameV1,
+} from "@lumoralingo/shared/current-activity";
+import { CONTEXT_INSPECTOR_IPC_CHANNELS } from "./contextInspectorIpcChannels";
+import { MAIN_IPC_CHANNELS } from "./mainIpcChannels";
+
 export const IPC_CHANNELS = {
-  retryLoad: "desktop:retry-load",
-  writeRendererLog: "desktop:renderer-log",
-  openLogDir: "desktop:open-log-dir",
-  openExternal: "desktop:open-external",
-  getRuntimeInfo: "desktop:get-runtime-info",
-  profileStoreGetStatus: "desktop:profile-store:get-status",
-  localProfileGet: "desktop:local-profile:get",
-  localProfileEnsure: "desktop:local-profile:ensure",
-  upsertTask: "desktop:task-upsert",
-  removeTask: "desktop:task-remove",
-  listTasks: "desktop:task-list",
-  clearTasks: "desktop:task-clear",
-  openFileDialog: "desktop:open-file-dialog",
-  pickFileFromDialog: "desktop:pick-file-from-dialog",
-  saveFileToDialog: "desktop:save-file-to-dialog",
-  saveFileToPath: "desktop:save-file-to-path",
-  downloadPodcastEpisodeToPath: "desktop:podcast-download-to-path",
-  cancelPodcastEpisodeDownloadToPath: "desktop:podcast-download-cancel",
-  podcastDownloadProgress: "desktop:podcast-download-progress",
-  getSettingsSnapshot: "desktop:get-settings-snapshot",
-  patchSettingsSnapshot: "desktop:patch-settings-snapshot",
-  saveSettingsSnapshot: "desktop:save-settings-snapshot",
-  exportDiagnosticsBundle: "desktop:export-diagnostics-bundle",
-  openDirectoryDialog: "desktop:open-directory-dialog",
-  readClipboardText: "desktop:read-clipboard-text",
-  writeClipboardText: "desktop:write-clipboard-text",
-  showNotification: "desktop:show-notification",
-  getSystemPath: "desktop:get-system-path",
-  readTextFile: "desktop:read-text-file",
-  readBinaryFile: "desktop:read-binary-file",
-  createLocalMediaUrl: "desktop:create-local-media-url",
-  writeTextFile: "desktop:write-text-file",
-  deletePath: "desktop:delete-path",
-  pathExists: "desktop:path-exists",
-  statPath: "desktop:stat-path",
-  listDirectory: "desktop:list-directory",
-  windowMinimize: "desktop:window-minimize",
-  windowToggleMaximize: "desktop:window-toggle-maximize",
-  windowClose: "desktop:window-close",
+  ...MAIN_IPC_CHANNELS,
+  ...CONTEXT_INSPECTOR_IPC_CHANNELS,
 } as const;
+
+export type CurrentActivityInspectorStateV1 = ActivityHubSnapshotV1 & {
+  narration?: ActivityNarrationItemV1;
+};
+
+export type ContextInspectorPointerMode = "interactive" | "passthrough";
+
+export type ContextInspectorCursorPoint = { x: number; y: number };
+
+export type LumoraContextInspectorApi = {
+  getState: () => Promise<CurrentActivityInspectorStateV1>;
+  subscribe: (
+    listener: (state: CurrentActivityInspectorStateV1) => void,
+  ) => () => void;
+  setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  getCursorScreenPoint: () => Promise<ContextInspectorCursorPoint>;
+  ready: () => void;
+  close: () => void;
+};
 
 export type DesktopRendererLogLevel =
   | "log"
@@ -102,6 +92,7 @@ export type DesktopSettingsPatch = Record<string, unknown> & {
   localMergeRequired?: boolean;
   dictionaryArtifactDir?: string;
   providerSettings?: DesktopProviderSettingsPatch;
+  contextInspectorEnabled?: boolean;
 };
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
@@ -112,6 +103,7 @@ export type DesktopSettingsSnapshot = Record<string, unknown> & {
   localMergeRequired: boolean;
   dictionaryArtifactDir?: string;
   providerSettings?: DesktopProviderSettings;
+  contextInspectorEnabled: boolean;
 };
 
 export type RuntimeInfo = {
@@ -351,4 +343,9 @@ export type LumoraDesktopApi = {
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;
+  getActivityCaptureEnabled: () => Promise<boolean>;
+  publishActivityFrame: (frame: ActivityProducerFrameV1) => void;
+  subscribeActivityCaptureEnabled: (
+    listener: (enabled: boolean) => void,
+  ) => () => void;
 };

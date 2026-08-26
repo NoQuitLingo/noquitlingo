@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-  buildReviewAnswerAnalyticsEvent,
-  createFocusedSentenceLearningContextSurface,
+  buildReviewObservationAnalyticsEvent,
   resolveReviewSourceType,
   useCollocationLoader,
   useReviewQueue,
   type LookupOrigin,
-  type ReviewAnswerAcceptedEvent,
+  type ReviewQueueObservation,
 } from "@lumoralingo/shared";
 import { useWordExplainer } from "../hooks/useWordExplainer";
 import { useReviewActivityTracker } from "../hooks/useReviewActivityTracker";
@@ -23,7 +22,13 @@ import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
-import { useLearningContextSource } from "../utils/learningContext";
+import { useActivitySource } from "../utils/currentActivity";
+import {
+  createFocusedSentenceActivityContribution,
+  recordReviewObservationActivity,
+  reviewActivity,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../currentActivity/platform";
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
@@ -40,9 +45,18 @@ const ReviewQueue = () => {
   };
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
 
-  const onAnswerAccepted = useCallback((event: ReviewAnswerAcceptedEvent) => {
-    trackEvent(buildReviewAnswerAnalyticsEvent(event));
-  }, []);
+  const onReviewObservation = useCallback(
+    (observation: ReviewQueueObservation) => {
+      recordReviewObservationActivity(observation, "web:sentence-review");
+
+      const analyticsEvent = buildReviewObservationAnalyticsEvent(
+        observation,
+        "web",
+      );
+      if (analyticsEvent) trackEvent(analyticsEvent);
+    },
+    [],
+  );
 
   const {
     queue,
@@ -51,6 +65,7 @@ const ReviewQueue = () => {
     currentIndex,
     isSubmitting,
     isRandomMode,
+    reviewSessionId,
     selectedAction,
     submissionError,
     refreshQueue,
@@ -70,7 +85,9 @@ const ReviewQueue = () => {
     handleHelpResponse,
     handleSkipHelp,
     retryHelp,
-  } = useReviewQueue({ onAnswerAccepted });
+    recordAudioPlayed,
+    recordSessionExit,
+  } = useReviewQueue({ onObservation: onReviewObservation });
   const reviewActivityItem = useMemo(
     () =>
       currentItem
@@ -83,9 +100,10 @@ const ReviewQueue = () => {
               currentItem.source_type,
             ),
             sourceId: currentItem.source_id,
+            reviewSessionId,
           }
         : null,
-    [currentItem, isRandomMode],
+    [currentItem, isRandomMode, reviewSessionId],
   );
   const { recordInteraction: recordReviewInteraction } =
     useReviewActivityTracker({ item: reviewActivityItem });
@@ -110,6 +128,7 @@ const ReviewQueue = () => {
     isGeneratingImage,
     imagePrompt,
     generateImage,
+    recordLookupInteraction,
   } = useWordExplainer();
   const ttsSessionRef = useRef(new TtsPlaybackSession());
 
@@ -137,21 +156,36 @@ const ReviewQueue = () => {
     if (submissionError) addToast("操作失败，请重试", "error");
   }, [addToast, submissionError]);
 
-  const playAudio = useCallback((text: string) => {
-    if (!text) return;
-    void ttsSessionRef.current!.play(text).catch((error) => {
-      if (
-        error instanceof Error &&
-        (error.name === "NotAllowedError" || error.name === "AbortError")
-      )
-        return;
-      console.error("Failed to play Sentence Review audio:", error);
-    });
-  }, []);
+  const handleBack = useCallback(() => {
+    recordSessionExit();
+    navigateBackOr(navigate);
+  }, [navigate, recordSessionExit]);
+
+  const playAudio = useCallback(
+    (
+      text: string,
+      target: "sentence" | "lookup_term" = "sentence",
+      trigger: "explicit" | "auto" = "explicit",
+    ) => {
+      if (!text) return;
+      void ttsSessionRef
+        .current!.play(text)
+        .then(() => recordAudioPlayed(target, trigger))
+        .catch((error) => {
+          if (
+            error instanceof Error &&
+            (error.name === "NotAllowedError" || error.name === "AbortError")
+          )
+            return;
+          console.error("Failed to play Sentence Review audio:", error);
+        });
+    },
+    [recordAudioPlayed],
+  );
 
   useEffect(() => {
     if (settings.autoPronounce && currentItem?.sentence_text) {
-      playAudio(currentItem.sentence_text);
+      playAudio(currentItem.sentence_text, "sentence", "auto");
     }
   }, [
     currentItem?.id,
@@ -193,10 +227,20 @@ const ReviewQueue = () => {
   const handleWordClick = useCallback(
     async (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
       if (!word || !currentItem) return;
-      const persisted = await ensureForgotBeforeAnswerHelp();
+      const persisted = await ensureForgotBeforeAnswerHelp("lookup");
       if (!persisted) return;
-      if (settings.autoPronounce) playAudio(word);
+      if (settings.autoPronounce) playAudio(word, "lookup_term", "auto");
       const resourceId = currentItem.source_id || String(currentItem.id);
+      reviewActivity.lookupOpened({
+        sourceId: "web:sentence-review",
+        resource: {
+          type: "review_set",
+          id: resourceId,
+        },
+        reviewItemId: currentItem.id,
+        sentence,
+        term: word,
+      });
       openLookup({
         text: word,
         sentence,
@@ -222,12 +266,12 @@ const ReviewQueue = () => {
     ],
   );
 
-  const reviewLearningContextSurface = useMemo(
+  const reviewActivityContribution = useMemo(
     () =>
       currentItem?.sentence_text
-        ? createFocusedSentenceLearningContextSurface({
+        ? createFocusedSentenceActivityContribution({
             id: "web:sentence-review",
-            platform: "web",
+            platform: getActivityPlatform(),
             kind: "review",
             title: "Sentence Review",
             priority: 50,
@@ -238,6 +282,26 @@ const ReviewQueue = () => {
             },
             sentences: [{ index: 0, text: currentItem.sentence_text }],
             currentSentenceIndex: 0,
+            session: {
+              id: reviewSessionId,
+              current: currentIndex + 1,
+              total: queue.length,
+              mode: isRandomMode ? "random" : "due",
+            },
+            review: {
+              phase: showHelpPanel
+                ? "assistance"
+                : selectedAction
+                  ? "answered"
+                  : "answering",
+              selectedAction: selectedAction || undefined,
+              contextVisible: showContext,
+            },
+            help: {
+              active: showHelpPanel,
+              stage: helpStage || undefined,
+              loading: isLoadingHelp,
+            },
             selectedLookup: inspectedWord
               ? {
                   term: inspectedWord,
@@ -248,17 +312,29 @@ const ReviewQueue = () => {
               : undefined,
           })
         : null,
-    [currentItem, inspectedWord],
+    [
+      currentIndex,
+      currentItem,
+      helpStage,
+      inspectedWord,
+      isLoadingHelp,
+      isRandomMode,
+      queue.length,
+      reviewSessionId,
+      selectedAction,
+      showContext,
+      showHelpPanel,
+    ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:sentence-review",
-    reviewLearningContextSurface
+    reviewActivityContribution
       ? {
-          surface: reviewLearningContextSurface,
+          contribution: reviewActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${currentItem?.id || ""}:${inspectedWord || ""}`,
+          signature: `${currentItem?.id || ""}:${currentIndex}:${queue.length}:${isRandomMode ? "random" : "due"}:${inspectedWord || ""}:${showHelpPanel}:${helpStage || ""}:${isLoadingHelp}:${showContext}:${isSubmitting}:${selectedAction || ""}`,
         }
       : null,
   );
@@ -290,7 +366,7 @@ const ReviewQueue = () => {
         isLoadingHelp={isLoadingHelp}
         isSubmitting={isSubmitting}
         selectedAction={selectedAction}
-        onBack={() => navigateBackOr(navigate)}
+        onBack={handleBack}
         onPlayAudio={playAudio}
         onToggleContext={toggleContext}
         onRefreshQueue={refreshQueue}
@@ -310,7 +386,8 @@ const ReviewQueue = () => {
           inspectorData={inspectorData}
           isInspecting={isInspecting}
           onClose={closeInspector}
-          onPlayAudio={playAudio}
+          onPlayAudio={(text) => playAudio(text, "lookup_term", "explicit")}
+          onLookupInteraction={recordLookupInteraction}
           onUserActivity={recordReviewInteraction}
           onMarkAsKnown={() => {}}
           showVocabularyActions={false}

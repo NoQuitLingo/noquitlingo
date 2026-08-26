@@ -1,13 +1,13 @@
 import type { components } from "@lumoralingo/api";
-import type { LearningContextSceneKind } from "../learningContext";
+import type { ActivitySceneKind } from "../currentActivity";
 
-export type ContextualLookupSceneKind = LearningContextSceneKind;
+export type ContextualLookupSceneKind = ActivitySceneKind;
 
 export interface ContextualLookupSourceInput {
   sourceType?: string;
   /** Current locator/source id. */
   sourceId?: string | null;
-  /** Stable resource id shared with the active LearningContext surface. */
+  /** Stable resource id shared with the primary Current Activity. */
   resourceId?: string | null;
   sourceTitle?: string | null;
   chapterTitle?: string | null;

@@ -37,6 +37,58 @@ describe("ReviewQueueSurface lookup interactions", () => {
     vi.unstubAllGlobals();
   });
 
+  it("routes each review control through its semantic handler", async () => {
+    const user = userEvent.setup();
+    const props = createProps();
+    const currentItem = {
+      id: 7,
+      source_id: "epub:book:0",
+      sentence_text: "A difficult sentence.",
+      highlighted_items: ["difficult"],
+      difficulty_type: "vocabulary",
+      is_first_review: false,
+    };
+    const view = render(
+      <ReviewQueueSurface {...props} currentItem={currentItem} />,
+    );
+
+    await user.click(screen.getByTitle("Play Audio"));
+    expect(props.onPlayAudio).toHaveBeenCalledWith("A difficult sentence.");
+    await user.click(screen.getByRole("button", { name: "Context" }));
+    expect(props.onToggleContext).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Forgot" }));
+    expect(props.onForgot).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Remembered" }));
+    expect(props.onAction).toHaveBeenCalledWith("remembered");
+
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        selectedAction="remembered"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+    expect(props.onNext.mock.calls[0]).toEqual([]);
+
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        showHelpPanel
+        helpStage={2}
+        helpContent="A simpler explanation."
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+    expect(props.onHelpResponse).toHaveBeenCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "Still Unclear" }));
+    expect(props.onHelpResponse).toHaveBeenCalledWith(false);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(props.onSkipHelp).toHaveBeenCalledTimes(1);
+  });
+
   it("allows review targets and detected collocations without making ordinary words queryable", async () => {
     const user = userEvent.setup();
     const props = createProps();

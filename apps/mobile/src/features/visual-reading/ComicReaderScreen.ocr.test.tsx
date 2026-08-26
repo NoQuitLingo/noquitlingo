@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet } from "react-native";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -12,6 +13,7 @@ import { renderWithProviders } from "../../test/renderWithProviders";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
+const activityProbe = createCurrentActivityTestProbe();
 const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn().mockResolvedValue(null),
   setItem: vi.fn().mockResolvedValue(undefined),
@@ -127,7 +129,7 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  createVisualTextRegionLearningContextSurface: vi.fn((surface) => surface),
+  createVisualTextRegionActivityContribution: vi.fn((surface) => surface),
   notifyContentProgressChanged: vi.fn(),
 }));
 
@@ -272,6 +274,7 @@ describe("ComicReaderScreen OCR", () => {
   };
 
   beforeEach(() => {
+    activityProbe.clear();
     highlightStateMocks.studyWordSet = new Set();
     highlightStateMocks.studyPhraseSet = new Set();
     highlightStateMocks.wordbookWordSet = new Set();
@@ -469,6 +472,16 @@ describe("ComicReaderScreen OCR", () => {
         contextWindow: [{ text: "Hello from OCR" }],
         lookupOrigin: undefined,
       });
+      expect(activityProbe.getContext().recent).toContainEqual(
+        expect.objectContaining({
+          type: "comic.lookup_opened.v1",
+          domain: "comic",
+          payload: expect.objectContaining({
+            term: "Hello",
+            pageIndex: 0,
+          }),
+        }),
+      );
       expect(
         comicReaderMocks.DictionaryModal.mock.calls.some(([props]) => {
           return (

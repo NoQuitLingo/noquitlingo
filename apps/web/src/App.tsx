@@ -6,6 +6,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
+import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import {
@@ -55,8 +56,11 @@ const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 import { PodcastProvider } from "./context/PodcastContext";
 
 import PlayerBar from "./components/podcast/PlayerBar";
-import { buildRouteLearningContextSurface } from "./learningContext/buildRouteLearningContextSurface";
-import { useLearningContextSource } from "./utils/learningContext";
+import { buildRouteActivityContribution } from "./currentActivity/buildRouteActivityContribution";
+import { resolveProductActivityJourney } from "./currentActivity/productActivityJourney";
+import { resolveDesktopRuntimeActivity } from "./currentActivity/desktopRuntimeActivity";
+import { useDetailedActivitySource } from "./currentActivity/useDetailedActivitySource";
+import { useActivitySource } from "./utils/currentActivity";
 const PodcastLibraryView = lazy(
   () => import("./views/podcast/PodcastLibraryView"),
 );
@@ -268,7 +272,10 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-        <Route path="/review-queue" element={<Navigate to="/review/sentences" replace />} />
+        <Route
+          path="/review-queue"
+          element={<Navigate to="/review/sentences" replace />}
+        />
         <Route
           path="/debug"
           element={
@@ -469,11 +476,11 @@ function AppRoutes() {
   );
 }
 
-function RouteLearningContextBridge() {
+function RouteActivityBridge() {
   const location = useLocation();
-  const surface = useMemo(
+  const contribution = useMemo(
     () =>
-      buildRouteLearningContextSurface({
+      buildRouteActivityContribution({
         pathname: location.pathname,
         search: location.search,
       }),
@@ -484,12 +491,37 @@ function RouteLearningContextBridge() {
     [location.pathname, location.search],
   );
 
-  useLearningContextSource("web:route", {
-    surface,
+  useActivitySource("web:route", {
+    contribution,
     role: "ambient",
     attention: "visible",
     signature,
   });
+
+  return null;
+}
+
+function ProductActivityJourneyBridge() {
+  const location = useLocation();
+  const journey = useMemo(
+    () => resolveProductActivityJourney(location.pathname, location.search),
+    [location.pathname, location.search],
+  );
+
+  useActivitySource(
+    "web:product-journey",
+    journey
+      ? {
+          contribution: journey.contribution,
+          // A journey source is the fallback for routes without a domain
+          // producer. When a detailed producer is expected it remains visible
+          // for coverage checks, but must never displace that producer.
+          role: journey.definition.detailSourceId ? "ambient" : "primary",
+          attention: "visible",
+          signature: journey.signature,
+        }
+      : null,
+  );
 
   return null;
 }
@@ -504,6 +536,22 @@ function RuntimeLoadingState() {
 
 function DesktopRuntimeGate({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
+  const runtimeContext = useMemo(
+    () =>
+      resolveDesktopRuntimeActivity({
+        isDesktop: desktopRuntime.isDesktop,
+        loading: desktopRuntime.loading,
+        runtimeMode: desktopRuntime.desktopRuntimeMode,
+        cloudChoiceAvailable: desktopRuntime.cloudChoiceAvailable,
+      }),
+    [
+      desktopRuntime.cloudChoiceAvailable,
+      desktopRuntime.desktopRuntimeMode,
+      desktopRuntime.isDesktop,
+      desktopRuntime.loading,
+    ],
+  );
+  useDetailedActivitySource(runtimeContext);
 
   if (desktopRuntime.loading) {
     return <RuntimeLoadingState />;
@@ -521,9 +569,14 @@ function DesktopRuntimeGate({ children }: { children: ReactNode }) {
 
 function RuntimeScopedApp() {
   const desktopRuntime = useDesktopRuntime();
+  useSemanticBackgroundActivitySources(
+    desktopRuntime.isDesktop ? "desktop" : "web",
+    "web",
+  );
   const routeContent = (
     <>
-      <RouteLearningContextBridge />
+      <RouteActivityBridge />
+      <ProductActivityJourneyBridge />
       <AppRoutes />
     </>
   );

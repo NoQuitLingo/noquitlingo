@@ -225,13 +225,18 @@ describe("usePodcastMutations", () => {
     );
     expect(setQueryDataMock.mock.calls[0]?.[1]([])).toEqual([subscribedFeed]);
 
-    expect(unsubscribeOptions.onSuccess({ success: true }, 7)).toBe(
-      invalidation,
-    );
-    expect(setQueryDataMock.mock.calls[1]?.[1]([
-      subscribedFeed,
-      { id: 8, title: "Keep", rss_url: "https://example.com/keep.xml" },
-    ])).toEqual([
+    expect(
+      unsubscribeOptions.onSuccess(
+        { success: true },
+        { id: 7, title: "Daily Demo" },
+      ),
+    ).toBe(invalidation);
+    expect(
+      setQueryDataMock.mock.calls[1]?.[1]([
+        subscribedFeed,
+        { id: 8, title: "Keep", rss_url: "https://example.com/keep.xml" },
+      ]),
+    ).toEqual([
       { id: 8, title: "Keep", rss_url: "https://example.com/keep.xml" },
     ]);
   });
@@ -245,8 +250,18 @@ describe("usePodcastMutations", () => {
     const addFavoriteOptions = useMutationMock.mock.calls[2]?.[0];
     const removeFavoriteOptions = useMutationMock.mock.calls[3]?.[0];
 
-    expect(addFavoriteOptions.onSuccess()).toBe(invalidation);
-    expect(removeFavoriteOptions.onSuccess()).toBe(invalidation);
+    expect(
+      addFavoriteOptions.onSuccess(undefined, {
+        id: 42,
+        title: "Favorite episode",
+      }),
+    ).toBe(invalidation);
+    expect(
+      removeFavoriteOptions.onSuccess(undefined, {
+        id: 42,
+        title: "Favorite episode",
+      }),
+    ).toBe(invalidation);
     expect(invalidateQueriesMock).toHaveBeenNthCalledWith(1, {
       queryKey: ["podcast", "mobile-account-a", "favorites"],
     });

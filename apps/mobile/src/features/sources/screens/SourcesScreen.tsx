@@ -23,6 +23,12 @@ import {
   sourcesApi,
 } from "@lumoralingo/api";
 import { useSourceShelfSearch } from "@lumoralingo/shared";
+import {
+  libraryActivity,
+  useActivitySource,
+  type ActivityContributionV1,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
 import { useCurrentUser } from "@lumoralingo/store";
 import { Image } from "expo-image";
 import {
@@ -37,6 +43,7 @@ import {
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
@@ -75,6 +82,31 @@ import {
 } from "./SourcesScreenParts";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
+
+function toLibraryItemActivityResource(
+  item: SourceShelfItem,
+  mode?: string,
+): ActivityResourceRef {
+  const normalizedMode = (
+    mode ||
+    item.item_type ||
+    "library_item"
+  ).toLowerCase();
+  const type = normalizedMode.includes("pdf")
+    ? "pdf"
+    : normalizedMode.includes("comic") || normalizedMode.includes("visual")
+      ? "comic"
+      : normalizedMode.includes("audio")
+        ? "audiobook"
+        : normalizedMode.includes("reading") || normalizedMode.includes("epub")
+          ? "article"
+          : "library_item";
+  return {
+    type,
+    id: item.item_id,
+    title: item.title,
+  };
+}
 
 type SourcesShelfSessionState = {
   accountScopeKey: string;
@@ -937,6 +969,56 @@ export function SourcesScreen({
           null),
     [filteredItems, selectedItemId],
   );
+  const libraryActivityContribution =
+    useMemo<ActivityContributionV1 | null>(() => {
+      if (!activeSource) return null;
+      const resource = selectedItem
+        ? toLibraryItemActivityResource(selectedItem)
+        : {
+            type: "library_source",
+            id: activeSource.source_id,
+            title: activeSource.title,
+          };
+      return {
+        id: "mobile:source-library",
+        platform: "mobile",
+        domain: "library",
+        activity: selectedItem ? "viewing_library_item" : "browsing_library",
+        title: selectedItem?.title || activeSource.title || "Library",
+        priority: 40,
+        updatedAt: new Date().toISOString(),
+        resource,
+        state: {
+          type: "generic",
+          kind: "source_library",
+          data: {
+            sourceType: activeSource.source_type,
+            itemCount: filteredItems.length,
+            collection: activeCollection?.label,
+            searchActive: shelfSearch.data.isActive,
+            selectedItem: Boolean(selectedItem),
+          },
+        },
+      };
+    }, [
+      activeCollection?.label,
+      activeSource,
+      filteredItems.length,
+      selectedItem,
+      shelfSearch.data.isActive,
+    ]);
+
+  useActivitySource(
+    "mobile:source-library",
+    isSourceScreenFocused && libraryActivityContribution
+      ? {
+          contribution: libraryActivityContribution,
+          role: "primary",
+          attention: "focused",
+          signature: `${activeSource?.source_id || ""}:${activeCollection?.key || ""}:${selectedItem?.item_id || ""}:${shelfSearch.data.isActive ? "search" : "shelf"}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     if (shelfSearch.data.error) {
@@ -1174,7 +1256,7 @@ export function SourcesScreen({
     setRefreshing(true);
     setMessage(null);
     try {
-      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
+      await refreshMobileLibraryIndex({ scope: "reading", wait: false });
       setIndexRefreshPollUntil(
         Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
       );
@@ -1216,11 +1298,24 @@ export function SourcesScreen({
           attributes: { target_path: targetPath },
         });
         router.push(targetPath as never);
+        libraryActivity.itemOpened({
+          sourceId: "mobile:source-library",
+          resource: toLibraryItemActivityResource(
+            item,
+            isPdfItem ? "pdf" : "comic",
+          ),
+          librarySource: {
+            id: activeSource.source_id,
+            title: activeSource.title,
+            type: activeSource.source_type,
+          },
+          mode: isPdfItem ? "pdf" : "visual-reading",
+        });
         return;
       }
       setSelectedItemId(item.item_db_id);
     },
-    [activeSource?.source_type, router],
+    [activeSource, router],
   );
 
   const openItem = useCallback(
@@ -1237,6 +1332,18 @@ export function SourcesScreen({
           attributes: { target_path: targetPath },
         });
         router.push(targetPath as never);
+        libraryActivity.itemOpened({
+          sourceId: "mobile:source-library",
+          resource: toLibraryItemActivityResource(item, "pdf"),
+          librarySource: activeSource
+            ? {
+                id: activeSource.source_id,
+                title: activeSource.title,
+                type: activeSource.source_type,
+              }
+            : undefined,
+          mode: "reading",
+        });
         return;
       }
       try {
@@ -1251,6 +1358,18 @@ export function SourcesScreen({
           attributes: { target_path: targetPath },
         });
         router.push(targetPath as never);
+        libraryActivity.itemOpened({
+          sourceId: "mobile:source-library",
+          resource: toLibraryItemActivityResource(item, mode),
+          librarySource: activeSource
+            ? {
+                id: activeSource.source_id,
+                title: activeSource.title,
+                type: activeSource.source_type,
+              }
+            : undefined,
+          mode,
+        });
       } catch (error) {
         trackEvent({
           event_name: "sources_open_item_failed",
@@ -1265,7 +1384,7 @@ export function SourcesScreen({
         );
       }
     },
-    [router],
+    [activeSource, router],
   );
 
   const pageContentContainerStyle = {

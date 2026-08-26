@@ -226,4 +226,60 @@ describe("AudioPlayerUI controls", () => {
       container.querySelector("[data-audio-loop-status]"),
     ).not.toHaveTextContent("SEGMENT");
   });
+
+  it("attributes learner-initiated rewinds to the target segment and waits for an actual loop replay", () => {
+    const onAudioSegmentReplay = vi.fn();
+    const replaySegment = {
+      index: 0,
+      text: "Listen to this line again.",
+      sentences: ["Listen to this line again."],
+      startTime: 4,
+      endTime: 8,
+    };
+    const currentSegment = {
+      index: 1,
+      text: "The current line.",
+      sentences: ["The current line."],
+      startTime: 30,
+      endTime: 40,
+    };
+
+    render(
+      <AudioPlayerUI
+        bundle={{
+          id: "audiobook-replay-context",
+          source_type: "audiobook",
+          title: "Replay context",
+          blocks: [],
+        }}
+        segments={[replaySegment, currentSegment]}
+        state={{
+          ...state,
+          currentTime: 35,
+          activeSegmentIndex: 1,
+          loopStart: null,
+          loopEnd: null,
+        }}
+        actions={actions}
+        hideTranscript
+        onAudioSegmentReplay={onAudioSegmentReplay}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle("Jump backward 30s"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /loop current subtitle segment/i,
+      }),
+    );
+
+    expect(onAudioSegmentReplay).toHaveBeenCalledOnce();
+    expect(onAudioSegmentReplay).toHaveBeenCalledWith({
+      segmentIndex: 0,
+      startSec: 4,
+      endSec: 8,
+      trigger: "seek",
+      triggerDetail: "rewind_30_seconds",
+    });
+  });
 });

@@ -2,7 +2,7 @@ import { apiGet } from "@lumoralingo/api";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Beaker, BookOpen, ChevronLeft, Mic, Zap } from "lucide-react-native";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -17,8 +17,19 @@ import { trackEvent } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
-import type { RealtimeConversationConnectionState } from "../../../services/voice/RealtimeConversationClient";
-import MobileRealtimeConversationPanel from "../components/MobileRealtimeConversationPanel";
+import type {
+  ConversationTranscriptEvent,
+  RealtimeConversationConnectionState,
+} from "../../../services/voice/RealtimeConversationClient";
+import {
+  voicePracticeActivity,
+  type ActivityContributionV1,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
+import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
+import MobileRealtimeConversationPanel, {
+  type ConversationPhase,
+} from "../components/MobileRealtimeConversationPanel";
 
 type VoicePracticeMode = "scenario" | "reading";
 
@@ -45,6 +56,8 @@ export default function VoiceScreen() {
   const router = useRouter();
   const [connectionState, setConnectionState] =
     useState<RealtimeConversationConnectionState>("disconnected");
+  const [conversationPhase, setConversationPhase] =
+    useState<ConversationPhase>("idle");
   const [practiceMode, setPracticeMode] =
     useState<VoicePracticeMode>("scenario");
   const [topic, setTopic] = useState("daily life");
@@ -89,6 +102,73 @@ export default function VoiceScreen() {
     practiceMode === "reading"
       ? (selectedReadingItem?.title ?? "Reading-linked practice")
       : `${topic} · ${tense}`;
+  const voiceActivityResource = useMemo<ActivityResourceRef>(
+    () => ({
+      type: "voice_practice",
+      id:
+        practiceMode === "reading"
+          ? selectedReadingItem?.source_id || "reading-linked"
+          : `scenario:${topic}`,
+      title: contextTitle,
+      sourceId: selectedReadingItem?.source_id,
+      sourceTitle: selectedReadingItem?.title,
+    }),
+    [contextTitle, practiceMode, selectedReadingItem, topic],
+  );
+  const voiceActivityContribution = useMemo<ActivityContributionV1>(
+    () => ({
+      id: "mobile:voice-practice",
+      platform: "mobile",
+      domain: "voice",
+      activity: connected ? "practicing_voice" : "preparing_voice_practice",
+      title: "Voice Practice",
+      priority: 50,
+      updatedAt: new Date().toISOString(),
+      resource: voiceActivityResource,
+      state: {
+        type: "generic",
+        kind: "voice_practice",
+        data: {
+          mode: practiceMode,
+          connectionState,
+          phase: conversationPhase,
+          topic: practiceMode === "scenario" ? topic : undefined,
+          tense: practiceMode === "scenario" ? tense : undefined,
+        },
+      },
+    }),
+    [
+      connected,
+      connectionState,
+      conversationPhase,
+      practiceMode,
+      tense,
+      topic,
+      voiceActivityResource,
+    ],
+  );
+
+  useFocusedActivitySource("mobile:voice-practice", {
+    contribution: voiceActivityContribution,
+    role: "primary",
+    attention: connected ? "focused" : "visible",
+    signature: `${practiceMode}:${voiceActivityResource.id}:${connectionState}:${conversationPhase}:${topic}:${tense}`,
+  });
+
+  const handleConversationTranscript = useCallback(
+    (event: ConversationTranscriptEvent) => {
+      if (event.type !== "transcript.done" || event.role !== "user") return;
+      voicePracticeActivity.responseRecorded({
+        sourceId: "mobile:voice-practice",
+        resource: voiceActivityResource,
+        intention:
+          practiceMode === "reading" ? "reading_linked" : `scenario:${topic}`,
+        step: "conversation_turn",
+        id: `mobile:voice-practice:${event.transcript_id}`,
+      });
+    },
+    [practiceMode, topic, voiceActivityResource],
+  );
 
   const trackSessionStart = (profileId: string) => {
     const isReadingMode = practiceMode === "reading" && selectedReadingItem;
@@ -234,7 +314,9 @@ export default function VoiceScreen() {
             caption="Continuous conversation · live transcripts · natural barge-in"
             initialInstruction={systemInstruction}
             onConnectionStateChange={setConnectionState}
+            onPhaseChange={setConversationPhase}
             onSessionStarted={trackSessionStart}
+            onTranscript={handleConversationTranscript}
             showInstruction={false}
             startLabel={
               practiceMode === "reading" ? "Start reading practice" : "Connect"

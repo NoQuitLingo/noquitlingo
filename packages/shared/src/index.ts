@@ -1,6 +1,8 @@
 // Utils
 export * from "./utils/formatSeconds";
 export * from "./utils/reviewActivityTracker";
+export * from "./utils/lookupObservation";
+export * from "./utils/analyticsPrivacy";
 export * from "./utils/groupEpubContinueItems";
 export * from "./utils/sseParser";
 export * from "./utils/collocationHighlight";
@@ -31,7 +33,6 @@ export * from "./utils/highlightState";
 export * from "./utils/readingLookup";
 export * from "./preferences/syncedPreferences";
 export * from "./language/learningLanguage";
-export * from "./learningContext";
 export * from "./contextualLookup";
 
 // Platform adapter

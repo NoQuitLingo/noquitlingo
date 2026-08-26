@@ -1,0 +1,260 @@
+import { BrowserWindow, screen, type Display, type Rectangle } from "electron";
+import type {
+  ContextInspectorPointerMode,
+  CurrentActivityInspectorStateV1,
+} from "../shared/ipc";
+import { IPC_CHANNELS } from "../shared/ipc";
+import { desktopColorTokens } from "./designTokens";
+import {
+  resolveContextInspectorHtmlPath,
+  resolveContextInspectorPreloadPath,
+} from "./paths";
+
+export interface ContextInspectorWindowControllerOptions {
+  getMainWindow: () => BrowserWindow | null;
+  getState: () => CurrentActivityInspectorStateV1;
+  subscribeState: (
+    listener: (state: CurrentActivityInspectorStateV1) => void,
+  ) => () => void;
+  logDesktop: (message: string) => void;
+}
+
+export interface ContextInspectorWindowController {
+  create: () => BrowserWindow;
+  show: () => BrowserWindow;
+  destroy: () => void;
+  hide: () => void;
+  getWindow: () => BrowserWindow | null;
+  setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  markRendererReady: () => void;
+  reposition: () => void;
+  dispose: () => void;
+}
+
+function getTargetDisplay(mainWindow: BrowserWindow | null): Display {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return screen.getDisplayMatching(mainWindow.getBounds());
+  }
+  return screen.getPrimaryDisplay();
+}
+
+function boundsEqual(left: Rectangle, right: Rectangle): boolean {
+  return (
+    left.x === right.x &&
+    left.y === right.y &&
+    left.width === right.width &&
+    left.height === right.height
+  );
+}
+
+export function createContextInspectorWindowController({
+  getMainWindow,
+  getState,
+  subscribeState,
+  logDesktop,
+}: ContextInspectorWindowControllerOptions): ContextInspectorWindowController {
+  let inspectorWindow: BrowserWindow | null = null;
+  let attachedMainWindow: BrowserWindow | null = null;
+  let displayListenersAttached = false;
+  let rendererReady = false;
+  let nativeReadyToShow = false;
+  let showRequested = false;
+
+  const reposition = () => {
+    const win = inspectorWindow;
+    if (!win || win.isDestroyed()) return;
+    const nextBounds = getTargetDisplay(getMainWindow()).workArea;
+    if (!boundsEqual(win.getBounds(), nextBounds)) {
+      win.setBounds(nextBounds);
+    }
+  };
+
+  const onDisplayChanged = () => reposition();
+
+  const attachDisplayListeners = () => {
+    if (displayListenersAttached) return;
+    screen.on("display-added", onDisplayChanged);
+    screen.on("display-removed", onDisplayChanged);
+    screen.on("display-metrics-changed", onDisplayChanged);
+    displayListenersAttached = true;
+  };
+
+  const detachDisplayListeners = () => {
+    if (!displayListenersAttached) return;
+    screen.removeListener("display-added", onDisplayChanged);
+    screen.removeListener("display-removed", onDisplayChanged);
+    screen.removeListener("display-metrics-changed", onDisplayChanged);
+    displayListenersAttached = false;
+  };
+
+  const detachMainWindowListeners = () => {
+    if (attachedMainWindow && !attachedMainWindow.isDestroyed()) {
+      attachedMainWindow.removeListener("move", reposition);
+      attachedMainWindow.removeListener("resize", reposition);
+    }
+    attachedMainWindow = null;
+  };
+
+  const attachMainWindowListeners = () => {
+    const nextMainWindow = getMainWindow();
+    if (attachedMainWindow === nextMainWindow) return;
+    detachMainWindowListeners();
+    attachedMainWindow = nextMainWindow;
+    if (attachedMainWindow && !attachedMainWindow.isDestroyed()) {
+      attachedMainWindow.on("move", reposition);
+      attachedMainWindow.on("resize", reposition);
+    }
+  };
+
+  const showIfReady = () => {
+    const win = inspectorWindow;
+    if (
+      showRequested &&
+      rendererReady &&
+      nativeReadyToShow &&
+      win &&
+      !win.isDestroyed() &&
+      !win.isVisible()
+    ) {
+      win.showInactive();
+    }
+  };
+
+  const markRendererReady = () => {
+    rendererReady = true;
+    showIfReady();
+  };
+
+  const unsubscribeState = subscribeState((state) => {
+    if (!inspectorWindow || inspectorWindow.isDestroyed()) return;
+    inspectorWindow.webContents.send(
+      IPC_CHANNELS.contextInspectorStateChanged,
+      state,
+    );
+  });
+
+  const create = (): BrowserWindow => {
+    showRequested = true;
+    if (inspectorWindow && !inspectorWindow.isDestroyed()) {
+      attachMainWindowListeners();
+      reposition();
+      showIfReady();
+      if (!inspectorWindow.webContents.isLoading()) {
+        inspectorWindow.webContents.send(
+          IPC_CHANNELS.contextInspectorStateChanged,
+          getState(),
+        );
+      }
+      return inspectorWindow;
+    }
+
+    rendererReady = false;
+    nativeReadyToShow = false;
+    const initialBounds = getTargetDisplay(getMainWindow()).workArea;
+    const win = new BrowserWindow({
+      ...initialBounds,
+      frame: false,
+      transparent: true,
+      backgroundColor: desktopColorTokens.transparentWindowBackground,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      show: false,
+      hasShadow: false,
+      webPreferences: {
+        preload: resolveContextInspectorPreloadPath(),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    inspectorWindow = win;
+    win.setAlwaysOnTop(true, "floating");
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (event) => event.preventDefault());
+    win.webContents.on("did-start-loading", () => {
+      rendererReady = false;
+      if (!win.isDestroyed() && win.isVisible()) win.hide();
+    });
+    win.webContents.on("did-finish-load", () => {
+      if (!win.isDestroyed()) {
+        win.webContents.send(
+          IPC_CHANNELS.contextInspectorStateChanged,
+          getState(),
+        );
+      }
+    });
+    win.webContents.on("render-process-gone", (_event, details) => {
+      logDesktop(
+        `Context Inspector renderer exited reason=${details.reason} exitCode=${details.exitCode}`,
+      );
+    });
+    win.on("ready-to-show", () => {
+      nativeReadyToShow = true;
+      showIfReady();
+    });
+    win.on("closed", () => {
+      if (inspectorWindow === win) {
+        inspectorWindow = null;
+        rendererReady = false;
+        nativeReadyToShow = false;
+        showRequested = false;
+        detachDisplayListeners();
+        detachMainWindowListeners();
+      }
+    });
+
+    attachDisplayListeners();
+    attachMainWindowListeners();
+    void win.loadFile(resolveContextInspectorHtmlPath());
+    return win;
+  };
+
+  const destroy = () => {
+    if (inspectorWindow && !inspectorWindow.isDestroyed()) {
+      inspectorWindow.destroy();
+    }
+    inspectorWindow = null;
+    rendererReady = false;
+    nativeReadyToShow = false;
+    showRequested = false;
+    detachDisplayListeners();
+    detachMainWindowListeners();
+  };
+
+  return {
+    create,
+    show: create,
+    destroy,
+    hide() {
+      showRequested = false;
+      if (inspectorWindow && !inspectorWindow.isDestroyed()) {
+        inspectorWindow.hide();
+      }
+    },
+    getWindow: () =>
+      inspectorWindow && !inspectorWindow.isDestroyed()
+        ? inspectorWindow
+        : null,
+    setPointerMode(mode) {
+      const win = inspectorWindow;
+      if (!win || win.isDestroyed()) return;
+      if (mode === "interactive") {
+        win.setIgnoreMouseEvents(false);
+      } else {
+        win.setIgnoreMouseEvents(true, { forward: true });
+      }
+    },
+    markRendererReady,
+    reposition,
+    dispose() {
+      destroy();
+      unsubscribeState();
+    },
+  };
+}

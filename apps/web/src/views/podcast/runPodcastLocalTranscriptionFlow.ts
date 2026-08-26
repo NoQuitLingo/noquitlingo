@@ -1,4 +1,10 @@
 import {
+  podcastTaskActivity,
+  type ActivityPlatform,
+  type ActivityResourceRef,
+} from "@lumoralingo/shared/current-activity";
+import { getActivityPlatform } from "../../currentActivity/platform";
+import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
 } from "../../utils/desktopBridge";
@@ -85,6 +91,13 @@ interface RunPodcastLocalTranscriptionFlowInput {
   }) => Promise<unknown>;
   onStage?: (stage: PodcastLocalTranscriptionStage) => void;
   transcriptionRemoteUrl?: string;
+  activity?: {
+    sourceId?: string;
+    platform?: ActivityPlatform;
+    resource?: ActivityResourceRef;
+    episodeTitle?: string;
+    operation?: "transcribe" | "retranscribe";
+  };
 }
 
 interface DesktopLocalTranscriptionContext {
@@ -350,6 +363,21 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
       }
 
       resumingLocalAsrJobIds.add(resumeKey);
+      const activityRef = {
+        taskId: `podcast-transcription:${record.podcastJobId}`,
+        platform: getActivityPlatform(),
+        sourceId: "web:podcast-transcription-resume",
+        resource: {
+          type: "podcast_episode" as const,
+          id: String(episodeId),
+        },
+      };
+      podcastTaskActivity.transcriptionStarted({
+        ...activityRef,
+        operation: "transcribe",
+        executor: "desktop_local",
+        stage: localAsrJobId ? "transcribing" : "queued",
+      });
       try {
         const result =
           localAsrJobId && runtimeOrigin
@@ -376,6 +404,11 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
             repair: result.playbackAudioRepair,
           });
         }
+        podcastTaskActivity.transcriptionStage({
+          ...activityRef,
+          operation: "transcribe",
+          stage: "saving",
+        });
         await persistTranscriptionResult({
           episodeId,
           jobId: record.podcastJobId,
@@ -383,6 +416,7 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
           segments: result.segments,
         });
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
+        podcastTaskActivity.transcriptionCompleted(activityRef);
         onCompleted?.(episodeId);
       } catch (error) {
         await reportDesktopLocalTranscriptionFailure(
@@ -390,6 +424,13 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
           error,
         );
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
+        podcastTaskActivity.transcriptionFailed({
+          ...activityRef,
+          errorCode:
+            error instanceof PodcastLocalTranscriptionError
+              ? error.code
+              : "transcription_failed",
+        });
         onFailed?.(episodeId, error);
       } finally {
         resumingLocalAsrJobIds.delete(resumeKey);
@@ -408,15 +449,45 @@ export async function runPodcastLocalTranscriptionFlow({
   saveTranscriptionResult: persistTranscriptionResult = saveTranscriptionResult,
   onStage,
   transcriptionRemoteUrl,
+  activity,
 }: RunPodcastLocalTranscriptionFlowInput): Promise<PodcastLocalTranscriptionResult> {
-  await assertPodcastLocalTranscriptionCanPersist(persistTranscriptionResult);
+  const activityRef = activity
+    ? {
+        taskId: `podcast-transcription:${jobId || episodeId}:${Date.now()}`,
+        platform: activity.platform ?? getActivityPlatform(),
+        sourceId: activity.sourceId ?? "web:podcast-transcription",
+        resource:
+          activity.resource ??
+          ({
+            type: "podcast_episode",
+            id: String(episodeId),
+            title: activity.episodeTitle,
+          } satisfies ActivityResourceRef),
+      }
+    : null;
+  if (activityRef) {
+    podcastTaskActivity.transcriptionStarted({
+      ...activityRef,
+      operation: activity?.operation ?? "transcribe",
+      executor: "desktop_local",
+      stage: "queued",
+    });
+  }
 
   if (jobId) {
     activeLocalTranscriptionFlowJobIds.add(jobId);
   }
 
   try {
+    await assertPodcastLocalTranscriptionCanPersist(persistTranscriptionResult);
     if (needsDownload) {
+      if (activityRef) {
+        podcastTaskActivity.transcriptionStage({
+          ...activityRef,
+          operation: activity?.operation ?? "transcribe",
+          stage: "downloading",
+        });
+      }
       onStage?.("downloading");
       await ensureDownloaded();
     }
@@ -426,6 +497,13 @@ export async function runPodcastLocalTranscriptionFlow({
       throw new Error("Couldn't find downloaded audio for transcription.");
     }
 
+    if (activityRef) {
+      podcastTaskActivity.transcriptionStage({
+        ...activityRef,
+        operation: activity?.operation ?? "transcribe",
+        stage: "transcribing",
+      });
+    }
     onStage?.("transcribing");
     const remoteUrl = transcriptionRemoteUrl?.trim();
     const result =
@@ -445,6 +523,13 @@ export async function runPodcastLocalTranscriptionFlow({
       });
     }
 
+    if (activityRef) {
+      podcastTaskActivity.transcriptionStage({
+        ...activityRef,
+        operation: activity?.operation ?? "transcribe",
+        stage: "saving",
+      });
+    }
     onStage?.("saving");
     await persistTranscriptionResult({
       episodeId,
@@ -453,10 +538,22 @@ export async function runPodcastLocalTranscriptionFlow({
       segments: result.segments,
     });
     forgetDesktopLocalTranscriptionJob(jobId);
+    if (activityRef) {
+      podcastTaskActivity.transcriptionCompleted(activityRef);
+    }
 
     return result;
   } catch (error) {
     await reportDesktopLocalTranscriptionFailure(jobId, error);
+    if (activityRef) {
+      podcastTaskActivity.transcriptionFailed({
+        ...activityRef,
+        errorCode:
+          error instanceof PodcastLocalTranscriptionError
+            ? error.code
+            : "transcription_failed",
+      });
+    }
     throw error;
   } finally {
     if (jobId) {

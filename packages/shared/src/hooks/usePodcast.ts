@@ -13,6 +13,7 @@ import {
   apiPost,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
+import { podcastActivity } from "../currentActivity/domains/podcast";
 
 export interface PodcastQueryScopeOptions {
   scopeKey?: string | null;
@@ -129,8 +130,7 @@ export function usePodcastSearch(
       options.category,
       options.scopeKey,
     ),
-    queryFn: () =>
-      podcastApi.search(query, options.limit, options.category),
+    queryFn: () => podcastApi.search(query, options.limit, options.category),
     enabled: !!query && isQueryEnabled(options),
   });
   const error = getPodcastDiscoveryError(q.error);
@@ -168,9 +168,7 @@ export function useTrendingPodcasts(
   };
 }
 
-export function usePodcastCategories(
-  options: PodcastQueryScopeOptions = {},
-) {
+export function usePodcastCategories(options: PodcastQueryScopeOptions = {}) {
   const q = useQuery({
     queryKey: podcastQueryKeys.categories(options.scopeKey),
     queryFn: () => podcastApi.getCategories(),
@@ -336,6 +334,13 @@ export function usePodcastPreview(
   };
 }
 
+interface PodcastMutationTarget {
+  id: number;
+  title?: string;
+  feedId?: number;
+  feedTitle?: string;
+}
+
 export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const queryClient = useQueryClient();
   const scopeKey = options.scopeKey;
@@ -344,12 +349,21 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const subscribeMutation = useMutation({
     mutationFn: (rssUrl: string) => podcastApi.subscribe(rssUrl),
     onSuccess: (feed) => {
+      podcastActivity.feedSubscribed({
+        sourceId: "mobile:podcast-subscriptions",
+        resource: {
+          type: "podcast_feed",
+          id: String(feed.id),
+          title: feed.title,
+        },
+      });
       queryClient.setQueryData<PodcastFeed[]>(
         subscriptionsQueryKey,
         (currentFeeds = []) => {
           const existingIndex = currentFeeds.findIndex(
             (currentFeed) =>
-              currentFeed.id === feed.id || currentFeed.rss_url === feed.rss_url,
+              currentFeed.id === feed.id ||
+              currentFeed.rss_url === feed.rss_url,
           );
           if (existingIndex < 0) {
             return [...currentFeeds, feed];
@@ -367,12 +381,21 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const unsubscribeMutation = useMutation({
-    mutationFn: (feedId: number) => podcastApi.unsubscribe(feedId),
-    onSuccess: (_result, feedId) => {
+    mutationFn: (feed: Pick<PodcastFeed, "id" | "title">) =>
+      podcastApi.unsubscribe(feed.id),
+    onSuccess: (_result, feed) => {
+      podcastActivity.feedUnsubscribed({
+        sourceId: "mobile:podcast-subscriptions",
+        resource: {
+          type: "podcast_feed",
+          id: String(feed.id),
+          title: feed.title,
+        },
+      });
       queryClient.setQueryData<PodcastFeed[]>(
         subscriptionsQueryKey,
         (currentFeeds = []) =>
-          currentFeeds.filter((currentFeed) => currentFeed.id !== feedId),
+          currentFeeds.filter((currentFeed) => currentFeed.id !== feed.id),
       );
       return queryClient.invalidateQueries({
         queryKey: subscriptionsQueryKey,
@@ -381,27 +404,59 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const addFavoriteMutation = useMutation({
-    mutationFn: (episodeId: number) => podcastApi.addFavoriteEpisode(episodeId),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    mutationFn: (episode: PodcastMutationTarget) =>
+      podcastApi.addFavoriteEpisode(episode.id),
+    onSuccess: (_result, episode) => {
+      podcastActivity.favoriteAdded({
+        sourceId: "mobile:podcast-favorites",
+        resource: {
+          type: "podcast_episode",
+          id: String(episode.id),
+          title: episode.title,
+          sourceId:
+            episode.feedId === undefined ? undefined : String(episode.feedId),
+          sourceTitle: episode.feedTitle,
+        },
+      });
+      return queryClient.invalidateQueries({
         queryKey: podcastQueryKeys.favoritesBase(scopeKey),
-      }),
+      });
+    },
   });
 
   const removeFavoriteMutation = useMutation({
-    mutationFn: (episodeId: number) =>
-      podcastApi.removeFavoriteEpisode(episodeId),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
+    mutationFn: (episode: PodcastMutationTarget) =>
+      podcastApi.removeFavoriteEpisode(episode.id),
+    onSuccess: (_result, episode) => {
+      podcastActivity.favoriteRemoved({
+        sourceId: "mobile:podcast-favorites",
+        resource: {
+          type: "podcast_episode",
+          id: String(episode.id),
+          title: episode.title,
+          sourceId:
+            episode.feedId === undefined ? undefined : String(episode.feedId),
+          sourceTitle: episode.feedTitle,
+        },
+      });
+      return queryClient.invalidateQueries({
         queryKey: podcastQueryKeys.favoritesBase(scopeKey),
-      }),
+      });
+    },
   });
 
   return {
     subscribe: subscribeMutation.mutateAsync,
-    unsubscribe: unsubscribeMutation.mutateAsync,
-    addFavorite: addFavoriteMutation.mutateAsync,
-    removeFavorite: removeFavoriteMutation.mutateAsync,
+    unsubscribe: (feedId: number, title?: string) =>
+      unsubscribeMutation.mutateAsync({ id: feedId, title: title || "" }),
+    addFavorite: (
+      episodeId: number,
+      target: Omit<PodcastMutationTarget, "id"> = {},
+    ) => addFavoriteMutation.mutateAsync({ id: episodeId, ...target }),
+    removeFavorite: (
+      episodeId: number,
+      target: Omit<PodcastMutationTarget, "id"> = {},
+    ) => removeFavoriteMutation.mutateAsync({ id: episodeId, ...target }),
     isSubscribing: subscribeMutation.isPending,
     isUnsubscribing: unsubscribeMutation.isPending,
     isAddingFavorite: addFavoriteMutation.isPending,

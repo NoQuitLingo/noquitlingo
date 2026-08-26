@@ -1,9 +1,21 @@
 import React from "react";
 import { render } from "@testing-library/react";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const activityProbe = createCurrentActivityTestProbe();
+
 const sharedMocks = vi.hoisted(() => ({
-  useWordExplainer: vi.fn(() => ({ ready: true })),
+  buildLookupAnalytics: vi.fn(() => null as Record<string, unknown> | null),
+  useWordExplainer: vi.fn(),
+}));
+
+const activityMocks = vi.hoisted(() => ({
+  useActivitySource: vi.fn(),
+}));
+
+const apiClientMocks = vi.hoisted(() => ({
+  setLexicalMastery: vi.fn(),
 }));
 
 const globalStateMocks = vi.hoisted(() => ({
@@ -34,8 +46,12 @@ const analyticsMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  buildLookupObservationAnalyticsEvent: sharedMocks.buildLookupAnalytics,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
+
+vi.mock("../utils/currentActivity", () => activityMocks);
+vi.mock("../api/client", () => apiClientMocks);
 
 vi.mock("../api/dictionary", () => ({
   dictionaryApi: dictionaryApiMocks,
@@ -58,18 +74,43 @@ vi.mock("../utils/localLearningEvents", () => localLearningEventMocks);
 
 import { useWordExplainer } from "./useWordExplainer";
 
+let latestExplainer: ReturnType<typeof useWordExplainer> | null = null;
+
 function Harness({
   options = {},
 }: {
   options?: Parameters<typeof useWordExplainer>[0];
 }) {
-  useWordExplainer(options);
+  const explainer = useWordExplainer(options);
+  React.useEffect(() => {
+    latestExplainer = explainer;
+    return () => {
+      if (latestExplainer === explainer) latestExplainer = null;
+    };
+  }, [explainer]);
   return null;
 }
 
 describe("web useWordExplainer", () => {
   beforeEach(() => {
-    sharedMocks.useWordExplainer.mockClear();
+    sharedMocks.useWordExplainer.mockReset();
+    sharedMocks.useWordExplainer.mockReturnValue({
+      selectedWord: null,
+      lookupObservationContext: null,
+      activeInspectorSection: "dictionary",
+      explainStyle: "default",
+      isExplaining: false,
+      isGeneratingImage: false,
+      generatedImage: null,
+      recordLookupInteraction: vi.fn(),
+      conversation: { data: { messages: [], status: "idle" } },
+    });
+    sharedMocks.buildLookupAnalytics.mockReset();
+    sharedMocks.buildLookupAnalytics.mockReturnValue(null);
+    activityMocks.useActivitySource.mockClear();
+    activityProbe.clear();
+    apiClientMocks.setLexicalMastery.mockReset();
+    latestExplainer = null;
     globalStateMocks.settings = {
       enabledDictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
       contextualLookupMaxTurns: 8,
@@ -161,6 +202,70 @@ describe("web useWordExplainer", () => {
       },
     });
     expect(observer).toHaveBeenCalledWith(event);
+  });
+
+  it("projects lookup observations to Current Activity and platform analytics", () => {
+    const observer = vi.fn();
+    const analyticsEvent = { event_name: "lookup_section_viewed" };
+    sharedMocks.buildLookupAnalytics.mockReturnValueOnce(analyticsEvent);
+    render(<Harness options={{ onLookupObservation: observer }} />);
+    const passedOptions = sharedMocks.useWordExplainer.mock.calls.at(
+      -1,
+    )?.[0] as {
+      onLookupObservation: (observation: Record<string, unknown>) => void;
+    };
+    const observation = {
+      type: "section_viewed",
+      inspectorSessionId: "lookup-session-1",
+      sequence: 1,
+      observedAt: new Date().toISOString(),
+      sceneKind: "reading",
+      term: "private term",
+      section: "usages",
+    };
+
+    passedOptions.onLookupObservation(observation);
+
+    expect(activityProbe.getContext().recent).toContainEqual(
+      expect.objectContaining({
+        type: "lookup.section_viewed.v1",
+        domain: "lookup",
+        payload: expect.objectContaining({ section: "usages" }),
+      }),
+    );
+    expect(sharedMocks.buildLookupAnalytics).toHaveBeenCalledWith(
+      observation,
+      "web",
+    );
+    expect(analyticsMocks.trackEvent).toHaveBeenCalledWith(analyticsEvent);
+    expect(observer).toHaveBeenCalledWith(observation);
+  });
+
+  it("enrolls a selected term before recording the successful outcome", async () => {
+    const recordLookupInteraction = vi.fn();
+    sharedMocks.useWordExplainer.mockReturnValueOnce({
+      selectedWord: null,
+      lookupObservationContext: null,
+      activeInspectorSection: "dictionary",
+      explainStyle: "default",
+      isExplaining: false,
+      isGeneratingImage: false,
+      generatedImage: null,
+      recordLookupInteraction,
+      conversation: { data: { messages: [], status: "idle" } },
+    });
+    apiClientMocks.setLexicalMastery.mockResolvedValueOnce({});
+    render(<Harness />);
+
+    await latestExplainer?.addToReview(" tenacious ");
+
+    expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+      text: "tenacious",
+      mastered: false,
+    });
+    expect(recordLookupInteraction).toHaveBeenCalledWith({
+      type: "vocabulary_review_enrolled",
+    });
   });
 
   it("injects desktop local dictionary client and disables remote lookup logging in Local-Only mode", async () => {

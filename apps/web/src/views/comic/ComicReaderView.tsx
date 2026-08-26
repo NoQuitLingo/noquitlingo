@@ -13,10 +13,13 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import {
-  createVisualTextRegionLearningContextSurface,
   notifyContentProgressChanged,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  comicActivity,
+  createVisualTextRegionActivityContribution,
+} from "@lumoralingo/shared/current-activity";
 
 import { ApiError } from "../../api/auth";
 import { BackIconButton } from "../../components/ui";
@@ -39,7 +42,8 @@ import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
-import { useLearningContextSource } from "../../utils/learningContext";
+import { useActivitySource } from "../../utils/currentActivity";
+import { getActivityPlatform } from "../../currentActivity/platform";
 import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
@@ -706,13 +710,15 @@ export default function ComicReaderView() {
     isGeneratingImage,
     imagePrompt,
     generateImage,
+    recordLookupInteraction,
+    addToReview,
   } = useWordExplainer();
-  const comicLearningContextSurface = useMemo(
+  const comicActivityContribution = useMemo(
     () =>
       sourceId
-        ? createVisualTextRegionLearningContextSurface({
+        ? createVisualTextRegionActivityContribution({
             id: "web:comic-reader",
-            platform: "web",
+            platform: getActivityPlatform(),
             kind: "comic",
             title: bundle?.title || "Comic",
             priority: 50,
@@ -741,11 +747,11 @@ export default function ComicReaderView() {
     ],
   );
 
-  useLearningContextSource(
+  useActivitySource(
     "web:comic-reader",
-    comicLearningContextSurface
+    comicActivityContribution
       ? {
-          surface: comicLearningContextSurface,
+          contribution: comicActivityContribution,
           role: "primary",
           attention: "focused",
           signature: `${sourceId}:${currentPage}:${selectedWord || ""}:${currentSentenceContext}`,
@@ -1434,6 +1440,18 @@ export default function ComicReaderView() {
       regionId?: string,
       lookupOrigin?: LookupOrigin,
     ) => {
+      comicActivity.lookupOpened({
+        sourceId: "web:comic-reader",
+        resource: {
+          type: "comic",
+          id: sourceId,
+          title: bundle?.title,
+        },
+        pageIndex: currentPage,
+        term: keyWord || text,
+        sentence,
+        regionId,
+      });
       openLookup({
         text,
         sentence,
@@ -1528,6 +1546,10 @@ export default function ComicReaderView() {
           text: word,
           mastered: true,
         });
+        recordLookupInteraction({
+          type: "vocabulary_mastery_changed",
+          mastered: true,
+        });
       } catch (error) {
         console.error(
           "[ComicReaderView] Failed to mark OCR word known:",
@@ -1535,7 +1557,7 @@ export default function ComicReaderView() {
         );
       }
     },
-    [closeInspector],
+    [closeInspector, recordLookupInteraction],
   );
 
   return (
@@ -1587,7 +1609,9 @@ export default function ComicReaderView() {
         isInspecting={isInspecting}
         onClose={closeInspector}
         onPlayAudio={playOcrTtsAudio}
+        onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkOcrWordKnown}
+        onAddToReview={addToReview}
         onLookupTerm={(term, origin) =>
           openComicLookup(
             term,

@@ -26,6 +26,7 @@ import {
   type ReadingReviewWorkspaceItem,
   type SentencePreviewItem,
 } from "./reviewWorkspace/workspaceData";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 
 interface ReviewHubProps {
   initialData?: Partial<ReviewWorkspaceData>;
@@ -388,6 +389,33 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
     localOnlyUrlMode,
     localOnlyRecentMode,
   );
+  const nextReviewItem = activeMode ? data[activeMode].items[0] : undefined;
+
+  useDetailedActivitySource({
+    ownerId: "web:review-hub",
+    domain: "review",
+    activity: "choosing_review",
+    title: "Review",
+    data: {
+      loading,
+      error: Boolean(error),
+      activeMode: activeMode || undefined,
+      dueCounts: {
+        sentence: data.sentence.dueCount,
+        reading: data.reading.dueCount,
+        podcast: data.podcast.dueCount,
+      },
+      nextItem: nextReviewItem
+        ? {
+            id: String(nextReviewItem.id),
+            title:
+              "title" in nextReviewItem
+                ? nextReviewItem.title
+                : nextReviewItem.sentence_text,
+          }
+        : undefined,
+    },
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;

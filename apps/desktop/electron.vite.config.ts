@@ -4,6 +4,9 @@ export default defineConfig({
   main: {
     build: {
       outDir: "out/main",
+      externalizeDeps: {
+        exclude: ["@lumoralingo/shared"],
+      },
       rollupOptions: {
         input: {
           index: "src/main/index.ts",
@@ -19,9 +22,13 @@ export default defineConfig({
     build: {
       outDir: "out/preload",
       rollupOptions: {
+        input: {
+          index: "src/preload/index.ts",
+          contextInspector: "src/preload/contextInspector.ts",
+        },
         output: {
           format: "cjs",
-          entryFileNames: "index.js",
+          entryFileNames: "[name].js",
         },
       },
     },
@@ -29,6 +36,12 @@ export default defineConfig({
   renderer: {
     build: {
       outDir: "out/renderer",
+      rollupOptions: {
+        input: {
+          index: "src/renderer/index.html",
+          contextInspector: "src/renderer/context-inspector/index.html",
+        },
+      },
     },
   },
 });

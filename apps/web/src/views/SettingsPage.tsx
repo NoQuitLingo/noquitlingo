@@ -99,6 +99,7 @@ import {
   Toggle,
 } from "./settings/SettingsControls";
 import { resolveBackendResourceUrl } from "../utils/mediaUrl";
+import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 
 // --- Reusable Components for Scalability ---
 
@@ -1676,6 +1677,28 @@ const SettingsPage = () => {
       : mobileSettingsGroup === "dictionaries"
         ? Database
         : ListChecks;
+
+  useDetailedActivitySource({
+    ownerId: "web:settings",
+    domain: "settings",
+    activity: "configuring",
+    title: "Settings",
+    data: {
+      layout: isDesktopSettingsLayout ? "desktop" : "mobile",
+      activeCategory: isDesktopSettingsLayout
+        ? "all"
+        : mobileSettingsGroup || "categories",
+      runtimeLoading: desktopInfoLoading,
+      wordbookCount: wordbooks.length,
+      dictionarySourceCount: dictionarySources.length,
+      busy:
+        providerSettingsSaving ||
+        wordbookBusy ||
+        dictionaryImportBusy ||
+        localBackupLoading ||
+        localBackupExportBusy,
+    },
+  });
 
   const handleDictionarySortStart = (event: DragStartEvent) => {
     setDraggingDictionarySourceId(String(event.active.id));

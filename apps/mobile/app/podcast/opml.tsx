@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { podcastApi } from "@lumoralingo/api";
+import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   writeAsStringAsync,
   cacheDirectory,
@@ -68,6 +69,18 @@ export default function PodcastOpmlScreen() {
         encoding: EncodingType.UTF8,
       });
       const result = await podcastApi.importOPMLFromFile(fileUri);
+      podcastActivity.subscriptionsImported({
+        sourceId: "mobile:podcast-opml",
+        resource: {
+          type: "podcast_subscription_collection",
+          id: "subscriptions",
+          title: "Podcast subscriptions",
+        },
+        imported: result?.imported ?? 0,
+        skipped: result?.skipped,
+        failed: result?.failed,
+        total: result?.total,
+      });
       setImportMessage(
         `Imported ${result?.imported ?? 0}, skipped ${result?.skipped ?? 0}, failed ${result?.failed ?? 0}.`,
       );
@@ -82,7 +95,10 @@ export default function PodcastOpmlScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
