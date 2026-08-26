@@ -109,6 +109,42 @@ function lookupTarget(
     : undefined;
 }
 
+function resourceTitle(item: RecentActivityItemV1): string | undefined {
+  const title = plainText(item.resource?.title);
+  return title || undefined;
+}
+
+function titledTarget(
+  label: string,
+  item: RecentActivityItemV1,
+  fallback = label,
+): string {
+  const title = resourceTitle(item);
+  return title ? `${label}《${title}》` : fallback;
+}
+
+function playlistTarget(payload: Record<string, unknown>): string {
+  const title = plainText(payload.playlistName);
+  return title ? `Playlist《${title}》` : "Playlist";
+}
+
+function visualResourceTarget(item: RecentActivityItemV1): string {
+  const title = resourceTitle(item);
+  if (title) return `《${title}》`;
+  if (item.resource?.type === "comic") return "当前漫画";
+  if (item.resource?.type === "pdf") return "当前 PDF";
+  return "当前内容";
+}
+
+function payloadPageNumber(
+  payload: Record<string, unknown>,
+): number | undefined {
+  const pageNumber = finiteInteger(payload.pageNumber);
+  if (pageNumber !== null) return pageNumber;
+  const pageIndex = finiteInteger(payload.pageIndex);
+  return pageIndex === null ? undefined : pageIndex + 1;
+}
+
 export function formatOngoingActivityText(primary: ActivitySnapshotV1): string {
   const title = plainText(primary.resource?.title || primary.title);
   const data = genericData(primary);
@@ -258,6 +294,103 @@ export function formatRecentActivityItemText(
       return "Live CC 已暂停";
     case "podcast.live_captions_deactivated.v1":
       return "关闭了 Live CC";
+    case "podcast.favorite_added.v1":
+      return `收藏了 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+    case "podcast.favorite_removed.v1":
+      return `取消收藏 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+    case "podcast.episode_added_to_playlist.v1":
+      return `将 ${titledTarget("Podcast", item, "当前 Podcast")}添加到了 ${playlistTarget(payload)}`;
+    case "podcast.episode_removed_from_playlist.v1":
+      return `将 ${titledTarget("Podcast", item, "当前 Podcast")}从 ${playlistTarget(payload)}中移除`;
+    case "podcast.playlist_created.v1":
+      return `创建了 ${titledTarget("Playlist", item)}`;
+    case "podcast.playlist_renamed.v1": {
+      const previousName = plainText(payload.previousName);
+      const name = plainText(payload.name) || resourceTitle(item);
+      if (previousName && name) {
+        return `将 Playlist《${previousName}》重命名为《${name}》`;
+      }
+      return name ? `将 Playlist 重命名为《${name}》` : "重命名了 Playlist";
+    }
+    case "podcast.playlist_deleted.v1":
+      return `删除了 ${titledTarget("Playlist", item)}`;
+    case "podcast.playlist_reordered.v1": {
+      const target = titledTarget("Playlist", item);
+      const fromIndex = finiteInteger(payload.fromIndex);
+      const toIndex = finiteInteger(payload.toIndex);
+      return fromIndex !== null && toIndex !== null
+        ? `将 ${target}中的 Episode 从第 ${fromIndex + 1} 位移到了第 ${toIndex + 1} 位`
+        : `调整了 ${target}中的 Episode 顺序`;
+    }
+    case "podcast.feed_subscribed.v1":
+      return `订阅了 ${titledTarget("Podcast 频道", item)}`;
+    case "podcast.feed_unsubscribed.v1":
+      return `取消订阅 ${titledTarget("Podcast 频道", item)}`;
+    case "podcast.subscriptions_imported.v1": {
+      const imported = finiteInteger(payload.imported);
+      return imported === null
+        ? "导入了 Podcast 订阅"
+        : `导入了 ${imported} 个 Podcast 订阅`;
+    }
+    case "podcast.download_started.v1":
+      return `开始下载 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+    case "podcast.download_completed.v1":
+      return `完成下载 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+    case "podcast.download_cancelled.v1":
+      return `取消下载 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+    case "podcast.download_failed.v1":
+      return `${titledTarget("Podcast", item, "当前 Podcast")}下载失败`;
+    case "podcast.download_removed.v1":
+      return `删除了 ${titledTarget("Podcast", item, "当前 Podcast")}的离线文件`;
+    case "podcast.downloads_cleared.v1": {
+      const removedCount = finiteInteger(payload.removedCount);
+      return removedCount === null
+        ? "清除了 Podcast 离线下载"
+        : `清除了 ${removedCount} 个 Podcast 离线下载`;
+    }
+    case "podcast.transcription_started.v1":
+      return payload.operation === "retranscribe"
+        ? `开始重新转写 ${titledTarget("Podcast", item, "当前 Podcast")}`
+        : `开始转写 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+    case "podcast.transcription_completed.v1":
+      return `完成了 ${titledTarget("Podcast", item, "当前 Podcast")}的转写`;
+    case "podcast.transcription_failed.v1":
+      return `${titledTarget("Podcast", item, "当前 Podcast")}转写失败`;
+    case "pdf.highlight_created.v1": {
+      const pageNumber = payloadPageNumber(payload);
+      return `在${visualResourceTarget(item)}${pageNumber === undefined ? "" : `第 ${pageNumber} 页`}创建了高亮`;
+    }
+    case "pdf.highlight_removed.v1": {
+      const pageNumber = payloadPageNumber(payload);
+      return `移除了${visualResourceTarget(item)}${pageNumber === undefined ? "" : `第 ${pageNumber} 页`}的高亮`;
+    }
+    case "visual.ocr_started.v1":
+      return `开始识别${visualResourceTarget(item)}中的文字`;
+    case "visual.ocr_completed.v1": {
+      const processedCount = finiteInteger(payload.processedCount);
+      const totalCount = finiteInteger(payload.totalCount);
+      const progress =
+        processedCount !== null && totalCount !== null
+          ? `（${processedCount}/${totalCount} 项）`
+          : "";
+      return `完成了${visualResourceTarget(item)}的文字识别${progress}`;
+    }
+    case "visual.ocr_failed.v1":
+      return `${visualResourceTarget(item)}的文字识别失败`;
+    case "library.index_refresh_started.v1": {
+      const title = resourceTitle(item);
+      return title ? `开始更新 ${title}` : "开始更新内容库索引";
+    }
+    case "library.index_refresh_completed.v1": {
+      const title = resourceTitle(item);
+      const indexedCount = finiteInteger(payload.indexedCount);
+      const count = indexedCount === null ? "" : `（${indexedCount} 项）`;
+      return `${title ? `完成了 ${title} 更新` : "完成了内容库索引更新"}${count}`;
+    }
+    case "library.index_refresh_failed.v1": {
+      const title = resourceTitle(item);
+      return title ? `${title} 更新失败` : "内容库索引更新失败";
+    }
     case "media.segment_replayed.v1": {
       const segmentNumber = finiteInteger(payload.segmentNumber);
       return segmentNumber === null

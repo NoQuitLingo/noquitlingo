@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { getActivityFactDefinitions } from "../domains/registry";
 import {
   createActivityNarrationProjector,
   formatOngoingActivityText,
@@ -160,6 +161,103 @@ describe("Current Activity narration", () => {
         updatedAt: "2026-08-24T00:00:00.000Z",
       }),
     ).toBe("正在查询“subtle”（查询历史 · 简明解释）");
+  });
+
+  it("names accepted Podcast favorites and playlist membership changes", () => {
+    const base = {
+      id: "action-1",
+      kind: "action" as const,
+      domain: "podcast",
+      startedAt: "2026-08-24T00:00:00.000Z",
+      updatedAt: "2026-08-24T00:00:00.000Z",
+      resource: {
+        type: "podcast_episode" as const,
+        id: "episode-1",
+        title: "The Daily English Brief",
+      },
+    };
+
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "podcast.favorite_added.v1",
+      }),
+    ).toBe("收藏了 Podcast《The Daily English Brief》");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "podcast.episode_added_to_playlist.v1",
+        payload: { playlistName: "Morning Practice" },
+      }),
+    ).toBe(
+      "将 Podcast《The Daily English Brief》添加到了 Playlist《Morning Practice》",
+    );
+  });
+
+  it("names PDF, OCR, and Library outcomes with bounded targets", () => {
+    const base = {
+      id: "action-1",
+      kind: "action" as const,
+      startedAt: "2026-08-24T00:00:00.000Z",
+      updatedAt: "2026-08-24T00:00:00.000Z",
+    };
+
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "pdf.highlight_created.v1",
+        domain: "pdf",
+        resource: { type: "pdf", id: "pdf-1", title: "Design Notes" },
+        payload: { pageNumber: 3 },
+      }),
+    ).toBe("在《Design Notes》第 3 页创建了高亮");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "visual.ocr_completed.v1",
+        domain: "visual",
+        resource: { type: "comic", id: "comic-1", title: "Book One" },
+        payload: { processedCount: 8, totalCount: 10 },
+      }),
+    ).toBe("完成了《Book One》的文字识别（8/10 项）");
+    expect(
+      formatRecentActivityItemText({
+        ...base,
+        type: "library.index_refresh_completed.v1",
+        domain: "library",
+        resource: {
+          type: "library_collection",
+          id: "reading",
+          title: "Reading library index",
+        },
+        payload: { indexedCount: 12 },
+      }),
+    ).toBe("完成了 Reading library index 更新（12 项）");
+  });
+
+  it("does not use the generic fallback for any declared Recent Action", () => {
+    const missingNarration = getActivityFactDefinitions()
+      .filter((definition) => definition.projection === "recent_action")
+      .filter(
+        (definition) =>
+          formatRecentActivityItemText({
+            id: `action-${definition.type}`,
+            kind: "action",
+            type: definition.type,
+            domain: definition.domain,
+            startedAt: "2026-08-24T00:00:00.000Z",
+            updatedAt: "2026-08-24T00:00:00.000Z",
+            resource: {
+              type: "fixture",
+              id: "fixture-id",
+              title: "Fixture title",
+            },
+            payload: {},
+          }) === "完成了一项近期活动",
+      )
+      .map((definition) => definition.type);
+
+    expect(missingNarration).toEqual([]);
   });
 
   it("includes authoritative lookup parameters in recent narration", () => {
