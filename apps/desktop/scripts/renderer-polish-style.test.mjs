@@ -11,6 +11,19 @@ function readSource(relativePath) {
 
 const rendererPolishSource = readSource("src/main/rendererPolish.ts");
 const windowFrameSource = readSource("src/main/windowFrame.ts");
+const contextInspectorWindowSource = readSource(
+  "src/main/contextInspectorWindow.ts",
+);
+const activityIpcHandlersSource = readSource("src/main/activityIpcHandlers.ts");
+const contextInspectorMarkup = readSource(
+  "src/renderer/context-inspector/index.html",
+);
+const contextInspectorStyles = readSource(
+  "src/renderer/context-inspector/styles.css",
+);
+const contextInspectorRendererSource = readSource(
+  "src/renderer/context-inspector/index.ts",
+);
 const scrollbarCss = rendererPolishSource.match(
   /:root \{\s*scrollbar-color:[\s\S]*?::-webkit-scrollbar-thumb:hover \{[\s\S]*?\n  \}/,
 )?.[0];
@@ -137,6 +150,106 @@ assert.match(
   windowFrameSource,
   /backgroundColor:\s*desktopColorTokens\.surfaceCanvas/,
   "desktop window background should use the same generated surface token as the renderer fallback",
+);
+assert.match(
+  contextInspectorWindowSource,
+  /movable:\s*false/,
+  "the click-through Inspector overlay must never move natively",
+);
+assert.doesNotMatch(
+  contextInspectorWindowSource,
+  /movable:\s*true/,
+  "Inspector dragging must not reintroduce native window movement",
+);
+assert.doesNotMatch(
+  contextInspectorMarkup,
+  /drag-handle/,
+  "Context Inspector must not add a separate drag grip",
+);
+assert.match(
+  contextInspectorMarkup,
+  /id="lumen"[\s\S]*?data-window-drag/,
+  "the Lumen control itself must be a direct drag surface",
+);
+assert.match(
+  contextInspectorStyles,
+  /\[data-window-drag\]\s*\{[\s\S]*?cursor:\s*grab/,
+  "direct Inspector drag surfaces must communicate their behavior",
+);
+assert.doesNotMatch(
+  contextInspectorStyles,
+  /-webkit-app-region:\s*drag/,
+  "direct Inspector dragging must not use native regions that swallow Lumen clicks",
+);
+assert.match(
+  contextInspectorWindowSource,
+  /initialBounds = getTargetDisplay\(getMainWindow\(\)\)\.workArea[\s\S]*?new BrowserWindow\(\{[\s\S]*?\.\.\.initialBounds/,
+  "Inspector must be created directly as one stable work-area overlay",
+);
+assert.match(
+  contextInspectorWindowSource,
+  /if \(!boundsEqual\(win\.getBounds\(\), nextBounds\)\) \{[\s\S]*?win\.setBounds\(nextBounds\)/,
+  "the native overlay may change bounds only when its target display changes",
+);
+assert.doesNotMatch(
+  contextInspectorWindowSource,
+  /startWindowDrag|endWindowDrag|setLayoutMode/,
+  "ordinary layout and dragging must not mutate native window bounds",
+);
+assert.doesNotMatch(
+  contextInspectorRendererSource,
+  /dragWindow|setWindowLayoutMode|is-window-drag-overlay|is-window-drag-preparing/,
+  "renderer interaction must remain entirely inside the stable overlay",
+);
+assert.match(
+  contextInspectorStyles,
+  /\.stage\s*\{[\s\S]*?right:\s*16px;[\s\S]*?bottom:\s*16px;[\s\S]*?width:\s*92px;[\s\S]*?height:\s*92px;/,
+  "collapsed Inspector stage must be anchored inside the stable overlay",
+);
+assert.match(
+  contextInspectorStyles,
+  /data-layout="expanded"[\s\S]*?height:\s*min\(1240px, calc\(100vh - 32px\)\)/,
+  "expanded layout must resize only the renderer stage",
+);
+assert.match(
+  contextInspectorRendererSource,
+  /Math\.hypot\(deltaX, deltaY\) < WINDOW_DRAG_THRESHOLD_PX[\s\S]*?stage\.style\.right[\s\S]*?stage\.style\.bottom/,
+  "direct dragging must cross the click threshold and move only the local stage",
+);
+assert.match(
+  contextInspectorRendererSource,
+  /pollWindowDrag[\s\S]*?api\.getCursorScreenPoint\(\)[\s\S]*?updateWindowDrag\(drag, cursor\)/,
+  "dragging must use the authoritative OS cursor instead of renderer pointer coordinates",
+);
+assert.doesNotMatch(
+  contextInspectorRendererSource,
+  /pointerrawupdate|event\.(?:screen|client)[XY]/,
+  "synthetic renderer coordinates must not drive Inspector position",
+);
+assert.match(
+  activityIpcHandlersSource,
+  /contextInspectorGetCursorPoint[\s\S]*?assertCurrentInspectorSender[\s\S]*?screen\.getCursorScreenPoint\(\)/,
+  "OS cursor reads must remain restricted to the current Inspector main frame",
+);
+assert.match(
+  contextInspectorStyles,
+  /\.stage\.is-window-dragging \.lumen\s*\{[\s\S]*?pointer-events:\s*none/,
+  "the moving visual must not become a new pointer hit target during drag",
+);
+assert.match(
+  contextInspectorWindowSource,
+  /rendererReady[\s\S]*?nativeReadyToShow[\s\S]*?showIfReady/,
+  "the Inspector must gate its first native show on both renderer and native readiness",
+);
+assert.doesNotMatch(
+  contextInspectorWindowSource,
+  /ready-to-show[\s\S]*?win\.showInactive\(\)/,
+  "ready-to-show must not expose the renderer before its initial layout settles",
+);
+assert.match(
+  contextInspectorRendererSource,
+  /getState\(\)[\s\S]*?render\(state\)[\s\S]*?syncWindowLayoutMode\(\)[\s\S]*?markRendererReady\(\)/,
+  "the renderer must settle its first state and local layout before signaling ready",
 );
 
 const standaloneMacRoute = runMacPolish({ hasMergedNav: false });

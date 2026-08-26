@@ -1,5 +1,6 @@
 import {
   ipcMain,
+  screen,
   type BrowserWindow,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -117,6 +118,22 @@ export function registerActivityIpcHandlers({
       inspector.setPointerMode(mode);
     },
   );
+
+  ipcMain.handle(IPC_CHANNELS.contextInspectorGetCursorPoint, (event) => {
+    assertCurrentInspectorSender(
+      event,
+      IPC_CHANNELS.contextInspectorGetCursorPoint,
+    );
+    return screen.getCursorScreenPoint();
+  });
+
+  ipcMain.on(IPC_CHANNELS.contextInspectorReady, (event) => {
+    if (!isCurrentInspectorSender(event)) {
+      logDesktop("Blocked Context Inspector ready signal from unknown sender");
+      return;
+    }
+    inspector.markRendererReady();
+  });
 
   ipcMain.on(IPC_CHANNELS.contextInspectorClose, (event) => {
     if (!isCurrentInspectorSender(event)) {

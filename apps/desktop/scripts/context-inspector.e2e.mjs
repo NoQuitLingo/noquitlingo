@@ -12,7 +12,9 @@ const HOST = "127.0.0.1";
 const PORT = 4178;
 const BASE_URL = `http://${HOST}:${PORT}`;
 const BASE_TIME = Date.now() - 20_000;
-const EXPECTED_INSPECTOR_HEIGHT = 1_240;
+const EXPECTED_COMPACT_SIZE = 92;
+const EXPECTED_NARRATION_HEIGHT = 220;
+const EXPECTED_EXPANDED_HEIGHT = 1_240;
 const EXPECTED_PANEL_MAX_HEIGHT = 1_056;
 const INSPECTOR_MARGIN_DIP = 16;
 
@@ -209,6 +211,17 @@ async function run() {
       undefined,
       { timeout: 30_000 },
     );
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const visible = await electronApp.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some(
+          (win) =>
+            win.webContents.getURL().includes("context-inspector") &&
+            win.isVisible(),
+        ),
+      );
+      if (visible) break;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
+    }
     activityContract = createActivityContractHarness({ inspector });
     await activityContract.start();
 
@@ -231,6 +244,8 @@ async function run() {
           url: win.webContents.getURL(),
           bounds: win.getBounds(),
           backgroundColor: win.getBackgroundColor(),
+          movable: win.isMovable(),
+          visible: win.isVisible(),
           preferences: win.webContents.getLastWebPreferences(),
         }));
         const mainWindow = windows.find((entry) =>
@@ -261,6 +276,23 @@ async function run() {
       "#000000",
       "transparent Inspector background must retain its zero-alpha RGB value",
     );
+    assert.equal(
+      windowAudit.inspectorWindow.movable,
+      false,
+      "the click-through Inspector overlay must never be moved natively",
+    );
+    assert.equal(
+      windowAudit.inspectorWindow.visible,
+      true,
+      "Inspector must become visible after its renderer and first layout are ready",
+    );
+    assert.equal(
+      await inspector.evaluate(
+        () => document.documentElement.dataset.inspectorReady,
+      ),
+      "true",
+      "a visible Inspector must never expose its pre-layout renderer frame",
+    );
     const inspectorPreload = readFileSync(
       join(desktopRoot, "out", "preload", "contextInspector.js"),
       "utf8",
@@ -278,23 +310,58 @@ async function run() {
     );
     const bounds = windowAudit.inspectorWindow.bounds;
     const workArea = windowAudit.workArea;
-    assert.equal(
-      bounds.height,
-      Math.min(
-        EXPECTED_INSPECTOR_HEIGHT,
-        Math.max(320, workArea.height - INSPECTOR_MARGIN_DIP * 2),
-      ),
-      "Inspector should use the requested doubled height within the display work area",
+    assert.deepEqual(
+      bounds,
+      workArea,
+      "Inspector must use one stable click-through work-area overlay",
     );
-    assert(bounds.x >= workArea.x && bounds.y >= workArea.y);
-    assert(bounds.x + bounds.width <= workArea.x + workArea.width);
-    assert(bounds.y + bounds.height <= workArea.y + workArea.height);
+    const initialStageBounds = await inspector
+      .locator("#interactive")
+      .boundingBox();
+    assert(initialStageBounds, "collapsed Inspector stage must be visible");
+    assert.equal(initialStageBounds.width, EXPECTED_COMPACT_SIZE);
+    assert.equal(initialStageBounds.height, EXPECTED_COMPACT_SIZE);
+    await inspector.waitForTimeout(250);
+    const settledStartupBounds = await electronApp.evaluate(
+      ({ BrowserWindow }) => {
+        const inspectorWindow = BrowserWindow.getAllWindows().find((win) =>
+          win.webContents.getURL().includes("context-inspector"),
+        );
+        if (!inspectorWindow)
+          throw new Error("Inspector window is unavailable");
+        return inspectorWindow.getBounds();
+      },
+    );
+    assert.deepEqual(
+      settledStartupBounds,
+      bounds,
+      "the visible native overlay must never move during startup",
+    );
+    assert.deepEqual(
+      await inspector.locator("#interactive").boundingBox(),
+      initialStageBounds,
+      "the first visible Lumen anchor must already be final",
+    );
 
     const rendererAudit = await inspector.evaluate(() => ({
       hasNodeRequire: typeof require !== "undefined",
       hasMainBridge: typeof window.lumoraDesktop !== "undefined",
       inspectorApiKeys: Object.keys(window.lumoraContextInspector).sort(),
       defaultBubbleHidden: document.querySelector("#bubble")?.hidden,
+      hasSeparateDragHandle: Boolean(document.querySelector(".drag-handle")),
+      lumenIsDragSurface: document
+        .querySelector("#lumen")
+        ?.hasAttribute("data-window-drag"),
+      bubbleIsDragSurface: document
+        .querySelector("#bubble")
+        ?.hasAttribute("data-window-drag"),
+      panelHeaderIsDragSurface: document
+        .querySelector(".panel-header")
+        ?.hasAttribute("data-window-drag"),
+      closeIgnoresDrag: document
+        .querySelector("#close")
+        ?.hasAttribute("data-window-drag-ignore"),
+      lumenCursor: getComputedStyle(document.querySelector("#lumen")).cursor,
       htmlBackground: getComputedStyle(document.documentElement)
         .backgroundColor,
       bodyBackground: getComputedStyle(document.body).backgroundColor,
@@ -303,7 +370,9 @@ async function run() {
     assert.equal(rendererAudit.hasMainBridge, false);
     assert.deepEqual(rendererAudit.inspectorApiKeys, [
       "close",
+      "getCursorScreenPoint",
       "getState",
+      "ready",
       "setPointerMode",
       "subscribe",
     ]);
@@ -312,8 +381,249 @@ async function run() {
       true,
       "idle Inspector should show only Lumen until Context arrives",
     );
+    assert.equal(rendererAudit.hasSeparateDragHandle, false);
+    assert.equal(rendererAudit.lumenIsDragSurface, true);
+    assert.equal(rendererAudit.bubbleIsDragSurface, true);
+    assert.equal(rendererAudit.panelHeaderIsDragSurface, true);
+    assert.equal(rendererAudit.closeIgnoresDrag, true);
+    assert.equal(rendererAudit.lumenCursor, "grab");
     assert.equal(rendererAudit.htmlBackground, "rgba(0, 0, 0, 0)");
     assert.equal(rendererAudit.bodyBackground, "rgba(0, 0, 0, 0)");
+
+    const readInspectorBounds = () =>
+      electronApp.evaluate(({ BrowserWindow }) => {
+        const inspectorWindow = BrowserWindow.getAllWindows().find((win) =>
+          win.webContents.getURL().includes("context-inspector"),
+        );
+        if (!inspectorWindow)
+          throw new Error("Inspector window is unavailable");
+        return inspectorWindow.getBounds();
+      });
+    const readDragStageBounds = () =>
+      inspector.evaluate(() => {
+        const bounds = document
+          .querySelector("#interactive")
+          ?.getBoundingClientRect();
+        if (!bounds) throw new Error("Inspector stage is unavailable");
+        return {
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+        };
+      });
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      const inspectorWindow = BrowserWindow.getAllWindows().find((win) =>
+        win.webContents.getURL().includes("context-inspector"),
+      );
+      if (!inspectorWindow) throw new Error("Inspector window is unavailable");
+      inspectorWindow.__contextInspectorBoundsEvents = 0;
+      const recordBoundsEvent = () => {
+        inspectorWindow.__contextInspectorBoundsEvents += 1;
+      };
+      inspectorWindow.on("move", recordBoundsEvent);
+      inspectorWindow.on("resize", recordBoundsEvent);
+    });
+    const controlledCursorStart = await electronApp.evaluate(({ screen }) => {
+      globalThis.__contextInspectorOriginalCursorReader =
+        screen.getCursorScreenPoint;
+      globalThis.__contextInspectorCursorPoint = screen.getCursorScreenPoint();
+      screen.getCursorScreenPoint = () => ({
+        ...globalThis.__contextInspectorCursorPoint,
+      });
+      return globalThis.__contextInspectorCursorPoint;
+    });
+    const setControlledCursorOffset = (x, y) =>
+      electronApp.evaluate(
+        (_electron, nextPoint) => {
+          globalThis.__contextInspectorCursorPoint = nextPoint;
+        },
+        {
+          x: controlledCursorStart.x + x,
+          y: controlledCursorStart.y + y,
+        },
+      );
+    const directDragStartBounds = await readInspectorBounds();
+    const directDragStartStageBounds = await readDragStageBounds();
+    const lumenBounds = await inspector.locator("#lumen").boundingBox();
+    assert(lumenBounds, "Lumen must have visible bounds for direct dragging");
+    await inspector.mouse.move(
+      lumenBounds.x + lumenBounds.width / 2,
+      lumenBounds.y + lumenBounds.height / 2,
+    );
+    await inspector.waitForTimeout(100);
+    await inspector.mouse.down();
+    await inspector.waitForTimeout(50);
+    await setControlledCursorOffset(-8, -8);
+    await inspector.waitForFunction(() =>
+      document
+        .querySelector("#interactive")
+        ?.classList.contains("is-window-dragging"),
+    );
+    assert.deepEqual(
+      await readInspectorBounds(),
+      workArea,
+      "a held drag should use one fixed transparent work-area overlay",
+    );
+    for (let step = 1; step <= 8; step += 1) {
+      await setControlledCursorOffset(-8 - step * 4, -8 - step * 4);
+      await inspector.waitForTimeout(20);
+    }
+    await inspector.waitForTimeout(250);
+    const heldWindowBounds = await readInspectorBounds();
+    const heldStageBounds = await readDragStageBounds();
+    const heldCursorPoint = await inspector.evaluate(() =>
+      window.lumoraContextInspector.getCursorScreenPoint(),
+    );
+    await inspector.waitForTimeout(750);
+    const stationaryWindowBounds = await readInspectorBounds();
+    const stationaryStageBounds = await readDragStageBounds();
+    const stationaryCursorPoint = await inspector.evaluate(() =>
+      window.lumoraContextInspector.getCursorScreenPoint(),
+    );
+    assert.deepEqual(
+      stationaryWindowBounds,
+      heldWindowBounds,
+      "the native overlay must not move while a drag is held",
+    );
+    assert.deepEqual(
+      stationaryCursorPoint,
+      heldCursorPoint,
+      "the controlled OS cursor must remain stationary during the hold audit",
+    );
+    assert.deepEqual(
+      stationaryStageBounds,
+      heldStageBounds,
+      "the visible Lumen must remain stationary with the OS cursor",
+    );
+    assert.equal(stationaryStageBounds.width, heldStageBounds.width);
+    assert.equal(stationaryStageBounds.height, heldStageBounds.height);
+    await inspector.evaluate(() => {
+      const frames = [];
+      let frameRequest = 0;
+      let active = true;
+      const sample = () => {
+        const stage = document.querySelector("#interactive");
+        const lumen = document.querySelector("#lumen");
+        if (stage && lumen) {
+          const stageStyle = getComputedStyle(stage);
+          const lumenBounds = lumen.getBoundingClientRect();
+          frames.push({
+            stageOpacity: stageStyle.opacity,
+            stageVisibility: stageStyle.visibility,
+            lumen: {
+              left: lumenBounds.left,
+              top: lumenBounds.top,
+              right: lumenBounds.right,
+              bottom: lumenBounds.bottom,
+              width: lumenBounds.width,
+              height: lumenBounds.height,
+            },
+            viewport: { width: innerWidth, height: innerHeight },
+          });
+        }
+        if (active) frameRequest = requestAnimationFrame(sample);
+      };
+      sample();
+      window.__stopInspectorDropSampling = () => {
+        active = false;
+        cancelAnimationFrame(frameRequest);
+        return frames;
+      };
+    });
+    await inspector.mouse.up();
+    await inspector.waitForFunction(
+      () =>
+        !document
+          .querySelector("#interactive")
+          ?.classList.contains("is-window-dragging"),
+    );
+    await electronApp.evaluate(({ screen }) => {
+      screen.getCursorScreenPoint =
+        globalThis.__contextInspectorOriginalCursorReader;
+      delete globalThis.__contextInspectorOriginalCursorReader;
+      delete globalThis.__contextInspectorCursorPoint;
+    });
+    const directDragEndBounds = await readInspectorBounds();
+    const directDragEndStageBounds = await readDragStageBounds();
+    assert.deepEqual(
+      directDragEndBounds,
+      directDragStartBounds,
+      "dropping must not resize or move the native overlay",
+    );
+    await inspector.waitForTimeout(100);
+    const dropFrames = await inspector.evaluate(() => {
+      const frames = window.__stopInspectorDropSampling?.() ?? [];
+      delete window.__stopInspectorDropSampling;
+      return frames;
+    });
+    assert(
+      dropFrames.length >= 2,
+      "drop continuity audit must observe multiple rendered frames",
+    );
+    for (const frame of dropFrames) {
+      assert.equal(
+        frame.stageOpacity,
+        "1",
+        "the Inspector surface must not blink during drop",
+      );
+      assert.notEqual(
+        frame.stageVisibility,
+        "hidden",
+        "the Inspector surface must remain visible during drop",
+      );
+      assert(frame.lumen.width > 0 && frame.lumen.height > 0);
+      assert(frame.lumen.left >= -0.5 && frame.lumen.top >= -0.5);
+      assert(frame.lumen.right <= frame.viewport.width + 0.5);
+      assert(frame.lumen.bottom <= frame.viewport.height + 0.5);
+    }
+    assert.notEqual(
+      directDragEndStageBounds.x,
+      directDragStartStageBounds.x,
+      "dropping the directly dragged Lumen must commit its horizontal position",
+    );
+    assert(
+      directDragEndStageBounds.y < directDragStartStageBounds.y,
+      "dragging the Lumen upward must commit a smaller stage y coordinate",
+    );
+    assert.equal(
+      await inspector.locator("#panel").isHidden(),
+      true,
+      "a Lumen drag gesture must not toggle the panel",
+    );
+    await inspector.locator("#lumen").click();
+    assert.equal(
+      await inspector.locator("#panel").isHidden(),
+      false,
+      "a regular Lumen click must still toggle the panel",
+    );
+    await inspector.waitForTimeout(100);
+    assert.equal(
+      (await readDragStageBounds()).height,
+      Math.min(
+        EXPECTED_EXPANDED_HEIGHT,
+        workArea.height - INSPECTOR_MARGIN_DIP * 2,
+      ),
+      "expanded Inspector should retain the requested 1240px panel height",
+    );
+    await inspector.locator("#lumen").click();
+    assert.equal(await inspector.locator("#panel").isHidden(), true);
+    await inspector.waitForTimeout(100);
+    assert.equal(
+      (await readDragStageBounds()).height,
+      EXPECTED_COMPACT_SIZE,
+      "collapsing the panel should restore compact stage geometry",
+    );
+    assert.equal(
+      await electronApp.evaluate(({ BrowserWindow }) => {
+        const inspectorWindow = BrowserWindow.getAllWindows().find((win) =>
+          win.webContents.getURL().includes("context-inspector"),
+        );
+        return inspectorWindow?.__contextInspectorBoundsEvents ?? -1;
+      }),
+      0,
+      "dragging and layout changes must produce zero native bounds events",
+    );
 
     const publish = (payload) =>
       main.evaluate((nextFrame) => {
@@ -324,6 +634,10 @@ async function run() {
     const first = replayFact("replay-1", 0, "button");
     const second = replayFact("replay-2", 10_000, "keyboard");
     const third = replayFact("replay-3", 20_000, "seek");
+    const preActivityLumenBounds = await inspector
+      .locator("#lumen")
+      .boundingBox();
+    assert(preActivityLumenBounds, "pre-activity Lumen bounds must be visible");
 
     await publish(
       frame({
@@ -412,6 +726,24 @@ async function run() {
       "unsafe Activity fields must be removed before Hub storage",
     );
 
+    const narrationBounds = await readDragStageBounds();
+    assert.equal(narrationBounds.width, 420);
+    assert.equal(
+      narrationBounds.height,
+      EXPECTED_NARRATION_HEIGHT,
+      "a visible narration should use a short stage instead of the expanded canvas",
+    );
+    assert.deepEqual(
+      await inspector.locator("#lumen").boundingBox(),
+      preActivityLumenBounds,
+      "late startup Activity must not move the visible Lumen anchor",
+    );
+    assert.deepEqual(
+      await readInspectorBounds(),
+      workArea,
+      "narration must not resize the native overlay",
+    );
+
     await inspector.evaluate(() => document.querySelector("#lumen")?.click());
     await inspector.waitForFunction(
       () =>
@@ -450,6 +782,24 @@ async function run() {
         document
           .querySelector("#facts")
           ?.textContent?.includes("media.segment_replayed.v1"),
+    );
+    const expandedBounds = await readDragStageBounds();
+    assert.equal(
+      expandedBounds.height,
+      Math.min(
+        EXPECTED_EXPANDED_HEIGHT,
+        workArea.height - INSPECTOR_MARGIN_DIP * 2,
+      ),
+    );
+    assert.equal(
+      await electronApp.evaluate(({ BrowserWindow }) => {
+        const inspectorWindow = BrowserWindow.getAllWindows().find((win) =>
+          win.webContents.getURL().includes("context-inspector"),
+        );
+        return inspectorWindow?.__contextInspectorBoundsEvents ?? -1;
+      }),
+      0,
+      "late Activity, narration, and expansion must produce zero native bounds events",
     );
     const panelMetrics = await inspector.evaluate(() => {
       const panel = document.querySelector("#panel");
@@ -490,7 +840,7 @@ async function run() {
     await inspector.waitForFunction(
       () => document.querySelector("#bubble")?.hidden === true,
       undefined,
-      { timeout: 6_000 },
+      { timeout: 10_000 },
     );
 
     await inspector.evaluate(() => window.lumoraContextInspector.close());

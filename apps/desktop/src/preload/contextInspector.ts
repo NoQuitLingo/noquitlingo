@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
+  type ContextInspectorCursorPoint,
   type ContextInspectorPointerMode,
   type CurrentActivityInspectorStateV1,
   type LumoraContextInspectorApi,
@@ -27,6 +28,13 @@ contextBridge.exposeInMainWorld("lumoraContextInspector", {
   },
   setPointerMode: (mode: ContextInspectorPointerMode) => {
     ipcRenderer.send(IPC_CHANNELS.contextInspectorSetPointerMode, mode);
+  },
+  getCursorScreenPoint: () =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.contextInspectorGetCursorPoint,
+    ) as Promise<ContextInspectorCursorPoint>,
+  ready: () => {
+    ipcRenderer.send(IPC_CHANNELS.contextInspectorReady);
   },
   close: () => {
     ipcRenderer.send(IPC_CHANNELS.contextInspectorClose);

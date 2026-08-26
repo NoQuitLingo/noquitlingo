@@ -25,13 +25,32 @@ button {
 }
 
 .stage {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 92px;
+  height: 92px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   justify-content: flex-end;
   padding: 10px;
+  pointer-events: none;
+}
+
+.stage[data-layout="narration"] {
+  width: min(420px, calc(100vw - 32px));
+  height: min(220px, calc(100vh - 32px));
+}
+
+.stage[data-layout="expanded"] {
+  width: min(420px, calc(100vw - 32px));
+  height: min(1240px, calc(100vh - 32px));
+}
+
+.stage.is-window-dragging .panel,
+.stage.is-window-dragging .bubble,
+.stage.is-window-dragging .lumen {
   pointer-events: none;
 }
 
@@ -67,6 +86,20 @@ button {
 .panel::-webkit-scrollbar-thumb {
   border-radius: var(--radius-sm);
   background: var(--color-border-default);
+}
+
+[data-window-drag] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+[data-window-drag].is-window-dragging {
+  cursor: grabbing;
+}
+
+[data-window-drag-ignore] {
+  cursor: pointer;
 }
 
 .panel-header,
@@ -255,7 +288,7 @@ button {
   padding: 4px;
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-soft);
-  cursor: pointer;
+  cursor: grab;
 }
 
 .lumen:hover {

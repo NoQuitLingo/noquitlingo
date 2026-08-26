@@ -13,7 +13,7 @@
   <body>
     <main id="interactive" class="stage" data-state="disconnected">
       <section id="panel" class="panel" hidden aria-label="学习动态与诊断">
-        <header class="panel-header">
+        <header class="panel-header" data-window-drag>
           <div>
             <p class="eyebrow">LUMORA · LOCAL ONLY</p>
             <h1>学习动态</h1>
@@ -23,6 +23,7 @@
             class="icon-button"
             type="button"
             aria-label="Close Current Activity Inspector"
+            data-window-drag-ignore
           >
             ×
           </button>
@@ -114,6 +115,7 @@
         role="status"
         aria-live="polite"
         data-testid="activity-narration"
+        data-window-drag
       >
         Current Activity Inspector 等待连接
       </div>
@@ -124,6 +126,7 @@
         type="button"
         aria-label="Toggle learning activity inspector"
         aria-expanded="false"
+        data-window-drag
       >
         <svg
           viewBox="0 0 64 64"

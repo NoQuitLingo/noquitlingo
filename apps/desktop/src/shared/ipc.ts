@@ -17,12 +17,16 @@ export type CurrentActivityInspectorStateV1 = ActivityHubSnapshotV1 & {
 
 export type ContextInspectorPointerMode = "interactive" | "passthrough";
 
+export type ContextInspectorCursorPoint = { x: number; y: number };
+
 export type LumoraContextInspectorApi = {
   getState: () => Promise<CurrentActivityInspectorStateV1>;
   subscribe: (
     listener: (state: CurrentActivityInspectorStateV1) => void,
   ) => () => void;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  getCursorScreenPoint: () => Promise<ContextInspectorCursorPoint>;
+  ready: () => void;
   close: () => void;
 };
 

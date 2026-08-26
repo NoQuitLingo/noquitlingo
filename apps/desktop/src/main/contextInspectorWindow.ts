@@ -1,4 +1,4 @@
-import { BrowserWindow, screen, type Display } from "electron";
+import { BrowserWindow, screen, type Display, type Rectangle } from "electron";
 import type {
   ContextInspectorPointerMode,
   CurrentActivityInspectorStateV1,
@@ -9,10 +9,6 @@ import {
   resolveContextInspectorHtmlPath,
   resolveContextInspectorPreloadPath,
 } from "./paths";
-
-const INSPECTOR_WIDTH = 420;
-const INSPECTOR_HEIGHT = 1_240;
-const INSPECTOR_MARGIN_DIP = 16;
 
 export interface ContextInspectorWindowControllerOptions {
   getMainWindow: () => BrowserWindow | null;
@@ -30,6 +26,7 @@ export interface ContextInspectorWindowController {
   hide: () => void;
   getWindow: () => BrowserWindow | null;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  markRendererReady: () => void;
   reposition: () => void;
   dispose: () => void;
 }
@@ -41,6 +38,15 @@ function getTargetDisplay(mainWindow: BrowserWindow | null): Display {
   return screen.getPrimaryDisplay();
 }
 
+function boundsEqual(left: Rectangle, right: Rectangle): boolean {
+  return (
+    left.x === right.x &&
+    left.y === right.y &&
+    left.width === right.width &&
+    left.height === right.height
+  );
+}
+
 export function createContextInspectorWindowController({
   getMainWindow,
   getState,
@@ -50,35 +56,17 @@ export function createContextInspectorWindowController({
   let inspectorWindow: BrowserWindow | null = null;
   let attachedMainWindow: BrowserWindow | null = null;
   let displayListenersAttached = false;
+  let rendererReady = false;
+  let nativeReadyToShow = false;
+  let showRequested = false;
 
   const reposition = () => {
     const win = inspectorWindow;
     if (!win || win.isDestroyed()) return;
-    const { workArea } = getTargetDisplay(getMainWindow());
-    const width = Math.min(
-      INSPECTOR_WIDTH,
-      Math.max(280, workArea.width - INSPECTOR_MARGIN_DIP * 2),
-    );
-    const height = Math.min(
-      INSPECTOR_HEIGHT,
-      Math.max(320, workArea.height - INSPECTOR_MARGIN_DIP * 2),
-    );
-    win.setBounds({
-      x: Math.round(
-        Math.max(
-          workArea.x,
-          workArea.x + workArea.width - width - INSPECTOR_MARGIN_DIP,
-        ),
-      ),
-      y: Math.round(
-        Math.max(
-          workArea.y,
-          workArea.y + workArea.height - height - INSPECTOR_MARGIN_DIP,
-        ),
-      ),
-      width,
-      height,
-    });
+    const nextBounds = getTargetDisplay(getMainWindow()).workArea;
+    if (!boundsEqual(win.getBounds(), nextBounds)) {
+      win.setBounds(nextBounds);
+    }
   };
 
   const onDisplayChanged = () => reposition();
@@ -118,6 +106,25 @@ export function createContextInspectorWindowController({
     }
   };
 
+  const showIfReady = () => {
+    const win = inspectorWindow;
+    if (
+      showRequested &&
+      rendererReady &&
+      nativeReadyToShow &&
+      win &&
+      !win.isDestroyed() &&
+      !win.isVisible()
+    ) {
+      win.showInactive();
+    }
+  };
+
+  const markRendererReady = () => {
+    rendererReady = true;
+    showIfReady();
+  };
+
   const unsubscribeState = subscribeState((state) => {
     if (!inspectorWindow || inspectorWindow.isDestroyed()) return;
     inspectorWindow.webContents.send(
@@ -127,10 +134,11 @@ export function createContextInspectorWindowController({
   });
 
   const create = (): BrowserWindow => {
+    showRequested = true;
     if (inspectorWindow && !inspectorWindow.isDestroyed()) {
       attachMainWindowListeners();
       reposition();
-      if (!inspectorWindow.isVisible()) inspectorWindow.showInactive();
+      showIfReady();
       if (!inspectorWindow.webContents.isLoading()) {
         inspectorWindow.webContents.send(
           IPC_CHANNELS.contextInspectorStateChanged,
@@ -140,9 +148,11 @@ export function createContextInspectorWindowController({
       return inspectorWindow;
     }
 
+    rendererReady = false;
+    nativeReadyToShow = false;
+    const initialBounds = getTargetDisplay(getMainWindow()).workArea;
     const win = new BrowserWindow({
-      width: INSPECTOR_WIDTH,
-      height: INSPECTOR_HEIGHT,
+      ...initialBounds,
       frame: false,
       transparent: true,
       backgroundColor: desktopColorTokens.transparentWindowBackground,
@@ -167,6 +177,10 @@ export function createContextInspectorWindowController({
     win.setIgnoreMouseEvents(true, { forward: true });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (event) => event.preventDefault());
+    win.webContents.on("did-start-loading", () => {
+      rendererReady = false;
+      if (!win.isDestroyed() && win.isVisible()) win.hide();
+    });
     win.webContents.on("did-finish-load", () => {
       if (!win.isDestroyed()) {
         win.webContents.send(
@@ -180,12 +194,16 @@ export function createContextInspectorWindowController({
         `Context Inspector renderer exited reason=${details.reason} exitCode=${details.exitCode}`,
       );
     });
-    win.once("ready-to-show", () => {
-      if (!win.isDestroyed()) win.showInactive();
+    win.on("ready-to-show", () => {
+      nativeReadyToShow = true;
+      showIfReady();
     });
     win.on("closed", () => {
       if (inspectorWindow === win) {
         inspectorWindow = null;
+        rendererReady = false;
+        nativeReadyToShow = false;
+        showRequested = false;
         detachDisplayListeners();
         detachMainWindowListeners();
       }
@@ -193,7 +211,6 @@ export function createContextInspectorWindowController({
 
     attachDisplayListeners();
     attachMainWindowListeners();
-    reposition();
     void win.loadFile(resolveContextInspectorHtmlPath());
     return win;
   };
@@ -203,6 +220,9 @@ export function createContextInspectorWindowController({
       inspectorWindow.destroy();
     }
     inspectorWindow = null;
+    rendererReady = false;
+    nativeReadyToShow = false;
+    showRequested = false;
     detachDisplayListeners();
     detachMainWindowListeners();
   };
@@ -212,6 +232,7 @@ export function createContextInspectorWindowController({
     show: create,
     destroy,
     hide() {
+      showRequested = false;
       if (inspectorWindow && !inspectorWindow.isDestroyed()) {
         inspectorWindow.hide();
       }
@@ -229,6 +250,7 @@ export function createContextInspectorWindowController({
         win.setIgnoreMouseEvents(true, { forward: true });
       }
     },
+    markRendererReady,
     reposition,
     dispose() {
       destroy();

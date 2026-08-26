@@ -5,13 +5,23 @@ import {
   type ActivitySnapshotV1,
   type RecentActivityItemV1,
 } from "@lumoralingo/shared/current-activity";
-import type { CurrentActivityInspectorStateV1 } from "../../shared/ipc";
+import type {
+  ContextInspectorCursorPoint,
+  CurrentActivityInspectorStateV1,
+} from "../../shared/ipc";
 
 const BUBBLE_VISIBLE_MS = 4_000;
 const MAX_INSPECTOR_JSON_CHARS = 1_200;
+const WINDOW_DRAG_THRESHOLD_PX = 5;
+const WINDOW_DRAG_MARGIN_PX = 16;
 
-const api = window.lumoraContextInspector;
-if (!api) throw new Error("Current Activity Inspector preload is unavailable.");
+const api = (() => {
+  const bridge = window.lumoraContextInspector;
+  if (!bridge) {
+    throw new Error("Current Activity Inspector preload is unavailable.");
+  }
+  return bridge;
+})();
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -37,6 +47,18 @@ let expanded = false;
 let lastActivityKey: string | undefined;
 let lastNarrationKey: string | undefined;
 let bubbleHideTimer: number | undefined;
+type WindowDragState = {
+  surface: HTMLElement;
+  moved: boolean;
+  startCursor?: ContextInspectorCursorPoint;
+  originRight: number;
+  originBottom: number;
+  width: number;
+  height: number;
+};
+let activeWindowDrag: WindowDragState | undefined;
+let suppressedClickSurface: HTMLElement | undefined;
+let suppressedClickToken = 0;
 
 function setText(id: string, value: string | number): void {
   byId(id).textContent = String(value);
@@ -88,8 +110,42 @@ function setTimeline(
   }
 }
 
+function clampStageToViewport(): void {
+  const bounds = stage.getBoundingClientRect();
+  const style = getComputedStyle(stage);
+  const currentRight = Number.parseFloat(style.right) || WINDOW_DRAG_MARGIN_PX;
+  const currentBottom =
+    Number.parseFloat(style.bottom) || WINDOW_DRAG_MARGIN_PX;
+  stage.style.right = `${clamp(
+    currentRight,
+    WINDOW_DRAG_MARGIN_PX,
+    Math.max(
+      WINDOW_DRAG_MARGIN_PX,
+      window.innerWidth - WINDOW_DRAG_MARGIN_PX - bounds.width,
+    ),
+  )}px`;
+  stage.style.bottom = `${clamp(
+    currentBottom,
+    WINDOW_DRAG_MARGIN_PX,
+    Math.max(
+      WINDOW_DRAG_MARGIN_PX,
+      window.innerHeight - WINDOW_DRAG_MARGIN_PX - bounds.height,
+    ),
+  )}px`;
+}
+
+function syncWindowLayoutMode(): void {
+  stage.dataset.layout = expanded
+    ? "expanded"
+    : bubble.hidden
+      ? "compact"
+      : "narration";
+  clampStageToViewport();
+}
+
 function hideBubble(): void {
   bubble.hidden = true;
+  syncWindowLayoutMode();
   if (bubbleHideTimer !== undefined) {
     window.clearTimeout(bubbleHideTimer);
     bubbleHideTimer = undefined;
@@ -99,12 +155,14 @@ function hideBubble(): void {
 function showBubble(text: string): void {
   bubble.textContent = text;
   bubble.hidden = false;
+  syncWindowLayoutMode();
   if (bubbleHideTimer !== undefined) {
     window.clearTimeout(bubbleHideTimer);
   }
   bubbleHideTimer = window.setTimeout(() => {
     bubble.hidden = true;
     bubbleHideTimer = undefined;
+    syncWindowLayoutMode();
   }, BUBBLE_VISIBLE_MS);
 }
 
@@ -296,21 +354,177 @@ function setExpanded(next: boolean): void {
   expanded = next;
   panel.hidden = !expanded;
   lumen.setAttribute("aria-expanded", String(expanded));
+  syncWindowLayoutMode();
 }
 
-for (const interactiveElement of [panel, bubble, lumen]) {
+const interactiveElements = [panel, bubble, lumen];
+const hoveredInteractiveElements = new Set<HTMLElement>();
+const windowDragSurfaces = Array.from(
+  document.querySelectorAll<HTMLElement>("[data-window-drag]"),
+);
+
+function syncPointerMode(): void {
+  api.setPointerMode(
+    activeWindowDrag || hoveredInteractiveElements.size > 0
+      ? "interactive"
+      : "passthrough",
+  );
+}
+
+function refreshHoveredInteractiveElements(): void {
+  hoveredInteractiveElements.clear();
+  for (const element of interactiveElements) {
+    if (element.matches(":hover")) hoveredInteractiveElements.add(element);
+  }
+}
+
+function suppressNextClick(surface: HTMLElement): void {
+  suppressedClickSurface = surface;
+  const token = ++suppressedClickToken;
+  window.setTimeout(() => {
+    if (suppressedClickToken === token) suppressedClickSurface = undefined;
+  }, 0);
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(Math.max(value, minimum), maximum);
+}
+
+function updateWindowDrag(
+  drag: WindowDragState,
+  cursor: ContextInspectorCursorPoint,
+): void {
+  const startCursor = drag.startCursor;
+  if (!startCursor) {
+    drag.startCursor = cursor;
+    return;
+  }
+  const deltaX = cursor.x - startCursor.x;
+  const deltaY = cursor.y - startCursor.y;
+  if (!drag.moved) {
+    if (Math.hypot(deltaX, deltaY) < WINDOW_DRAG_THRESHOLD_PX) return;
+    drag.moved = true;
+    drag.surface.classList.add("is-window-dragging");
+    stage.classList.add("is-window-dragging");
+  }
+  const maximumRight = Math.max(
+    WINDOW_DRAG_MARGIN_PX,
+    window.innerWidth - WINDOW_DRAG_MARGIN_PX - drag.width,
+  );
+  const maximumBottom = Math.max(
+    WINDOW_DRAG_MARGIN_PX,
+    window.innerHeight - WINDOW_DRAG_MARGIN_PX - drag.height,
+  );
+  stage.style.right = `${clamp(
+    drag.originRight - deltaX,
+    WINDOW_DRAG_MARGIN_PX,
+    maximumRight,
+  )}px`;
+  stage.style.bottom = `${clamp(
+    drag.originBottom - deltaY,
+    WINDOW_DRAG_MARGIN_PX,
+    maximumBottom,
+  )}px`;
+}
+
+async function pollWindowDrag(drag: WindowDragState): Promise<void> {
+  while (activeWindowDrag === drag) {
+    let cursor: ContextInspectorCursorPoint;
+    try {
+      cursor = await api.getCursorScreenPoint();
+    } catch {
+      return;
+    }
+    if (activeWindowDrag !== drag) return;
+    updateWindowDrag(drag, cursor);
+    await new Promise<void>((resolveFrame) => {
+      window.requestAnimationFrame(() => resolveFrame());
+    });
+  }
+}
+
+function finishWindowDrag(event?: MouseEvent): void {
+  const drag = activeWindowDrag;
+  if (!drag) return;
+  if (drag.moved) {
+    if (event) event.preventDefault();
+    suppressNextClick(drag.surface);
+  }
+  drag.surface.classList.remove("is-window-dragging");
+  stage.classList.remove("is-window-dragging");
+  activeWindowDrag = undefined;
+  refreshHoveredInteractiveElements();
+  syncPointerMode();
+}
+
+for (const interactiveElement of interactiveElements) {
   interactiveElement.addEventListener("pointerenter", () => {
-    api.setPointerMode("interactive");
+    hoveredInteractiveElements.add(interactiveElement);
+    syncPointerMode();
   });
   interactiveElement.addEventListener("pointerleave", () => {
-    api.setPointerMode("passthrough");
+    hoveredInteractiveElements.delete(interactiveElement);
+    syncPointerMode();
   });
 }
+
+for (const surface of windowDragSurfaces) {
+  surface.addEventListener("pointerdown", (event) => {
+    if (activeWindowDrag || !event.isPrimary || event.button !== 0) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const nestedControl = target.closest<HTMLElement>(
+      "[data-window-drag-ignore], button, a, input, textarea, select, summary",
+    );
+    if (nestedControl && nestedControl !== surface) return;
+    const stageBounds = stage.getBoundingClientRect();
+    const drag: WindowDragState = {
+      surface,
+      moved: false,
+      originRight: window.innerWidth - stageBounds.right,
+      originBottom: window.innerHeight - stageBounds.bottom,
+      width: stageBounds.width,
+      height: stageBounds.height,
+    };
+    activeWindowDrag = drag;
+    syncPointerMode();
+    void pollWindowDrag(drag);
+  });
+  surface.addEventListener(
+    "click",
+    (event) => {
+      if (suppressedClickSurface !== surface) return;
+      suppressedClickSurface = undefined;
+      suppressedClickToken += 1;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
+}
+
+window.addEventListener("mouseup", (event) => finishWindowDrag(event));
+window.addEventListener("resize", clampStageToViewport);
+
 lumen.addEventListener("click", () => setExpanded(!expanded));
 byId<HTMLButtonElement>("close").addEventListener("click", () => api.close());
 
+function markRendererReady(): void {
+  document.documentElement.dataset.inspectorReady = "true";
+  api.ready();
+}
+
 const unsubscribe = api.subscribe(render);
-void api.getState().then(render);
+void api
+  .getState()
+  .then((state) => {
+    render(state);
+    syncWindowLayoutMode();
+    markRendererReady();
+  })
+  .catch(markRendererReady);
 window.addEventListener(
   "beforeunload",
   () => {
