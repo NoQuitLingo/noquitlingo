@@ -399,7 +399,10 @@ async def enrich_source_titles(
         for row in usage_rows
         if row.get("source_id")
         and (
-            not (row.get("source_title_hint") or "").strip()
+            not source_title_service.normalize_source_title_hint(
+                row.get("source_type") or "unknown",
+                row.get("source_title_hint"),
+            )
             or (
                 (row.get("source_type") or "unknown") == "epub"
                 and not (row.get("chapter_title_hint") or "").strip()
@@ -420,7 +423,10 @@ async def enrich_source_titles(
         source_type = row.get("source_type") or "unknown"
         source_id = row.get("source_id")
 
-        source_title = (row.get("source_title_hint") or "").strip() or None
+        source_title = source_title_service.normalize_source_title_hint(
+            source_type,
+            row.get("source_title_hint"),
+        )
         chapter_title = (row.get("chapter_title_hint") or "").strip() or None
         indexed_info = (
             source_title_map.get((source_type, source_id)) if source_id else None

@@ -79,6 +79,92 @@ async def test_duplicate_lookup_backfills_missing_titles(db_session):
 
 
 @pytest.mark.asyncio
+async def test_internal_epub_title_hint_is_discarded_and_can_be_backfilled(db_session):
+    now = datetime(2026, 8, 27, 10, 0, tzinfo=UTC)
+    payload = {
+        "db": db_session,
+        "user_id": "internal-title-user",
+        "word": "odometer",
+        "source_type": "epub",
+        "source_id": "epub:64d50c7705d006b6@u8:3",
+        "context_sentence": "I checked the odometer.",
+        "chapter_title": "Chapter Three",
+    }
+
+    first = await record_vocabulary_lookup(
+        now=now,
+        source_title=(
+            "local-cache/what-i-talk-about-when-i-talk-about-running-3fb26c13.epub"
+        ),
+        **payload,
+    )
+
+    assert first.source_title is None
+    row = await db_session.get(VocabLearningLog, first.record_id)
+    assert row.source_title_snapshot is None
+
+    duplicate = await record_vocabulary_lookup(
+        now=now + timedelta(seconds=30),
+        source_title="What I Talk About When I Talk About Running",
+        **payload,
+    )
+
+    assert duplicate.source_title == "What I Talk About When I Talk About Running"
+    assert duplicate.changed is True
+    assert row.source_title_snapshot == "What I Talk About When I Talk About Running"
+
+
+@pytest.mark.asyncio
+async def test_legitimate_epub_title_named_local_cache_is_preserved(db_session):
+    result = await record_vocabulary_lookup(
+        db=db_session,
+        user_id="legitimate-title-user",
+        word="cache",
+        source_type="epub",
+        source_id="epub:0123456789abcdef@u8:1",
+        context_sentence="The book is titled Local Cache.",
+        source_title="Local Cache",
+        now=datetime(2026, 8, 27, 10, 10, tzinfo=UTC),
+    )
+
+    assert result.source_title == "Local Cache"
+
+
+@pytest.mark.asyncio
+async def test_duplicate_lookup_replaces_existing_internal_epub_title(db_session):
+    now = datetime(2026, 8, 27, 10, 20, tzinfo=UTC)
+    payload = {
+        "db": db_session,
+        "user_id": "dirty-title-user",
+        "word": "odometer",
+        "source_type": "epub",
+        "source_id": "epub:64d50c7705d006b6@u8:3",
+        "context_sentence": "I checked the odometer.",
+        "chapter_title": "Chapter Three",
+    }
+    first = await record_vocabulary_lookup(
+        now=now,
+        source_title="Temporary Book Title",
+        **payload,
+    )
+    row = await db_session.get(VocabLearningLog, first.record_id)
+    row.source_title_snapshot = (
+        "local-cache/what-i-talk-about-when-i-talk-about-running-3fb26c13.epub"
+    )
+    await db_session.flush()
+
+    duplicate = await record_vocabulary_lookup(
+        now=now + timedelta(seconds=30),
+        source_title="What I Talk About When I Talk About Running",
+        **payload,
+    )
+
+    assert duplicate.source_title == "What I Talk About When I Talk About Running"
+    assert duplicate.changed is True
+    assert row.source_title_snapshot == "What I Talk About When I Talk About Running"
+
+
+@pytest.mark.asyncio
 async def test_lookup_record_identity_keeps_distinct_contexts_and_sources(db_session):
     now = datetime(2026, 7, 29, 11, 0, tzinfo=UTC)
     base = {

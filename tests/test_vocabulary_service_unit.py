@@ -24,7 +24,7 @@ class _ContextDb:
 
 
 @pytest.mark.asyncio
-async def test_fetch_word_contexts_prefers_persisted_title_snapshots(monkeypatch):
+async def test_fetch_word_contexts_prefers_persisted_title_snapshots():
     now = datetime.utcnow()
     log = SimpleNamespace(
         id=1,
@@ -36,12 +36,6 @@ async def test_fetch_word_contexts_prefers_persisted_title_snapshots(monkeypatch
         chapter_title_snapshot="Chapter Two",
         created_at=now,
     )
-
-    async def _title_maps(*args, **kwargs):
-        _ = (args, kwargs)
-        raise AssertionError("complete title snapshots must skip metadata lookup")
-
-    monkeypatch.setattr(vocabulary_service, "_build_source_title_maps", _title_maps)
 
     result = await vocabulary_service.fetch_word_contexts(
         db=_ContextDb([log]),

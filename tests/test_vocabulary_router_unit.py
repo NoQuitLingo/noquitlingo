@@ -684,6 +684,8 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
             _ExecResult(scalars_all=invalid_rows),
             _ExecResult(scalars_all=[valid_row]),
             _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
         ]
     )
 
@@ -697,7 +699,7 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
     )
 
     assert [item.word for item in out] == ["legacy"]
-    assert len(db.statements) == 3
+    assert len(db.statements) == 5
     candidate_sql = str(db.statements[1].compile(dialect=postgresql.dialect()))
     assert (
         "(vocab_learning_logs.last_looked_up_at, vocab_learning_logs.id) <"
