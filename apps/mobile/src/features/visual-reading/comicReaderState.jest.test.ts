@@ -87,9 +87,13 @@ describe("mobile comic reader state under Jest", () => {
     expect(getPdfReaderModeStorageKey("pdf-id")).toBe(
       "lumoralingo:pdf-reader-mode:pdf-id",
     );
-    expect(buildPdfProgressRequest("pdf:pdf-id:0", 5)).toEqual({
+    const documentRevision = `sha256:${"a".repeat(64)}`;
+    expect(
+      buildPdfProgressRequest("pdf:pdf-id:0", 5, documentRevision),
+    ).toEqual({
       source_type: "pdf",
       source_id: "pdf:pdf-id:0",
+      document_revision: documentRevision,
       anchor: { kind: "page", index: 5 },
     });
   });
@@ -127,7 +131,10 @@ describe("mobile comic reader state under Jest", () => {
   });
 
   it("restores persisted reader mode before automatic mode detection", () => {
-    const squarePages = Array.from({ length: 5 }, () => ({ width: 100, height: 100 }));
+    const squarePages = Array.from({ length: 5 }, () => ({
+      width: 100,
+      height: 100,
+    }));
     expect(
       getInitialComicReaderMode({ pages: squarePages, persistedMode: "paged" }),
     ).toBe("paged");

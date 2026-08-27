@@ -40,7 +40,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { contentProgressApi, lexicalMasteryApi } from "@lumoralingo/api";
+import {
+  ApiError,
+  contentProgressApi,
+  lexicalMasteryApi,
+} from "@lumoralingo/api";
 import {
   notifyContentProgressChanged,
   type LookupOrigin,
@@ -146,10 +150,17 @@ type VisualPageReaderConfig = {
   analyticsImageFailureEvent: string;
   analyticsOcrScanEvent: string;
   getBundle: (sourceId: string) => Promise<ComicBundle>;
-  getProgress: (sourceId: string) => Promise<ContentProgressResponse>;
+  getProgress: (
+    sourceId: string,
+    bundle?: ComicBundle,
+  ) => Promise<ContentProgressResponse>;
   getOcrStatus: typeof getComicOcrStatus;
   scanOcrPage: typeof scanComicOcrPage;
-  buildProgressRequest: typeof buildComicProgressRequest;
+  buildProgressRequest: (
+    sourceId: string,
+    pageIndex: number,
+    documentRevision?: string,
+  ) => ReturnType<typeof buildComicProgressRequest>;
 };
 
 const ICON_PRIMARY = colorTokens.text.primary;
@@ -259,6 +270,23 @@ const styles = StyleSheet.create({
 });
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+const OCR_STATUS_POLL_INTERVAL_MS = 1500;
+
+const isPendingOcrResponse = (response: ContentOcrResponse) =>
+  response.status === "queued" || response.status === "scanning";
+
+const waitForOcrPollInterval = () =>
+  new Promise<void>((resolve) =>
+    setTimeout(resolve, OCR_STATUS_POLL_INTERVAL_MS),
+  );
+
+const hasExpectedPdfOcrRevision = (
+  response: ContentOcrResponse,
+  documentRevision?: string,
+) =>
+  !documentRevision ||
+  (response.status !== "ready" && response.status !== "no_text") ||
+  response.result?.document_revision === documentRevision;
 
 const normalizeOcrStudyToken = (token: string) =>
   token.replace(/[’]/g, "'").toLowerCase().trim();
@@ -554,6 +582,7 @@ function ScrollComicPage({
   pageCount,
   width,
   sourceId,
+  documentRevision,
   imageAuthToken,
   assetRetryKey,
   isLoaded,
@@ -568,6 +597,7 @@ function ScrollComicPage({
   pageCount: number;
   width: number;
   sourceId: string;
+  documentRevision?: string | null;
   imageAuthToken: string | null;
   assetRetryKey: number;
   isLoaded: boolean;
@@ -587,7 +617,9 @@ function ScrollComicPage({
   const [failed, setFailed] = useState(false);
   const height = getPageDisplayHeight(page, width, measuredShape);
   const imageUrl = appendComicAssetRetryParam(
-    buildMobileContentAssetUrl(sourceId, page.assetPath),
+    buildMobileContentAssetUrl(sourceId, page.assetPath, {
+      documentRevision,
+    }),
     assetRetryKey,
   );
   const imageSource = buildComicImageSource(imageUrl, imageAuthToken);
@@ -695,6 +727,7 @@ function VisualPageReaderScreen({
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const [assetRetryKey, setAssetRetryKey] = useState(0);
   const [saveWarningCount, setSaveWarningCount] = useState(0);
+  const [progressRevisionChanged, setProgressRevisionChanged] = useState(false);
   const [measuredPageShapes, setMeasuredPageShapes] = useState<
     Record<string, ComicMeasuredPageDimensions>
   >({});
@@ -736,6 +769,7 @@ function VisualPageReaderScreen({
   const dirtyProgressRef = useRef(false);
   const progressSaveInFlightRef = useRef(false);
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progressRetryCountRef = useRef(0);
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
@@ -745,6 +779,10 @@ function VisualPageReaderScreen({
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
   const prefetchedPageUrisRef = useRef<Set<string>>(new Set());
   const currentImageUriRef = useRef("");
+  const ocrRequestSequenceRef = useRef(0);
+  const ocrStatusRequestsRef = useRef<Map<number, number>>(new Map());
+  const ocrScanRequestsRef = useRef<Map<number, number>>(new Map());
+  const ocrResourceKeyRef = useRef("");
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   if (!ttsSessionRef.current) {
     ttsSessionRef.current = new TtsPlaybackSession();
@@ -758,6 +796,9 @@ function VisualPageReaderScreen({
   const pageContentWidth = canvasWidth;
   const fitPageHeight = Math.max(240, viewportHeight);
   const currentPageData = pages[currentPage];
+  const documentRevision = bundle?.metadata?.document_revision;
+  const ocrResourceKey = `${sourceId}:${documentRevision || "unversioned"}`;
+  ocrResourceKeyRef.current = ocrResourceKey;
   const currentOcrResponse = ocrResponses[currentPage];
   const currentOcrOverlay = useMemo(
     () => mapContentOcrResultToComicOverlay(currentOcrResponse?.result),
@@ -773,7 +814,9 @@ function VisualPageReaderScreen({
   });
   const currentImageUrl = currentPageData
     ? appendComicAssetRetryParam(
-        buildMobileContentAssetUrl(sourceId, currentPageData.assetPath),
+        buildMobileContentAssetUrl(sourceId, currentPageData.assetPath, {
+          documentRevision,
+        }),
         assetRetryKey + imageRetryKey,
       )
     : "";
@@ -1014,7 +1057,11 @@ function VisualPageReaderScreen({
       progressSaveInFlightRef.current = true;
       try {
         const response = await contentProgressApi.putProgress(
-          config.buildProgressRequest(sourceId, pageIndex),
+          config.buildProgressRequest(
+            sourceId,
+            pageIndex,
+            bundle?.metadata?.document_revision,
+          ),
         );
         if (
           !completedTrackedRef.current &&
@@ -1031,7 +1078,9 @@ function VisualPageReaderScreen({
             attributes: { page_count: pageCountRef.current },
           });
         }
+        progressRetryCountRef.current = 0;
         setSaveWarningCount(0);
+        setProgressRevisionChanged(false);
         notifyContentProgressChanged({
           sourceType: config.sourceType,
           contentId: config.contentId,
@@ -1039,19 +1088,38 @@ function VisualPageReaderScreen({
           status: "progress",
           origin: "mobile",
         });
-      } catch {
+      } catch (error) {
         dirtyProgressRef.current = true;
+        const isRevisionFailure =
+          error instanceof ApiError &&
+          (error.status === 409 || error.status === 422);
         setSaveWarningCount((value) => value + 1);
+        setProgressRevisionChanged(isRevisionFailure);
+        if (
+          !isRevisionFailure &&
+          progressRetryCountRef.current < 1 &&
+          !progressTimerRef.current
+        ) {
+          progressRetryCountRef.current += 1;
+          progressTimerRef.current = setTimeout(
+            () => {
+              progressTimerRef.current = null;
+              void flushProgress(currentPageRef.current);
+            },
+            Math.max(1000, getComicProgressSaveDelay(readerModeRef.current)),
+          );
+        }
       } finally {
         progressSaveInFlightRef.current = false;
       }
     },
-    [config, sourceId],
+    [bundle?.metadata?.document_revision, config, sourceId],
   );
 
   const scheduleProgressSave = useCallback(
     (pageIndex: number) => {
       dirtyProgressRef.current = true;
+      progressRetryCountRef.current = 0;
       if (progressTimerRef.current) {
         clearTimeout(progressTimerRef.current);
       }
@@ -1106,39 +1174,104 @@ function VisualPageReaderScreen({
   const loadComicOcrStatus = useCallback(
     async (pageIndex: number) => {
       if (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)) return;
+      const pageProtocolIndex = getPageProtocolIndex(
+        pages[pageIndex],
+        pageIndex,
+      );
+      const requestResourceKey = ocrResourceKey;
+      const requestGeneration = ++ocrRequestSequenceRef.current;
+      ocrStatusRequestsRef.current.set(pageIndex, requestGeneration);
+      const isCurrentRequest = () =>
+        ocrResourceKeyRef.current === requestResourceKey &&
+        ocrStatusRequestsRef.current.get(pageIndex) === requestGeneration;
+      const requestStatus = () =>
+        documentRevision
+          ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision)
+          : config.getOcrStatus(sourceId, pageProtocolIndex);
+
       setOcrPageLoading(pageIndex, true);
       try {
-        const pageProtocolIndex = getPageProtocolIndex(
-          pages[pageIndex],
-          pageIndex,
-        );
-        const response = await config.getOcrStatus(sourceId, pageProtocolIndex);
+        let response = await requestStatus();
+        while (isPendingOcrResponse(response)) {
+          await waitForOcrPollInterval();
+          if (!isCurrentRequest()) return;
+          response = await requestStatus();
+        }
+        if (
+          !isCurrentRequest() ||
+          !hasExpectedPdfOcrRevision(response, documentRevision)
+        )
+          return;
         setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       } catch {
+        if (!isCurrentRequest()) return;
         setOcrResponses((previous) => ({
           ...previous,
           [pageIndex]: {
             status: "unavailable",
             source_id: sourceId,
-            target: { kind: "page", id: String(pageIndex), index: pageIndex },
+            target: {
+              kind: "page",
+              id: String(pageProtocolIndex),
+              index: pageProtocolIndex,
+            },
             result: null,
             retry_eligible: true,
           },
         }));
       } finally {
-        setOcrPageLoading(pageIndex, false);
+        if (isCurrentRequest()) {
+          ocrStatusRequestsRef.current.delete(pageIndex);
+          setOcrPageLoading(pageIndex, false);
+        }
       }
     },
-    [config, ocrLoadingPages, ocrResponses, pages, setOcrPageLoading, sourceId],
+    [
+      config,
+      documentRevision,
+      ocrLoadingPages,
+      ocrResourceKey,
+      ocrResponses,
+      pages,
+      setOcrPageLoading,
+      sourceId,
+    ],
   );
 
   const scanCurrentComicOcrPage = useCallback(async () => {
     const pageIndex = currentPageRef.current;
     const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
+    const requestResourceKey = ocrResourceKey;
+    const requestGeneration = ++ocrRequestSequenceRef.current;
+    ocrScanRequestsRef.current.set(pageIndex, requestGeneration);
+    const isCurrentRequest = () =>
+      ocrResourceKeyRef.current === requestResourceKey &&
+      ocrScanRequestsRef.current.get(pageIndex) === requestGeneration;
+    const requestStatus = () =>
+      documentRevision
+        ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision)
+        : config.getOcrStatus(sourceId, pageProtocolIndex);
+
     setActiveOcrRegion(null);
     setOcrPageScanning(pageIndex, true);
     try {
-      const response = await config.scanOcrPage(sourceId, pageProtocolIndex);
+      let response = documentRevision
+        ? await config.scanOcrPage(
+            sourceId,
+            pageProtocolIndex,
+            documentRevision,
+          )
+        : await config.scanOcrPage(sourceId, pageProtocolIndex);
+      while (isPendingOcrResponse(response)) {
+        await waitForOcrPollInterval();
+        if (!isCurrentRequest()) return;
+        response = await requestStatus();
+      }
+      if (
+        !isCurrentRequest() ||
+        !hasExpectedPdfOcrRevision(response, documentRevision)
+      )
+        return;
       setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       trackEvent({
         event_name: config.analyticsOcrScanEvent,
@@ -1149,21 +1282,36 @@ function VisualPageReaderScreen({
         attributes: { page_index: pageIndex, status: response.status },
       });
     } catch {
+      if (!isCurrentRequest()) return;
       setOcrResponses((previous) => ({
         ...previous,
         [pageIndex]: {
           status: "failed",
           source_id: sourceId,
-          target: { kind: "page", id: String(pageIndex), index: pageIndex },
+          target: {
+            kind: "page",
+            id: String(pageProtocolIndex),
+            index: pageProtocolIndex,
+          },
           result: null,
           error_code: "scan_failed",
           retry_eligible: true,
         },
       }));
     } finally {
-      setOcrPageScanning(pageIndex, false);
+      if (isCurrentRequest()) {
+        ocrScanRequestsRef.current.delete(pageIndex);
+        setOcrPageScanning(pageIndex, false);
+      }
     }
-  }, [config, pages, setOcrPageScanning, sourceId]);
+  }, [
+    config,
+    documentRevision,
+    ocrResourceKey,
+    pages,
+    setOcrPageScanning,
+    sourceId,
+  ]);
 
   const handleComicOcrControlPress = useCallback(() => {
     if (isCurrentOcrScanning || isCurrentOcrLoading) return;
@@ -1539,14 +1687,19 @@ function VisualPageReaderScreen({
     setImageError(false);
     setImageRetryKey(0);
     setAssetRetryKey(0);
+    setSaveWarningCount(0);
+    setProgressRevisionChanged(false);
     setMeasuredPageShapes({});
     setOcrResponses({});
     setOcrLoadingPages(new Set());
     setOcrScanningPages(new Set());
+    ocrStatusRequestsRef.current.clear();
+    ocrScanRequestsRef.current.clear();
     setActiveOcrRegion(null);
     closeInspector();
     progressHydratedRef.current = false;
     dirtyProgressRef.current = false;
+    progressRetryCountRef.current = 0;
     currentPageRef.current = 0;
     lastInteractionAtRef.current = null;
     lastImageAuthRefreshAtRef.current = 0;
@@ -1556,12 +1709,13 @@ function VisualPageReaderScreen({
 
     void (async () => {
       try {
-        const [bundlePayload, progressPayload, persistedMode] =
-          await Promise.all([
-            config.getBundle(sourceId),
-            config.getProgress(sourceId).catch(() => null),
-            mobileStorageAsync.getItem(readerModeStorageKey).catch(() => null),
-          ]);
+        const [bundlePayload, persistedMode] = await Promise.all([
+          config.getBundle(sourceId),
+          mobileStorageAsync.getItem(readerModeStorageKey).catch(() => null),
+        ]);
+        const progressPayload = await config
+          .getProgress(sourceId, bundlePayload)
+          .catch(() => null);
         if (cancelled) return;
         const normalizedPages = normalizeComicPages(bundlePayload);
         const savedIndex =
@@ -1663,7 +1817,9 @@ function VisualPageReaderScreen({
     adjacentPages.forEach((page) => {
       const source = buildComicImageSource(
         appendComicAssetRetryParam(
-          buildMobileContentAssetUrl(sourceId, page.assetPath),
+          buildMobileContentAssetUrl(sourceId, page.assetPath, {
+            documentRevision,
+          }),
           assetRetryKey,
         ),
         imageAuthToken,
@@ -1685,6 +1841,7 @@ function VisualPageReaderScreen({
     assetRetryKey,
     currentPage,
     currentPageData,
+    documentRevision,
     imageAuthToken,
     pageCount,
     pages,
@@ -2060,6 +2217,7 @@ function VisualPageReaderScreen({
                         pageCount={pageCount}
                         width={canvasWidth}
                         sourceId={sourceId}
+                        documentRevision={documentRevision}
                         imageAuthToken={imageAuthToken}
                         assetRetryKey={assetRetryKey}
                         isLoaded={scrollLoadedPageIndexes.has(index)}
@@ -2209,9 +2367,11 @@ function VisualPageReaderScreen({
                 percent={progressPercent}
                 onSeekRatio={jumpToProgressRatio}
               />
-              {saveWarningCount >= 2 ? (
+              {progressRevisionChanged || saveWarningCount >= 2 ? (
                 <Text className="text-text-muted mt-1 text-[10px]">
-                  Progress will retry automatically.
+                  {progressRevisionChanged
+                    ? "PDF changed. Reopen it to save progress."
+                    : "Progress couldn't be saved."}
                 </Text>
               ) : null}
             </View>
@@ -2296,7 +2456,8 @@ const getVisualPageReaderConfig = (
       analyticsImageFailureEvent: "pdf_page_image_load_failure",
       analyticsOcrScanEvent: "pdf_scan_ocr_page",
       getBundle: getPdfBundle,
-      getProgress: getPdfProgress,
+      getProgress: (sourceId, bundle) =>
+        getPdfProgress(sourceId, bundle?.metadata?.document_revision),
       getOcrStatus: getPdfOcrStatus,
       scanOcrPage: scanPdfOcrPage,
       buildProgressRequest: buildPdfProgressRequest,
@@ -2325,10 +2486,11 @@ const getVisualPageReaderConfig = (
     analyticsImageFailureEvent: "visual_reading_page_image_load_failure",
     analyticsOcrScanEvent: "visual_reading_scan_comic_ocr_page",
     getBundle: getComicBundle,
-    getProgress: getComicProgress,
+    getProgress: (sourceId) => getComicProgress(sourceId),
     getOcrStatus: getComicOcrStatus,
     scanOcrPage: scanComicOcrPage,
-    buildProgressRequest: buildComicProgressRequest,
+    buildProgressRequest: (sourceId, pageIndex) =>
+      buildComicProgressRequest(sourceId, pageIndex),
   };
 };
 

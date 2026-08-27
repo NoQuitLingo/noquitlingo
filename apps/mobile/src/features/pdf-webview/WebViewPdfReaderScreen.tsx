@@ -55,7 +55,8 @@ export function WebViewPdfReaderScreen({
 }: WebViewPdfReaderScreenProps) {
   const webViewRef = useRef<WebView | null>(null);
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
-  const authRecoveryInFlightRef = useRef(false);
+  const readerGenerationRef = useRef(0);
+  const authRecoveryOwnerRef = useRef<object | null>(null);
   const authRecoveryAttemptedRef = useRef(false);
   const authRecoveryResetTimerRef = useRef<ReturnType<
     typeof setTimeout
@@ -155,7 +156,8 @@ export function WebViewPdfReaderScreen({
 
   useEffect(() => {
     let mounted = true;
-    authRecoveryInFlightRef.current = false;
+    const readerGeneration = ++readerGenerationRef.current;
+    authRecoveryOwnerRef.current = null;
     authRecoveryAttemptedRef.current = false;
     if (authRecoveryResetTimerRef.current) {
       clearTimeout(authRecoveryResetTimerRef.current);
@@ -168,17 +170,24 @@ export function WebViewPdfReaderScreen({
     setReaderReady(false);
     void loadFreshPdfAccessToken(authService, true)
       .then((token) => {
-        if (!mounted) return;
+        if (!mounted || readerGenerationRef.current !== readerGeneration)
+          return;
         setAccessToken(token);
         if (!token) {
           setError("Authentication is required to open this PDF.");
         }
       })
       .finally(() => {
-        if (mounted) setLoadingToken(false);
+        if (mounted && readerGenerationRef.current === readerGeneration) {
+          setLoadingToken(false);
+        }
       });
     return () => {
       mounted = false;
+      if (readerGenerationRef.current === readerGeneration) {
+        readerGenerationRef.current += 1;
+        authRecoveryOwnerRef.current = null;
+      }
     };
   }, [itemId]);
 
@@ -196,14 +205,16 @@ export function WebViewPdfReaderScreen({
   }, []);
 
   const recoverReaderAuthentication = useCallback(async () => {
-    if (authRecoveryInFlightRef.current) return;
+    if (authRecoveryOwnerRef.current) return;
     if (authRecoveryAttemptedRef.current) {
       setError("Your session expired. Sign in again, then reopen this PDF.");
       setReaderReady(true);
       return;
     }
 
-    authRecoveryInFlightRef.current = true;
+    const readerGeneration = readerGenerationRef.current;
+    const recoveryOwner = {};
+    authRecoveryOwnerRef.current = recoveryOwner;
     authRecoveryAttemptedRef.current = true;
     if (authRecoveryResetTimerRef.current) {
       clearTimeout(authRecoveryResetTimerRef.current);
@@ -213,6 +224,11 @@ export function WebViewPdfReaderScreen({
     setReaderReady(false);
     try {
       const token = await loadFreshPdfAccessToken(authService, true);
+      if (
+        readerGenerationRef.current !== readerGeneration ||
+        authRecoveryOwnerRef.current !== recoveryOwner
+      )
+        return;
       if (!token) {
         setError("Your session expired. Sign in again, then reopen this PDF.");
         setReaderReady(true);
@@ -226,10 +242,17 @@ export function WebViewPdfReaderScreen({
         retry: true,
       });
     } catch {
-      setError("Authentication could not be refreshed.");
-      setReaderReady(true);
+      if (
+        readerGenerationRef.current === readerGeneration &&
+        authRecoveryOwnerRef.current === recoveryOwner
+      ) {
+        setError("Authentication could not be refreshed.");
+        setReaderReady(true);
+      }
     } finally {
-      authRecoveryInFlightRef.current = false;
+      if (authRecoveryOwnerRef.current === recoveryOwner) {
+        authRecoveryOwnerRef.current = null;
+      }
     }
   }, [apiBaseUrl, sendToReader]);
 

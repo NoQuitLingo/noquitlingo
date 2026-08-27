@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { vi } from "vitest";
 
 vi.mock("../../utils/navHelpers", () => ({
-  isProtectedAssetUrl: (value?: string) => Boolean(value?.includes("/api/content/asset")),
+  isProtectedAssetUrl: (value?: string) =>
+    Boolean(value?.includes("/api/content/asset")),
   resolveAssetUrl: (value?: string | null) => value || undefined,
 }));
 
@@ -23,6 +24,17 @@ describe("mobile comic asset URLs", () => {
       ),
     ).toBe(
       "https://api.example.test/api/content/asset?source_id=comic%3Acomic-id%3A0&path=pages%2F12",
+    );
+  });
+
+  it("revision-binds PDF page assets without changing comic URLs", () => {
+    const documentRevision = `sha256:${"a".repeat(64)}`;
+    expect(
+      buildMobileContentAssetUrl("pdf:book:0", "pages/3", {
+        documentRevision,
+      }),
+    ).toBe(
+      `/api/content/asset?source_id=pdf%3Abook%3A0&path=pages%2F3&document_revision=${encodeURIComponent(documentRevision)}`,
     );
   });
 

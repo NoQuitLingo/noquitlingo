@@ -193,6 +193,8 @@ vi.mock("./comicApi", () => ({
   scanPdfOcrPage: comicReaderMocks.scanPdfOcrPage,
 }));
 
+const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+
 const comicBundle = {
   id: "book-one",
   source_type: "comic" as const,
@@ -300,6 +302,7 @@ describe("ComicReaderScreen OCR", () => {
       id: "pdf-one",
       source_type: "pdf",
       title: "PDF One",
+      metadata: { document_revision: PDF_DOCUMENT_REVISION },
     });
     comicReaderMocks.getPdfProgress.mockResolvedValue({
       source_type: "pdf",
@@ -307,18 +310,20 @@ describe("ComicReaderScreen OCR", () => {
       anchor: { kind: "page", index: 0 },
       updated_at: "2026-06-10T00:00:00Z",
     });
-    comicReaderMocks.getPdfOcrStatus.mockResolvedValue({
+    const readyPdfOcrResponse = {
       ...readyOcrResponse,
       source_id: "pdf:pdf-one:0",
       source_type: "pdf",
       target: { kind: "page" as const, id: "0", index: 0 },
-    });
-    comicReaderMocks.scanPdfOcrPage.mockResolvedValue({
-      ...readyOcrResponse,
-      source_id: "pdf:pdf-one:0",
-      source_type: "pdf",
-      target: { kind: "page" as const, id: "0", index: 0 },
-    });
+      result: {
+        ...readyOcrResponse.result,
+        source_type: "pdf",
+        source_id: "pdf:pdf-one:0",
+        document_revision: PDF_DOCUMENT_REVISION,
+      },
+    };
+    comicReaderMocks.getPdfOcrStatus.mockResolvedValue(readyPdfOcrResponse);
+    comicReaderMocks.scanPdfOcrPage.mockResolvedValue(readyPdfOcrResponse);
     comicReaderMocks.apiGet.mockImplementation(
       () => new Promise(() => undefined),
     );
@@ -505,6 +510,15 @@ describe("ComicReaderScreen OCR", () => {
       await waitFor(() => {
         expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
       });
+      expect(comicReaderMocks.getPdfProgress).toHaveBeenCalledWith(
+        "pdf:pdf-one:0",
+        PDF_DOCUMENT_REVISION,
+      );
+      expect(comicReaderMocks.getPdfOcrStatus).toHaveBeenCalledWith(
+        "pdf:pdf-one:0",
+        0,
+        PDF_DOCUMENT_REVISION,
+      );
 
       await act(async () => {
         fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
@@ -702,6 +716,60 @@ describe("ComicReaderScreen OCR", () => {
       );
     });
   });
+
+  it(
+    "polls queued current-page PDF OCR to a terminal revision-bound result",
+    async () => {
+      const missingResponse = {
+        status: "missing" as const,
+        source_id: "pdf:pdf-one:0",
+        target: { kind: "page" as const, id: "0", index: 0 },
+      };
+      const readyResponse = {
+        ...readyOcrResponse,
+        source_id: "pdf:pdf-one:0",
+        target: { kind: "page" as const, id: "0", index: 0 },
+        result: {
+          ...readyOcrResponse.result,
+          source_type: "pdf",
+          source_id: "pdf:pdf-one:0",
+          document_revision: PDF_DOCUMENT_REVISION,
+        },
+      };
+      comicReaderMocks.getPdfOcrStatus
+        .mockResolvedValueOnce(missingResponse)
+        .mockResolvedValueOnce(readyResponse);
+      comicReaderMocks.scanPdfOcrPage.mockResolvedValueOnce({
+        status: "queued",
+        source_id: "pdf:pdf-one:0",
+        target: { kind: "page" as const, id: "0", index: 0 },
+      });
+      const { PdfReaderScreen } = await import("./ComicReaderScreen");
+      await renderReaderAndFlushEffects(<PdfReaderScreen itemId="pdf-one" />);
+
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("Show PDF controls"));
+      });
+      await act(async () => {
+        fireEvent.press(
+          screen.getByLabelText("Scan current PDF page with OCR"),
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+      });
+
+      await waitFor(() =>
+        expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy(),
+      );
+      expect(comicReaderMocks.getPdfOcrStatus).toHaveBeenLastCalledWith(
+        "pdf:pdf-one:0",
+        0,
+        PDF_DOCUMENT_REVISION,
+      );
+    },
+    COMIC_READER_OCR_FLOW_TIMEOUT_MS,
+  );
 
   it("uses PDF labels on the PDF reader controls", async () => {
     const { PdfReaderScreen } = await import("./ComicReaderScreen");
