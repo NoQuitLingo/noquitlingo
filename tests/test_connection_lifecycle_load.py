@@ -61,3 +61,23 @@ async def test_safe_in_process_capacity_mode_uses_fake_provider():
     assert report["runtime_metrics_scope"] == "process_default_engine_and_admission"
     assert report["harness_environment"]["configured_capacity"] == 1
     assert report["harness_environment"]["max_checked_out"] <= 1
+    assert report["status_counts"].get("499", 0) == 0
+
+
+@pytest.mark.asyncio
+async def test_capacity_harness_drains_in_flight_requests_before_cleanup():
+    report = await _run_load(
+        Namespace(
+            access_token_env="LUMORA_LOAD_ACCESS_TOKEN",
+            allow_external_provider_work=False,
+            base_url="",
+            core_path=["/api/auth/me"],
+            duration_seconds=0.05,
+            pool_size=1,
+            provider_delay_seconds=0.2,
+            users=1,
+        )
+    )
+
+    assert report["slow_requests"] > 0
+    assert report["status_counts"].get("499", 0) == 0
