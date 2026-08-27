@@ -4509,6 +4509,8 @@ export interface components {
             source_id: string;
             /** Annotation Type */
             annotation_type: string;
+            /** Document Revision */
+            document_revision?: string | null;
             /** Page Index */
             page_index: number;
             /** Text */
@@ -4581,6 +4583,8 @@ export interface components {
             source_id: string;
             /** Annotation Type */
             annotation_type: string;
+            /** Document Revision */
+            document_revision?: string | null;
             /** Page Index */
             page_index: number;
             /** Text */
@@ -5193,6 +5197,8 @@ export interface components {
             source_type: string;
             /** Source Id */
             source_id: string;
+            /** Document Revision */
+            document_revision?: string | null;
             target: components["schemas"]["ContentOcrTarget"];
             /**
              * Status
@@ -10945,6 +10951,7 @@ export interface operations {
             query: {
                 source_type: string;
                 source_id: string;
+                document_revision?: string | null;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;

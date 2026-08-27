@@ -651,7 +651,13 @@ async def get_content_asset(
                 resource.filename,
                 path,
                 item_id=provider_item_id,
+                expected_source_size_bytes=resource.source_size_bytes,
+                expected_source_mtime_ns=resource.source_mtime_ns,
             )
+        except PdfDocumentRevisionMismatchError as exc:
+            raise content_index_query_service.pdf_revision_changed_error(
+                resource
+            ) from exc
         except (FileNotFoundError, IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         revision_addressed = document_revision == resource.document_revision

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import inspect
 from typing import Callable, Literal
 
 from fastapi.concurrency import run_in_threadpool
@@ -14,7 +15,9 @@ from app.models.content.content_schemas import (
     ContentOcrTriggerPolicy,
     SourceType,
 )
-from app.services.content.comic.comic_asset_service import resolve_indexed_comic_filename
+from app.services.content.comic.comic_asset_service import (
+    resolve_indexed_comic_filename,
+)
 from app.services.content.index import content_index_query_service
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.result_store import ContentOcrResultStore
@@ -53,6 +56,9 @@ class ResolvedContentOcrTarget:
     provider_item_id: str | None
     page_index: int
     target: ContentOcrTarget
+    document_revision: str | None = None
+    source_size_bytes: int | None = None
+    source_mtime_ns: int | None = None
 
     @property
     def asset_path(self) -> str:
@@ -84,16 +90,22 @@ class ContentOcrService:
         db,
     ) -> ContentOcrResponse:
         resolved = await self._resolve_target(source_id, target, db, user_id=user_id)
-        stored = await self._result_store.get_latest(db, user_id=user_id, resolved=resolved)
+        stored = await self._result_store.get_latest(
+            db, user_id=user_id, resolved=resolved
+        )
+        await self._close_db_before_provider_work(db)
         if stored is not None:
-            await self._cache_store.set(self._cache_key(resolved), stored)
+            await self._cache_store.set(
+                self._cache_key(resolved, user_id=user_id),
+                stored,
+            )
             return ContentOcrResponse(
                 status=stored.status,
                 source_id=resolved.source_id,
                 target=resolved.target,
                 result=stored,
             )
-        cached = await self._cache_store.get(self._cache_key(resolved))
+        cached = await self._cache_store.get(self._cache_key(resolved, user_id=user_id))
         if cached is not None:
             return ContentOcrResponse(
                 status=cached.status,
@@ -123,7 +135,9 @@ class ContentOcrService:
         force: bool = False,
     ) -> ContentOcrResponse:
         if trigger != "manual_current_target":
-            raise ContentOcrBadRequest("Only current-target OCR scans are available in v1")
+            raise ContentOcrBadRequest(
+                "Only current-target OCR scans are available in v1"
+            )
         resolved = await self._resolve_target(source_id, target, db, user_id=user_id)
         return await self._scan_resolved_target(
             resolved,
@@ -169,9 +183,12 @@ class ContentOcrService:
         trigger_policy: ContentOcrTriggerPolicy,
         force: bool = False,
     ) -> ContentOcrResponse:
-        cache_key = self._cache_key(resolved)
+        cache_key = self._cache_key(resolved, user_id=user_id)
         if not force:
-            stored = await self._result_store.get_latest(db, user_id=user_id, resolved=resolved)
+            stored = await self._result_store.get_latest(
+                db, user_id=user_id, resolved=resolved
+            )
+            await self._close_db_before_provider_work(db)
             if stored is not None:
                 await self._cache_store.set(cache_key, stored)
                 return ContentOcrResponse(
@@ -188,6 +205,8 @@ class ContentOcrService:
                     target=resolved.target,
                     result=cached,
                 )
+        else:
+            await self._close_db_before_provider_work(db)
 
         try:
             if resolved.source_type == SourceType.COMIC.value:
@@ -205,6 +224,8 @@ class ContentOcrService:
                     resolved.filename,
                     resolved.asset_path,
                     item_id=resolved.provider_item_id,
+                    expected_source_size_bytes=resolved.source_size_bytes,
+                    expected_source_mtime_ns=resolved.source_mtime_ns,
                 )
             else:
                 raise ContentOcrBadRequest("Unsupported OCR source type")
@@ -222,6 +243,7 @@ class ContentOcrService:
         result = ContentOcrResult(
             source_type=resolved.source_type,
             source_id=resolved.source_id,
+            document_revision=resolved.document_revision,
             target=resolved.target,
             status=result_status,
             image_width=provider_result.image_width,
@@ -234,6 +256,11 @@ class ContentOcrService:
                 "source_type": resolved.source_type,
                 "source_id": resolved.source_id,
                 "anchor": {"kind": "page", "index": resolved.page_index},
+                **(
+                    {"document_revision": resolved.document_revision}
+                    if resolved.document_revision is not None
+                    else {}
+                ),
             },
             diagnostics=ContentOcrDiagnostics(
                 latency_ms=provider_result.latency_ms,
@@ -267,8 +294,12 @@ class ContentOcrService:
         if parsed.source_type == SourceType.COMIC.value:
             return await self._resolve_comic_target(source_id, target, db)
         if parsed.source_type == SourceType.PDF.value:
-            return await self._resolve_pdf_target(source_id, target, db, user_id=user_id)
-        raise ContentOcrBadRequest("Content OCR v1 supports comic and PDF page targets only")
+            return await self._resolve_pdf_target(
+                source_id, target, db, user_id=user_id
+            )
+        raise ContentOcrBadRequest(
+            "Content OCR v1 supports comic and PDF page targets only"
+        )
 
     async def _resolve_comic_target(
         self,
@@ -289,7 +320,9 @@ class ContentOcrService:
         try:
             page_index = int(target.id)
         except (TypeError, ValueError) as exc:
-            raise ContentOcrBadRequest("Comic OCR page target id must be an integer") from exc
+            raise ContentOcrBadRequest(
+                "Comic OCR page target id must be an integer"
+            ) from exc
         if page_index < 0:
             raise ContentOcrBadRequest("Comic OCR page target id must be non-negative")
         if target.index is not None and target.index != page_index:
@@ -317,7 +350,9 @@ class ContentOcrService:
             index=page_index,
             label=f"Page {page_index + 1}",
         )
-        provider_item_id = parsed.item_id if parsed.item_id != resolved_filename else None
+        provider_item_id = (
+            parsed.item_id if parsed.item_id != resolved_filename else None
+        )
         return ResolvedContentOcrTarget(
             source_type=SourceType.COMIC.value,
             source_id=f"comic:{parsed.item_id}:0",
@@ -349,19 +384,23 @@ class ContentOcrService:
         try:
             page_index = int(target.id)
         except (TypeError, ValueError) as exc:
-            raise ContentOcrBadRequest("PDF OCR page target id must be an integer") from exc
+            raise ContentOcrBadRequest(
+                "PDF OCR page target id must be an integer"
+            ) from exc
         if page_index < 0:
             raise ContentOcrBadRequest("PDF OCR page target id must be non-negative")
         if target.index is not None and target.index != page_index:
             raise ContentOcrBadRequest("PDF OCR target id/index mismatch")
 
         provider = self._pdf_provider_factory()
+        resource = None
         if hasattr(db, "execute"):
-            resolved_filename = await content_index_query_service.resolve_indexed_pdf_filename(
+            resource = await content_index_query_service.resolve_indexed_pdf_resource(
                 db,
                 user_id=user_id,
                 item_reference=parsed.item_id,
             )
+            resolved_filename = resource.filename if resource is not None else None
         else:
             resolved_filename = await run_in_threadpool(
                 provider.resolve_item_reference,
@@ -369,6 +408,8 @@ class ContentOcrService:
             )
         if not resolved_filename:
             raise ContentOcrNotFound("PDF not found or not accessible")
+        if resource is not None and page_index >= resource.page_count:
+            raise ContentOcrBadRequest("PDF OCR page target is out of range")
 
         normalized_target = ContentOcrTarget(
             kind="page",
@@ -376,7 +417,9 @@ class ContentOcrService:
             index=page_index,
             label=f"Page {page_index + 1}",
         )
-        provider_item_id = parsed.item_id if parsed.item_id != resolved_filename else None
+        provider_item_id = (
+            parsed.item_id if parsed.item_id != resolved_filename else None
+        )
         return ResolvedContentOcrTarget(
             source_type=SourceType.PDF.value,
             source_id=f"pdf:{parsed.item_id}:0",
@@ -385,18 +428,44 @@ class ContentOcrService:
             provider_item_id=provider_item_id,
             page_index=page_index,
             target=normalized_target,
+            document_revision=(
+                resource.document_revision if resource is not None else None
+            ),
+            source_size_bytes=(
+                resource.source_size_bytes if resource is not None else None
+            ),
+            source_mtime_ns=(
+                resource.source_mtime_ns if resource is not None else None
+            ),
         )
 
-    def _cache_key(self, resolved: ResolvedContentOcrTarget) -> str:
+    def _cache_key(
+        self,
+        resolved: ResolvedContentOcrTarget,
+        *,
+        user_id: str,
+    ) -> str:
         return self._cache_store.build_key(
+            user_id=user_id,
             source_id=resolved.source_id,
+            document_revision=resolved.document_revision,
             target_kind=resolved.target.kind,
             target_id=resolved.target.id,
         )
 
+    async def _close_db_before_provider_work(self, db) -> None:
+        close = getattr(db, "close", None)
+        if not callable(close):
+            return
+        result = close()
+        if inspect.isawaitable(result):
+            await result
+
     def _get_ocr_provider(self):
         if self._ocr_provider is None:
-            from app.services.content.ocr.provider_factory import create_content_ocr_provider
+            from app.services.content.ocr.provider_factory import (
+                create_content_ocr_provider,
+            )
 
             self._ocr_provider = create_content_ocr_provider()
         return self._ocr_provider

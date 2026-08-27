@@ -44,6 +44,7 @@ class ContentAnnotationCreateRequest(BaseModel):
     source_type: str
     source_id: str
     annotation_type: str
+    document_revision: str | None = None
     page_index: int = Field(ge=0)
     text: str = Field(min_length=1)
     rects: list[ContentAnnotationRect] = Field(min_length=1)
@@ -65,6 +66,7 @@ class ContentAnnotationResponse(BaseModel):
     source_type: str
     source_id: str
     annotation_type: str
+    document_revision: str | None = None
     page_index: int
     text: str
     rects: list[ContentAnnotationRect]

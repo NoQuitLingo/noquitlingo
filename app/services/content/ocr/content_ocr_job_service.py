@@ -18,7 +18,9 @@ from app.models.content.content_schemas import (
     ContentOcrJobStatusResponse,
     SourceType,
 )
-from app.services.content.comic.comic_asset_service import resolve_indexed_comic_filename
+from app.services.content.comic.comic_asset_service import (
+    resolve_indexed_comic_filename,
+)
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
     ContentOcrNotFound,
@@ -240,6 +242,9 @@ class ContentOcrJobService:
                             db=db,
                             force=job.force_rescan,
                         )
+                        # OCR deliberately releases the connection before provider work.
+                        # Reattach the job before recording the page outcome.
+                        job = await db.merge(job)
                         if response.status == "ready":
                             job.ready_targets += 1
                         elif response.status == "no_text":
@@ -247,6 +252,7 @@ class ContentOcrJobService:
                         else:
                             job.failed_targets += 1
                     except Exception as exc:  # noqa: BLE001 - page-level failures are counted.
+                        job = await db.merge(job)
                         job.failed_targets += 1
                         job.last_error = str(exc)
                     finally:
@@ -361,7 +367,9 @@ class ContentOcrJobService:
             provider=provider,
         )
         if filename is None:
-            filename = await run_in_threadpool(provider.resolve_item_reference, parsed.item_id)
+            filename = await run_in_threadpool(
+                provider.resolve_item_reference, parsed.item_id
+            )
         if not filename:
             raise ContentOcrNotFound("Comic not found or not accessible")
 

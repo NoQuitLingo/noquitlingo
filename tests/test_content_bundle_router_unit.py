@@ -786,10 +786,20 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
         def resolve_item_reference(self, _item_reference):
             raise AssertionError("indexed PDF asset must not scan provider catalog")
 
-        def get_page_image(self, filename, asset_path, *, item_id=None):
+        def get_page_image(
+            self,
+            filename,
+            asset_path,
+            *,
+            item_id=None,
+            expected_source_size_bytes=None,
+            expected_source_mtime_ns=None,
+        ):
             assert filename == "sample.pdf"
             assert asset_path == "pages/0"
             assert item_id == "pdf-item"
+            assert expected_source_size_bytes is None
+            assert expected_source_mtime_ns is None
             return b"png", "image/png"
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
@@ -811,7 +821,7 @@ async def test_get_content_asset_uses_revision_addressed_pdf_page_cache(
     await _seed_indexed_pdf_source_item(db_session, document_revision=revision)
 
     class _Provider:
-        def get_page_image(self, filename, asset_path, *, item_id=None):
+        def get_page_image(self, filename, asset_path, **_kwargs):
             return b"png", "image/png"
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)

@@ -163,6 +163,7 @@ class ContentOcrDiagnostics(BaseModel):
 class ContentOcrResult(BaseModel):
     source_type: str
     source_id: str
+    document_revision: Optional[str] = None
     target: ContentOcrTarget
     status: Literal["ready", "no_text"] = "ready"
     image_width: int = Field(gt=0)

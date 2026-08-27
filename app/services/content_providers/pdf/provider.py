@@ -235,6 +235,8 @@ class PdfProvider(BaseContentProvider):
         asset_path: str,
         *,
         item_id: str | None = None,
+        expected_source_size_bytes: int | None = None,
+        expected_source_mtime_ns: int | None = None,
     ) -> tuple[bytes, str]:
         _ = item_id
         match = _PAGE_ASSET_RE.fullmatch(asset_path or "")
@@ -242,10 +244,20 @@ class PdfProvider(BaseContentProvider):
             raise ValueError("Invalid PDF page asset path")
         page_index = int(match.group("index"))
         pdf_path = self._resolve_pdf_path(filename)
+        self._validate_expected_source_identity(
+            pdf_path,
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
+        )
         data = pdf_runtime.run_serialized_pdfium(
             self._render_page_png,
             pdf_path,
             page_index,
+        )
+        self._validate_expected_source_identity(
+            pdf_path,
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
         )
         return data, "image/png"
 

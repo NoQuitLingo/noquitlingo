@@ -358,6 +358,12 @@ class ContentAnnotation(Base):
         Index(
             "idx_content_annotations_user_page", "user_id", "source_id", "page_index"
         ),
+        Index(
+            "idx_content_annotations_user_source_revision",
+            "user_id",
+            "source_id",
+            "document_revision",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -365,6 +371,7 @@ class ContentAnnotation(Base):
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     annotation_type: Mapped[str] = mapped_column(Text, nullable=False)
+    document_revision: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     page_index: Mapped[int] = mapped_column(Integer, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
     rects: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, nullable=False)
@@ -518,6 +525,7 @@ class ContentOcrResultRecord(Base):
             "source_id",
             "target_kind",
             "target_id",
+            "document_revision",
             "schema_version",
             "engine_signature",
             "normalization_signature",
@@ -529,6 +537,7 @@ class ContentOcrResultRecord(Base):
             "source_id",
             "target_kind",
             "target_id",
+            "document_revision",
         ),
         Index("idx_content_ocr_results_user_source", "user_id", "source_id"),
     )
@@ -540,6 +549,9 @@ class ContentOcrResultRecord(Base):
     target_kind: Mapped[str] = mapped_column(Text, nullable=False)
     target_id: Mapped[str] = mapped_column(Text, nullable=False)
     target_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    document_revision: Mapped[str] = mapped_column(
+        Text, nullable=False, default="unversioned"
+    )
     status: Mapped[str] = mapped_column(Text, nullable=False)
     schema_version: Mapped[str] = mapped_column(Text, nullable=False)
     engine_signature: Mapped[str] = mapped_column(Text, nullable=False)
