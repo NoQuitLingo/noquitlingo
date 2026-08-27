@@ -220,6 +220,42 @@ Run both the normal Mobile WebView route and `/pdf-visual/[itemId]` where availa
 - [ ] Replace/reindex the PDF and confirm old progress is not restored and stale
       OCR does not render.
 
+## Local Backend Automation Evidence
+
+A disposable PDF was exercised through the running HTTP backend with the local
+account and PostgreSQL. The test copied one real PDF into the library, indexed it,
+then atomically replaced the pathname with a different real PDF and removed all
+test files and rows afterward. All 32 contract checks passed, including:
+
+- authenticated health, catalog, revision-bearing bundle, text extraction, page
+  rendering, HEAD/ETag, and exact `206` range bytes;
+- progress, native-quad annotation, selector, stale-revision, and missing-revision
+  contracts;
+- an in-flight document stream retaining the original verified SHA-256 bytes
+  while a new request after pathname replacement failed closed;
+- concurrent old-revision progress writes serialized with replacement, followed
+  by a reset progress projection and PostgreSQL verification of zero stale
+  progress rows;
+- old annotations remaining stored but hidden, while old annotation/OCR/asset/
+  progress access returned `pdf_revision_changed`;
+- the replacement revision serving its own exact range bytes.
+
+The first live pass exposed a same-bytes/recreated-path edge case: source refresh
+kept the valid document revision but the already-indexed unit retained the prior
+mtime, causing `source_stat_mismatch`. The indexer now reconciles serving stat
+metadata for a structurally valid, unchanged-revision PDF unit without rerunning
+PDFium; the subsequent live run passed.
+
+Environment limitations observed during this run:
+
+- local OCR truthfully reported unavailable and scan returned `503`, so a real OCR
+  provider result was not exercised;
+- 24 concurrent page renders all completed before the admission queue saturated,
+  so live `pdf_runtime_busy` was not observed (its structured contract remains
+  covered by automated tests);
+- the pre-existing library index reported two unrelated failures while the
+  disposable test item indexed and replaced successfully.
+
 ## Release Evidence
 
 Automated migration round trips and fresh/test databases are necessary but are not

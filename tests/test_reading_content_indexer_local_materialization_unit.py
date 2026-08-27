@@ -117,6 +117,20 @@ async def test_index_reading_content_creates_page_unit_for_local_pdf(
     assert unit.detail_json["source_size_bytes"] == 2048
     assert unit.detail_json["source_mtime_ns"] == 123456789
 
+    # Recreating the pathname with identical bytes changes its stat but not the
+    # revision or structural page unit. Refresh serving metadata without paying
+    # for another PDFium manifest build.
+    item.detail_json = {**item.detail_json, "source_mtime_ns": 987654321}
+    second_stats = await index_reading_content(db_session, generation=2)
+    await db_session.refresh(unit)
+
+    assert pdf_calls == [("pdf-item", "sample.pdf")]
+    assert second_stats["indexed_units"] == 0
+    assert second_stats["skipped"] == 1
+    assert unit.detail_json["source_mtime_ns"] == 987654321
+    assert unit.detail_json["source_size_bytes"] == 2048
+    assert unit.indexed_generation == 2
+
 
 @pytest.mark.asyncio
 async def test_index_reading_content_materializes_convertible_local_book_before_indexing(

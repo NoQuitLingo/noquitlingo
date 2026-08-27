@@ -384,17 +384,26 @@ def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:
     )
 
 
+def _normalized_pdf_revision(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().lower()
+    digest = normalized.removeprefix("sha256:")
+    if (
+        not normalized.startswith("sha256:")
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+    ):
+        return None
+    return normalized
+
+
 def _pdf_index_manifest_request(
     item: SourceItem,
     filename: str,
 ) -> PdfIndexManifestRequest:
-    document_revision = str(item.checksum or "").strip().lower()
-    digest = document_revision.removeprefix("sha256:")
-    if (
-        not document_revision.startswith("sha256:")
-        or len(digest) != 64
-        or any(char not in "0123456789abcdef" for char in digest)
-    ):
+    document_revision = _normalized_pdf_revision(item.checksum)
+    if document_revision is None:
         raise RuntimeError("PDF indexing requires a SHA-256 document revision")
     source_mtime_ns = _detail_dict(item).get("source_mtime_ns")
     return PdfIndexManifestRequest(
@@ -462,6 +471,73 @@ def _build_pdf_unit_index_entries(
     return _build_pdf_unit_index_entries_from_request(
         _pdf_index_manifest_request(item, filename)
     )
+
+
+async def _reconcile_indexed_pdf_unit_source_stat(
+    db: AsyncSession,
+    item: SourceItem,
+    *,
+    generation: int,
+) -> tuple[bool, bool]:
+    """Refresh serving stat metadata when indexed PDF bytes are unchanged.
+
+    The structural unit is revision-bound, so a PDF recreated with identical
+    bytes does not need PDFium re-indexing. Its size/mtime attestation still has
+    to follow the current source path or the serving gate will correctly reject
+    the stale unit metadata.
+    """
+
+    unit = await db.scalar(
+        select(SourceItemUnit).where(
+            SourceItemUnit.source_item_id == item.id,
+            SourceItemUnit.source_type == "pdf",
+            SourceItemUnit.unit_index == 0,
+            SourceItemUnit.status == "active",
+        )
+    )
+    document_revision = _normalized_pdf_revision(item.checksum)
+    if unit is None or document_revision is None:
+        return False, False
+
+    detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
+    try:
+        page_count = int(unit.progress_total or detail.get("page_count") or 0)
+    except (TypeError, ValueError):
+        return False, False
+    if (
+        _normalized_pdf_revision(detail.get("document_revision")) != document_revision
+        or unit.source_id != f"pdf:{item.item_id}:0"
+        or unit.progress_unit != "page"
+        or page_count <= 0
+    ):
+        return False, False
+
+    item_detail = _detail_dict(item)
+    desired_values = {
+        "source_size_bytes": (
+            int(item.size_bytes) if isinstance(item.size_bytes, int) else None
+        ),
+        "source_mtime_ns": (
+            int(item_detail["source_mtime_ns"])
+            if isinstance(item_detail.get("source_mtime_ns"), int)
+            else None
+        ),
+    }
+    changed = False
+    for key, value in desired_values.items():
+        if value is None:
+            if key in detail:
+                detail.pop(key, None)
+                changed = True
+        elif detail.get(key) != value:
+            detail[key] = value
+            changed = True
+
+    if changed:
+        unit.detail_json = detail
+        unit.indexed_generation = generation
+        unit.updated_at = utc_now()
+    return True, changed
 
 
 async def _build_pdf_manifest_in_fresh_process(
@@ -907,9 +983,27 @@ async def index_reading_content(
             continue
         if _has_current_terminal_index_status(item, filename, "indexed"):
             if is_pdf:
-                record_skip("already_indexed")
-                continue
-            if not item.active_epub_artifact_key:
+                (
+                    current_unit,
+                    stat_changed,
+                ) = await _reconcile_indexed_pdf_unit_source_stat(
+                    db,
+                    item,
+                    generation=generation,
+                )
+                if current_unit:
+                    record_skip("already_indexed")
+                    if stat_changed:
+                        await _persist_index_progress(db, commit=commit_progress)
+                    continue
+                logger.info(
+                    "Reading index rebuilding PDF with missing or stale active unit: "
+                    "generation=%s item_id=%s filename=%s",
+                    generation,
+                    item.item_id,
+                    filename,
+                )
+            elif not item.active_epub_artifact_key:
                 logger.info(
                     "Reading index backfilling missing active EPUB artifact: "
                     "generation=%s item_id=%s title=%s filename=%s",
