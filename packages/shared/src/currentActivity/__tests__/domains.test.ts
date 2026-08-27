@@ -118,6 +118,12 @@ describe("Activity domain capabilities", () => {
       source: "prepared",
       occurredAt: new Date().toISOString(),
     });
+    podcastActivity.liveCaptionsPaused({
+      sourceId: "web:podcast-provider",
+      resource,
+      source: "prepared",
+      occurredAt: new Date().toISOString(),
+    });
     expect(
       getCurrentActivityContext().recent.map((item) => [item.kind, item.type]),
     ).toEqual([

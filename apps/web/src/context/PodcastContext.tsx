@@ -352,6 +352,7 @@ function PodcastPlaybackSideEffects({
     episodeId: string;
     status: LiveCaptionState["status"];
     source: LiveCaptionState["source"];
+    activated: boolean;
   } | null>(null);
   useEffect(() => {
     if (!currentEpisode) {
@@ -362,13 +363,12 @@ function PodcastPlaybackSideEffects({
     const previous = previousCaptionStateRef.current;
     const sameEpisode = previous?.episodeId === episodeId;
     const resource = podcastActivityResource(currentEpisode, currentFeed);
+    let activated = Boolean(sameEpisode && previous?.activated);
     if (
       (liveCaptions.status === "listening" ||
         liveCaptions.status === "synced") &&
       liveCaptions.source &&
-      (!sameEpisode ||
-        previous.status !== liveCaptions.status ||
-        previous.source !== liveCaptions.source)
+      !activated
     ) {
       podcastActivity.liveCaptionsActivated({
         sourceId: "web:podcast-provider",
@@ -376,10 +376,12 @@ function PodcastPlaybackSideEffects({
         status: liveCaptions.status,
         source: liveCaptions.source,
       });
+      activated = true;
     } else if (
       sameEpisode &&
+      activated &&
       liveCaptions.status === "paused" &&
-      previous.status !== "paused"
+      previous?.status !== "paused"
     ) {
       podcastActivity.liveCaptionsPaused({
         sourceId: "web:podcast-provider",
@@ -389,28 +391,31 @@ function PodcastPlaybackSideEffects({
     } else if (
       sameEpisode &&
       liveCaptions.status === "error" &&
-      previous.status !== "error"
+      previous?.status !== "error"
     ) {
       podcastActivity.liveCaptionsFailed({
         sourceId: "web:podcast-provider",
         resource,
         status: "error",
       });
+      activated = false;
     } else if (
       sameEpisode &&
       liveCaptions.status === "idle" &&
       liveCaptions.source === null &&
-      previous.source !== null
+      previous?.source !== null
     ) {
       podcastActivity.liveCaptionsDeactivated({
         sourceId: "web:podcast-provider",
         resource,
       });
+      activated = false;
     }
     previousCaptionStateRef.current = {
       episodeId,
       status: liveCaptions.status,
       source: liveCaptions.source,
+      activated,
     };
   }, [currentEpisode, currentFeed, liveCaptions.source, liveCaptions.status]);
 

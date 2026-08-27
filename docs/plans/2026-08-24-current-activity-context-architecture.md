@@ -369,7 +369,7 @@ Examples include:
 - playback actually started;
 - seek or rewind was applied;
 - playback rate was applied;
-- Live CC entered listening or synchronized state;
+- Live CC first entered listening or synchronized state for the current enabled session;
 - lookup completed;
 - Review response was accepted;
 - assistance was requested;
@@ -800,8 +800,9 @@ Observation or runtime diagnostics must never fail the user’s primary operatio
 
 - Playing a downloaded Episode shows Downloads as foreground activity and listening as a companion.
 - Position, duration, playing state, rate, playback source, and Live CC state are readable.
-- Rate and Live CC Facts appear exactly once and only after authoritative success.
+- Rate and Live CC activation/deactivation Facts appear exactly once and only after authoritative success.
 - `connecting` is visible state but is never described as successful activation.
+- Playback-coupled Live CC `paused` and resumed `listening`/`synced` transitions update Ongoing Activity without creating repeated default Recent Actions; the paused transition remains diagnostic-only.
 - Background playback remains visible after route changes.
 - Repeated listening enters `recent` with `kind: "pattern"` and expires according to TTL.
 - The default Inspector shows only Ongoing and Just Happened and retains no duplicate narration history.

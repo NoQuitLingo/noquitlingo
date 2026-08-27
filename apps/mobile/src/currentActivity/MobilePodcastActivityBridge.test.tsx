@@ -143,6 +143,34 @@ describe("MobilePodcastActivityBridge", () => {
     act(() =>
       setMobilePodcastActivityMetadata({
         liveCaptions: {
+          enabled: true,
+          status: "paused",
+          source: "realtime",
+        },
+      }),
+    );
+    expect(recentItem("podcast.live_captions_paused.v1")).toBeUndefined();
+
+    act(() =>
+      setMobilePodcastActivityMetadata({
+        liveCaptions: {
+          enabled: true,
+          status: "listening",
+          source: "realtime",
+        },
+      }),
+    );
+    expect(
+      activityProbe
+        .getContext()
+        .recent.filter(
+          (item) => item.type === "podcast.live_captions_activated.v1",
+        ),
+    ).toHaveLength(1);
+
+    act(() =>
+      setMobilePodcastActivityMetadata({
+        liveCaptions: {
           enabled: false,
           status: "error",
           source: "realtime",

@@ -522,7 +522,7 @@ describe("PodcastProvider playlist completion", () => {
     expect(latestPodcast?.liveCaptions.source).toBe("realtime");
   });
 
-  it("syncs a completed remote transcript to desktop-file playback without realtime ASR", async () => {
+  it("keeps Live CC as one action while rewinding and toggling playback", async () => {
     const transcribedEpisode = {
       ...firstEpisode,
       transcript_status: "completed",
@@ -604,16 +604,15 @@ describe("PodcastProvider playlist completion", () => {
       partialText: "Second prepared caption",
       recentSegments: ["First prepared caption"],
     });
-
-    act(() => {
-      latestPodcast?.pause();
-    });
-    expect(latestPodcast?.liveCaptions.status).toBe("paused");
-
-    await act(async () => {
-      await audio.play();
-    });
-    expect(latestPodcast?.liveCaptions.status).toBe("synced");
+    const liveCaptionRecentItems = () =>
+      activityProbe
+        .getContext()
+        .recent.filter((item) =>
+          item.type.startsWith("podcast.live_captions_"),
+        );
+    expect(liveCaptionRecentItems().map((item) => item.type)).toEqual([
+      "podcast.live_captions_activated.v1",
+    ]);
 
     act(() => {
       latestPodcast?.seek(1);
@@ -629,6 +628,30 @@ describe("PodcastProvider playlist completion", () => {
       partialText: "First prepared caption",
       recentSegments: [],
     });
+
+    act(() => {
+      latestPodcast?.pause();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("paused");
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          type: "podcast_playback",
+          liveCaptions: expect.objectContaining({
+            enabled: true,
+            status: "paused",
+          }),
+        }),
+      }),
+    );
+
+    await act(async () => {
+      await audio.play();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("synced");
+    expect(liveCaptionRecentItems().map((item) => item.type)).toEqual([
+      "podcast.live_captions_activated.v1",
+    ]);
 
     await act(async () => {
       await latestPodcast?.stopLiveCaptions();
