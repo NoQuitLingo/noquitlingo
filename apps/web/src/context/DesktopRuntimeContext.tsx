@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from "react";
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
-import { initializeAuthBaseUrlFromSettings } from "../api/auth";
+import {
+  initializeAuthBaseUrlFromSettings,
+  persistStoredBackendOverrideSettings,
+} from "../api/auth";
 import {
   ensureDesktopLocalProfile,
   getDesktopLocalProfile,
@@ -22,10 +25,7 @@ import {
 import { rememberDesktopLocalProfileForResourceUrls } from "../utils/mediaUrl";
 
 export type DesktopRuntimeMode =
-  | "unset"
-  | "cloud"
-  | "local-only"
-  | "self-hosted";
+  "unset" | "cloud" | "local-only" | "self-hosted";
 
 type RuntimeSettings = DesktopSettingsSnapshot & {
   desktopRuntimeMode: DesktopRuntimeMode;
@@ -196,6 +196,12 @@ export function DesktopRuntimeProvider({ children }: { children: ReactNode }) {
         next = normalizeRuntimeSettings({
           ...settings,
           ...patch,
+        });
+      }
+      if ("backendOverrideEnabled" in patch || "backendBaseUrl" in patch) {
+        persistStoredBackendOverrideSettings({
+          backendOverrideEnabled: Boolean(next.backendOverrideEnabled),
+          backendBaseUrl: next.backendBaseUrl,
         });
       }
       setSettings(next);

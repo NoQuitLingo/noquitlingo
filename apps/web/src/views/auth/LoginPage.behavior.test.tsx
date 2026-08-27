@@ -41,11 +41,13 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("../../api/auth", () => ({
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
   activateAccountById: authMocks.activateAccountById,
   checkRegistrationStatus: authMocks.checkRegistrationStatus,
   getCurrentUser: authMocks.getCurrentUser,
-  initializeAuthBaseUrlFromSettings: authMocks.initializeAuthBaseUrlFromSettings,
+  initializeAuthBaseUrlFromSettings:
+    authMocks.initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage: authMocks.initializeAuthBaseUrlFromStorage,
 }));
 
@@ -87,7 +89,9 @@ describe("LoginPage behavior", () => {
     authMocks.readAccountRegistry.mockReset();
 
     authMocks.login.mockResolvedValue(undefined);
-    authMocks.beginLoginAccountAttempt.mockReturnValue({ accountId: "account-1" });
+    authMocks.beginLoginAccountAttempt.mockReturnValue({
+      accountId: "account-1",
+    });
     authMocks.checkRegistrationStatus.mockResolvedValue({
       registration_allowed: true,
     });
@@ -127,6 +131,39 @@ describe("LoginPage behavior", () => {
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
   });
 
+  it("reuses the backend selected during Desktop first-run setup", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://self-hosted.example.com",
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText("https://self-hosted.example.com"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Custom")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    await user.type(screen.getByLabelText(/password/i), "secret-password");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() =>
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+        email: "admin@test.com",
+        backendBaseUrl: "https://self-hosted.example.com",
+      }),
+    );
+  });
+
   it("uses a desktop merged titlebar without authenticated navigation", () => {
     window.lumoraDesktop = {
       minimizeWindow: vi.fn().mockResolvedValue(true),
@@ -154,9 +191,15 @@ describe("LoginPage behavior", () => {
     expect(
       screen.getByRole("button", { name: "Maximize window" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close window" })).toBeInTheDocument();
-    expect(titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]")).toBeNull();
-    expect(titlebar?.querySelector("[data-lumoralingo-top-nav-account]")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Close window" }),
+    ).toBeInTheDocument();
+    expect(
+      titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]"),
+    ).toBeNull();
+    expect(
+      titlebar?.querySelector("[data-lumoralingo-top-nav-account]"),
+    ).toBeNull();
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 

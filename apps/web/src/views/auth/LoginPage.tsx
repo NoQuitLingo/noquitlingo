@@ -3,7 +3,14 @@
  */
 import { useState, useEffect, type FormEvent } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
-import { Mail, Lock, ChevronDown, Server, ArrowRight, Users } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  ChevronDown,
+  Server,
+  ArrowRight,
+  Users,
+} from "lucide-react";
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
 import { AuthTopBar } from "../../components/layout/AuthTopBar";
 import { getDesktopWindowControls } from "../../components/layout/desktopTitlebar";
@@ -11,11 +18,14 @@ import { Input, Button } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
+  type BackendOverrideSettingsLike,
   activateAccountById,
   checkRegistrationStatus,
   getCurrentUser,
   initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage,
+  persistStoredBackendOverrideSettings,
+  readStoredBackendOverrideSettings,
 } from "../../api/auth";
 import { readAccountRegistry } from "../../auth/accountProfiles";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
@@ -25,52 +35,6 @@ import {
   type LoginAccountAttempt,
 } from "./loginAccountPersistence";
 import { isAddAccountLoginMode } from "./loginRouteMode";
-
-const USER_SETTINGS_STORAGE_KEY = "user_settings";
-
-interface BackendOverrideSettingsLike {
-  backendOverrideEnabled?: boolean;
-  backendBaseUrl?: string;
-}
-
-function readStoredBackendSettings(): Required<BackendOverrideSettingsLike> {
-  try {
-    const raw = localStorage.getItem(USER_SETTINGS_STORAGE_KEY);
-    if (!raw) {
-      return { backendOverrideEnabled: false, backendBaseUrl: "" };
-    }
-
-    const parsed = JSON.parse(raw) as BackendOverrideSettingsLike;
-    return {
-      backendOverrideEnabled: Boolean(parsed.backendOverrideEnabled),
-      backendBaseUrl: parsed.backendBaseUrl || "",
-    };
-  } catch {
-    return { backendOverrideEnabled: false, backendBaseUrl: "" };
-  }
-}
-
-function persistBackendSettings(
-  settings: Required<BackendOverrideSettingsLike>,
-) {
-  const currentRaw = localStorage.getItem(USER_SETTINGS_STORAGE_KEY);
-  let current: Record<string, unknown> = {};
-  if (currentRaw) {
-    try {
-      current = JSON.parse(currentRaw) as Record<string, unknown>;
-    } catch {
-      current = {};
-    }
-  }
-  localStorage.setItem(
-    USER_SETTINGS_STORAGE_KEY,
-    JSON.stringify({
-      ...current,
-      backendOverrideEnabled: settings.backendOverrideEnabled,
-      backendBaseUrl: settings.backendBaseUrl,
-    }),
-  );
-}
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -89,7 +53,7 @@ export default function LoginPage() {
     readAccountRegistry(),
   );
   const [appliedConnectionSettings, setAppliedConnectionSettings] = useState(
-    () => readStoredBackendSettings(),
+    () => readStoredBackendOverrideSettings(),
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -129,7 +93,7 @@ export default function LoginPage() {
     nextSettings: Required<BackendOverrideSettingsLike>,
     successMessage: string,
   ) => {
-    persistBackendSettings(nextSettings);
+    persistStoredBackendOverrideSettings(nextSettings);
     initializeAuthBaseUrlFromSettings(nextSettings);
     updateSetting(
       "backendOverrideEnabled",
@@ -529,7 +493,8 @@ export default function LoginPage() {
                           Signed in on this device
                         </span>
                         <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-text-muted">
-                          {savedAccounts.length} {savedAccounts.length === 1 ? "Account" : "Accounts"}
+                          {savedAccounts.length}{" "}
+                          {savedAccounts.length === 1 ? "Account" : "Accounts"}
                         </span>
                       </div>
                       <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
@@ -583,7 +548,11 @@ export default function LoginPage() {
                               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-text-primary px-3 py-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-text-inverse transition-colors hover:bg-text-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               <span>
-                                {isSwitching ? "Checking" : isActive ? "Continue" : "Use"}
+                                {isSwitching
+                                  ? "Checking"
+                                  : isActive
+                                    ? "Continue"
+                                    : "Use"}
                               </span>
                               <ArrowRight className="h-3 w-3 text-text-inverse/70" />
                             </button>
@@ -620,7 +589,6 @@ export default function LoginPage() {
             )}
           </div>
         </div>
-
       </div>
     </div>
   );

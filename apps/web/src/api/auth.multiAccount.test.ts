@@ -4,6 +4,8 @@ import {
   activateAccountById,
   getResolvedBackendOriginFromSettings,
   getResolvedBackendOriginFromStorage,
+  persistStoredBackendOverrideSettings,
+  readStoredBackendOverrideSettings,
   removeAccountById,
 } from "./auth";
 
@@ -55,6 +57,35 @@ describe("api/auth multi-account routing", () => {
         backendBaseUrl: "https://override.example.com/",
       }),
     ).toBe("https://override.example.com");
+  });
+
+  it("persists backend routing without replacing unrelated user settings", () => {
+    const storageMap = new Map<string, string>([
+      ["user_settings", JSON.stringify({ podcastSpeed: 1.25 })],
+    ]);
+    const storage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => storageMap.set(key, value),
+      removeItem: (key: string) => storageMap.delete(key),
+    };
+
+    persistStoredBackendOverrideSettings(
+      {
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://self-hosted.example.com",
+      },
+      storage,
+    );
+
+    expect(JSON.parse(storageMap.get("user_settings") || "{}")).toEqual({
+      podcastSpeed: 1.25,
+      backendOverrideEnabled: true,
+      backendBaseUrl: "https://self-hosted.example.com",
+    });
+    expect(readStoredBackendOverrideSettings(storage)).toEqual({
+      backendOverrideEnabled: true,
+      backendBaseUrl: "https://self-hosted.example.com",
+    });
   });
 
   it("activates account and returns bound backend origin", () => {

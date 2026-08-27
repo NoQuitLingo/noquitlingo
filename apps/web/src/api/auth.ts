@@ -29,11 +29,12 @@ import {
 } from "../utils/desktopBridge";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
-export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY = "lumoralingo_mobile_pdf_backend_origin";
+export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY =
+  "lumoralingo_mobile_pdf_backend_origin";
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-interface BackendOverrideSettingsLike {
+export interface BackendOverrideSettingsLike {
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
 }
@@ -46,6 +47,62 @@ function resolveStorage(storage?: StorageLike): StorageLike | null {
     return null;
   }
   return window.localStorage;
+}
+
+export function readStoredBackendOverrideSettings(
+  storage?: StorageLike,
+): Required<BackendOverrideSettingsLike> {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return { backendOverrideEnabled: false, backendBaseUrl: "" };
+  }
+
+  try {
+    const raw = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+    if (!raw) {
+      return { backendOverrideEnabled: false, backendBaseUrl: "" };
+    }
+    const parsed = JSON.parse(raw) as BackendOverrideSettingsLike;
+    return {
+      backendOverrideEnabled: Boolean(parsed.backendOverrideEnabled),
+      backendBaseUrl:
+        typeof parsed.backendBaseUrl === "string" ? parsed.backendBaseUrl : "",
+    };
+  } catch {
+    return { backendOverrideEnabled: false, backendBaseUrl: "" };
+  }
+}
+
+export function persistStoredBackendOverrideSettings(
+  settings: Required<BackendOverrideSettingsLike>,
+  storage?: StorageLike,
+): void {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return;
+  }
+
+  let current: Record<string, unknown> = {};
+  const currentRaw = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+  if (currentRaw) {
+    try {
+      const parsed = JSON.parse(currentRaw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        current = parsed as Record<string, unknown>;
+      }
+    } catch {
+      current = {};
+    }
+  }
+
+  resolvedStorage.setItem(
+    USER_SETTINGS_STORAGE_KEY,
+    JSON.stringify({
+      ...current,
+      backendOverrideEnabled: settings.backendOverrideEnabled,
+      backendBaseUrl: settings.backendBaseUrl,
+    }),
+  );
 }
 
 function getActiveAccountBackendOriginFromStorage(
@@ -114,16 +171,9 @@ export function getResolvedBackendOriginFromStorage(
     return "";
   }
 
-  try {
-    const saved = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
-    if (!saved) {
-      return "";
-    }
-    const parsed = JSON.parse(saved) as BackendOverrideSettingsLike;
-    return getSettingsBackendOrigin(parsed);
-  } catch {
-    return "";
-  }
+  return getSettingsBackendOrigin(
+    readStoredBackendOverrideSettings(resolvedStorage),
+  );
 }
 
 export function initializeAuthBaseUrlFromSettings(
@@ -156,12 +206,16 @@ export function initializeAuthBaseUrlFromStorage(
   return targetOrigin;
 }
 
-export function initializeMobilePdfAuthFromStorage(storage?: StorageLike): string {
+export function initializeMobilePdfAuthFromStorage(
+  storage?: StorageLike,
+): string {
   const resolvedStorage = resolveStorage(storage);
   if (!resolvedStorage) return "";
 
   authService.setStorage(resolvedStorage);
-  const rawOrigin = resolvedStorage.getItem(MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY);
+  const rawOrigin = resolvedStorage.getItem(
+    MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY,
+  );
   if (!rawOrigin) {
     authService.setBaseUrl("");
     return "";
@@ -253,7 +307,9 @@ export const logout = authService.logout.bind(authService);
 export const getCurrentUser = authService.getCurrentUser.bind(authService);
 export const changePassword = authService.changePassword.bind(authService);
 
-async function getDesktopLocalProfileHeaders(): Promise<Record<string, string>> {
+async function getDesktopLocalProfileHeaders(): Promise<
+  Record<string, string>
+> {
   try {
     if (!isDesktopRuntime()) {
       return {};
