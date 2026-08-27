@@ -417,6 +417,7 @@ def _build_pdf_unit_index_entries_from_request(
     units_payload = provider.get_units(
         request.filename,
         item_id=request.item_id,
+        expected_document_revision=request.document_revision,
         expected_source_size_bytes=request.source_size_bytes,
         expected_source_mtime_ns=request.source_mtime_ns,
     )

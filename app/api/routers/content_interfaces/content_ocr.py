@@ -27,7 +27,16 @@ content_ocr_job_service = ContentOcrJobService(ocr_service=content_ocr_service)
 
 
 def _map_ocr_error(exc: ContentOcrError) -> HTTPException:
-    return HTTPException(status_code=exc.status_code, detail=str(exc))
+    retry_after_seconds = getattr(exc, "retry_after_seconds", None)
+    return HTTPException(
+        status_code=exc.status_code,
+        detail=getattr(exc, "detail", str(exc)),
+        headers=(
+            {"Retry-After": str(retry_after_seconds)}
+            if retry_after_seconds is not None
+            else None
+        ),
+    )
 
 
 @router.get("/api/content/ocr", response_model=ContentOcrResponse)
@@ -35,6 +44,7 @@ async def get_content_ocr(
     source_id: str,
     target_kind: str,
     target_id: str,
+    document_revision: str | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -45,6 +55,7 @@ async def get_content_ocr(
             target=target,
             user_id=user_id,
             db=db,
+            expected_document_revision=document_revision,
         )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="Invalid OCR target") from exc
@@ -66,6 +77,7 @@ async def scan_content_ocr(
             force=request.force,
             user_id=user_id,
             db=db,
+            expected_document_revision=request.document_revision,
         )
         await record_desktop_local_mutation_if_enabled(
             db,

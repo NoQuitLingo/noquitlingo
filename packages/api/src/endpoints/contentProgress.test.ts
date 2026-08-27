@@ -34,6 +34,23 @@ describe("contentProgressApi", () => {
     );
   });
 
+  it("binds PDF progress reads to a document revision", async () => {
+    const documentRevision = `sha256:${"a".repeat(64)}`;
+    apiGetMock.mockResolvedValue({
+      source_type: "pdf",
+      source_id: "pdf:book:0",
+      document_revision: documentRevision,
+      anchor: null,
+      updated_at: null,
+    });
+
+    await contentProgressApi.getProgress("pdf", "pdf:book:0", documentRevision);
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      `/api/content/progress?source_type=pdf&source_id=pdf%3Abook%3A0&document_revision=${encodeURIComponent(documentRevision)}`,
+    );
+  });
+
   it("puts anchor progress to the content progress endpoint", async () => {
     const payload = {
       source_type: "epub",
@@ -65,11 +82,17 @@ describe("contentProgressApi", () => {
       local_date: "2026-07-25",
       active_seconds_delta: 60,
     },
-  ])("posts $mode activity deltas to the content activity endpoint", async (payload) => {
-    apiPostMock.mockResolvedValue({ status: "ok" });
+  ])(
+    "posts $mode activity deltas to the content activity endpoint",
+    async (payload) => {
+      apiPostMock.mockResolvedValue({ status: "ok" });
 
-    await contentProgressApi.postActivity(payload);
+      await contentProgressApi.postActivity(payload);
 
-    expect(apiPostMock).toHaveBeenCalledWith("/api/content/activity", payload);
-  });
+      expect(apiPostMock).toHaveBeenCalledWith(
+        "/api/content/activity",
+        payload,
+      );
+    },
+  );
 });

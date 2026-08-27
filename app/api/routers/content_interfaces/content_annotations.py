@@ -63,6 +63,7 @@ async def post_content_annotation(
 @router.delete("/api/content/annotations/{annotation_id}")
 async def delete_content_annotation(
     annotation_id: int,
+    document_revision: str | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
@@ -70,6 +71,7 @@ async def delete_content_annotation(
         db,
         user_id=user_id,
         annotation_id=annotation_id,
+        document_revision=document_revision,
     )
     await record_desktop_local_mutation_if_enabled(
         db,
@@ -79,6 +81,9 @@ async def delete_content_annotation(
         entity_type="annotation",
         entity_id=str(annotation_id),
         operation="delete",
-        payload={"id": annotation_id},
+        payload={
+            "id": annotation_id,
+            "document_revision": document_revision,
+        },
     )
     return {"status": "ok"}

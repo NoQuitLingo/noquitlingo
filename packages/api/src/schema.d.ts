@@ -4526,10 +4526,16 @@ export interface components {
             coordinate_space?: ("page_normalized_top_left_v1" | "pdf_user_space_v1") | null;
             /** Page Box */
             page_box?: ("cropBox" | "mediaBox") | null;
+            /** Page X */
+            page_x?: number | null;
+            /** Page Y */
+            page_y?: number | null;
             /** Page Width */
             page_width?: number | null;
             /** Page Height */
             page_height?: number | null;
+            /** Page User Unit */
+            page_user_unit?: number | null;
             /** Page Rotation */
             page_rotation?: (0 | 90 | 180 | 270) | null;
             /** Pdf Quad Points */
@@ -4600,10 +4606,16 @@ export interface components {
             coordinate_space?: ("page_normalized_top_left_v1" | "pdf_user_space_v1") | null;
             /** Page Box */
             page_box?: ("cropBox" | "mediaBox") | null;
+            /** Page X */
+            page_x?: number | null;
+            /** Page Y */
+            page_y?: number | null;
             /** Page Width */
             page_width?: number | null;
             /** Page Height */
             page_height?: number | null;
+            /** Page User Unit */
+            page_user_unit?: number | null;
             /** Page Rotation */
             page_rotation?: (0 | 90 | 180 | 270) | null;
             /** Pdf Quad Points */
@@ -5271,6 +5283,8 @@ export interface components {
         ContentOcrScanRequest: {
             /** Source Id */
             source_id: string;
+            /** Document Revision */
+            document_revision?: string | null;
             target: components["schemas"]["ContentOcrTarget"];
             /**
              * Trigger
@@ -5344,6 +5358,8 @@ export interface components {
             source_type: "epub" | "comic" | "pdf" | "plain_text";
             /** Source Id */
             source_id: string;
+            /** Document Revision */
+            document_revision?: string | null;
             anchor: components["schemas"]["ContentAnchor"];
         };
         /** ContentProgressResponse */
@@ -5352,6 +5368,8 @@ export interface components {
             source_type: string;
             /** Source Id */
             source_id: string;
+            /** Document Revision */
+            document_revision?: string | null;
             anchor?: components["schemas"]["ContentAnchor"] | null;
             /** Updated At */
             updated_at?: string | null;
@@ -10672,6 +10690,7 @@ export interface operations {
                 source_id: string;
                 target_kind: string;
                 target_id: string;
+                document_revision?: string | null;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -10810,6 +10829,7 @@ export interface operations {
             query: {
                 source_type: string;
                 source_id: string;
+                document_revision?: string | null;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -11018,7 +11038,9 @@ export interface operations {
     };
     delete_content_annotation_api_content_annotations__annotation_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                document_revision?: string | null;
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };

@@ -22,12 +22,14 @@ class ContentAnchor(BaseModel):
 class ContentProgressRequest(BaseModel):
     source_type: Literal["epub", "comic", "pdf", "plain_text"]
     source_id: str
+    document_revision: str | None = None
     anchor: ContentAnchor
 
 
 class ContentProgressResponse(BaseModel):
     source_type: str
     source_id: str
+    document_revision: str | None = None
     anchor: Optional[ContentAnchor] = None
     updated_at: Optional[datetime] = None
     is_completed: bool = False
@@ -58,6 +60,7 @@ class ContentOcrTarget(BaseModel):
 
 class ContentOcrScanRequest(BaseModel):
     source_id: str
+    document_revision: Optional[str] = None
     target: ContentOcrTarget
     trigger: Literal["manual_current_target"] = "manual_current_target"
     force: bool = False

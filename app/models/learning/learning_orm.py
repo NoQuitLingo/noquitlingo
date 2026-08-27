@@ -215,6 +215,7 @@ class ContentProgress(Base):
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    document_revision: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     anchor_kind: Mapped[str] = mapped_column(Text, nullable=False)
     anchor_index: Mapped[int] = mapped_column(Integer, nullable=False)
     word_counted_anchor_index: Mapped[Optional[int]] = mapped_column(

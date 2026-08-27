@@ -13,6 +13,11 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.core.source_id import parse_source_id
+from app.services.content_providers.pdf.source_identity import (
+    PdfDocumentRevisionMismatchError,
+    validate_pdf_source_identity,
+)
+from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     ensure_shelf_cover_resource,
@@ -106,19 +111,14 @@ def validate_indexed_pdf_file(
     pdf_path: str | Path,
 ) -> None:
     try:
-        stat = Path(pdf_path).stat()
-    except OSError as exc:
-        raise HTTPException(
-            status_code=404, detail="PDF document is unavailable"
-        ) from exc
-    if (
-        resource.source_size_bytes is not None
-        and stat.st_size != resource.source_size_bytes
-    ) or (
-        resource.source_mtime_ns is not None
-        and stat.st_mtime_ns != resource.source_mtime_ns
-    ):
-        raise pdf_revision_changed_error(resource)
+        validate_pdf_source_identity(
+            pdf_path,
+            expected_document_revision=resource.document_revision,
+            expected_size_bytes=resource.source_size_bytes,
+            expected_mtime_ns=resource.source_mtime_ns,
+        )
+    except PdfDocumentRevisionMismatchError as exc:
+        raise pdf_revision_changed_error(resource) from exc
 
 
 def _detail(item: SourceItem) -> dict[str, Any]:
@@ -448,18 +448,20 @@ async def resolve_indexed_pdf_resource(
     item_reference: str,
 ) -> IndexedPdfResource | None:
     rows = await _indexed_pdf_items(db, user_id)
-    row = next(
-        (
-            (candidate, source)
-            for candidate, source in rows
-            if _pdf_item_matches(candidate, item_reference)
-        ),
-        None,
-    )
-    if row is None:
+    matches = [
+        (candidate, source)
+        for candidate, source in rows
+        if _pdf_item_matches(candidate, item_reference)
+    ]
+    if not matches:
         return None
+    if len(matches) != 1:
+        raise _pdf_revision_unavailable(
+            matches[0][0],
+            "ambiguous_source_mapping",
+        )
 
-    item, _source = row
+    item, _source = matches[0]
     detail = _detail(item)
     if detail.get("index_status") != "indexed":
         raise _pdf_revision_unavailable(
@@ -528,6 +530,40 @@ async def resolve_indexed_pdf_resource(
         source_mtime_ns=source_mtime_ns,
         page_count=page_count,
     )
+
+
+async def lock_indexed_pdf_revision(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_reference: str,
+    expected_revision: str,
+) -> IndexedPdfResource:
+    """Lock the source row and revalidate one short PDF mutation phase."""
+
+    rows = await _indexed_pdf_items(db, user_id)
+    matches = [
+        candidate
+        for candidate, _source in rows
+        if _pdf_item_matches(candidate, item_reference)
+    ]
+    if not matches:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    if len(matches) != 1:
+        raise _pdf_revision_unavailable(matches[0], "ambiguous_source_mapping")
+    item = matches[0]
+    locked = await lock_pdf_source_item(db, source_item_id=item.id)
+    if locked is None:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    resource = await resolve_indexed_pdf_resource(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
+    )
+    if resource is None:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    require_pdf_document_revision(resource, expected_revision)
+    return resource
 
 
 async def resolve_indexed_pdf_filename(

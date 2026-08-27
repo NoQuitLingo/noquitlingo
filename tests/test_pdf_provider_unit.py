@@ -1,5 +1,6 @@
 from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import threading
 import time
 
@@ -98,6 +99,18 @@ class _FakeTextPageSource:
 
 def _write_pdf(path):
     path.write_bytes(b"%PDF-1.4\n% fake fixture\n")
+
+
+def test_pdf_provider_rejects_oversized_page_text_before_extraction():
+    class _OversizedTextPage:
+        def count_chars(self):
+            return 100_001
+
+        def get_text_range(self, _start, _count):
+            raise AssertionError("oversized text must not be extracted")
+
+    with pytest.raises(ValueError, match="character limit"):
+        PdfProvider()._extract_text_page_text(_OversizedTextPage())
 
 
 def test_pdf_provider_source_type():
@@ -355,6 +368,35 @@ def test_pdf_provider_serves_page_asset(monkeypatch, tmp_path):
     assert media_type == "image/png"
     with Image.open(BytesIO(data)) as image:
         assert image.size == (240, 320)
+
+
+def test_pdf_provider_renders_revision_bound_page_from_verified_snapshot(
+    monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "sample.pdf"
+    _write_pdf(pdf_path)
+    pdf_bytes = pdf_path.read_bytes()
+    revision = f"sha256:{hashlib.sha256(pdf_bytes).hexdigest()}"
+    opened_paths = []
+
+    def _open_document(self, path):
+        opened_paths.append(path)
+        pdf_path.write_bytes(b"replacement after verification")
+        assert path.resolve() != pdf_path.resolve()
+        assert path.read_bytes() == pdf_bytes
+        return _FakePdfDocument(page_count=1)
+
+    monkeypatch.setattr(PdfProvider, "_open_pdf_document", _open_document)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    provider.get_page_image(
+        "sample.pdf",
+        "pages/0",
+        item_id="pdf-item",
+        expected_document_revision=revision,
+    )
+
+    assert len(opened_paths) == 1
 
 
 def test_pdf_provider_renders_page_assets_at_reading_resolution(monkeypatch, tmp_path):

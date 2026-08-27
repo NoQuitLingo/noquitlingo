@@ -21,6 +21,7 @@ async def _resolve_pdf_resource(
     user_id: str,
     source_id: str,
     requested_revision: str | None,
+    lock_for_write: bool = False,
 ) -> content_index_query_service.IndexedPdfResource:
     parsed = parse_strict_source_id(source_id)
     if (
@@ -40,6 +41,13 @@ async def _resolve_pdf_resource(
         resource,
         requested_revision,
     )
+    if lock_for_write:
+        resource = await content_index_query_service.lock_indexed_pdf_revision(
+            db,
+            user_id=user_id,
+            item_reference=parsed.item_id,
+            expected_revision=resource.document_revision,
+        )
     return resource
 
 
@@ -90,12 +98,21 @@ async def create_annotation(
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code=422, detail="Annotation text cannot be empty.")
+    if req.document_revision is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "pdf_revision_required",
+                "message": "document_revision is required for PDF highlights.",
+            },
+        )
 
     resource = await _resolve_pdf_resource(
         db,
         user_id=user_id,
         source_id=req.source_id,
         requested_revision=req.document_revision,
+        lock_for_write=True,
     )
     if req.page_index >= resource.page_count:
         raise HTTPException(
@@ -114,8 +131,11 @@ async def create_annotation(
         color=req.color,
         coordinate_space=req.coordinate_space,
         page_box=req.page_box,
+        page_x=req.page_x,
+        page_y=req.page_y,
         page_width=req.page_width,
         page_height=req.page_height,
+        page_user_unit=req.page_user_unit,
         page_rotation=req.page_rotation,
         pdf_quad_points=[point.model_dump(mode="json") for point in req.pdf_quad_points]
         if req.pdf_quad_points is not None
@@ -135,6 +155,7 @@ async def delete_annotation(
     *,
     user_id: str,
     annotation_id: int,
+    document_revision: str | None,
 ) -> None:
     result = await db.execute(
         select(ContentAnnotation).where(
@@ -145,6 +166,24 @@ async def delete_annotation(
     row = result.scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Annotation not found.")
+    if row.source_type == SUPPORTED_SOURCE_TYPE:
+        if document_revision is None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "pdf_revision_required",
+                    "message": "document_revision is required for PDF highlights.",
+                },
+            )
+        resource = await _resolve_pdf_resource(
+            db,
+            user_id=user_id,
+            source_id=row.source_id,
+            requested_revision=document_revision,
+            lock_for_write=True,
+        )
+        if row.document_revision != resource.document_revision:
+            raise content_index_query_service.pdf_revision_changed_error(resource)
     await db.delete(row)
     await db.commit()
 

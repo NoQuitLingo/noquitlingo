@@ -109,8 +109,11 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
                 "color": "green",
                 "coordinate_space": "pdf_user_space_v1",
                 "page_box": "cropBox",
+                "page_x": 0,
+                "page_y": 0,
                 "page_width": 612,
                 "page_height": 792,
+                "page_user_unit": 1,
                 "page_rotation": 0,
                 "pdf_quad_points": [
                     {
@@ -118,9 +121,9 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
                         "y1": 20,
                         "x2": 30,
                         "y2": 20,
-                        "x3": 30,
+                        "x3": 10,
                         "y3": 40,
-                        "x4": 10,
+                        "x4": 30,
                         "y4": 40,
                     }
                 ],
@@ -150,8 +153,11 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
         ]
         assert created["coordinate_space"] == "pdf_user_space_v1"
         assert created["page_box"] == "cropBox"
+        assert created["page_x"] == 0
+        assert created["page_y"] == 0
         assert created["page_width"] == 612
         assert created["page_height"] == 792
+        assert created["page_user_unit"] == 1
         assert created["page_rotation"] == 0
         assert created["pdf_quad_points"] == [
             {
@@ -159,9 +165,9 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
                 "y1": 20.0,
                 "x2": 30.0,
                 "y2": 20.0,
-                "x3": 30.0,
+                "x3": 10.0,
                 "y3": 40.0,
-                "x4": 10.0,
+                "x4": 30.0,
                 "y4": 40.0,
             }
         ]
@@ -189,8 +195,17 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
             list_response.json()["items"][0]["selector"]["exact"] == "selected phrase"
         )
 
-        delete_response = await client.delete(
+        missing_revision_delete = await client.delete(
             f"/api/content/annotations/{created['id']}"
+        )
+        assert missing_revision_delete.status_code == 422
+        assert (
+            missing_revision_delete.json()["detail"]["code"] == "pdf_revision_required"
+        )
+
+        delete_response = await client.delete(
+            f"/api/content/annotations/{created['id']}",
+            params={"document_revision": PDF_REVISION_A},
         )
         assert delete_response.status_code == 200
         assert delete_response.json() == {"status": "ok"}
@@ -214,6 +229,7 @@ async def test_pdf_highlight_annotations_are_owned_by_user(db_session):
                     "source_type": "pdf",
                     "source_id": "pdf:book-1:0",
                     "annotation_type": "highlight",
+                    "document_revision": PDF_REVISION_A,
                     "page_index": 0,
                     "text": "owned text",
                     "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
@@ -230,9 +246,32 @@ async def test_pdf_highlight_annotations_are_owned_by_user(db_session):
         assert list_response.json() == {"items": []}
 
         delete_response = await other_client.delete(
-            f"/api/content/annotations/{created['id']}"
+            f"/api/content/annotations/{created['id']}",
+            params={"document_revision": PDF_REVISION_A},
         )
         assert delete_response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_pdf_highlight_create_requires_expected_revision(db_session):
+    await _seed_pdf_unit(db_session)
+
+    async for client in _annotation_client(db_session):
+        response = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 0,
+                "text": "unversioned selection",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "yellow",
+            },
+        )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "pdf_revision_required"
 
 
 @pytest.mark.asyncio
@@ -311,6 +350,13 @@ async def test_pdf_highlights_fail_closed_after_document_replacement(db_session)
         assert stale_create.status_code == 409
         assert stale_create.json()["detail"]["code"] == "pdf_revision_changed"
 
+        stale_delete = await client.delete(
+            f"/api/content/annotations/{create_response.json()['id']}",
+            params={"document_revision": PDF_REVISION_A},
+        )
+        assert stale_delete.status_code == 409
+        assert stale_delete.json()["detail"]["code"] == "pdf_revision_changed"
+
 
 @pytest.mark.asyncio
 async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
@@ -338,6 +384,7 @@ async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
                 "source_type": "pdf",
                 "source_id": "pdf:book-1:0",
                 "annotation_type": "highlight",
+                "document_revision": PDF_REVISION_A,
                 "page_index": 9,
                 "text": "selected phrase",
                 "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],

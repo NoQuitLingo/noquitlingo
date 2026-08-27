@@ -7,7 +7,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import (
+    ContentProgress,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.reading.local_book_library import scan_local_book_library
 from app.services.content import source_item_refresh
 from app.services.content.subscription import source_subscription_service
@@ -79,12 +84,11 @@ def test_local_book_entry_reuses_current_cover_metadata(
     monkeypatch.setattr(
         source_item_refresh,
         "prepare_local_book_cover",
-        lambda _record,
-        *,
-        existing_metadata=None,
-        detected_cover_url=None: SimpleNamespace(
-            cover_url=detected_cover_url,
-            metadata=existing_metadata,
+        lambda _record, *, existing_metadata=None, detected_cover_url=None: (
+            SimpleNamespace(
+                cover_url=detected_cover_url,
+                metadata=existing_metadata,
+            )
         ),
     )
 
@@ -485,6 +489,152 @@ async def test_refresh_reading_source_items_reuses_checksum_when_file_stat_uncha
 
     assert changed == 0
     assert active_item_ids == {existing.item_id}
+
+
+def test_pdf_checksum_is_recomputed_even_when_size_and_mtime_match(tmp_path):
+    pdf_path = tmp_path / "book.pdf"
+    pdf_bytes = b"replacement"
+    pdf_path.write_bytes(pdf_bytes)
+    stat = pdf_path.stat()
+    existing = SimpleNamespace(
+        checksum="sha256:" + "a" * 64,
+        size_bytes=stat.st_size,
+        detail_json={"source_mtime_ns": stat.st_mtime_ns},
+    )
+
+    checksum = source_item_refresh._resolve_local_entry_checksum(
+        {"_primary_path": str(pdf_path)},
+        existing,
+        detail={
+            "source_format": "pdf",
+            "source_mtime_ns": stat.st_mtime_ns,
+        },
+        size_bytes=stat.st_size,
+    )
+
+    assert checksum == "sha256:" + hashlib.sha256(pdf_bytes).hexdigest()
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_resets_progress_on_pdf_replacement(
+    db_session,
+    monkeypatch,
+):
+    previous_revision = "sha256:" + "a" * 64
+    current_revision = "sha256:" + "b" * 64
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    existing = SourceItem(
+        source_db_id=source.id,
+        item_id="pdf-book",
+        title="PDF Book",
+        item_type="book",
+        size_bytes=8,
+        checksum=previous_revision,
+        status="active",
+        capabilities_json={"reading": "native"},
+        resources_json={"native": []},
+        detail_json={
+            "local_book_id": "pdf-book",
+            "source_format": "pdf",
+            "filename": "pdf-book.pdf",
+            "index_status": "indexed",
+            "indexed_pdf_revision": previous_revision,
+        },
+    )
+    db_session.add(existing)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=existing.id,
+            source_id="pdf:pdf-book:0",
+            source_type="pdf",
+            unit_index=0,
+            title="PDF Book",
+            progress_unit="page",
+            progress_total=20,
+            content_profile="fixed_layout",
+            capabilities_json={},
+            detail_json={"document_revision": previous_revision},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    db_session.add_all(
+        [
+            ContentProgress(
+                user_id="u1",
+                source_type="pdf",
+                source_id="pdf:pdf-book:0",
+                document_revision=previous_revision,
+                anchor_kind="page",
+                anchor_index=12,
+                is_completed=True,
+            ),
+            ContentProgress(
+                user_id="legacy-user",
+                source_type="pdf",
+                source_id="pdf:pdf-book:0",
+                document_revision=None,
+                anchor_kind="page",
+                anchor_index=4,
+                is_completed=False,
+            ),
+        ]
+    )
+    await db_session.flush()
+    monkeypatch.setattr(
+        source_item_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda _existing_cover_metadata=None: [
+            {
+                "item_id": "pdf-book",
+                "item_type": "book",
+                "title": "PDF Book",
+                "resources": {
+                    "native": [
+                        {
+                            "checksum": current_revision,
+                            "size_bytes": 8,
+                        }
+                    ]
+                },
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": 8,
+                "detail_json": {
+                    "local_book_id": "pdf-book",
+                    "source_format": "pdf",
+                    "filename": "pdf-book.pdf",
+                },
+            }
+        ],
+    )
+
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"pdf-book": existing},
+        builtin_local_provider="builtin_local",
+    )
+
+    remaining_progress = (
+        (await db_session.execute(select(ContentProgress))).scalars().all()
+    )
+    policy = existing.detail_json["pdf_replacement_policy"]
+    assert changed == 1
+    assert [row.user_id for row in remaining_progress] == ["legacy-user"]
+    assert policy["policy"] == "reset_progress_v1"
+    assert policy["previous_document_revision"] == previous_revision
+    assert policy["document_revision"] == current_revision
+    assert policy["progress_rows_reset"] == 1
+    assert existing.detail_json["index_status"] == "discovered"
 
 
 @pytest.mark.asyncio
@@ -997,6 +1147,32 @@ async def test_scanner_refresh_clears_legacy_owner_from_instance_book(
     assert changed == 1
     assert active_ids == {"shared-book"}
     assert "owner_user_id" not in existing.detail_json
+
+
+@pytest.mark.asyncio
+async def test_builtin_reading_refresh_releases_db_before_file_collection(
+    db_session,
+    monkeypatch,
+):
+    observed_transaction_states = []
+
+    def _collect(_existing_cover_metadata):
+        observed_transaction_states.append(db_session.in_transaction())
+        return []
+
+    monkeypatch.setattr(
+        source_subscription_service.refresh_ops,
+        "collect_reading_source_items_for_refresh",
+        _collect,
+    )
+
+    changed = await source_subscription_service.refresh_builtin_local_source_items(
+        db_session,
+        source_subscription_service.BUILTIN_READING_SOURCE_ID,
+    )
+
+    assert changed == 0
+    assert observed_transaction_states == [False]
 
 
 @pytest.mark.asyncio

@@ -233,7 +233,10 @@ async def test_content_annotation_create_and_delete_record_local_mutations(
     assert create_response.status_code == 200
     annotation_id = create_response.json()["id"]
 
-    delete_response = await client.delete(f"/api/content/annotations/{annotation_id}")
+    delete_response = await client.delete(
+        f"/api/content/annotations/{annotation_id}",
+        params={"document_revision": PDF_DOCUMENT_REVISION},
+    )
 
     assert delete_response.status_code == 200
     rows = await _mutation_rows(db_session)
@@ -243,6 +246,7 @@ async def test_content_annotation_create_and_delete_record_local_mutations(
     ]
     assert rows[0].mutation_class == "versioned_user_authored_record"
     assert rows[0].payload_json["text"] == "selected phrase"
+    assert rows[1].payload_json["document_revision"] == PDF_DOCUMENT_REVISION
 
 
 @pytest.mark.asyncio

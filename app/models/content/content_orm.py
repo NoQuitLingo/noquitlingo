@@ -378,8 +378,11 @@ class ContentAnnotation(Base):
     color: Mapped[str] = mapped_column(Text, nullable=False)
     coordinate_space: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     page_box: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    page_x: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    page_y: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     page_width: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     page_height: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    page_user_unit: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     page_rotation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     pdf_quad_points: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
         JSON, nullable=True

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 
+from app.db.upsert import insert_for_session, on_conflict_do_update_for_session
 from app.models.content.content_orm import ContentOcrResultRecord
 from app.models.content.content_schemas import ContentOcrResult
 
@@ -44,7 +45,13 @@ class ContentOcrResultStore:
         record = result.scalars().first()
         if record is None:
             return None
-        return ContentOcrResult.model_validate(record.result_json)
+        payload = ContentOcrResult.model_validate(record.result_json)
+        if (
+            record.document_revision != _UNVERSIONED_DOCUMENT_REVISION
+            and _result_document_revision(payload) != record.document_revision
+        ):
+            return None
+        return payload
 
     async def save(
         self,
@@ -57,43 +64,45 @@ class ContentOcrResultStore:
             return result
 
         document_revision = _result_document_revision(result)
-        existing_result = await db.execute(
-            select(ContentOcrResultRecord).where(
-                ContentOcrResultRecord.user_id == user_id,
-                ContentOcrResultRecord.source_id == result.source_id,
-                ContentOcrResultRecord.target_kind == result.target.kind,
-                ContentOcrResultRecord.target_id == result.target.id,
-                ContentOcrResultRecord.document_revision == document_revision,
-                ContentOcrResultRecord.schema_version == result.schema_version,
-                ContentOcrResultRecord.engine_signature == result.engine_signature,
-                ContentOcrResultRecord.normalization_signature
-                == result.normalization_signature,
-            )
-        )
-        record = existing_result.scalar_one_or_none()
         payload = result.model_dump(mode="json")
-        if record is None:
-            record = ContentOcrResultRecord(
-                user_id=user_id,
-                source_type=result.source_type,
-                source_id=result.source_id,
-                target_kind=result.target.kind,
-                target_id=result.target.id,
-                target_index=result.target.index,
-                document_revision=document_revision,
-                status=result.status,
-                schema_version=result.schema_version,
-                engine_signature=result.engine_signature,
-                normalization_signature=result.normalization_signature,
-                result_json=payload,
-                generated_at=result.generated_at,
-            )
-            db.add(record)
-        else:
-            record.source_type = result.source_type
-            record.target_index = result.target.index
-            record.status = result.status
-            record.result_json = payload
-            record.generated_at = result.generated_at
+        stmt = insert_for_session(db, ContentOcrResultRecord).values(
+            user_id=user_id,
+            source_type=result.source_type,
+            source_id=result.source_id,
+            target_kind=result.target.kind,
+            target_id=result.target.id,
+            target_index=result.target.index,
+            document_revision=document_revision,
+            status=result.status,
+            schema_version=result.schema_version,
+            engine_signature=result.engine_signature,
+            normalization_signature=result.normalization_signature,
+            result_json=payload,
+            generated_at=result.generated_at,
+        )
+        stmt = on_conflict_do_update_for_session(
+            stmt,
+            db,
+            constraint="uq_content_ocr_results_versioned_target",
+            index_elements=[
+                "user_id",
+                "source_id",
+                "target_kind",
+                "target_id",
+                "document_revision",
+                "schema_version",
+                "engine_signature",
+                "normalization_signature",
+            ],
+            set_={
+                "source_type": stmt.excluded.source_type,
+                "target_index": stmt.excluded.target_index,
+                "status": stmt.excluded.status,
+                "result_json": stmt.excluded.result_json,
+                "generated_at": stmt.excluded.generated_at,
+                "updated_at": func.now(),
+            },
+        )
+        await db.execute(stmt)
         await db.commit()
         return result

@@ -18,6 +18,11 @@ from app.services.content.core.resource_paths import content_paths
 from app.services.content.ocr.capabilities import describe_content_ocr_capability
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.pdf import runtime as pdf_runtime
+from app.services.content_providers.pdf.source_identity import (
+    PdfDocumentRevisionMismatchError as PdfDocumentRevisionMismatchError,
+    acquire_verified_pdf_snapshot,
+    validate_pdf_source_identity,
+)
 from app.services.content_providers.pdf.types import PdfMetadata, PdfPageRef
 
 
@@ -28,10 +33,8 @@ _MAX_OUTPUT_BYTES = 25 * 1024 * 1024
 _MAX_PDF_PAGE_COUNT = 10_000
 _MAX_PDF_PAGE_DIMENSION = 100_000
 _MAX_TEXT_LAYER_PAGES_PER_REQUEST = 8
-
-
-class PdfDocumentRevisionMismatchError(ValueError):
-    pass
+_MAX_TEXT_CHARS_PER_PAGE = 100_000
+_MAX_PDF_SOURCE_BYTES = 2 * 1024 * 1024 * 1024
 
 
 def _pdf_capabilities() -> dict[str, bool]:
@@ -114,21 +117,36 @@ class PdfProvider(BaseContentProvider):
         filename: str,
         *,
         item_id: str | None = None,
+        expected_document_revision: str | None = None,
         expected_source_size_bytes: int | None = None,
         expected_source_mtime_ns: int | None = None,
     ) -> dict[str, Any]:
         pdf_path = self._resolve_pdf_path(filename)
-        self._validate_expected_source_identity(
-            pdf_path,
-            expected_size_bytes=expected_source_size_bytes,
-            expected_mtime_ns=expected_source_mtime_ns,
-        )
-        metadata = self._read_metadata(filename, item_id=item_id)
-        self._validate_expected_source_identity(
-            pdf_path,
-            expected_size_bytes=expected_source_size_bytes,
-            expected_mtime_ns=expected_source_mtime_ns,
-        )
+        if expected_document_revision is not None:
+            with acquire_verified_pdf_snapshot(
+                pdf_path,
+                expected_document_revision=expected_document_revision,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+                max_bytes=_MAX_PDF_SOURCE_BYTES,
+            ) as snapshot:
+                metadata = self._read_metadata(
+                    filename,
+                    item_id=item_id,
+                    inspection_path=snapshot.path,
+                )
+        else:
+            self._validate_expected_source_identity(
+                pdf_path,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+            )
+            metadata = self._read_metadata(filename, item_id=item_id)
+            self._validate_expected_source_identity(
+                pdf_path,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+            )
         source_id = f"pdf:{metadata.item_id}:0"
         return {
             "source_type": SourceType.PDF.value,
@@ -205,25 +223,47 @@ class PdfProvider(BaseContentProvider):
         expected_source_mtime_ns: int | None,
     ) -> ContentBundle:
         pdf_path = self._resolve_pdf_path(filename)
-        self._validate_expected_source_identity(
-            pdf_path,
-            expected_size_bytes=expected_source_size_bytes,
-            expected_mtime_ns=expected_source_mtime_ns,
-        )
-        metadata = self._read_metadata(filename, item_id=item_id)
-        text_layer_pages = []
-        if include_text_layer:
-            text_layer_pages = self._extract_text_layer(
+        if document_revision is not None:
+            with acquire_verified_pdf_snapshot(
                 pdf_path,
-                metadata,
-                min_page=text_layer_min_page,
-                max_page=text_layer_max_page,
+                expected_document_revision=document_revision,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+                max_bytes=_MAX_PDF_SOURCE_BYTES,
+            ) as snapshot:
+                metadata = self._read_metadata(
+                    filename,
+                    item_id=item_id,
+                    inspection_path=snapshot.path,
+                )
+                text_layer_pages = []
+                if include_text_layer:
+                    text_layer_pages = self._extract_text_layer(
+                        snapshot.path,
+                        metadata,
+                        min_page=text_layer_min_page,
+                        max_page=text_layer_max_page,
+                    )
+        else:
+            self._validate_expected_source_identity(
+                pdf_path,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
             )
-        self._validate_expected_source_identity(
-            pdf_path,
-            expected_size_bytes=expected_source_size_bytes,
-            expected_mtime_ns=expected_source_mtime_ns,
-        )
+            metadata = self._read_metadata(filename, item_id=item_id)
+            text_layer_pages = []
+            if include_text_layer:
+                text_layer_pages = self._extract_text_layer(
+                    pdf_path,
+                    metadata,
+                    min_page=text_layer_min_page,
+                    max_page=text_layer_max_page,
+                )
+            self._validate_expected_source_identity(
+                pdf_path,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+            )
         return self._build_bundle(
             metadata,
             text_layer_pages=text_layer_pages,
@@ -236,6 +276,7 @@ class PdfProvider(BaseContentProvider):
         asset_path: str,
         *,
         item_id: str | None = None,
+        expected_document_revision: str | None = None,
         expected_source_size_bytes: int | None = None,
         expected_source_mtime_ns: int | None = None,
     ) -> tuple[bytes, str]:
@@ -245,21 +286,35 @@ class PdfProvider(BaseContentProvider):
             raise ValueError("Invalid PDF page asset path")
         page_index = int(match.group("index"))
         pdf_path = self._resolve_pdf_path(filename)
-        self._validate_expected_source_identity(
-            pdf_path,
-            expected_size_bytes=expected_source_size_bytes,
-            expected_mtime_ns=expected_source_mtime_ns,
-        )
-        data = pdf_runtime.run_serialized_pdfium(
-            self._render_page_png,
-            pdf_path,
-            page_index,
-        )
-        self._validate_expected_source_identity(
-            pdf_path,
-            expected_size_bytes=expected_source_size_bytes,
-            expected_mtime_ns=expected_source_mtime_ns,
-        )
+        if expected_document_revision is not None:
+            with acquire_verified_pdf_snapshot(
+                pdf_path,
+                expected_document_revision=expected_document_revision,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+                max_bytes=_MAX_PDF_SOURCE_BYTES,
+            ) as snapshot:
+                data = pdf_runtime.run_serialized_pdfium(
+                    self._render_page_png,
+                    snapshot.path,
+                    page_index,
+                )
+        else:
+            self._validate_expected_source_identity(
+                pdf_path,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+            )
+            data = pdf_runtime.run_serialized_pdfium(
+                self._render_page_png,
+                pdf_path,
+                page_index,
+            )
+            self._validate_expected_source_identity(
+                pdf_path,
+                expected_size_bytes=expected_source_size_bytes,
+                expected_mtime_ns=expected_source_mtime_ns,
+            )
         return data, "image/png"
 
     def _render_page_png(self, pdf_path: Path, page_index: int) -> bytes:
@@ -286,9 +341,12 @@ class PdfProvider(BaseContentProvider):
                 bitmap = page.render(scale=_DEFAULT_RENDER_SCALE)
                 try:
                     image = bitmap.to_pil()
-                    output = pdf_runtime.LimitedBytesIO(_MAX_OUTPUT_BYTES)
-                    image.save(output, format="PNG")
-                    return output.getvalue()
+                    try:
+                        output = pdf_runtime.LimitedBytesIO(_MAX_OUTPUT_BYTES)
+                        image.save(output, format="PNG")
+                        return output.getvalue()
+                    finally:
+                        self._close_quietly(image)
                 finally:
                     self._close_quietly(bitmap)
             finally:
@@ -526,10 +584,16 @@ class PdfProvider(BaseContentProvider):
         count_chars = getattr(text_page, "count_chars", None)
         get_text_range = getattr(text_page, "get_text_range", None)
         if callable(count_chars) and callable(get_text_range):
-            return str(get_text_range(0, int(count_chars())))
+            character_count = int(count_chars())
+            if character_count < 0 or character_count > _MAX_TEXT_CHARS_PER_PAGE:
+                raise ValueError("PDF page text exceeds character limit")
+            return str(get_text_range(0, character_count))
         get_text = getattr(text_page, "get_text", None)
         if callable(get_text):
-            return str(get_text())
+            text = str(get_text())
+            if len(text) > _MAX_TEXT_CHARS_PER_PAGE:
+                raise ValueError("PDF page text exceeds character limit")
+            return text
         return ""
 
     def _extract_text_page_tokens(
@@ -653,17 +717,28 @@ class PdfProvider(BaseContentProvider):
         }
 
     def _read_metadata(
-        self, filename: str, *, item_id: str | None = None
+        self,
+        filename: str,
+        *,
+        item_id: str | None = None,
+        inspection_path: Path | None = None,
     ) -> PdfMetadata:
-        pdf_path = self._resolve_pdf_path(filename)
+        source_path = self._resolve_pdf_path(filename)
+        pdf_path = inspection_path or source_path
         page_count, pages = pdf_runtime.run_serialized_pdfium(
             self._read_page_manifest,
             pdf_path,
         )
+        if item_id is None:
+            digest = hashlib.sha1()
+            with pdf_path.open("rb") as file:
+                for chunk in iter(lambda: file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            item_id = digest.hexdigest()[:16]
         return PdfMetadata(
-            item_id=item_id or self.get_book_id(filename),
-            filename=self._filename_for_path(pdf_path),
-            title=pdf_path.stem,
+            item_id=item_id,
+            filename=self._filename_for_path(source_path),
+            title=source_path.stem,
             page_count=page_count,
             pages=pages,
         )
@@ -711,16 +786,16 @@ class PdfProvider(BaseContentProvider):
         self,
         pdf_path: Path,
         *,
+        expected_document_revision: str | None = None,
         expected_size_bytes: int | None,
         expected_mtime_ns: int | None,
     ) -> None:
-        stat = pdf_path.stat()
-        if (
-            expected_size_bytes is not None and stat.st_size != expected_size_bytes
-        ) or (expected_mtime_ns is not None and stat.st_mtime_ns != expected_mtime_ns):
-            raise PdfDocumentRevisionMismatchError(
-                "PDF document changed after it was indexed"
-            )
+        validate_pdf_source_identity(
+            pdf_path,
+            expected_document_revision=expected_document_revision,
+            expected_size_bytes=expected_size_bytes,
+            expected_mtime_ns=expected_mtime_ns,
+        )
 
     def _resolve_pdf_path(self, filename: str) -> Path:
         for candidate in self._candidate_paths(filename):

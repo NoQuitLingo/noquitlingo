@@ -200,6 +200,13 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
         "CONTENT_OCR_MAX_QUEUED_JOBS",
+        "CONTENT_OCR_MAX_CONCURRENT_SCANS",
+        "CONTENT_OCR_MAX_QUEUED_SCANS",
+        "CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS",
+        "CONTENT_OCR_RETRY_AFTER_SECONDS",
+        "PDFIUM_MAX_QUEUED_OPERATIONS",
+        "PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS",
+        "PDFIUM_RETRY_AFTER_SECONDS",
     ):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=None)
@@ -208,6 +215,27 @@ def test_background_work_cap_settings_defaults(monkeypatch):
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
     assert settings.CONTENT_OCR_MAX_QUEUED_JOBS == 2
+    assert settings.CONTENT_OCR_MAX_CONCURRENT_SCANS == 1
+    assert settings.CONTENT_OCR_MAX_QUEUED_SCANS == 2
+    assert settings.CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS == 15.0
+    assert settings.CONTENT_OCR_RETRY_AFTER_SECONDS == 2
+    assert settings.PDFIUM_MAX_QUEUED_OPERATIONS == 8
+    assert settings.PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS == 10.0
+    assert settings.PDFIUM_RETRY_AFTER_SECONDS == 2
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS", float("inf")),
+        ("PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS", 0),
+        ("PDFIUM_MAX_QUEUED_OPERATIONS", -1),
+        ("CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS", float("nan")),
+    ],
+)
+def test_pdf_and_ocr_admission_settings_reject_invalid_values(name, value):
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, **{name: value})
 
 
 def test_llm_request_body_logging_defaults_off(monkeypatch):

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 import inspect
 from typing import Callable, Literal
 
+from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 
+from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.models.content.content_schemas import (
     ContentOcrDiagnostics,
@@ -24,7 +27,9 @@ from app.services.content.ocr.result_store import ContentOcrResultStore
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.pdf.provider import PdfProvider
+from app.services.content_providers.pdf.runtime import PdfRuntimeBusyError
 from app.services.core.source_id import parse_strict_source_id
+from app.services.transcription.job_limiter import BoundedJobLimiter
 
 
 class ContentOcrError(Exception):
@@ -46,6 +51,44 @@ class ContentOcrUnavailable(ContentOcrError):
 class ContentOcrOverloaded(ContentOcrError):
     status_code = 429
 
+    def __init__(self, message: str | None = None) -> None:
+        overload_message = message or "OCR processing is busy; retry later."
+        super().__init__(overload_message)
+        self.retry_after_seconds = max(1, int(settings.CONTENT_OCR_RETRY_AFTER_SECONDS))
+        self.detail = {
+            "code": "content_ocr_overloaded",
+            "message": overload_message,
+            "retry_after_seconds": self.retry_after_seconds,
+        }
+
+
+class ContentOcrPdfRuntimeBusy(ContentOcrUnavailable):
+    def __init__(self, exc: PdfRuntimeBusyError) -> None:
+        super().__init__(str(exc))
+        self.retry_after_seconds = exc.retry_after_seconds
+        self.detail = exc.detail
+
+
+class ContentOcrRevisionRequired(ContentOcrBadRequest):
+    def __init__(self) -> None:
+        super().__init__("document_revision is required for PDF OCR")
+        self.detail = {
+            "code": "pdf_revision_required",
+            "message": "document_revision is required for PDF OCR.",
+        }
+
+
+class ContentOcrRevisionChanged(ContentOcrError):
+    status_code = 409
+
+    def __init__(self, current_document_revision: str) -> None:
+        super().__init__("PDF document revision changed")
+        self.detail = {
+            "code": "pdf_revision_changed",
+            "message": "PDF document revision changed; reload the document.",
+            "current_document_revision": current_document_revision,
+        }
+
 
 @dataclass(frozen=True)
 class ResolvedContentOcrTarget:
@@ -65,6 +108,12 @@ class ResolvedContentOcrTarget:
         return f"pages/{self.page_index}"
 
 
+content_ocr_scan_limiter = BoundedJobLimiter(
+    max_concurrent=settings.CONTENT_OCR_MAX_CONCURRENT_SCANS,
+    max_queued=settings.CONTENT_OCR_MAX_QUEUED_SCANS,
+)
+
+
 class ContentOcrService:
     def __init__(
         self,
@@ -74,12 +123,23 @@ class ContentOcrService:
         ocr_provider=None,
         cache_store: InMemoryContentOcrCacheStore | None = None,
         result_store: ContentOcrResultStore | None = None,
+        scan_limiter: BoundedJobLimiter | None = None,
+        scan_queue_timeout_seconds: float | None = None,
     ) -> None:
         self._comic_provider_factory = comic_provider_factory
         self._pdf_provider_factory = pdf_provider_factory
         self._ocr_provider = ocr_provider
         self._cache_store = cache_store or InMemoryContentOcrCacheStore()
         self._result_store = result_store or ContentOcrResultStore()
+        self._scan_limiter = scan_limiter or content_ocr_scan_limiter
+        self._scan_queue_timeout_seconds = max(
+            0.001,
+            float(
+                scan_queue_timeout_seconds
+                if scan_queue_timeout_seconds is not None
+                else settings.CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS
+            ),
+        )
 
     async def get_status(
         self,
@@ -88,8 +148,10 @@ class ContentOcrService:
         target: ContentOcrTarget,
         user_id: str,
         db,
+        expected_document_revision: str | None = None,
     ) -> ContentOcrResponse:
         resolved = await self._resolve_target(source_id, target, db, user_id=user_id)
+        self._require_expected_pdf_revision(resolved, expected_document_revision)
         stored = await self._result_store.get_latest(
             db, user_id=user_id, resolved=resolved
         )
@@ -133,12 +195,14 @@ class ContentOcrService:
         user_id: str,
         db,
         force: bool = False,
+        expected_document_revision: str | None = None,
     ) -> ContentOcrResponse:
         if trigger != "manual_current_target":
             raise ContentOcrBadRequest(
                 "Only current-target OCR scans are available in v1"
             )
         resolved = await self._resolve_target(source_id, target, db, user_id=user_id)
+        self._require_expected_pdf_revision(resolved, expected_document_revision)
         return await self._scan_resolved_target(
             resolved,
             user_id=user_id,
@@ -208,6 +272,36 @@ class ContentOcrService:
         else:
             await self._close_db_before_provider_work(db)
 
+        reservation = self._scan_limiter.try_reserve()
+        if reservation is None:
+            raise ContentOcrOverloaded()
+        try:
+            try:
+                await asyncio.wait_for(
+                    reservation.wait_for_start(),
+                    timeout=self._scan_queue_timeout_seconds,
+                )
+            except TimeoutError as exc:
+                raise ContentOcrOverloaded() from exc
+            return await self._perform_resolved_scan(
+                resolved,
+                user_id=user_id,
+                db=db,
+                cache_key=cache_key,
+                trigger_policy=trigger_policy,
+            )
+        finally:
+            await reservation.release()
+
+    async def _perform_resolved_scan(
+        self,
+        resolved: ResolvedContentOcrTarget,
+        *,
+        user_id: str,
+        db,
+        cache_key: str,
+        trigger_policy: ContentOcrTriggerPolicy,
+    ) -> ContentOcrResponse:
         try:
             if resolved.source_type == SourceType.COMIC.value:
                 provider = self._comic_provider_factory()
@@ -224,11 +318,14 @@ class ContentOcrService:
                     resolved.filename,
                     resolved.asset_path,
                     item_id=resolved.provider_item_id,
+                    expected_document_revision=resolved.document_revision,
                     expected_source_size_bytes=resolved.source_size_bytes,
                     expected_source_mtime_ns=resolved.source_mtime_ns,
                 )
             else:
                 raise ContentOcrBadRequest("Unsupported OCR source type")
+        except PdfRuntimeBusyError as exc:
+            raise ContentOcrPdfRuntimeBusy(exc) from exc
         except (ComicArchiveError, FileNotFoundError, IndexError, ValueError) as exc:
             raise ContentOcrBadRequest(str(exc)) from exc
 
@@ -239,6 +336,27 @@ class ContentOcrService:
             language_hint=None,
             mode="ocr",
         )
+        if (
+            resolved.source_type == SourceType.PDF.value
+            and resolved.document_revision is not None
+            and hasattr(db, "execute")
+        ):
+            try:
+                await content_index_query_service.lock_indexed_pdf_revision(
+                    db,
+                    user_id=user_id,
+                    item_reference=resolved.item_id,
+                    expected_revision=resolved.document_revision,
+                )
+            except HTTPException as exc:
+                detail = exc.detail if isinstance(exc.detail, dict) else {}
+                current_revision = detail.get("current_document_revision")
+                if exc.status_code == 409 and isinstance(current_revision, str):
+                    raise ContentOcrRevisionChanged(current_revision) from exc
+                if exc.status_code == 404:
+                    raise ContentOcrNotFound("PDF not found or not accessible") from exc
+                raise ContentOcrBadRequest(str(exc.detail)) from exc
+
         result_status = "ready" if provider_result.regions else "no_text"
         result = ContentOcrResult(
             source_type=resolved.source_type,
@@ -438,6 +556,29 @@ class ContentOcrService:
                 resource.source_mtime_ns if resource is not None else None
             ),
         )
+
+    def _require_expected_pdf_revision(
+        self,
+        resolved: ResolvedContentOcrTarget,
+        expected_document_revision: str | None,
+    ) -> None:
+        if (
+            resolved.source_type != SourceType.PDF.value
+            or resolved.document_revision is None
+        ):
+            return
+        if expected_document_revision is None:
+            raise ContentOcrRevisionRequired()
+        normalized = expected_document_revision.strip().lower()
+        digest = normalized.removeprefix("sha256:")
+        if (
+            not normalized.startswith("sha256:")
+            or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+        ):
+            raise ContentOcrRevisionRequired()
+        if normalized != resolved.document_revision:
+            raise ContentOcrRevisionChanged(resolved.document_revision)
 
     def _cache_key(
         self,

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import content_progress as router
 from app.models.content.content_schemas import (
@@ -110,6 +111,175 @@ async def test_put_content_progress_saves_anchor(monkeypatch):
     assert payload.source_id == "epub:stable:2"
     assert payload.anchor == ContentAnchor(kind="sentence", index=4)
     assert payload.updated_at == updated_at
+
+
+@pytest.mark.asyncio
+async def test_get_pdf_progress_filters_by_active_document_revision(monkeypatch):
+    current_revision = "sha256:" + "a" * 64
+    get_calls = []
+
+    async def _resolve_metadata(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="pdf:book:0",
+            progress_unit="page",
+            total=3,
+        )
+
+    async def _resolve_pdf(_db, *, user_id: str, item_reference: str):
+        return router.content_index_query_service.IndexedPdfResource(
+            filename="book.pdf",
+            document_revision=current_revision,
+            source_size_bytes=10,
+            source_mtime_ns=20,
+            page_count=3,
+        )
+
+    async def _get(_db, **kwargs):
+        get_calls.append(kwargs)
+        return None
+
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "resolve_content_unit_progress_metadata",
+        _resolve_metadata,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_pdf_resource",
+        _resolve_pdf,
+    )
+    monkeypatch.setattr(router.content_progress_service, "get_content_progress", _get)
+
+    payload = await router.get_content_progress(
+        source_type="pdf",
+        source_id="pdf:book:0",
+        user_id="u1",
+        db=cast(Any, object()),
+    )
+    assert payload.document_revision == current_revision
+    assert payload.anchor is None
+    assert get_calls == [
+        {
+            "user_id": "u1",
+            "source_type": "pdf",
+            "source_id": "pdf:book:0",
+            "document_revision": current_revision,
+        }
+    ]
+
+    with pytest.raises(HTTPException) as stale:
+        await router.get_content_progress(
+            source_type="pdf",
+            source_id="pdf:book:0",
+            document_revision="sha256:" + "b" * 64,
+            user_id="u1",
+            db=cast(Any, object()),
+        )
+    assert stale.value.status_code == 409
+    assert stale.value.detail["code"] == "pdf_revision_changed"
+    assert len(get_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_put_pdf_progress_requires_and_validates_document_revision(monkeypatch):
+    current_revision = "sha256:" + "a" * 64
+    save_calls = []
+
+    async def _resolve_pdf(_db, *, user_id: str, item_reference: str):
+        assert user_id == "u1"
+        assert item_reference == "book"
+        return router.content_index_query_service.IndexedPdfResource(
+            filename="book.pdf",
+            document_revision=current_revision,
+            source_size_bytes=10,
+            source_mtime_ns=20,
+            page_count=3,
+        )
+
+    async def _lock_pdf(
+        _db,
+        *,
+        user_id: str,
+        item_reference: str,
+        expected_revision: str,
+    ):
+        assert expected_revision == current_revision
+        return await _resolve_pdf(
+            _db,
+            user_id=user_id,
+            item_reference=item_reference,
+        )
+
+    async def _save(_db, **kwargs):
+        save_calls.append(kwargs)
+        return SimpleNamespace(
+            source_type="pdf",
+            source_id="pdf:book:0",
+            anchor_kind="page",
+            anchor_index=1,
+            last_activity_at=None,
+        )
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_pdf_resource",
+        _resolve_pdf,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "lock_indexed_pdf_revision",
+        _lock_pdf,
+    )
+    monkeypatch.setattr(router.content_progress_service, "save_content_progress", _save)
+
+    with pytest.raises(HTTPException) as missing:
+        await router.put_content_progress(
+            ContentProgressRequest(
+                source_type="pdf",
+                source_id="pdf:book:0",
+                anchor=ContentAnchor(kind="page", index=1),
+            ),
+            user_id="u1",
+            db=cast(Any, object()),
+        )
+    assert missing.value.status_code == 422
+    assert missing.value.detail["code"] == "pdf_revision_required"
+
+    with pytest.raises(HTTPException) as stale:
+        await router.put_content_progress(
+            ContentProgressRequest(
+                source_type="pdf",
+                source_id="pdf:book:0",
+                document_revision="sha256:" + "b" * 64,
+                anchor=ContentAnchor(kind="page", index=1),
+            ),
+            user_id="u1",
+            db=cast(Any, object()),
+        )
+    assert stale.value.status_code == 409
+    assert stale.value.detail["code"] == "pdf_revision_changed"
+    assert save_calls == []
+
+    payload = await router.put_content_progress(
+        ContentProgressRequest(
+            source_type="pdf",
+            source_id="pdf:book:0",
+            document_revision=current_revision,
+            anchor=ContentAnchor(kind="page", index=1),
+        ),
+        user_id="u1",
+        db=cast(Any, object()),
+    )
+    assert payload.document_revision == current_revision
+    assert save_calls == [
+        {
+            "user_id": "u1",
+            "source_type": "pdf",
+            "source_id": "pdf:book:0",
+            "anchor": ContentAnchor(kind="page", index=1),
+            "document_revision": current_revision,
+        }
+    ]
 
 
 @pytest.mark.asyncio

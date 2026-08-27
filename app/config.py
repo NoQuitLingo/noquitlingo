@@ -81,6 +81,23 @@ class Settings(BaseSettings):
     CONTENT_OCR_PROVIDER: str = "local"
     CONTENT_OCR_MAX_CONCURRENT_JOBS: int = 1
     CONTENT_OCR_MAX_QUEUED_JOBS: int = 2
+    CONTENT_OCR_MAX_CONCURRENT_SCANS: int = Field(default=1, ge=1, le=64)
+    CONTENT_OCR_MAX_QUEUED_SCANS: int = Field(default=2, ge=0, le=10_000)
+    CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS: float = Field(
+        default=15.0,
+        gt=0,
+        le=300,
+        allow_inf_nan=False,
+    )
+    CONTENT_OCR_RETRY_AFTER_SECONDS: int = Field(default=2, ge=1, le=3600)
+    PDFIUM_MAX_QUEUED_OPERATIONS: int = Field(default=8, ge=0, le=10_000)
+    PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS: float = Field(
+        default=10.0,
+        gt=0,
+        le=300,
+        allow_inf_nan=False,
+    )
+    PDFIUM_RETRY_AFTER_SECONDS: int = Field(default=2, ge=1, le=3600)
     BAIDU_AISTUDIO_ACCESS_TOKEN: str = ""
 
     @field_validator("USER_HOME", mode="before")

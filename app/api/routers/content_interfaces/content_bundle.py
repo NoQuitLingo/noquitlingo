@@ -2,9 +2,11 @@ import asyncio
 from collections.abc import Iterator
 import inspect
 import logging
+import os
 from email.utils import formatdate
 from pathlib import Path
-from typing import Optional
+from threading import Lock
+from typing import BinaryIO, Callable, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
@@ -40,6 +42,12 @@ from app.services.content_providers.epub_provider import (
 from app.services.content_providers.pdf.provider import (
     PdfDocumentRevisionMismatchError,
     PdfProvider,
+)
+from app.services.content_providers.pdf.runtime import PdfRuntimeBusyError
+from app.services.content_providers.pdf.source_identity import (
+    PdfSnapshotSizeLimitError,
+    VerifiedPdfSnapshot,
+    acquire_verified_pdf_snapshot,
 )
 from app.services.core.cache_service import cache_service
 from app.services.core.observability import report_exception
@@ -130,21 +138,80 @@ def _pdf_range_not_satisfiable(size: int) -> HTTPException:
     )
 
 
+def _open_pdf_file_identity(file: BinaryIO) -> tuple[int, int, int, int, int]:
+    stat = os.fstat(file.fileno())
+    return (
+        stat.st_dev,
+        stat.st_ino,
+        stat.st_size,
+        stat.st_mtime_ns,
+        stat.st_ctime_ns,
+    )
+
+
+class _PdfResponseCleanup:
+    def __init__(self, file: BinaryIO, snapshot: VerifiedPdfSnapshot) -> None:
+        self._file = file
+        self._snapshot = snapshot
+        self._lock = Lock()
+        self._closed = False
+
+    def __call__(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        self._file.close()
+        self._snapshot.release()
+
+
+class _PdfStreamingResponse(StreamingResponse):
+    def __init__(self, *args, cleanup: Callable[[], None], **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._cleanup = cleanup
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._cleanup()
+
+
 def _iter_pdf_file_range(
-    pdf_path: Path,
+    file: BinaryIO,
     *,
     start: int,
     length: int,
+    expected_file_identity: tuple[int, int, int, int, int],
+    cleanup: Callable[[], None],
 ) -> Iterator[bytes]:
     remaining = length
-    with pdf_path.open("rb") as file:
+    try:
         file.seek(start)
         while remaining > 0:
+            if _open_pdf_file_identity(file) != expected_file_identity:
+                raise PdfDocumentRevisionMismatchError(
+                    "PDF document changed while it was streamed"
+                )
             chunk = file.read(min(_PDF_STREAM_CHUNK_SIZE, remaining))
+            if _open_pdf_file_identity(file) != expected_file_identity:
+                raise PdfDocumentRevisionMismatchError(
+                    "PDF document changed while it was streamed"
+                )
             if not chunk:
                 raise OSError("PDF document ended before the response range completed")
             remaining -= len(chunk)
             yield chunk
+    finally:
+        cleanup()
+
+
+def _pdf_runtime_busy(exc: PdfRuntimeBusyError) -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail=exc.detail,
+        headers={"Retry-After": str(exc.retry_after_seconds)},
+    )
 
 
 def _pdf_document_too_large() -> HTTPException:
@@ -164,47 +231,81 @@ def _serve_pdf_document_asset(
     range_header: str | None,
     is_head: bool,
     document_revision: str,
+    expected_source_size_bytes: int | None = None,
+    expected_source_mtime_ns: int | None = None,
 ) -> Response:
-    stat = pdf_path.stat()
-    size = stat.st_size
-    if size <= 0:
-        raise HTTPException(status_code=404, detail="PDF document is empty")
-    if size > _MAX_PDF_DOCUMENT_BYTES:
-        raise _pdf_document_too_large()
+    try:
+        snapshot = acquire_verified_pdf_snapshot(
+            pdf_path,
+            expected_document_revision=document_revision,
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
+            max_bytes=_MAX_PDF_DOCUMENT_BYTES,
+        )
+    except PdfSnapshotSizeLimitError as exc:
+        raise _pdf_document_too_large() from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=404, detail="PDF document is unavailable"
+        ) from exc
 
-    status_code = 200
-    start = 0
-    end = size - 1
-    if range_header:
-        try:
-            start, end = _parse_pdf_range(range_header, size=size)
-        except (TypeError, ValueError):
-            raise _pdf_range_not_satisfiable(size)
-        status_code = 206
+    try:
+        file = snapshot.open()
+    except Exception:
+        snapshot.release()
+        raise
+    cleanup = _PdfResponseCleanup(file, snapshot)
+    try:
+        stat = os.fstat(file.fileno())
+        file_identity = _open_pdf_file_identity(file)
+        size = stat.st_size
+        if size <= 0:
+            raise HTTPException(status_code=404, detail="PDF document is empty")
 
-    length = end - start + 1
-    headers = _pdf_document_headers(
-        content_length=length,
-        document_revision=document_revision,
-        modified_at=stat.st_mtime,
-    )
-    if status_code == 206:
-        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        status_code = 200
+        start = 0
+        end = size - 1
+        if range_header:
+            try:
+                start, end = _parse_pdf_range(range_header, size=size)
+            except (TypeError, ValueError):
+                raise _pdf_range_not_satisfiable(size)
+            status_code = 206
 
-    if is_head:
-        return Response(
-            content=b"",
+        length = end - start + 1
+        headers = _pdf_document_headers(
+            content_length=length,
+            document_revision=document_revision,
+            modified_at=snapshot.source_mtime_ns / 1_000_000_000,
+        )
+        if status_code == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+
+        if is_head:
+            cleanup()
+            return Response(
+                content=b"",
+                status_code=status_code,
+                media_type="application/pdf",
+                headers=headers,
+            )
+
+        return _PdfStreamingResponse(
+            _iter_pdf_file_range(
+                file,
+                start=start,
+                length=length,
+                expected_file_identity=file_identity,
+                cleanup=cleanup,
+            ),
             status_code=status_code,
             media_type="application/pdf",
             headers=headers,
+            cleanup=cleanup,
         )
-
-    return StreamingResponse(
-        _iter_pdf_file_range(pdf_path, start=start, length=length),
-        status_code=status_code,
-        media_type="application/pdf",
-        headers=headers,
-    )
+    except Exception:
+        cleanup()
+        raise
 
 
 async def _close_pdf_db_session_before_file_work(db: object) -> None:
@@ -488,6 +589,8 @@ async def get_content_bundle(
             raise content_index_query_service.pdf_revision_changed_error(
                 resource
             ) from exc
+        except PdfRuntimeBusyError as exc:
+            raise _pdf_runtime_busy(exc) from exc
         except (IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         payload = _build_core_bundle_payload(bundle, include_sentences=False)
@@ -621,36 +724,27 @@ async def get_content_asset(
                 )
             except (FileNotFoundError, ValueError) as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
-            content_index_query_service.validate_indexed_pdf_file(
-                resource,
-                pdf_path,
-            )
-            return await run_in_threadpool(
-                _serve_pdf_document_asset,
-                Path(pdf_path),
-                range_header=normalized_range_header,
-                is_head=is_head,
-                document_revision=resource.document_revision,
-            )
+            try:
+                return await run_in_threadpool(
+                    _serve_pdf_document_asset,
+                    Path(pdf_path),
+                    range_header=normalized_range_header,
+                    is_head=is_head,
+                    document_revision=resource.document_revision,
+                    expected_source_size_bytes=resource.source_size_bytes,
+                    expected_source_mtime_ns=resource.source_mtime_ns,
+                )
+            except PdfDocumentRevisionMismatchError as exc:
+                raise content_index_query_service.pdf_revision_changed_error(
+                    resource
+                ) from exc
         try:
-            if (
-                resource.source_size_bytes is not None
-                or resource.source_mtime_ns is not None
-            ):
-                pdf_path = await run_in_threadpool(
-                    provider.get_document_file,
-                    resource.filename,
-                    item_id=provider_item_id,
-                )
-                content_index_query_service.validate_indexed_pdf_file(
-                    resource,
-                    pdf_path,
-                )
             image_data, content_type = await run_in_threadpool(
                 provider.get_page_image,
                 resource.filename,
                 path,
                 item_id=provider_item_id,
+                expected_document_revision=resource.document_revision,
                 expected_source_size_bytes=resource.source_size_bytes,
                 expected_source_mtime_ns=resource.source_mtime_ns,
             )
@@ -658,6 +752,8 @@ async def get_content_asset(
             raise content_index_query_service.pdf_revision_changed_error(
                 resource
             ) from exc
+        except PdfRuntimeBusyError as exc:
+            raise _pdf_runtime_busy(exc) from exc
         except (FileNotFoundError, IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         revision_addressed = document_revision == resource.document_revision

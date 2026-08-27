@@ -3,17 +3,19 @@ import hashlib
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.content.source_subscription_schemas import (
     LearningMode,
     ModeCapabilityState,
 )
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_service import content_service
+from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
 from app.services.content.reading.local_book_library import (
     CONVERTIBLE_FORMATS,
     LocalBookRecord,
@@ -56,12 +58,51 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "epub_artifact_candidate",
     "epub_artifact_activation",
     "pdf_unit_model_version",
+    "pdf_replacement_policy",
     "page_count",
 }
 
 STALE_SOURCE_DETAIL_KEYS = {
     *CONTENT_INDEX_DETAIL_KEYS,
 }
+
+
+def _normalized_sha256_revision(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().lower()
+    digest = normalized.removeprefix("sha256:")
+    if (
+        not normalized.startswith("sha256:")
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+    ):
+        return None
+    return normalized
+
+
+async def _reset_replaced_pdf_progress(
+    db: AsyncSession,
+    *,
+    item: SourceItem,
+    previous_revision: str,
+) -> int:
+    unit_rows = await db.execute(
+        select(SourceItemUnit.source_id).where(
+            SourceItemUnit.source_item_id == item.id,
+            SourceItemUnit.source_type == "pdf",
+        )
+    )
+    source_ids = set(unit_rows.scalars().all())
+    source_ids.add(f"pdf:{item.item_id}:0")
+    result = await db.execute(
+        delete(ContentProgress).where(
+            ContentProgress.source_type == "pdf",
+            ContentProgress.source_id.in_(source_ids),
+            ContentProgress.document_revision == previous_revision,
+        )
+    )
+    return int(result.rowcount or 0)
 
 
 def _preserve_content_index_detail(
@@ -169,10 +210,12 @@ def _resolve_local_entry_checksum(
     raw_checksum = entry.get("checksum")
     if isinstance(raw_checksum, str) and raw_checksum:
         return raw_checksum
-    if _can_reuse_existing_checksum(
-        existing,
-        detail=detail,
-        size_bytes=size_bytes,
+    if str(detail.get("source_format") or "").lower() != "pdf" and (
+        _can_reuse_existing_checksum(
+            existing,
+            detail=detail,
+            size_bytes=size_bytes,
+        )
     ):
         return existing.checksum if existing else None
     path = _entry_private_path(entry)
@@ -433,11 +476,13 @@ def _local_book_entries(
 
 def _local_book_entries_for_builtin_library(
     existing_cover_metadata: dict[str, dict[str, Any]] | None = None,
+    *,
+    compute_checksum: bool = False,
 ) -> List[Dict[str, Any]]:
     cover_metadata_by_item_id = existing_cover_metadata or {}
     entries = _local_book_entries(
         content_paths.local_books,
-        compute_checksum=False,
+        compute_checksum=compute_checksum,
         include_private_path=True,
         existing_cover_metadata=cover_metadata_by_item_id,
     )
@@ -449,7 +494,7 @@ def _local_book_entries_for_builtin_library(
         entries.extend(
             _local_book_entry(
                 record,
-                compute_checksum=False,
+                compute_checksum=compute_checksum,
                 include_private_path=True,
                 existing_cover_metadata=cover_metadata_by_item_id.get(record.id),
             )
@@ -460,6 +505,15 @@ def _local_book_entries_for_builtin_library(
             )
         )
     return entries
+
+
+def collect_reading_source_items_for_refresh(
+    existing_cover_metadata: dict[str, dict[str, Any]] | None = None,
+) -> List[Dict[str, Any]]:
+    return _local_book_entries_for_builtin_library(
+        existing_cover_metadata,
+        compute_checksum=True,
+    )
 
 
 def _audiobook_mode_capabilities() -> Dict[str, str]:
@@ -585,6 +639,7 @@ async def refresh_reading_source_items(
     existing_items: Dict[str, SourceItem],
     *,
     builtin_local_provider: str,
+    prepared_items: List[Dict[str, Any]] | None = None,
 ) -> Tuple[int, Set[str]]:
     changed = 0
     active_item_ids: Set[str] = set()
@@ -602,10 +657,12 @@ async def refresh_reading_source_items(
         if isinstance(item.detail_json, dict)
         and isinstance((cover := item.detail_json.get("cover")), dict)
     }
-    items = await run_in_threadpool(
-        _local_book_entries_for_builtin_library,
-        existing_cover_metadata,
-    )
+    items = prepared_items
+    if items is None:
+        items = await run_in_threadpool(
+            _local_book_entries_for_builtin_library,
+            existing_cover_metadata,
+        )
     logger.info(
         "Reading source refresh discovered local entries: source_id=%s items=%s",
         source.source_id,
@@ -742,6 +799,34 @@ async def refresh_reading_source_items(
                 size_bytes=size_bytes,
             )
         )
+        candidate_existing_format = str(
+            existing_detail.get("source_format") or ""
+        ).lower()
+        candidate_next_format = str(payload_detail.get("source_format") or "").lower()
+        if source_identity_changed and "pdf" in {
+            candidate_existing_format,
+            candidate_next_format,
+        }:
+            locked_item = await lock_pdf_source_item(
+                db,
+                source_item_id=existing.id,
+            )
+            if locked_item is None:
+                continue
+            existing = locked_item
+            existing_items[item_id] = locked_item
+            existing_detail = (
+                locked_item.detail_json
+                if isinstance(locked_item.detail_json, dict)
+                else {}
+            )
+            source_identity_changed = _local_source_identity_changed(
+                locked_item,
+                payload_detail=payload_detail,
+                checksum=checksum,
+                size_bytes=size_bytes,
+            )
+
         if checksum and source_identity_changed:
             payload_detail["source_checksum"] = checksum
         next_detail = (
@@ -752,6 +837,37 @@ async def refresh_reading_source_items(
                 existing.detail_json,
             )
         )
+        existing_source_format = str(existing_detail.get("source_format") or "").lower()
+        next_source_format = str(next_detail.get("source_format") or "").lower()
+        previous_revision = _normalized_sha256_revision(existing.checksum)
+        current_revision = _normalized_sha256_revision(checksum)
+        if (
+            source_identity_changed
+            and previous_revision is not None
+            and current_revision is not None
+            and previous_revision != current_revision
+            and "pdf" in {existing_source_format, next_source_format}
+        ):
+            reset_count = await _reset_replaced_pdf_progress(
+                db,
+                item=existing,
+                previous_revision=previous_revision,
+            )
+            next_detail["pdf_replacement_policy"] = {
+                "policy": "reset_progress_v1",
+                "previous_document_revision": previous_revision,
+                "document_revision": current_revision,
+                "progress_rows_reset": reset_count,
+                "applied_at": utc_now().isoformat(),
+            }
+            logger.info(
+                "Reset PDF progress after source replacement: item_id=%s "
+                "previous_revision=%s revision=%s rows=%s",
+                existing.item_id,
+                previous_revision,
+                current_revision,
+                reset_count,
+            )
 
         if _update_source_item_if_changed(
             existing,
