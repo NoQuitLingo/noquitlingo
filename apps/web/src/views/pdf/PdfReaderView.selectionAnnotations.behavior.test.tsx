@@ -127,6 +127,7 @@ import {
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
+  PDF_DOCUMENT_REVISION,
   findPdfTextLayerText,
   selectText,
   mockRangeClientRects,
@@ -306,6 +307,7 @@ describe("PdfReaderView selection and annotations", () => {
         source_type: "pdf",
         source_id: "pdf:sample-pdf:0",
         annotation_type: "highlight",
+        document_revision: PDF_DOCUMENT_REVISION,
         page_index: 0,
         text: "opaque",
         rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
@@ -315,7 +317,13 @@ describe("PdfReaderView selection and annotations", () => {
         page_width: 800,
         page_height: 1000,
         page_rotation: 0,
-        selector: { kind: "pdf-text-range", exact: "opaque" },
+        pdf_quad_points: null,
+        selector: {
+          kind: "pdf-text-range",
+          exact: "opaque",
+          prefix: null,
+          suffix: null,
+        },
       }),
     );
     expect(

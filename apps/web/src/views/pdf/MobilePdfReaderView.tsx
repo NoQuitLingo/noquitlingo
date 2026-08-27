@@ -92,6 +92,7 @@ export default function MobilePdfReaderView() {
   const initialRestoreIndexRef = useRef<number | null>(null);
   const initialRestoreScrolledRef = useRef(false);
   const currentSourceIdRef = useRef<string | null>(sourceId);
+  const documentRevisionRef = useRef<string | null>(null);
   const sourceGenerationRef = useRef(0);
   const inFlightTextLayerWindowsRef = useRef<Set<string>>(new Set());
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
@@ -130,6 +131,11 @@ export default function MobilePdfReaderView() {
   const readerMode = isReadOnlyMode ? "read-only" : "learning";
 
   const activeBundle = bundle?.id === sourceId ? bundle : null;
+  const activeDocumentRevision =
+    activeBundle?.metadata?.document_revision ?? null;
+  useLayoutEffect(() => {
+    documentRevisionRef.current = activeDocumentRevision;
+  }, [activeDocumentRevision]);
   const hasStaleBundle = Boolean(bundle && !activeBundle);
   const pages = useMemo(
     () => (activeBundle ? normalizePdfPages(activeBundle) : []),
@@ -175,6 +181,12 @@ export default function MobilePdfReaderView() {
         color: annotation.color,
         pageIndex: annotation.page_index,
         rects: annotation.rects,
+        coordinateSpace: annotation.coordinate_space,
+        pageBox: annotation.page_box,
+        pageWidth: annotation.page_width,
+        pageHeight: annotation.page_height,
+        pageRotation: annotation.page_rotation,
+        pdfQuadPoints: annotation.pdf_quad_points,
       }));
   }, [annotations]);
   const savedHighlightsByPage = useMemo(() => {
@@ -245,20 +257,27 @@ export default function MobilePdfReaderView() {
     clearDomSelection();
     initialRestoreIndexRef.current = null;
     initialRestoreScrolledRef.current = false;
-    Promise.all([
-      getPdfBundle(sourceId),
-      getPdfProgress(sourceId).catch(() => null),
-      getContentAnnotations("pdf", sourceId).catch((annotationError) => {
-        if (cancelled || sourceGenerationRef.current !== loadGeneration)
-          return { items: [] };
-        const message =
-          annotationError instanceof Error
-            ? annotationError.message
-            : "Failed to load highlights.";
-        postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
-        return { items: [] };
-      }),
-    ])
+    getPdfBundle(sourceId)
+      .then((nextBundle) =>
+        Promise.all([
+          Promise.resolve(nextBundle),
+          getPdfProgress(sourceId).catch(() => null),
+          getContentAnnotations(
+            "pdf",
+            sourceId,
+            nextBundle.metadata?.document_revision,
+          ).catch((annotationError) => {
+            if (cancelled || sourceGenerationRef.current !== loadGeneration)
+              return { items: [] };
+            const message =
+              annotationError instanceof Error
+                ? annotationError.message
+                : "Failed to load highlights.";
+            postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
+            return { items: [] };
+          }),
+        ]),
+      )
       .then(([nextBundle, progress, nextAnnotations]) => {
         if (cancelled) return;
         const nextPages = normalizePdfPages(nextBundle);
@@ -525,10 +544,15 @@ export default function MobilePdfReaderView() {
   }, [pageCount, pageIndex, sourceId]);
 
   const refreshAnnotations = useCallback(async () => {
-    if (!sourceId) return;
+    const documentRevision = documentRevisionRef.current;
+    if (!sourceId || !documentRevision) return;
     const requestGeneration = sourceGenerationRef.current;
     try {
-      const nextAnnotations = await getContentAnnotations("pdf", sourceId);
+      const nextAnnotations = await getContentAnnotations(
+        "pdf",
+        sourceId,
+        documentRevision,
+      );
       if (
         currentSourceIdRef.current !== sourceId ||
         sourceGenerationRef.current !== requestGeneration
@@ -640,8 +664,14 @@ export default function MobilePdfReaderView() {
   const normalizeSelectionRects = useCallback(
     (selection: PdfTextSelection) => {
       const pageSize = getPageSize(selection.pageIndex, pageSizes, pages);
-      const renderedWidth = Math.max(1, (pageSize?.width ?? 1) * scale);
-      const renderedHeight = Math.max(1, (pageSize?.height ?? 1) * scale);
+      const renderedWidth = Math.max(
+        1,
+        selection.viewportWidth ?? (pageSize?.width ?? 1) * scale,
+      );
+      const renderedHeight = Math.max(
+        1,
+        selection.viewportHeight ?? (pageSize?.height ?? 1) * scale,
+      );
       return selection.rects.map((rect) => ({
         left: rect.left / renderedWidth,
         top: rect.top / renderedHeight,
@@ -728,26 +758,35 @@ export default function MobilePdfReaderView() {
 
   const handleCreateHighlight = useCallback(
     async (color: ContentAnnotationColor) => {
-      if (!sourceId || !textSelection || isReadOnlyMode) return;
+      const documentRevision = activeDocumentRevision;
+      if (!sourceId || !documentRevision || !textSelection || isReadOnlyMode)
+        return;
       const pageSize = getPageSize(textSelection.pageIndex, pageSizes, pages);
       const requestGeneration = sourceGenerationRef.current;
+      const hasNativeGeometry = Boolean(textSelection.pdfQuadPoints?.length);
       try {
         const created = await createContentAnnotation({
           source_type: "pdf",
           source_id: sourceId,
           annotation_type: "highlight",
+          document_revision: documentRevision,
           page_index: textSelection.pageIndex,
           text: textSelection.text,
           rects: normalizeSelectionRects(textSelection),
           color,
-          coordinate_space: "page_normalized_top_left_v1",
-          page_box: "cropBox",
-          page_width: pageSize?.width ?? null,
-          page_height: pageSize?.height ?? null,
-          page_rotation: 0,
+          coordinate_space: hasNativeGeometry
+            ? "pdf_user_space_v1"
+            : "page_normalized_top_left_v1",
+          page_box: textSelection.pageBox ?? "cropBox",
+          page_width: textSelection.pageWidth ?? pageSize?.width ?? null,
+          page_height: textSelection.pageHeight ?? pageSize?.height ?? null,
+          page_rotation: textSelection.pageRotation ?? 0,
+          pdf_quad_points: textSelection.pdfQuadPoints ?? null,
           selector: {
             kind: "pdf-text-range",
-            exact: textSelection.text,
+            exact: textSelection.selector?.exact ?? textSelection.text,
+            prefix: textSelection.selector?.prefix ?? null,
+            suffix: textSelection.selector?.suffix ?? null,
           },
         });
         visualActivity.pdfHighlightCreated({
@@ -780,6 +819,7 @@ export default function MobilePdfReaderView() {
       }
     },
     [
+      activeDocumentRevision,
       clearSelection,
       isReadOnlyMode,
       normalizeSelectionRects,

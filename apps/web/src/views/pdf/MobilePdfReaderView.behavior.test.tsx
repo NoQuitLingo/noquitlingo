@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
+const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),
@@ -162,7 +163,11 @@ describe("MobilePdfReaderView", () => {
           image_height: 666,
         },
       ],
-      metadata: { page_count: 1, document_asset_path: "document" },
+      metadata: {
+        page_count: 1,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     });
     pdfApiMocks.getPdfProgress.mockResolvedValue({
       anchor: { kind: "page", index: 0 },
@@ -906,6 +911,7 @@ describe("MobilePdfReaderView", () => {
       ],
       metadata: {
         page_count: 1,
+        document_revision: PDF_DOCUMENT_REVISION,
         document_asset_path: sourceId.includes("book-two")
           ? "document-two"
           : "document-one",
@@ -980,6 +986,7 @@ describe("MobilePdfReaderView", () => {
       ],
       metadata: {
         page_count: 1,
+        document_revision: PDF_DOCUMENT_REVISION,
         document_asset_path: sourceId.includes("book-two")
           ? "document-two"
           : "document-one",
@@ -1053,6 +1060,7 @@ describe("MobilePdfReaderView", () => {
         includeTextLayer: true,
         textLayerMinPage: 0,
         textLayerMaxPage: 0,
+        documentRevision: PDF_DOCUMENT_REVISION,
       }),
     );
     fireEvent.click(

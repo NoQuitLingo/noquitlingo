@@ -5,6 +5,8 @@ import { expect, vi } from "vitest";
 
 import PdfReaderView from "./PdfReaderView";
 
+export const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+
 export const renderReader = () =>
   render(
     <MemoryRouter initialEntries={["/pdf/sample-pdf"]}>
@@ -55,7 +57,11 @@ export const createPdfBundleMock = (pageCount = 2) => ({
     image_height: 1000,
     alt: `Page ${index + 1}`,
   })),
-  metadata: { page_count: pageCount, document_asset_path: "document" },
+  metadata: {
+    page_count: pageCount,
+    document_revision: PDF_DOCUMENT_REVISION,
+    document_asset_path: "document",
+  },
 });
 
 export const findPdfTextLayerText = async (text: string) =>

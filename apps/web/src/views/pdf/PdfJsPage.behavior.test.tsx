@@ -133,9 +133,16 @@ describe("PdfJsPage", () => {
   it("renders the requested PDF.js page canvas and reports DOM text selections", async () => {
     const renderMock = vi.fn(() => ({ promise: Promise.resolve() }));
     const page = {
+      rotate: 90,
+      view: [10, 20, 610, 820],
       getViewport: vi.fn(({ scale }: { scale: number }) => ({
-        width: 600 * scale,
-        height: 800 * scale,
+        width: 800 * scale,
+        height: 600 * scale,
+        rotation: 90,
+        convertToPdfPoint: (x: number, y: number) =>
+          [x / scale + 10, 820 - y / scale] as [number, number],
+        convertToViewportPoint: (x: number, y: number) =>
+          [(x - 10) * scale, (820 - y) * scale] as [number, number],
       })),
       render: renderMock,
       getTextContent: vi.fn().mockResolvedValue({
@@ -188,6 +195,29 @@ describe("PdfJsPage", () => {
           expect.objectContaining({ left: 40, top: 50, width: 80, height: 14 }),
         ],
         menuAnchor: expect.objectContaining({ left: 80, top: 50 }),
+        viewportWidth: 1000,
+        viewportHeight: 750,
+        pageBox: "cropBox",
+        pageWidth: 600,
+        pageHeight: 800,
+        pageRotation: 90,
+        pdfQuadPoints: [
+          {
+            x1: 42,
+            y1: 780,
+            x2: 106,
+            y2: 780,
+            x3: 42,
+            y3: 768.8,
+            x4: 106,
+            y4: 768.8,
+          },
+        ],
+        selector: {
+          exact: "opaque",
+          prefix: null,
+          suffix: null,
+        },
       }),
     );
     expect(window.getSelection()?.toString()).toBe("");
@@ -1122,6 +1152,79 @@ describe("PdfJsPage", () => {
     expect(onSavedHighlightClick).toHaveBeenCalledWith(
       expect.objectContaining({ highlightId: 10, pageIndex: 0 }),
     );
+  });
+
+  it("prefers revision-bound PDF user-space quads when rendering saved highlights", async () => {
+    const page = {
+      rotate: 0,
+      view: [0, 0, 100, 100],
+      getViewport: vi.fn(() => ({
+        width: 200,
+        height: 200,
+        convertToPdfPoint: (x: number, y: number) =>
+          [x / 2, 100 - y / 2] as [number, number],
+        convertToViewportPoint: (x: number, y: number) =>
+          [x * 2, (100 - y) * 2] as [number, number],
+      })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "native highlight" }],
+      }),
+    };
+    const onSavedHighlightClick = vi.fn();
+
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={2}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+        onSavedHighlightClick={onSavedHighlightClick}
+        savedHighlights={[
+          {
+            id: 11,
+            text: "native highlight",
+            color: "green",
+            pageIndex: 0,
+            rects: [{ left: 0.7, top: 0.7, width: 0.1, height: 0.1 }],
+            coordinateSpace: "pdf_user_space_v1",
+            pageBox: "cropBox",
+            pageWidth: 100,
+            pageHeight: 100,
+            pageRotation: 0,
+            pdfQuadPoints: [
+              {
+                x1: 10,
+                y1: 90,
+                x2: 30,
+                y2: 90,
+                x3: 10,
+                y3: 80,
+                x4: 30,
+                y4: 80,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    await screen.findByText("native highlight");
+    const highlight = document.querySelector('[data-saved-highlight-id="11"]');
+    expect(highlight?.tagName.toLowerCase()).toBe("polygon");
+    expect(highlight).toHaveAttribute(
+      "data-pdf-coordinate-space",
+      "pdf_user_space_v1",
+    );
+    expect(highlight).toHaveAttribute("points", "20,20 60,20 60,40 20,40");
+
+    fireEvent.click(highlight!);
+    expect(onSavedHighlightClick).toHaveBeenCalledWith({
+      highlightId: 11,
+      pageIndex: 0,
+      menuAnchor: { left: 40, top: 20 },
+    });
   });
 
   it("renders the active text selection as an overlay after the DOM selection is cleared", async () => {

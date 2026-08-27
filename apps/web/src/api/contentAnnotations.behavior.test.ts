@@ -13,16 +13,18 @@ vi.mock("./auth", () => ({
   apiPost: vi.fn(),
 }));
 
+const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+
 describe("contentAnnotations api", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("lists PDF annotations through the content annotations endpoint", async () => {
-    await getContentAnnotations("pdf", "pdf:book-one:0");
+  it("lists PDF annotations through the revision-bound endpoint", async () => {
+    await getContentAnnotations("pdf", "pdf:book-one:0", DOCUMENT_REVISION);
 
     expect(apiGet).toHaveBeenCalledWith(
-      "/api/content/annotations?source_type=pdf&source_id=pdf%3Abook-one%3A0",
+      `/api/content/annotations?source_type=pdf&source_id=pdf%3Abook-one%3A0&document_revision=${encodeURIComponent(DOCUMENT_REVISION)}`,
     );
   });
 

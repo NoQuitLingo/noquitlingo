@@ -107,7 +107,7 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
                 "text": "selected phrase",
                 "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
                 "color": "green",
-                "coordinate_space": "page_normalized_top_left_v1",
+                "coordinate_space": "pdf_user_space_v1",
                 "page_box": "cropBox",
                 "page_width": 612,
                 "page_height": 792,
@@ -148,7 +148,7 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
         assert created["rects"] == [
             {"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}
         ]
-        assert created["coordinate_space"] == "page_normalized_top_left_v1"
+        assert created["coordinate_space"] == "pdf_user_space_v1"
         assert created["page_box"] == "cropBox"
         assert created["page_width"] == 612
         assert created["page_height"] == 792
@@ -374,3 +374,49 @@ async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
             },
         )
         assert invalid_rect.status_code == 422
+
+        missing_native_geometry = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 0,
+                "text": "selected phrase",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "yellow",
+                "coordinate_space": "pdf_user_space_v1",
+                "page_box": "cropBox",
+                "page_width": 612,
+                "page_height": 792,
+                "page_rotation": 0,
+            },
+        )
+        assert missing_native_geometry.status_code == 422
+
+        incoherent_quad_space = await client.post(
+            "/api/content/annotations",
+            json={
+                "source_type": "pdf",
+                "source_id": "pdf:book-1:0",
+                "annotation_type": "highlight",
+                "page_index": 0,
+                "text": "selected phrase",
+                "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
+                "color": "yellow",
+                "coordinate_space": "page_normalized_top_left_v1",
+                "pdf_quad_points": [
+                    {
+                        "x1": 10,
+                        "y1": 20,
+                        "x2": 30,
+                        "y2": 20,
+                        "x3": 10,
+                        "y3": 40,
+                        "x4": 30,
+                        "y4": 40,
+                    }
+                ],
+            },
+        )
+        assert incoherent_quad_space.status_code == 422

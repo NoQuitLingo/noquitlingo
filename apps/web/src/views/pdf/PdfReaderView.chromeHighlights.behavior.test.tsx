@@ -124,6 +124,7 @@ import {
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
+  PDF_DOCUMENT_REVISION,
   findPdfTextLayerText,
   selectText,
   mockRangeClientRects,
@@ -387,7 +388,11 @@ describe("PdfReaderView chrome and saved highlights", () => {
           alt: "Page 1",
         },
       ],
-      metadata: { page_count: 1, document_asset_path: "document" },
+      metadata: {
+        page_count: 1,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     }));
     const pendingNextAnnotations = new Promise(() => {});
     contentAnnotationMocks.getContentAnnotations
@@ -446,6 +451,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(contentAnnotationMocks.getContentAnnotations).toHaveBeenCalledWith(
       "pdf",
       "pdf:next-pdf:0",
+      PDF_DOCUMENT_REVISION,
     );
   });
 

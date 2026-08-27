@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 ContentAnnotationColor = Literal["yellow", "green", "blue", "pink", "purple"]
@@ -54,8 +54,37 @@ class ContentAnnotationCreateRequest(BaseModel):
     page_width: float | None = Field(default=None, gt=0)
     page_height: float | None = Field(default=None, gt=0)
     page_rotation: ContentAnnotationPageRotation | None = None
-    pdf_quad_points: list[ContentAnnotationQuadPoint] | None = None
+    pdf_quad_points: list[ContentAnnotationQuadPoint] | None = Field(
+        default=None,
+        min_length=1,
+    )
     selector: ContentAnnotationSelector | None = None
+
+    @model_validator(mode="after")
+    def validate_pdf_geometry(self):
+        if self.coordinate_space == "pdf_user_space_v1":
+            if (
+                self.page_box is None
+                or self.page_width is None
+                or self.page_height is None
+                or self.page_rotation is None
+                or not self.pdf_quad_points
+            ):
+                raise ValueError(
+                    "PDF user-space highlights require page geometry and quad points"
+                )
+        elif self.pdf_quad_points is not None:
+            raise ValueError(
+                "PDF quad points require coordinate_space='pdf_user_space_v1'"
+            )
+        if (
+            self.selector is not None
+            and self.selector.start_offset is not None
+            and self.selector.end_offset is not None
+            and self.selector.end_offset < self.selector.start_offset
+        ):
+            raise ValueError("PDF selector end_offset must not precede start_offset")
+        return self
 
 
 class ContentAnnotationResponse(BaseModel):

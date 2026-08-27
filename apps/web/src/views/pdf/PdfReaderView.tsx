@@ -154,6 +154,7 @@ export default function PdfReaderView() {
     },
   } = usePdfAnnotations({
     sourceId,
+    documentRevision: bundle?.metadata?.document_revision,
     pageIndex,
     pageWidth: currentPage?.width,
     pageHeight: currentPage?.height,

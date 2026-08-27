@@ -19,6 +19,9 @@ vi.mock("../../api/contentAnnotations", async (importOriginal) => ({
 
 import { usePdfAnnotations } from "./usePdfAnnotations";
 
+const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+const REPLACEMENT_REVISION = `sha256:${"b".repeat(64)}`;
+
 const annotation = (
   id: number,
   sourceId = "pdf:book:0",
@@ -28,6 +31,7 @@ const annotation = (
   source_type: "pdf",
   source_id: sourceId,
   annotation_type: "highlight",
+  document_revision: DOCUMENT_REVISION,
   page_index: 0,
   text: `Highlight ${id}`,
   rects: [{ left: 0.1, top: 0.1, width: 0.25, height: 0.2 }],
@@ -48,6 +52,20 @@ const selection: PdfTextSelection = {
   context: "Selected words in context.",
   rects: [{ left: 40, top: 80, width: 100, height: 160 }],
   menuAnchor: { left: 40, top: 80 },
+  viewportWidth: 400,
+  viewportHeight: 800,
+  pageBox: "cropBox",
+  pageWidth: 200,
+  pageHeight: 400,
+  pageRotation: 90,
+  pdfQuadPoints: [
+    { x1: 20, y1: 360, x2: 70, y2: 360, x3: 20, y3: 280, x4: 70, y4: 280 },
+  ],
+  selector: {
+    exact: "Selected words",
+    prefix: "Before",
+    suffix: "after",
+  },
 };
 
 const deferred = <T,>() => {
@@ -68,12 +86,13 @@ describe("usePdfAnnotations", () => {
     annotationMocks.getContentAnnotations.mockResolvedValue({ items: [] });
   });
 
-  it("creates normalized PDF highlights through the annotation contract", async () => {
+  it("creates revision-bound PDF-native highlights with normalized fallback geometry", async () => {
     const created = annotation(7);
     annotationMocks.createContentAnnotation.mockResolvedValue(created);
     const { result } = renderHook(() =>
       usePdfAnnotations({
         sourceId: "pdf:book:0",
+        documentRevision: DOCUMENT_REVISION,
         pageIndex: 0,
         pageWidth: 200,
         pageHeight: 400,
@@ -85,6 +104,7 @@ describe("usePdfAnnotations", () => {
       expect(annotationMocks.getContentAnnotations).toHaveBeenCalledWith(
         "pdf",
         "pdf:book:0",
+        DOCUMENT_REVISION,
       ),
     );
     act(() => result.current.actions.selectText(selection));
@@ -96,18 +116,33 @@ describe("usePdfAnnotations", () => {
       source_type: "pdf",
       source_id: "pdf:book:0",
       annotation_type: "highlight",
+      document_revision: DOCUMENT_REVISION,
       page_index: 0,
       text: "Selected words",
       rects: [{ left: 0.1, top: 0.1, width: 0.25, height: 0.2 }],
       color: "yellow",
-      coordinate_space: "page_normalized_top_left_v1",
+      coordinate_space: "pdf_user_space_v1",
       page_box: "cropBox",
       page_width: 200,
       page_height: 400,
-      page_rotation: 0,
+      page_rotation: 90,
+      pdf_quad_points: [
+        {
+          x1: 20,
+          y1: 360,
+          x2: 70,
+          y2: 360,
+          x3: 20,
+          y3: 280,
+          x4: 70,
+          y4: 280,
+        },
+      ],
       selector: {
         kind: "pdf-text-range",
         exact: "Selected words",
+        prefix: "Before",
+        suffix: "after",
       },
     });
     expect(result.current.data.savedHighlights).toEqual([
@@ -116,15 +151,20 @@ describe("usePdfAnnotations", () => {
     expect(result.current.data.textSelection).toBeNull();
   });
 
-  it("does not restore a failed optimistic delete into a different source", async () => {
+  it("does not restore a failed optimistic delete into a replacement revision", async () => {
     const deleteRequest = deferred<{ status: string }>();
     annotationMocks.getContentAnnotations.mockImplementation(
-      (_sourceType: "pdf", sourceId: string) =>
+      (_sourceType: "pdf", sourceId: string, documentRevision: string) =>
         Promise.resolve({
           items:
-            sourceId === "pdf:first:0"
+            documentRevision === DOCUMENT_REVISION
               ? [annotation(1, sourceId)]
-              : [annotation(2, sourceId)],
+              : [
+                  {
+                    ...annotation(2, sourceId),
+                    document_revision: REPLACEMENT_REVISION,
+                  },
+                ],
         }),
     );
     annotationMocks.deleteContentAnnotation.mockReturnValue(
@@ -132,15 +172,16 @@ describe("usePdfAnnotations", () => {
     );
 
     const { result, rerender } = renderHook(
-      ({ sourceId }) =>
+      ({ documentRevision }) =>
         usePdfAnnotations({
-          sourceId,
+          sourceId: "pdf:book:0",
+          documentRevision,
           pageIndex: 0,
           pageWidth: 200,
           pageHeight: 400,
           zoom: 1,
         }),
-      { initialProps: { sourceId: "pdf:first:0" } },
+      { initialProps: { documentRevision: DOCUMENT_REVISION } },
     );
 
     await waitFor(() =>
@@ -152,7 +193,7 @@ describe("usePdfAnnotations", () => {
     act(() => {
       deletePromise = result.current.actions.deleteHighlight(1);
     });
-    rerender({ sourceId: "pdf:second:0" });
+    rerender({ documentRevision: REPLACEMENT_REVISION });
     await waitFor(() =>
       expect(
         result.current.data.savedHighlights.map((item) => item.id),
