@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.content.subscription import source_title_service
-from app.services.learning import vocabulary_service, vocabulary_usage_pipeline
+from app.services.learning import vocabulary_usage_pipeline
 
 
 class _ForbiddenReadingSessionDB:
@@ -97,34 +97,6 @@ def test_request_title_service_never_parses_epub_files():
 
     assert "EpubProvider" not in source
     assert "get_articles(" not in source
-
-
-@pytest.mark.asyncio
-async def test_vocabulary_context_title_does_not_require_reading_session(monkeypatch):
-    async def _build_title_map(db, *, user_id, source_keys):
-        _ = (db, user_id)
-        assert source_keys == {("epub", "epub:stable-book:0")}
-        return {
-            ("epub", "epub:stable-book:0"): source_title_service.SourceTitleInfo(
-                source_title="Example Book",
-                chapter_title="Chapter One",
-            )
-        }
-
-    monkeypatch.setattr(
-        vocabulary_service.source_title_service,
-        "build_source_title_info_map",
-        _build_title_map,
-    )
-
-    title_map, podcast_map = await vocabulary_service._build_source_title_maps(
-        db=_ForbiddenReadingSessionDB(),
-        user_id="u1",
-        source_keys={("epub", "epub:stable-book:0")},
-    )
-
-    assert title_map[("epub", "epub:stable-book:0")].chapter_title == ("Chapter One")
-    assert podcast_map == {}
 
 
 @pytest.mark.asyncio

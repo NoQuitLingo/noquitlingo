@@ -1,59 +1,13 @@
-from typing import Dict, List, Optional, Set, Tuple
+from typing import List, Optional, Tuple
 
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import VocabLearningLog
-from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
-from app.services.content.subscription import source_title_service
-from app.services.core.source_id import parse_podcast_episode_source_id
 from app.services.learning import vocabulary_usage_pipeline
 from app.services.learning.lexical_item import try_canonicalize_lexical_item
-
-
-def _extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
-    return parse_podcast_episode_source_id(source_id)
-
-
-async def _build_source_title_maps(
-    db: AsyncSession,
-    user_id: str,
-    source_keys: Set[Tuple[str, str]],
-) -> Tuple[
-    Dict[Tuple[str, str], source_title_service.SourceTitleInfo],
-    Dict[int, str],
-]:
-    source_title_map = await source_title_service.build_source_title_info_map(
-        db,
-        user_id=user_id,
-        source_keys={
-            (source_type, source_id)
-            for source_type, source_id in source_keys
-            if source_type in {"epub", "rss"} and source_id
-        },
-    )
-
-    podcast_episode_ids: List[int] = []
-    for source_type, source_id in source_keys:
-        if source_type != "podcast":
-            continue
-        episode_id = _extract_podcast_episode_id(source_id)
-        if episode_id is not None:
-            podcast_episode_ids.append(episode_id)
-
-    podcast_title_map: Dict[int, str] = {}
-    if podcast_episode_ids:
-        podcast_stmt = select(PodcastEpisode.id, PodcastEpisode.title).where(
-            PodcastEpisode.id.in_(set(podcast_episode_ids))
-        )
-        podcast_result = await db.execute(podcast_stmt)
-        podcast_title_map = {
-            episode_id: title for episode_id, title in podcast_result.all()
-        }
-
-    return source_title_map, podcast_title_map
 
 
 async def fetch_word_contexts(
@@ -106,53 +60,38 @@ async def fetch_word_contexts(
         if len(context_rows) >= limit:
             break
 
-    source_keys = {
-        (source_type, source_id)
-        for log, source_type, source_id, _ in context_rows
-        if source_id
-        and (
-            not (getattr(log, "source_title_snapshot", None) or "").strip()
-            or (
-                source_type == "epub"
-                and not (getattr(log, "chapter_title_snapshot", None) or "").strip()
-            )
-        )
+    enriched_title_rows = await vocabulary_usage_pipeline.enrich_source_titles(
+        db=db,
+        user_id=user_id,
+        usage_rows=[
+            {
+                "log_id": log.id,
+                "source_type": source_type,
+                "source_id": source_id,
+                "source_title_hint": getattr(
+                    log,
+                    "source_title_snapshot",
+                    None,
+                ),
+                "chapter_title_hint": getattr(
+                    log,
+                    "chapter_title_snapshot",
+                    None,
+                ),
+            }
+            for log, source_type, source_id, _ in context_rows
+        ],
+    )
+    titles_by_log_id = {
+        title_row["log_id"]: title_row for title_row in enriched_title_rows
     }
-    if source_keys:
-        source_title_map, podcast_title_map = await _build_source_title_maps(
-            db=db,
-            user_id=user_id,
-            source_keys=source_keys,
-        )
-    else:
-        source_title_map, podcast_title_map = {}, {}
 
     unique_contexts: List[VocabularyContext] = []
     for log, source_type, source_id, context_sentence in context_rows:
-        source_title = (
-            getattr(log, "source_title_snapshot", None) or ""
-        ).strip() or None
-        chapter_title = (
-            getattr(log, "chapter_title_snapshot", None) or ""
-        ).strip() or None
-        if source_id and (not source_title or not chapter_title):
-            title_info = source_title_map.get((source_type, source_id))
-            if title_info:
-                source_title = source_title or title_info.source_title
-                chapter_title = chapter_title or title_info.chapter_title
-
-        if source_type == "podcast":
-            episode_id = _extract_podcast_episode_id(source_id)
-            if episode_id is not None:
-                source_title = source_title or podcast_title_map.get(episode_id)
-
-        if not source_title and not chapter_title:
-            source_title = source_title_service.derive_source_title(
-                source_type,
-                source_id,
-            )
-
-        source_label = chapter_title or source_title or source_id or source_type
+        titles = titles_by_log_id.get(log.id, {})
+        source_title = titles.get("source_title")
+        chapter_title = titles.get("chapter_title")
+        source_label = titles.get("source_label") or source_id or source_type
 
         unique_contexts.append(
             VocabularyContext(
