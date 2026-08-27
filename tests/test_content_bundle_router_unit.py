@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -6,6 +7,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from starlette.responses import StreamingResponse
 
 from app.api.routers.content_interfaces import content_bundle as router
 from app.models.content.content_schemas import (
@@ -28,6 +30,16 @@ from tests.helpers.epub_fixtures import (
     EpubResource,
     write_epub_fixture,
 )
+
+
+async def _response_body(response) -> bytes:
+    body = getattr(response, "body", None)
+    if isinstance(body, bytes):
+        return body
+    chunks = []
+    async for chunk in response.body_iterator:
+        chunks.append(chunk.encode() if isinstance(chunk, str) else chunk)
+    return b"".join(chunks)
 
 
 def _content_bundle_test_client() -> TestClient:
@@ -872,8 +884,9 @@ async def test_get_content_asset_supports_indexed_pdf_document(
         "pdf:pdf-item:0", "document", user_id="u1", db=db_session
     )
 
+    assert isinstance(response, StreamingResponse)
     assert response.media_type == "application/pdf"
-    assert response.body == pdf_bytes
+    assert await _response_body(response) == pdf_bytes
     assert response.headers["accept-ranges"] == "bytes"
     assert response.headers["content-length"] == str(len(pdf_bytes))
     assert response.headers["cache-control"].startswith("private")
@@ -937,11 +950,108 @@ async def test_get_content_asset_supports_indexed_pdf_document_range(
         range_header="bytes=2-5",
     )
 
+    assert isinstance(response, StreamingResponse)
     assert response.status_code == 206
-    assert response.body == b"2345"
+    assert await _response_body(response) == b"2345"
     assert response.headers["accept-ranges"] == "bytes"
     assert response.headers["content-range"] == "bytes 2-5/10"
     assert response.headers["content-length"] == "4"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_streams_pdf_document_in_bounded_chunks(
+    db_session, monkeypatch, tmp_path
+):
+    await _seed_indexed_pdf_source_item(db_session)
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"0123456789")
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    def _forbid_read_bytes(_path):
+        raise AssertionError("PDF document responses must not use Path.read_bytes")
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+    monkeypatch.setattr(router, "_PDF_STREAM_CHUNK_SIZE", 3)
+    monkeypatch.setattr(Path, "read_bytes", _forbid_read_bytes)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+    )
+    chunks = []
+    async for chunk in response.body_iterator:
+        chunks.append(chunk)
+
+    assert chunks == [b"012", b"345", b"678", b"9"]
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_rejects_oversized_pdf_document(
+    db_session, monkeypatch, tmp_path
+):
+    await _seed_indexed_pdf_source_item(db_session)
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"0123456789")
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+    monkeypatch.setattr(router, "_MAX_PDF_DOCUMENT_BYTES", 9)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+        )
+
+    assert exc.value.status_code == 413
+    assert exc.value.detail == {
+        "code": "pdf_document_too_large",
+        "message": "PDF document exceeds the serving size limit.",
+        "max_bytes": 9,
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_closes_db_before_pdf_file_work(monkeypatch, tmp_path):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"0123456789")
+    events: list[str] = []
+
+    class _DB:
+        async def close(self):
+            events.append("db_closed")
+
+    async def _resolve(_db, *, user_id, item_reference):
+        events.append("resolved")
+        return router.content_index_query_service.IndexedPdfResource(
+            filename="sample.pdf",
+            document_revision="sha256:" + "a" * 64,
+            source_size_bytes=None,
+            source_mtime_ns=None,
+            page_count=1,
+        )
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            assert events == ["resolved", "db_closed"]
+            return pdf_path
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_pdf_resource",
+        _resolve,
+    )
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=_DB()
+    )
+
+    assert await _response_body(response) == b"0123456789"
 
 
 @pytest.mark.asyncio

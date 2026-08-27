@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import Iterator
+import inspect
 import logging
 from email.utils import formatdate
 from pathlib import Path
@@ -6,6 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -50,6 +53,8 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 _BUNDLE_CORE_SCHEMA_VERSION = 3
+_PDF_STREAM_CHUNK_SIZE = 64 * 1024
+_MAX_PDF_DOCUMENT_BYTES = 2 * 1024 * 1024 * 1024
 _bundle_core_singleflight_lock = asyncio.Lock()
 _bundle_core_singleflight_tasks: dict[str, asyncio.Task[dict]] = {}
 
@@ -79,18 +84,17 @@ def _pdf_document_etag(document_revision: str) -> str:
 
 
 def _pdf_document_headers(
-    pdf_path: Path,
     *,
     content_length: int,
     document_revision: str,
+    modified_at: float,
 ) -> dict[str, str]:
-    stat = pdf_path.stat()
     return {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-cache",
         "Content-Length": str(content_length),
         "ETag": _pdf_document_etag(document_revision),
-        "Last-Modified": formatdate(stat.st_mtime, usegmt=True),
+        "Last-Modified": formatdate(modified_at, usegmt=True),
         "X-Content-Type-Options": "nosniff",
     }
 
@@ -126,6 +130,34 @@ def _pdf_range_not_satisfiable(size: int) -> HTTPException:
     )
 
 
+def _iter_pdf_file_range(
+    pdf_path: Path,
+    *,
+    start: int,
+    length: int,
+) -> Iterator[bytes]:
+    remaining = length
+    with pdf_path.open("rb") as file:
+        file.seek(start)
+        while remaining > 0:
+            chunk = file.read(min(_PDF_STREAM_CHUNK_SIZE, remaining))
+            if not chunk:
+                raise OSError("PDF document ended before the response range completed")
+            remaining -= len(chunk)
+            yield chunk
+
+
+def _pdf_document_too_large() -> HTTPException:
+    return HTTPException(
+        status_code=413,
+        detail={
+            "code": "pdf_document_too_large",
+            "message": "PDF document exceeds the serving size limit.",
+            "max_bytes": _MAX_PDF_DOCUMENT_BYTES,
+        },
+    )
+
+
 def _serve_pdf_document_asset(
     pdf_path: Path,
     *,
@@ -133,41 +165,55 @@ def _serve_pdf_document_asset(
     is_head: bool,
     document_revision: str,
 ) -> Response:
-    size = pdf_path.stat().st_size
+    stat = pdf_path.stat()
+    size = stat.st_size
     if size <= 0:
         raise HTTPException(status_code=404, detail="PDF document is empty")
+    if size > _MAX_PDF_DOCUMENT_BYTES:
+        raise _pdf_document_too_large()
 
+    status_code = 200
+    start = 0
+    end = size - 1
     if range_header:
         try:
             start, end = _parse_pdf_range(range_header, size=size)
         except (TypeError, ValueError):
             raise _pdf_range_not_satisfiable(size)
-        length = end - start + 1
-        headers = _pdf_document_headers(
-            pdf_path,
-            content_length=length,
-            document_revision=document_revision,
-        )
+        status_code = 206
+
+    length = end - start + 1
+    headers = _pdf_document_headers(
+        content_length=length,
+        document_revision=document_revision,
+        modified_at=stat.st_mtime,
+    )
+    if status_code == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-        body = b""
-        if not is_head:
-            with pdf_path.open("rb") as file:
-                file.seek(start)
-                body = file.read(length)
+
+    if is_head:
         return Response(
-            content=body,
-            status_code=206,
+            content=b"",
+            status_code=status_code,
             media_type="application/pdf",
             headers=headers,
         )
 
-    headers = _pdf_document_headers(
-        pdf_path,
-        content_length=size,
-        document_revision=document_revision,
+    return StreamingResponse(
+        _iter_pdf_file_range(pdf_path, start=start, length=length),
+        status_code=status_code,
+        media_type="application/pdf",
+        headers=headers,
     )
-    body = b"" if is_head else pdf_path.read_bytes()
-    return Response(content=body, media_type="application/pdf", headers=headers)
+
+
+async def _close_pdf_db_session_before_file_work(db: object) -> None:
+    close = getattr(db, "close", None)
+    if not callable(close):
+        return
+    result = close()
+    if inspect.isawaitable(result):
+        await result
 
 
 def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
@@ -432,6 +478,7 @@ async def get_content_bundle(
         }
         if provider_item_id is not None:
             content_params["item_id"] = provider_item_id
+        await _close_pdf_db_session_before_file_work(db)
         try:
             bundle = await content_service.get_content(
                 SourceType.PDF,
@@ -564,6 +611,7 @@ async def get_content_asset(
             document_revision,
         )
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
+        await _close_pdf_db_session_before_file_work(db)
         if path == "document":
             try:
                 pdf_path = await run_in_threadpool(
