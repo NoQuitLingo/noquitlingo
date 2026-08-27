@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
+  getPdfReaderErrorAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
 } from "./pdfBridge";
@@ -84,11 +85,89 @@ describe("pdfBridge", () => {
   });
 
   it("builds injectable native-to-reader message scripts", () => {
-    const script = buildNativePdfReaderScript({ type: "REFRESH_ANNOTATIONS" });
+    const script = buildNativePdfReaderScript({
+      type: "SET_AUTH",
+      accessToken: "fresh-token",
+      baseUrl: "https://api.example.test",
+      retry: true,
+    });
 
     expect(script).toContain("window.dispatchEvent");
-    expect(script).toContain('\\"REFRESH_ANNOTATIONS\\"');
+    expect(script).toContain('\\"SET_AUTH\\"');
+    expect(script).toContain('\\"retry\\":true');
     expect(script.trim().endsWith("true;")).toBe(true);
+  });
+
+  it("parses structured authentication errors and rejects unknown codes", () => {
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "PDF_ERROR",
+          sourceId: "pdf:item:0",
+          message: "Authentication required.",
+          code: "auth_required",
+          operation: "bundle",
+          status: 401,
+          retryable: true,
+          fatal: true,
+        }),
+        "pdf:item:0",
+      ),
+    ).toEqual({
+      type: "PDF_ERROR",
+      sourceId: "pdf:item:0",
+      message: "Authentication required.",
+      code: "auth_required",
+      operation: "bundle",
+      status: 401,
+      retryable: true,
+      fatal: true,
+    });
+
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "PDF_ERROR",
+          sourceId: "pdf:item:0",
+          code: "token_contents_leaked",
+        }),
+        "pdf:item:0",
+      ),
+    ).toBeNull();
+  });
+
+  it("maps structured errors to bounded native recovery actions", () => {
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "auth_required",
+        retryable: true,
+      }),
+    ).toBe("refresh_auth");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "document_revision_changed",
+        retryable: true,
+      }),
+    ).toBe("retry_document");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "ocr_unavailable",
+        fatal: false,
+      }),
+    ).toBe("ignore");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        message: "legacy error",
+      }),
+    ).toBe("show_error");
   });
 
   it("builds dictionary lookup requests only from explicit lookup messages", () => {

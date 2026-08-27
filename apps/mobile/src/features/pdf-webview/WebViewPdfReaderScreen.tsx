@@ -15,9 +15,11 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { colorTokens } from "../../styles/tokens";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import { loadFreshPdfAccessToken } from "./pdfAuth";
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
+  getPdfReaderErrorAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
   type NativePdfReaderMessage,
@@ -48,24 +50,16 @@ const createBootstrapScript = (
   `;
 };
 
-async function loadFreshAccessToken(forceRefresh = false) {
-  let token = await authService.getAccessToken();
-  if (token && (forceRefresh || (await authService.isTokenExpired()))) {
-    try {
-      await authService.refreshAccessToken();
-      token = await authService.getAccessToken();
-    } catch {
-      token = null;
-    }
-  }
-  return token;
-}
-
 export function WebViewPdfReaderScreen({
   itemId,
 }: WebViewPdfReaderScreenProps) {
   const webViewRef = useRef<WebView | null>(null);
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  const authRecoveryInFlightRef = useRef(false);
+  const authRecoveryAttemptedRef = useRef(false);
+  const authRecoveryResetTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   if (!ttsSessionRef.current) {
     ttsSessionRef.current = new TtsPlaybackSession();
   }
@@ -161,11 +155,24 @@ export function WebViewPdfReaderScreen({
 
   useEffect(() => {
     let mounted = true;
+    authRecoveryInFlightRef.current = false;
+    authRecoveryAttemptedRef.current = false;
+    if (authRecoveryResetTimerRef.current) {
+      clearTimeout(authRecoveryResetTimerRef.current);
+      authRecoveryResetTimerRef.current = null;
+    }
+    setAccessToken(null);
+    setError(null);
+    setPageIndex(0);
     setLoadingToken(true);
     setReaderReady(false);
-    void loadFreshAccessToken(true)
+    void loadFreshPdfAccessToken(authService, true)
       .then((token) => {
-        if (mounted) setAccessToken(token);
+        if (!mounted) return;
+        setAccessToken(token);
+        if (!token) {
+          setError("Authentication is required to open this PDF.");
+        }
       })
       .finally(() => {
         if (mounted) setLoadingToken(false);
@@ -173,10 +180,13 @@ export function WebViewPdfReaderScreen({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [itemId]);
 
   useEffect(() => {
     return () => {
+      if (authRecoveryResetTimerRef.current) {
+        clearTimeout(authRecoveryResetTimerRef.current);
+      }
       void ttsSessionRef.current?.stop();
     };
   }, []);
@@ -184,6 +194,59 @@ export function WebViewPdfReaderScreen({
   const sendToReader = useCallback((message: NativePdfReaderMessage) => {
     webViewRef.current?.injectJavaScript(buildNativePdfReaderScript(message));
   }, []);
+
+  const recoverReaderAuthentication = useCallback(async () => {
+    if (authRecoveryInFlightRef.current) return;
+    if (authRecoveryAttemptedRef.current) {
+      setError("Your session expired. Sign in again, then reopen this PDF.");
+      setReaderReady(true);
+      return;
+    }
+
+    authRecoveryInFlightRef.current = true;
+    authRecoveryAttemptedRef.current = true;
+    if (authRecoveryResetTimerRef.current) {
+      clearTimeout(authRecoveryResetTimerRef.current);
+      authRecoveryResetTimerRef.current = null;
+    }
+    setError(null);
+    setReaderReady(false);
+    try {
+      const token = await loadFreshPdfAccessToken(authService, true);
+      if (!token) {
+        setError("Your session expired. Sign in again, then reopen this PDF.");
+        setReaderReady(true);
+        return;
+      }
+      setAccessToken(token);
+      sendToReader({
+        type: "SET_AUTH",
+        accessToken: token,
+        baseUrl: apiBaseUrl,
+        retry: true,
+      });
+    } catch {
+      setError("Authentication could not be refreshed.");
+      setReaderReady(true);
+    } finally {
+      authRecoveryInFlightRef.current = false;
+    }
+  }, [apiBaseUrl, sendToReader]);
+
+  const retryReaderAfterRevisionChange = useCallback(() => {
+    if (!accessToken) {
+      void recoverReaderAuthentication();
+      return;
+    }
+    setError(null);
+    setReaderReady(false);
+    sendToReader({
+      type: "SET_AUTH",
+      accessToken,
+      baseUrl: apiBaseUrl,
+      retry: true,
+    });
+  }, [accessToken, apiBaseUrl, recoverReaderAuthentication, sendToReader]);
 
   const playDictionaryAudio = useCallback(async (text: string) => {
     try {
@@ -267,6 +330,15 @@ export function WebViewPdfReaderScreen({
         case "PDF_READY":
           setError(null);
           setReaderReady(true);
+          if (authRecoveryAttemptedRef.current) {
+            if (authRecoveryResetTimerRef.current) {
+              clearTimeout(authRecoveryResetTimerRef.current);
+            }
+            authRecoveryResetTimerRef.current = setTimeout(() => {
+              authRecoveryAttemptedRef.current = false;
+              authRecoveryResetTimerRef.current = null;
+            }, 5000);
+          }
           break;
         case "PAGE_CHANGED":
           setPageIndex(Math.max(0, Math.floor(message.pageIndex)));
@@ -282,15 +354,31 @@ export function WebViewPdfReaderScreen({
           break;
         case "HIGHLIGHT_DELETED":
           break;
-        case "PDF_ERROR":
+        case "PDF_ERROR": {
+          const errorAction = getPdfReaderErrorAction(message);
+          if (errorAction === "refresh_auth") {
+            void recoverReaderAuthentication();
+            break;
+          }
+          if (errorAction === "retry_document") {
+            retryReaderAfterRevisionChange();
+            break;
+          }
+          if (errorAction === "ignore") break;
           setError(message.message || "PDF reader failed.");
           setReaderReady(true);
           break;
+        }
         default:
           break;
       }
     },
-    [openPdfLookup, sourceId],
+    [
+      openPdfLookup,
+      recoverReaderAuthentication,
+      retryReaderAfterRevisionChange,
+      sourceId,
+    ],
   );
 
   if (!itemId) {
@@ -305,7 +393,7 @@ export function WebViewPdfReaderScreen({
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      {!loadingToken ? (
+      {!loadingToken && accessToken ? (
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}
