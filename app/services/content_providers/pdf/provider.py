@@ -15,6 +15,7 @@ from app.models.content.content_schemas import (
     SourceType,
 )
 from app.services.content.core.resource_paths import content_paths
+from app.services.content.ocr.capabilities import describe_content_ocr_capability
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.pdf import runtime as pdf_runtime
 from app.services.content_providers.pdf.types import PdfMetadata, PdfPageRef
@@ -312,7 +313,7 @@ class PdfProvider(BaseContentProvider):
         capabilities = {
             **self.get_capabilities(),
             "pdf_text_layer": {"available": has_text_layer},
-            "ocr": {"available": True, "triggers": ["manual_current_target"]},
+            "ocr": describe_content_ocr_capability(),
         }
         content_profile = "mixed" if text_layer_pages else "fixed_layout"
         page_refs = [
