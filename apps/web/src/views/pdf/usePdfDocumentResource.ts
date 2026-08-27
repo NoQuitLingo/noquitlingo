@@ -6,11 +6,13 @@ import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
 type UsePdfDocumentResourceOptions = {
   sourceId: string | null;
   documentAssetPath: string | null | undefined;
+  documentRevision?: string | null;
 };
 
 export const usePdfDocumentResource = ({
   sourceId,
   documentAssetPath,
+  documentRevision,
 }: UsePdfDocumentResourceOptions) => {
   const [pdfDocument, setPdfDocument] = useState<PdfDocumentProxyLike | null>(
     null,
@@ -36,6 +38,7 @@ export const usePdfDocumentResource = ({
 
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
+      documentRevision,
     })
       .then((documentProxy) => {
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
@@ -78,7 +81,7 @@ export const usePdfDocumentResource = ({
           );
         });
     };
-  }, [documentAssetPath, sourceId]);
+  }, [documentAssetPath, documentRevision, sourceId]);
 
   return { pdfDocument, pdfLoadError, reportPdfRenderError };
 };

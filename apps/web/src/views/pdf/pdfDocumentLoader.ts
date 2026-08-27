@@ -21,7 +21,7 @@ const ensurePromiseWithResolvers = () => {
   };
 
   if (typeof promiseConstructor.withResolvers !== "function") {
-    promiseConstructor.withResolvers = <T,>() => {
+    promiseConstructor.withResolvers = <T>() => {
       let resolve!: (value: T | PromiseLike<T>) => void;
       let reject!: (reason?: unknown) => void;
       const promise = new Promise<T>((nextResolve, nextReject) => {
@@ -36,7 +36,10 @@ const ensurePromiseWithResolvers = () => {
     promiseConstructor.try = <T, U extends unknown[]>(
       callback: (...args: U) => T | PromiseLike<T>,
       ...args: U
-    ) => new Promise<Awaited<T>>((resolve) => resolve(callback(...args) as Awaited<T>));
+    ) =>
+      new Promise<Awaited<T>>((resolve) =>
+        resolve(callback(...args) as Awaited<T>),
+      );
   }
 };
 
@@ -95,7 +98,10 @@ const ensureGetOrInsertComputed = () => {
     });
   }
 
-  const weakMapPrototype = WeakMap.prototype as InsertComputedWeakMap<object, unknown>;
+  const weakMapPrototype = WeakMap.prototype as InsertComputedWeakMap<
+    object,
+    unknown
+  >;
   if (typeof weakMapPrototype.getOrInsertComputed !== "function") {
     Object.defineProperty(WeakMap.prototype, "getOrInsertComputed", {
       value(key: object, callback: (key: object) => unknown) {
@@ -195,6 +201,7 @@ const configurePdfWorker = () => {
 
 type PdfDocumentLoadOptions = {
   signal?: AbortSignal;
+  documentRevision?: string | null;
 };
 
 type DestroyablePdfDocument = {
@@ -222,7 +229,11 @@ export const loadPdfDocument = async (
   options: PdfDocumentLoadOptions = {},
 ) => {
   configurePdfWorker();
-  const url = buildContentAssetUrl(sourceId, assetPath);
+  const url = options.documentRevision
+    ? buildContentAssetUrl(sourceId, assetPath, {
+        documentRevision: options.documentRevision,
+      })
+    : buildContentAssetUrl(sourceId, assetPath);
   const token = await getAccessToken().catch(() => "");
   if (options.signal?.aborted) throw createAbortError();
 

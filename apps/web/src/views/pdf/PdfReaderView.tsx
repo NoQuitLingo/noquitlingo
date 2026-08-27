@@ -79,6 +79,7 @@ export default function PdfReaderView() {
     usePdfDocumentResource({
       sourceId,
       documentAssetPath: bundle?.metadata?.document_asset_path,
+      documentRevision: bundle?.metadata?.document_revision,
     });
   const [pageIndex, setPageIndex] = useState(0);
   const [pageInput, setPageInput] = useState("1");
@@ -564,7 +565,9 @@ export default function PdfReaderView() {
 
   const imageUrl =
     currentPage && sourceId
-      ? buildContentAssetUrl(sourceId, currentPage.assetPath)
+      ? buildContentAssetUrl(sourceId, currentPage.assetPath, {
+          documentRevision: bundle?.metadata?.document_revision,
+        })
       : "";
   const aspectRatio =
     currentPage?.width && currentPage?.height
@@ -799,6 +802,9 @@ export default function PdfReaderView() {
                       src={buildContentAssetUrl(
                         sourceId,
                         thumbnailPage.assetPath,
+                        {
+                          documentRevision: bundle?.metadata?.document_revision,
+                        },
                       )}
                       alt={`Page ${thumbnailIndex + 1} thumbnail`}
                       className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-surface-card object-cover"

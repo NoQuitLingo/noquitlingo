@@ -72,7 +72,7 @@ logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_WORD_COUNT_MODEL_VERSION = 1
-PDF_UNIT_MODEL_VERSION = 1
+PDF_UNIT_MODEL_VERSION = 2
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
 EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED = "worker_resource_limit"
@@ -379,8 +379,27 @@ def _build_pdf_unit_index_entries(
     item: SourceItem,
     filename: str,
 ) -> tuple[str, list[dict[str, Any]]]:
+    document_revision = str(item.checksum or "").strip().lower()
+    digest = document_revision.removeprefix("sha256:")
+    if (
+        not document_revision.startswith("sha256:")
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+    ):
+        raise RuntimeError("PDF indexing requires a SHA-256 document revision")
+    item_detail = _detail_dict(item)
+    source_mtime_ns = item_detail.get("source_mtime_ns")
     provider = PdfProvider()
-    units_payload = provider.get_units(filename, item_id=item.item_id)
+    units_payload = provider.get_units(
+        filename,
+        item_id=item.item_id,
+        expected_source_size_bytes=(
+            int(item.size_bytes) if item.size_bytes is not None else None
+        ),
+        expected_source_mtime_ns=(
+            int(source_mtime_ns) if isinstance(source_mtime_ns, int) else None
+        ),
+    )
     entries: list[dict[str, Any]] = []
     for unit in units_payload.get("units") or []:
         entries.append(
@@ -398,6 +417,17 @@ def _build_pdf_unit_index_entries(
                     "filename": filename,
                     "page_count": int(unit.get("progress_total") or 0),
                     "pdf_unit_model_version": PDF_UNIT_MODEL_VERSION,
+                    "document_revision": document_revision,
+                    **(
+                        {"source_size_bytes": int(item.size_bytes)}
+                        if item.size_bytes is not None
+                        else {}
+                    ),
+                    **(
+                        {"source_mtime_ns": int(source_mtime_ns)}
+                        if isinstance(source_mtime_ns, int)
+                        else {}
+                    ),
                 },
             }
         )
@@ -624,6 +654,7 @@ def _set_index_detail(
     indexed_units: int | None = None,
     epub_parse_quality_status: str | None = None,
     epub_parse_report: dict[str, Any] | None = None,
+    pdf_page_count: int | None = None,
 ) -> None:
     detail = _detail_dict(item)
     detail["index_status"] = status
@@ -639,6 +670,12 @@ def _set_index_detail(
         detail["indexed_pdf_item_id"] = pdf_item_id
     if _source_format(item) == "pdf":
         detail["pdf_unit_model_version"] = PDF_UNIT_MODEL_VERSION
+        if status == "indexed" and item.checksum:
+            detail["indexed_pdf_revision"] = str(item.checksum).strip().lower()
+            if pdf_page_count is not None:
+                detail["page_count"] = max(int(pdf_page_count), 0)
+        else:
+            detail.pop("indexed_pdf_revision", None)
         detail.pop("epub_unit_model_version", None)
         detail.pop("epub_artifact_schema_version", None)
         detail.pop("epub_parser_schema_version", None)
@@ -1252,6 +1289,11 @@ async def index_reading_content(
             indexed_units=len(entries),
             epub_parse_quality_status=parse_quality_status,
             epub_parse_report=parse_report,
+            pdf_page_count=(
+                int(entries[0].get("progress_total") or 0)
+                if is_pdf and entries
+                else None
+            ),
         )
         stats["indexed_items"] += 1
         await _persist_index_progress(db, commit=commit_progress)

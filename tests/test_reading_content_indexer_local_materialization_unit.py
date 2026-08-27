@@ -70,6 +70,9 @@ async def test_index_reading_content_creates_page_unit_for_local_pdf(
             "filename": "sample.pdf",
         },
     )
+    item.checksum = "sha256:" + "a" * 64
+    item.size_bytes = 2048
+    item.detail_json = {**item.detail_json, "source_mtime_ns": 123456789}
     epub_calls = []
     pdf_calls = []
     patch_epub_indexing(monkeypatch, epub_calls, {})
@@ -107,7 +110,12 @@ async def test_index_reading_content_creates_page_unit_for_local_pdf(
     assert unit.progress_total == 12
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_pdf_item_id"] == "stable-pdf-item"
+    assert item.detail_json["indexed_pdf_revision"] == "sha256:" + "a" * 64
+    assert item.detail_json["page_count"] == 12
     assert item.detail_json["indexed_units"] == 1
+    assert unit.detail_json["document_revision"] == "sha256:" + "a" * 64
+    assert unit.detail_json["source_size_bytes"] == 2048
+    assert unit.detail_json["source_mtime_ns"] == 123456789
 
 
 @pytest.mark.asyncio
@@ -541,6 +549,7 @@ async def test_index_reading_content_does_not_set_epub_word_count_version_for_pd
             "filename": "sample.pdf",
         },
     )
+    item.checksum = "sha256:" + "b" * 64
     patch_pdf_indexing(
         monkeypatch,
         [],

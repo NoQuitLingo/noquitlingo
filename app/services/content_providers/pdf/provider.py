@@ -25,6 +25,10 @@ _MAX_OUTPUT_BYTES = 25 * 1024 * 1024
 _PDFIUM_PAGE_RENDER_LOCK = Lock()
 
 
+class PdfDocumentRevisionMismatchError(ValueError):
+    pass
+
+
 def _pdf_capabilities() -> dict[str, bool]:
     return {
         "has_catalog": True,
@@ -49,7 +53,9 @@ class PdfProvider(BaseContentProvider):
         library_dir: Path | None = None,
     ):
         self.main_dir = Path(main_dir or content_paths.local_books).resolve()
-        self.local_dir = Path(local_dir or content_paths.local_books / "local-cache").resolve()
+        self.local_dir = Path(
+            local_dir or content_paths.local_books / "local-cache"
+        ).resolve()
         self.library_dir = Path(library_dir or content_paths.library).resolve()
 
     @property
@@ -98,8 +104,26 @@ class PdfProvider(BaseContentProvider):
                 digest.update(chunk)
         return digest.hexdigest()[:16]
 
-    def get_units(self, filename: str, *, item_id: str | None = None) -> dict[str, Any]:
+    def get_units(
+        self,
+        filename: str,
+        *,
+        item_id: str | None = None,
+        expected_source_size_bytes: int | None = None,
+        expected_source_mtime_ns: int | None = None,
+    ) -> dict[str, Any]:
+        pdf_path = self._resolve_pdf_path(filename)
+        self._validate_expected_source_identity(
+            pdf_path,
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
+        )
         metadata = self._read_metadata(filename, item_id=item_id)
+        self._validate_expected_source_identity(
+            pdf_path,
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
+        )
         source_id = f"pdf:{metadata.item_id}:0"
         return {
             "source_type": SourceType.PDF.value,
@@ -129,20 +153,62 @@ class PdfProvider(BaseContentProvider):
         include_text_layer = bool(kwargs.get("include_text_layer"))
         text_layer_min_page = kwargs.get("text_layer_min_page")
         text_layer_max_page = kwargs.get("text_layer_max_page")
+        document_revision = kwargs.get("document_revision")
+        expected_source_size_bytes = kwargs.get("expected_source_size_bytes")
+        expected_source_mtime_ns = kwargs.get("expected_source_mtime_ns")
         if not filename:
             raise ValueError("PDF filename is required")
         if unit_index != 0:
             raise IndexError("PDF v1 supports only unit index 0")
-        metadata = self._read_metadata(str(filename), item_id=str(item_id) if item_id else None)
+        pdf_path = self._resolve_pdf_path(str(filename))
+        self._validate_expected_source_identity(
+            pdf_path,
+            expected_size_bytes=(
+                int(expected_source_size_bytes)
+                if expected_source_size_bytes is not None
+                else None
+            ),
+            expected_mtime_ns=(
+                int(expected_source_mtime_ns)
+                if expected_source_mtime_ns is not None
+                else None
+            ),
+        )
+        metadata = self._read_metadata(
+            str(filename), item_id=str(item_id) if item_id else None
+        )
         text_layer_pages = []
         if include_text_layer:
             text_layer_pages = self._extract_text_layer(
-                self._resolve_pdf_path(str(filename)),
+                pdf_path,
                 metadata,
-                min_page=int(text_layer_min_page) if text_layer_min_page is not None else None,
-                max_page=int(text_layer_max_page) if text_layer_max_page is not None else None,
+                min_page=int(text_layer_min_page)
+                if text_layer_min_page is not None
+                else None,
+                max_page=int(text_layer_max_page)
+                if text_layer_max_page is not None
+                else None,
             )
-        return self._build_bundle(metadata, text_layer_pages=text_layer_pages)
+        self._validate_expected_source_identity(
+            pdf_path,
+            expected_size_bytes=(
+                int(expected_source_size_bytes)
+                if expected_source_size_bytes is not None
+                else None
+            ),
+            expected_mtime_ns=(
+                int(expected_source_mtime_ns)
+                if expected_source_mtime_ns is not None
+                else None
+            ),
+        )
+        return self._build_bundle(
+            metadata,
+            text_layer_pages=text_layer_pages,
+            document_revision=(
+                str(document_revision) if document_revision is not None else None
+            ),
+        )
 
     def get_page_image(
         self,
@@ -162,7 +228,9 @@ class PdfProvider(BaseContentProvider):
             except Exception as exc:
                 if exc.__class__.__name__ != "PdfiumError" and "PDFium" not in str(exc):
                     raise
-                raise ValueError("PDF page image unavailable: failed to load PDF document") from exc
+                raise ValueError(
+                    "PDF page image unavailable: failed to load PDF document"
+                ) from exc
             try:
                 page_count = len(document)
                 if page_index < 0 or page_index >= page_count:
@@ -197,6 +265,7 @@ class PdfProvider(BaseContentProvider):
         metadata: PdfMetadata,
         *,
         text_layer_pages: list[dict[str, Any]] | None = None,
+        document_revision: str | None = None,
     ) -> ContentBundle:
         source_id = f"pdf:{metadata.item_id}:0"
         text_layer_pages = text_layer_pages or []
@@ -244,10 +313,15 @@ class PdfProvider(BaseContentProvider):
                 "content_profile": content_profile,
                 "progress_unit": "page",
                 "page_count": metadata.page_count,
+                "document_revision": document_revision,
                 "document_asset_path": "document",
                 "capabilities": capabilities,
                 "page_refs": page_refs,
-                **({"text_layer": {"pages": text_layer_pages}} if text_layer_pages else {}),
+                **(
+                    {"text_layer": {"pages": text_layer_pages}}
+                    if text_layer_pages
+                    else {}
+                ),
             },
         )
 
@@ -480,7 +554,9 @@ class PdfProvider(BaseContentProvider):
             ],
         }
 
-    def _read_metadata(self, filename: str, *, item_id: str | None = None) -> PdfMetadata:
+    def _read_metadata(
+        self, filename: str, *, item_id: str | None = None
+    ) -> PdfMetadata:
         pdf_path = self._resolve_pdf_path(filename)
         document = self._open_pdf_document(pdf_path)
         try:
@@ -515,6 +591,21 @@ class PdfProvider(BaseContentProvider):
             page_count=page_count,
             pages=tuple(pages),
         )
+
+    def _validate_expected_source_identity(
+        self,
+        pdf_path: Path,
+        *,
+        expected_size_bytes: int | None,
+        expected_mtime_ns: int | None,
+    ) -> None:
+        stat = pdf_path.stat()
+        if (
+            expected_size_bytes is not None and stat.st_size != expected_size_bytes
+        ) or (expected_mtime_ns is not None and stat.st_mtime_ns != expected_mtime_ns):
+            raise PdfDocumentRevisionMismatchError(
+                "PDF document changed after it was indexed"
+            )
 
     def _resolve_pdf_path(self, filename: str) -> Path:
         for candidate in self._candidate_paths(filename):

@@ -34,7 +34,10 @@ from app.services.content_providers.epub.asset_service import resolve_document_h
 from app.services.content_providers.epub_provider import (
     EpubArtifactConsistencyError,
 )
-from app.services.content_providers.pdf.provider import PdfProvider
+from app.services.content_providers.pdf.provider import (
+    PdfDocumentRevisionMismatchError,
+    PdfProvider,
+)
 from app.services.core.cache_service import cache_service
 from app.services.core.observability import report_exception
 from app.services.core.source_id import (
@@ -71,13 +74,22 @@ def _comic_asset_cache_control(asset_path: str) -> str:
     return "public, max-age=86400"
 
 
-def _pdf_document_headers(pdf_path: Path, *, content_length: int) -> dict[str, str]:
+def _pdf_document_etag(document_revision: str) -> str:
+    return f'"{document_revision.removeprefix("sha256:")}"'
+
+
+def _pdf_document_headers(
+    pdf_path: Path,
+    *,
+    content_length: int,
+    document_revision: str,
+) -> dict[str, str]:
     stat = pdf_path.stat()
     return {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-cache",
         "Content-Length": str(content_length),
-        "ETag": f'W/"{stat.st_mtime_ns:x}-{stat.st_size:x}"',
+        "ETag": _pdf_document_etag(document_revision),
         "Last-Modified": formatdate(stat.st_mtime, usegmt=True),
         "X-Content-Type-Options": "nosniff",
     }
@@ -119,6 +131,7 @@ def _serve_pdf_document_asset(
     *,
     range_header: str | None,
     is_head: bool,
+    document_revision: str,
 ) -> Response:
     size = pdf_path.stat().st_size
     if size <= 0:
@@ -130,7 +143,11 @@ def _serve_pdf_document_asset(
         except (TypeError, ValueError):
             raise _pdf_range_not_satisfiable(size)
         length = end - start + 1
-        headers = _pdf_document_headers(pdf_path, content_length=length)
+        headers = _pdf_document_headers(
+            pdf_path,
+            content_length=length,
+            document_revision=document_revision,
+        )
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
         body = b""
         if not is_head:
@@ -144,7 +161,11 @@ def _serve_pdf_document_asset(
             headers=headers,
         )
 
-    headers = _pdf_document_headers(pdf_path, content_length=size)
+    headers = _pdf_document_headers(
+        pdf_path,
+        content_length=size,
+        document_revision=document_revision,
+    )
     body = b"" if is_head else pdf_path.read_bytes()
     return Response(content=body, media_type="application/pdf", headers=headers)
 
@@ -348,6 +369,7 @@ async def get_content_bundle(
     include_text_layer: bool = False,
     text_layer_min_page: Optional[int] = None,
     text_layer_max_page: Optional[int] = None,
+    document_revision: Optional[str] = None,
     book_code: Optional[str] = None,
     min_sequence: Optional[int] = None,
     max_sequence: Optional[int] = None,
@@ -384,31 +406,48 @@ async def get_content_bundle(
         return _build_core_bundle_payload(bundle, include_sentences=False)
 
     if parsed.source_type == SourceType.PDF.value:
-        provider = PdfProvider()
-        resolved = await content_index_query_service.resolve_indexed_pdf_filename(
+        resource = await content_index_query_service.resolve_indexed_pdf_resource(
             db,
             user_id=user_id,
             item_reference=parsed.item_id,
         )
-        if not resolved:
+        if not resource:
             raise HTTPException(
                 status_code=404, detail="PDF not found or not accessible"
             )
-        provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
+        content_index_query_service.require_pdf_document_revision(
+            resource,
+            document_revision,
+        )
+        provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
         content_params = {
-            "filename": resolved,
+            "filename": resource.filename,
             "unit_index": parsed.unit_index,
             "include_text_layer": include_text_layer,
             "text_layer_min_page": text_layer_min_page,
             "text_layer_max_page": text_layer_max_page,
+            "document_revision": resource.document_revision,
+            "expected_source_size_bytes": resource.source_size_bytes,
+            "expected_source_mtime_ns": resource.source_mtime_ns,
         }
         if provider_item_id is not None:
             content_params["item_id"] = provider_item_id
-        bundle = await content_service.get_content(
-            SourceType.PDF,
-            **content_params,
-        )
-        return _build_core_bundle_payload(bundle, include_sentences=False)
+        try:
+            bundle = await content_service.get_content(
+                SourceType.PDF,
+                **content_params,
+            )
+        except PdfDocumentRevisionMismatchError as exc:
+            raise content_index_query_service.pdf_revision_changed_error(
+                resource
+            ) from exc
+        payload = _build_core_bundle_payload(bundle, include_sentences=False)
+        metadata = payload.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = {}
+            payload["metadata"] = metadata
+        metadata["document_revision"] = resource.document_revision
+        return payload
 
     if parsed.source_type == SourceType.PLAIN_TEXT.value:
         return await get_plain_text_bundle(
@@ -439,6 +478,7 @@ async def get_content_bundle(
 async def get_content_asset(
     source_id: str,
     path: str,
+    document_revision: str | None = None,
     range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
@@ -508,44 +548,74 @@ async def get_content_asset(
         if path != "document" and not path.startswith("pages/"):
             raise HTTPException(status_code=400, detail="Invalid PDF asset path")
         provider = PdfProvider()
-        resolved = await content_index_query_service.resolve_indexed_pdf_filename(
+        resource = await content_index_query_service.resolve_indexed_pdf_resource(
             db,
             user_id=user_id,
             item_reference=parsed.item_id,
         )
-        if not resolved:
+        if not resource:
             raise HTTPException(
                 status_code=404, detail="PDF not found or not accessible"
             )
-        provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
+        content_index_query_service.require_pdf_document_revision(
+            resource,
+            document_revision,
+        )
+        provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
         if path == "document":
             try:
                 pdf_path = await run_in_threadpool(
                     provider.get_document_file,
-                    resolved,
+                    resource.filename,
                     item_id=provider_item_id,
                 )
             except (FileNotFoundError, ValueError) as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
+            content_index_query_service.validate_indexed_pdf_file(
+                resource,
+                pdf_path,
+            )
             return await run_in_threadpool(
                 _serve_pdf_document_asset,
                 Path(pdf_path),
                 range_header=normalized_range_header,
                 is_head=is_head,
+                document_revision=resource.document_revision,
             )
         try:
+            if (
+                resource.source_size_bytes is not None
+                or resource.source_mtime_ns is not None
+            ):
+                pdf_path = await run_in_threadpool(
+                    provider.get_document_file,
+                    resource.filename,
+                    item_id=provider_item_id,
+                )
+                content_index_query_service.validate_indexed_pdf_file(
+                    resource,
+                    pdf_path,
+                )
             image_data, content_type = await run_in_threadpool(
                 provider.get_page_image,
-                resolved,
+                resource.filename,
                 path,
                 item_id=provider_item_id,
             )
         except (FileNotFoundError, IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        revision_addressed = document_revision == resource.document_revision
         return Response(
             content=image_data,
             media_type=content_type,
-            headers={"Cache-Control": "private, max-age=86400"},
+            headers={
+                "Cache-Control": (
+                    "private, max-age=31536000, immutable"
+                    if revision_addressed
+                    else "private, no-cache"
+                ),
+                "ETag": _pdf_document_etag(resource.document_revision),
+            },
         )
 
     if parsed.source_type == LOCAL_BOOK_SOURCE_TYPE:
@@ -609,6 +679,7 @@ async def get_content_asset(
 async def head_content_asset(
     source_id: str,
     path: str,
+    document_revision: str | None = None,
     range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
@@ -616,6 +687,7 @@ async def head_content_asset(
     return await get_content_asset(
         source_id,
         path,
+        document_revision=document_revision,
         range_header=range_header,
         user_id=user_id,
         db=db,

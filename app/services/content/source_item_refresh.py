@@ -38,6 +38,7 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "indexed_at",
     "indexed_epub_book_id",
     "indexed_pdf_item_id",
+    "indexed_pdf_revision",
     "index_fingerprint",
     "index_error",
     "indexed_units",

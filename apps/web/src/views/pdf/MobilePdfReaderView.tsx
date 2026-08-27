@@ -315,6 +315,7 @@ export default function MobilePdfReaderView() {
       includeTextLayer: true,
       textLayerMinPage: minPage,
       textLayerMaxPage: maxPage,
+      documentRevision: activeBundle?.metadata?.document_revision,
     })
       .then((nextBundle) => {
         if (cancelled) return;
@@ -350,7 +351,13 @@ export default function MobilePdfReaderView() {
     return () => {
       cancelled = true;
     };
-  }, [pageCount, pageIndex, sourceId, textLayerPages]);
+  }, [
+    activeBundle?.metadata?.document_revision,
+    pageCount,
+    pageIndex,
+    sourceId,
+    textLayerPages,
+  ]);
 
   useEffect(() => {
     const documentAssetPath = activeBundle?.metadata?.document_asset_path;
@@ -362,6 +369,7 @@ export default function MobilePdfReaderView() {
     const abortController = new AbortController();
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
+      documentRevision: activeBundle?.metadata?.document_revision,
     })
       .then((documentProxy) => {
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
@@ -399,7 +407,11 @@ export default function MobilePdfReaderView() {
           );
         });
     };
-  }, [activeBundle?.metadata?.document_asset_path, sourceId]);
+  }, [
+    activeBundle?.metadata?.document_asset_path,
+    activeBundle?.metadata?.document_revision,
+    sourceId,
+  ]);
 
   useEffect(() => {
     if (!sourceId || !activeBundle || pageCount <= 0) return;

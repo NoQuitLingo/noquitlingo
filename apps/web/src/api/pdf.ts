@@ -43,6 +43,7 @@ export interface PdfBundle {
   blocks?: PdfPageBlock[];
   metadata?: {
     page_count?: number;
+    document_revision?: string;
     document_asset_path?: string;
     page_refs?: Array<{
       index?: number;
@@ -72,6 +73,7 @@ export const getPdfBundle = async (
     includeTextLayer?: boolean;
     textLayerMinPage?: number;
     textLayerMaxPage?: number;
+    documentRevision?: string;
   },
 ) => {
   const params = new URLSearchParams({ source_id: sourceId });
@@ -81,6 +83,9 @@ export const getPdfBundle = async (
   }
   if (typeof options?.textLayerMaxPage === "number") {
     params.set("text_layer_max_page", String(options.textLayerMaxPage));
+  }
+  if (options?.documentRevision) {
+    params.set("document_revision", options.documentRevision);
   }
   return apiGet(
     `/api/content/bundle?${params.toString()}`,

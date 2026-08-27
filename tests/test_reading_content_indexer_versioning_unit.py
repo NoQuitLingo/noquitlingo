@@ -25,6 +25,10 @@ def _skip_builtin_reading_refresh(monkeypatch):
     skip_builtin_reading_refresh(monkeypatch)
 
 
+def test_pdf_unit_model_version_requires_revision_bound_units():
+    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 2
+
+
 def test_epub_semantic_versions_cover_green_css_semantics_change():
     assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 8
     assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 4

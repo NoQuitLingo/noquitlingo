@@ -10510,6 +10510,7 @@ export interface operations {
                 include_text_layer?: boolean;
                 text_layer_min_page?: number | null;
                 text_layer_max_page?: number | null;
+                document_revision?: string | null;
                 book_code?: string | null;
                 min_sequence?: number | null;
                 max_sequence?: number | null;
@@ -10547,6 +10548,7 @@ export interface operations {
             query: {
                 source_id: string;
                 path: string;
+                document_revision?: string | null;
                 is_head?: boolean;
                 token?: string | null;
                 access_token?: string | null;
@@ -10588,6 +10590,7 @@ export interface operations {
             query: {
                 source_id: string;
                 path: string;
+                document_revision?: string | null;
                 token?: string | null;
                 access_token?: string | null;
                 local_profile_id?: string | null;
