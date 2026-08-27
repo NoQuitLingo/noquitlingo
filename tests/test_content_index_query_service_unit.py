@@ -538,3 +538,85 @@ async def test_list_indexed_units_blocks_too_large_local_book_with_stale_units(
 
     assert exc_info.value.status_code == 404
     assert "not ready" in str(exc_info.value.detail).lower()
+
+
+@pytest.mark.asyncio
+async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
+    db_session,
+    monkeypatch,
+):
+    revision = "sha256:" + "a" * 64
+    source = ContentSource(
+        source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local PDF Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book-0123456789abcdef",
+        title="Indexed PDF",
+        item_type="book",
+        checksum=revision,
+        status="active",
+        detail_json={
+            "filename": "indexed.pdf",
+            "local_book_id": "local-book-0123456789abcdef",
+            "source_format": "pdf",
+            "index_status": "indexed",
+            "indexed_pdf_item_id": "local-book-0123456789abcdef",
+            "indexed_pdf_revision": revision,
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="pdf:local-book-0123456789abcdef:0",
+            source_type="pdf",
+            unit_index=0,
+            title="Indexed PDF",
+            progress_unit="page",
+            progress_total=12,
+            status="active",
+            indexed_generation=1,
+            capabilities_json={},
+            detail_json={
+                "document_revision": revision,
+                "page_count": 12,
+            },
+        )
+    )
+    await db_session.flush()
+
+    alias_resource = await content_index_query_service.resolve_indexed_pdf_resource(
+        db_session,
+        user_id="user-a",
+        item_reference="indexed.pdf",
+    )
+    assert alias_resource is not None
+    assert alias_resource.document_revision == revision
+
+    async def _forbid_full_catalog_scan(*_args, **_kwargs):
+        raise AssertionError("exact PDF ids must not materialize the full library")
+
+    monkeypatch.setattr(
+        content_index_query_service,
+        "_indexed_pdf_items",
+        _forbid_full_catalog_scan,
+    )
+
+    resource = await content_index_query_service.resolve_indexed_pdf_resource(
+        db_session,
+        user_id="user-a",
+        item_reference=item.item_id,
+    )
+
+    assert resource is not None
+    assert resource.filename == "indexed.pdf"
+    assert resource.document_revision == revision
+    assert resource.page_count == 12

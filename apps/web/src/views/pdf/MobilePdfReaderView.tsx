@@ -107,6 +107,7 @@ export default function MobilePdfReaderView() {
   const documentRevisionRef = useRef<string | null>(null);
   const sourceGenerationRef = useRef(0);
   const inFlightTextLayerWindowsRef = useRef<Set<string>>(new Set());
+  const checkedTextLayerPagesRef = useRef<Set<number>>(new Set());
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
   const [pdfDocument, setPdfDocument] = useState<
     (PdfDocumentProxyLike & { numPages?: number }) | null
@@ -312,6 +313,7 @@ export default function MobilePdfReaderView() {
     setSelectionError(null);
     setRenderedPageIndexes(new Set());
     inFlightTextLayerWindowsRef.current.clear();
+    checkedTextLayerPagesRef.current.clear();
     clearDomSelection();
     initialRestoreIndexRef.current = null;
     initialRestoreScrolledRef.current = false;
@@ -380,7 +382,10 @@ export default function MobilePdfReaderView() {
     const requestGeneration = sourceGenerationRef.current;
     const minPage = Math.max(0, current - PAGE_RENDER_BUFFER);
     const maxPage = Math.min(pageCount - 1, current + PAGE_RENDER_BUFFER);
-    const loadedPages = new Set(textLayerPages.map((page) => page.page_index));
+    const loadedPages = new Set([
+      ...textLayerPages.map((page) => page.page_index),
+      ...checkedTextLayerPagesRef.current,
+    ]);
     const hasWindow = Array.from(
       { length: maxPage - minPage + 1 },
       (_, offset) => minPage + offset,
@@ -399,6 +404,9 @@ export default function MobilePdfReaderView() {
     })
       .then((nextBundle) => {
         if (cancelled) return;
+        for (let index = minPage; index <= maxPage; index += 1) {
+          checkedTextLayerPagesRef.current.add(index);
+        }
         const nextPages = nextBundle.metadata?.text_layer?.pages || [];
         if (nextPages.length === 0) return;
         setTextLayerPages((previous) => {

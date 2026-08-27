@@ -1345,6 +1345,85 @@ describe("MobilePdfReaderView", () => {
     expect(loaderMocks.documentGetPage).not.toHaveBeenCalled();
   });
 
+  it("does not re-request a successfully checked text-free window", async () => {
+    pdfApiMocks.getPdfBundle.mockImplementation(
+      async (
+        sourceId: string,
+        options?: { textLayerMinPage?: number; textLayerMaxPage?: number },
+      ) => ({
+        id: sourceId,
+        source_type: "pdf",
+        title: "Book One",
+        blocks: Array.from({ length: 6 }, (_, pageIndex) => ({
+          type: "image",
+          page_index: pageIndex,
+          image_path: `pages/${pageIndex}`,
+          image_width: 531,
+          image_height: 666,
+        })),
+        metadata: {
+          page_count: 6,
+          document_asset_path: "document",
+          ...(options ? {} : { document_revision: PDF_DOCUMENT_REVISION }),
+        },
+      }),
+    );
+    pdfApiMocks.getPdfProgress.mockResolvedValue({
+      anchor: { kind: "page", index: 2 },
+    });
+    loaderMocks.loadPdfDocument.mockResolvedValue({
+      numPages: 6,
+      getPage: loaderMocks.documentGetPage,
+    });
+    bridgeMocks.parseNativeToPdfReaderMessage.mockImplementation((data) => {
+      if (data === "go-4") return { type: "GO_TO_PAGE", pageIndex: 4 } as never;
+      if (data === "go-2") return { type: "GO_TO_PAGE", pageIndex: 2 } as never;
+      return null;
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
+        "pdf:book-one:0",
+        expect.objectContaining({
+          includeTextLayer: true,
+          textLayerMinPage: 1,
+          textLayerMaxPage: 3,
+        }),
+      ),
+    );
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    window.dispatchEvent(new MessageEvent("message", { data: "go-4" }));
+    await waitFor(() =>
+      expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
+        "pdf:book-one:0",
+        expect.objectContaining({
+          includeTextLayer: true,
+          textLayerMinPage: 3,
+          textLayerMaxPage: 5,
+        }),
+      ),
+    );
+    window.dispatchEvent(new MessageEvent("message", { data: "go-2" }));
+
+    await waitFor(() => {
+      const originalWindowCalls = pdfApiMocks.getPdfBundle.mock.calls.filter(
+        ([, options]) =>
+          options?.includeTextLayer === true &&
+          options.textLayerMinPage === 1 &&
+          options.textLayerMaxPage === 3,
+      );
+      expect(originalWindowCalls).toHaveLength(1);
+    });
+  });
+
   it("does not re-request an in-flight text layer window when returning to the same page", async () => {
     const rangedBundles = new Map<
       string,

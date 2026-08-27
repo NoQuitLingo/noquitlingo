@@ -384,6 +384,38 @@ async def _indexed_pdf_items(
     return items
 
 
+async def _exact_indexed_pdf_item(
+    db: AsyncSession,
+    item_reference: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    """Resolve the canonical item id without materializing the whole shelf.
+
+    Canonical source ids contain ``SourceItem.item_id``. Legacy filename/book-id
+    aliases still use the exhaustive fallback so ambiguous aliases fail closed.
+    """
+
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.item_id == item_reference)
+        .where(SourceItem.status == "active")
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None
+    item, source = row
+    detail = _detail(item)
+    if str(detail.get("source_format") or "").lower() != "pdf":
+        return None
+    if not is_instance_library_reading_book(source, item):
+        return None
+    return item, source
+
+
 async def list_indexed_pdf_catalog(
     db: AsyncSession,
     user_id: str,
@@ -447,12 +479,16 @@ async def resolve_indexed_pdf_resource(
     user_id: str,
     item_reference: str,
 ) -> IndexedPdfResource | None:
-    rows = await _indexed_pdf_items(db, user_id)
-    matches = [
-        (candidate, source)
-        for candidate, source in rows
-        if _pdf_item_matches(candidate, item_reference)
-    ]
+    exact_match = await _exact_indexed_pdf_item(db, item_reference)
+    if exact_match is not None:
+        matches = [exact_match]
+    else:
+        rows = await _indexed_pdf_items(db, user_id)
+        matches = [
+            (candidate, source)
+            for candidate, source in rows
+            if _pdf_item_matches(candidate, item_reference)
+        ]
     if not matches:
         return None
     if len(matches) != 1:
@@ -541,12 +577,16 @@ async def lock_indexed_pdf_revision(
 ) -> IndexedPdfResource:
     """Lock the source row and revalidate one short PDF mutation phase."""
 
-    rows = await _indexed_pdf_items(db, user_id)
-    matches = [
-        candidate
-        for candidate, _source in rows
-        if _pdf_item_matches(candidate, item_reference)
-    ]
+    exact_match = await _exact_indexed_pdf_item(db, item_reference)
+    if exact_match is not None:
+        matches = [exact_match[0]]
+    else:
+        rows = await _indexed_pdf_items(db, user_id)
+        matches = [
+            candidate
+            for candidate, _source in rows
+            if _pdf_item_matches(candidate, item_reference)
+        ]
     if not matches:
         raise HTTPException(status_code=404, detail="PDF source not found.")
     if len(matches) != 1:
