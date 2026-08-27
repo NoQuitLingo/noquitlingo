@@ -188,7 +188,6 @@ export default function AudiobookPlayerView() {
   // Word explanation
   const {
     selectedWord,
-    isPhrase,
     inspectorData,
     isInspecting,
     contextExplanation,
@@ -670,7 +669,6 @@ export default function AudiobookPlayerView() {
   const inspectorContent = selectedWord ? (
     <WordInspector
       selectedWord={selectedWord}
-      isPhrase={isPhrase}
       isInspecting={isInspecting}
       inspectorData={inspectorData}
       onPlayAudio={handlePlayInspectorAudio}

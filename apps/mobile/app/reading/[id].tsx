@@ -3143,7 +3143,6 @@ function ReadingScreen() {
         isInspecting={explainer.isInspecting}
         isExplaining={explainer.isExplaining}
         selectedWord={explainer.selectedWord}
-        isPhrase={explainer.isPhrase}
         explainStyle={explainer.explainStyle}
         generatedImage={explainer.generatedImage}
         isGeneratingImage={explainer.isGeneratingImage}

@@ -16,10 +16,17 @@ vi.mock("react-native", async () => {
   return {
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     KeyboardAvoidingView: createHostComponent("KeyboardAvoidingView"),
+    Modal: React.forwardRef<any, any>((props, ref) =>
+      props.visible
+        ? React.createElement("Modal", { ...props, ref }, props.children)
+        : null,
+    ),
     Platform: {
       OS: "ios",
-      select: (options: Record<string, unknown>) => options.ios ?? options.default,
+      select: (options: Record<string, unknown>) =>
+        options.ios ?? options.default,
     },
+    Pressable: createHostComponent("Pressable"),
     ScrollView: createHostComponent("ScrollView"),
     StyleSheet: {
       create: (styles: unknown) => styles,
@@ -49,6 +56,11 @@ vi.mock("expo-router", () => ({
     push: vi.fn(),
     replace: vi.fn(),
   }),
+}));
+
+vi.mock("lucide-react-native", () => ({
+  Settings2: () => null,
+  X: () => null,
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
@@ -95,7 +107,9 @@ describe("LoginScreen keyboard handling", () => {
 
     const screen = render(<LoginScreen />);
 
-    const keyboardAvoider = screen.UNSAFE_getByType("KeyboardAvoidingView" as any);
+    const keyboardAvoider = screen.UNSAFE_getByType(
+      "KeyboardAvoidingView" as any,
+    );
     expect(keyboardAvoider.props.behavior).toBe("padding");
 
     const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
@@ -107,20 +121,18 @@ describe("LoginScreen keyboard handling", () => {
     });
   });
 
-  it("top-aligns expanded connection settings so all content stays scrollable", async () => {
+  it("keeps advanced settings in a separate keyboard-aware modal", async () => {
     const { LoginScreen } = await import("../../../app/auth/login");
 
     const screen = render(<LoginScreen />);
-    fireEvent.press(screen.getByLabelText("Show connection settings"));
+    fireEvent.press(screen.getByLabelText("Open advanced sign-in options"));
 
-    const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
-    const styles = Array.isArray(scrollView.props.contentContainerStyle)
-      ? scrollView.props.contentContainerStyle
-      : [scrollView.props.contentContainerStyle];
-    expect(Object.assign({}, ...styles.filter(Boolean))).toMatchObject({
+    const scrollViews = screen.UNSAFE_getAllByType("ScrollView" as any);
+    expect(scrollViews).toHaveLength(2);
+    expect(scrollViews[0].props.contentContainerStyle).toMatchObject({
       flexGrow: 1,
-      justifyContent: "flex-start",
-      paddingBottom: 32,
+      justifyContent: "center",
     });
+    expect(scrollViews[1].props.keyboardShouldPersistTaps).toBe("handled");
   });
 });

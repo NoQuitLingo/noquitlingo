@@ -226,7 +226,6 @@ export default function PdfReaderView() {
 
   const {
     selectedWord,
-    isPhrase,
     inspectorData,
     isInspecting,
     contextExplanation,
@@ -1341,7 +1340,6 @@ export default function PdfReaderView() {
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}
-        isPhrase={isPhrase}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
         generatedImage={generatedImage}

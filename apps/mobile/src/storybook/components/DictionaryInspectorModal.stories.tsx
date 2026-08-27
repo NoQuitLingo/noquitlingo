@@ -178,7 +178,6 @@ export const DictionaryWordInspectorStates = {
         <DictionaryExplanationSection
           contextExplanation="In this sentence, **infer** means working out an idea from clues instead of seeing it stated directly."
           isExplaining={false}
-          isPhrase={false}
           generatedImage={null}
           isGeneratingImage={false}
           imagePrompt="A learner connects small clues to understand a sentence."
@@ -228,7 +227,6 @@ export const DictionaryLoadingEmptyAndErrorStates = {
         <DictionaryExplanationSection
           contextExplanation={null}
           isExplaining
-          isPhrase={false}
           generatedImage={null}
           isGeneratingImage={false}
           imagePrompt={null}
@@ -298,7 +296,6 @@ export const DictionaryImageStates = {
         <DictionaryExplanationSection
           contextExplanation="The phrase is easier when you picture a learner connecting evidence."
           isExplaining={false}
-          isPhrase
           generatedImage={null}
           isGeneratingImage
           imagePrompt="A learner connects clues on a page."

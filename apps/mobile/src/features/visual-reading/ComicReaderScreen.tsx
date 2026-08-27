@@ -666,7 +666,6 @@ function VisualPageReaderScreen({
     isExplaining,
     contextExplanation,
     currentSentenceContext,
-    isPhrase,
     explainStyle,
     generatedImage,
     isGeneratingImage,
@@ -2241,7 +2240,6 @@ function VisualPageReaderScreen({
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
-        isPhrase={isPhrase}
         explainStyle={explainStyle}
         generatedImage={generatedImage}
         isGeneratingImage={isGeneratingImage}

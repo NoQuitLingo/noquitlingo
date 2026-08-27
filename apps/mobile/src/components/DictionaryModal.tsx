@@ -131,7 +131,6 @@ interface DictionaryModalProps {
   isInspecting: boolean;
   isExplaining: boolean;
   selectedWord: string | null;
-  isPhrase: boolean;
   explainStyle: string;
   generatedImage: string | null;
   isGeneratingImage: boolean;
@@ -395,7 +394,6 @@ export const DictionaryExplanationSection = memo(
   function DictionaryExplanationSection({
     contextExplanation,
     isExplaining,
-    isPhrase,
     generatedImage,
     isGeneratingImage,
     imagePrompt,
@@ -407,7 +405,6 @@ export const DictionaryExplanationSection = memo(
   }: {
     contextExplanation: string | null;
     isExplaining: boolean;
-    isPhrase: boolean;
     generatedImage: string | null;
     isGeneratingImage: boolean;
     imagePrompt: string | null;
@@ -427,19 +424,6 @@ export const DictionaryExplanationSection = memo(
         className="m-4 rounded-xl border p-4"
         style={dictionaryExplanationStyles.section}
       >
-        <View className="flex-row items-center gap-2 mb-3">
-          <Sparkles size={14} color={colorTokens.text.primary} />
-          <Text className="text-action-primary-bg font-bold text-xs uppercase tracking-wider font-mono">
-            {isPhrase ? "Phrase Explanation" : "In This Context"}
-          </Text>
-          {isExplaining && (
-            <ActivityIndicator
-              size="small"
-              color={colorTokens.text.primary}
-              className="ml-auto"
-            />
-          )}
-        </View>
         {contextExplanation ? (
           <SimpleMarkdown
             compact
@@ -889,7 +873,6 @@ export function DictionaryModal({
   isInspecting,
   isExplaining,
   selectedWord,
-  isPhrase,
   explainStyle,
   generatedImage,
   isGeneratingImage,
@@ -1252,7 +1235,6 @@ export function DictionaryModal({
             <DictionaryExplanationSection
               contextExplanation={contextExplanation}
               isExplaining={isExplaining}
-              isPhrase={isPhrase}
               generatedImage={generatedImage}
               isGeneratingImage={isGeneratingImage}
               imagePrompt={imagePrompt}

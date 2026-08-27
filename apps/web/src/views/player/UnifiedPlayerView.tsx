@@ -338,7 +338,6 @@ export default function UnifiedPlayerView() {
   // Word explanation
   const {
     selectedWord,
-    isPhrase,
     inspectorData,
     isInspecting,
     contextExplanation,
@@ -2633,7 +2632,6 @@ export default function UnifiedPlayerView() {
         {selectedWord && (
           <WordInspector
             selectedWord={selectedWord}
-            isPhrase={isPhrase}
             isInspecting={isInspecting}
             inspectorData={inspectorData}
             onPlayAudio={handlePlayInspectorAudio}

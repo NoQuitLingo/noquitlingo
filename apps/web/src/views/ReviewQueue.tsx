@@ -117,7 +117,6 @@ const ReviewQueue = () => {
     isInspecting,
     contextExplanation: wordExplanation,
     isExplaining: isExplainingWord,
-    isPhrase,
     explainStyle,
     contextualLookupSession,
     conversation,
@@ -397,7 +396,6 @@ const ReviewQueue = () => {
           currentSentenceContext={currentItem?.sentence_text ?? ""}
           contextExplanation={wordExplanation}
           isExplaining={isExplainingWord}
-          isPhrase={isPhrase}
           onExplainStyle={changeExplainStyle as unknown as () => void}
           currentStyle={explainStyle}
           generatedImage={generatedImage}

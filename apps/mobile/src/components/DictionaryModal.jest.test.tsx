@@ -99,7 +99,6 @@ const contextualModalProps = {
   isInspecting: false,
   isExplaining: false,
   selectedWord: "tenacious",
-  isPhrase: false,
   explainStyle: "default",
   generatedImage: null,
   isGeneratingImage: false,
@@ -316,7 +315,6 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short **context** note."}
         isExplaining={false}
-        isPhrase={false}
         generatedImage={null}
         isGeneratingImage={false}
         imagePrompt={null}
@@ -341,7 +339,6 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        isPhrase={false}
         generatedImage={null}
         isGeneratingImage={false}
         imagePrompt={null}
@@ -363,12 +360,32 @@ describe("DictionaryExplanationSection layout", () => {
     });
   });
 
+  it("shows the explanation without a redundant context heading", () => {
+    render(
+      <DictionaryExplanationSection
+        contextExplanation={"A short context note."}
+        isExplaining={false}
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("A short context note.")).toBeTruthy();
+    expect(screen.queryByText("In This Context")).toBeNull();
+    expect(screen.queryByText("Phrase Explanation")).toBeNull();
+  });
+
   it("uses web-aligned progressive explanation labels", () => {
     render(
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        isPhrase={false}
         generatedImage={null}
         isGeneratingImage={false}
         imagePrompt={null}
@@ -967,7 +984,6 @@ describe("DictionaryModal usages", () => {
         isInspecting={false}
         isExplaining={false}
         selectedWord="tenacious"
-        isPhrase={false}
         explainStyle="default"
         generatedImage={null}
         isGeneratingImage={false}
@@ -1026,7 +1042,6 @@ describe("DictionaryModal usages", () => {
         isInspecting={false}
         isExplaining={false}
         selectedWord="tenacious"
-        isPhrase={false}
         explainStyle="default"
         generatedImage={null}
         isGeneratingImage={false}

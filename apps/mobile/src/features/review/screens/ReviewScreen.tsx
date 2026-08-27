@@ -74,7 +74,6 @@ export default function ReviewScreen() {
     isExplaining,
     contextExplanation,
     currentSentenceContext,
-    isPhrase,
     explainStyle,
     generatedImage,
     isGeneratingImage,
@@ -375,7 +374,6 @@ export default function ReviewScreen() {
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
-        isPhrase={isPhrase}
         explainStyle={explainStyle}
         generatedImage={generatedImage}
         isGeneratingImage={isGeneratingImage}

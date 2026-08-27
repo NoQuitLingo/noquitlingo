@@ -131,7 +131,6 @@ interface WordInspectorProps {
   currentSentenceContext: string | null;
   contextExplanation?: string;
   isExplaining?: boolean;
-  isPhrase?: boolean;
   onExplainStyle?: (style: string) => void;
   currentStyle?: string;
   generatedImage?: string | null;
@@ -212,7 +211,6 @@ const WordInspector = ({
   // New props for streaming context explanation
   contextExplanation = "",
   isExplaining = false,
-  isPhrase = false, // True when showing a phrase instead of a single word
   onExplainStyle = () => {}, // Handle style change request
   currentStyle = "default", // default, simple, chinese_deep
   // Image generation props
@@ -678,17 +676,6 @@ const WordInspector = ({
           {/* Streaming Context Explanation Section */}
           {(contextExplanation || isExplaining) && (
             <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="rounded bg-action-primary-bg/10 p-1">
-                  <Sparkles className="w-3.5 h-3.5 text-action-primary-bg" />
-                </div>
-                <span className="text-[10px] font-bold text-action-primary-bg uppercase tracking-widest font-mono">
-                  {isPhrase ? "Phrase Insight" : "Context AI"}
-                </span>
-                {isExplaining && (
-                  <Loader2 className="w-3 h-3 animate-spin text-action-primary-bg ml-auto opacity-50" />
-                )}
-              </div>
               <div className="text-sm leading-relaxed text-text-secondary font-sans">
                 {contextExplanation ? (
                   <ReactMarkdown components={markdownComponents}>

@@ -514,7 +514,6 @@ const ReadingMode = () => {
   // Word explanation (shared hook)
   const {
     selectedWord,
-    isPhrase,
     inspectorData,
     isInspecting,
     contextExplanation,
@@ -2681,7 +2680,6 @@ const ReadingMode = () => {
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}
-        isPhrase={isPhrase}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
         generatedImage={generatedImage}

@@ -191,7 +191,6 @@ const SentenceStudy = () => {
 
   const {
     selectedWord,
-    isPhrase,
     inspectorData,
     isInspecting,
     contextExplanation,
@@ -1640,7 +1639,6 @@ const SentenceStudy = () => {
           currentSentenceContext={flatSentences[currentIndex]?.text || null}
           contextExplanation={contextExplanation}
           isExplaining={isExplaining}
-          isPhrase={isPhrase}
           onExplainStyle={changeExplainStyle}
           currentStyle={explainStyle}
           generatedImage={generatedImage}

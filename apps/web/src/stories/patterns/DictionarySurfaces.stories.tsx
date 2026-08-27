@@ -104,7 +104,11 @@ export const DictionaryResultStates: Story = {
           source="LDOCE + Collins"
           entries={dictionaryEntries}
         />
-        <DictionaryResults word="missingword" source="Local dictionary" entries={[]} />
+        <DictionaryResults
+          word="missingword"
+          source="Local dictionary"
+          entries={[]}
+        />
       </StoryGrid>
     </div>
   ),
@@ -141,7 +145,6 @@ export const WordInspectorShellStates: Story = {
               onMarkAsKnown={noop}
               currentSentenceContext="The researchers came up with a practical way to reduce noise."
               contextExplanation="**come up with** means to produce an idea, answer, or plan after thinking. In this sentence, it describes researchers proposing a useful method."
-              isPhrase
               canGenerateImage
               onGenerateImage={noop}
             />

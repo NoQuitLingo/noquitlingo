@@ -694,7 +694,6 @@ export default function ComicReaderView() {
 
   const {
     selectedWord,
-    isPhrase,
     inspectorData,
     isInspecting,
     contextExplanation,
@@ -1625,7 +1624,6 @@ export default function ComicReaderView() {
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}
-        isPhrase={isPhrase}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
         generatedImage={generatedImage}

@@ -145,7 +145,6 @@ export default function AudiobookPlayerScreen() {
     isExplaining,
     contextExplanation,
     currentSentenceContext,
-    isPhrase,
     explainStyle,
     generatedImage,
     isGeneratingImage,
@@ -899,7 +898,6 @@ export default function AudiobookPlayerScreen() {
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
-        isPhrase={isPhrase}
         explainStyle={explainStyle}
         generatedImage={generatedImage}
         isGeneratingImage={isGeneratingImage}

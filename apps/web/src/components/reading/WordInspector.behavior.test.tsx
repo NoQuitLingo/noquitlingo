@@ -733,4 +733,20 @@ describe("WordInspector behavior", () => {
     await user.click(screen.getByRole("button", { name: /mark known/i }));
     expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
   });
+
+  it("shows the contextual explanation without an AI label or sparkle header", () => {
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        contextExplanation="A meaning grounded in the current sentence."
+      />,
+    );
+
+    expect(
+      screen.getByText("A meaning grounded in the current sentence."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Context AI")).not.toBeInTheDocument();
+    expect(screen.queryByText("Phrase Insight")).not.toBeInTheDocument();
+    expect(container.querySelector("svg.lucide-sparkles")).toBeNull();
+  });
 });

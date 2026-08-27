@@ -61,8 +61,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
     null,
   );
-  const [connectionPanelOpen, setConnectionPanelOpen] = useState(false);
-  const [savedAccountsOpen, setSavedAccountsOpen] = useState(false);
+  const [savedAccountError, setSavedAccountError] = useState<string | null>(
+    null,
+  );
+  const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
 
   const params = useLocalSearchParams<{
     mode?: string;
@@ -152,6 +154,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     setLoading(true);
     setError(null);
     setConnectionError(null);
+    setSavedAccountError(null);
 
     let loginAttempt: LoginAccountAttempt | null = null;
     try {
@@ -188,7 +191,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         message.includes("origin")
       ) {
         setConnectionError(message);
-        setConnectionPanelOpen(true);
+        setAdvancedOptionsOpen(true);
       } else {
         setError(message);
       }
@@ -204,6 +207,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     setError(null);
     setConnectionError(null);
+    setSavedAccountError(null);
     setSwitchingAccountId(accountId);
     try {
       await activateMobileAccountById(accountId);
@@ -211,7 +215,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       router.replace(mobileRoutes.tabHome() as never);
     } catch (caughtError: unknown) {
       await refreshSavedAccounts();
-      setError(
+      setSavedAccountError(
         caughtError instanceof Error && caughtError.message
           ? caughtError.message
           : "Failed to use saved account",
@@ -230,17 +234,17 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     <LoginSurface
       state={{
         activeSavedAccountId: savedAccountRegistry?.activeAccountId ?? null,
+        advancedOpen: advancedOptionsOpen,
         backendBaseUrl,
         backendOverrideEnabled,
         connectionError,
-        connectionOpen: connectionPanelOpen,
         email,
         error,
         loading,
         mode: isAddAccountMode ? "add-account" : "normal",
         password,
         savedAccounts,
-        savedAccountsOpen,
+        savedAccountError,
         switchingAccountId,
       }}
       actions={{
@@ -250,8 +254,13 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         },
         changeEmail: setEmail,
         changePassword: setPassword,
+        closeAdvanced: () => {
+          setAdvancedOptionsOpen(false);
+          setSavedAccountError(null);
+        },
         openAccountManager: () =>
           router.replace(mobileRoutes.tabSettings() as never),
+        openAdvanced: () => setAdvancedOptionsOpen(true),
         openRegistration: () =>
           router.push(mobileRoutes.authRegister() as never),
         selectBackendMode: (custom) => {
@@ -259,8 +268,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setBackendOverrideEnabled(custom);
         },
         submit: () => void handleLogin(),
-        toggleConnection: () => setConnectionPanelOpen((open) => !open),
-        toggleSavedAccounts: () => setSavedAccountsOpen((open) => !open),
         useSavedAccount: (accountId) => void handleUseSavedAccount(accountId),
       }}
     />

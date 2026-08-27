@@ -389,7 +389,6 @@ export default function UnifiedPlayerRoute() {
     isExplaining,
     contextExplanation,
     currentSentenceContext,
-    isPhrase,
     explainStyle,
     generatedImage,
     isGeneratingImage,
@@ -2853,7 +2852,6 @@ export default function UnifiedPlayerRoute() {
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
-        isPhrase={isPhrase}
         explainStyle={explainStyle}
         generatedImage={generatedImage}
         isGeneratingImage={isGeneratingImage}
