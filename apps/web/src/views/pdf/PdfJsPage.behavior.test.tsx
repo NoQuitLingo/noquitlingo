@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PdfJsPage } from "./PdfJsPage";
+import {
+  PDF_CANVAS_MAX_DIMENSION,
+  PDF_CANVAS_MAX_PIXELS,
+  PdfJsPage,
+} from "./PdfJsPage";
 import { getPdfHighlightSwatch } from "./pdfHighlightColors";
 
 const pdfTextLayerMocks = vi.hoisted(() => ({
@@ -60,7 +64,9 @@ const mockRangeRects = (rects: Array<Partial<DOMRect>>) => {
 };
 
 const getClassText = (element: Element | null | undefined) => {
-  const className: unknown = element ? (element as { className: unknown }).className : "";
+  const className: unknown = element
+    ? (element as { className: unknown }).className
+    : "";
   if (typeof className === "string") return className;
   if (className && typeof className === "object" && "baseVal" in className) {
     return String((className as { baseVal?: string }).baseVal || "");
@@ -68,18 +74,30 @@ const getClassText = (element: Element | null | undefined) => {
   return "";
 };
 
-const originalNavigatorMaxTouchPointsDescriptor = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
-const originalWindowOntouchStartDescriptor = Object.getOwnPropertyDescriptor(window, "ontouchstart");
+const originalNavigatorMaxTouchPointsDescriptor =
+  Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
+const originalWindowOntouchStartDescriptor = Object.getOwnPropertyDescriptor(
+  window,
+  "ontouchstart",
+);
 
 const restoreTouchCapabilityGlobals = () => {
   if (originalNavigatorMaxTouchPointsDescriptor) {
-    Object.defineProperty(navigator, "maxTouchPoints", originalNavigatorMaxTouchPointsDescriptor);
+    Object.defineProperty(
+      navigator,
+      "maxTouchPoints",
+      originalNavigatorMaxTouchPointsDescriptor,
+    );
   } else {
     delete (navigator as unknown as Record<string, unknown>).maxTouchPoints;
   }
 
   if (originalWindowOntouchStartDescriptor) {
-    Object.defineProperty(window, "ontouchstart", originalWindowOntouchStartDescriptor);
+    Object.defineProperty(
+      window,
+      "ontouchstart",
+      originalWindowOntouchStartDescriptor,
+    );
   } else {
     delete (window as Window & { ontouchstart?: unknown }).ontouchstart;
   }
@@ -95,13 +113,17 @@ describe("PdfJsPage", () => {
     window.getSelection()?.removeAllRanges();
     vi.restoreAllMocks();
     pdfTextLayerMocks.renderPdfTextLayer.mockReset();
-    pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(async ({ container, textContentSource }) => {
-      container.replaceChildren();
-      const span = document.createElement("span");
-      span.textContent = textContentSource.items.map((item: { str: string }) => item.str).join(" ");
-      container.append(span);
-      return { promise: Promise.resolve(), cancel: vi.fn() };
-    });
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(
+      async ({ container, textContentSource }) => {
+        container.replaceChildren();
+        const span = document.createElement("span");
+        span.textContent = textContentSource.items
+          .map((item: { str: string }) => item.str)
+          .join(" ");
+        container.append(span);
+        return { promise: Promise.resolve(), cancel: vi.fn() };
+      },
+    );
   });
 
   afterEach(() => {
@@ -162,11 +184,52 @@ describe("PdfJsPage", () => {
         context: "opaque",
         pageIndex: 0,
         pageNumber: 1,
-        rects: [expect.objectContaining({ left: 40, top: 50, width: 80, height: 14 })],
+        rects: [
+          expect.objectContaining({ left: 40, top: 50, width: 80, height: 14 }),
+        ],
         menuAnchor: expect.objectContaining({ left: 80, top: 50 }),
       }),
     );
     expect(window.getSelection()?.toString()).toBe("");
+  });
+
+  it("caps high-DPI canvas backing memory while preserving the CSS viewport", async () => {
+    vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(4);
+    const renderMock = vi.fn(
+      (_options: {
+        transform?: [number, number, number, number, number, number];
+      }) => ({ promise: Promise.resolve() }),
+    );
+    const page = {
+      getViewport: vi.fn(() => ({ width: 10_000, height: 8_000 })),
+      render: renderMock,
+      getTextContent: vi.fn().mockResolvedValue({ items: [] }),
+    };
+
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+      />,
+    );
+
+    const canvas = (await screen.findByLabelText(
+      "PDF page 1 canvas",
+    )) as HTMLCanvasElement;
+    await waitFor(() => expect(renderMock).toHaveBeenCalled());
+
+    expect(canvas.width).toBeLessThanOrEqual(PDF_CANVAS_MAX_DIMENSION);
+    expect(canvas.height).toBeLessThanOrEqual(PDF_CANVAS_MAX_DIMENSION);
+    expect(canvas.width * canvas.height).toBeLessThanOrEqual(
+      PDF_CANVAS_MAX_PIXELS,
+    );
+    expect(canvas.style.width).toBe("10000px");
+    expect(canvas.style.height).toBe("8000px");
+    const renderOptions = renderMock.mock.calls[0]?.[0];
+    expect(renderOptions?.transform?.[0]).toBeLessThan(1);
   });
 
   it("reports PDF text selections completed before touch end when the touch target is outside the text layer", async () => {
@@ -178,7 +241,14 @@ describe("PdfJsPage", () => {
       })),
       render: renderMock,
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "native selection", width: 120, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+        items: [
+          {
+            str: "native selection",
+            width: 120,
+            height: 14,
+            transform: [1, 0, 0, 1, 120, 680],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -205,7 +275,14 @@ describe("PdfJsPage", () => {
         expect.objectContaining({
           text: "native",
           pageIndex: 0,
-          rects: [expect.objectContaining({ left: 50, top: 70, width: 110, height: 16 })],
+          rects: [
+            expect.objectContaining({
+              left: 50,
+              top: 70,
+              width: 110,
+              height: 16,
+            }),
+          ],
         }),
       ),
     );
@@ -229,7 +306,14 @@ describe("PdfJsPage", () => {
       })),
       render: renderMock,
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "android selection", width: 140, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+        items: [
+          {
+            str: "android selection",
+            width: 140,
+            height: 14,
+            transform: [1, 0, 0, 1, 120, 680],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -257,7 +341,14 @@ describe("PdfJsPage", () => {
         expect.objectContaining({
           text: "android",
           pageIndex: 0,
-          rects: [expect.objectContaining({ left: 60, top: 88, width: 130, height: 16 })],
+          rects: [
+            expect.objectContaining({
+              left: 60,
+              top: 88,
+              width: 130,
+              height: 16,
+            }),
+          ],
         }),
       ),
     );
@@ -277,7 +368,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 600, height: 800 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "extendable selection", width: 140, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+        items: [
+          {
+            str: "extendable selection",
+            width: 140,
+            height: 14,
+            transform: [1, 0, 0, 1, 120, 680],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -295,7 +393,9 @@ describe("PdfJsPage", () => {
 
     const textLayerText = await screen.findByText("extendable selection");
     mockRangeRect({ left: 60, top: 88, width: 130, height: 16 });
-    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 80, clientY: 92 }] });
+    fireEvent.touchStart(textLayerText, {
+      touches: [{ clientX: 80, clientY: 92 }],
+    });
     selectText(textLayerText.firstChild!, 0, "extendable".length);
     document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
 
@@ -305,7 +405,11 @@ describe("PdfJsPage", () => {
 
     document.dispatchEvent(new Event("touchend", { bubbles: true }));
 
-    await waitFor(() => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "extendable" })));
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "extendable" }),
+      ),
+    );
     expect(window.getSelection()?.toString()).toBe("extendable");
   });
 
@@ -322,7 +426,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 600, height: 800 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "drag selected phrase", width: 150, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+        items: [
+          {
+            str: "drag selected phrase",
+            width: 150,
+            height: 14,
+            transform: [1, 0, 0, 1, 120, 680],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -340,13 +451,21 @@ describe("PdfJsPage", () => {
 
     const textLayerText = await screen.findByText("drag selected phrase");
     mockRangeRect({ left: 64, top: 92, width: 145, height: 16 });
-    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 72, clientY: 96 }] });
-    fireEvent.touchMove(textLayerText, { touches: [{ clientX: 72, clientY: 132 }] });
+    fireEvent.touchStart(textLayerText, {
+      touches: [{ clientX: 72, clientY: 96 }],
+    });
+    fireEvent.touchMove(textLayerText, {
+      touches: [{ clientX: 72, clientY: 132 }],
+    });
     selectText(textLayerText.firstChild!, 0, "drag selected".length);
     document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
     document.dispatchEvent(new Event("touchend", { bubbles: true }));
 
-    await waitFor(() => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "drag selected" })));
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "drag selected" }),
+      ),
+    );
   });
 
   it("keeps touch DOM selections alive after reporting so Android handles can extend them", async () => {
@@ -362,7 +481,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 600, height: 800 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "short selection becomes longer", width: 210, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+        items: [
+          {
+            str: "short selection becomes longer",
+            width: 210,
+            height: 14,
+            transform: [1, 0, 0, 1, 120, 680],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -378,21 +504,35 @@ describe("PdfJsPage", () => {
       />,
     );
 
-    const textLayerText = await screen.findByText("short selection becomes longer");
+    const textLayerText = await screen.findByText(
+      "short selection becomes longer",
+    );
     mockRangeRect({ left: 68, top: 92, width: 180, height: 16 });
-    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 76, clientY: 98 }] });
+    fireEvent.touchStart(textLayerText, {
+      touches: [{ clientX: 76, clientY: 98 }],
+    });
     selectText(textLayerText.firstChild!, 0, "short".length);
     document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
     document.dispatchEvent(new Event("touchend", { bubbles: true }));
 
-    await waitFor(() => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "short" })));
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "short" }),
+      ),
+    );
     expect(window.getSelection()?.toString()).toBe("short");
 
-    selectText(textLayerText.firstChild!, 0, "short selection becomes longer".length);
+    selectText(
+      textLayerText.firstChild!,
+      0,
+      "short selection becomes longer".length,
+    );
     document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
 
     await waitFor(() =>
-      expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "short selection becomes longer" })),
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "short selection becomes longer" }),
+      ),
     );
   });
 
@@ -409,7 +549,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 600, height: 800 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "missing touchend selection", width: 180, height: 14, transform: [1, 0, 0, 1, 120, 680] }],
+        items: [
+          {
+            str: "missing touchend selection",
+            width: 180,
+            height: 14,
+            transform: [1, 0, 0, 1, 120, 680],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -427,13 +574,17 @@ describe("PdfJsPage", () => {
 
     const textLayerText = await screen.findByText("missing touchend selection");
     mockRangeRect({ left: 70, top: 96, width: 160, height: 16 });
-    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 78, clientY: 100 }] });
+    fireEvent.touchStart(textLayerText, {
+      touches: [{ clientX: 78, clientY: 100 }],
+    });
     selectText(textLayerText.firstChild!, 0, "missing".length);
     document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
     document.dispatchEvent(new Event("pointerup", { bubbles: true }));
 
-    await waitFor(
-      () => expect(onTextSelection).toHaveBeenCalledWith(expect.objectContaining({ text: "missing" })),
+    await waitFor(() =>
+      expect(onTextSelection).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "missing" }),
+      ),
     );
   });
 
@@ -447,7 +598,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 400 })),
       render: renderMock,
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "sharp text", width: 100, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "sharp text",
+            width: 100,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -516,8 +674,14 @@ describe("PdfJsPage", () => {
 
     expect(textLayer).toHaveClass("lumora-pdf-text-layer");
     expect(textLayer).not.toHaveClass("text-transparent");
-    expect(screen.getByText("A very long text item across the page")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "A very long text item across the page" })).toBeNull();
+    expect(
+      screen.getByText("A very long text item across the page"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "A very long text item across the page",
+      }),
+    ).toBeNull();
     expect(getClassText(overlay)).toContain("pointer-events-none");
     expect(getClassText(overlay)).not.toContain("hover:");
   });
@@ -528,7 +692,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: renderMock,
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "stable text", width: 100, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "stable text",
+            width: 100,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -569,7 +740,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "edge text", width: 90, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "edge text",
+            width: 90,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -596,7 +774,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "language learning can happen quickly", width: 220, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "language learning can happen quickly",
+            width: 220,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -613,17 +798,33 @@ describe("PdfJsPage", () => {
 
     await screen.findByText("language learning can happen quickly");
 
-    expect(document.querySelector('[data-pdf-highlight-text="happen"][data-study-highlight="true"]')).toBeNull();
+    expect(
+      document.querySelector(
+        '[data-pdf-highlight-text="happen"][data-study-highlight="true"]',
+      ),
+    ).toBeNull();
   });
 
   it("skips study-highlight geometry when the study-word set is empty", async () => {
-    const getClientRects = mockRangeRect({ left: 30, top: 20, width: 80, height: 14 });
+    const getClientRects = mockRangeRect({
+      left: 30,
+      top: 20,
+      width: 80,
+      height: 14,
+    });
     const onRenderSuccess = vi.fn();
     const page = {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "no automatic highlights", width: 180, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "no automatic highlights",
+            width: 180,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
 
@@ -640,17 +841,31 @@ describe("PdfJsPage", () => {
 
     await waitFor(() => expect(onRenderSuccess).toHaveBeenCalled());
     expect(getClientRects).not.toHaveBeenCalled();
-    expect(document.querySelectorAll("[data-pdf-highlight-text]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-pdf-highlight-text]")).toHaveLength(
+      0,
+    );
   });
 
   it("measures and renders only words that actually need a study highlight", async () => {
-    const getClientRects = mockRangeRect({ left: 30, top: 20, width: 80, height: 14 });
+    const getClientRects = mockRangeRect({
+      left: 30,
+      top: 20,
+      width: 80,
+      height: 14,
+    });
     const onRenderSuccess = vi.fn();
     const page = {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "language learning happens quickly", width: 220, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "language learning happens quickly",
+            width: 220,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
 
@@ -667,7 +882,9 @@ describe("PdfJsPage", () => {
 
     await waitFor(() => expect(onRenderSuccess).toHaveBeenCalled());
     expect(getClientRects).toHaveBeenCalledTimes(1);
-    expect(document.querySelectorAll("[data-pdf-highlight-text]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-pdf-highlight-text]")).toHaveLength(
+      1,
+    );
     expect(
       document.querySelector('[data-pdf-highlight-text="happens"]'),
     ).toHaveAttribute("data-study-highlight", "true");
@@ -718,7 +935,10 @@ describe("PdfJsPage", () => {
     fireEvent.mouseUp(textLayerText);
 
     expect(onTextSelection).toHaveBeenCalledWith(
-      expect.objectContaining({ text: "byte pair encoding", context: "byte pair encoding" }),
+      expect.objectContaining({
+        text: "byte pair encoding",
+        context: "byte pair encoding",
+      }),
     );
   });
 
@@ -727,7 +947,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "pos embeddings is usually", width: 180, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "pos embeddings is usually",
+            width: 180,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -750,12 +977,23 @@ describe("PdfJsPage", () => {
       { left: 145, top: 20, width: 7, height: 16 },
       { left: 150, top: 18, width: 60, height: 18 },
     ]);
-    selectText(textLayerText.firstChild!, 0, "pos embeddings is usually".length);
+    selectText(
+      textLayerText.firstChild!,
+      0,
+      "pos embeddings is usually".length,
+    );
     fireEvent.mouseUp(textLayerText);
 
     expect(onTextSelection).toHaveBeenCalledWith(
       expect.objectContaining({
-        rects: [expect.objectContaining({ left: 30, top: 18, width: 180, height: 18 })],
+        rects: [
+          expect.objectContaining({
+            left: 30,
+            top: 18,
+            width: 180,
+            height: 18,
+          }),
+        ],
       }),
     );
   });
@@ -765,7 +1003,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "byte pair encoding", width: 180, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "byte pair encoding",
+            width: 180,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -792,7 +1037,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "boundary text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "boundary text",
+            width: 120,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -823,7 +1075,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "highlighted text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "highlighted text",
+            width: 120,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -870,7 +1129,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "active selection text", width: 140, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "active selection text",
+            width: 140,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -894,7 +1160,9 @@ describe("PdfJsPage", () => {
     );
 
     await screen.findByText("active selection text");
-    const activeSelection = document.querySelector('[data-active-pdf-selection="true"]');
+    const activeSelection = document.querySelector(
+      '[data-active-pdf-selection="true"]',
+    );
     expect(activeSelection).not.toBeNull();
     expect(activeSelection).toHaveAttribute("x", "42");
     expect(activeSelection).toHaveAttribute("y", "55");
@@ -907,7 +1175,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "scroll text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "scroll text",
+            width: 120,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };
@@ -927,9 +1202,15 @@ describe("PdfJsPage", () => {
     mockRangeRect({ left: 40, top: 50, width: 80, height: 14 });
     selectText(textLayerText.firstChild!, 0, "scroll".length);
 
-    fireEvent.touchStart(textLayerText, { touches: [{ clientX: 24, clientY: 30 }] });
-    fireEvent.touchMove(textLayerText, { touches: [{ clientX: 24, clientY: 58 }] });
-    fireEvent.touchEnd(textLayerText, { changedTouches: [{ clientX: 24, clientY: 58 }] });
+    fireEvent.touchStart(textLayerText, {
+      touches: [{ clientX: 24, clientY: 30 }],
+    });
+    fireEvent.touchMove(textLayerText, {
+      touches: [{ clientX: 24, clientY: 58 }],
+    });
+    fireEvent.touchEnd(textLayerText, {
+      changedTouches: [{ clientX: 24, clientY: 58 }],
+    });
 
     await new Promise((resolve) => window.setTimeout(resolve, 80));
     expect(onTextSelection).not.toHaveBeenCalled();
@@ -940,7 +1221,14 @@ describe("PdfJsPage", () => {
       getViewport: vi.fn(() => ({ width: 300, height: 100 })),
       render: vi.fn(() => ({ promise: Promise.resolve() })),
       getTextContent: vi.fn().mockResolvedValue({
-        items: [{ str: "selectable text", width: 120, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+        items: [
+          {
+            str: "selectable text",
+            width: 120,
+            height: 14,
+            transform: [1, 0, 0, 1, 30, 70],
+          },
+        ],
       }),
     };
     const documentProxy = { getPage: vi.fn().mockResolvedValue(page) };

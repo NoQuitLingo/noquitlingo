@@ -5,6 +5,9 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
 
+export const PDFJS_MAX_IMAGE_PIXELS = 20_000_000;
+export const PDFJS_CANVAS_MAX_AREA_BYTES = 80_000_000;
+
 type PromiseWithResolvers<T> = {
   promise: Promise<T>;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -238,7 +241,12 @@ export const loadPdfDocument = async (
   if (options.signal?.aborted) throw createAbortError();
 
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-  const loadingTask = pdfjsLib.getDocument({ url, httpHeaders });
+  const loadingTask = pdfjsLib.getDocument({
+    url,
+    httpHeaders,
+    maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
+    canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
+  });
   const abortLoadingTask = () => {
     void loadingTask.destroy();
   };

@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
+import {
+  PDFJS_CANVAS_MAX_AREA_BYTES,
+  PDFJS_MAX_IMAGE_PIXELS,
+  destroyPdfDocument,
+  loadPdfDocument,
+} from "./pdfDocumentLoader";
 
 const authMocks = vi.hoisted(() => ({
   getAccessToken: vi.fn(),
 }));
 
 const mediaUrlMocks = vi.hoisted(() => ({
-  buildContentAssetUrl: vi.fn((sourceId: string, assetPath: string) =>
-    `/asset/${encodeURIComponent(sourceId)}/${encodeURIComponent(assetPath)}`,
+  buildContentAssetUrl: vi.fn(
+    (sourceId: string, assetPath: string) =>
+      `/asset/${encodeURIComponent(sourceId)}/${encodeURIComponent(assetPath)}`,
   ),
 }));
 
@@ -32,9 +38,13 @@ describe("loadPdfDocument", () => {
   it("loads the document asset through PDF.js with the active access token", async () => {
     const pdfDocument = { numPages: 3 };
     authMocks.getAccessToken.mockResolvedValue("token-123");
-    pdfjsMocks.getDocument.mockReturnValue({ promise: Promise.resolve(pdfDocument) });
+    pdfjsMocks.getDocument.mockReturnValue({
+      promise: Promise.resolve(pdfDocument),
+    });
 
-    await expect(loadPdfDocument("pdf:item:0", "document")).resolves.toBe(pdfDocument);
+    await expect(loadPdfDocument("pdf:item:0", "document")).resolves.toBe(
+      pdfDocument,
+    );
 
     expect(mediaUrlMocks.buildContentAssetUrl).toHaveBeenCalledWith(
       "pdf:item:0",
@@ -43,6 +53,8 @@ describe("loadPdfDocument", () => {
     expect(pdfjsMocks.getDocument).toHaveBeenCalledWith({
       url: "/asset/pdf%3Aitem%3A0/document",
       httpHeaders: { Authorization: "Bearer token-123" },
+      maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
+      canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });
   });
 
