@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Modal } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import {
   LoginSurface,
@@ -9,9 +10,27 @@ import {
 } from "./LoginSurface";
 
 jest.mock("lucide-react-native", () => ({
+  ArrowRight: "ArrowRight",
+  Check: "Check",
+  ChevronLeft: "ChevronLeft",
+  Eye: "Eye",
+  EyeOff: "EyeOff",
   Settings2: "Settings2",
   X: "X",
 }));
+
+const initialSafeAreaMetrics = {
+  frame: { height: 844, width: 390, x: 0, y: 0 },
+  insets: { bottom: 24, left: 0, right: 0, top: 24 },
+};
+
+function renderLoginSurface(element: React.ReactElement) {
+  return render(
+    <SafeAreaProvider initialMetrics={initialSafeAreaMetrics}>
+      {element}
+    </SafeAreaProvider>,
+  );
+}
 
 const baseState: LoginSurfaceState = {
   activeSavedAccountId: null,
@@ -24,6 +43,7 @@ const baseState: LoginSurfaceState = {
   loading: false,
   mode: "normal",
   password: "password",
+  reviewOptionsForError: false,
   savedAccounts: [],
   savedAccountError: null,
   switchingAccountId: null,
@@ -45,24 +65,26 @@ function createActions(): jest.Mocked<LoginSurfaceActions> {
 }
 
 describe("LoginSurface", () => {
-  it("keeps branding and advanced controls out of the top login content", () => {
+  it("renders a compact login shell without legacy branding or diagnostics", () => {
     const actions = createActions();
 
-    render(<LoginSurface actions={actions} state={baseState} />);
+    renderLoginSurface(<LoginSurface actions={actions} state={baseState} />);
 
     expect(screen.queryByText("LumoraLingo")).toBeNull();
-    expect(screen.getByText("LumoraLingo English Platform")).toBeTruthy();
-    expect(screen.queryByText("Advanced sign-in options")).toBeNull();
-    expect(screen.queryByText("Connection Mode")).toBeNull();
+    expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
+    expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
+    expect(screen.getByText("Sign-in options")).toBeTruthy();
+    expect(screen.queryByText("Server")).toBeNull();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Open advanced sign-in options"));
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 
   it("keeps account and backend actions inside the advanced modal", () => {
     const actions = createActions();
 
-    const rendered = render(
+    const rendered = renderLoginSurface(
       <LoginSurface
         actions={actions}
         state={{
@@ -80,19 +102,128 @@ describe("LoginSurface", () => {
       />,
     );
 
-    expect(screen.getByText("Advanced sign-in options")).toBeTruthy();
+    expect(screen.getAllByText("Sign-in options")).toHaveLength(2);
     expect(screen.getByText("Saved session expired.")).toBeTruthy();
-    expect(screen.getByText("Connection Mode")).toBeTruthy();
+    expect(screen.getByText("Server for email sign-in")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Use reader@example.com"));
+    fireEvent.press(screen.getByLabelText(/Use reader@example.com/));
     expect(actions.useSavedAccount).toHaveBeenCalledWith("reader");
 
-    fireEvent.press(screen.getByRole("radio", { name: "Custom" }));
+    fireEvent.press(screen.getByRole("radio", { name: "Self-hosted server" }));
+    expect(actions.selectBackendMode).not.toHaveBeenCalled();
+    fireEvent.changeText(
+      screen.getByLabelText("Server URL"),
+      "https://learn.example.com",
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Save server" }));
     expect(actions.selectBackendMode).toHaveBeenCalledWith(true);
+    expect(actions.changeBackendBaseUrl).toHaveBeenCalledWith(
+      "https://learn.example.com",
+    );
 
-    fireEvent.press(screen.getByLabelText("Close advanced sign-in options"));
+    fireEvent.press(screen.getByLabelText("Close sign-in options"));
     fireEvent.press(screen.getByTestId("advanced-sign-in-backdrop"));
     rendered.UNSAFE_getByType(Modal).props.onRequestClose();
-    expect(actions.closeAdvanced).toHaveBeenCalledTimes(3);
+    expect(actions.closeAdvanced).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps add-account navigation in a dedicated back action", () => {
+    const actions = createActions();
+
+    renderLoginSurface(
+      <LoginSurface
+        actions={actions}
+        state={{ ...baseState, mode: "add-account" }}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Back to account manager"));
+    expect(actions.openAccountManager).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Back to account manager")).toBeNull();
+  });
+
+  it("explains missing credentials when the user submits an empty form", () => {
+    const actions = createActions();
+
+    renderLoginSurface(
+      <LoginSurface
+        actions={actions}
+        state={{ ...baseState, email: "", password: "" }}
+      />,
+    );
+
+    const submitButton = screen.getByRole("button", { name: "Sign in" });
+    expect(submitButton).not.toBeDisabled();
+    fireEvent.press(submitButton);
+    expect(actions.submit).not.toHaveBeenCalled();
+    expect(screen.getByText("Enter your email.")).toBeTruthy();
+    expect(screen.getByText("Enter your password.")).toBeTruthy();
+  });
+
+  it("lets the user reveal and hide the password", () => {
+    const actions = createActions();
+
+    renderLoginSurface(<LoginSurface actions={actions} state={baseState} />);
+
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+    fireEvent.press(screen.getByLabelText("Show password"));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
+    fireEvent.press(screen.getByLabelText("Hide password"));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+  });
+
+  it("offers sign-in options next to a recoverable connection error", () => {
+    const actions = createActions();
+
+    renderLoginSurface(
+      <LoginSurface
+        actions={actions}
+        state={{
+          ...baseState,
+          error: "Unable to sign in. Check your connection and try again.",
+          reviewOptionsForError: true,
+        }}
+      />,
+    );
+
+    fireEvent.press(
+      screen.getByRole("button", { name: "Review sign-in options" }),
+    );
+    expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a server path instead of silently stripping it", () => {
+    const actions = createActions();
+
+    renderLoginSurface(
+      <LoginSurface
+        actions={actions}
+        state={{ ...baseState, advancedOpen: true }}
+      />,
+    );
+
+    fireEvent.press(screen.getByRole("radio", { name: "Self-hosted server" }));
+    const serverUrlInput = screen.getByLabelText("Server URL");
+    fireEvent(serverUrlInput, "focus");
+    fireEvent(serverUrlInput, "blur");
+    expect(
+      screen.getByText("Enter the URL for your self-hosted server."),
+    ).toBeTruthy();
+
+    fireEvent.changeText(serverUrlInput, "https://learn.example.com/api");
+    expect(
+      screen.queryByText(
+        "Enter an origin such as https://learn.example.com — without /api.",
+      ),
+    ).toBeNull();
+    fireEvent(serverUrlInput, "blur");
+    expect(
+      screen.getByText(
+        "Enter an origin such as https://learn.example.com — without /api.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save server" })).toBeDisabled();
+    expect(actions.selectBackendMode).not.toHaveBeenCalled();
+    expect(actions.changeBackendBaseUrl).not.toHaveBeenCalled();
   });
 });

@@ -46,6 +46,7 @@ const baseState: LoginSurfaceState = {
   loading: false,
   mode: "normal",
   password: "storybook-password",
+  reviewOptionsForError: false,
   savedAccounts: [],
   savedAccountError: null,
   switchingAccountId: null,

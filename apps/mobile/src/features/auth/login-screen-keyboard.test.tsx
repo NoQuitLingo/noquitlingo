@@ -14,6 +14,10 @@ vi.mock("react-native", async () => {
   };
 
   return {
+    AccessibilityInfo: {
+      announceForAccessibility: vi.fn(),
+      announceForAccessibilityWithOptions: vi.fn(),
+    },
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     KeyboardAvoidingView: createHostComponent("KeyboardAvoidingView"),
     Modal: React.forwardRef<any, any>((props, ref) =>
@@ -30,6 +34,10 @@ vi.mock("react-native", async () => {
     ScrollView: createHostComponent("ScrollView"),
     StyleSheet: {
       create: (styles: unknown) => styles,
+      flatten: (style: unknown) =>
+        Array.isArray(style)
+          ? Object.assign({}, ...style.filter(Boolean))
+          : style,
     },
     Switch: createHostComponent("Switch"),
     Text: createHostComponent("Text"),
@@ -46,6 +54,7 @@ vi.mock("react-native-safe-area-context", async () => {
     SafeAreaView: React.forwardRef<any, any>((props, ref) =>
       React.createElement("SafeAreaView", { ...props, ref }, props.children),
     ),
+    useSafeAreaInsets: () => ({ bottom: 0, left: 0, right: 0, top: 0 }),
   };
 });
 
@@ -59,12 +68,24 @@ vi.mock("expo-router", () => ({
 }));
 
 vi.mock("lucide-react-native", () => ({
+  ArrowRight: () => null,
+  Check: () => null,
+  ChevronLeft: () => null,
+  Eye: () => null,
+  EyeOff: () => null,
   Settings2: () => null,
   X: () => null,
 }));
 
+vi.mock("expo-status-bar", () => ({
+  StatusBar: () => null,
+}));
+
 vi.mock("@lumoralingo/shared", () => ({
-  normalizeBackendOrigin: (value: string) => value,
+  validateBackendOriginInput: (value: string) => ({
+    ok: true as const,
+    origin: value,
+  }),
 }));
 
 vi.mock("@lumoralingo/store", () => {
@@ -113,26 +134,46 @@ describe("LoginScreen keyboard handling", () => {
     expect(keyboardAvoider.props.behavior).toBe("padding");
 
     const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
-    expect(scrollView.props.contentInsetAdjustmentBehavior).toBe("automatic");
-    expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
-    expect(scrollView.props.contentContainerStyle).toMatchObject({
-      flexGrow: 1,
-      justifyContent: "center",
+    expect(scrollView.props.contentInsetAdjustmentBehavior).toBe("never");
+    expect(scrollView.props.contentInset).toEqual({
+      bottom: 0,
+      left: 0,
+      right: 0,
+      top: 0,
     });
+    expect(scrollView.props.scrollIndicatorInsets).toEqual({
+      bottom: 0,
+      left: 0,
+      right: 0,
+      top: 0,
+    });
+    expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
+    expect(scrollView.props.contentContainerStyle).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          flexGrow: 1,
+          justifyContent: "flex-start",
+        }),
+      ]),
+    );
   });
 
   it("keeps advanced settings in a separate keyboard-aware modal", async () => {
     const { LoginScreen } = await import("../../../app/auth/login");
 
     const screen = render(<LoginScreen />);
-    fireEvent.press(screen.getByLabelText("Open advanced sign-in options"));
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 
     const scrollViews = screen.UNSAFE_getAllByType("ScrollView" as any);
     expect(scrollViews).toHaveLength(2);
-    expect(scrollViews[0].props.contentContainerStyle).toMatchObject({
-      flexGrow: 1,
-      justifyContent: "center",
-    });
+    expect(scrollViews[0].props.contentContainerStyle).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          flexGrow: 1,
+          justifyContent: "flex-start",
+        }),
+      ]),
+    );
     expect(scrollViews[1].props.keyboardShouldPersistTaps).toBe("handled");
   });
 });

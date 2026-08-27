@@ -3,7 +3,7 @@ appId: com.lumoralingo.practice
 - clearState
 - openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - extendedWaitUntil:
-    visible: "Continue|Close|Welcome Back|Sign In|LumoraLingo"
+    visible: "Continue|Close|Welcome back|Sign in|LumoraLingo"
     timeout: 30000
 - tapOn:
     text: "Continue"
@@ -15,7 +15,7 @@ appId: com.lumoralingo.practice
     text: "Close"
     optional: true
 - extendedWaitUntil:
-    visible: "Welcome Back|Sign In|Connection Settings"
+    visible: "Welcome back|Sign in|Sign-in options"
     timeout: 30000
 
 - openLink: "lumoralingo://auth/register"
@@ -34,5 +34,5 @@ appId: com.lumoralingo.practice
     text: "CONFIRM PASSWORD \\*"
 - openLink: "lumoralingo://auth/login"
 - extendedWaitUntil:
-    visible: "Welcome Back|Sign In|Connection Settings"
+    visible: "Welcome back|Sign in|Sign-in options"
     timeout: 30000

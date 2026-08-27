@@ -24,7 +24,7 @@ appId: com.lumoralingo.practice
     optional: true
 - openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
 - extendedWaitUntil:
-    visible: "Add Account|Welcome Back"
+    visible: "Welcome|Welcome back"
     timeout: 30000
 - extendedWaitUntil:
     visible: "admin@test.com"

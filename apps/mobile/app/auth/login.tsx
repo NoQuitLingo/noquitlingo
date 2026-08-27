@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   type AccountRegistry,
   type LoginAccountAttempt,
-  normalizeBackendOrigin,
+  validateBackendOriginInput,
 } from "@lumoralingo/shared";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 
@@ -34,6 +34,18 @@ const MAESTRO_E2E_CREDENTIALS = {
   password: "111admin@test.com",
 } as const;
 
+class SignInConfigurationError extends Error {}
+
+function isCredentialLoginError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return /invalid (?:email or password|credentials)|incorrect (?:email or password|credentials)|unauthorized/i.test(
+    error.message,
+  );
+}
+
 function isDevRuntime(): boolean {
   return Boolean((globalThis as { __DEV__?: boolean }).__DEV__);
 }
@@ -56,6 +68,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [reviewOptionsForError, setReviewOptionsForError] = useState(false);
   const [savedAccountRegistry, setSavedAccountRegistry] =
     useState<AccountRegistry | null>(null);
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
@@ -124,17 +137,15 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
   const resolveTargetBackendOrigin = async () => {
     if (backendOverrideEnabled) {
-      const trimmed = backendBaseUrl.trim();
-      if (!trimmed) {
-        throw new Error("Enter a backend base URL first.");
-      }
-      try {
-        return normalizeBackendOrigin(trimmed);
-      } catch {
-        throw new Error(
-          "Invalid backend URL. Use an origin like https://your-domain.com",
+      const validation = validateBackendOriginInput(backendBaseUrl);
+      if ("reason" in validation) {
+        throw new SignInConfigurationError(
+          validation.reason === "empty"
+            ? "Enter the URL for your self-hosted server."
+            : "Enter an origin such as https://learn.example.com — without /api.",
         );
       }
+      return validation.origin;
     }
 
     if (!getApiBaseUrl()) {
@@ -143,7 +154,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     const resolved = getApiBaseUrl().trim();
     if (!resolved) {
-      throw new Error("Unable to resolve the default backend.");
+      throw new SignInConfigurationError(
+        "The default sign-in service is unavailable.",
+      );
     }
     return resolved;
   };
@@ -153,6 +166,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     setLoading(true);
     setError(null);
+    setReviewOptionsForError(false);
     setConnectionError(null);
     setSavedAccountError(null);
 
@@ -181,19 +195,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       if (loginAttempt) {
         await rollbackMobileLoginAccountAttempt(loginAttempt);
       }
-      const message =
-        caughtError instanceof Error && caughtError.message
-          ? caughtError.message
-          : "Login failed";
-      if (
-        message.includes("backend") ||
-        message.includes("URL") ||
-        message.includes("origin")
-      ) {
-        setConnectionError(message);
+      if (caughtError instanceof SignInConfigurationError) {
+        setConnectionError(caughtError.message);
         setAdvancedOptionsOpen(true);
+      } else if (isCredentialLoginError(caughtError)) {
+        setError("Email or password is incorrect.");
       } else {
-        setError(message);
+        setError("Unable to sign in. Check your connection and try again.");
+        setReviewOptionsForError(true);
       }
     } finally {
       setLoading(false);
@@ -213,12 +222,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       await activateMobileAccountById(accountId);
       await refreshUser();
       router.replace(mobileRoutes.tabHome() as never);
-    } catch (caughtError: unknown) {
+    } catch {
       await refreshSavedAccounts();
       setSavedAccountError(
-        caughtError instanceof Error && caughtError.message
-          ? caughtError.message
-          : "Failed to use saved account",
+        "This saved session could not be used. Sign in again to continue.",
       );
     } finally {
       setSwitchingAccountId(null);
@@ -243,6 +250,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         loading,
         mode: isAddAccountMode ? "add-account" : "normal",
         password,
+        reviewOptionsForError,
         savedAccounts,
         savedAccountError,
         switchingAccountId,
@@ -252,8 +260,16 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setConnectionError(null);
           setBackendBaseUrl(value);
         },
-        changeEmail: setEmail,
-        changePassword: setPassword,
+        changeEmail: (value) => {
+          setEmail(value);
+          setError(null);
+          setReviewOptionsForError(false);
+        },
+        changePassword: (value) => {
+          setPassword(value);
+          setError(null);
+          setReviewOptionsForError(false);
+        },
         closeAdvanced: () => {
           setAdvancedOptionsOpen(false);
           setSavedAccountError(null);

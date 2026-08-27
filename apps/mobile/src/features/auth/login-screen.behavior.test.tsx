@@ -40,7 +40,14 @@ vi.mock("react-native", async () => {
     },
   );
 
-  return { ...reactNative, Modal };
+  return {
+    ...reactNative,
+    AccessibilityInfo: {
+      announceForAccessibility: vi.fn(),
+      announceForAccessibilityWithOptions: vi.fn(),
+    },
+    Modal,
+  };
 });
 
 vi.mock("expo-router", () => ({
@@ -53,12 +60,26 @@ vi.mock("expo-router", () => ({
 }));
 
 vi.mock("lucide-react-native", () => ({
+  ArrowRight: () => null,
+  Check: () => null,
+  ChevronLeft: () => null,
+  Eye: () => null,
+  EyeOff: () => null,
   Settings2: () => null,
   X: () => null,
 }));
 
+vi.mock("expo-status-bar", () => ({
+  StatusBar: () => null,
+}));
+
 vi.mock("@lumoralingo/shared", () => ({
-  normalizeBackendOrigin: (value: string) => value.trim(),
+  validateBackendOriginInput: (value: string) => {
+    const origin = value.trim();
+    return origin
+      ? { ok: true as const, origin }
+      : { ok: false as const, reason: "empty" as const };
+  },
 }));
 
 vi.mock("@lumoralingo/store", () => {
@@ -146,27 +167,25 @@ describe("LoginScreen behavior", () => {
     });
   });
 
-  it("renders the web-aligned login shell and copy", () => {
+  it("renders the compact login shell and copy", () => {
     renderWithProviders(<LoginScreen />);
 
     expect(screen.queryByText("LumoraLingo")).toBeNull();
-    expect(screen.getByText("Welcome Back")).toBeTruthy();
-    expect(
-      screen.getByText("Sign in to continue your linguistic journey."),
-    ).toBeTruthy();
-    expect(screen.getByText("Email Address")).toBeTruthy();
-    expect(screen.getByPlaceholderText("your@email.com")).toBeTruthy();
-    expect(screen.getByLabelText("Open advanced sign-in options")).toBeTruthy();
-    expect(screen.queryByText("Backend")).toBeNull();
-    expect(screen.getByText("LumoraLingo English Platform")).toBeTruthy();
-    expect(screen.getByText(/v2\.0\.0.*SYSTEM_READY/)).toBeTruthy();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByText("Continue where you left off.")).toBeTruthy();
+    expect(screen.getByText("Email")).toBeTruthy();
+    expect(screen.getByPlaceholderText("name@example.com")).toBeTruthy();
+    expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
+    expect(screen.queryByText("Server")).toBeNull();
+    expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
+    expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
   });
 
   it("submits visible credentials and follows the success redirect", async () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
@@ -190,7 +209,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
@@ -232,14 +251,14 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "wrongpass");
     fireEvent.press(screen.getByTestId("login-submit-button"));
 
     await waitFor(() => {
-      expect(screen.getByText("Invalid credentials")).toBeTruthy();
+      expect(screen.getByText("Email or password is incorrect.")).toBeTruthy();
     });
     expect(loginMocks.rollbackMobileLoginAccountAttempt).toHaveBeenCalledWith({
       accountId: "account-1",
@@ -256,7 +275,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
@@ -305,21 +324,19 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     await waitFor(() => {
-      expect(
-        screen.getByLabelText("Open advanced sign-in options"),
-      ).toBeTruthy();
+      expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
     });
-    expect(screen.queryByText("Signed in on this device")).toBeNull();
+    expect(screen.queryByText("Accounts on this device")).toBeNull();
     expect(screen.queryByText("active@test.com")).toBeNull();
     expect(screen.queryByText("reader@test.com")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Open advanced sign-in options"));
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 
-    expect(await screen.findByText("Signed in on this device")).toBeTruthy();
+    expect(await screen.findByText("Accounts on this device")).toBeTruthy();
     expect(await screen.findByText("active@test.com")).toBeTruthy();
     expect(screen.getByText("reader@test.com")).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText("Use reader@test.com"));
+    fireEvent.press(screen.getByLabelText(/Use reader@test.com/));
 
     await waitFor(() => {
       expect(loginMocks.activateMobileAccountById).toHaveBeenCalledWith(
