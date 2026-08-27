@@ -14,6 +14,7 @@ from app.services.aui import aui_streaming_service
 from app.services.aui.aui_input import input_service
 from app.core.db import AsyncSessionLocal
 from app.api.security.websocket_auth import require_websocket_auth
+from app.services.core.observability import fingerprint_text, log_event
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,14 @@ async def aui_websocket_stream(
         return
 
     await websocket.accept()
-    logger.info(f"WebSocket connected: stream_type={stream_type}, user_id={user_id}")
+    log_event(
+        logger,
+        "aui.websocket.connected",
+        fields={
+            "stream_type": stream_type,
+            "user_id_hash": fingerprint_text(str(user_id)),
+        },
+    )
 
     session_id = str(uuid.uuid4())
     params = {}

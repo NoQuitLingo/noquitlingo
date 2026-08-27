@@ -272,6 +272,17 @@ on the target architecture, either natively or through reviewed emulation.
 These are pre-release verification gates. Ordinary internal deployment does not
 run a DIND fresh-install smoke or a duplicate remote dry-run.
 
+## Production Logs
+
+App backend logs are JSON records on stdout and are queried with
+`lumora compose logs`; production does not use or mount `logs/unified.log`.
+Every service uses Docker's `json-file` driver with bounded rotation. Defaults
+are 20 MiB per file and 10 files per container, configurable through
+`CONTAINER_LOG_MAX_SIZE` and `CONTAINER_LOG_MAX_FILES` in `shared/.env`.
+Changing either value requires `lumora compose up` so containers are recreated.
+See `docs/playbooks/log-bridge.md` for request-ID correlation, structured error
+events, and privacy rules.
+
 ## Protected Data
 
 | Data                | Default path                       | Lifecycle rule                                       |

@@ -1,20 +1,17 @@
 import asyncio
+import logging
 import time
 from typing import Any, Optional
 
 from app.config import settings
 from app.services.core.bounded_memory_cache import BoundedMemoryCache
-from app.services.core.log_collector import (
-    LogCategory,
-    LogLevel,
-    LogSource,
-    log_collector,
-)
+from app.services.core.observability import log_event
 
 
 _DEFAULT_MAX_ENTRIES = 2000
 _DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 _VERSION_RETENTION_SECONDS = 24 * 60 * 60
+logger = logging.getLogger(__name__)
 
 
 class CacheService:
@@ -36,11 +33,11 @@ class CacheService:
         self._version_lock = asyncio.Lock()
 
         if self._backend != "memory":
-            log_collector.log(
-                f"Unsupported CACHE_BACKEND '{self._backend}', fallback to memory",
-                level=LogLevel.WARN,
-                category=LogCategory.GENERAL,
-                source=LogSource.BACKEND,
+            log_event(
+                logger,
+                "cache.backend_unsupported",
+                level=logging.WARNING,
+                fields={"configured_backend": self._backend},
             )
             self._backend = "memory"
 
@@ -64,12 +61,11 @@ class CacheService:
             ttl_seconds=max(int(ttl_seconds or self._default_ttl), 1),
         )
         if not result.stored:
-            log_collector.log(
-                "Cache entry rejected because it exceeds the byte budget",
-                level=LogLevel.WARN,
-                category=LogCategory.GENERAL,
-                source=LogSource.BACKEND,
-                data={
+            log_event(
+                logger,
+                "cache.entry_rejected",
+                level=logging.WARNING,
+                fields={
                     "namespace": self._namespace_for_key(key),
                     "entry_bytes": result.size_bytes,
                 },

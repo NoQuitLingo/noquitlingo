@@ -5,9 +5,9 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-from fastapi import HTTPException
 
 from app.api.routers.learning import sentence_study as router
+from app.services.core.observability import ApplicationError
 from app.services.learning.collocation_detection_service import (
     CollocationAdmission,
     CollocationDetectionCoordinator,
@@ -361,11 +361,17 @@ async def test_batch_overload_returns_whole_batch_429_with_retry_after(
 
     monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", detect)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApplicationError) as exc:
         await router.detect_collocations_batch(
             router.DetectCollocationsBatchRequest(sentences=["slow", "busy"]),
             session_factory=_session_factory,
         )
 
     assert exc.value.status_code == 429
+    assert exc.value.code == "COLLOCATION_BUSY"
+    assert exc.value.retryable is True
+    assert exc.value.diagnostic_fields == {
+        "failure_reason": "queue_full",
+        "batch_size": 2,
+    }
     assert exc.value.headers == {"Retry-After": "5"}

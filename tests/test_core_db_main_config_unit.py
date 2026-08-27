@@ -218,12 +218,30 @@ def test_llm_request_body_logging_defaults_off(monkeypatch):
     assert settings.LLM_REQUEST_BODY_LOGGING_ENABLED is False
 
 
+def test_observability_settings_are_normalized_and_validated():
+    settings = Settings(
+        _env_file=None,
+        LOG_FORMAT="JSON",
+        LOG_LEVEL="warning",
+    )
+
+    assert settings.LOG_FORMAT == "json"
+    assert settings.LOG_LEVEL == "WARNING"
+
+    with pytest.raises(ValueError, match="LOG_FORMAT"):
+        Settings(_env_file=None, LOG_FORMAT="xml")
+
+
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     fake_settings = types.SimpleNamespace(
-        SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"
+        SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32",
+        LOG_FORMAT="console",
+        LOG_LEVEL="INFO",
     )
     fake_factory = types.SimpleNamespace(create_app=lambda: object())
-    fake_log_setup = types.SimpleNamespace(setup_logging=lambda: None)
+    fake_observability = types.SimpleNamespace(
+        configure_backend_logging=lambda **_kwargs: None
+    )
 
     run_calls = []
     fake_uvicorn = types.SimpleNamespace(
@@ -245,8 +263,8 @@ def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.core.log_collector",
-        fake_log_setup,
+        "app.services.core.observability",
+        fake_observability,
     )
     monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
     monkeypatch.setitem(sys.modules, "uvicorn.config", fake_uvicorn_config)

@@ -15,9 +15,9 @@ async def _no_stale_podcast_jobs() -> int:
 
 
 def test_is_debug_enabled(monkeypatch):
-    monkeypatch.setenv("DEBUG", "true")
+    monkeypatch.setattr(app_factory.settings, "DEBUG", True)
     assert app_factory._is_debug_enabled() is True
-    monkeypatch.setenv("DEBUG", "FALSE")
+    monkeypatch.setattr(app_factory.settings, "DEBUG", False)
     assert app_factory._is_debug_enabled() is False
 
 
@@ -106,6 +106,7 @@ async def test_reconcile_stale_podcast_transcription_jobs_uses_isolated_session(
 def test_exception_handlers_and_remote_log_route(monkeypatch):
     app = FastAPI()
     app_factory.register_exception_handlers(app)
+    monkeypatch.setattr(app_factory.settings, "DEBUG", True)
     app_factory.register_remote_log_route(app)
 
     @app.get("/http")

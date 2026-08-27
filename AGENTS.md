@@ -180,7 +180,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Comic: ZIP/CBZ, CBR/RAR through a bounded 7-Zip-style backend, and image-page EPUB under `library/comics` are supported; do not add 7z/PDF/MOBI/OCR without dependency and threat-model review. `ComicManifest` is the source of truth, and clients treat page assets as opaque `pages/{index}` paths. See `docs/playbooks/comic-content-protocol.md`.
 - Current Activity Context: running V1 exposes one `ongoing + recent` Consumer read model projected by per-domain owners. `ongoing` retains primary/companion roles; `recent` contains typed Actions and deterministic Patterns, while confirmed Facts stay internal. The Inspector defaults to “正在进行 / 刚刚发生”, and technical roles/types/payloads stay in Advanced diagnostics. Import only from `@lumoralingo/shared/current-activity`; legacy Learning Context/Event/Signal/Activity Behavior paths are removed. See `docs/plans/2026-08-24-current-activity-context-architecture.md`.
 - Analytics: factual learning behavior persists in `user_action_events`; ingestion/query logic stays separate from debug logging, and Web/Mobile persistence boundaries strip learning content, provider/backend messages, and secrets. See `docs/playbooks/analytics-tracking.md`.
-- Log bridge: frontend and backend logs are centralized in `logs/unified.log`; never commit that file. See `docs/playbooks/log-bridge.md`.
+- Observability: production backend logs are structured stdout with request-ID correlation and container rotation. `logs/unified.log` is only the development frontend bridge and is never a backend or production sink; never commit it. See `docs/playbooks/log-bridge.md`.
 
 ## Operational Pitfalls
 

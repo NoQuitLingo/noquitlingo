@@ -2,10 +2,10 @@ from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
 from starlette.datastructures import UploadFile
 
 from app.api.routers.voice_interfaces import voice_lab as router
+from app.services.core.observability import ApplicationError
 
 
 class _Provider:
@@ -31,9 +31,10 @@ async def test_get_config_and_error(monkeypatch):
         "get_voice_lab_service",
         lambda: (_ for _ in ()).throw(RuntimeError("x")),
     )
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApplicationError) as exc:
         await router.get_config()
     assert exc.value.status_code == 500
+    assert exc.value.code == "VOICE_LAB_INTERNAL_ERROR"
 
 
 @pytest.mark.asyncio
@@ -78,12 +79,12 @@ async def test_voice_lab_error_branches(monkeypatch):
     svc = SimpleNamespace(get_provider=lambda provider: _BadProvider())
     monkeypatch.setattr(router, "get_voice_lab_service", lambda: svc)
 
-    with pytest.raises(HTTPException):
+    with pytest.raises(ApplicationError):
         await router.stt_endpoint(
             provider="mock", file=UploadFile(filename="a.wav", file=BytesIO(b"x"))
         )
 
-    with pytest.raises(HTTPException):
+    with pytest.raises(ApplicationError):
         await router.assess_endpoint(
             provider="mock",
             reference_text="x",
@@ -98,5 +99,5 @@ async def test_voice_lab_error_branches(monkeypatch):
         "app.services.core.llm",
         SimpleNamespace(llm_service=SimpleNamespace(chat_complete=boom_chat_complete)),
     )
-    with pytest.raises(HTTPException):
+    with pytest.raises(ApplicationError):
         await router.llm_endpoint(text="x", model=None)

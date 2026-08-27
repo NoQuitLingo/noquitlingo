@@ -1267,10 +1267,37 @@ async def test_collocation_generation_raises_after_two_invalid_payloads():
         create_primary_chat_completion=completion,
     )
 
-    with pytest.raises(ss_mod.CollocationGenerationError):
+    with pytest.raises(ss_mod.CollocationGenerationError) as exc:
         await service.generate_collocations("They end up at home.")
 
     assert completion.await_count == 2
+    assert exc.value.reason == "malformed_output"
+    assert exc.value.diagnostic_fields["attempts"] == 2
+    assert exc.value.diagnostic_fields["model"] == "m"
+    assert exc.value.diagnostic_fields["sentence_hash"]
+    assert exc.value.diagnostic_fields["final_response_chars"] == len("still malformed")
+    assert "still malformed" not in str(exc.value.diagnostic_fields)
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_classifies_provider_timeout_safely():
+    service = ss_mod.SentenceStudyService()
+    service.llm = SimpleNamespace(
+        provider="deepseek",
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=TimeoutError("token=private provider timeout")
+        ),
+    )
+
+    with pytest.raises(ss_mod.CollocationGenerationError) as exc:
+        await service.generate_collocations("They end up at home.")
+
+    assert exc.value.reason == "timeout"
+    assert exc.value.diagnostic_fields["provider"] == "deepseek"
+    assert exc.value.diagnostic_fields["attempts"] == 1
+    assert exc.value.diagnostic_fields["provider_error_type"] == "TimeoutError"
+    assert "private" not in str(exc.value.diagnostic_fields)
 
 
 @pytest.mark.asyncio

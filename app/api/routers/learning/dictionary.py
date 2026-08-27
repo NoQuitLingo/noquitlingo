@@ -6,6 +6,7 @@ from pathlib import Path
 import mimetypes
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.core.llm import llm_service
+from app.services.core.observability import fingerprint_text, log_event
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
@@ -184,7 +185,15 @@ async def get_dict_asset(file_path: str):
 
     if not requested_path.is_relative_to(base_dir):
         # Log this security event?
-        logger.warning(f"Potential path traversal attempt: {file_path}")
+        log_event(
+            logger,
+            "dictionary.path_traversal_rejected",
+            level=logging.WARNING,
+            fields={
+                "file_path_hash": fingerprint_text(file_path),
+                "file_path_chars": len(file_path),
+            },
+        )
         raise HTTPException(status_code=403, detail="Access denied")
 
     # 1. Check disk
@@ -299,9 +308,7 @@ async def list_dictionary_sources() -> DictionarySourceListResponse:
             items=[],
             runtime=DictionaryRuntimeStatus(
                 state="unavailable",
-                issues=[
-                    DictionaryRuntimeIssue(code="dictionary_service_unavailable")
-                ],
+                issues=[DictionaryRuntimeIssue(code="dictionary_service_unavailable")],
             ),
         )
 

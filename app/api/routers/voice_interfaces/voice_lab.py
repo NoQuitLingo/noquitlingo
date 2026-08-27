@@ -1,13 +1,25 @@
-from fastapi import APIRouter, UploadFile, File, Form, WebSocket, HTTPException, Depends
-from app.services.voice.voice_lab import get_voice_lab_service
-from app.core.utils import validate_input
+import logging
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
+
 from app.api.deps.auth import get_current_user_id
 from app.api.security.websocket_auth import require_websocket_auth
-import logging
+from app.core.utils import validate_input
+from app.services.core.observability import ApplicationError, log_event
+from app.services.voice.voice_lab import get_voice_lab_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/voice-lab", tags=["voice-lab"])
+
+
+def _internal_error(operation: str) -> ApplicationError:
+    return ApplicationError(
+        code="VOICE_LAB_INTERNAL_ERROR",
+        status_code=500,
+        safe_message="Internal processing error",
+        diagnostic_fields={"operation": operation},
+    )
 
 
 @router.get("/config")
@@ -16,11 +28,10 @@ async def get_config(user_id: str = Depends(get_current_user_id)):
     _ = user_id
     try:
         return get_voice_lab_service().get_all_configs()
-    except HTTPException:
+    except (ApplicationError, HTTPException):
         raise
-    except Exception as e:
-        logger.error(f"Config Error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal processing error")
+    except Exception as exc:
+        raise _internal_error("config") from exc
 
 
 @router.post("/stt")
@@ -32,16 +43,19 @@ async def stt_endpoint(
     """Transcribe audio file."""
     _ = user_id
     try:
-        logger.info(f"STT Request: {provider}")
+        log_event(
+            logger,
+            "voice_lab.stt.requested",
+            fields={"provider": provider},
+        )
         svc = get_voice_lab_service().get_provider(provider)
         content = await file.read()
         text = await svc.stt(content)
         return {"text": text}
-    except HTTPException:
+    except (ApplicationError, HTTPException):
         raise
-    except Exception as e:
-        logger.error(f"STT Error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal processing error")
+    except Exception as exc:
+        raise _internal_error("stt") from exc
 
 
 @router.post("/assess")
@@ -57,7 +71,11 @@ async def assess_endpoint(
     validate_input(reference_text, field_name="Reference Text")
 
     try:
-        logger.info(f"Assessment Request: {provider}")
+        log_event(
+            logger,
+            "voice_lab.assessment.requested",
+            fields={"provider": provider},
+        )
         svc = get_voice_lab_service().get_provider(provider)
         content = await file.read()
 
@@ -65,11 +83,10 @@ async def assess_endpoint(
 
         result = await svc.assess(content, reference_text)
         return result
-    except HTTPException:
+    except (ApplicationError, HTTPException):
         raise
-    except Exception as e:
-        logger.error(f"Assessment Error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal processing error")
+    except Exception as exc:
+        raise _internal_error("assessment") from exc
 
 
 @router.websocket("/live/{provider}")
@@ -117,7 +134,11 @@ async def llm_endpoint(
     try:
         from app.services.core.llm import llm_service
 
-        logger.info(f"LLM Loop Request: {text[:50]}...")
+        log_event(
+            logger,
+            "voice_lab.llm.requested",
+            fields={"model": model, "text_chars": len(text)},
+        )
 
         # Simple prompt
         messages = [
@@ -130,8 +151,7 @@ async def llm_endpoint(
 
         response = await llm_service.chat_complete(messages, model=model)
         return {"text": response}
-    except HTTPException:
+    except (ApplicationError, HTTPException):
         raise
-    except Exception as e:
-        logger.error(f"LLM Loop Error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal processing error")
+    except Exception as exc:
+        raise _internal_error("llm") from exc

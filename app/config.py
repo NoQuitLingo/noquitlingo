@@ -30,6 +30,30 @@ def _parse_string_list(v):
 
 
 class Settings(BaseSettings):
+    # Observability. Self-host production selects JSON; local development keeps
+    # a readable console adapter unless explicitly overridden.
+    LOG_FORMAT: str = "console"
+    LOG_LEVEL: str = "INFO"
+    DEBUG: bool = False
+
+    @field_validator("LOG_FORMAT", mode="before")
+    @classmethod
+    def validate_log_format(cls, value):
+        normalized = str(value or "console").strip().lower()
+        if normalized not in {"console", "json"}:
+            raise ValueError("LOG_FORMAT must be 'console' or 'json'")
+        return normalized
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def validate_log_level(cls, value):
+        normalized = str(value or "INFO").strip().upper()
+        if normalized not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError(
+                "LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL"
+            )
+        return normalized
+
     # App Paths
     USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""

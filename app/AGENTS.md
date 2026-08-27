@@ -188,6 +188,7 @@ app/
 |   |   |-- cache_service.py
 |   |   |-- llm.py
 |   |   |-- log_collector.py
+|   |   |-- observability.py
 |   |   |-- prompt_manager.py
 |   |   |-- process_isolation.py
 |   |   |-- runtime_diagnostics.py
@@ -429,7 +430,8 @@ app/
 - `app/services/core/bounded_memory_cache.py`: 提供按条目数与估算字节数双重有界的进程内 TTL/LRU 存储。
 - `app/services/core/cache_service.py`: 提供通用进程内缓存、命名空间版本与清理统计。
 - `app/services/core/llm.py`: 封装 LLM 客户端与调用入口。
-- `app/services/core/log_collector.py`: 实现统一日志采集与输出。
+- `app/services/core/log_collector.py`: 仅在开发环境接收并保存前端日志到 `logs/unified.log`。
+- `app/services/core/observability.py`: 提供生产后端结构化 stdout、请求关联、安全诊断字段与稳定应用错误。
 - `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
 - `app/services/core/process_isolation.py`: 在一次性 spawn 子进程中执行 CPU/内存密集型工作并回收 worker。
 - `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。

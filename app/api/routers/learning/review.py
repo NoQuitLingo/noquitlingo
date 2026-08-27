@@ -4,6 +4,8 @@ SentenceReview owns sentence identity, enrollment evidence, and product actions.
 Shared Scheduling is the only owner of due time and FSRS state.
 """
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,12 +35,7 @@ from app.services.content.core.cover_resource_service import (
     build_shelf_cover_resource,
 )
 from app.services.core.cache_service import cache_service
-from app.services.core.log_collector import (
-    LogCategory,
-    LogLevel,
-    LogSource,
-    log_collector,
-)
+from app.services.core.observability import report_exception
 from app.services.core.source_id import get_source_type, parse_epub_source_id
 from app.services.learning import review_command_service
 from app.services.learning.review_projection_service import (
@@ -53,6 +50,7 @@ from app.services.learning.review_scheduling_service import (
 )
 
 router = APIRouter(prefix="/api/review", tags=["review"])
+logger = logging.getLogger(__name__)
 
 
 def _apply_review_queue_availability_filters(statement):
@@ -198,11 +196,12 @@ async def get_review_context(
             chapter_title=bundle.title,
         )
     except Exception as exc:
-        log_collector.log(
-            f"Sentence Review context resolution failed for item={item.id}: {exc}",
-            level=LogLevel.WARN,
-            category=LogCategory.GENERAL,
-            source=LogSource.BACKEND,
+        report_exception(
+            logger,
+            "review.context_resolution.failed",
+            exc,
+            level=logging.WARNING,
+            fields={"review_item_id": item.id},
         )
         return ReviewContextResponse(target_sentence=item.sentence_text)
 

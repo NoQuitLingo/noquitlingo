@@ -9,14 +9,15 @@ from app.api.security.auth_deps import get_current_user
 from app.services.core.auth import create_access_token
 
 
-def _build_app(monkeypatch) -> FastAPI:
+def _build_app(monkeypatch, *, debug: bool) -> FastAPI:
     app = FastAPI()
     app.include_router(verify.router)
-    app_factory.register_remote_log_route(app)
 
+    monkeypatch.setattr(app_factory.settings, "DEBUG", debug)
     monkeypatch.setattr(app_factory.settings, "DEBUG_PUBLIC_HEALTH", False)
     monkeypatch.setattr(app_factory.settings, "DEBUG_PUBLIC_LOG_INGEST", False)
     monkeypatch.setattr(app_factory.settings, "LOG_INGEST_ALLOWED_ORIGINS", [])
+    app_factory.register_remote_log_route(app)
 
     return app
 
@@ -30,8 +31,7 @@ def _sample_log_payload() -> dict:
 
 
 def test_verify_health_requires_auth_in_production(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=False)
     client = TestClient(app)
 
     response = client.get("/api/verify/health")
@@ -40,8 +40,7 @@ def test_verify_health_requires_auth_in_production(monkeypatch):
 
 
 def test_verify_health_can_be_public_in_debug(monkeypatch):
-    monkeypatch.setenv("DEBUG", "true")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=True)
     monkeypatch.setattr(app_factory.settings, "DEBUG_PUBLIC_HEALTH", True)
     app.dependency_overrides[get_current_user] = lambda: None
     client = TestClient(app)
@@ -51,19 +50,17 @@ def test_verify_health_can_be_public_in_debug(monkeypatch):
     assert response.status_code == 200
 
 
-def test_remote_log_requires_auth_or_origin_policy(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+def test_remote_log_route_is_absent_in_production(monkeypatch):
+    app = _build_app(monkeypatch, debug=False)
     client = TestClient(app)
 
     response = client.post("/api/logs", json=_sample_log_payload())
 
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 def test_remote_log_allows_explicit_origin_allowlist(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=True)
     monkeypatch.setattr(
         app_factory.settings,
         "LOG_INGEST_ALLOWED_ORIGINS",
@@ -81,9 +78,14 @@ def test_remote_log_allows_explicit_origin_allowlist(monkeypatch):
     assert response.json()["status"] == "ok"
 
 
+def test_development_log_bridge_is_not_part_of_public_openapi(monkeypatch):
+    app = _build_app(monkeypatch, debug=True)
+
+    assert "/api/logs" not in app.openapi()["paths"]
+
+
 def test_remote_log_allows_loopback_cross_origin_in_local_dev(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=True)
     client = TestClient(app, base_url="http://127.0.0.1:8000")
 
     response = client.post(
@@ -97,8 +99,7 @@ def test_remote_log_allows_loopback_cross_origin_in_local_dev(monkeypatch):
 
 
 def test_remote_log_allows_loopback_without_origin(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=True)
     client = TestClient(
         app,
         base_url="http://127.0.0.1:8000",
@@ -115,8 +116,7 @@ def test_remote_log_allows_loopback_without_origin(monkeypatch):
 
 
 def test_remote_log_allows_ipv4_mapped_loopback_without_origin(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=True)
     client = TestClient(
         app,
         base_url="http://127.0.0.1:8000",
@@ -133,8 +133,7 @@ def test_remote_log_allows_ipv4_mapped_loopback_without_origin(monkeypatch):
 
 
 def test_remote_log_allows_local_origin_when_base_is_unspecified(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=True)
     client = TestClient(app, base_url="http://0.0.0.0:8000")
 
     response = client.post(
@@ -147,14 +146,14 @@ def test_remote_log_allows_local_origin_when_base_is_unspecified(monkeypatch):
     assert response.json()["status"] == "ok"
 
 
-def test_remote_log_allows_authenticated_request(monkeypatch):
-    monkeypatch.setenv("DEBUG", "false")
-
+def test_remote_log_route_stays_absent_for_authenticated_production_request(
+    monkeypatch,
+):
     async def authenticate_token(*_args, **_kwargs):
         return type("AuthenticatedUser", (), {"id": 1})()
 
     monkeypatch.setattr(app_factory, "authenticate_token", authenticate_token)
-    app = _build_app(monkeypatch)
+    app = _build_app(monkeypatch, debug=False)
     client = TestClient(app)
 
     token, _ = create_access_token(
@@ -172,5 +171,4 @@ def test_remote_log_allows_authenticated_request(monkeypatch):
         headers={"authorization": f"Bearer {token}"},
     )
 
-    assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    assert response.status_code == 404

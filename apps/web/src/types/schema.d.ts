@@ -391,8 +391,9 @@ export interface paths {
          * Get Health
          * @description Get system health status for autonomous verification.
          *
-         *     Returns recent errors from both frontend and backend,
-         *     plus system connectivity status.
+         *     Returns the development frontend bridge, a bounded in-memory backend failure
+         *     signal, and system connectivity status. Production backend diagnostics are
+         *     intentionally not read from a local file.
          */
         get: operations["get_health_api_verify_health_get"];
         put?: never;
@@ -4034,23 +4035,6 @@ export interface paths {
          * @description Generate or retrieve cached image.
          */
         post: operations["generate_image_api_generated_images_generate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Receive Remote Log */
-        post: operations["receive_remote_log_api_logs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8579,24 +8563,6 @@ export interface components {
         RefreshTokenRequest: {
             /** Refresh Token */
             refresh_token: string;
-        };
-        /**
-         * RemoteLog
-         * @description Log entry from frontend
-         */
-        RemoteLog: {
-            /** Level */
-            level: string;
-            /** Message */
-            message: string;
-            /** Data */
-            data?: {
-                [key: string]: unknown;
-            } | null;
-            /** Timestamp */
-            timestamp?: string | null;
-            /** Category */
-            category?: string | null;
         };
         /** ReviewContextResponse */
         ReviewContextResponse: {
@@ -17806,39 +17772,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GenerateImageRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    receive_remote_log_api_logs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RemoteLog"];
             };
         };
         responses: {

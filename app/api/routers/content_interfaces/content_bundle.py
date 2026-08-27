@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from email.utils import formatdate
 from pathlib import Path
 from typing import Optional
@@ -34,13 +35,8 @@ from app.services.content_providers.epub_provider import (
     EpubArtifactConsistencyError,
 )
 from app.services.content_providers.pdf.provider import PdfProvider
-from app.services.core.log_collector import (
-    LogCategory,
-    LogLevel,
-    LogSource,
-    log_collector,
-)
 from app.services.core.cache_service import cache_service
+from app.services.core.observability import report_exception
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     parse_epub_source_id,
@@ -48,6 +44,7 @@ from app.services.core.source_id import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _BUNDLE_CORE_SCHEMA_VERSION = 3
 _bundle_core_singleflight_lock = asyncio.Lock()
@@ -335,11 +332,12 @@ async def _trigger_epub_reindex(reason: str) -> None:
 
         await content_index_coordinator.trigger("reading", reason=reason)
     except Exception as exc:
-        log_collector.log(
-            f"EPUB reindex scheduling failed: {exc}",
-            level=LogLevel.WARN,
-            category=LogCategory.GENERAL,
-            source=LogSource.BACKEND,
+        report_exception(
+            logger,
+            "content.epub_reindex_schedule.failed",
+            exc,
+            level=logging.WARNING,
+            fields={"reason": reason},
         )
 
 
@@ -732,11 +730,11 @@ async def get_article_content(
                 )
                 result["highlights"] = highlights
             except Exception as exc:
-                log_collector.log(
-                    f"Highlight identification failed: {exc}",
-                    level=LogLevel.WARN,
-                    category=LogCategory.GENERAL,
-                    source=LogSource.BACKEND,
+                report_exception(
+                    logger,
+                    "content.highlight_identification.failed",
+                    exc,
+                    level=logging.WARNING,
                 )
 
         content_ver = await cache_service.get_version("content", user_id)
@@ -764,14 +762,10 @@ async def get_article_content(
                     overlay_cache_key, overlay_cached, ttl_seconds=30
                 )
             except Exception as exc:
-                import traceback
-
-                traceback.print_exc()
-                log_collector.log(
-                    f"Study highlights fetch failed: {exc}",
-                    level=LogLevel.ERROR,
-                    category=LogCategory.GENERAL,
-                    source=LogSource.BACKEND,
+                report_exception(
+                    logger,
+                    "content.study_highlights_fetch.failed",
+                    exc,
                 )
                 overlay_cached = {
                     "study_highlights": [],
@@ -796,11 +790,11 @@ async def get_article_content(
                 metadata.update(resume_metadata)
                 result["metadata"] = metadata
         except Exception as exc:
-            log_collector.log(
-                f"Reading cursor fetch failed: {exc}",
-                level=LogLevel.WARN,
-                category=LogCategory.GENERAL,
-                source=LogSource.BACKEND,
+            report_exception(
+                logger,
+                "content.reading_cursor_fetch.failed",
+                exc,
+                level=logging.WARNING,
             )
 
         return result

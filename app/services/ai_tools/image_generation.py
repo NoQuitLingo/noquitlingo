@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -10,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.db import AsyncSessionFactory, open_async_session
 from app.models.orm import GeneratedImage
-from app.services.core.log_collector import LogCategory, LogLevel, log_collector
+from app.services.core.observability import report_exception
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,11 +163,10 @@ class ImageGenerationService:
             try:
                 image_bytes = await self._call_zhipu_api(image_prompt)
             except Exception as exc:
-                log_collector.log(
-                    f"Image generation failed: error_type={type(exc).__name__}",
-                    level=LogLevel.ERROR,
-                    category=LogCategory.GENERAL,
-                    source="backend",
+                report_exception(
+                    logger,
+                    "image_generation.provider_request.failed",
+                    exc,
                 )
                 raise
 

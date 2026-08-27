@@ -12,6 +12,25 @@ def test_postgres_compose_enables_query_observability():
     )
 
 
+def test_self_host_rotates_every_container_log_and_uses_structured_app_logs():
+    compose = Path("deploy/self-host/compose.yml").read_text(encoding="utf-8")
+    environment = Path("deploy/self-host/.env.example").read_text(encoding="utf-8")
+
+    assert "driver: json-file" in compose
+    assert 'max-size: "${CONTAINER_LOG_MAX_SIZE:-20m}"' in compose
+    assert 'max-file: "${CONTAINER_LOG_MAX_FILES:-10}"' in compose
+    assert compose.count("logging: *default-logging") == 5
+    assert "/app/logs" not in compose
+    assert 'LOG_FORMAT: "${LOG_FORMAT:-json}"' in compose
+    assert 'LOG_LEVEL: "${LOG_LEVEL:-INFO}"' in compose
+    assert "RELEASE_VERSION: ${RELEASE_VERSION}" in compose
+    assert "DEBUG=false" in environment
+    assert "LOG_FORMAT=json" in environment
+    assert "LOG_LEVEL=INFO" in environment
+    assert "CONTAINER_LOG_MAX_SIZE=20m" in environment
+    assert "CONTAINER_LOG_MAX_FILES=10" in environment
+
+
 def test_lumora_install_creates_pg_stat_statements_extension():
     cli = Path("deploy/self-host/lumora").read_text(encoding="utf-8")
 

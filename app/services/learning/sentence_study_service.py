@@ -12,6 +12,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any, Dict, List, Optional
 from cachetools import TTLCache
 from datetime import timedelta
@@ -27,6 +28,7 @@ from app.models.orm import (
 )
 
 from app.services.core.llm import llm_service
+from app.services.core.observability import fingerprint_text
 from app.services.learning.sentence_study_prompts import (
     SUPPORTED_EXPLAIN_STYLES,
     DEPRECATED_EXPLAIN_STYLES,
@@ -45,8 +47,52 @@ COLLOCATION_CACHE_SCHEMA_VERSION = 2
 COLLOCATION_PROMPT_VERSION = 4
 
 
+class CollocationFailureReason(StrEnum):
+    GENERATION_FAILED = "generation_failed"
+    EMPTY_OUTPUT = "empty_output"
+    MALFORMED_OUTPUT = "malformed_output"
+    UNMATCHED_OUTPUT = "unmatched_output"
+    TIMEOUT = "timeout"
+    RATE_LIMITED = "rate_limited"
+    AUTHENTICATION = "authentication"
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
+    CONNECTION = "connection"
+    REQUEST_FAILED = "request_failed"
+
+    @property
+    def is_output_invalid(self) -> bool:
+        return self in {
+            CollocationFailureReason.EMPTY_OUTPUT,
+            CollocationFailureReason.MALFORMED_OUTPUT,
+            CollocationFailureReason.UNMATCHED_OUTPUT,
+        }
+
+
 class CollocationGenerationError(RuntimeError):
     """The provider did not produce a valid Collocation result."""
+
+    def __init__(
+        self,
+        message: str = "Collocation generation failed",
+        *,
+        reason: CollocationFailureReason | str = (
+            CollocationFailureReason.GENERATION_FAILED
+        ),
+        diagnostic_fields: dict[str, Any] | None = None,
+    ) -> None:
+        self.reason = CollocationFailureReason(reason)
+        self.diagnostic_fields = {
+            "failure_reason": self.reason.value,
+            **dict(diagnostic_fields or {}),
+        }
+        super().__init__(message)
+
+
+@dataclass(frozen=True, slots=True)
+class _CollocationProviderResponse:
+    content: str
+    finish_reason: str | None
+    reasoning_chars: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -1666,25 +1712,55 @@ class SentenceStudyService:
         retry_prompt = COLLOCATION_RETRY_PROMPT.format(
             sentence=english_sentence, word_list=word_list_str
         )
+        attempts = 0
+        provider = str(getattr(self.llm, "provider", "unknown"))
+        model = str(getattr(self.llm, "model_name", "unknown"))
+        sentence_fields = {
+            "sentence_hash": fingerprint_text(sentence),
+            "sentence_chars": len(sentence),
+            "english_word_count": len(english_word_entries),
+            "provider": provider,
+            "model": model,
+            "collocation_prompt_version": COLLOCATION_PROMPT_VERSION,
+            "collocation_schema_version": COLLOCATION_CACHE_SCHEMA_VERSION,
+        }
 
         try:
 
-            async def _request(prompt_text: str, max_tokens: int) -> str:
+            async def _request(
+                prompt_text: str, max_tokens: int
+            ) -> _CollocationProviderResponse:
+                nonlocal attempts
+                attempts += 1
                 response = await self.llm.create_primary_chat_completion(
                     messages=[{"role": "user", "content": prompt_text}],
-                    model=self.llm.model_name,
+                    model=model,
                     max_tokens=max_tokens,
                     temperature=0.0,
                     empty_content_retries=1,
                 )
                 if not getattr(response, "choices", None):
-                    return ""
-                content = getattr(response.choices[0].message, "content", None)
-                return str(content or "").strip()
+                    return _CollocationProviderResponse("", None, 0)
+                choice = response.choices[0]
+                message = getattr(choice, "message", None)
+                content = getattr(message, "content", None)
+                reasoning = getattr(message, "reasoning_content", None)
+                finish_reason = getattr(choice, "finish_reason", None)
+                return _CollocationProviderResponse(
+                    content=str(content or "").strip(),
+                    finish_reason=(
+                        str(finish_reason) if finish_reason is not None else None
+                    ),
+                    reasoning_chars=len(str(reasoning or "")),
+                )
 
             def _decode_and_normalize(
                 content: str,
-            ) -> tuple[Optional[List[Dict[str, Any]]], List[Dict[str, Any]]]:
+            ) -> tuple[
+                Optional[List[Dict[str, Any]]], List[Dict[str, Any]], str | None
+            ]:
+                if not content:
+                    return None, [], "empty_output"
                 collocations = self._parse_compact_collocation_payload(content)
                 if collocations is None:
                     # Transitional compatibility for providers that still return
@@ -1695,35 +1771,87 @@ class SentenceStudyService:
                     if collocations is not None
                     else []
                 )
-                return collocations, normalized
+                if collocations is None:
+                    failure_reason = "malformed_output"
+                elif collocations and not normalized:
+                    failure_reason = "unmatched_output"
+                else:
+                    failure_reason = None
+                return collocations, normalized, failure_reason
 
-            content = await _request(prompt, 160)
-            collocations, normalized = _decode_and_normalize(content)
-            should_retry = collocations is None or (
-                bool(collocations) and not normalized
+            def _response_fields(
+                prefix: str,
+                response: _CollocationProviderResponse,
+                failure_reason: str | None,
+            ) -> dict[str, Any]:
+                return {
+                    f"{prefix}_failure_reason": failure_reason,
+                    f"{prefix}_finish_reason": response.finish_reason,
+                    f"{prefix}_response_chars": len(response.content),
+                    f"{prefix}_response_hash": fingerprint_text(response.content),
+                    f"{prefix}_reasoning_chars": response.reasoning_chars,
+                }
+
+            initial_response = await _request(prompt, 160)
+            collocations, normalized, initial_reason = _decode_and_normalize(
+                initial_response.content
             )
+            should_retry = initial_reason is not None
+            final_response = initial_response
+            final_reason = initial_reason
             if should_retry:
-                retry_content = await _request(retry_prompt, 96)
-                collocations, normalized = _decode_and_normalize(retry_content)
+                final_response = await _request(retry_prompt, 96)
+                collocations, normalized, final_reason = _decode_and_normalize(
+                    final_response.content
+                )
 
-            if collocations is None or (collocations and not normalized):
+            if final_reason is not None:
                 raise CollocationGenerationError(
-                    "Collocation provider returned malformed or unmatched content"
+                    "Collocation provider returned invalid content",
+                    reason=final_reason,
+                    diagnostic_fields={
+                        **sentence_fields,
+                        "attempts": attempts,
+                        **_response_fields("initial", initial_response, initial_reason),
+                        **_response_fields("final", final_response, final_reason),
+                    },
                 )
 
             return normalized
         except asyncio.CancelledError:
             raise
         except CollocationGenerationError:
-            logger.warning("Collocation provider returned malformed content")
             raise
         except Exception as exc:
-            logger.warning(
-                "Collocation provider request failed: error_type=%s",
-                type(exc).__name__,
-            )
+            error_name = type(exc).__name__
+            normalized_name = error_name.lower()
+            status_code = getattr(exc, "status_code", None)
+            if status_code is None:
+                response = getattr(exc, "response", None)
+                status_code = getattr(response, "status_code", None)
+            if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) or (
+                "timeout" in normalized_name
+            ):
+                provider_failure = "timeout"
+            elif status_code == 429:
+                provider_failure = "rate_limited"
+            elif status_code in {401, 403}:
+                provider_failure = "authentication"
+            elif isinstance(status_code, int) and status_code >= 500:
+                provider_failure = "provider_unavailable"
+            elif "connection" in normalized_name:
+                provider_failure = "connection"
+            else:
+                provider_failure = "request_failed"
             raise CollocationGenerationError(
-                "Collocation provider is temporarily unavailable"
+                "Collocation provider request failed",
+                reason=provider_failure,
+                diagnostic_fields={
+                    **sentence_fields,
+                    "attempts": attempts,
+                    "provider_error_type": error_name,
+                    "provider_status_code": status_code,
+                },
             ) from exc
 
     @staticmethod

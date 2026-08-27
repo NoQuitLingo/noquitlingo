@@ -8,6 +8,7 @@ from typing import Optional, List
 from pydantic import BaseModel, Field
 
 from app.services.dictionary.query_service import dictionary_query_service
+from app.services.core.observability import fingerprint_text, report_exception
 from app.models.content.word_example_schemas import (
     WordExampleSet,
     WordEntry,
@@ -202,8 +203,13 @@ Reply with ONLY the number, nothing else."""
             except ValueError:
                 pass
 
-        except Exception:
-            logger.exception("WSD error for '%s'", word)
+        except Exception as exc:
+            report_exception(
+                logger,
+                "content_feeder.wsd.failed",
+                exc,
+                fields={"word_hash": fingerprint_text(word)},
+            )
 
         return 0  # Default to first sense
 

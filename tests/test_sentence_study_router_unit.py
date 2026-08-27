@@ -182,11 +182,13 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_task", original_create_task)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.detect_collocations_batch(
             router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
         )
     assert exc.value.status_code == 503
+    assert exc.value.code == "COLLOCATION_PROVIDER_UNAVAILABLE"
+    assert exc.value.diagnostic_fields["batch_size"] == 2
     assert exc.value.headers == {"Retry-After": "5"}
 
 
@@ -201,12 +203,12 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
         _detect,
     )
 
-    logs = []
+    reports = []
 
-    def _log(message, **kwargs):
-        logs.append((message, kwargs))
+    def _report(logger, event, exc, **kwargs):
+        reports.append((logger, event, exc, kwargs))
 
-    monkeypatch.setattr(router.log_collector, "log", _log)
+    monkeypatch.setattr(router, "report_exception", _report)
 
     import asyncio
 
@@ -230,10 +232,10 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
 
     await created[0]
 
-    assert logs
-    assert "Collocation prefetch failed" in logs[0][0]
-    assert "RuntimeError" in logs[0][0]
-    assert "prefetch boom" not in logs[0][0]
+    assert len(reports) == 1
+    assert reports[0][1] == "collocation.prefetch.failed"
+    assert isinstance(reports[0][2], RuntimeError)
+    assert reports[0][3]["fields"]["sentence_hash"]
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,7 @@ from app import app_factory
 
 def _build_app(monkeypatch, *, debug: str, allowed_origins: list[str], allow_all: bool):
     app = FastAPI()
-    monkeypatch.setenv("DEBUG", debug)
+    monkeypatch.setattr(app_factory.settings, "DEBUG", debug.lower() == "true")
     monkeypatch.setattr(app_factory.settings, "CORS_ALLOW_ALL", allow_all)
     monkeypatch.setattr(app_factory.settings, "CORS_ALLOWED_ORIGINS", allowed_origins)
     app_factory.configure_cors(app)
