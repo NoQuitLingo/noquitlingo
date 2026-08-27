@@ -209,10 +209,19 @@ def patch_pdf_indexing(monkeypatch, calls, entries_by_filename):
             entries.append(entry)
         return f"stable-{item.item_id}", entries
 
+    async def fake_fresh_process_builder(item, filename):
+        return fake_builder(item, filename)
+
     monkeypatch.setattr(
         reading_content_indexer,
         "_build_pdf_unit_index_entries",
         fake_builder,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_build_pdf_manifest_in_fresh_process",
+        fake_fresh_process_builder,
         raising=False,
     )
 

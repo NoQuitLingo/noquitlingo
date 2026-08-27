@@ -324,6 +324,10 @@ class Settings(BaseSettings):
     # high enough for the validated projection, but below host exhaustion.
     CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
     CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
+    # PDF manifest inspection shares the one-shot worker boundary so malformed
+    # files cannot retain PDFium state or monopolize the API process.
+    CONTENT_INDEX_PDF_WORKER_MAX_RSS_BYTES: int = 512 * 1024 * 1024
+    CONTENT_INDEX_PDF_WORKER_TIMEOUT_SECONDS: int = 60
     # Additive read optimization. Missing or invalid sidecars always use the
     # canonical whole-artifact loader; deployments can set false for rollback.
     ENABLE_EPUB_INDEXED_GZIP_READS: bool = True

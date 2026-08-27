@@ -1,9 +1,9 @@
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from typing import Any
 
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import JSON, Text, cast, func, literal, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,6 +76,15 @@ PDF_UNIT_MODEL_VERSION = 2
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
 EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED = "worker_resource_limit"
+
+
+@dataclass(frozen=True)
+class PdfIndexManifestRequest:
+    item_id: str
+    filename: str
+    document_revision: str
+    source_size_bytes: int | None
+    source_mtime_ns: int | None
 
 
 def _retain_epub_artifact_for_grace(artifact_key: str) -> None:
@@ -375,10 +384,10 @@ def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:
     )
 
 
-def _build_pdf_unit_index_entries(
+def _pdf_index_manifest_request(
     item: SourceItem,
     filename: str,
-) -> tuple[str, list[dict[str, Any]]]:
+) -> PdfIndexManifestRequest:
     document_revision = str(item.checksum or "").strip().lower()
     digest = document_revision.removeprefix("sha256:")
     if (
@@ -387,18 +396,29 @@ def _build_pdf_unit_index_entries(
         or any(char not in "0123456789abcdef" for char in digest)
     ):
         raise RuntimeError("PDF indexing requires a SHA-256 document revision")
-    item_detail = _detail_dict(item)
-    source_mtime_ns = item_detail.get("source_mtime_ns")
-    provider = PdfProvider()
-    units_payload = provider.get_units(
-        filename,
+    source_mtime_ns = _detail_dict(item).get("source_mtime_ns")
+    return PdfIndexManifestRequest(
         item_id=item.item_id,
-        expected_source_size_bytes=(
+        filename=filename,
+        document_revision=document_revision,
+        source_size_bytes=(
             int(item.size_bytes) if item.size_bytes is not None else None
         ),
-        expected_source_mtime_ns=(
+        source_mtime_ns=(
             int(source_mtime_ns) if isinstance(source_mtime_ns, int) else None
         ),
+    )
+
+
+def _build_pdf_unit_index_entries_from_request(
+    request: PdfIndexManifestRequest,
+) -> tuple[str, list[dict[str, Any]]]:
+    provider = PdfProvider()
+    units_payload = provider.get_units(
+        request.filename,
+        item_id=request.item_id,
+        expected_source_size_bytes=request.source_size_bytes,
+        expected_source_mtime_ns=request.source_mtime_ns,
     )
     entries: list[dict[str, Any]] = []
     for unit in units_payload.get("units") or []:
@@ -414,24 +434,46 @@ def _build_pdf_unit_index_entries(
                 "content_profile": unit.get("content_profile") or "fixed_layout",
                 "capabilities_json": dict(unit.get("capabilities") or {}),
                 "detail_json": {
-                    "filename": filename,
+                    "filename": request.filename,
                     "page_count": int(unit.get("progress_total") or 0),
                     "pdf_unit_model_version": PDF_UNIT_MODEL_VERSION,
-                    "document_revision": document_revision,
+                    "document_revision": request.document_revision,
                     **(
-                        {"source_size_bytes": int(item.size_bytes)}
-                        if item.size_bytes is not None
+                        {"source_size_bytes": request.source_size_bytes}
+                        if request.source_size_bytes is not None
                         else {}
                     ),
                     **(
-                        {"source_mtime_ns": int(source_mtime_ns)}
-                        if isinstance(source_mtime_ns, int)
+                        {"source_mtime_ns": request.source_mtime_ns}
+                        if request.source_mtime_ns is not None
                         else {}
                     ),
                 },
             }
         )
-    return item.item_id, entries
+    return request.item_id, entries
+
+
+def _build_pdf_unit_index_entries(
+    item: SourceItem,
+    filename: str,
+) -> tuple[str, list[dict[str, Any]]]:
+    return _build_pdf_unit_index_entries_from_request(
+        _pdf_index_manifest_request(item, filename)
+    )
+
+
+async def _build_pdf_manifest_in_fresh_process(
+    item: SourceItem,
+    filename: str,
+) -> tuple[str, list[dict[str, Any]]]:
+    request = _pdf_index_manifest_request(item, filename)
+    return await run_in_fresh_process(
+        _build_pdf_unit_index_entries_from_request,
+        request,
+        timeout_seconds=settings.CONTENT_INDEX_PDF_WORKER_TIMEOUT_SECONDS,
+        max_rss_bytes=settings.CONTENT_INDEX_PDF_WORKER_MAX_RSS_BYTES,
+    )
 
 
 def _without_repeated_epub_parse_report(entry: dict[str, Any]) -> dict[str, Any]:
@@ -968,8 +1010,9 @@ async def index_reading_content(
                     item.title,
                     filename,
                 )
-                book_id, entries = await run_in_threadpool(
-                    _build_pdf_unit_index_entries, item, filename
+                book_id, entries = await _build_pdf_manifest_in_fresh_process(
+                    item,
+                    filename,
                 )
             else:
                 logger.info(
