@@ -6,7 +6,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
+import {
+  Check,
+  Highlighter,
+  Loader2,
+  ScanText,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useParams } from "react-router-dom";
 import { visualActivity } from "@lumoralingo/shared/current-activity";
 
@@ -18,6 +26,7 @@ import {
   type PdfBundle,
   type PdfTextPage,
 } from "../../api/pdf";
+import type { ContentOcrRegion } from "../../api/comic";
 import {
   createContentAnnotation,
   deleteContentAnnotation,
@@ -50,7 +59,10 @@ import {
   postPdfReaderMessage,
   type NativeToPdfReaderMessage,
 } from "./mobilePdfBridge";
+import { PdfOcrTextLayer } from "./PdfOcrTextLayer";
+import { classifyPdfReaderError } from "./pdfReaderErrors";
 import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
+import { usePdfPageOcr } from "./usePdfPageOcr";
 import { pdfActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
@@ -114,6 +126,7 @@ export default function MobilePdfReaderView() {
     number | null
   >(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [authRetryGeneration, setAuthRetryGeneration] = useState(0);
   const [renderedPageIndexes, setRenderedPageIndexes] = useState<Set<number>>(
     () => new Set(),
   );
@@ -147,6 +160,8 @@ export default function MobilePdfReaderView() {
       activeBundle.metadata?.page_count ||
       0
     : 0;
+  const currentOcrPageIndex = clampPageIndex(pageIndex, pageCount);
+  const ocrCapability = activeBundle?.metadata?.capabilities?.ocr;
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
     [pageCount],
@@ -171,6 +186,46 @@ export default function MobilePdfReaderView() {
     if (!viewportWidth || !basePageWidth) return 1;
     return Math.min(Math.max((viewportWidth - 24) / basePageWidth, 0.35), 1.5);
   }, [basePageWidth, viewportWidth]);
+
+  const reportPdfReaderError = useCallback(
+    (
+      nextError: unknown,
+      options: {
+        operation: Parameters<typeof classifyPdfReaderError>[1]["operation"];
+        fallbackMessage: string;
+        fatal: boolean;
+      },
+    ) => {
+      const details = classifyPdfReaderError(nextError, options);
+      if (sourceId) {
+        postPdfReaderMessage({
+          type: "PDF_ERROR",
+          sourceId,
+          ...details,
+        });
+      }
+      return details;
+    },
+    [sourceId],
+  );
+
+  const {
+    data: {
+      available: isOcrFeatureAvailable,
+      result: ocrResult,
+      status: ocrStatus,
+      statusLabel: ocrStatusLabel,
+    },
+    actions: { scanCurrentPage },
+  } = usePdfPageOcr({
+    sourceId,
+    documentRevision: activeDocumentRevision,
+    pageIndex: currentOcrPageIndex,
+    pageCount,
+    resourceGeneration: authRetryGeneration,
+    capability: ocrCapability,
+    reportError: reportPdfReaderError,
+  });
 
   const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
     return annotations
@@ -269,11 +324,11 @@ export default function MobilePdfReaderView() {
           ).catch((annotationError) => {
             if (cancelled || sourceGenerationRef.current !== loadGeneration)
               return { items: [] };
-            const message =
-              annotationError instanceof Error
-                ? annotationError.message
-                : "Failed to load highlights.";
-            postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
+            reportPdfReaderError(annotationError, {
+              operation: "annotations",
+              fallbackMessage: "Failed to load highlights.",
+              fatal: false,
+            });
             return { items: [] };
           }),
         ]),
@@ -297,12 +352,12 @@ export default function MobilePdfReaderView() {
       })
       .catch((nextError) => {
         if (cancelled) return;
-        const message =
-          nextError instanceof Error
-            ? nextError.message
-            : "Failed to load PDF.";
-        setError(message);
-        postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
+        const details = reportPdfReaderError(nextError, {
+          operation: "bundle",
+          fallbackMessage: "Failed to load PDF.",
+          fatal: true,
+        });
+        setError(details.message);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -311,7 +366,7 @@ export default function MobilePdfReaderView() {
     return () => {
       cancelled = true;
     };
-  }, [sourceId]);
+  }, [authRetryGeneration, reportPdfReaderError, sourceId]);
 
   useEffect(() => {
     if (!sourceId || pageCount <= 0) return;
@@ -353,11 +408,11 @@ export default function MobilePdfReaderView() {
       .catch((loadError) => {
         if (cancelled || sourceGenerationRef.current !== requestGeneration)
           return;
-        const message =
-          loadError instanceof Error
-            ? loadError.message
-            : "PDF text layer load failed.";
-        postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
+        reportPdfReaderError(loadError, {
+          operation: "page",
+          fallbackMessage: "PDF text layer load failed.",
+          fatal: false,
+        });
       })
       .finally(() => {
         if (
@@ -374,6 +429,7 @@ export default function MobilePdfReaderView() {
     activeBundle?.metadata?.document_revision,
     pageCount,
     pageIndex,
+    reportPdfReaderError,
     sourceId,
     textLayerPages,
   ]);
@@ -404,13 +460,13 @@ export default function MobilePdfReaderView() {
       })
       .catch((loadError) => {
         if (cancelled || abortController.signal.aborted) return;
-        const message =
-          loadError instanceof Error
-            ? loadError.message
-            : "PDF.js document load failed.";
+        const details = reportPdfReaderError(loadError, {
+          operation: "document",
+          fallbackMessage: "PDF.js document load failed.",
+          fatal: true,
+        });
         setPdfDocument(null);
-        setError(message);
-        postPdfReaderMessage({ type: "PDF_ERROR", sourceId, message });
+        setError(details.message);
       });
     return () => {
       cancelled = true;
@@ -429,6 +485,7 @@ export default function MobilePdfReaderView() {
   }, [
     activeBundle?.metadata?.document_asset_path,
     activeBundle?.metadata?.document_revision,
+    reportPdfReaderError,
     sourceId,
   ]);
 
@@ -535,13 +592,19 @@ export default function MobilePdfReaderView() {
     if (progressSaveRef.current !== null)
       window.clearTimeout(progressSaveRef.current);
     progressSaveRef.current = window.setTimeout(() => {
-      void putPdfProgress(sourceId, pageIndex).catch(() => undefined);
+      void putPdfProgress(sourceId, pageIndex).catch((progressError) => {
+        reportPdfReaderError(progressError, {
+          operation: "progress",
+          fallbackMessage: "Progress save failed.",
+          fatal: false,
+        });
+      });
     }, 500);
     return () => {
       if (progressSaveRef.current !== null)
         window.clearTimeout(progressSaveRef.current);
     };
-  }, [pageCount, pageIndex, sourceId]);
+  }, [pageCount, pageIndex, reportPdfReaderError, sourceId]);
 
   const refreshAnnotations = useCallback(async () => {
     const documentRevision = documentRevisionRef.current;
@@ -560,22 +623,20 @@ export default function MobilePdfReaderView() {
         return;
       setAnnotations(nextAnnotations.items || []);
       setSelectionError(null);
-    } catch {
+    } catch (annotationError) {
       if (
         currentSourceIdRef.current !== sourceId ||
         sourceGenerationRef.current !== requestGeneration
       )
         return;
-      if (sourceId) {
-        postPdfReaderMessage({
-          type: "PDF_ERROR",
-          sourceId,
-          message: "Refresh highlights failed.",
-        });
-      }
-      setSelectionError("Refresh highlights failed.");
+      const details = reportPdfReaderError(annotationError, {
+        operation: "annotations",
+        fallbackMessage: "Refresh highlights failed.",
+        fatal: false,
+      });
+      setSelectionError(details.message);
     }
-  }, [sourceId]);
+  }, [reportPdfReaderError, sourceId]);
 
   const scrollToPage = useCallback(
     (nextPageIndex: number) => {
@@ -592,12 +653,26 @@ export default function MobilePdfReaderView() {
     const applyNativeAuth = async (
       message: Extract<NativeToPdfReaderMessage, { type: "SET_AUTH" }>,
     ) => {
-      await applyMobilePdfAuthToken({
-        accessToken: message.accessToken,
-        baseUrl: message.baseUrl,
-        expiresIn: MOBILE_PDF_TOKEN_TTL_SECONDS,
-      });
-      await refreshAnnotations();
+      try {
+        await applyMobilePdfAuthToken({
+          accessToken: message.accessToken,
+          baseUrl: message.baseUrl,
+          expiresIn: MOBILE_PDF_TOKEN_TTL_SECONDS,
+        });
+        if (message.retry) {
+          setError(null);
+          setAuthRetryGeneration((value) => value + 1);
+          return;
+        }
+        await refreshAnnotations();
+      } catch (authError) {
+        const details = reportPdfReaderError(authError, {
+          operation: "bundle",
+          fallbackMessage: "Could not apply refreshed authentication.",
+          fatal: true,
+        });
+        setError(details.message);
+      }
     };
 
     const handleNativeMessage = (event: MessageEvent) => {
@@ -624,7 +699,7 @@ export default function MobilePdfReaderView() {
 
     window.addEventListener("message", handleNativeMessage);
     return () => window.removeEventListener("message", handleNativeMessage);
-  }, [refreshAnnotations, scrollToPage]);
+  }, [refreshAnnotations, reportPdfReaderError, scrollToPage]);
 
   const clearSelection = useCallback(() => {
     setTextSelection(null);
@@ -722,6 +797,36 @@ export default function MobilePdfReaderView() {
     });
   }, [activeBundle?.title, isReadOnlyMode, sourceId, textSelection]);
 
+  const handleOcrRegionLookup = useCallback(
+    (region: ContentOcrRegion) => {
+      const text = region.text.trim();
+      if (!sourceId || !text) return;
+      clearDomSelection();
+      setTextSelection(null);
+      setHighlightSelection(null);
+      pdfActivity.lookupOpened({
+        sourceId: "web:mobile-pdf-reader",
+        resource: {
+          type: "pdf",
+          id: sourceId,
+          title: activeBundle?.title,
+        },
+        pageIndex: currentOcrPageIndex,
+        term: text,
+        sentence: text,
+        regionId: region.id,
+      });
+      postPdfReaderMessage({
+        type: "WORD_TAPPED",
+        sourceId,
+        pageIndex: currentOcrPageIndex,
+        text,
+        context: text,
+      });
+    },
+    [activeBundle?.title, currentOcrPageIndex, sourceId],
+  );
+
   const handleHighlightLookup = useCallback(() => {
     if (!sourceId || !highlightSelection || isReadOnlyMode) return;
     const annotation = annotations.find(
@@ -809,13 +914,18 @@ export default function MobilePdfReaderView() {
           annotation: created,
         });
         clearSelection();
-      } catch {
+      } catch (createError) {
         if (
           currentSourceIdRef.current !== sourceId ||
           sourceGenerationRef.current !== requestGeneration
         )
           return;
-        setSelectionError("Highlight failed.");
+        const details = reportPdfReaderError(createError, {
+          operation: "annotations",
+          fallbackMessage: "Highlight failed.",
+          fatal: false,
+        });
+        setSelectionError(details.message);
       }
     },
     [
@@ -825,6 +935,7 @@ export default function MobilePdfReaderView() {
       normalizeSelectionRects,
       pageSizes,
       pages,
+      reportPdfReaderError,
       sourceId,
       textSelection,
     ],
@@ -862,12 +973,17 @@ export default function MobilePdfReaderView() {
           current === annotationId ? null : current,
         );
         if (options.clearActiveSelection) clearSelection();
-      } catch {
+      } catch (deleteError) {
         if (
           currentSourceIdRef.current !== sourceId ||
           sourceGenerationRef.current !== requestGeneration
         )
           return;
+        const details = reportPdfReaderError(deleteError, {
+          operation: "annotations",
+          fallbackMessage: "Remove highlight failed.",
+          fatal: false,
+        });
         setAnnotations((items) =>
           items.some((item) => item.id === annotationId)
             ? items
@@ -878,10 +994,16 @@ export default function MobilePdfReaderView() {
         setPendingDeleteHighlightId((current) =>
           current === annotationId ? null : current,
         );
-        setSelectionError("Remove highlight failed.");
+        setSelectionError(details.message);
       }
     },
-    [annotations, clearSelection, isReadOnlyMode, sourceId],
+    [
+      annotations,
+      clearSelection,
+      isReadOnlyMode,
+      reportPdfReaderError,
+      sourceId,
+    ],
   );
 
   const handleDeleteHighlight = useCallback(async () => {
@@ -955,9 +1077,37 @@ export default function MobilePdfReaderView() {
               : "Loading PDF"}
           </p>
         </div>
-        <span className="rounded bg-surface-canvas px-2 py-1 text-xs font-semibold text-text-muted">
-          {Math.round(scale * 100)}%
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Scan current page with OCR"
+            title={
+              isOcrFeatureAvailable
+                ? "Scan current page with OCR"
+                : ocrCapability?.reason || "OCR is unavailable"
+            }
+            disabled={
+              !sourceId ||
+              pageCount <= 0 ||
+              !isOcrFeatureAvailable ||
+              ocrStatus === "scanning"
+            }
+            onClick={() => void scanCurrentPage()}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {ocrStatus === "checking" || ocrStatus === "scanning" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ScanText className="h-3.5 w-3.5" />
+            )}
+            <span className="sr-only sm:not-sr-only">
+              {ocrStatus === "scanning" ? "Scanning" : "OCR"}
+            </span>
+          </button>
+          <span className="rounded bg-surface-canvas px-2 py-1 text-xs font-semibold text-text-muted">
+            {Math.round(scale * 100)}%
+          </span>
+        </div>
       </header>
 
       {highlightsOpen ? (
@@ -1103,6 +1253,15 @@ export default function MobilePdfReaderView() {
             Read-only PDF mode
           </div>
         ) : null}
+        {ocrStatusLabel ? (
+          <div
+            role="status"
+            data-pdf-ocr-status={ocrStatus}
+            className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-text-muted"
+          >
+            {ocrStatusLabel}
+          </div>
+        ) : null}
         {loading || hasStaleBundle ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading PDF
@@ -1162,17 +1321,18 @@ export default function MobilePdfReaderView() {
                         setSelectionError(null);
                       }}
                       onRenderError={(renderError) => {
-                        const message =
-                          renderError instanceof Error
-                            ? renderError.message
-                            : "PDF page render failed.";
-                        if (sourceId)
-                          postPdfReaderMessage({
-                            type: "PDF_ERROR",
-                            sourceId,
-                            message,
-                          });
+                        reportPdfReaderError(renderError, {
+                          operation: "page",
+                          fallbackMessage: "PDF page render failed.",
+                          fatal: false,
+                        });
                       }}
+                    />
+                  ) : null}
+                  {index === currentOcrPageIndex ? (
+                    <PdfOcrTextLayer
+                      result={ocrResult}
+                      onRegionClick={handleOcrRegionLookup}
                     />
                   ) : null}
                   {selectionMenuAnchor &&

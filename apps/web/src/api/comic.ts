@@ -33,6 +33,7 @@ export interface ContentOcrRegion {
 
 export interface ContentOcrResult {
   source_id: string;
+  document_revision?: string | null;
   target: {
     kind: string;
     id: string;
@@ -43,9 +44,7 @@ export interface ContentOcrResult {
   image_width: number;
   image_height: number;
   coordinate_space:
-    | "original_image_pixels"
-    | "preprocessed_image_pixels"
-    | "unknown";
+    "original_image_pixels" | "preprocessed_image_pixels" | "unknown";
   coordinate_unit: "pixel" | "relative" | "unknown";
   geometry_backprojected: boolean;
   regions?: ContentOcrRegion[];

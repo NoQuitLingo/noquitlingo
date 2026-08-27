@@ -3,6 +3,12 @@ import type {
   PdfReaderErrorOperation,
 } from "./mobilePdfBridge";
 
+export type PdfReaderErrorOptions = {
+  operation: PdfReaderErrorOperation;
+  fallbackMessage: string;
+  fatal: boolean;
+};
+
 export type PdfReaderErrorDetails = {
   code: PdfReaderErrorCode;
   operation: PdfReaderErrorOperation;
@@ -38,11 +44,7 @@ const safeMessage = (error: unknown, fallback: string) => {
 
 export const classifyPdfReaderError = (
   error: unknown,
-  options: {
-    operation: PdfReaderErrorOperation;
-    fallbackMessage: string;
-    fatal: boolean;
-  },
+  options: PdfReaderErrorOptions,
 ): PdfReaderErrorDetails => {
   const errorLike = (isRecord(error) ? error : {}) as ErrorLike;
   const status =

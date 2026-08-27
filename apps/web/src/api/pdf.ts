@@ -54,6 +54,13 @@ export interface PdfBundle {
     text_layer?: { pages?: PdfTextPage[] };
     capabilities?: {
       pdf_text_layer?: { available?: boolean | null };
+      ocr?: {
+        available?: boolean | null;
+        triggers?: string[];
+        provider?: string;
+        execution?: "local" | "remote" | "test" | string;
+        reason?: string | null;
+      };
     };
   };
 }
