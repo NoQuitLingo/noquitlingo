@@ -81,7 +81,8 @@ vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   validateBackendOriginInput: (value: string) => ({
     ok: true as const,
     origin: value,

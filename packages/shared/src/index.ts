@@ -7,6 +7,7 @@ export * from "./utils/groupEpubContinueItems";
 export * from "./utils/sseParser";
 export * from "./utils/collocationHighlight";
 export * from "./utils/backendEndpointResolver";
+export * from "./utils/signInError";
 export * from "./utils/accountRegistry";
 export * from "./utils/protectedCoverQueue";
 export * from "./utils/podcastSessionTracker";

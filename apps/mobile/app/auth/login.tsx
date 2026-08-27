@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  getSignInErrorFeedback,
   type AccountRegistry,
   type LoginAccountAttempt,
   validateBackendOriginInput,
@@ -35,16 +36,6 @@ const MAESTRO_E2E_CREDENTIALS = {
 } as const;
 
 class SignInConfigurationError extends Error {}
-
-function isCredentialLoginError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-
-  return /invalid (?:email or password|credentials)|incorrect (?:email or password|credentials)|unauthorized/i.test(
-    error.message,
-  );
-}
 
 function isDevRuntime(): boolean {
   return Boolean((globalThis as { __DEV__?: boolean }).__DEV__);
@@ -198,11 +189,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       if (caughtError instanceof SignInConfigurationError) {
         setConnectionError(caughtError.message);
         setAdvancedOptionsOpen(true);
-      } else if (isCredentialLoginError(caughtError)) {
-        setError("Email or password is incorrect.");
       } else {
-        setError("Unable to sign in. Check your connection and try again.");
-        setReviewOptionsForError(true);
+        const feedback = getSignInErrorFeedback(caughtError);
+        setError(feedback.message);
+        setReviewOptionsForError(feedback.reviewOptions);
       }
     } finally {
       setLoading(false);
