@@ -26,39 +26,25 @@ _SUPPRESS_IMPLICIT_EXCEPTION = contextvars.ContextVar(
     default=False,
 )
 
+_CREDENTIAL_KEY_PATTERN = (
+    r"(?:"
+    r"(?:[a-z0-9]+[_-])*(?:api[_-]?key|token|secret|password|passwd|"
+    r"authorization(?:[_-]?header)?|cookie(?:[_-]?header)?|credentials?)"
+    r"|[a-z0-9]*(?:apikey|token|secret|password|passwd|"
+    r"authorization(?:header)?|cookie(?:header)?|credentials?)"
+    r")"
+)
 _SENSITIVE_FIELD_PATTERN = re.compile(
-    r"(?:api[_-]?key|token|secret|password|authorization|cookie|credential)",
+    rf"^{_CREDENTIAL_KEY_PATTERN}$",
     re.IGNORECASE,
-)
-_CONTENT_FIELD_PATTERN = re.compile(
-    r"(?:^|_)(?:content|prompt|messages?|transcript|sentence|text|"
-    r"request(?:_body)?|response(?:_body)?|audio)(?:_|$)",
-    re.IGNORECASE,
-)
-_SAFE_CONTENT_METADATA_SUFFIXES = (
-    "_bytes",
-    "_chars",
-    "_count",
-    "_hash",
-    "_id",
-    "_length",
-    "_sha256",
-    "_status",
-    "_type",
-    "_version",
 )
 _SECRET_ASSIGNMENT_PATTERN = re.compile(
-    r"\b(api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|"
-    r"password|authorization|cookie)\b(\s*[=:]\s*)([^\s,;]+)",
+    rf"\b({_CREDENTIAL_KEY_PATTERN})\b([\"']?\s*[=:]\s*)"
+    r"(?:[\"'][^\"']*[\"']|[^\s,;&}\]]+)",
     re.IGNORECASE,
 )
 _BEARER_PATTERN = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 _URL_CREDENTIAL_PATTERN = re.compile(r"(://)[^\s/@:]+:[^\s/@]+@")
-_QUOTED_VALUE_PATTERN = re.compile(r"(['\"])(?:(?!\1).)*\1")
-_IDENTIFIER_ASSIGNMENT_PATTERN = re.compile(
-    r"\b(?:user|session|book|episode|source|content)_id\s*[=:]\s*[^\s,;]+",
-    re.IGNORECASE,
-)
 _LOG_RECORD_FACTORY_MARKER = "_lumoralingo_request_context_factory"
 _HANDLER_MARKER = "_lumoralingo_structured_handler"
 _RECENT_ERROR_HANDLER_MARKER = "_lumoralingo_recent_error_handler"
@@ -158,27 +144,18 @@ def redact_log_text(
     value: Any,
     *,
     max_chars: int = _MAX_FIELD_TEXT,
-    redact_values: bool = False,
 ) -> str:
     text = str(value)
     text = _BEARER_PATTERN.sub(r"\1<redacted>", text)
     text = _URL_CREDENTIAL_PATTERN.sub(r"\1<redacted>@", text)
     text = _SECRET_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", text)
-    if redact_values:
-        text = _QUOTED_VALUE_PATTERN.sub("'<redacted>'", text)
-        text = _IDENTIFIER_ASSIGNMENT_PATTERN.sub("identifier=<redacted>", text)
     if len(text) > max_chars:
         return f"{text[: max_chars - 3]}..."
     return text
 
 
 def _field_must_be_redacted(key: str) -> bool:
-    normalized = key.strip().lower()
-    if _SENSITIVE_FIELD_PATTERN.search(normalized):
-        return True
-    if _CONTENT_FIELD_PATTERN.search(normalized):
-        return not normalized.endswith(_SAFE_CONTENT_METADATA_SUFFIXES)
-    return False
+    return bool(_SENSITIVE_FIELD_PATTERN.search(key.strip()))
 
 
 def _sanitize_log_value(value: Any, *, depth: int) -> Any:
@@ -241,18 +218,15 @@ def _exception_chain(exc: BaseException) -> list[BaseException]:
 
 
 def _safe_exception_stack(exc: BaseException) -> str:
-    """Render traceback locations and chain types without exception messages."""
+    """Render the standard chained traceback with credentials redacted."""
 
-    lines: list[str] = []
-    for index, current in enumerate(_exception_chain(exc)):
-        relation = "exception" if index == 0 else "caused_by"
-        type_name = f"{type(current).__module__}.{type(current).__name__}"
-        lines.append(f"{relation}: {type_name}")
-        for frame in traceback.extract_tb(current.__traceback__):
-            lines.append(
-                f'  File "{frame.filename}", line {frame.lineno}, in {frame.name}'
-            )
-    return redact_log_text("\n".join(lines), max_chars=_MAX_STACK_TEXT)
+    rendered = "".join(
+        traceback.TracebackException.from_exception(
+            exc,
+            capture_locals=False,
+        ).format(chain=True)
+    )
+    return redact_log_text(rendered, max_chars=_MAX_STACK_TEXT)
 
 
 def _safe_exception_payload(exc: BaseException) -> dict[str, Any]:
@@ -270,12 +244,17 @@ def _safe_exception_payload(exc: BaseException) -> dict[str, Any]:
             diagnostics[attribute] = str(value)
     payload: dict[str, Any] = {
         "type": type(exc).__name__,
+        "message": redact_log_text(raw_message, max_chars=_MAX_MESSAGE_TEXT),
         "message_hash": fingerprint_text(raw_message),
         "message_chars": len(raw_message),
         "stack": _safe_exception_stack(exc),
         "chain": [
             {
                 "type": type(item).__name__,
+                "message": redact_log_text(
+                    str(item),
+                    max_chars=_MAX_MESSAGE_TEXT,
+                ),
                 "message_hash": fingerprint_text(str(item)),
                 "message_chars": len(str(item)),
             }
@@ -284,34 +263,15 @@ def _safe_exception_payload(exc: BaseException) -> dict[str, Any]:
     }
     if diagnostics:
         payload["diagnostics"] = sanitize_log_fields(diagnostics)
-    if isinstance(exc, ApplicationError):
-        payload["message"] = redact_log_text(
-            exc.safe_message,
-            max_chars=_MAX_MESSAGE_TEXT,
-        )
     return payload
 
 
 def _safe_record_message(record: logging.LogRecord) -> str:
-    # %-style arguments frequently contain user/provider values. Keep the stable
-    # template; callers needing safe values should migrate them to structured
-    # diagnostic fields.
-    message = str(record.msg)
-    if record.args:
-        message = f"{message} [arguments omitted]"
-    if record.exc_info and record.exc_info[1] is not None:
-        exception = record.exc_info[1]
-        raw_exception_message = str(exception)
-        if raw_exception_message:
-            message = message.replace(
-                raw_exception_message,
-                f"<{type(exception).__name__} message redacted>",
-            )
-    return redact_log_text(
-        message,
-        max_chars=_MAX_MESSAGE_TEXT,
-        redact_values=True,
-    )
+    try:
+        message = record.getMessage()
+    except Exception as exc:
+        message = f"{record.msg} [log formatting failed: {type(exc).__name__}]"
+    return redact_log_text(message, max_chars=_MAX_MESSAGE_TEXT)
 
 
 def _install_log_record_factory() -> None:
@@ -422,7 +382,7 @@ class StructuredJsonFormatter(logging.Formatter):
 
 
 class SafeConsoleFormatter(logging.Formatter):
-    """Readable local output with the same exception privacy guarantees."""
+    """Readable local output with credential redaction."""
 
     def format(self, record: logging.LogRecord) -> str:
         timestamp = datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(

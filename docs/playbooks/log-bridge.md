@@ -16,12 +16,10 @@ method, and path. The response exposes the same identifier in `X-Request-ID` and
 in structured error bodies.
 
 Uvicorn records are routed through the same formatter. Legacy logger calls get a
-`log.record` or `exception.unclassified` fallback event, and `%` arguments are
-not rendered because they may contain learning/provider data. Exceptions retain
-types, cause chains, frame locations, message fingerprints, and safe numeric
-diagnostics such as HTTP status, errno, or SQLSTATE; only `ApplicationError`
-messages are explicitly safe to render. Console mode follows the same exception
-redaction policy.
+`log.record` or `exception.unclassified` fallback event and render their normal
+`%` arguments. Exceptions retain their messages, standard chained traceback,
+message fingerprints, and numeric diagnostics such as HTTP status, errno, or
+SQLSTATE. Console and JSON modes apply the same credential redaction.
 
 Use stable event names and structured diagnostic fields:
 
@@ -34,9 +32,13 @@ Use stable event names and structured diagnostic fields:
   also need a stable event name or safe diagnostic fields.
 - Raise `ApplicationError` for expected API failures that need a stable error
   code and a safe client message. Chain it with `raise ... from exc`.
-- Never add credentials, raw request or response bodies, prompts, transcripts,
-  sentences, or learning content. Record safe metadata such as provider/model,
-  status, length, count, finish reason, and a one-way fingerprint instead.
+- Credentials are always redacted when their field or assignment uses a
+  recognized key such as `api_key`, `token`, `password`, `Authorization`,
+  `cookie`, `secret`, or `credential`; Bearer values and credentials embedded in
+  URLs are also redacted.
+- Operational values and exception messages remain visible. Avoid logging large
+  request/response bodies, binary/audio payloads, or repeated content when a
+  provider/model/status/length/count/fingerprint is sufficient.
 
 Self-host Compose rotates stdout independently for every container. Defaults are
 `20m` times 10 files per service and can be changed with

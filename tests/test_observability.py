@@ -15,6 +15,7 @@ from app.services.core.observability import (
     fingerprint_text,
     get_recent_backend_errors,
     log_event,
+    redact_log_text,
     report_exception,
     reset_request_context,
 )
@@ -55,7 +56,7 @@ def _capture_records(logger_name: str) -> Iterator[list[logging.LogRecord]]:
         logger.propagate = original_propagate
 
 
-def test_structured_formatter_includes_request_context_and_safe_fields() -> None:
+def test_structured_formatter_includes_context_and_only_redacts_credentials() -> None:
     token = bind_request_context(
         request_id="request-123",
         method="POST",
@@ -68,6 +69,10 @@ def test_structured_formatter_includes_request_context_and_safe_fields() -> None
                     fields={
                         "provider": "deepseek",
                         "api_key": "secret-key",
+                        "openai_api_key": "another-secret-key",
+                        "accessToken": "camel-secret-key",
+                        "token_count": 160,
+                        "max_tokens": 160,
                         "prompt": "private learning content",
                         "prompt_chars": 24,
                         "sentence_hash": "abc123",
@@ -88,7 +93,11 @@ def test_structured_formatter_includes_request_context_and_safe_fields() -> None
     assert payload["http"]["path"] == "/api/example"
     assert payload["fields"]["provider"] == "deepseek"
     assert payload["fields"]["api_key"] == "<redacted>"
-    assert payload["fields"]["prompt"] == "<redacted>"
+    assert payload["fields"]["openai_api_key"] == "<redacted>"
+    assert payload["fields"]["accessToken"] == "<redacted>"
+    assert payload["fields"]["token_count"] == 160
+    assert payload["fields"]["max_tokens"] == 160
+    assert payload["fields"]["prompt"] == "private learning content"
     assert payload["fields"]["prompt_chars"] == 24
     assert payload["fields"]["sentence_hash"] == "abc123"
     assert payload["fields"]["nested"]["Authorization"] == "<redacted>"
@@ -103,28 +112,62 @@ def test_structured_formatter_adds_fallback_event() -> None:
     assert payload["event"] == "log.record"
 
 
-def test_legacy_log_arguments_are_not_rendered_to_production_output() -> None:
+def test_log_text_redaction_preserves_values_but_removes_credentials() -> None:
+    rendered = redact_log_text(
+        "sentence=keep this api_key='key-secret' "
+        "Authorization: Bearer bearer-secret "
+        "database=postgres://db-user:db-password@postgres/app"
+    )
+
+    assert "sentence=keep this" in rendered
+    assert "key-secret" not in rendered
+    assert "bearer-secret" not in rendered
+    assert "db-user" not in rendered
+    assert "db-password" not in rendered
+
+
+def test_uvicorn_access_arguments_are_rendered() -> None:
     record = logging.LogRecord(
-        name="app.test",
-        level=logging.ERROR,
+        name="uvicorn.access",
+        level=logging.INFO,
         pathname=__file__,
         lineno=10,
-        msg="WSD error for '%s'",
-        args=("private-learner-word",),
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("127.0.0.1:1234", "GET", "/readyz", "1.1", 200),
         exc_info=None,
     )
 
     rendered = StructuredJsonFormatter().format(record)
 
-    assert "private-learner-word" not in rendered
-    assert "arguments omitted" in rendered
+    assert '127.0.0.1:1234 - \\"GET /readyz HTTP/1.1\\" 200' in rendered
+    assert "arguments omitted" not in rendered
+
+
+def test_legacy_log_arguments_are_rendered_with_credentials_redacted() -> None:
+    record = logging.LogRecord(
+        name="app.test",
+        level=logging.ERROR,
+        pathname=__file__,
+        lineno=10,
+        msg="WSD error for '%s' token=%s",
+        args=("private-learner-word", "provider-secret"),
+        exc_info=None,
+    )
+
+    rendered = StructuredJsonFormatter().format(record)
+
+    assert "private-learner-word" in rendered
+    assert "provider-secret" not in rendered
+    assert "token=<redacted>" in rendered
 
 
 def test_report_exception_preserves_chain_and_application_error_fields() -> None:
     logger = logging.getLogger("app.test.observability")
     with _capture_records(logger.name) as captured:
         try:
-            raise ValueError("raw private sentence from provider")
+            raise ValueError(
+                "raw private sentence from provider api_key=provider-secret"
+            )
         except ValueError as cause:
             error = ApplicationError(
                 code="COLLOCATION_OUTPUT_INVALID",
@@ -157,7 +200,9 @@ def test_report_exception_preserves_chain_and_application_error_fields() -> None
     rendered = StructuredJsonFormatter().format(record)
     assert "ValueError" in rendered
     assert "ApplicationError" in rendered
-    assert "raw private sentence" not in rendered
+    assert "raw private sentence" in rendered
+    assert "provider-secret" not in rendered
+    assert "api_key=<redacted>" in rendered
 
 
 def test_fingerprint_text_is_stable_without_exposing_content() -> None:
@@ -173,7 +218,7 @@ def test_warning_inside_except_automatically_captures_traceback() -> None:
     logger = logging.getLogger("app.test.implicit_exception")
     with _capture_records(logger.name) as captured:
         try:
-            raise RuntimeError("private provider detail")
+            raise RuntimeError("private provider detail password=provider-secret")
         except RuntimeError as exc:
             logger.warning("provider call failed: %s", exc)
 
@@ -182,10 +227,12 @@ def test_warning_inside_except_automatically_captures_traceback() -> None:
     assert captured[0].exception_capture == "active_context"
     rendered = StructuredJsonFormatter().format(captured[0])
     assert "RuntimeError" in rendered
-    assert "private provider detail" not in rendered
+    assert "private provider detail" in rendered
+    assert "provider-secret" not in rendered
     console_rendered = SafeConsoleFormatter().format(captured[0])
     assert "RuntimeError" in console_rendered
-    assert "private provider detail" not in console_rendered
+    assert "private provider detail" in console_rendered
+    assert "provider-secret" not in console_rendered
 
 
 def test_structured_event_does_not_inherit_unrelated_active_exception() -> None:

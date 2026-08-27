@@ -95,7 +95,7 @@ def test_unhandled_500_rebinds_request_context_for_response_and_log(caplog):
 
     @app.get("/api/unhandled/{private_value}")
     async def unhandled(private_value: str):
-        raise RuntimeError(f"provider rejected {private_value}")
+        raise RuntimeError(f"provider rejected {private_value} token=provider-secret")
 
     caplog.set_level(logging.INFO)
     response = TestClient(app, raise_server_exceptions=False).get(
@@ -118,4 +118,6 @@ def test_unhandled_500_rebinds_request_context_for_response_and_log(caplog):
     assert records[0].request_id == request_id
     assert records[0].request_path == "/api/unhandled/{private_value}"
     rendered = StructuredJsonFormatter().format(records[0])
-    assert "private-learning-title" not in rendered
+    assert "private-learning-title" in rendered
+    assert "provider-secret" not in rendered
+    assert "token=<redacted>" in rendered
