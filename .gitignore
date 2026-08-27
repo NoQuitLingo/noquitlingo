@@ -96,3 +96,6 @@ apps/mobile/build-*.apk
 # Generated native desktop sidecars (built per platform/architecture).
 /apps/desktop/resources/backend/lumoralingo-backend
 /apps/desktop/resources/backend/lumoralingo-dictionary-service
+
+# Accidental Windows reserved-device file created by Bash commands
+nul
