@@ -71,6 +71,16 @@ const dictionaryExplanationStyles = StyleSheet.create({
   },
 });
 
+const dictionaryHeaderStyles = StyleSheet.create({
+  titleContainer: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  fixedAction: {
+    flexShrink: 0,
+  },
+});
+
 const vocabularyContextStyles = StyleSheet.create({
   sentence: {
     color: colorTokens.text.secondary,
@@ -352,15 +362,22 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
       style={nativeWindFallbacks.borderBottomDefault}
     >
       <View className="flex-row items-center flex-1 mr-3">
-        {/* RN Text defaults to flexShrink: 0; a long phrase would push the
-            TTS button out of this flex-1 box and under the close button. */}
-        <Text
-          className="text-2xl font-bold text-text-primary font-serif mr-3"
-          style={{ flexShrink: 1 }}
-          numberOfLines={2}
+        {/* Shrink a wrapper rather than the native Text itself. Some Android
+            densities round a phrase onto a second line only after Yoga has
+            measured the shrinkable Text as one line, clipping the last word. */}
+        <View
+          testID="dictionary-modal-title-container"
+          className="mr-3"
+          style={dictionaryHeaderStyles.titleContainer}
         >
-          {selectedWord || "Looking up..."}
-        </Text>
+          <Text
+            testID="dictionary-modal-title"
+            className="text-2xl font-bold text-text-primary font-serif"
+            numberOfLines={2}
+          >
+            {selectedWord || "Looking up..."}
+          </Text>
+        </View>
         {selectedWord && (
           <TouchableOpacity
             onPress={() => {
@@ -368,7 +385,10 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
               onPlayAudio(selectedWord);
             }}
             className="p-2 bg-surface-card rounded-full border border-border"
-            style={nativeWindFallbacks.borderDefault}
+            style={[
+              nativeWindFallbacks.borderDefault,
+              dictionaryHeaderStyles.fixedAction,
+            ]}
           >
             <Volume2
               size={18}
@@ -382,7 +402,10 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
       <TouchableOpacity
         onPress={onClose}
         className="p-2 bg-surface-card rounded-full border border-border"
-        style={nativeWindFallbacks.borderDefault}
+        style={[
+          nativeWindFallbacks.borderDefault,
+          dictionaryHeaderStyles.fixedAction,
+        ]}
       >
         <X size={20} color={colorTokens.text.muted} />
       </TouchableOpacity>

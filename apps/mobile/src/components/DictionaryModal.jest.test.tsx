@@ -147,6 +147,39 @@ describe("DictionaryModal semantic interactions", () => {
     expect(onPronunciationRequested).toHaveBeenCalledTimes(1);
     expect(onPlayAudio).toHaveBeenCalledWith("tenacious");
   });
+
+  it("remeasures wrapped phrase titles inside a shrinkable container", () => {
+    const view = render(
+      <DictionaryModalHeader
+        selectedWord="tinkering away"
+        isPlaying={false}
+        onClose={jest.fn()}
+        onPlayAudio={jest.fn()}
+      />,
+    );
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-modal-title-container").props.style,
+      ),
+    ).toMatchObject({
+      flexShrink: 1,
+      minWidth: 0,
+    });
+
+    const title = screen.getByTestId("dictionary-modal-title");
+    expect(title.props).toMatchObject({
+      children: "tinkering away",
+      numberOfLines: 2,
+    });
+    expect(StyleSheet.flatten(title.props.style)?.flexShrink).not.toBe(1);
+
+    for (const action of view.UNSAFE_getAllByType(TouchableOpacity)) {
+      expect(StyleSheet.flatten(action.props.style)).toMatchObject({
+        flexShrink: 0,
+      });
+    }
+  });
 });
 
 describe("DictionaryModal review actions", () => {
