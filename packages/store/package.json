@@ -10,14 +10,14 @@
     "./auth": "./src/modules/auth/index.ts"
   },
   "dependencies": {
-    "zustand": "^4.5.2",
-    "@lumoralingo/api": "workspace:*"
+    "@lumoralingo/api": "workspace:*",
+    "zustand": "^4.5.7"
   },
   "peerDependencies": {
     "react": ">=18.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "@types/react": "19.2.0"
+    "@types/react": "19.2.3",
+    "typescript": "^5.9.3"
   }
 }

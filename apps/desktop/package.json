@@ -60,16 +60,16 @@
   "dependencies": {
     "@lumoralingo/shared": "workspace:*",
     "@lumoralingo/ui-tokens": "workspace:*",
-    "electron-updater": "^6.8.3"
+    "electron-updater": "^6.8.9"
   },
   "devDependencies": {
-    "@types/node": "^25.0.10",
-    "concurrently": "^10.0.3",
+    "@types/node": "^25.9.5",
+    "concurrently": "^10.0.5",
     "electron": "43.1.0",
     "electron-builder": "26.15.6",
     "electron-vite": "^5.0.0",
-    "playwright": "^1.56.1",
+    "playwright": "^1.62.1",
     "typescript": "^5.9.3",
-    "wait-on": "^9.0.10"
+    "wait-on": "^9.1.0"
   }
 }

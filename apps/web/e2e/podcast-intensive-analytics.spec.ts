@@ -634,9 +634,12 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     expect.objectContaining({
       input_method: "keyboard",
       key: "Enter",
-      term: "analytics",
+      label: "a",
     }),
   );
+  expect(quickJumpEvent?.attributes).not.toHaveProperty("term");
+  expect(quickJumpEvent?.attributes).not.toHaveProperty("key_word");
+  expect(quickJumpEvent?.attributes).not.toHaveProperty("sentence_text");
   expect(saveSentenceEvent?.attributes).toEqual(
     expect.objectContaining({
       input_method: "keyboard",

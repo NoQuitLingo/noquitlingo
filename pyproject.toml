@@ -105,3 +105,7 @@ dev = [
 
 [tool.uv.sources]
 lumoralingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
+
+[tool.ruff.lint]
+# Keep the established lint gate explicit across Ruff default changes.
+select = ["E4", "E7", "E9", "F"]
