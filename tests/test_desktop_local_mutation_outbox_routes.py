@@ -13,6 +13,9 @@ from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services import desktop_local_mutation_service
 
 
+PDF_DOCUMENT_REVISION = "sha256:" + "a" * 64
+
+
 def _enable_desktop_local_outbox(monkeypatch) -> None:
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
@@ -91,14 +94,24 @@ async def _seed_pdf_unit(db_session, *, source_id: str = "pdf:outbox-book:0"):
     )
     db_session.add(source)
     await db_session.flush()
+    item_id = source_id.split(":")[1]
     item = SourceItem(
         source_db_id=source.id,
-        item_id="outbox-pdf",
+        item_id=item_id,
         title="Outbox PDF",
         item_type="book",
+        checksum=PDF_DOCUMENT_REVISION,
         status="active",
         capabilities_json={"reading": "native"},
-        detail_json={"source_format": "pdf", "page_count": 4},
+        detail_json={
+            "source_format": "pdf",
+            "local_book_id": item_id,
+            "filename": f"{item_id}.pdf",
+            "page_count": 4,
+            "index_status": "indexed",
+            "indexed_pdf_item_id": item_id,
+            "indexed_pdf_revision": PDF_DOCUMENT_REVISION,
+        },
         resources_json={},
     )
     db_session.add(item)
@@ -114,7 +127,11 @@ async def _seed_pdf_unit(db_session, *, source_id: str = "pdf:outbox-book:0"):
             progress_total=4,
             content_profile="fixed_layout",
             capabilities_json={"supports_sentence_study": False},
-            detail_json={"page_count": 4},
+            detail_json={
+                "filename": f"{item_id}.pdf",
+                "page_count": 4,
+                "document_revision": PDF_DOCUMENT_REVISION,
+            },
             status="active",
             indexed_generation=1,
         )
@@ -206,6 +223,7 @@ async def test_content_annotation_create_and_delete_record_local_mutations(
             "source_type": "pdf",
             "source_id": "pdf:outbox-book:0",
             "annotation_type": "highlight",
+            "document_revision": PDF_DOCUMENT_REVISION,
             "page_index": 1,
             "text": "selected phrase",
             "rects": [{"left": 0.1, "top": 0.2, "width": 0.3, "height": 0.04}],
@@ -407,9 +425,7 @@ async def test_podcast_completion_and_native_catchup_record_local_mutations(
     assert completion.status_code == 200
     assert catchup.status_code == 200
     rows = await _mutation_rows(db_session, user_id="local:local-profile-1")
-    assert [
-        (row.mutation_class, row.entity_type, row.operation) for row in rows
-    ] == [
+    assert [(row.mutation_class, row.entity_type, row.operation) for row in rows] == [
         ("current_position_state", "episode_position", "completion_sync"),
         ("append_only_event", "native_listening_catchup", "record"),
     ]
@@ -469,8 +485,9 @@ async def test_plain_text_import_records_metadata_only_resource_mutation(
     assert row.payload_json["source_id"] == payload["unit"]["source_id"]
     assert row.payload_json["title"] == "Private Notes"
     assert row.payload_json["filename"] == "private-notes.txt"
-    assert row.payload_json["text_hash"] == hashlib.sha256(
-        b"Private sentence. Second sentence."
-    ).hexdigest()
+    assert (
+        row.payload_json["text_hash"]
+        == hashlib.sha256(b"Private sentence. Second sentence.").hexdigest()
+    )
     assert row.payload_json["body_upload_policy"] == "never_by_default"
     assert "Private sentence" not in str(row.payload_json)
