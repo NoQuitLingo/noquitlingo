@@ -7,6 +7,8 @@ class PdfPageRef:
     asset_path: str
     width: int
     height: int
+    available: bool = True
+    error_code: str | None = None
 
 
 @dataclass(frozen=True)

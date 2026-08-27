@@ -624,6 +624,31 @@ async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_content_bundle_maps_pdf_text_window_limit_to_bad_request(
+    db_session, monkeypatch
+):
+    await _seed_indexed_pdf_source_item(db_session)
+
+    async def _reject_text_window(*_args, **_kwargs):
+        raise ValueError("PDF text layer page limit exceeded")
+
+    monkeypatch.setattr(router.content_service, "get_content", _reject_text_window)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_bundle(
+            "pdf:pdf-item:0",
+            include_text_layer=True,
+            text_layer_min_page=0,
+            text_layer_max_page=99,
+            user_id="u1",
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "PDF text layer page limit exceeded"
+
+
+@pytest.mark.asyncio
 async def test_get_content_bundle_rejects_stale_pdf_unit_revision(
     db_session, monkeypatch
 ):

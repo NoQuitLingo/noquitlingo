@@ -1,4 +1,5 @@
 from io import BytesIO
+import sys
 from types import SimpleNamespace
 
 from PIL import Image
@@ -108,6 +109,64 @@ def test_local_book_cover_metadata_renders_pdf_first_page(monkeypatch, tmp_path)
     assert metadata is not None
     assert metadata["thumbnail_mime"] == "image/webp"
     assert (cover_cache / metadata["thumbnail_asset_key"]).is_file()
+
+
+def test_pdf_cover_render_uses_shared_serialized_pdfium_runtime(monkeypatch, tmp_path):
+    pdf_path = tmp_path / "book.pdf"
+    pdf_path.write_bytes(b"%PDF fake")
+    runtime_calls: list[str] = []
+
+    class _Runtime:
+        @staticmethod
+        def run_serialized_pdfium(operation, *args):
+            runtime_calls.append("render")
+            return operation(*args)
+
+        @staticmethod
+        def LimitedBytesIO(_max_bytes):
+            return BytesIO()
+
+    class _Bitmap:
+        def to_pil(self):
+            return Image.new("RGB", (120, 180), "purple")
+
+        def close(self):
+            return None
+
+    class _Page:
+        def get_size(self):
+            return 120, 180
+
+        def render(self, *, scale):
+            assert scale == 1.5
+            return _Bitmap()
+
+        def close(self):
+            return None
+
+    class _Document:
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, index):
+            assert index == 0
+            return _Page()
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(service, "pdf_runtime", _Runtime, raising=False)
+    monkeypatch.setattr(service, "_safe_primary_pdf_path", lambda _record: pdf_path)
+    monkeypatch.setitem(
+        sys.modules,
+        "pypdfium2",
+        SimpleNamespace(PdfDocument=lambda _path: _Document()),
+    )
+
+    result = service._read_pdf_first_page_cover(SimpleNamespace())
+
+    assert result is not None
+    assert runtime_calls == ["render"]
 
 
 def test_local_book_cover_asset_serves_pdf_first_page(monkeypatch, tmp_path):

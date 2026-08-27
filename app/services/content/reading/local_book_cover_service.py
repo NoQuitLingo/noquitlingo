@@ -25,6 +25,7 @@ from app.services.content_providers.epub.asset_service import read_resource_byte
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.types import EpubPackage
 from app.services.content_providers.epub_provider import _compute_book_cover_path
+from app.services.content_providers.pdf import runtime as pdf_runtime
 
 
 LOCAL_BOOK_SOURCE_TYPE = "local-book"
@@ -33,6 +34,9 @@ LOCAL_BOOK_COVER_THUMB_ASSET_PATH = "cover-thumb"
 LOCAL_BOOK_COVER_LARGE_ASSET_PATH = "cover-large"
 LOCAL_BOOK_THUMB_MAX_SIZE = (320, 480)
 LOCAL_BOOK_LARGE_MAX_SIZE = (768, 1152)
+_PDF_COVER_RENDER_SCALE = 1.5
+_PDF_COVER_MAX_PIXELS = 8_000_000
+_PDF_COVER_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -460,26 +464,53 @@ def _read_pdf_first_page_cover(record: LocalBookRecord) -> tuple[bytes, str] | N
         return None
 
     try:
-        import pypdfium2 as pdfium
-
-        pdf = pdfium.PdfDocument(str(pdf_path))
-        try:
-            if len(pdf) == 0:
-                return None
-            page = pdf[0]
-            try:
-                bitmap = page.render(scale=1.5)
-                image = bitmap.to_pil()
-            finally:
-                page.close()
-        finally:
-            pdf.close()
-
-        output = BytesIO()
-        image.save(output, format="PNG")
-        return output.getvalue(), "image/png"
+        image_data = pdf_runtime.run_serialized_pdfium(
+            _render_pdf_first_page_cover,
+            pdf_path,
+        )
     except Exception:
         return None
+    if image_data is None:
+        return None
+    return image_data, "image/png"
+
+
+def _render_pdf_first_page_cover(pdf_path: Path) -> bytes | None:
+    import math
+
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(str(pdf_path))
+    try:
+        if len(pdf) == 0:
+            return None
+        page = pdf[0]
+        try:
+            width, height = (float(value) for value in page.get_size())
+            if (
+                not math.isfinite(width)
+                or not math.isfinite(height)
+                or width <= 0
+                or height <= 0
+                or math.ceil(width * _PDF_COVER_RENDER_SCALE)
+                * math.ceil(height * _PDF_COVER_RENDER_SCALE)
+                > _PDF_COVER_MAX_PIXELS
+            ):
+                raise ValueError("PDF cover render exceeds pixel limit")
+            bitmap = page.render(scale=_PDF_COVER_RENDER_SCALE)
+            try:
+                image = bitmap.to_pil()
+                output = pdf_runtime.LimitedBytesIO(_PDF_COVER_MAX_OUTPUT_BYTES)
+                image.save(output, format="PNG")
+                return output.getvalue()
+            finally:
+                close_bitmap = getattr(bitmap, "close", None)
+                if callable(close_bitmap):
+                    close_bitmap()
+        finally:
+            page.close()
+    finally:
+        pdf.close()
 
 
 def _resolve_epub_cover_asset(epub_path: Path) -> tuple[str, str | None] | None:

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
-from threading import Lock
-from io import BytesIO
 from pathlib import Path
 from typing import Any
+
+from fastapi.concurrency import run_in_threadpool
 
 from app.models.content.content_schemas import (
     BlockType,
@@ -15,6 +16,7 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content_providers.pdf import runtime as pdf_runtime
 from app.services.content_providers.pdf.types import PdfMetadata, PdfPageRef
 
 
@@ -22,7 +24,9 @@ _PAGE_ASSET_RE = re.compile(r"^pages/(?P<index>\d+)$")
 _DEFAULT_RENDER_SCALE = 2.5
 _MAX_RENDERED_PIXELS = 20_000_000
 _MAX_OUTPUT_BYTES = 25 * 1024 * 1024
-_PDFIUM_PAGE_RENDER_LOCK = Lock()
+_MAX_PDF_PAGE_COUNT = 10_000
+_MAX_PDF_PAGE_DIMENSION = 100_000
+_MAX_TEXT_LAYER_PAGES_PER_REQUEST = 8
 
 
 class PdfDocumentRevisionMismatchError(ValueError):
@@ -150,64 +154,79 @@ class PdfProvider(BaseContentProvider):
         filename = kwargs.get("filename")
         item_id = kwargs.get("item_id")
         unit_index = int(kwargs.get("unit_index") or kwargs.get("chapter_index") or 0)
-        include_text_layer = bool(kwargs.get("include_text_layer"))
-        text_layer_min_page = kwargs.get("text_layer_min_page")
-        text_layer_max_page = kwargs.get("text_layer_max_page")
-        document_revision = kwargs.get("document_revision")
-        expected_source_size_bytes = kwargs.get("expected_source_size_bytes")
-        expected_source_mtime_ns = kwargs.get("expected_source_mtime_ns")
         if not filename:
             raise ValueError("PDF filename is required")
         if unit_index != 0:
             raise IndexError("PDF v1 supports only unit index 0")
-        pdf_path = self._resolve_pdf_path(str(filename))
+
+        return await run_in_threadpool(
+            self._fetch_sync,
+            filename=str(filename),
+            item_id=str(item_id) if item_id else None,
+            include_text_layer=bool(kwargs.get("include_text_layer")),
+            text_layer_min_page=(
+                int(kwargs["text_layer_min_page"])
+                if kwargs.get("text_layer_min_page") is not None
+                else None
+            ),
+            text_layer_max_page=(
+                int(kwargs["text_layer_max_page"])
+                if kwargs.get("text_layer_max_page") is not None
+                else None
+            ),
+            document_revision=(
+                str(kwargs["document_revision"])
+                if kwargs.get("document_revision") is not None
+                else None
+            ),
+            expected_source_size_bytes=(
+                int(kwargs["expected_source_size_bytes"])
+                if kwargs.get("expected_source_size_bytes") is not None
+                else None
+            ),
+            expected_source_mtime_ns=(
+                int(kwargs["expected_source_mtime_ns"])
+                if kwargs.get("expected_source_mtime_ns") is not None
+                else None
+            ),
+        )
+
+    def _fetch_sync(
+        self,
+        *,
+        filename: str,
+        item_id: str | None,
+        include_text_layer: bool,
+        text_layer_min_page: int | None,
+        text_layer_max_page: int | None,
+        document_revision: str | None,
+        expected_source_size_bytes: int | None,
+        expected_source_mtime_ns: int | None,
+    ) -> ContentBundle:
+        pdf_path = self._resolve_pdf_path(filename)
         self._validate_expected_source_identity(
             pdf_path,
-            expected_size_bytes=(
-                int(expected_source_size_bytes)
-                if expected_source_size_bytes is not None
-                else None
-            ),
-            expected_mtime_ns=(
-                int(expected_source_mtime_ns)
-                if expected_source_mtime_ns is not None
-                else None
-            ),
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
         )
-        metadata = self._read_metadata(
-            str(filename), item_id=str(item_id) if item_id else None
-        )
+        metadata = self._read_metadata(filename, item_id=item_id)
         text_layer_pages = []
         if include_text_layer:
             text_layer_pages = self._extract_text_layer(
                 pdf_path,
                 metadata,
-                min_page=int(text_layer_min_page)
-                if text_layer_min_page is not None
-                else None,
-                max_page=int(text_layer_max_page)
-                if text_layer_max_page is not None
-                else None,
+                min_page=text_layer_min_page,
+                max_page=text_layer_max_page,
             )
         self._validate_expected_source_identity(
             pdf_path,
-            expected_size_bytes=(
-                int(expected_source_size_bytes)
-                if expected_source_size_bytes is not None
-                else None
-            ),
-            expected_mtime_ns=(
-                int(expected_source_mtime_ns)
-                if expected_source_mtime_ns is not None
-                else None
-            ),
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
         )
         return self._build_bundle(
             metadata,
             text_layer_pages=text_layer_pages,
-            document_revision=(
-                str(document_revision) if document_revision is not None else None
-            ),
+            document_revision=document_revision,
         )
 
     def get_page_image(
@@ -217,44 +236,52 @@ class PdfProvider(BaseContentProvider):
         *,
         item_id: str | None = None,
     ) -> tuple[bytes, str]:
-        match = _PAGE_ASSET_RE.match(asset_path or "")
+        _ = item_id
+        match = _PAGE_ASSET_RE.fullmatch(asset_path or "")
         if not match:
             raise ValueError("Invalid PDF page asset path")
         page_index = int(match.group("index"))
         pdf_path = self._resolve_pdf_path(filename)
-        with _PDFIUM_PAGE_RENDER_LOCK:
-            try:
-                document = self._open_pdf_document(pdf_path)
-            except Exception as exc:
-                if exc.__class__.__name__ != "PdfiumError" and "PDFium" not in str(exc):
-                    raise
-                raise ValueError(
-                    "PDF page image unavailable: failed to load PDF document"
-                ) from exc
-            try:
-                page_count = len(document)
-                if page_index < 0 or page_index >= page_count:
-                    raise IndexError("PDF page index out of range")
-                page = document[page_index]
-                try:
-                    width, height = self._page_size(page)
-                    rendered_pixels = int(width * _DEFAULT_RENDER_SCALE) * int(
-                        height * _DEFAULT_RENDER_SCALE
-                    )
-                    if rendered_pixels > _MAX_RENDERED_PIXELS:
-                        raise ValueError("PDF page render exceeds pixel limit")
-                    bitmap = page.render(scale=_DEFAULT_RENDER_SCALE)
-                    image = bitmap.to_pil()
-                finally:
-                    self._close_quietly(page)
-            finally:
-                self._close_quietly(document)
-        output = BytesIO()
-        image.save(output, format="PNG")
-        data = output.getvalue()
-        if len(data) > _MAX_OUTPUT_BYTES:
-            raise ValueError("PDF page render exceeds byte limit")
+        data = pdf_runtime.run_serialized_pdfium(
+            self._render_page_png,
+            pdf_path,
+            page_index,
+        )
         return data, "image/png"
+
+    def _render_page_png(self, pdf_path: Path, page_index: int) -> bytes:
+        try:
+            document = self._open_pdf_document(pdf_path)
+        except Exception as exc:
+            if exc.__class__.__name__ != "PdfiumError" and "PDFium" not in str(exc):
+                raise
+            raise ValueError(
+                "PDF page image unavailable: failed to load PDF document"
+            ) from exc
+        try:
+            page_count = len(document)
+            self._validate_page_count(page_count)
+            if page_index < 0 or page_index >= page_count:
+                raise IndexError("PDF page index out of range")
+            page = document[page_index]
+            try:
+                width, height = self._page_size(page)
+                rendered_width = math.ceil(width * _DEFAULT_RENDER_SCALE)
+                rendered_height = math.ceil(height * _DEFAULT_RENDER_SCALE)
+                if rendered_width * rendered_height > _MAX_RENDERED_PIXELS:
+                    raise ValueError("PDF page render exceeds pixel limit")
+                bitmap = page.render(scale=_DEFAULT_RENDER_SCALE)
+                try:
+                    image = bitmap.to_pil()
+                    output = pdf_runtime.LimitedBytesIO(_MAX_OUTPUT_BYTES)
+                    image.save(output, format="PNG")
+                    return output.getvalue()
+                finally:
+                    self._close_quietly(bitmap)
+            finally:
+                self._close_quietly(page)
+        finally:
+            self._close_quietly(document)
 
     def get_document_file(self, filename: str, *, item_id: str | None = None) -> Path:
         _ = item_id
@@ -269,9 +296,10 @@ class PdfProvider(BaseContentProvider):
     ) -> ContentBundle:
         source_id = f"pdf:{metadata.item_id}:0"
         text_layer_pages = text_layer_pages or []
+        has_text_layer = any(page.get("spans") for page in text_layer_pages)
         capabilities = {
             **self.get_capabilities(),
-            "pdf_text_layer": {"available": bool(text_layer_pages)},
+            "pdf_text_layer": {"available": has_text_layer},
             "ocr": {"available": True, "triggers": ["manual_current_target"]},
         }
         content_profile = "mixed" if text_layer_pages else "fixed_layout"
@@ -285,6 +313,8 @@ class PdfProvider(BaseContentProvider):
                 "asset_path": page.asset_path,
                 "width": page.width,
                 "height": page.height,
+                "status": "available" if page.available else "unavailable",
+                "error_code": page.error_code,
             }
             for page in metadata.pages
         ]
@@ -333,32 +363,87 @@ class PdfProvider(BaseContentProvider):
         min_page: int | None = None,
         max_page: int | None = None,
     ) -> list[dict[str, Any]]:
-        document = self._open_pdf_document(pdf_path)
+        first_page, last_page = self._text_layer_page_window(
+            metadata.page_count,
+            min_page=min_page,
+            max_page=max_page,
+        )
+        return pdf_runtime.run_serialized_pdfium(
+            self._extract_text_layer_serialized,
+            pdf_path,
+            metadata,
+            first_page,
+            last_page,
+        )
+
+    def _extract_text_layer_serialized(
+        self,
+        pdf_path: Path,
+        metadata: PdfMetadata,
+        first_page: int,
+        last_page: int,
+    ) -> list[dict[str, Any]]:
+        try:
+            document = self._open_pdf_document(pdf_path)
+        except Exception as exc:
+            raise ValueError(
+                "PDF text layer unavailable: failed to load PDF document"
+            ) from exc
         try:
             pages: list[dict[str, Any]] = []
             for page_ref in metadata.pages:
-                if min_page is not None and page_ref.index < min_page:
+                if page_ref.index < first_page or page_ref.index > last_page:
                     continue
-                if max_page is not None and page_ref.index > max_page:
+                if not page_ref.available:
+                    pages.append(self._text_layer_page_error(page_ref.index))
                     continue
-                page = document[page_ref.index]
+                page = None
                 try:
+                    page = document[page_ref.index]
                     text_page = self._extract_page_text_layer(
                         page,
                         page_index=page_ref.index,
                         page_width=page_ref.width,
                         page_height=page_ref.height,
                     )
-                finally:
-                    self._close_quietly(page)
-                if not text_page:
+                except Exception:
+                    pages.append(self._text_layer_page_error(page_ref.index))
                     continue
-                pages.append(text_page)
+                finally:
+                    if page is not None:
+                        self._close_quietly(page)
+                if text_page:
+                    pages.append(text_page)
             return pages
-        except Exception:
-            return []
         finally:
             self._close_quietly(document)
+
+    def _text_layer_page_window(
+        self,
+        page_count: int,
+        *,
+        min_page: int | None,
+        max_page: int | None,
+    ) -> tuple[int, int]:
+        self._validate_page_count(page_count)
+        first_page = 0 if min_page is None else min_page
+        last_page = (
+            first_page + _MAX_TEXT_LAYER_PAGES_PER_REQUEST - 1
+            if max_page is None
+            else max_page
+        )
+        if first_page < 0 or last_page < first_page or first_page >= page_count:
+            raise ValueError("Invalid PDF text layer page window")
+        if last_page - first_page + 1 > _MAX_TEXT_LAYER_PAGES_PER_REQUEST:
+            raise ValueError("PDF text layer page limit exceeded")
+        return first_page, min(last_page, page_count - 1)
+
+    def _text_layer_page_error(self, page_index: int) -> dict[str, Any]:
+        return {
+            "page_index": page_index,
+            "status": "unavailable",
+            "error_code": "pdf_text_extraction_failed",
+        }
 
     def _extract_page_text_layer(
         self,
@@ -558,39 +643,56 @@ class PdfProvider(BaseContentProvider):
         self, filename: str, *, item_id: str | None = None
     ) -> PdfMetadata:
         pdf_path = self._resolve_pdf_path(filename)
-        document = self._open_pdf_document(pdf_path)
-        try:
-            page_count = len(document)
-            if page_count <= 0:
-                raise ValueError("PDF has no pages")
-            pages = []
-            for index in range(page_count):
-                page = None
-                try:
-                    page = document[index]
-                    width, height = self._page_size(page)
-                    pages.append(
-                        PdfPageRef(
-                            index=index,
-                            asset_path=f"pages/{index}",
-                            width=width,
-                            height=height,
-                        )
-                    )
-                except Exception:
-                    continue
-                finally:
-                    if page is not None:
-                        self._close_quietly(page)
-        finally:
-            self._close_quietly(document)
+        page_count, pages = pdf_runtime.run_serialized_pdfium(
+            self._read_page_manifest,
+            pdf_path,
+        )
         return PdfMetadata(
             item_id=item_id or self.get_book_id(filename),
             filename=self._filename_for_path(pdf_path),
             title=pdf_path.stem,
             page_count=page_count,
-            pages=tuple(pages),
+            pages=pages,
         )
+
+    def _read_page_manifest(
+        self,
+        pdf_path: Path,
+    ) -> tuple[int, tuple[PdfPageRef, ...]]:
+        document = self._open_pdf_document(pdf_path)
+        try:
+            page_count = len(document)
+            self._validate_page_count(page_count)
+            pages: list[PdfPageRef] = []
+            for index in range(page_count):
+                page = None
+                try:
+                    page = document[index]
+                    width, height = self._page_size(page)
+                    page_ref = PdfPageRef(
+                        index=index,
+                        asset_path=f"pages/{index}",
+                        width=width,
+                        height=height,
+                    )
+                except ValueError:
+                    raise
+                except Exception:
+                    page_ref = PdfPageRef(
+                        index=index,
+                        asset_path=f"pages/{index}",
+                        width=1,
+                        height=1,
+                        available=False,
+                        error_code="pdf_page_metadata_unavailable",
+                    )
+                finally:
+                    if page is not None:
+                        self._close_quietly(page)
+                pages.append(page_ref)
+            return page_count, tuple(pages)
+        finally:
+            self._close_quietly(document)
 
     def _validate_expected_source_identity(
         self,
@@ -638,11 +740,31 @@ class PdfProvider(BaseContentProvider):
 
         return pdfium.PdfDocument(str(path))
 
+    def _validate_page_count(self, page_count: int) -> None:
+        if page_count <= 0:
+            raise ValueError("PDF has no pages")
+        if page_count > _MAX_PDF_PAGE_COUNT:
+            raise ValueError("PDF page count limit exceeded")
+
     def _page_size(self, page) -> tuple[int, int]:
-        width, height = page.get_size()
-        return max(int(width), 1), max(int(height), 1)
+        raw_width, raw_height = page.get_size()
+        width = float(raw_width)
+        height = float(raw_height)
+        if (
+            not math.isfinite(width)
+            or not math.isfinite(height)
+            or width <= 0
+            or height <= 0
+            or width > _MAX_PDF_PAGE_DIMENSION
+            or height > _MAX_PDF_PAGE_DIMENSION
+        ):
+            raise ValueError("PDF page dimensions are invalid or exceed limits")
+        return math.ceil(width), math.ceil(height)
 
     def _close_quietly(self, value) -> None:
         close = getattr(value, "close", None)
         if callable(close):
-            close()
+            try:
+                close()
+            except Exception:
+                pass

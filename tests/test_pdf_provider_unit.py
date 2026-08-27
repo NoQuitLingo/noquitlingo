@@ -1,5 +1,6 @@
 from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
+import threading
 import time
 
 import pytest
@@ -8,11 +9,18 @@ from PIL import Image
 from app.models.content.content_schemas import SourceType
 from app.services.content.core.content_service import ContentService
 from app.services.content_providers.pdf.provider import PdfProvider
+from app.services.content_providers.pdf.types import PdfMetadata, PdfPageRef
 
 
 class _FakeBitmap:
+    def __init__(self):
+        self.closed = False
+
     def to_pil(self):
         return Image.new("RGB", (240, 320), "white")
+
+    def close(self):
+        self.closed = True
 
 
 class _FakePage:
@@ -180,7 +188,9 @@ async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
     )
     provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
 
-    bundle = await provider.fetch(filename="sample.pdf", unit_index=0, item_id="pdf-item")
+    bundle = await provider.fetch(
+        filename="sample.pdf", unit_index=0, item_id="pdf-item"
+    )
 
     assert bundle.id == "pdf:pdf-item:0"
     assert bundle.source_type == SourceType.PDF
@@ -195,7 +205,46 @@ async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
 
 
 @pytest.mark.asyncio
-async def test_pdf_provider_fetch_does_not_extract_full_text_layer(monkeypatch, tmp_path):
+async def test_pdf_provider_fetch_moves_pdf_work_off_the_event_loop(
+    monkeypatch, tmp_path
+):
+    _write_pdf(tmp_path / "sample.pdf")
+    event_loop_thread = threading.get_ident()
+    metadata_threads: list[int] = []
+
+    def _read_metadata(self, _filename, *, item_id=None):
+        metadata_threads.append(threading.get_ident())
+        return PdfMetadata(
+            item_id=item_id or "pdf-item",
+            filename="sample.pdf",
+            title="sample",
+            page_count=1,
+            pages=(
+                PdfPageRef(
+                    index=0,
+                    asset_path="pages/0",
+                    width=240,
+                    height=320,
+                ),
+            ),
+        )
+
+    monkeypatch.setattr(PdfProvider, "_read_metadata", _read_metadata)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    bundle = await provider.fetch(
+        filename="sample.pdf", unit_index=0, item_id="pdf-item"
+    )
+
+    assert bundle.metadata["page_count"] == 1
+    assert metadata_threads
+    assert metadata_threads[0] != event_loop_thread
+
+
+@pytest.mark.asyncio
+async def test_pdf_provider_fetch_does_not_extract_full_text_layer(
+    monkeypatch, tmp_path
+):
     _write_pdf(tmp_path / "sample.pdf")
     monkeypatch.setattr(
         PdfProvider,
@@ -209,7 +258,9 @@ async def test_pdf_provider_fetch_does_not_extract_full_text_layer(monkeypatch, 
     monkeypatch.setattr(PdfProvider, "_extract_text_layer", _extract_text_layer)
     provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
 
-    bundle = await provider.fetch(filename="sample.pdf", unit_index=0, item_id="pdf-item")
+    bundle = await provider.fetch(
+        filename="sample.pdf", unit_index=0, item_id="pdf-item"
+    )
 
     assert bundle.metadata["capabilities"]["pdf_text_layer"] == {"available": False}
     assert "text_layer" not in bundle.metadata
@@ -282,7 +333,9 @@ def test_pdf_provider_serves_page_asset(monkeypatch, tmp_path):
     )
     provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
 
-    data, media_type = provider.get_page_image("sample.pdf", "pages/0", item_id="pdf-item")
+    data, media_type = provider.get_page_image(
+        "sample.pdf", "pages/0", item_id="pdf-item"
+    )
 
     assert media_type == "image/png"
     with Image.open(BytesIO(data)) as image:
@@ -315,6 +368,41 @@ def test_pdf_provider_renders_page_assets_at_reading_resolution(monkeypatch, tmp
     assert scales == [2.5]
 
 
+def test_pdf_provider_serializes_metadata_and_page_rendering(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    active_opens = 0
+    max_active_opens = 0
+    counter_lock = threading.Lock()
+
+    def _open_document(self, _path):
+        nonlocal active_opens, max_active_opens
+        with counter_lock:
+            active_opens += 1
+            max_active_opens = max(max_active_opens, active_opens)
+        time.sleep(0.03)
+        with counter_lock:
+            active_opens -= 1
+        return _FakePdfDocument(page_count=1)
+
+    monkeypatch.setattr(PdfProvider, "_open_pdf_document", _open_document)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        metadata_future = executor.submit(
+            provider._read_metadata, "sample.pdf", item_id="pdf-item"
+        )
+        render_future = executor.submit(
+            provider.get_page_image,
+            "sample.pdf",
+            "pages/0",
+            item_id="pdf-item",
+        )
+        metadata_future.result()
+        render_future.result()
+
+    assert max_active_opens == 1
+
+
 def test_pdf_provider_serializes_pdfium_page_asset_rendering(monkeypatch, tmp_path):
     _write_pdf(tmp_path / "sample.pdf")
     active_opens = 0
@@ -334,13 +422,41 @@ def test_pdf_provider_serializes_pdfium_page_asset_rendering(monkeypatch, tmp_pa
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(
             executor.map(
-                lambda path: provider.get_page_image("sample.pdf", path, item_id="pdf-item"),
+                lambda path: provider.get_page_image(
+                    "sample.pdf", path, item_id="pdf-item"
+                ),
                 ["pages/0", "pages/1"],
             )
         )
 
     assert [media_type for _data, media_type in results] == ["image/png", "image/png"]
     assert max_active_opens == 1
+
+
+def test_pdf_provider_closes_rendered_bitmap(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    bitmap = _FakeBitmap()
+
+    class _BitmapPage(_FakePage):
+        def render(self, *, scale):
+            assert scale > 0
+            return bitmap
+
+    class _BitmapDocument(_FakePdfDocument):
+        def __init__(self):
+            self.pages = [_BitmapPage()]
+            self.closed = False
+
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _BitmapDocument(),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    provider.get_page_image("sample.pdf", "pages/0", item_id="pdf-item")
+
+    assert bitmap.closed is True
 
 
 def test_pdf_provider_rejects_unsafe_raw_paths(tmp_path):
@@ -363,7 +479,9 @@ def test_pdf_provider_rejects_out_of_range_page_asset(monkeypatch, tmp_path):
         provider.get_page_image("sample.pdf", "pages/1", item_id="pdf-item")
 
 
-def test_pdf_provider_converts_pdfium_open_failures_for_page_assets(monkeypatch, tmp_path):
+def test_pdf_provider_converts_pdfium_open_failures_for_page_assets(
+    monkeypatch, tmp_path
+):
     _write_pdf(tmp_path / "sample.pdf")
 
     class _PdfiumOpenError(Exception):

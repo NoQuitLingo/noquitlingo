@@ -441,6 +441,8 @@ async def get_content_bundle(
             raise content_index_query_service.pdf_revision_changed_error(
                 resource
             ) from exc
+        except (IndexError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         payload = _build_core_bundle_payload(bundle, include_sentences=False)
         metadata = payload.get("metadata")
         if not isinstance(metadata, dict):
