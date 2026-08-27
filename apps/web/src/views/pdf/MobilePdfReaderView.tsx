@@ -238,8 +238,11 @@ export default function MobilePdfReaderView() {
         rects: annotation.rects,
         coordinateSpace: annotation.coordinate_space,
         pageBox: annotation.page_box,
+        pageX: annotation.page_x,
+        pageY: annotation.page_y,
         pageWidth: annotation.page_width,
         pageHeight: annotation.page_height,
+        pageUserUnit: annotation.page_user_unit,
         pageRotation: annotation.page_rotation,
         pdfQuadPoints: annotation.pdf_quad_points,
       }));
@@ -316,7 +319,10 @@ export default function MobilePdfReaderView() {
       .then((nextBundle) =>
         Promise.all([
           Promise.resolve(nextBundle),
-          getPdfProgress(sourceId).catch(() => null),
+          getPdfProgress(
+            sourceId,
+            nextBundle.metadata?.document_revision,
+          ).catch(() => null),
           getContentAnnotations(
             "pdf",
             sourceId,
@@ -589,22 +595,31 @@ export default function MobilePdfReaderView() {
   useEffect(() => {
     if (!sourceId || pageCount <= 0) return;
     postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId, pageIndex });
+    if (!activeDocumentRevision) return;
     if (progressSaveRef.current !== null)
       window.clearTimeout(progressSaveRef.current);
     progressSaveRef.current = window.setTimeout(() => {
-      void putPdfProgress(sourceId, pageIndex).catch((progressError) => {
-        reportPdfReaderError(progressError, {
-          operation: "progress",
-          fallbackMessage: "Progress save failed.",
-          fatal: false,
-        });
-      });
+      void putPdfProgress(sourceId, pageIndex, activeDocumentRevision).catch(
+        (progressError) => {
+          reportPdfReaderError(progressError, {
+            operation: "progress",
+            fallbackMessage: "Progress save failed.",
+            fatal: false,
+          });
+        },
+      );
     }, 500);
     return () => {
       if (progressSaveRef.current !== null)
         window.clearTimeout(progressSaveRef.current);
     };
-  }, [pageCount, pageIndex, reportPdfReaderError, sourceId]);
+  }, [
+    activeDocumentRevision,
+    pageCount,
+    pageIndex,
+    reportPdfReaderError,
+    sourceId,
+  ]);
 
   const refreshAnnotations = useCallback(async () => {
     const documentRevision = documentRevisionRef.current;
@@ -883,8 +898,11 @@ export default function MobilePdfReaderView() {
             ? "pdf_user_space_v1"
             : "page_normalized_top_left_v1",
           page_box: textSelection.pageBox ?? "cropBox",
+          page_x: textSelection.pageX ?? null,
+          page_y: textSelection.pageY ?? null,
           page_width: textSelection.pageWidth ?? pageSize?.width ?? null,
           page_height: textSelection.pageHeight ?? pageSize?.height ?? null,
+          page_user_unit: textSelection.pageUserUnit ?? null,
           page_rotation: textSelection.pageRotation ?? 0,
           pdf_quad_points: textSelection.pdfQuadPoints ?? null,
           selector: {
@@ -892,6 +910,9 @@ export default function MobilePdfReaderView() {
             exact: textSelection.selector?.exact ?? textSelection.text,
             prefix: textSelection.selector?.prefix ?? null,
             suffix: textSelection.selector?.suffix ?? null,
+            page_text_hash: textSelection.selector?.pageTextHash ?? null,
+            start_offset: textSelection.selector?.startOffset ?? null,
+            end_offset: textSelection.selector?.endOffset ?? null,
           },
         });
         visualActivity.pdfHighlightCreated({
@@ -946,7 +967,7 @@ export default function MobilePdfReaderView() {
       annotationId: number,
       options: { clearActiveSelection?: boolean } = {},
     ) => {
-      if (isReadOnlyMode || !sourceId) return;
+      if (isReadOnlyMode || !sourceId || !activeDocumentRevision) return;
       const deletedAnnotation = annotations.find(
         (item) => item.id === annotationId,
       );
@@ -956,7 +977,7 @@ export default function MobilePdfReaderView() {
         items.filter((item) => item.id !== annotationId),
       );
       try {
-        await deleteContentAnnotation(annotationId);
+        await deleteContentAnnotation(annotationId, activeDocumentRevision);
         visualActivity.pdfHighlightRemoved({
           sourceId: "web:mobile-pdf-annotations",
           resource: { type: "pdf", id: sourceId },
@@ -998,6 +1019,7 @@ export default function MobilePdfReaderView() {
       }
     },
     [
+      activeDocumentRevision,
       annotations,
       clearSelection,
       isReadOnlyMode,

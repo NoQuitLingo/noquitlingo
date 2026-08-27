@@ -536,6 +536,7 @@ describe("MobilePdfReaderView", () => {
       expect(pdfApiMocks.getPdfOcrStatus).toHaveBeenCalledWith(
         "pdf:book-one:0",
         0,
+        PDF_DOCUMENT_REVISION,
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
@@ -546,6 +547,8 @@ describe("MobilePdfReaderView", () => {
       expect(pdfApiMocks.scanPdfOcrPage).toHaveBeenCalledWith(
         "pdf:book-one:0",
         0,
+        PDF_DOCUMENT_REVISION,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
     const region = await screen.findByRole("button", {
@@ -896,7 +899,10 @@ describe("MobilePdfReaderView", () => {
 
     fireEvent.click(confirmDeleteButton);
     await waitFor(() =>
-      expect(annotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(41),
+      expect(annotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(
+        41,
+        PDF_DOCUMENT_REVISION,
+      ),
     );
     await waitFor(() =>
       expect(document.querySelector("[data-pdf-selection-menu]")).toBeNull(),
@@ -1086,6 +1092,7 @@ describe("MobilePdfReaderView", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:book-two:0",
       16,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -1410,7 +1417,7 @@ describe("MobilePdfReaderView", () => {
     );
 
     window.dispatchEvent(new MessageEvent("message", { data: "go-18" }));
-    await screen.findByText("Page 19 of 30");
+    await screen.findByText("Page 19 of 30", {}, { timeout: 3000 });
 
     const duplicateWindowCalls = pdfApiMocks.getPdfBundle.mock.calls.filter(
       ([, options]) =>

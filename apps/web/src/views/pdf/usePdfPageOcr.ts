@@ -7,7 +7,8 @@ import {
 } from "react";
 
 import type { ContentOcrResult } from "../../api/comic";
-import { getPdfOcrStatus, scanPdfOcrPage } from "../../api/pdf";
+import { scanPdfOcrPage } from "../../api/pdf";
+import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
 import type {
   PdfReaderErrorDetails,
   PdfReaderErrorOptions,
@@ -60,6 +61,7 @@ export function usePdfPageOcr({
   reportError,
 }: UsePdfPageOcrOptions) {
   const requestGenerationRef = useRef(0);
+  const manualAbortControllerRef = useRef<AbortController | null>(null);
   const manualRequestTargetKeyRef = useRef<string | null>(null);
   const targetKeyRef = useRef<string | null>(null);
   const [status, setStatus] = useState<PdfPageOcrStatus>("missing");
@@ -74,6 +76,12 @@ export function usePdfPageOcr({
 
   useLayoutEffect(() => {
     targetKeyRef.current = targetKey;
+    manualAbortControllerRef.current?.abort();
+    manualAbortControllerRef.current = null;
+    return () => {
+      manualAbortControllerRef.current?.abort();
+      manualAbortControllerRef.current = null;
+    };
   }, [targetKey]);
 
   useEffect(() => {
@@ -81,7 +89,7 @@ export function usePdfPageOcr({
     manualRequestTargetKeyRef.current = null;
     setResult(null);
     setMessage(null);
-    if (!sourceId || !targetKey || pageCount <= 0) {
+    if (!sourceId || !documentRevision || !targetKey || pageCount <= 0) {
       setStatus("missing");
       return;
     }
@@ -95,8 +103,9 @@ export function usePdfPageOcr({
     const requestGeneration = ++requestGenerationRef.current;
     const abortController = new AbortController();
     setStatus("checking");
-    void getPdfOcrStatus(sourceId, pageIndex, {
+    void waitForPdfOcrTerminal(sourceId, pageIndex, documentRevision, {
       signal: abortController.signal,
+      onStatus: () => setStatus("scanning"),
     })
       .then((response) => {
         if (
@@ -172,16 +181,38 @@ export function usePdfPageOcr({
 
   const scanCurrentPage = useCallback(async () => {
     const requestTargetKey = targetKey;
-    if (!sourceId || !requestTargetKey || !available || status === "scanning") {
+    if (
+      !sourceId ||
+      !documentRevision ||
+      !requestTargetKey ||
+      !available ||
+      status === "scanning"
+    ) {
       return;
     }
     manualRequestTargetKeyRef.current = requestTargetKey;
     const requestGeneration = ++requestGenerationRef.current;
+    const abortController = new AbortController();
+    manualAbortControllerRef.current?.abort();
+    manualAbortControllerRef.current = abortController;
     setStatus("scanning");
     setResult(null);
     setMessage(null);
     try {
-      const response = await scanPdfOcrPage(sourceId, pageIndex);
+      let response = await scanPdfOcrPage(
+        sourceId,
+        pageIndex,
+        documentRevision,
+        { signal: abortController.signal },
+      );
+      if (response.status === "queued" || response.status === "scanning") {
+        response = await waitForPdfOcrTerminal(
+          sourceId,
+          pageIndex,
+          documentRevision,
+          { signal: abortController.signal },
+        );
+      }
       if (
         requestGenerationRef.current !== requestGeneration ||
         targetKeyRef.current !== requestTargetKey
@@ -219,6 +250,7 @@ export function usePdfPageOcr({
       );
     } catch (scanError) {
       if (
+        abortController.signal.aborted ||
         requestGenerationRef.current !== requestGeneration ||
         targetKeyRef.current !== requestTargetKey
       )
@@ -230,6 +262,10 @@ export function usePdfPageOcr({
       });
       setStatus(details.code === "ocr_unavailable" ? "unavailable" : "failed");
       setMessage(details.message);
+    } finally {
+      if (manualAbortControllerRef.current === abortController) {
+        manualAbortControllerRef.current = null;
+      }
     }
   }, [
     available,

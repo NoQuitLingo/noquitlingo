@@ -55,8 +55,11 @@ const selection: PdfTextSelection = {
   viewportWidth: 400,
   viewportHeight: 800,
   pageBox: "cropBox",
+  pageX: 10,
+  pageY: 20,
   pageWidth: 200,
   pageHeight: 400,
+  pageUserUnit: 2,
   pageRotation: 90,
   pdfQuadPoints: [
     { x1: 20, y1: 360, x2: 70, y2: 360, x3: 20, y3: 280, x4: 70, y4: 280 },
@@ -65,6 +68,9 @@ const selection: PdfTextSelection = {
     exact: "Selected words",
     prefix: "Before",
     suffix: "after",
+    pageTextHash: "fnv1a32-utf16:12345678",
+    startOffset: 7,
+    endOffset: 21,
   },
 };
 
@@ -123,8 +129,11 @@ describe("usePdfAnnotations", () => {
       color: "yellow",
       coordinate_space: "pdf_user_space_v1",
       page_box: "cropBox",
+      page_x: 10,
+      page_y: 20,
       page_width: 200,
       page_height: 400,
+      page_user_unit: 2,
       page_rotation: 90,
       pdf_quad_points: [
         {
@@ -143,6 +152,9 @@ describe("usePdfAnnotations", () => {
         exact: "Selected words",
         prefix: "Before",
         suffix: "after",
+        page_text_hash: "fnv1a32-utf16:12345678",
+        start_offset: 7,
+        end_offset: 21,
       },
     });
     expect(result.current.data.savedHighlights).toEqual([

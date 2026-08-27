@@ -124,6 +124,7 @@ import {
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
+  PDF_DOCUMENT_REVISION,
   chooseReaderMode,
 } from "./pdfReaderTestHarness";
 
@@ -381,6 +382,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         2,
+        PDF_DOCUMENT_REVISION,
       ),
     );
   });
@@ -453,6 +455,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       10,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -673,6 +676,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
@@ -784,6 +788,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         2,
+        PDF_DOCUMENT_REVISION,
       ),
     );
   });

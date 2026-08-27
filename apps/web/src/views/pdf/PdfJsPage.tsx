@@ -33,6 +33,7 @@ type PdfViewportLike = {
   width: number;
   height: number;
   rotation?: number;
+  userUnit?: number;
   clone?: (options?: { dontFlip?: boolean }) => PdfViewportLike;
   convertToPdfPoint?: (x: number, y: number) => PdfPoint;
   convertToViewportPoint?: (x: number, y: number) => PdfPoint;
@@ -41,6 +42,7 @@ type PdfViewportLike = {
 type PdfPageProxyLike = {
   getViewport: (options: { scale: number }) => PdfViewportLike;
   rotate?: number;
+  userUnit?: number;
   view?: number[];
   render: (options: {
     canvas: HTMLCanvasElement;
@@ -152,14 +154,20 @@ export type PdfTextSelection = {
   viewportWidth?: number;
   viewportHeight?: number;
   pageBox?: "cropBox";
+  pageX?: number;
+  pageY?: number;
   pageWidth?: number;
   pageHeight?: number;
+  pageUserUnit?: number;
   pageRotation?: 0 | 90 | 180 | 270;
   pdfQuadPoints?: PdfNativeQuadPoint[];
   selector?: {
     exact: string;
     prefix?: string | null;
     suffix?: string | null;
+    pageTextHash?: string | null;
+    startOffset?: number | null;
+    endOffset?: number | null;
   };
 };
 
@@ -171,8 +179,11 @@ export type PdfSavedHighlight = {
   rects: Array<{ left: number; top: number; width: number; height: number }>;
   coordinateSpace?: "page_normalized_top_left_v1" | "pdf_user_space_v1" | null;
   pageBox?: "cropBox" | "mediaBox" | null;
+  pageX?: number | null;
+  pageY?: number | null;
   pageWidth?: number | null;
   pageHeight?: number | null;
+  pageUserUnit?: number | null;
   pageRotation?: 0 | 90 | 180 | 270 | null;
   pdfQuadPoints?: PdfNativeQuadPoint[] | null;
 };
@@ -183,14 +194,62 @@ export type PdfSavedHighlightClick = {
   menuAnchor: { left: number; top: number };
 };
 
-type PdfPageGeometry = {
+export type PdfPageGeometry = {
   viewportWidth: number;
   viewportHeight: number;
+  pageX: number;
+  pageY: number;
   pageWidth: number;
   pageHeight: number;
+  pageUserUnit: number;
   pageRotation: 0 | 90 | 180 | 270;
   convertToPdfPoint?: (x: number, y: number) => PdfPoint;
   convertToViewportPoint?: (x: number, y: number) => PdfPoint;
+};
+
+const pdfGeometryValueMatches = (saved: number, current: number) => {
+  if (!Number.isFinite(saved) || !Number.isFinite(current)) return false;
+  const tolerance = Math.max(
+    1e-4,
+    Math.max(Math.abs(saved), Math.abs(current)) * 1e-6,
+  );
+  return Math.abs(saved - current) <= tolerance;
+};
+
+export const canReplayPdfNativeGeometry = (
+  highlight: PdfSavedHighlight,
+  pageGeometry: PdfPageGeometry | null,
+) => {
+  if (
+    highlight.coordinateSpace !== "pdf_user_space_v1" ||
+    highlight.pageBox !== "cropBox" ||
+    !highlight.pdfQuadPoints?.length ||
+    !pageGeometry?.convertToViewportPoint ||
+    highlight.pageX == null ||
+    highlight.pageY == null ||
+    highlight.pageWidth == null ||
+    highlight.pageHeight == null ||
+    highlight.pageUserUnit == null ||
+    highlight.pageRotation == null
+  ) {
+    return false;
+  }
+  if (
+    !pdfGeometryValueMatches(highlight.pageX, pageGeometry.pageX) ||
+    !pdfGeometryValueMatches(highlight.pageY, pageGeometry.pageY) ||
+    !pdfGeometryValueMatches(highlight.pageWidth, pageGeometry.pageWidth) ||
+    !pdfGeometryValueMatches(highlight.pageHeight, pageGeometry.pageHeight) ||
+    !pdfGeometryValueMatches(
+      highlight.pageUserUnit,
+      pageGeometry.pageUserUnit,
+    ) ||
+    highlight.pageRotation !== pageGeometry.pageRotation
+  ) {
+    return false;
+  }
+  return highlight.pdfQuadPoints.every((quad) =>
+    Object.values(quad).every(Number.isFinite),
+  );
 };
 
 interface PdfJsPageProps {
@@ -415,10 +474,20 @@ const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
 const normalizeSelectionContext = (value: string) =>
   value.trim().replace(/\s+/g, " ");
 
+const hashNormalizedPageText = (value: string) => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a32-utf16:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+};
+
 const getSelectionSelectorContext = (
   selection: Selection,
   textLayer: HTMLElement,
   exact: string,
+  canonicalPageText: string,
 ) => {
   if (!selection.rangeCount) return { exact };
   const selectedRange = selection.getRangeAt(0);
@@ -429,15 +498,59 @@ const getSelectionSelectorContext = (
     prefixRange.setEnd(selectedRange.startContainer, selectedRange.startOffset);
     suffixRange.selectNodeContents(textLayer);
     suffixRange.setStart(selectedRange.endContainer, selectedRange.endOffset);
-    const prefix = normalizeSelectionContext(prefixRange.toString()).slice(-96);
+    const normalizedExact = normalizeSelectionContext(exact);
+    const normalizedDomText = normalizeSelectionContext(
+      textLayer.textContent || "",
+    );
+    const normalizedPageText = normalizeSelectionContext(canonicalPageText);
+    const normalizedTextBefore = normalizeSelectionContext(
+      prefixRange.toString(),
+    );
+    const prefix = normalizedTextBefore.slice(-96);
     const suffix = normalizeSelectionContext(suffixRange.toString()).slice(
       0,
       96,
     );
+    if (normalizedPageText !== normalizedDomText) {
+      return {
+        exact: normalizedExact,
+        prefix: prefix || null,
+        suffix: suffix || null,
+        pageTextHash: null,
+        startOffset: null,
+        endOffset: null,
+      };
+    }
+    const candidateOffsets: number[] = [];
+    let candidate = normalizedPageText.indexOf(normalizedExact);
+    while (candidate >= 0) {
+      candidateOffsets.push(candidate);
+      candidate = normalizedPageText.indexOf(normalizedExact, candidate + 1);
+    }
+    const startOffset = candidateOffsets.reduce<number | null>(
+      (closest, offset) =>
+        closest === null ||
+        Math.abs(offset - normalizedTextBefore.length) <
+          Math.abs(closest - normalizedTextBefore.length)
+          ? offset
+          : closest,
+      null,
+    );
+    const endOffset =
+      startOffset === null ? null : startOffset + normalizedExact.length;
+    const offsetsVerified =
+      startOffset !== null &&
+      endOffset !== null &&
+      normalizedPageText.slice(startOffset, endOffset) === normalizedExact;
     return {
-      exact,
+      exact: normalizedExact,
       prefix: prefix || null,
       suffix: suffix || null,
+      pageTextHash: offsetsVerified
+        ? hashNormalizedPageText(normalizedPageText)
+        : null,
+      startOffset: offsetsVerified ? startOffset : null,
+      endOffset: offsetsVerified ? endOffset : null,
     };
   } finally {
     prefixRange.detach?.();
@@ -526,8 +639,15 @@ export function PdfJsPage({
           view.slice(0, 4).every((value) => Number.isFinite(value))
             ? view
             : null;
-        const scaledWidth = viewport.width / Math.max(scale, Number.EPSILON);
-        const scaledHeight = viewport.height / Math.max(scale, Number.EPSILON);
+        const rawUserUnit = Number(page.userUnit ?? viewport.userUnit ?? 1);
+        const pageUserUnit =
+          Number.isFinite(rawUserUnit) && rawUserUnit > 0 ? rawUserUnit : 1;
+        const scaledWidth =
+          viewport.width / Math.max(scale * pageUserUnit, Number.EPSILON);
+        const scaledHeight =
+          viewport.height / Math.max(scale * pageUserUnit, Number.EPSILON);
+        const pageX = pageView ? Number(pageView[0]) : 0;
+        const pageY = pageView ? Number(pageView[1]) : 0;
         const pageWidth = pageView
           ? Math.abs(pageView[2] - pageView[0])
           : pageRotation === 90 || pageRotation === 270
@@ -553,8 +673,11 @@ export function PdfJsPage({
         setPageGeometry({
           viewportWidth: viewport.width,
           viewportHeight: viewport.height,
+          pageX,
+          pageY,
           pageWidth,
           pageHeight,
+          pageUserUnit,
           pageRotation,
           convertToPdfPoint: viewport.convertToPdfPoint
             ? (x, y) => viewport.convertToPdfPoint!(x, y)
@@ -679,11 +802,10 @@ export function PdfJsPage({
       savedHighlights
         .filter((highlight) => highlight.pageIndex === pageNumber - 1)
         .flatMap((highlight) => {
-          const canRenderNativeGeometry =
-            highlight.coordinateSpace === "pdf_user_space_v1" &&
-            highlight.pageBox === "cropBox" &&
-            Boolean(highlight.pdfQuadPoints?.length) &&
-            Boolean(pageGeometry?.convertToViewportPoint);
+          const canRenderNativeGeometry = canReplayPdfNativeGeometry(
+            highlight,
+            pageGeometry,
+          );
           if (canRenderNativeGeometry) {
             return (highlight.pdfQuadPoints || []).map((quad, quadIndex) => {
               const convert = pageGeometry!.convertToViewportPoint!;
@@ -812,14 +934,18 @@ export function PdfJsPage({
         viewportWidth: pageGeometry?.viewportWidth,
         viewportHeight: pageGeometry?.viewportHeight,
         pageBox: pageGeometry ? "cropBox" : undefined,
+        pageX: pageGeometry?.pageX,
+        pageY: pageGeometry?.pageY,
         pageWidth: pageGeometry?.pageWidth,
         pageHeight: pageGeometry?.pageHeight,
+        pageUserUnit: pageGeometry?.pageUserUnit,
         pageRotation: pageGeometry?.pageRotation,
         pdfQuadPoints,
         selector: getSelectionSelectorContext(
           selection,
           textLayer,
           selectedText,
+          pageContext,
         ),
       });
       if (options.clearAfterReport !== false) {

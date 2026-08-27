@@ -5,6 +5,7 @@ import {
   PDF_CANVAS_MAX_DIMENSION,
   PDF_CANVAS_MAX_PIXELS,
   PdfJsPage,
+  canReplayPdfNativeGeometry,
 } from "./PdfJsPage";
 import { getPdfHighlightSwatch } from "./pdfHighlightColors";
 
@@ -134,6 +135,7 @@ describe("PdfJsPage", () => {
     const renderMock = vi.fn(() => ({ promise: Promise.resolve() }));
     const page = {
       rotate: 90,
+      userUnit: 2,
       view: [10, 20, 610, 820],
       getViewport: vi.fn(({ scale }: { scale: number }) => ({
         width: 800 * scale,
@@ -198,8 +200,11 @@ describe("PdfJsPage", () => {
         viewportWidth: 1000,
         viewportHeight: 750,
         pageBox: "cropBox",
+        pageX: 10,
+        pageY: 20,
         pageWidth: 600,
         pageHeight: 800,
+        pageUserUnit: 2,
         pageRotation: 90,
         pdfQuadPoints: [
           {
@@ -217,10 +222,59 @@ describe("PdfJsPage", () => {
           exact: "opaque",
           prefix: null,
           suffix: null,
+          pageTextHash: "fnv1a32-utf16:6f15601e",
+          startOffset: 0,
+          endOffset: 6,
         },
       }),
     );
     expect(window.getSelection()?.toString()).toBe("");
+  });
+
+  it("omits selector offsets when DOM text differs from canonical PDF text", async () => {
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementationOnce(
+      async ({ container, textContentSource }) => {
+        const span = document.createElement("span");
+        span.textContent = textContentSource.items
+          .map((item: { str: string }) => item.str)
+          .join("");
+        container.replaceChildren(span);
+        return { promise: Promise.resolve(), cancel: vi.fn() };
+      },
+    );
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "alpha" }, { str: "beta" }],
+      }),
+    };
+    const onTextSelection = vi.fn();
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const text = await screen.findByText("alphabeta");
+    mockRangeRect({ left: 0, top: 0, width: 40, height: 10 });
+    selectText(text.firstChild!, 0, 5);
+    fireEvent.mouseUp(text);
+
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: expect.objectContaining({
+          exact: "alpha",
+          pageTextHash: null,
+          startOffset: null,
+          endOffset: null,
+        }),
+      }),
+    );
   });
 
   it("caps high-DPI canvas backing memory while preserving the CSS viewport", async () => {
@@ -1190,8 +1244,11 @@ describe("PdfJsPage", () => {
             rects: [{ left: 0.7, top: 0.7, width: 0.1, height: 0.1 }],
             coordinateSpace: "pdf_user_space_v1",
             pageBox: "cropBox",
+            pageX: 0,
+            pageY: 0,
             pageWidth: 100,
             pageHeight: 100,
+            pageUserUnit: 1,
             pageRotation: 0,
             pdfQuadPoints: [
               {
@@ -1225,6 +1282,59 @@ describe("PdfJsPage", () => {
       pageIndex: 0,
       menuAnchor: { left: 40, top: 20 },
     });
+  });
+
+  it("falls back when saved native geometry does not match the current PDF page", () => {
+    const highlight = {
+      id: 11,
+      text: "native highlight",
+      color: "green" as const,
+      pageIndex: 0,
+      rects: [{ left: 0.1, top: 0.1, width: 0.2, height: 0.1 }],
+      coordinateSpace: "pdf_user_space_v1" as const,
+      pageBox: "cropBox" as const,
+      pageX: 10,
+      pageY: 20,
+      pageWidth: 100,
+      pageHeight: 200,
+      pageUserUnit: 2,
+      pageRotation: 90 as const,
+      pdfQuadPoints: [
+        {
+          x1: 10,
+          y1: 20,
+          x2: 20,
+          y2: 20,
+          x3: 10,
+          y3: 30,
+          x4: 20,
+          y4: 30,
+        },
+      ],
+    };
+    const pageGeometry = {
+      viewportWidth: 400,
+      viewportHeight: 200,
+      pageX: 10,
+      pageY: 20,
+      pageWidth: 100,
+      pageHeight: 200,
+      pageUserUnit: 2,
+      pageRotation: 90 as const,
+      convertToViewportPoint: (x: number, y: number) =>
+        [x, y] as [number, number],
+    };
+
+    expect(canReplayPdfNativeGeometry(highlight, pageGeometry)).toBe(true);
+    expect(
+      canReplayPdfNativeGeometry(highlight, {
+        ...pageGeometry,
+        pageUserUnit: 1,
+      }),
+    ).toBe(false);
+    expect(
+      canReplayPdfNativeGeometry({ ...highlight, pageX: null }, pageGeometry),
+    ).toBe(false);
   });
 
   it("renders the active text selection as an overlay after the DOM selection is cleared", async () => {

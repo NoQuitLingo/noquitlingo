@@ -49,8 +49,11 @@ export interface ContentAnnotation {
   color: ContentAnnotationColor;
   coordinate_space?: ContentAnnotationCoordinateSpace | null;
   page_box?: ContentAnnotationPageBox | null;
+  page_x?: number | null;
+  page_y?: number | null;
   page_width?: number | null;
   page_height?: number | null;
+  page_user_unit?: number | null;
   page_rotation?: ContentAnnotationPageRotation | null;
   pdf_quad_points?: ContentAnnotationQuadPoint[] | null;
   selector?: ContentAnnotationSelector | null;
@@ -66,15 +69,18 @@ export interface CreateContentAnnotationPayload {
   source_type: "pdf";
   source_id: string;
   annotation_type: "highlight";
-  document_revision?: string | null;
+  document_revision: string;
   page_index: number;
   text: string;
   rects: ContentAnnotationRect[];
   color: ContentAnnotationColor;
   coordinate_space?: ContentAnnotationCoordinateSpace | null;
   page_box?: ContentAnnotationPageBox | null;
+  page_x?: number | null;
+  page_y?: number | null;
   page_width?: number | null;
   page_height?: number | null;
+  page_user_unit?: number | null;
   page_rotation?: ContentAnnotationPageRotation | null;
   pdf_quad_points?: ContentAnnotationQuadPoint[] | null;
   selector?: ContentAnnotationSelector | null;
@@ -102,8 +108,13 @@ export const createContentAnnotation = async (
   ) as Promise<ContentAnnotation>;
 };
 
-export const deleteContentAnnotation = async (annotationId: number) => {
-  return apiDelete(`/api/content/annotations/${annotationId}`) as Promise<{
+export const deleteContentAnnotation = async (
+  annotationId: number,
+  documentRevision: string,
+) => {
+  return apiDelete(
+    `/api/content/annotations/${annotationId}?document_revision=${encodeURIComponent(documentRevision)}`,
+  ) as Promise<{
     status: string;
   }>;
 };

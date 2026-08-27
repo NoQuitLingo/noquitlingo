@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -30,7 +31,6 @@ import {
 import AppTopNav from "../../components/layout/AppTopNav";
 import {
   getPdfBundle,
-  getPdfOcrStatus,
   getPdfProgress,
   scanPdfOcrPage,
   type PdfBundle,
@@ -54,6 +54,7 @@ import {
   type PdfReaderMode,
 } from "./usePdfContinuousNavigation";
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
+import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
 
 const clampPageIndex = (value: number, pageCount: number) => {
   if (pageCount <= 0) return 0;
@@ -103,6 +104,9 @@ export default function PdfReaderView() {
     | "unavailable"
   >("missing");
   const [ocrResult, setOcrResult] = useState<ContentOcrResult | null>(null);
+  const ocrRequestGenerationRef = useRef(0);
+  const manualOcrAbortControllerRef = useRef<AbortController | null>(null);
+  const ocrTargetKeyRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
@@ -131,6 +135,14 @@ export default function PdfReaderView() {
           alt: `Page ${clampPageIndex(pageIndex, pageCount) + 1}`,
         }
       : null);
+  const activeDocumentRevision = bundle?.metadata?.document_revision ?? null;
+  const currentPageIndex = currentPage?.index ?? null;
+  const ocrTargetKey =
+    sourceId && activeDocumentRevision && currentPageIndex !== null
+      ? `${sourceId}:${activeDocumentRevision}:${currentPageIndex}`
+      : null;
+  ocrTargetKeyRef.current = ocrTargetKey;
+
   const {
     data: {
       textSelection,
@@ -208,6 +220,7 @@ export default function PdfReaderView() {
     },
   } = usePdfContinuousNavigation({
     sourceId,
+    documentRevision: bundle?.metadata?.document_revision ?? null,
     pageCount,
     pageIndex,
     onPageIndexChange: handleNavigationPageChange,
@@ -308,10 +321,14 @@ export default function PdfReaderView() {
     setLoading(true);
     setError(null);
 
-    Promise.all([
-      getPdfBundle(sourceId),
-      getPdfProgress(sourceId).catch(() => null),
-    ])
+    getPdfBundle(sourceId)
+      .then(async (nextBundle) => {
+        const documentRevision = nextBundle.metadata?.document_revision;
+        const progress = await getPdfProgress(sourceId, documentRevision).catch(
+          () => null,
+        );
+        return [nextBundle, progress] as const;
+      })
       .then(([nextBundle, progress]) => {
         if (cancelled) return;
         const nextPages = normalizePdfPages(nextBundle);
@@ -347,28 +364,80 @@ export default function PdfReaderView() {
   }, [pageCount, pageIndex]);
 
   useEffect(() => {
-    if (!sourceId || !currentPage) return;
-    let cancelled = false;
+    if (
+      !sourceId ||
+      currentPageIndex === null ||
+      !activeDocumentRevision ||
+      !ocrTargetKey
+    )
+      return;
+    const requestKey = ocrTargetKey;
+    const requestGeneration = ++ocrRequestGenerationRef.current;
+    const abortController = new AbortController();
     setOcrStatus("checking");
     setOcrResult(null);
-    Promise.resolve()
-      .then(() => getPdfOcrStatus(sourceId, currentPage.index))
+    void waitForPdfOcrTerminal(
+      sourceId,
+      currentPageIndex,
+      activeDocumentRevision,
+      {
+        signal: abortController.signal,
+        onStatus: () => {
+          if (
+            ocrRequestGenerationRef.current === requestGeneration &&
+            ocrTargetKeyRef.current === requestKey
+          ) {
+            setOcrStatus("scanning");
+          }
+        },
+      },
+    )
       .then((response) => {
-        if (cancelled) return;
+        if (
+          abortController.signal.aborted ||
+          ocrRequestGenerationRef.current !== requestGeneration ||
+          ocrTargetKeyRef.current !== requestKey
+        )
+          return;
+        if (
+          (response.status === "ready" || response.status === "no_text") &&
+          response.result?.document_revision !== activeDocumentRevision
+        ) {
+          setOcrStatus("failed");
+          setOcrResult(null);
+          return;
+        }
         setOcrStatus(
-          response?.status === "ready" || response?.status === "no_text"
+          response.status === "ready" || response.status === "no_text"
             ? response.status
-            : "missing",
+            : response.status === "failed"
+              ? "failed"
+              : response.status === "unavailable"
+                ? "unavailable"
+                : "missing",
         );
-        setOcrResult(response?.result ?? null);
+        setOcrResult(response.result ?? null);
       })
       .catch(() => {
-        if (!cancelled) setOcrStatus("unavailable");
+        if (
+          !abortController.signal.aborted &&
+          ocrRequestGenerationRef.current === requestGeneration &&
+          ocrTargetKeyRef.current === requestKey
+        ) {
+          setOcrStatus("unavailable");
+        }
       });
+    return () => abortController.abort();
+  }, [activeDocumentRevision, currentPageIndex, ocrTargetKey, sourceId]);
+
+  useEffect(() => {
+    manualOcrAbortControllerRef.current?.abort();
+    manualOcrAbortControllerRef.current = null;
     return () => {
-      cancelled = true;
+      manualOcrAbortControllerRef.current?.abort();
+      manualOcrAbortControllerRef.current = null;
     };
-  }, [currentPage, sourceId]);
+  }, [ocrTargetKey]);
 
   useEffect(() => {
     setZoomMode("fit");
@@ -607,20 +676,70 @@ export default function PdfReaderView() {
   );
 
   const scanCurrentPage = useCallback(async () => {
-    if (!sourceId || !currentPage) return;
+    if (
+      !sourceId ||
+      currentPageIndex === null ||
+      !activeDocumentRevision ||
+      !ocrTargetKey
+    )
+      return;
+    const requestKey = ocrTargetKey;
+    const requestGeneration = ++ocrRequestGenerationRef.current;
+    const abortController = new AbortController();
+    manualOcrAbortControllerRef.current?.abort();
+    manualOcrAbortControllerRef.current = abortController;
     setOcrStatus("scanning");
+    setOcrResult(null);
     try {
-      const response = await scanPdfOcrPage(sourceId, currentPage.index);
+      let response = await scanPdfOcrPage(
+        sourceId,
+        currentPageIndex,
+        activeDocumentRevision,
+        { signal: abortController.signal },
+      );
+      if (response.status === "queued" || response.status === "scanning") {
+        response = await waitForPdfOcrTerminal(
+          sourceId,
+          currentPageIndex,
+          activeDocumentRevision,
+          { signal: abortController.signal },
+        );
+      }
+      if (
+        abortController.signal.aborted ||
+        ocrRequestGenerationRef.current !== requestGeneration ||
+        ocrTargetKeyRef.current !== requestKey
+      )
+        return;
+      if (
+        (response.status === "ready" || response.status === "no_text") &&
+        response.result?.document_revision !== activeDocumentRevision
+      ) {
+        setOcrStatus("failed");
+        return;
+      }
       setOcrStatus(
         response.status === "ready" || response.status === "no_text"
           ? response.status
-          : "failed",
+          : response.status === "unavailable"
+            ? "unavailable"
+            : "failed",
       );
       setOcrResult(response.result ?? null);
     } catch {
-      setOcrStatus("failed");
+      if (
+        !abortController.signal.aborted &&
+        ocrRequestGenerationRef.current === requestGeneration &&
+        ocrTargetKeyRef.current === requestKey
+      ) {
+        setOcrStatus("failed");
+      }
+    } finally {
+      if (manualOcrAbortControllerRef.current === abortController) {
+        manualOcrAbortControllerRef.current = null;
+      }
     }
-  }, [currentPage, sourceId]);
+  }, [activeDocumentRevision, currentPageIndex, ocrTargetKey, sourceId]);
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">

@@ -138,8 +138,11 @@ export const usePdfAnnotations = ({
           rects: annotation.rects,
           coordinateSpace: annotation.coordinate_space,
           pageBox: annotation.page_box,
+          pageX: annotation.page_x,
+          pageY: annotation.page_y,
           pageWidth: annotation.page_width,
           pageHeight: annotation.page_height,
+          pageUserUnit: annotation.page_user_unit,
           pageRotation: annotation.page_rotation,
           pdfQuadPoints: annotation.pdf_quad_points,
         })),
@@ -214,7 +217,7 @@ export const usePdfAnnotations = ({
           source_type: "pdf",
           source_id: sourceId,
           annotation_type: "highlight",
-          document_revision: documentRevision ?? null,
+          document_revision: documentRevision,
           page_index: textSelection.pageIndex,
           text: textSelection.text,
           rects: normalizeSelectionRects(textSelection),
@@ -223,8 +226,11 @@ export const usePdfAnnotations = ({
             ? "pdf_user_space_v1"
             : "page_normalized_top_left_v1",
           page_box: textSelection.pageBox ?? "cropBox",
+          page_x: textSelection.pageX ?? null,
+          page_y: textSelection.pageY ?? null,
           page_width: textSelection.pageWidth ?? pageWidth ?? null,
           page_height: textSelection.pageHeight ?? pageHeight ?? null,
+          page_user_unit: textSelection.pageUserUnit ?? null,
           page_rotation: textSelection.pageRotation ?? 0,
           pdf_quad_points: textSelection.pdfQuadPoints ?? null,
           selector: {
@@ -232,6 +238,9 @@ export const usePdfAnnotations = ({
             exact: textSelection.selector?.exact ?? textSelection.text,
             prefix: textSelection.selector?.prefix ?? null,
             suffix: textSelection.selector?.suffix ?? null,
+            page_text_hash: textSelection.selector?.pageTextHash ?? null,
+            start_offset: textSelection.selector?.startOffset ?? null,
+            end_offset: textSelection.selector?.endOffset ?? null,
           },
         });
         visualActivity.pdfHighlightCreated({
@@ -264,14 +273,16 @@ export const usePdfAnnotations = ({
   );
 
   const removeHighlights = useCallback(async () => {
-    if (overlappingHighlightIds.length === 0) return;
+    if (overlappingHighlightIds.length === 0 || !documentRevision) return;
     const ids = overlappingHighlightIds;
     const previous = annotations;
     const deleteSourceId = sourceId;
     const deleteResourceKey = resourceKey;
     setAnnotations((items) => items.filter((item) => !ids.includes(item.id)));
     try {
-      await Promise.all(ids.map((id) => deleteContentAnnotation(id)));
+      await Promise.all(
+        ids.map((id) => deleteContentAnnotation(id, documentRevision)),
+      );
       if (deleteSourceId) {
         for (const annotationId of ids) {
           const annotation = previous.find((item) => item.id === annotationId);
@@ -292,6 +303,7 @@ export const usePdfAnnotations = ({
   }, [
     annotations,
     clearSelection,
+    documentRevision,
     overlappingHighlightIds,
     resourceKey,
     sourceId,
@@ -302,14 +314,14 @@ export const usePdfAnnotations = ({
       const deletedAnnotation = annotations.find(
         (item) => item.id === annotationId,
       );
-      if (!deletedAnnotation) return;
+      if (!deletedAnnotation || !documentRevision) return;
       const deleteSourceId = sourceId;
       const deleteResourceKey = resourceKey;
       setAnnotations((items) =>
         items.filter((item) => item.id !== annotationId),
       );
       try {
-        await deleteContentAnnotation(annotationId);
+        await deleteContentAnnotation(annotationId, documentRevision);
         if (deleteSourceId) {
           visualActivity.pdfHighlightRemoved({
             sourceId: "web:pdf-annotations",
@@ -341,6 +353,7 @@ export const usePdfAnnotations = ({
     [
       annotations,
       clearSelection,
+      documentRevision,
       highlightSelection?.highlightId,
       resourceKey,
       sourceId,

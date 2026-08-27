@@ -366,7 +366,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
     );
     expect(screen.queryByText("important passage")).toBeNull();
   });
@@ -433,7 +433,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
     );
 
     await user.click(screen.getByRole("link", { name: "Open next PDF" }));
@@ -491,6 +491,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
@@ -577,6 +578,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         4,
+        PDF_DOCUMENT_REVISION,
       ),
     );
   });
@@ -629,6 +631,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
@@ -639,6 +642,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         0,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
@@ -662,6 +666,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -742,6 +747,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
@@ -759,6 +765,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -774,6 +781,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -796,6 +804,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -818,6 +827,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -836,6 +846,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
