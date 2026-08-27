@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Modal } from "react-native";
+import { Modal, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import {
@@ -130,7 +130,7 @@ describe("LoginSurface", () => {
   it("keeps add-account navigation in a dedicated back action", () => {
     const actions = createActions();
 
-    renderLoginSurface(
+    const rendered = renderLoginSurface(
       <LoginSurface
         actions={actions}
         state={{ ...baseState, mode: "add-account" }}
@@ -140,6 +140,25 @@ describe("LoginSurface", () => {
     fireEvent.press(screen.getByLabelText("Back to account manager"));
     expect(actions.openAccountManager).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Back to account manager")).toBeNull();
+    expect(
+      StyleSheet.flatten(
+        rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
+      ),
+    ).toEqual(expect.objectContaining({ justifyContent: "flex-start" }));
+  });
+
+  it("centers the ordinary sign-in form within the available height", () => {
+    const actions = createActions();
+
+    const rendered = renderLoginSurface(
+      <LoginSurface actions={actions} state={baseState} />,
+    );
+
+    expect(
+      StyleSheet.flatten(
+        rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
+      ),
+    ).toEqual(expect.objectContaining({ justifyContent: "center" }));
   });
 
   it("explains missing credentials when the user submits an empty form", () => {

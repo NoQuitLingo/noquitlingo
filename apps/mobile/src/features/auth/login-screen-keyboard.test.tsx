@@ -151,8 +151,7 @@ describe("LoginScreen keyboard handling", () => {
     expect(scrollView.props.contentContainerStyle).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          flexGrow: 1,
-          justifyContent: "flex-start",
+          justifyContent: "center",
         }),
       ]),
     );
@@ -169,8 +168,7 @@ describe("LoginScreen keyboard handling", () => {
     expect(scrollViews[0].props.contentContainerStyle).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          flexGrow: 1,
-          justifyContent: "flex-start",
+          justifyContent: "center",
         }),
       ]),
     );

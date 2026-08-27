@@ -501,7 +501,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
           paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
           paddingLeft: Math.max(24, safeAreaInsets.left + 24),
           paddingRight: Math.max(24, safeAreaInsets.right + 24),
-          paddingTop: Math.max(64, safeAreaInsets.top + 32),
+          paddingTop: isAddAccountMode
+            ? Math.max(64, safeAreaInsets.top + 32)
+            : Math.max(32, safeAreaInsets.top + 16),
         }
       : null;
 
@@ -533,6 +535,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
+            isAddAccountMode
+              ? styles.scrollContentTopAligned
+              : styles.scrollContentCentered,
             androidSafeAreaContentStyle,
           ]}
           contentInset={
@@ -783,9 +788,15 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: "flex-start",
     paddingBottom: 32,
     paddingHorizontal: 24,
+  },
+  scrollContentCentered: {
+    justifyContent: "center",
+    paddingTop: 32,
+  },
+  scrollContentTopAligned: {
+    justifyContent: "flex-start",
     paddingTop: 64,
   },
   contentWrap: {
