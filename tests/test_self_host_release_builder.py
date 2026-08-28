@@ -142,6 +142,25 @@ def test_self_host_migration_gate_rejects_a_noop_path() -> None:
         validate_path(alembic_revision, alembic_revision)
 
 
+def test_active_self_host_baseline_is_pg17_only() -> None:
+    builder = BUILD_SCRIPT.read_text(encoding="utf-8")
+    migration_gate = (REPO_ROOT / "scripts/self_host_migration_gate.py").read_text(
+        encoding="utf-8"
+    )
+    runtime = (REPO_ROOT / "deploy/self-host/lumora").read_text(encoding="utf-8")
+
+    assert "postgres:17-alpine@sha256:7456ef82" in builder
+    assert "postgres:17-alpine@sha256:dfc27809" in builder
+    assert "$postgresMajor = 17" in builder
+    assert "postgres:16-alpine" not in builder
+    assert "postgres:17-alpine@sha256:" in migration_gate
+    assert "18cfe3ef5e681556" in migration_gate
+    assert "postgres:16-alpine" not in migration_gate
+    assert "PostgreSQL major changes are not supported by update" in runtime
+    assert "Cross-major restore is not supported" in runtime
+    assert "postgres17-cutover" not in runtime
+
+
 @pytest.mark.skipif(
     POWERSHELL is None,
     reason="The single-host image builder requires PowerShell.",
@@ -383,7 +402,7 @@ def test_self_host_builder_rejects_pg16_previous_manifest(tmp_path: Path) -> Non
     )
 
     assert result.returncode != 0
-    assert "one-time postgres17-cutover" in result.stderr
+    assert "PostgreSQL major upgrades are not supported" in result.stderr
     docker_log = Path(environment["FAKE_DOCKER_LOG"])
     assert not docker_log.exists() or "buildx" not in docker_log.read_text(
         encoding="utf-8"

@@ -83,9 +83,6 @@ Commands:
   rollback [--dry-run] [--yes]
   backup
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]
-  postgres17-cutover apply <release-manifest.json> [--image-archive <tar[.gz]>] [--yes]
-  postgres17-cutover rollback [--accept-data-loss] [--yes]
-  postgres17-cutover finalize [--yes]
   status [--json]
   cleanup
   reload-tls
@@ -925,94 +922,6 @@ cmd_backup() {
   echo "Verified backup: $LAST_BACKUP"
 }
 
-cmd_postgres17_cutover() {
-  local action=${1:-}
-  [[ -n "$action" ]] || fail \
-    "Usage: lumora postgres17-cutover <apply|rollback|finalize> [options]"
-  shift
-  prepare_common_tools
-  require_command python3
-  [[ -f "$RUNTIME_ROOT/scripts/postgres17_cutover.py" ]] || fail \
-    "PostgreSQL 17 cutover implementation is missing from this Runtime."
-
-  case "$action" in
-    apply)
-      local manifest='' image_archive='' auto_yes=false
-      while [[ $# -gt 0 ]]; do
-        case "$1" in
-          --image-archive)
-            shift
-            [[ $# -gt 0 ]] || fail "--image-archive requires a path."
-            image_archive=$1
-            ;;
-          --yes) auto_yes=true ;;
-          -*) fail "Unknown postgres17-cutover apply option: $1" ;;
-          *)
-            [[ -z "$manifest" ]] || fail "postgres17-cutover apply accepts one Release manifest."
-            manifest=$1
-            ;;
-        esac
-        shift
-      done
-      [[ -n "$manifest" ]] || fail \
-        "Usage: lumora postgres17-cutover apply <release-manifest.json> [--image-archive <tar[.gz]>] [--yes]"
-      [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
-      stage_release_descriptor "$manifest" "$LUMORA_ROOT"
-      [[ "$(bootstrap_value "$STAGED_RELEASE" POSTGRES_MAJOR)" == "17" ]] || fail \
-        "postgres17-cutover apply requires a PostgreSQL 17 target Release."
-      ensure_release_images "$STAGED_RELEASE"
-      ensure_postgres_image "$STAGED_RELEASE"
-      metadata_validate_user_env "$STAGED_RELEASE" "$USER_ENV"
-      install_staged_release
-      local target=$INSTALLED_RELEASE
-      confirm_operation "$auto_yes" \
-        "Continue with the data-preserving PostgreSQL 16 -> 17 cutover?"
-      python3 "$RUNTIME_ROOT/scripts/postgres17_cutover.py" apply \
-        --root "$LUMORA_ROOT" \
-        --runtime-root "$RUNTIME_ROOT" \
-        --target-release "$target"
-      ;;
-    rollback)
-      local auto_yes=false accept_data_loss=false
-      while [[ $# -gt 0 ]]; do
-        case "$1" in
-          --accept-data-loss) accept_data_loss=true ;;
-          --yes) auto_yes=true ;;
-          *) fail "Unknown postgres17-cutover rollback option: $1" ;;
-        esac
-        shift
-      done
-      confirm_operation "$auto_yes" "Rollback the PostgreSQL 17 cutover?"
-      local -a rollback_command=(
-        python3 "$RUNTIME_ROOT/scripts/postgres17_cutover.py" rollback
-        --root "$LUMORA_ROOT"
-        --runtime-root "$RUNTIME_ROOT"
-      )
-      if [[ "$accept_data_loss" == true ]]; then
-        rollback_command+=(--accept-data-loss)
-      fi
-      "${rollback_command[@]}"
-      ;;
-    finalize)
-      local auto_yes=false
-      while [[ $# -gt 0 ]]; do
-        case "$1" in
-          --yes) auto_yes=true ;;
-          *) fail "Unknown postgres17-cutover finalize option: $1" ;;
-        esac
-        shift
-      done
-      confirm_operation "$auto_yes" \
-        "Permanently remove the retained PostgreSQL 16 rollback cluster?"
-      python3 "$RUNTIME_ROOT/scripts/postgres17_cutover.py" finalize \
-        --root "$LUMORA_ROOT" \
-        --runtime-root "$RUNTIME_ROOT"
-      cleanup_releases
-      ;;
-    *) fail "Unknown postgres17-cutover action: $action" ;;
-  esac
-}
-
 backup_field() {
   local release=$1
   local backup=$2
@@ -1318,7 +1227,7 @@ main() {
   shift
   case "$subcommand" in
     status|version) ;;
-    install|update|rollback|backup|restore|cleanup|compose|postgres17-cutover)
+    install|update|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
       ;;
     reload-tls)
@@ -1333,7 +1242,6 @@ main() {
     rollback) cmd_rollback "$@" ;;
     backup) cmd_backup "$@" ;;
     restore) cmd_restore "$@" ;;
-    postgres17-cutover) cmd_postgres17_cutover "$@" ;;
     status) cmd_status "$@" ;;
     cleanup) cmd_cleanup "$@" ;;
     reload-tls) cmd_reload_tls "$@" ;;

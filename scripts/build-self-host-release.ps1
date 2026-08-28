@@ -84,7 +84,7 @@ if ($PreviousManifest) {
     }
     $previousPostgresMajor = [int]$previous.images.postgres.major
     if ($previousPostgresMajor -ne 17) {
-        throw "Normal Releases require a PostgreSQL 17 previous manifest. Use the one-time postgres17-cutover flow for PostgreSQL 16 production."
+        throw "Normal Releases require a PostgreSQL 17 previous manifest; PostgreSQL major upgrades are not supported."
     }
     $previousRevision = [string]$previous.database.alembic_revision
     if ($previousRevision -ne $alembicRevision) {
