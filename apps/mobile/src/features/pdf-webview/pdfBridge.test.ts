@@ -157,6 +157,16 @@ describe("pdfBridge", () => {
       getPdfReaderErrorAction({
         type: "PDF_ERROR",
         sourceId: "pdf:item:0",
+        code: "network_error",
+        operation: "document",
+        retryable: true,
+        fatal: true,
+      }),
+    ).toBe("fallback_visual");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
         code: "ocr_unavailable",
         fatal: false,
       }),

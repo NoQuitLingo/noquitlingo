@@ -29,7 +29,10 @@ import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivi
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
+  onReaderUnavailable?: () => void;
 };
+
+const PDF_READER_READY_TIMEOUT_MS = 15_000;
 
 const createBootstrapScript = (
   accessToken: string | null,
@@ -52,12 +55,14 @@ const createBootstrapScript = (
 
 export function WebViewPdfReaderScreen({
   itemId,
+  onReaderUnavailable,
 }: WebViewPdfReaderScreenProps) {
   const webViewRef = useRef<WebView | null>(null);
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   const readerGenerationRef = useRef(0);
   const authRecoveryOwnerRef = useRef<object | null>(null);
   const authRecoveryAttemptedRef = useRef(false);
+  const visualFallbackRequestedRef = useRef(false);
   const authRecoveryResetTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -159,6 +164,7 @@ export function WebViewPdfReaderScreen({
     const readerGeneration = ++readerGenerationRef.current;
     authRecoveryOwnerRef.current = null;
     authRecoveryAttemptedRef.current = false;
+    visualFallbackRequestedRef.current = false;
     if (authRecoveryResetTimerRef.current) {
       clearTimeout(authRecoveryResetTimerRef.current);
       authRecoveryResetTimerRef.current = null;
@@ -203,6 +209,37 @@ export function WebViewPdfReaderScreen({
   const sendToReader = useCallback((message: NativePdfReaderMessage) => {
     webViewRef.current?.injectJavaScript(buildNativePdfReaderScript(message));
   }, []);
+
+  const requestVisualFallback = useCallback(() => {
+    if (!onReaderUnavailable) return false;
+    if (visualFallbackRequestedRef.current) return true;
+    visualFallbackRequestedRef.current = true;
+    onReaderUnavailable();
+    return true;
+  }, [onReaderUnavailable]);
+
+  useEffect(() => {
+    if (
+      !onReaderUnavailable ||
+      loadingToken ||
+      !accessToken ||
+      readerReady ||
+      error
+    )
+      return;
+    const timeout = setTimeout(
+      requestVisualFallback,
+      PDF_READER_READY_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timeout);
+  }, [
+    accessToken,
+    error,
+    loadingToken,
+    onReaderUnavailable,
+    readerReady,
+    requestVisualFallback,
+  ]);
 
   const recoverReaderAuthentication = useCallback(async () => {
     if (authRecoveryOwnerRef.current) return;
@@ -387,6 +424,9 @@ export function WebViewPdfReaderScreen({
             retryReaderAfterRevisionChange();
             break;
           }
+          if (errorAction === "fallback_visual" && requestVisualFallback()) {
+            break;
+          }
           if (errorAction === "ignore") break;
           setError(message.message || "PDF reader failed.");
           setReaderReady(true);
@@ -399,6 +439,7 @@ export function WebViewPdfReaderScreen({
     [
       openPdfLookup,
       recoverReaderAuthentication,
+      requestVisualFallback,
       retryReaderAfterRevisionChange,
       sourceId,
     ],
@@ -445,12 +486,24 @@ export function WebViewPdfReaderScreen({
           javaScriptEnabled
           domStorageEnabled
           onError={(event) => {
+            if (
+              isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl) &&
+              requestVisualFallback()
+            ) {
+              return;
+            }
             setError(
               event.nativeEvent.description || "WebView failed to load.",
             );
             setReaderReady(true);
           }}
           onHttpError={(event) => {
+            if (
+              isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl) &&
+              requestVisualFallback()
+            ) {
+              return;
+            }
             setError(`HTTP ${event.nativeEvent.statusCode}`);
             setReaderReady(true);
           }}

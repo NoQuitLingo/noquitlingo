@@ -72,7 +72,11 @@ export type PdfReaderBridgeMessage =
     };
 
 export type PdfReaderErrorAction =
-  "refresh_auth" | "retry_document" | "show_error" | "ignore";
+  | "refresh_auth"
+  | "retry_document"
+  | "fallback_visual"
+  | "show_error"
+  | "ignore";
 
 export type NativePdfReaderMessage =
   | {
@@ -317,6 +321,9 @@ export function getPdfReaderErrorAction(
   if (message.code === "auth_required") return "refresh_auth";
   if (message.code === "document_revision_changed" && message.retryable) {
     return "retry_document";
+  }
+  if (message.code === "network_error" && message.fatal !== false) {
+    return "fallback_visual";
   }
   if (message.fatal === false) return "ignore";
   return "show_error";
