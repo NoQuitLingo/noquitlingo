@@ -18,8 +18,8 @@ from alembic.script.revision import RangeNotAncestorError, ResolutionError
 
 
 POSTGRES_IMAGE = (
-    "postgres:16-alpine@sha256:"
-    "23e88eb049fd5d54894d70100df61d38a49ed97909263f79d4ff4c30a5d5fca2"
+    "postgres:17-alpine@sha256:"
+    "18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73"
 )
 
 

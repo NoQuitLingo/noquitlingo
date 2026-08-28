@@ -39,7 +39,7 @@ if [[ "${1:-}" == "compose" ]]; then
         echo "r2"
       fi
       ;;
-    *" postgres --version "*) echo "16.11" ;;
+    *" postgres --version "*) echo "17.11" ;;
     *" exec -T app curl "*) echo '{"db_connected":true}' ;;
     *" exec -T dictionary-service curl "*) echo '{"status":"ready"}' ;;
     *" exec -T gateway nginx -t "*) ;;
@@ -67,7 +67,7 @@ if [[ "${1:-}" == "compose" ]]; then
       size=$(stat -c %s "$backup")
       sha=$(sha256sum "$backup" | awk '{print $1}')
       cat > "$backup.manifest.json" <<EOF
-{"manifest_version":1,"backup_format":"postgres-plain-sql-gzip-v1","filename":"$(basename "$backup")","size_bytes":$size,"sha256":"$sha","created_at":"2026-07-15T00:00:00Z","label":"pre-rollback-v1.0.0","database":"test","release_version":"v2.0.0","alembic_revision":"r2","postgres_version":"16.11","postgres_major":16}
+{"manifest_version":1,"backup_format":"postgres-plain-sql-gzip-v1","filename":"$(basename "$backup")","size_bytes":$size,"sha256":"$sha","created_at":"2026-07-15T00:00:00Z","label":"pre-rollback-v1.0.0","database":"test","release_version":"v2.0.0","alembic_revision":"r2","postgres_version":"17.11","postgres_major":17}
 EOF
       echo "Database backup complete: /backups/$(basename "$backup")"
       ;;
@@ -116,8 +116,8 @@ if [[ "${1:-}" == "run" ]]; then
   case "$joined" in
     *" backup-field "*" --field release_version "*) echo "v1.0.0" ;;
     *" backup-field "*" --field alembic_revision "*) echo "r1" ;;
-    *" backup-field "*" --field postgres_major "*) echo "16" ;;
-    *) echo "16.11" ;;
+    *" backup-field "*" --field postgres_major "*) echo "17" ;;
+    *) echo "17.11" ;;
   esac
   exit 0
 fi
@@ -147,9 +147,9 @@ def _write_release(
                 f"APP_IMAGE_ID={app_id}",
                 f"GATEWAY_IMAGE_REF=lumoralingo/gateway:{version}",
                 f"GATEWAY_IMAGE_ID={gateway_id}",
-                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:16-test",
+                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:17-test",
                 f"DEFAULT_POSTGRES_IMAGE_ID={postgres_id}",
-                "POSTGRES_MAJOR=16",
+                "POSTGRES_MAJOR=17",
                 f"ALEMBIC_REVISION={revision}",
                 f"IMAGE_ARCHIVE=images/{version}.tar",
                 "",
@@ -198,7 +198,7 @@ def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
         encoding="utf-8",
     )
     (shared / "runtime.env").write_text(
-        "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n", encoding="utf-8"
+        "POSTGRES_IMAGE=lumoralingo/postgres:17-test\n", encoding="utf-8"
     )
     (root / "current").symlink_to(current.relative_to(root), target_is_directory=True)
     (root / "previous").symlink_to(previous.relative_to(root), target_is_directory=True)
@@ -253,7 +253,7 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
   "images": {
     "app": {"ref": "lumoralingo/app:v3.0.0", "image_id": "%s"},
     "gateway": {"ref": "lumoralingo/gateway:v3.0.0", "image_id": "%s"},
-    "postgres": {"ref": "lumoralingo/postgres:16-test", "image_id": "%s", "major": 16}
+    "postgres": {"ref": "lumoralingo/postgres:17-test", "image_id": "%s", "major": 17}
   },
   "database": {"alembic_revision": "%s"}
 }
@@ -272,9 +272,9 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
                 f"APP_IMAGE_ID={app_id}",
                 "GATEWAY_IMAGE_REF=lumoralingo/gateway:v3.0.0",
                 f"GATEWAY_IMAGE_ID={gateway_id}",
-                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:16-test",
+                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:17-test",
                 f"DEFAULT_POSTGRES_IMAGE_ID={postgres_id}",
-                "POSTGRES_MAJOR=16",
+                "POSTGRES_MAJOR=17",
                 f"ALEMBIC_REVISION={revision}",
                 "",
             ]
@@ -304,7 +304,7 @@ def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) ->
     assert (root / "previous").resolve().name == "v1.0.0"
     assert not (state / "downgraded").exists()
     assert (root / "shared/runtime.env").read_text(encoding="utf-8") == (
-        "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n"
+        "POSTGRES_IMAGE=lumoralingo/postgres:17-test\n"
     )
     assert "Dry run complete" in result.stdout
     assert not any(
@@ -519,7 +519,7 @@ def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None
     assert not (root / "shared/maintenance/enabled").exists()
     assert list((root / "shared/backups").glob("*.sql.gz"))
     assert (root / "shared/runtime.env").read_text(encoding="utf-8") == (
-        "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n"
+        "POSTGRES_IMAGE=lumoralingo/postgres:17-test\n"
         f"POSTGRES_IMAGE_ID=sha256:{'5' * 64}\n"
     )
     assert "PostgreSQL image remains:" in result.stdout

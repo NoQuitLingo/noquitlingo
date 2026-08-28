@@ -20,9 +20,11 @@ def test_runtime_source_contains_host_management_files_only() -> None:
         "lumora",
         "compose.yml",
         "compose.https.yml",
+        "compose.postgres17-cutover.yml",
         "compose.override.yml.example",
         ".env.example",
         "scripts/backup.sh",
+        "scripts/postgres17_cutover.py",
     ):
         assert required in installer
     assert "gateway/" not in installer
@@ -65,6 +67,7 @@ def test_runtime_installer_activates_versioned_cli(tmp_path: Path) -> None:
     assert version_result.returncode == 0, version_result.stderr
     assert version_result.stdout.strip() == version
     assert (root / "active-runtime").stat().st_mode & 0o055 == 0o055
+    assert (root / "active-runtime/scripts/postgres17_cutover.py").is_file()
 
 
 @pytest.mark.skipif(
