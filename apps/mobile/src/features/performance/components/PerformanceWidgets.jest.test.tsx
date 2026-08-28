@@ -49,6 +49,7 @@ describe("PerformanceWidgets", () => {
     );
 
     expect(screen.getAllByText(">> NO_DATA_AVAILABLE")).toHaveLength(1);
+    expect(screen.getByText("Compared with your active days")).toBeTruthy();
     expect(screen.getByText("Less")).toBeTruthy();
     expect(screen.getByText("More")).toBeTruthy();
     expect(screen.getByText(">> NO_PODCAST_LISTENING_DATA")).toBeTruthy();
@@ -301,6 +302,61 @@ describe("PerformanceWidgets", () => {
     expect(heatmapContent.props.style).toEqual(
       expect.objectContaining({ paddingRight: 20 }),
     );
+  });
+
+  it("selects an accessible activity day and shows its exact minutes", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-08-27T12:00:00"));
+
+    try {
+      render(
+        <LearningActivityHeatmap
+          dailyData={[
+            {
+              date: "2026-08-25",
+              total: 95 * 60,
+              reading: 95 * 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+            {
+              date: "2026-08-26",
+              total: 120 * 60,
+              reading: 120 * 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+            {
+              date: "2026-08-27",
+              total: 180 * 60,
+              reading: 180 * 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+          ]}
+        />,
+      );
+
+      const day = screen.getByRole("button", {
+        name: "2026-08-25, 95 minutes studied",
+      });
+      fireEvent.press(day);
+
+      expect(day.props.accessibilityState).toEqual({ selected: true });
+      expect(screen.getByText("2026-08-25")).toBeTruthy();
+      expect(screen.getByText("95 min")).toBeTruthy();
+      expect(screen.getByText("Compared with your active days")).toBeTruthy();
+      expect(screen.getByText("Less")).toBeTruthy();
+      expect(screen.getByText("More")).toBeTruthy();
+      expect(screen.queryByText("1\u2013108 min")).toBeNull();
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("learning-activity-legend-items").props.style,
+        ),
+      ).toMatchObject({ flexDirection: "row", flexWrap: "nowrap" });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("shows sub-minute positive podcast listening time in seconds", () => {

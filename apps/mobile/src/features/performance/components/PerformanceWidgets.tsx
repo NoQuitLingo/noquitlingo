@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import {
   Dimensions,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +10,13 @@ import {
 } from "react-native";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { Circle, Path, Svg } from "react-native-svg";
-import { formatSeconds } from "@lumoralingo/shared";
+import {
+  buildLearningActivityScale,
+  formatSeconds,
+  getLearningActivityLevel,
+  toLearningActivityMinutes,
+  type LearningActivityLevel,
+} from "@lumoralingo/shared";
 
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
 import { STYLE_PODCAST_EPISODE_LIST_ROW } from "../../../components/podcast/podcastStyles";
@@ -68,7 +75,7 @@ type StudyTimeSeriesKey =
 interface ActivityCell {
   date: string;
   count: number;
-  level: 0 | 1 | 2 | 3 | 4;
+  level: LearningActivityLevel;
 }
 
 export const CHART_COLORS = {
@@ -111,6 +118,47 @@ const styles = StyleSheet.create({
   },
   heatmapMonthLabel: {
     minWidth: 28,
+  },
+  heatmapCell: {
+    borderCurve: "continuous",
+    borderRadius: 2,
+  },
+  heatmapCellSelected: {
+    borderColor: colorTokens.text.primary,
+    borderWidth: 1,
+  },
+  heatmapSelectionSummary: {
+    alignItems: "center",
+    borderColor: colorTokens.border.subtle,
+    borderCurve: "continuous",
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  heatmapLegend: {
+    alignItems: "flex-end",
+    gap: 6,
+    marginTop: 12,
+  },
+  heatmapLegendItems: {
+    alignItems: "center",
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    flexWrap: "nowrap",
+    gap: 4,
+    justifyContent: "flex-end",
+  },
+  heatmapLegendSwatch: {
+    borderColor: colorTokens.border.subtle,
+    borderCurve: "continuous",
+    borderRadius: 2,
+    borderWidth: 1,
+    height: 12,
+    width: 12,
   },
   podcastRankingSummary: {
     alignItems: "center",
@@ -268,15 +316,6 @@ const STUDY_TIME_SERIES: Array<{
     getSeconds: getPodcastIntensiveSeconds,
   },
 ];
-
-const getContributionLevel = (totalSeconds: number): 0 | 1 | 2 | 3 | 4 => {
-  const minutes = Math.max(0, Math.round(totalSeconds / 60));
-  if (minutes <= 0) return 0;
-  if (minutes <= 14) return 1;
-  if (minutes <= 44) return 2;
-  if (minutes <= 89) return 3;
-  return 4;
-};
 
 export const SectionCard = ({
   title,
@@ -538,6 +577,9 @@ export const LearningActivityHeatmap = ({
   dailyData: DailyStudyEntry[];
 }) => {
   const heatmapRef = useRef<ScrollView | null>(null);
+  const [selectedActivityDate, setSelectedActivityDate] = useState<
+    string | null
+  >(null);
 
   const activities = useMemo(() => {
     const totalsByDate = new Map<string, number>();
@@ -551,21 +593,36 @@ export const LearningActivityHeatmap = ({
 
     const todayDate = startOfDay(new Date());
     const startDate = addDays(todayDate, -364);
-    const result: ActivityCell[] = [];
+    const calendarDays: Array<{
+      date: string;
+      count: number;
+      totalSeconds: number;
+    }> = [];
 
     for (let i = 0; i < 365; i += 1) {
       const cursor = addDays(startDate, i);
       const key = toDateKey(cursor);
       const totalSeconds = totalsByDate.get(key) ?? 0;
-      result.push({
+      calendarDays.push({
         date: key,
-        count: Math.max(0, Math.round(totalSeconds / 60)),
-        level: getContributionLevel(totalSeconds),
+        count: toLearningActivityMinutes(totalSeconds),
+        totalSeconds,
       });
     }
 
-    return result;
+    const nextScale = buildLearningActivityScale(
+      calendarDays.map((day) => day.totalSeconds),
+    );
+
+    return calendarDays.map(({ date, count, totalSeconds }) => ({
+      date,
+      count,
+      level: getLearningActivityLevel(totalSeconds, nextScale),
+    }));
   }, [dailyData]);
+  const selectedActivity = selectedActivityDate
+    ? activities.find((activity) => activity.date === selectedActivityDate)
+    : undefined;
 
   if (activities.length === 0) {
     return (
@@ -605,8 +662,7 @@ export const LearningActivityHeatmap = ({
   let previousMonth = -1;
   const monthLabels = columns.map((column) => {
     const firstCell = column.find((item) => item !== null) as
-      | ActivityCell
-      | undefined;
+      ActivityCell | undefined;
     if (!firstCell) return "";
     const month = parseDateKey(firstCell.date).getMonth();
     if (month !== previousMonth) {
@@ -677,27 +733,38 @@ export const LearningActivityHeatmap = ({
                     const bgColor = cell
                       ? CONTRIBUTION_COLORS[cell.level]
                       : "transparent";
+                    const isSelected = cell?.date === selectedActivityDate;
 
                     return cell ? (
-                      <View
+                      <Pressable
                         key={`${columnIndex}-${rowIndex}-${cell.date}`}
-                        style={{
-                          width: blockSize,
-                          height: blockSize,
-                          marginBottom: rowIndex < 6 ? blockGap : 0,
-                          borderRadius: 2,
-                          backgroundColor: bgColor,
-                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${cell.date}, ${cell.count} ${cell.count === 1 ? "minute" : "minutes"} studied`}
+                        accessibilityState={{ selected: isSelected }}
+                        hitSlop={2}
+                        onPress={() => setSelectedActivityDate(cell.date)}
+                        style={[
+                          styles.heatmapCell,
+                          {
+                            width: blockSize,
+                            height: blockSize,
+                            marginBottom: rowIndex < 6 ? blockGap : 0,
+                            backgroundColor: bgColor,
+                          },
+                          isSelected ? styles.heatmapCellSelected : null,
+                        ]}
                       />
                     ) : (
                       <View
                         key={`${columnIndex}-${rowIndex}-empty`}
-                        style={{
-                          width: blockSize,
-                          height: blockSize,
-                          marginBottom: rowIndex < 6 ? blockGap : 0,
-                          borderRadius: 2,
-                        }}
+                        style={[
+                          styles.heatmapCell,
+                          {
+                            width: blockSize,
+                            height: blockSize,
+                            marginBottom: rowIndex < 6 ? blockGap : 0,
+                          },
+                        ]}
                       />
                     );
                   })}
@@ -708,16 +775,37 @@ export const LearningActivityHeatmap = ({
         </View>
       </ScrollView>
 
-      <View className="mt-3 flex-row items-center justify-end gap-2">
-        <Text className="text-[10px] font-mono text-text-muted">Less</Text>
-        {CONTRIBUTION_COLORS.map((color, idx) => (
-          <View
-            key={`legend-${idx}`}
-            className="w-3 h-3 rounded-sm"
-            style={{ backgroundColor: color }}
-          />
-        ))}
-        <Text className="text-[10px] font-mono text-text-muted">More</Text>
+      {selectedActivity ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={styles.heatmapSelectionSummary}
+        >
+          <Text className="text-xs font-mono font-bold text-text-primary">
+            {selectedActivity.date}
+          </Text>
+          <Text className="text-xs font-mono font-bold text-text-primary">
+            {selectedActivity.count} min
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.heatmapLegend}>
+        <Text className="text-[10px] font-mono text-text-muted">
+          Compared with your active days
+        </Text>
+        <View
+          testID="learning-activity-legend-items"
+          style={styles.heatmapLegendItems}
+        >
+          <Text className="text-[10px] font-mono text-text-muted">Less</Text>
+          {CONTRIBUTION_COLORS.map((color, level) => (
+            <View
+              key={`legend-${level}`}
+              style={[styles.heatmapLegendSwatch, { backgroundColor: color }]}
+            />
+          ))}
+          <Text className="text-[10px] font-mono text-text-muted">More</Text>
+        </View>
       </View>
     </View>
   );

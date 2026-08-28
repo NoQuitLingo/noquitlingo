@@ -15,6 +15,7 @@ export * from "./utils/podcastPlaybackControls";
 export * from "./utils/navSourcePreview";
 export * from "./utils/contentProgressEvents";
 export * from "./utils/performanceGranularity";
+export * from "./utils/learningActivityScale";
 export type * from "./utils/audioBackendCapabilities";
 export * from "./utils/sentenceStudyCapabilities";
 export * from "./utils/contentReaderMode";

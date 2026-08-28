@@ -54,10 +54,14 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
     return () => observer.disconnect();
   }, []);
 
-  const activityData = buildContributionActivities({
-    dailyData,
-    displayDays: 365,
-  });
+  const activityData = useMemo(
+    () =>
+      buildContributionActivities({
+        dailyData,
+        displayDays: 365,
+      }),
+    [dailyData],
+  );
   const weekColumns = useMemo(
     () => getWeekColumnCount(activityData, 0),
     [activityData],
@@ -166,10 +170,8 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
               weekStart={0}
               showMonthLabels
               showWeekdayLabels={["mon", "wed", "fri"]}
+              showColorLegend={false}
               showTotalCount={false}
-              labels={{
-                legend: { less: "Less", more: "More" },
-              }}
               colorScheme="light"
               fontSize={13}
               className="text-text-muted"
@@ -182,6 +184,24 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
               }}
             />
           </div>
+        </div>
+      </div>
+      <div className="flex flex-col items-end gap-2 text-[11px] font-mono text-text-muted sm:flex-row sm:items-center sm:justify-end">
+        <span>Compared with your active days</span>
+        <div
+          className="flex items-center justify-end gap-1.5"
+          aria-label="Learning activity intensity"
+        >
+          <span>Less</span>
+          {ACTIVITY_THEME.light.map((color, level) => (
+            <span
+              key={`legend-${level}`}
+              aria-hidden="true"
+              className="h-3 w-3 rounded-sm border border-border-subtle"
+              style={{ backgroundColor: color }}
+            />
+          ))}
+          <span>More</span>
         </div>
       </div>
     </div>

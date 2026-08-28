@@ -1,7 +1,16 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import StudyContributionGraph from "./StudyContributionGraph";
+
+const getDateKeyDaysAgo = (daysAgo: number): string => {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 describe("StudyContributionGraph", () => {
   beforeEach(() => {
@@ -54,5 +63,24 @@ describe("StudyContributionGraph", () => {
     const scrollContent = container.querySelector(".overflow-x-auto > div");
 
     expect(scrollContent).toHaveStyle({ paddingRight: "20px" });
+  });
+
+  it("keeps the adaptive thresholds behind a simple intensity legend", () => {
+    render(
+      <StudyContributionGraph
+        dailyData={[
+          { date: getDateKeyDaysAgo(2), total: 95 * 60 },
+          { date: getDateKeyDaysAgo(1), total: 120 * 60 },
+          { date: getDateKeyDaysAgo(0), total: 180 * 60 },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText("Compared with your active days"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Less")).toBeInTheDocument();
+    expect(screen.getByText("More")).toBeInTheDocument();
+    expect(screen.queryByText("1\u2013108 min")).not.toBeInTheDocument();
   });
 });

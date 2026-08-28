@@ -84,6 +84,7 @@ jest.mock("../../components/ui/nativeNotice", () => ({
 }));
 
 jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
   formatDuration: (minutes: number) => `${minutes}m`,
   formatSeconds: (seconds: number) => `${Math.round(seconds / 60)}m`,
   formatWordCount: (count: number) => String(count),

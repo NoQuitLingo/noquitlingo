@@ -1,3 +1,10 @@
+import {
+  buildLearningActivityScale,
+  getLearningActivityLevel,
+  toLearningActivityMinutes,
+  type LearningActivityLevel,
+} from "@lumoralingo/shared";
+
 export interface DailyStudyItem {
   date: string;
   total: number;
@@ -6,7 +13,7 @@ export interface DailyStudyItem {
 export interface ContributionActivity {
   date: string;
   count: number;
-  level: 0 | 1 | 2 | 3 | 4;
+  level: LearningActivityLevel;
 }
 
 interface ResponsiveBlockSizeInput {
@@ -41,20 +48,6 @@ const parseDateKey = (dateKey: string): Date => {
   return new Date(year, (month || 1) - 1, day || 1);
 };
 
-const toMinuteCount = (totalSeconds: number): number =>
-  Math.max(0, Math.round(totalSeconds / 60));
-
-export const getContributionLevel = (
-  totalSeconds: number,
-): 0 | 1 | 2 | 3 | 4 => {
-  const minutes = toMinuteCount(totalSeconds);
-  if (minutes <= 0) return 0;
-  if (minutes <= 14) return 1;
-  if (minutes <= 44) return 2;
-  if (minutes <= 89) return 3;
-  return 4;
-};
-
 interface BuildContributionCalendarInput {
   dailyData: DailyStudyItem[];
   displayDays?: number;
@@ -77,20 +70,32 @@ export const buildContributionActivities = ({
     totalsByDate.set(entry.date, total);
   }
 
-  const activities: ContributionActivity[] = [];
+  const calendarDays: Array<{
+    date: string;
+    count: number;
+    totalSeconds: number;
+  }> = [];
   for (let i = 0; i < normalizedDisplayDays; i += 1) {
     const cursor = addDays(displayRangeStart, i);
     const key = toDateKey(cursor);
     const totalSeconds = totalsByDate.get(key) ?? 0;
 
-    activities.push({
+    calendarDays.push({
       date: key,
-      count: toMinuteCount(totalSeconds),
-      level: getContributionLevel(totalSeconds),
+      count: toLearningActivityMinutes(totalSeconds),
+      totalSeconds,
     });
   }
 
-  return activities;
+  const scale = buildLearningActivityScale(
+    calendarDays.map((day) => day.totalSeconds),
+  );
+
+  return calendarDays.map(({ date, count, totalSeconds }) => ({
+    date,
+    count,
+    level: getLearningActivityLevel(totalSeconds, scale),
+  }));
 };
 
 export const getWeekColumnCount = (
