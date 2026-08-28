@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PodcastChannelDiscovery from "./PodcastChannelDiscovery";
 
+const SEARCH_PLACEHOLDER = "Search podcasts or paste an RSS URL...";
+
 const setOnline = (online: boolean) => {
   Object.defineProperty(window.navigator, "onLine", {
     configurable: true,
@@ -67,11 +69,11 @@ describe("PodcastChannelDiscovery network behavior", () => {
 
     await waitFor(() => expect(api.getTrendingPodcasts).toHaveBeenCalled());
 
-    fireEvent.change(screen.getByPlaceholderText("Search podcasts..."), {
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_PLACEHOLDER), {
       target: { value: "science" },
     });
     fireEvent.submit(
-      screen.getByPlaceholderText("Search podcasts...").closest("form")!,
+      screen.getByPlaceholderText(SEARCH_PLACEHOLDER).closest("form")!,
     );
 
     await waitFor(() =>
@@ -83,6 +85,64 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(
       (await screen.findByAltText("Science English")).getAttribute("src"),
     ).toBe("https://example.test/search-artwork.jpg");
+  });
+
+  it("parses a submitted RSS URL instead of sending it to discovery", async () => {
+    setOnline(true);
+    const api = createApi();
+    let finishParsing: (() => void) | undefined;
+    const onFeedUrlSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishParsing = resolve;
+        }),
+    );
+
+    render(
+      <PodcastChannelDiscovery api={api} onFeedUrlSubmit={onFeedUrlSubmit} />,
+    );
+
+    await waitFor(() => expect(api.getTrendingPodcasts).toHaveBeenCalled());
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_PLACEHOLDER), {
+      target: { value: "  https://feeds.example.test/show.xml  " },
+    });
+    fireEvent.submit(
+      screen.getByPlaceholderText(SEARCH_PLACEHOLDER).closest("form")!,
+    );
+
+    expect(await screen.findByText("Parsing RSS feed...")).toBeInTheDocument();
+    expect(onFeedUrlSubmit).toHaveBeenCalledWith(
+      "https://feeds.example.test/show.xml",
+    );
+    expect(api.searchPodcasts).not.toHaveBeenCalled();
+
+    finishParsing?.();
+    await waitFor(() =>
+      expect(screen.queryByText("Parsing RSS feed...")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps malformed URL-shaped input out of discovery", async () => {
+    setOnline(true);
+    const api = createApi();
+    const onFeedUrlSubmit = vi.fn();
+
+    render(
+      <PodcastChannelDiscovery api={api} onFeedUrlSubmit={onFeedUrlSubmit} />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_PLACEHOLDER), {
+      target: { value: "feed://feeds.example.test/show.xml" },
+    });
+    fireEvent.submit(
+      screen.getByPlaceholderText(SEARCH_PLACEHOLDER).closest("form")!,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Enter a valid HTTP or HTTPS RSS feed URL.",
+    );
+    expect(onFeedUrlSubmit).not.toHaveBeenCalled();
+    expect(api.searchPodcasts).not.toHaveBeenCalled();
   });
 
   it("prefers the active-backend Trending thumbnail over direct artwork", async () => {

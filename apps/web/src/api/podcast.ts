@@ -4,6 +4,7 @@
 
 import {
   resolveClientTimezone,
+  type FeedDetailResponse,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
 } from "@lumoralingo/api";
@@ -56,12 +57,7 @@ export interface ListeningSessionStartV2Response {
 }
 
 export type ListeningSnapshotReason =
-  | "heartbeat"
-  | "pause"
-  | "hidden"
-  | "pagehide"
-  | "end"
-  | "manual";
+  "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
 
 export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
 
@@ -310,7 +306,9 @@ export async function getCategories(): Promise<PodcastCategory[]> {
   return apiGet(`${BASE_URL}/categories`);
 }
 
-export async function previewPodcast(rssUrl: string) {
+export async function previewPodcast(
+  rssUrl: string,
+): Promise<FeedDetailResponse> {
   return apiPost(`${BASE_URL}/preview`, { rss_url: rssUrl });
 }
 

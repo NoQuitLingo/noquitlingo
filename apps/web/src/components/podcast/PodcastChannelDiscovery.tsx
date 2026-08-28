@@ -8,6 +8,10 @@ import {
 } from "react";
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
 import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
+import {
+  classifyPodcastSearchInput,
+  PODCAST_FEED_URL_INVALID_MESSAGE,
+} from "@lumoralingo/shared";
 
 import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
@@ -79,6 +83,7 @@ interface PodcastChannelDiscoveryProps {
   onQuerySubmit?: (query: string) => void;
   onNotify?: (message: string, type: NotifyType) => void;
   onPreview?: (podcast: PodcastSearchItem) => Promise<void> | void;
+  onFeedUrlSubmit?: (rssUrl: string) => Promise<void> | void;
 }
 
 export default function PodcastChannelDiscovery({
@@ -88,10 +93,12 @@ export default function PodcastChannelDiscovery({
   onQuerySubmit,
   onNotify,
   onPreview,
+  onFeedUrlSubmit,
 }: PodcastChannelDiscoveryProps) {
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PodcastSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [resolvingFeed, setResolvingFeed] = useState(false);
   const [subscribing, setSubscribing] = useState<Record<string, boolean>>({});
   const [subscribed, setSubscribed] = useState<Record<string, boolean>>({});
   const [discoveryError, setDiscoveryError] = useState<string | null>(null);
@@ -214,11 +221,14 @@ export default function PodcastChannelDiscovery({
   );
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed) {
-      void performSearch(trimmed);
-    } else {
+    const input = classifyPodcastSearchInput(query);
+    if (input.kind === "query") {
+      void performSearch(input.query);
+    } else if (input.kind === "empty") {
       void loadTrending();
+    } else {
+      setResults([]);
+      setDiscoveryError(null);
     }
     // Search is submitted explicitly; category changes refresh the active view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,13 +236,47 @@ export default function PodcastChannelDiscovery({
 
   async function handleSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const trimmed = query.trim();
-    onQuerySubmit?.(trimmed);
-    if (trimmed) {
-      await performSearch(trimmed);
-    } else {
+    const input = classifyPodcastSearchInput(query);
+
+    if (input.kind === "empty") {
+      onQuerySubmit?.("");
       await loadTrending();
+      return;
     }
+
+    if (input.kind === "invalid-feed-url") {
+      setResults([]);
+      setDiscoveryError(PODCAST_FEED_URL_INVALID_MESSAGE);
+      onNotify?.(PODCAST_FEED_URL_INVALID_MESSAGE, "error");
+      return;
+    }
+
+    if (input.kind === "feed-url") {
+      if (!ensureNetworkAvailable()) return;
+      if (!onFeedUrlSubmit) {
+        const message = "RSS feed parsing is unavailable in this view.";
+        setDiscoveryError(message);
+        onNotify?.(message, "error");
+        return;
+      }
+
+      try {
+        setResolvingFeed(true);
+        setResults([]);
+        setDiscoveryError(null);
+        await onFeedUrlSubmit(input.rssUrl);
+      } catch (error) {
+        const message = `Couldn't parse RSS feed: ${getErrorMessage(error)}`;
+        setDiscoveryError(message);
+        onNotify?.(message, "error");
+      } finally {
+        setResolvingFeed(false);
+      }
+      return;
+    }
+
+    onQuerySubmit?.(input.query);
+    await performSearch(input.query);
   }
 
   async function handleSubscribe(
@@ -272,8 +316,20 @@ export default function PodcastChannelDiscovery({
     }
   }
 
-  const displayList = query.trim() ? results : trending;
-  const isTrending = !query.trim();
+  const activeInput = classifyPodcastSearchInput(query);
+  const displayList =
+    activeInput.kind === "query"
+      ? results
+      : activeInput.kind === "empty"
+        ? trending
+        : [];
+  const isTrending = activeInput.kind === "empty";
+  const busy = loading || resolvingFeed;
+  const submitBusy =
+    resolvingFeed ||
+    (loading &&
+      activeInput.kind !== "feed-url" &&
+      activeInput.kind !== "invalid-feed-url");
 
   useDetailedActivitySource({
     ownerId: "web:podcast-search",
@@ -282,12 +338,12 @@ export default function PodcastChannelDiscovery({
     title: "Podcast search",
     data: {
       view: "Search",
-      query: query.trim() || undefined,
-      mode: isTrending ? "trending" : "search",
+      query: activeInput.kind === "query" ? activeInput.query : undefined,
+      mode: resolvingFeed ? "rss" : isTrending ? "trending" : "search",
       category: selectedCategory
         ? { id: selectedCategory.slug, title: selectedCategory.name }
         : undefined,
-      loading,
+      loading: busy,
       resultCount: displayList.length,
       visibleResults: displayList.slice(0, 12).map((podcast, index) => ({
         id: `result-${index}`,
@@ -328,7 +384,7 @@ export default function PodcastChannelDiscovery({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search podcasts..."
+            placeholder="Search podcasts or paste an RSS URL..."
             className={
               compact
                 ? "w-full pl-12 pr-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
@@ -338,14 +394,14 @@ export default function PodcastChannelDiscovery({
         </div>
         <button
           type="submit"
-          disabled={loading || networkUnavailable}
+          disabled={submitBusy || networkUnavailable}
           className={
             compact
               ? "px-4 py-3 flex items-center justify-center bg-action-primary-bg text-text-inverse rounded-xl disabled:opacity-50"
               : "w-14 h-auto flex items-center justify-center bg-action-primary-bg text-text-inverse rounded-2xl hover:bg-action-primary-bg/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           }
         >
-          {loading ? (
+          {submitBusy ? (
             <Loader2 className="w-5 h-5 animate-spin" />
           ) : (
             <Search className="w-5 h-5" />
@@ -382,11 +438,13 @@ export default function PodcastChannelDiscovery({
       ) : null}
 
       <div className="space-y-4">
-        {loading ? (
+        {busy ? (
           <div className="py-12 text-center flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              Searching podcast discovery...
+              {resolvingFeed
+                ? "Parsing RSS feed..."
+                : "Searching podcast discovery..."}
             </span>
           </div>
         ) : networkUnavailable ? (
@@ -512,9 +570,13 @@ export default function PodcastChannelDiscovery({
         ) : (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
             <p className="text-text-muted text-sm">
-              {query.trim()
-                ? `No results found for "${query}"`
-                : "No channels found"}
+              {activeInput.kind === "feed-url"
+                ? "Press search to parse this RSS feed."
+                : activeInput.kind === "invalid-feed-url"
+                  ? PODCAST_FEED_URL_INVALID_MESSAGE
+                  : activeInput.kind === "query"
+                    ? `No results found for "${activeInput.query}"`
+                    : "No channels found"}
             </p>
           </div>
         )}

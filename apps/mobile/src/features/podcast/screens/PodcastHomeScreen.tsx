@@ -17,6 +17,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
+  classifyPodcastSearchInput,
+  PODCAST_FEED_URL_INVALID_MESSAGE,
   usePodcastCategories,
   usePodcastSearch,
   useSubscriptions,
@@ -288,6 +290,7 @@ export function PodcastHomeScreen() {
   );
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [isResolvingRssFeed, setIsResolvingRssFeed] = useState(false);
   const [selectedPodcastCategorySlug, setSelectedPodcastCategorySlug] =
     useState<string | null>(null);
   const downloadScopeKey = useActiveMobilePersistenceScopeKey();
@@ -362,6 +365,14 @@ export function PodcastHomeScreen() {
   const discoveryLoading = isDiscoverySearchMode
     ? searchLoading
     : trendingLoading;
+  const classifiedSearchInput = classifyPodcastSearchInput(searchInput);
+  const discoveryBusy = discoveryLoading || isResolvingRssFeed;
+  const searchSubmitBusy =
+    isResolvingRssFeed ||
+    (discoveryLoading &&
+      classifiedSearchInput.kind !== "feed-url" &&
+      classifiedSearchInput.kind !== "invalid-feed-url");
+  const visibleDiscoveryItems = isResolvingRssFeed ? [] : discoveryItems;
   const discoveryError = isDiscoverySearchMode ? searchError : trendingError;
   const discoveryErrorCode = isDiscoverySearchMode
     ? searchErrorCode
@@ -415,6 +426,7 @@ export function PodcastHomeScreen() {
     errors?: Array<{ title?: string; rss_url: string; error: string }>;
   } | null>(null);
   const isMountedRef = useRef(true);
+  const rssResolveInFlightRef = useRef(false);
   const latestDownloadScopeKeyRef = useRef<string | null>(downloadScopeKey);
   const [subscriptionAccessCounts, setSubscriptionAccessCounts] =
     useState<PodcastFeedAccessCounts>({});
@@ -1069,8 +1081,54 @@ export function PodcastHomeScreen() {
     }
   };
 
-  const handleSubmitSearch = () => {
-    setSearchQuery(searchInput.trim());
+  const handleSubmitSearch = async () => {
+    Keyboard.dismiss();
+    const input = classifyPodcastSearchInput(searchInput);
+
+    if (input.kind === "empty") {
+      setSearchQuery("");
+      return;
+    }
+
+    if (input.kind === "query") {
+      setSearchQuery(input.query);
+      return;
+    }
+
+    if (input.kind === "invalid-feed-url") {
+      void showNativeAlert({
+        title: "Invalid RSS URL",
+        message: PODCAST_FEED_URL_INVALID_MESSAGE,
+      });
+      return;
+    }
+
+    if (rssResolveInFlightRef.current) return;
+    rssResolveInFlightRef.current = true;
+    setSearchQuery("");
+    setIsResolvingRssFeed(true);
+    try {
+      const detail = await podcastApi.preview(input.rssUrl);
+      if (!isMountedRef.current) return;
+      router.push(
+        mobileRoutes.podcastFeed(detail.feed.id, {
+          title: detail.feed.title,
+        }) as never,
+      );
+    } catch {
+      if (isMountedRef.current) {
+        void showNativeAlert({
+          title: "Couldn't open RSS feed",
+          message:
+            "We couldn't parse that RSS feed. Check the URL and try again.",
+        });
+      }
+    } finally {
+      rssResolveInFlightRef.current = false;
+      if (isMountedRef.current) {
+        setIsResolvingRssFeed(false);
+      }
+    }
   };
 
   const renderFavoriteEpisodeRow = (
@@ -1364,17 +1422,21 @@ export function PodcastHomeScreen() {
               testID="podcast-search-field"
               value={searchInput}
               onChangeText={setSearchInput}
-              placeholder="Search podcasts..."
-              onSubmitEditing={handleSubmitSearch}
+              placeholder="Search podcasts or paste an RSS URL..."
+              onSubmitEditing={() => {
+                void handleSubmitSearch();
+              }}
             />
             <IconButton
               accessibilityLabel="Search podcasts"
-              onPress={handleSubmitSearch}
-              disabled={discoveryLoading}
+              onPress={() => {
+                void handleSubmitSearch();
+              }}
+              disabled={searchSubmitBusy}
               className="ml-3 rounded-2xl"
               style={styles.discoverySearchButton}
               icon={
-                discoveryLoading ? (
+                searchSubmitBusy ? (
                   <ActivityIndicator
                     size="small"
                     color={colorTokens.text.inverse}
@@ -1443,8 +1505,14 @@ export function PodcastHomeScreen() {
 
           <FlatList
             testID="podcast-discovery-list"
-            key={isDiscoverySearchMode ? "search-results" : "search-trending"}
-            data={discoveryItems}
+            key={
+              isResolvingRssFeed
+                ? "rss-resolving"
+                : isDiscoverySearchMode
+                  ? "search-results"
+                  : "search-trending"
+            }
+            data={visibleDiscoveryItems}
             numColumns={2}
             columnWrapperStyle={styles.libraryColumnWrapper}
             keyExtractor={(item) => `rss-${item.rss_url}`}
@@ -1452,7 +1520,7 @@ export function PodcastHomeScreen() {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.libraryListContent}
             ListHeaderComponent={
-              discoveryItems.length > 0 && !discoveryLoading ? (
+              visibleDiscoveryItems.length > 0 && !discoveryBusy ? (
                 <View className="mb-5 flex-row items-center">
                   <View className="mr-3 h-8 w-1.5 rounded-full bg-action-primary-bg" />
                   <Text className="text-text-primary text-xl font-bold font-serif">
@@ -1462,14 +1530,16 @@ export function PodcastHomeScreen() {
               ) : null
             }
             ListEmptyComponent={
-              discoveryLoading ? (
+              discoveryBusy ? (
                 <View className="items-center py-12">
                   <ActivityIndicator
                     size="large"
                     color={colorTokens.action.primaryBg}
                   />
                   <Text className="mt-3 text-text-muted text-xs font-mono uppercase">
-                    Searching podcast discovery...
+                    {isResolvingRssFeed
+                      ? "Parsing RSS feed..."
+                      : "Searching podcast discovery..."}
                   </Text>
                 </View>
               ) : (
