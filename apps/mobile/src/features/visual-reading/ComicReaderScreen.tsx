@@ -149,6 +149,7 @@ type VisualPageReaderConfig = {
   analyticsCompleteEvent: string;
   analyticsImageFailureEvent: string;
   analyticsOcrScanEvent: string;
+  ocrControlsEnabled: boolean;
   getBundle: (sourceId: string) => Promise<ComicBundle>;
   getProgress: (
     sourceId: string,
@@ -531,10 +532,12 @@ function SegmentButton({
 
 function PageProgressPill({
   label,
+  pageTypeLabel,
   percent,
   onSeekRatio,
 }: {
   label: string;
+  pageTypeLabel: string;
   percent: number;
   onSeekRatio: (ratio: number) => void;
 }) {
@@ -554,7 +557,7 @@ function PageProgressPill({
 
   return (
     <Pressable
-      accessibilityLabel={`Jump to comic page. ${label}`}
+      accessibilityLabel={`Jump to ${pageTypeLabel} page. ${label}`}
       accessibilityRole="button"
       className="min-w-[132px] rounded-full border border-border-subtle px-3 py-2"
       onLayout={handleLayout}
@@ -799,7 +802,9 @@ function VisualPageReaderScreen({
   const documentRevision = bundle?.metadata?.document_revision;
   const ocrResourceKey = `${sourceId}:${documentRevision || "unversioned"}`;
   ocrResourceKeyRef.current = ocrResourceKey;
-  const currentOcrResponse = ocrResponses[currentPage];
+  const currentOcrResponse = config.ocrControlsEnabled
+    ? ocrResponses[currentPage]
+    : undefined;
   const currentOcrOverlay = useMemo(
     () => mapContentOcrResultToComicOverlay(currentOcrResponse?.result),
     [currentOcrResponse?.result],
@@ -1537,9 +1542,17 @@ function VisualPageReaderScreen({
   );
 
   useEffect(() => {
-    if (!currentPageData || loading || error) return;
+    if (!config.ocrControlsEnabled || !currentPageData || loading || error)
+      return;
     void loadComicOcrStatus(currentPage);
-  }, [currentPage, currentPageData, error, loadComicOcrStatus, loading]);
+  }, [
+    config.ocrControlsEnabled,
+    currentPage,
+    currentPageData,
+    error,
+    loadComicOcrStatus,
+    loading,
+  ]);
 
   const rememberMeasuredPageShape = useCallback(
     (assetPath: string, event: unknown) => {
@@ -2338,32 +2351,35 @@ function VisualPageReaderScreen({
                       onPress={() => changeFitMode("width")}
                     />
                   </View>
-                  <TouchableOpacity
-                    accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
-                    className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
-                    style={[
-                      styles.readerBadgeSurface,
-                      nativeWindFallbacks.borderSubtle,
-                      isCurrentOcrLoading || isCurrentOcrScanning
-                        ? styles.readerBadgeDisabled
-                        : null,
-                    ]}
-                    disabled={isCurrentOcrLoading || isCurrentOcrScanning}
-                    onPress={handleComicOcrControlPress}
-                  >
-                    {isCurrentOcrLoading || isCurrentOcrScanning ? (
-                      <ActivityIndicator size="small" color={ICON_MUTED} />
-                    ) : (
-                      <ScanText size={14} color={ICON_MUTED} />
-                    )}
-                    <Text className="text-text-secondary ml-1.5 text-[11px] font-bold uppercase">
-                      {currentOcrControlLabel}
-                    </Text>
-                  </TouchableOpacity>
+                  {config.ocrControlsEnabled ? (
+                    <TouchableOpacity
+                      accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
+                      className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
+                      style={[
+                        styles.readerBadgeSurface,
+                        nativeWindFallbacks.borderSubtle,
+                        isCurrentOcrLoading || isCurrentOcrScanning
+                          ? styles.readerBadgeDisabled
+                          : null,
+                      ]}
+                      disabled={isCurrentOcrLoading || isCurrentOcrScanning}
+                      onPress={handleComicOcrControlPress}
+                    >
+                      {isCurrentOcrLoading || isCurrentOcrScanning ? (
+                        <ActivityIndicator size="small" color={ICON_MUTED} />
+                      ) : (
+                        <ScanText size={14} color={ICON_MUTED} />
+                      )}
+                      <Text className="text-text-secondary ml-1.5 text-[11px] font-bold uppercase">
+                        {currentOcrControlLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </>
               ) : null}
               <PageProgressPill
                 label={pageLabel}
+                pageTypeLabel={config.pageTypeLabel}
                 percent={progressPercent}
                 onSeekRatio={jumpToProgressRatio}
               />
@@ -2455,6 +2471,7 @@ const getVisualPageReaderConfig = (
       analyticsCompleteEvent: "pdf_complete_document",
       analyticsImageFailureEvent: "pdf_page_image_load_failure",
       analyticsOcrScanEvent: "pdf_scan_ocr_page",
+      ocrControlsEnabled: false,
       getBundle: getPdfBundle,
       getProgress: (sourceId, bundle) =>
         getPdfProgress(sourceId, bundle?.metadata?.document_revision),
@@ -2485,6 +2502,7 @@ const getVisualPageReaderConfig = (
     analyticsCompleteEvent: "visual_reading_complete_comic",
     analyticsImageFailureEvent: "visual_reading_page_image_load_failure",
     analyticsOcrScanEvent: "visual_reading_scan_comic_ocr_page",
+    ocrControlsEnabled: true,
     getBundle: getComicBundle,
     getProgress: (sourceId) => getComicProgress(sourceId),
     getOcrStatus: getComicOcrStatus,

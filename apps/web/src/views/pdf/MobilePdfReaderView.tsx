@@ -6,15 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Check,
-  Highlighter,
-  Loader2,
-  ScanText,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { visualActivity } from "@lumoralingo/shared/current-activity";
 
@@ -26,7 +18,6 @@ import {
   type PdfBundle,
   type PdfTextPage,
 } from "../../api/pdf";
-import type { ContentOcrRegion } from "../../api/comic";
 import {
   createContentAnnotation,
   deleteContentAnnotation,
@@ -59,10 +50,8 @@ import {
   postPdfReaderMessage,
   type NativeToPdfReaderMessage,
 } from "./mobilePdfBridge";
-import { PdfOcrTextLayer } from "./PdfOcrTextLayer";
 import { classifyPdfReaderError } from "./pdfReaderErrors";
 import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
-import { usePdfPageOcr } from "./usePdfPageOcr";
 import { pdfActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
@@ -161,8 +150,6 @@ export default function MobilePdfReaderView() {
       activeBundle.metadata?.page_count ||
       0
     : 0;
-  const currentOcrPageIndex = clampPageIndex(pageIndex, pageCount);
-  const ocrCapability = activeBundle?.metadata?.capabilities?.ocr;
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
     [pageCount],
@@ -209,24 +196,6 @@ export default function MobilePdfReaderView() {
     },
     [sourceId],
   );
-
-  const {
-    data: {
-      available: isOcrFeatureAvailable,
-      result: ocrResult,
-      status: ocrStatus,
-      statusLabel: ocrStatusLabel,
-    },
-    actions: { scanCurrentPage },
-  } = usePdfPageOcr({
-    sourceId,
-    documentRevision: activeDocumentRevision,
-    pageIndex: currentOcrPageIndex,
-    pageCount,
-    resourceGeneration: authRetryGeneration,
-    capability: ocrCapability,
-    reportError: reportPdfReaderError,
-  });
 
   const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
     return annotations
@@ -820,36 +789,6 @@ export default function MobilePdfReaderView() {
     });
   }, [activeBundle?.title, isReadOnlyMode, sourceId, textSelection]);
 
-  const handleOcrRegionLookup = useCallback(
-    (region: ContentOcrRegion) => {
-      const text = region.text.trim();
-      if (!sourceId || !text) return;
-      clearDomSelection();
-      setTextSelection(null);
-      setHighlightSelection(null);
-      pdfActivity.lookupOpened({
-        sourceId: "web:mobile-pdf-reader",
-        resource: {
-          type: "pdf",
-          id: sourceId,
-          title: activeBundle?.title,
-        },
-        pageIndex: currentOcrPageIndex,
-        term: text,
-        sentence: text,
-        regionId: region.id,
-      });
-      postPdfReaderMessage({
-        type: "WORD_TAPPED",
-        sourceId,
-        pageIndex: currentOcrPageIndex,
-        text,
-        context: text,
-      });
-    },
-    [activeBundle?.title, currentOcrPageIndex, sourceId],
-  );
-
   const handleHighlightLookup = useCallback(() => {
     if (!sourceId || !highlightSelection || isReadOnlyMode) return;
     const annotation = annotations.find(
@@ -1096,48 +1035,15 @@ export default function MobilePdfReaderView() {
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-surface-canvas text-text-primary">
-      <header className="grid shrink-0 grid-cols-[1fr_auto] items-center gap-3 border-b border-border-default bg-surface-card px-3 py-2">
-        <div className="min-w-0">
-          <h1 className="truncate text-sm font-bold">
-            {activeBundle?.title || "PDF Reader"}
-          </h1>
-          <p className="text-xs font-semibold text-text-muted">
-            {pageCount > 0
-              ? `Page ${clampPageIndex(pageIndex, pageCount) + 1} of ${pageCount}`
-              : "Loading PDF"}
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-label="Scan current page with OCR"
-            title={
-              isOcrFeatureAvailable
-                ? "Scan current page with OCR"
-                : ocrCapability?.reason || "OCR is unavailable"
-            }
-            disabled={
-              !sourceId ||
-              pageCount <= 0 ||
-              !isOcrFeatureAvailable ||
-              ocrStatus === "scanning"
-            }
-            onClick={() => void scanCurrentPage()}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {ocrStatus === "checking" || ocrStatus === "scanning" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <ScanText className="h-3.5 w-3.5" />
-            )}
-            <span className="sr-only sm:not-sr-only">
-              {ocrStatus === "scanning" ? "Scanning" : "OCR"}
-            </span>
-          </button>
-          <span className="rounded bg-surface-canvas px-2 py-1 text-xs font-semibold text-text-muted">
-            {Math.round(scale * 100)}%
-          </span>
-        </div>
+      <header className="shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
+        <h1 className="truncate text-sm font-bold">
+          {activeBundle?.title || "PDF Reader"}
+        </h1>
+        <p className="text-xs font-semibold text-text-muted">
+          {pageCount > 0
+            ? `Page ${clampPageIndex(pageIndex, pageCount) + 1} of ${pageCount}`
+            : "Loading PDF"}
+        </p>
       </header>
 
       {highlightsOpen ? (
@@ -1283,15 +1189,6 @@ export default function MobilePdfReaderView() {
             Read-only PDF mode
           </div>
         ) : null}
-        {ocrStatusLabel ? (
-          <div
-            role="status"
-            data-pdf-ocr-status={ocrStatus}
-            className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-text-muted"
-          >
-            {ocrStatusLabel}
-          </div>
-        ) : null}
         {loading || hasStaleBundle ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading PDF
@@ -1357,12 +1254,6 @@ export default function MobilePdfReaderView() {
                           fatal: false,
                         });
                       }}
-                    />
-                  ) : null}
-                  {index === currentOcrPageIndex ? (
-                    <PdfOcrTextLayer
-                      result={ocrResult}
-                      onRegionClick={handleOcrRegionLookup}
                     />
                   ) : null}
                   {selectionMenuAnchor &&
