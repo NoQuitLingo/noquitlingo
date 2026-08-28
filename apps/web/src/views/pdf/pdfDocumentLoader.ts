@@ -242,6 +242,10 @@ export const loadPdfDocument = async (
   const loadingTask = pdfjsLib.getDocument({
     url,
     httpHeaders,
+    // The authenticated asset endpoint supports byte ranges. Avoid a
+    // competing full-document stream on slow mobile connections.
+    disableStream: true,
+    disableAutoFetch: true,
     maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
     canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
   });

@@ -100,6 +100,7 @@ def _pdf_document_headers(
     return {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-cache",
+        "Content-Encoding": "identity",
         "Content-Length": str(content_length),
         "ETag": _pdf_document_etag(document_revision),
         "Last-Modified": formatdate(modified_at, usegmt=True),

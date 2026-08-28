@@ -7,6 +7,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 from starlette.responses import StreamingResponse
@@ -935,11 +936,41 @@ async def test_get_content_asset_supports_indexed_pdf_document(
     assert response.media_type == "application/pdf"
     assert await _response_body(response) == pdf_bytes
     assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-encoding"] == "identity"
     assert response.headers["content-length"] == str(len(pdf_bytes))
     assert response.headers["cache-control"].startswith("private")
     assert response.headers["etag"] == (
         '"' + document_revision.removeprefix("sha256:") + '"'
     )
+
+
+def test_pdf_document_response_bypasses_gzip_middleware(tmp_path):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"%PDF-1.7\n" + b"0" * 2048 + b"\n%%EOF\n"
+    pdf_path.write_bytes(pdf_bytes)
+    document_revision = _pdf_revision_for_bytes(pdf_bytes)
+    app = FastAPI()
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+    @app.get("/document")
+    def get_document():
+        return router._serve_pdf_document_asset(
+            pdf_path,
+            range_header=None,
+            is_head=False,
+            document_revision=document_revision,
+        )
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/document",
+            headers={"Accept-Encoding": "gzip"},
+        )
+
+    assert response.status_code == 200
+    assert response.content == pdf_bytes
+    assert response.headers["content-encoding"] == "identity"
+    assert response.headers["content-length"] == str(len(pdf_bytes))
 
 
 @pytest.mark.asyncio
@@ -1010,6 +1041,7 @@ async def test_get_content_asset_supports_indexed_pdf_document_range(
     assert response.status_code == 206
     assert await _response_body(response) == b"2345"
     assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-encoding"] == "identity"
     assert response.headers["content-range"] == "bytes 2-5/10"
     assert response.headers["content-length"] == "4"
 
