@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:https": "vite --mode https",
-    "build": "vite build",
+    "build": "vite build && node ./scripts/check-pdf-worker-bundle.mjs",
     "test": "node ../../scripts/run-vitest.mjs run",
     "test:ui": "node ../../scripts/run-vitest.mjs run --config vitest.ui.config.ts",
     "test:e2e": "node ../../scripts/run-playwright.mjs test",

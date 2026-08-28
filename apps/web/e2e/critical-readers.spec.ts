@@ -14,6 +14,7 @@ const comicItemId = "critical-comic";
 const comicSourceId = `comic:${comicItemId}:0`;
 const pdfItemId = "critical-pdf";
 const pdfSourceId = `pdf:${pdfItemId}:0`;
+const pdfDocumentRevision = "critical-pdf-revision";
 
 const transparentPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lpT0VQAAAABJRU5ErkJggg==",
@@ -73,6 +74,7 @@ function buildPdfBundle() {
     })),
     metadata: {
       page_count: 3,
+      document_revision: pdfDocumentRevision,
       capabilities: {
         pdf_text_layer: { available: true },
       },
@@ -220,6 +222,7 @@ async function mockPdfApis(page: Page) {
           source_id: pdfSourceId,
           result: {
             source_id: pdfSourceId,
+            document_revision: pdfDocumentRevision,
             target: { kind: "page", id: "2", index: 2 },
             status: "ready",
             image_width: 800,
@@ -246,6 +249,9 @@ async function mockPdfApis(page: Page) {
       case "/api/content/annotations":
         expect(url.searchParams.get("source_type")).toBe("pdf");
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
+        expect(url.searchParams.get("document_revision")).toBe(
+          pdfDocumentRevision,
+        );
         await fulfillJson(route, {
           items: [
             {
@@ -254,6 +260,7 @@ async function mockPdfApis(page: Page) {
               source_type: "pdf",
               source_id: pdfSourceId,
               annotation_type: "highlight",
+              document_revision: pdfDocumentRevision,
               page_index: 1,
               text: "Saved PDF context highlight",
               rects: [{ left: 0.12, top: 0.14, width: 0.32, height: 0.05 }],
@@ -285,6 +292,9 @@ async function mockPdfApis(page: Page) {
           /^\/api\/content\/annotations\/(\d+)$/,
         );
         if (deleteMatch && route.request().method() === "DELETE") {
+          expect(url.searchParams.get("document_revision")).toBe(
+            pdfDocumentRevision,
+          );
           deletedHighlights.push(Number(deleteMatch[1]));
           await fulfillJson(route, { status: "deleted" });
           return true;
@@ -486,6 +496,7 @@ test("pdf reader restores progress, manages highlights, and scans OCR", async ({
         const target = scan.target as Record<string, unknown> | undefined;
         return (
           scan.source_id === pdfSourceId &&
+          scan.document_revision === pdfDocumentRevision &&
           target?.kind === "page" &&
           target?.id === "2" &&
           target?.index === 2 &&

@@ -1,4 +1,5 @@
 import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
 import { getAccessToken } from "../../api/auth";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
@@ -195,10 +196,7 @@ export const installPdfJsCompatibilityPolyfills = () => {
 const configurePdfWorker = () => {
   installPdfJsCompatibilityPolyfills();
   if (workerConfigured) return;
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    "./pdfWorkerCompat.mjs",
-    import.meta.url,
-  ).toString();
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   workerConfigured = true;
 };
 

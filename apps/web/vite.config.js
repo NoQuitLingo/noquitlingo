@@ -23,9 +23,13 @@ function resolveManualChunk(moduleId) {
   if (!normalizedId.includes("/node_modules/")) return undefined;
 
   if (
-    ["react", "react-dom", "react-router", "react-router-dom", "scheduler"].some(
-      (packageName) => isPackageModule(normalizedId, packageName),
-    )
+    [
+      "react",
+      "react-dom",
+      "react-router",
+      "react-router-dom",
+      "scheduler",
+    ].some((packageName) => isPackageModule(normalizedId, packageName))
   ) {
     return "react-vendor";
   }
@@ -182,6 +186,9 @@ export default defineConfig({
         secure: false,
       },
     },
+  },
+  worker: {
+    format: "es",
   },
   build: {
     chunkSizeWarningLimit: 1000,
