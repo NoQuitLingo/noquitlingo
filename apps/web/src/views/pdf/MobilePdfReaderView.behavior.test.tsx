@@ -171,6 +171,11 @@ describe("MobilePdfReaderView", () => {
         page_count: 1,
         document_revision: PDF_DOCUMENT_REVISION,
         document_asset_path: "document",
+        pdf_load_policy: {
+          version: 1,
+          mode: "verified_flat_direct",
+          page_count: 1,
+        },
         capabilities: {
           ocr: { available: true, triggers: ["manual_current_target"] },
         },
@@ -255,6 +260,33 @@ describe("MobilePdfReaderView", () => {
       learningModeSupported: true,
     });
     runtimeMocks.isMobilePdfDiagnosticsEnabled.mockReturnValue(false);
+  });
+
+  it("passes the verified page-tree policy to the mobile PDF loader", async () => {
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(loaderMocks.loadPdfDocument).toHaveBeenCalledWith(
+        "pdf:book-one:0",
+        "document",
+        expect.objectContaining({
+          documentRevision: PDF_DOCUMENT_REVISION,
+          loadPolicy: {
+            version: 1,
+            mode: "verified_flat_direct",
+            page_count: 1,
+          },
+          mobileWebView: true,
+          signal: expect.any(AbortSignal),
+        }),
+      ),
+    );
   });
 
   it("keeps a loading state while the bundle is ready but pdf.js is still loading", async () => {

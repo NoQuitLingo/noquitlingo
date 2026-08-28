@@ -36,6 +36,14 @@ export interface PdfTextPage {
   spans?: PdfTextSpan[];
 }
 
+export interface PdfVerifiedFlatLoadPolicy {
+  version: 1;
+  mode: "verified_flat_direct";
+  page_count: number;
+}
+
+export type PdfLoadPolicy = PdfVerifiedFlatLoadPolicy;
+
 export interface PdfBundle {
   id: string;
   source_type: "pdf";
@@ -45,6 +53,7 @@ export interface PdfBundle {
     page_count?: number;
     document_revision?: string;
     document_asset_path?: string;
+    pdf_load_policy?: PdfLoadPolicy;
     page_refs?: Array<{
       index?: number;
       asset_path?: string;

@@ -428,6 +428,8 @@ export default function MobilePdfReaderView() {
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
       documentRevision: activeBundle?.metadata?.document_revision,
+      loadPolicy: activeBundle?.metadata?.pdf_load_policy,
+      mobileWebView: true,
     })
       .then((documentProxy) => {
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
@@ -468,6 +470,7 @@ export default function MobilePdfReaderView() {
   }, [
     activeBundle?.metadata?.document_asset_path,
     activeBundle?.metadata?.document_revision,
+    activeBundle?.metadata?.pdf_load_policy,
     reportPdfReaderError,
     sourceId,
   ]);

@@ -13,6 +13,9 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.core.source_id import parse_source_id
+from app.services.content_providers.pdf.page_tree_policy import (
+    normalize_verified_flat_pdf_load_policy,
+)
 from app.services.content_providers.pdf.source_identity import (
     PdfDocumentRevisionMismatchError,
     validate_pdf_source_identity,
@@ -57,6 +60,7 @@ class IndexedPdfResource:
     source_size_bytes: int | None
     source_mtime_ns: int | None
     page_count: int
+    pdf_load_policy: dict[str, Any] | None = None
 
 
 def _normalize_pdf_document_revision(value: object) -> str | None:
@@ -559,12 +563,18 @@ async def resolve_indexed_pdf_resource(
     if page_count <= 0:
         raise _pdf_revision_unavailable(item, "page_count_missing")
 
+    pdf_load_policy = normalize_verified_flat_pdf_load_policy(
+        unit_detail.get("pdf_load_policy"),
+        expected_page_count=page_count,
+    )
+
     return IndexedPdfResource(
         filename=_filename(item),
         document_revision=document_revision,
         source_size_bytes=source_size_bytes,
         source_mtime_ns=source_mtime_ns,
         page_count=page_count,
+        pdf_load_policy=pdf_load_policy,
     )
 
 

@@ -198,6 +198,9 @@ def patch_pdf_indexing(monkeypatch, calls, entries_by_filename):
         for source_entry in entries_by_filename[filename]:
             entry = dict(source_entry)
             detail = dict(entry.get("detail_json") or {})
+            detail["pdf_unit_model_version"] = (
+                reading_content_indexer.PDF_UNIT_MODEL_VERSION
+            )
             if item.checksum:
                 detail["document_revision"] = item.checksum
             if item.size_bytes is not None:

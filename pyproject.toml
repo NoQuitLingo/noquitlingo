@@ -51,6 +51,7 @@ dependencies = [
     "psutil>=7.2.2",
     "soupsieve>=2.8.0",
     "tinycss2>=1.4.0",
+    "pypdf>=6.0.0,<7.0.0",
 ]
 
 # CUDA-enabled PyTorch is platform-specific; choose a tested wheel command from:

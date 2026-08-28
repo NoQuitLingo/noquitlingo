@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import type { PdfLoadPolicy } from "../../api/pdf";
 import type { PdfDocumentProxyLike } from "./PdfJsPage";
 import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
 
@@ -7,12 +8,14 @@ type UsePdfDocumentResourceOptions = {
   sourceId: string | null;
   documentAssetPath: string | null | undefined;
   documentRevision?: string | null;
+  loadPolicy?: PdfLoadPolicy | null;
 };
 
 export const usePdfDocumentResource = ({
   sourceId,
   documentAssetPath,
   documentRevision,
+  loadPolicy,
 }: UsePdfDocumentResourceOptions) => {
   const [pdfDocument, setPdfDocument] = useState<PdfDocumentProxyLike | null>(
     null,
@@ -39,6 +42,7 @@ export const usePdfDocumentResource = ({
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
       documentRevision,
+      loadPolicy,
     })
       .then((documentProxy) => {
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
@@ -81,7 +85,7 @@ export const usePdfDocumentResource = ({
           );
         });
     };
-  }, [documentAssetPath, documentRevision, sourceId]);
+  }, [documentAssetPath, documentRevision, loadPolicy, sourceId]);
 
   return { pdfDocument, pdfLoadError, reportPdfRenderError };
 };

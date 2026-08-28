@@ -588,6 +588,11 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
             detail_json={
                 "document_revision": revision,
                 "page_count": 12,
+                "pdf_load_policy": {
+                    "version": 1,
+                    "mode": "verified_flat_direct",
+                    "page_count": 12,
+                },
             },
         )
     )
@@ -620,3 +625,8 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
     assert resource.filename == "indexed.pdf"
     assert resource.document_revision == revision
     assert resource.page_count == 12
+    assert resource.pdf_load_policy == {
+        "version": 1,
+        "mode": "verified_flat_direct",
+        "page_count": 12,
+    }

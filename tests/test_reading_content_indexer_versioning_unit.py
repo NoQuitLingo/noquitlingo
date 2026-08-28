@@ -25,8 +25,54 @@ def _skip_builtin_reading_refresh(monkeypatch):
     skip_builtin_reading_refresh(monkeypatch)
 
 
-def test_pdf_unit_model_version_requires_revision_bound_units():
-    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 2
+def test_pdf_unit_model_version_requires_verified_load_policy_units():
+    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 3
+
+
+def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
+    class _Provider:
+        def get_units(self, *args, **kwargs):
+            assert args == ("book.pdf",)
+            assert kwargs["expected_document_revision"] == "sha256:" + "a" * 64
+            return {
+                "units": [
+                    {
+                        "source_id": "pdf:book.pdf:0",
+                        "index": 0,
+                        "title": "Book",
+                        "progress_unit": "page",
+                        "progress_total": 12,
+                        "content_profile": "fixed_layout",
+                        "capabilities": {},
+                        "pdf_load_policy": {
+                            "version": 1,
+                            "mode": "verified_flat_direct",
+                            "page_count": 12,
+                        },
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(reading_content_indexer, "PdfProvider", _Provider)
+    request = reading_content_indexer.PdfIndexManifestRequest(
+        item_id="book.pdf",
+        filename="book.pdf",
+        document_revision="sha256:" + "a" * 64,
+        source_size_bytes=123,
+        source_mtime_ns=456,
+    )
+
+    item_id, entries = (
+        reading_content_indexer._build_pdf_unit_index_entries_from_request(request)
+    )
+
+    assert item_id == "book.pdf"
+    assert entries[0]["detail_json"]["pdf_unit_model_version"] == 3
+    assert entries[0]["detail_json"]["pdf_load_policy"] == {
+        "version": 1,
+        "mode": "verified_flat_direct",
+        "page_count": 12,
+    }
 
 
 @pytest.mark.asyncio

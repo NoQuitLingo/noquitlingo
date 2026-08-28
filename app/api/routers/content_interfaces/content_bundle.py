@@ -600,6 +600,10 @@ async def get_content_bundle(
             metadata = {}
             payload["metadata"] = metadata
         metadata["document_revision"] = resource.document_revision
+        if resource.pdf_load_policy is not None:
+            metadata["pdf_load_policy"] = resource.pdf_load_policy
+        else:
+            metadata.pop("pdf_load_policy", None)
         return payload
 
     if parsed.source_type == SourceType.PLAIN_TEXT.value:

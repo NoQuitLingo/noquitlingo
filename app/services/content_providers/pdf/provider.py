@@ -18,6 +18,9 @@ from app.services.content.core.resource_paths import content_paths
 from app.services.content.ocr.capabilities import describe_content_ocr_capability
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.pdf import runtime as pdf_runtime
+from app.services.content_providers.pdf.page_tree_policy import (
+    inspect_verified_flat_page_tree,
+)
 from app.services.content_providers.pdf.source_identity import (
     PdfDocumentRevisionMismatchError as PdfDocumentRevisionMismatchError,
     acquire_verified_pdf_snapshot,
@@ -122,6 +125,7 @@ class PdfProvider(BaseContentProvider):
         expected_source_mtime_ns: int | None = None,
     ) -> dict[str, Any]:
         pdf_path = self._resolve_pdf_path(filename)
+        pdf_load_policy = None
         if expected_document_revision is not None:
             with acquire_verified_pdf_snapshot(
                 pdf_path,
@@ -134,6 +138,10 @@ class PdfProvider(BaseContentProvider):
                     filename,
                     item_id=item_id,
                     inspection_path=snapshot.path,
+                )
+                pdf_load_policy = inspect_verified_flat_page_tree(
+                    snapshot.path,
+                    expected_page_count=metadata.page_count,
                 )
         else:
             self._validate_expected_source_identity(
@@ -165,6 +173,11 @@ class PdfProvider(BaseContentProvider):
                     "content_profile": "fixed_layout",
                     "progress_unit": "page",
                     "capabilities": self.get_capabilities(),
+                    **(
+                        {"pdf_load_policy": pdf_load_policy.as_dict()}
+                        if pdf_load_policy is not None
+                        else {}
+                    ),
                 }
             ],
         }

@@ -103,6 +103,7 @@ async def _seed_indexed_pdf_source_item(
     unit_document_revision: str | None = None,
     source_size_bytes: int | None = None,
     source_mtime_ns: int | None = None,
+    pdf_load_policy: dict | None = None,
 ):
     source = ContentSource(
         source_id="builtin:reading:local",
@@ -155,6 +156,11 @@ async def _seed_indexed_pdf_source_item(
                 "filename": filename,
                 "page_count": 2,
                 "document_revision": unit_document_revision or document_revision,
+                **(
+                    {"pdf_load_policy": pdf_load_policy}
+                    if pdf_load_policy is not None
+                    else {}
+                ),
                 **(
                     {"source_size_bytes": source_size_bytes}
                     if source_size_bytes is not None
@@ -594,7 +600,14 @@ async def test_get_content_bundle_resolves_indexed_comic_without_provider_scan(
 
 @pytest.mark.asyncio
 async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
-    await _seed_indexed_pdf_source_item(db_session)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        pdf_load_policy={
+            "version": 1,
+            "mode": "verified_flat_direct",
+            "page_count": 2,
+        },
+    )
 
     async def _fake_get_content(source_type, **params):
         assert source_type.value == "pdf"
@@ -639,6 +652,11 @@ async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
     assert result["source_type"] == "pdf"
     assert result["metadata"]["progress_unit"] == "page"
     assert result["metadata"]["document_revision"] == "sha256:" + "a" * 64
+    assert result["metadata"]["pdf_load_policy"] == {
+        "version": 1,
+        "mode": "verified_flat_direct",
+        "page_count": 2,
+    }
     assert result["sentence_count"] == 0
 
 

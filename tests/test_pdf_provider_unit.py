@@ -6,6 +6,7 @@ import time
 
 import pytest
 from PIL import Image
+from pypdf import PdfWriter
 
 from app.models.content.content_schemas import SourceType
 from app.services.content.core.content_service import ContentService
@@ -149,6 +150,30 @@ def test_pdf_provider_get_units_returns_page_progress_unit(monkeypatch, tmp_path
             "capabilities": provider.get_capabilities(),
         }
     ]
+
+
+def test_pdf_provider_get_units_attests_revision_bound_flat_page_tree(tmp_path):
+    pdf_path = tmp_path / "flat.pdf"
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=240, height=320)
+    writer.write(pdf_path)
+    pdf_bytes = pdf_path.read_bytes()
+    revision = f"sha256:{hashlib.sha256(pdf_bytes).hexdigest()}"
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    units = provider.get_units(
+        "flat.pdf",
+        item_id="pdf-item",
+        expected_document_revision=revision,
+        expected_source_size_bytes=len(pdf_bytes),
+    )
+
+    assert units["units"][0]["pdf_load_policy"] == {
+        "version": 1,
+        "mode": "verified_flat_direct",
+        "page_count": 3,
+    }
 
 
 def test_pdf_provider_resolves_library_prefixed_pdf_path(monkeypatch, tmp_path):

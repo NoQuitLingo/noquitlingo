@@ -2,12 +2,14 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
 import { getAccessToken } from "../../api/auth";
+import type { PdfLoadPolicy } from "../../api/pdf";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
 
 export const PDFJS_MAX_IMAGE_PIXELS = 20_000_000;
 export const PDFJS_CANVAS_MAX_AREA_BYTES = 80_000_000;
+export const PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE = 16 * 1024;
 
 type PromiseWithResolvers<T> = {
   promise: Promise<T>;
@@ -203,6 +205,25 @@ const configurePdfWorker = () => {
 type PdfDocumentLoadOptions = {
   signal?: AbortSignal;
   documentRevision?: string | null;
+  loadPolicy?: PdfLoadPolicy | null;
+  mobileWebView?: boolean;
+};
+
+const SHA256_DOCUMENT_REVISION_PATTERN = /^sha256:[0-9a-f]{64}$/i;
+
+const getVerifiedFlatPageTree = (options: PdfDocumentLoadOptions) => {
+  const policy = options.loadPolicy;
+  if (
+    !options.documentRevision ||
+    !SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision) ||
+    policy?.version !== 1 ||
+    policy.mode !== "verified_flat_direct" ||
+    !Number.isInteger(policy.page_count) ||
+    policy.page_count <= 0
+  ) {
+    return null;
+  }
+  return { pageCount: policy.page_count };
 };
 
 type DestroyablePdfDocument = {
@@ -239,6 +260,7 @@ export const loadPdfDocument = async (
   if (options.signal?.aborted) throw createAbortError();
 
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+  const verifiedFlatPageTree = getVerifiedFlatPageTree(options);
   const loadingTask = pdfjsLib.getDocument({
     url,
     httpHeaders,
@@ -246,6 +268,12 @@ export const loadPdfDocument = async (
     // competing full-document stream on slow mobile connections.
     disableStream: true,
     disableAutoFetch: true,
+    ...(verifiedFlatPageTree
+      ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
+      : {}),
+    ...(options.mobileWebView && verifiedFlatPageTree
+      ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
+      : {}),
     maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
     canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
   });

@@ -1,6 +1,9 @@
 import { readdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { verifyPdfFlatPageTreePatch } from "./verify-pdf-flat-page-tree-patch.mjs";
 
 const unresolvedWorkerSpecifier = "pdfjs-dist/build/pdf.worker.mjs";
 const assetsDirectory = fileURLToPath(
@@ -12,6 +15,37 @@ const moduleAssetNames = assetNames.filter((name) =>
 );
 const moduleAssets = new Map();
 const violations = [];
+const require = createRequire(import.meta.url);
+const installedPdfSource = await readFile(
+  require.resolve("pdfjs-dist/build/pdf.mjs"),
+  "utf8",
+);
+const installedWorkerSource = await readFile(
+  require.resolve("pdfjs-dist/build/pdf.worker.mjs"),
+  "utf8",
+);
+
+if (
+  !installedPdfSource.includes("rawLumoraVerifiedFlatPageTree") ||
+  !installedPdfSource.includes("lumoraVerifiedFlatPageTree,")
+) {
+  violations.push(
+    "installed PDF.js display build is missing the verified page-tree option",
+  );
+}
+if (
+  !installedWorkerSource.includes("getLumoraVerifiedFlatPageDict") ||
+  !installedWorkerSource.includes(
+    "LumoraLingo verified flat page-tree fast path rejected",
+  ) ||
+  !installedWorkerSource.includes(
+    'await this.ensureDoc("checkLastPage", [recoveryMode])',
+  )
+) {
+  violations.push(
+    "installed PDF worker is missing the verified flat page-tree lookup patch",
+  );
+}
 
 for (const assetName of moduleAssetNames) {
   const contents = await readFile(
@@ -70,6 +104,14 @@ if (compatibilityWorkerNames.length !== 1) {
       `${compatibilityWorkerName} is not referenced by an application bundle`,
     );
   }
+}
+
+try {
+  await verifyPdfFlatPageTreePatch();
+} catch (error) {
+  violations.push(
+    `verified flat page-tree behavior check failed: ${error instanceof Error ? error.message : String(error)}`,
+  );
 }
 
 if (violations.length > 0) {

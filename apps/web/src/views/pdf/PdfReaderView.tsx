@@ -81,6 +81,7 @@ export default function PdfReaderView() {
       sourceId,
       documentAssetPath: bundle?.metadata?.document_asset_path,
       documentRevision: bundle?.metadata?.document_revision,
+      loadPolicy: bundle?.metadata?.pdf_load_policy,
     });
   const [pageIndex, setPageIndex] = useState(0);
   const [pageInput, setPageInput] = useState("1");

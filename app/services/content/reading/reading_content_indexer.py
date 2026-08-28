@@ -56,6 +56,9 @@ from app.services.content_providers.epub.rich_content import (
     EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
 )
 from app.services.content_providers.epub_provider import EpubProvider
+from app.services.content_providers.pdf.page_tree_policy import (
+    normalize_verified_flat_pdf_load_policy,
+)
 from app.services.content_providers.pdf.provider import PdfProvider
 from app.services.core.process_isolation import (
     FreshProcessLimitError,
@@ -72,7 +75,7 @@ logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_WORD_COUNT_MODEL_VERSION = 1
-PDF_UNIT_MODEL_VERSION = 2
+PDF_UNIT_MODEL_VERSION = 3
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
 EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED = "worker_resource_limit"
@@ -432,6 +435,11 @@ def _build_pdf_unit_index_entries_from_request(
     )
     entries: list[dict[str, Any]] = []
     for unit in units_payload.get("units") or []:
+        page_count = int(unit.get("progress_total") or 0)
+        pdf_load_policy = normalize_verified_flat_pdf_load_policy(
+            unit.get("pdf_load_policy"),
+            expected_page_count=page_count,
+        )
         entries.append(
             {
                 "source_id": unit["source_id"],
@@ -440,14 +448,19 @@ def _build_pdf_unit_index_entries_from_request(
                 "title": unit["title"],
                 "preview": unit.get("preview"),
                 "progress_unit": unit["progress_unit"],
-                "progress_total": int(unit.get("progress_total") or 0),
+                "progress_total": page_count,
                 "content_profile": unit.get("content_profile") or "fixed_layout",
                 "capabilities_json": dict(unit.get("capabilities") or {}),
                 "detail_json": {
                     "filename": request.filename,
-                    "page_count": int(unit.get("progress_total") or 0),
+                    "page_count": page_count,
                     "pdf_unit_model_version": PDF_UNIT_MODEL_VERSION,
                     "document_revision": request.document_revision,
+                    **(
+                        {"pdf_load_policy": pdf_load_policy}
+                        if pdf_load_policy is not None
+                        else {}
+                    ),
                     **(
                         {"source_size_bytes": request.source_size_bytes}
                         if request.source_size_bytes is not None
@@ -502,10 +515,12 @@ async def _reconcile_indexed_pdf_unit_source_stat(
     detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
     try:
         page_count = int(unit.progress_total or detail.get("page_count") or 0)
+        unit_model_version = int(detail.get("pdf_unit_model_version") or 0)
     except (TypeError, ValueError):
         return False, False
     if (
         _normalized_pdf_revision(detail.get("document_revision")) != document_revision
+        or unit_model_version != PDF_UNIT_MODEL_VERSION
         or unit.source_id != f"pdf:{item.item_id}:0"
         or unit.progress_unit != "page"
         or page_count <= 0
