@@ -702,7 +702,11 @@ async def get_content_asset(
         )
 
     if parsed.source_type == SourceType.PDF.value:
-        if path != "document" and not path.startswith("pages/"):
+        if (
+            path != "document"
+            and not path.startswith("pages/")
+            and not path.startswith("page-thumbnails/")
+        ):
             raise HTTPException(status_code=400, detail="Invalid PDF asset path")
         provider = PdfProvider()
         resource = await content_index_query_service.resolve_indexed_pdf_resource(

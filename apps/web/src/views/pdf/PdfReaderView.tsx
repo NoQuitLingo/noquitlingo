@@ -922,7 +922,8 @@ export default function PdfReaderView() {
                     <img
                       src={buildContentAssetUrl(
                         sourceId,
-                        thumbnailPage.assetPath,
+                        thumbnailPage.thumbnailAssetPath ??
+                          thumbnailPage.assetPath,
                         {
                           documentRevision: bundle?.metadata?.document_revision,
                         },

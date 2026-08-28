@@ -57,6 +57,8 @@ export interface PdfBundle {
     page_refs?: Array<{
       index?: number;
       asset_path?: string;
+      thumbnail_asset_path?: string;
+      thumbnail_media_type?: string;
       width?: number | null;
       height?: number | null;
     }>;

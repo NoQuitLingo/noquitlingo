@@ -61,6 +61,13 @@ export const createPdfBundleMock = (pageCount = 2) => ({
     page_count: pageCount,
     document_revision: PDF_DOCUMENT_REVISION,
     document_asset_path: "document",
+    page_refs: Array.from({ length: pageCount }, (_, index) => ({
+      index,
+      asset_path: `pages/${index}`,
+      thumbnail_asset_path: `page-thumbnails/v1/${index}`,
+      width: 800,
+      height: 1000,
+    })),
   },
 });
 

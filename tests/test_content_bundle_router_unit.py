@@ -841,6 +841,47 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_get_content_asset_supports_indexed_pdf_thumbnail(
+    db_session, monkeypatch
+):
+    revision = "sha256:" + "a" * 64
+    await _seed_indexed_pdf_source_item(db_session, document_revision=revision)
+
+    class _Provider:
+        def get_page_image(
+            self,
+            filename,
+            asset_path,
+            *,
+            item_id=None,
+            expected_document_revision=None,
+            expected_source_size_bytes=None,
+            expected_source_mtime_ns=None,
+        ):
+            assert filename == "sample.pdf"
+            assert asset_path == "page-thumbnails/v1/0"
+            assert item_id == "pdf-item"
+            assert expected_document_revision == revision
+            assert expected_source_size_bytes is None
+            assert expected_source_mtime_ns is None
+            return b"webp", "image/webp"
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0",
+        "page-thumbnails/v1/0",
+        document_revision=revision,
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.media_type == "image/webp"
+    assert response.body == b"webp"
+    assert response.headers["cache-control"] == ("private, max-age=31536000, immutable")
+
+
+@pytest.mark.asyncio
 async def test_get_content_asset_returns_stable_pdf_runtime_overload(
     db_session, monkeypatch
 ):

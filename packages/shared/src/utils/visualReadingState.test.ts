@@ -37,6 +37,7 @@ describe("visualReadingState", () => {
             {
               index: 0,
               asset_path: "canonical/pages/0",
+              thumbnail_asset_path: "canonical/page-thumbnails/v1/0",
               width: 1200,
               height: 1800,
             },
@@ -60,6 +61,7 @@ describe("visualReadingState", () => {
       {
         index: 0,
         assetPath: "canonical/pages/0",
+        thumbnailAssetPath: "canonical/page-thumbnails/v1/0",
         width: 1200,
         height: 1800,
         alt: "Page 1",
@@ -141,12 +143,20 @@ describe("visualReadingState", () => {
 
   it("sorts resume-first, then new, completed, and problem items", () => {
     const sorted = sortVisualReadingItems([
-      { id: "bad", title: "Bad", page_count: 0, metadata: { error: "not zip" } },
+      {
+        id: "bad",
+        title: "Bad",
+        page_count: 0,
+        metadata: { error: "not zip" },
+      },
       {
         id: "done",
         title: "Done",
         page_count: 5,
-        progress: { anchor: { kind: "page" as const, index: 4 }, is_completed: true },
+        progress: {
+          anchor: { kind: "page" as const, index: 4 },
+          is_completed: true,
+        },
       },
       { id: "new", title: "Alpha", page_count: 5 },
       {
@@ -169,6 +179,12 @@ describe("visualReadingState", () => {
       },
     ]).map((item) => item.id);
 
-    expect(sorted).toEqual(["continue-new", "continue-old", "new", "done", "bad"]);
+    expect(sorted).toEqual([
+      "continue-new",
+      "continue-old",
+      "new",
+      "done",
+      "bad",
+    ]);
   });
 });

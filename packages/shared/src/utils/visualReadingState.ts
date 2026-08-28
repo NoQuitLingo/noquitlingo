@@ -1,8 +1,5 @@
 export type VisualReadingCardState =
-  | "continue"
-  | "new"
-  | "completed"
-  | "unreadable";
+  "continue" | "new" | "completed" | "unreadable";
 
 export interface VisualReadingProgressLike {
   anchor?: { kind?: string; index?: number } | null;
@@ -34,6 +31,7 @@ export interface VisualReadingProgressInfo {
 export interface VisualPageRefLike {
   index?: number | null;
   asset_path?: string | null;
+  thumbnail_asset_path?: string | null;
   width?: number | null;
   height?: number | null;
 }
@@ -57,6 +55,7 @@ export interface VisualPageBundleLike {
 export interface NormalizedVisualPage {
   index: number;
   assetPath: string;
+  thumbnailAssetPath?: string;
   width?: number | null;
   height?: number | null;
   alt?: string | null;
@@ -76,7 +75,9 @@ const STATE_RANK: Record<VisualReadingCardState, number> = {
   unreadable: 3,
 };
 
-const isVisualReadingCardState = (value: unknown): value is VisualReadingCardState =>
+const isVisualReadingCardState = (
+  value: unknown,
+): value is VisualReadingCardState =>
   value === "continue" ||
   value === "new" ||
   value === "completed" ||
@@ -106,6 +107,9 @@ export const normalizeVisualPages = (
     .map((page, fallbackIndex) => ({
       index: getVisualPageIndex(page.index, fallbackIndex),
       assetPath: String(page.asset_path),
+      ...(hasUsableAssetPath(page.thumbnail_asset_path)
+        ? { thumbnailAssetPath: page.thumbnail_asset_path }
+        : {}),
       width: page.width,
       height: page.height,
       alt: `Page ${fallbackIndex + 1}`,
@@ -117,8 +121,7 @@ export const normalizeVisualPages = (
 
   return (bundle.blocks ?? [])
     .filter(
-      (block) =>
-        block.type === "image" && hasUsableAssetPath(block.image_path),
+      (block) => block.type === "image" && hasUsableAssetPath(block.image_path),
     )
     .map((block, fallbackIndex) => ({
       index: getVisualPageIndex(block.page_index, fallbackIndex),
@@ -146,7 +149,8 @@ export const buildVisualReadingActivityRequest = ({
 export const getVisualReadingProblemText = (
   item: VisualReadingItemLike,
 ): string | null => {
-  const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+  const metadata =
+    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
   const problemLabel = metadata.problem_label;
   if (typeof problemLabel === "string" && problemLabel.trim()) {
     return problemLabel.trim();
@@ -173,7 +177,10 @@ export const getVisualReadingProgressInfo = (
   const index = getBoundedPageIndex(Number(anchor.index ?? 0), pageCount);
   return {
     label: `Page ${index + 1}/${pageCount}`,
-    percent: Math.max(0, Math.min(100, Math.round(((index + 1) / pageCount) * 100))),
+    percent: Math.max(
+      0,
+      Math.min(100, Math.round(((index + 1) / pageCount) * 100)),
+    ),
     index,
     pageCount,
   };
@@ -199,7 +206,10 @@ export const deriveVisualReadingCardState = (
 
 const getSortTime = (item: VisualReadingItemLike) => {
   const value =
-    item.last_read_at || item.progress?.updated_at || item.completed_at || item.progress?.completed_at;
+    item.last_read_at ||
+    item.progress?.updated_at ||
+    item.completed_at ||
+    item.progress?.completed_at;
   if (!value) return 0;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? timestamp : 0;
