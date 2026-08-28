@@ -20,6 +20,7 @@ import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
   getPdfReaderErrorAction,
+  getPdfReaderShellFailureAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
   type NativePdfReaderMessage,
@@ -31,8 +32,6 @@ type WebViewPdfReaderScreenProps = {
   itemId: string;
   onReaderUnavailable?: () => void;
 };
-
-const PDF_READER_READY_TIMEOUT_MS = 15_000;
 
 const createBootstrapScript = (
   accessToken: string | null,
@@ -140,15 +139,16 @@ export function WebViewPdfReaderScreen({
 
   const apiBaseUrl =
     getApiBaseUrl() || authService.getBaseUrl() || "http://localhost:8000";
+  const isDevelopmentBuild = typeof __DEV__ !== "undefined" ? __DEV__ : false;
   const webOrigin = useMemo(
     () =>
       resolveMobilePdfWebOrigin({
         apiBaseUrl,
         configuredWebBaseUrl: process.env.EXPO_PUBLIC_WEB_BASE_URL,
         expoHostUri: Constants.expoConfig?.hostUri,
-        isDev: typeof __DEV__ !== "undefined" ? __DEV__ : false,
+        isDev: isDevelopmentBuild,
       }),
-    [apiBaseUrl],
+    [apiBaseUrl, isDevelopmentBuild],
   );
   const readerUrl = useMemo(
     () => `${webOrigin}/mobile-pdf/${encodeURIComponent(itemId)}`,
@@ -218,28 +218,23 @@ export function WebViewPdfReaderScreen({
     return true;
   }, [onReaderUnavailable]);
 
-  useEffect(() => {
-    if (
-      !onReaderUnavailable ||
-      loadingToken ||
-      !accessToken ||
-      readerReady ||
-      error
-    )
-      return;
-    const timeout = setTimeout(
-      requestVisualFallback,
-      PDF_READER_READY_TIMEOUT_MS,
-    );
-    return () => clearTimeout(timeout);
-  }, [
-    accessToken,
-    error,
-    loadingToken,
-    onReaderUnavailable,
-    readerReady,
-    requestVisualFallback,
-  ]);
+  const handleReaderShellFailure = useCallback(
+    (fallbackMessage: string) => {
+      const action = getPdfReaderShellFailureAction({
+        isDevelopment: isDevelopmentBuild,
+        visualFallbackAvailable: Boolean(onReaderUnavailable),
+      });
+      if (action === "fallback_visual" && requestVisualFallback()) return;
+
+      setError(
+        isDevelopmentBuild
+          ? `PDF web reader is unavailable at ${webOrigin}. Start it with "pnpm --filter @lumoralingo/web dev", then reopen this PDF.`
+          : fallbackMessage,
+      );
+      setReaderReady(true);
+    },
+    [isDevelopmentBuild, onReaderUnavailable, requestVisualFallback, webOrigin],
+  );
 
   const recoverReaderAuthentication = useCallback(async () => {
     if (authRecoveryOwnerRef.current) return;
@@ -424,9 +419,6 @@ export function WebViewPdfReaderScreen({
             retryReaderAfterRevisionChange();
             break;
           }
-          if (errorAction === "fallback_visual" && requestVisualFallback()) {
-            break;
-          }
           if (errorAction === "ignore") break;
           setError(message.message || "PDF reader failed.");
           setReaderReady(true);
@@ -439,7 +431,6 @@ export function WebViewPdfReaderScreen({
     [
       openPdfLookup,
       recoverReaderAuthentication,
-      requestVisualFallback,
       retryReaderAfterRevisionChange,
       sourceId,
     ],
@@ -486,25 +477,22 @@ export function WebViewPdfReaderScreen({
           javaScriptEnabled
           domStorageEnabled
           onError={(event) => {
-            if (
-              isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl) &&
-              requestVisualFallback()
-            ) {
+            const message =
+              event.nativeEvent.description || "WebView failed to load.";
+            if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
+              handleReaderShellFailure(message);
               return;
             }
-            setError(
-              event.nativeEvent.description || "WebView failed to load.",
-            );
+            setError(message);
             setReaderReady(true);
           }}
           onHttpError={(event) => {
-            if (
-              isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl) &&
-              requestVisualFallback()
-            ) {
+            const message = `HTTP ${event.nativeEvent.statusCode}`;
+            if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
+              handleReaderShellFailure(message);
               return;
             }
-            setError(`HTTP ${event.nativeEvent.statusCode}`);
+            setError(message);
             setReaderReady(true);
           }}
         />

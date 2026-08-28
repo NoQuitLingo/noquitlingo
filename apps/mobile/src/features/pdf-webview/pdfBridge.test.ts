@@ -4,6 +4,7 @@ import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
   getPdfReaderErrorAction,
+  getPdfReaderShellFailureAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
 } from "./pdfBridge";
@@ -162,7 +163,7 @@ describe("pdfBridge", () => {
         retryable: true,
         fatal: true,
       }),
-    ).toBe("fallback_visual");
+    ).toBe("show_error");
     expect(
       getPdfReaderErrorAction({
         type: "PDF_ERROR",
@@ -176,6 +177,27 @@ describe("pdfBridge", () => {
         type: "PDF_ERROR",
         sourceId: "pdf:item:0",
         message: "legacy error",
+      }),
+    ).toBe("show_error");
+  });
+
+  it("falls back only for production reader-shell failures", () => {
+    expect(
+      getPdfReaderShellFailureAction({
+        isDevelopment: true,
+        visualFallbackAvailable: true,
+      }),
+    ).toBe("show_error");
+    expect(
+      getPdfReaderShellFailureAction({
+        isDevelopment: false,
+        visualFallbackAvailable: true,
+      }),
+    ).toBe("fallback_visual");
+    expect(
+      getPdfReaderShellFailureAction({
+        isDevelopment: false,
+        visualFallbackAvailable: false,
       }),
     ).toBe("show_error");
   });

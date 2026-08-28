@@ -72,11 +72,9 @@ export type PdfReaderBridgeMessage =
     };
 
 export type PdfReaderErrorAction =
-  | "refresh_auth"
-  | "retry_document"
-  | "fallback_visual"
-  | "show_error"
-  | "ignore";
+  "refresh_auth" | "retry_document" | "show_error" | "ignore";
+
+export type PdfReaderShellFailureAction = "fallback_visual" | "show_error";
 
 export type NativePdfReaderMessage =
   | {
@@ -322,11 +320,17 @@ export function getPdfReaderErrorAction(
   if (message.code === "document_revision_changed" && message.retryable) {
     return "retry_document";
   }
-  if (message.code === "network_error" && message.fatal !== false) {
-    return "fallback_visual";
-  }
   if (message.fatal === false) return "ignore";
   return "show_error";
+}
+
+export function getPdfReaderShellFailureAction(options: {
+  isDevelopment: boolean;
+  visualFallbackAvailable: boolean;
+}): PdfReaderShellFailureAction {
+  return !options.isDevelopment && options.visualFallbackAvailable
+    ? "fallback_visual"
+    : "show_error";
 }
 
 export const buildPdfLookupRequest = (
