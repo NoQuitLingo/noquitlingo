@@ -6075,6 +6075,42 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "duration-fast",
+    path: [
+      "duration",
+      "fast"
+    ],
+    type: "duration",
+    value: "40ms",
+    resolvedValue: "40ms",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "duration-medium",
+    path: [
+      "duration",
+      "medium"
+    ],
+    type: "duration",
+    value: "220ms",
+    resolvedValue: "220ms",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "duration-slow",
+    path: [
+      "duration",
+      "slow"
+    ],
+    type: "duration",
+    value: "300ms",
+    resolvedValue: "300ms",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "font-family-sans",
     path: [
       "font",
@@ -8531,6 +8567,58 @@ export const tokens = [
     type: "dimension",
     value: "{effect.background.size.grid}",
     resolvedValue: "60px 60px",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "motion-duration-standard",
+    path: [
+      "motion",
+      "duration",
+      "standard"
+    ],
+    type: "duration",
+    value: "{duration.medium}",
+    resolvedValue: "220ms",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "motion-duration-splash",
+    path: [
+      "motion",
+      "duration",
+      "splash"
+    ],
+    type: "duration",
+    value: "{duration.slow}",
+    resolvedValue: "300ms",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "motion-distance-entrance",
+    path: [
+      "motion",
+      "distance",
+      "entrance"
+    ],
+    type: "dimension",
+    value: "{spacing.3}",
+    resolvedValue: "12px",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "motion-stagger-section",
+    path: [
+      "motion",
+      "stagger",
+      "section"
+    ],
+    type: "duration",
+    value: "{duration.fast}",
+    resolvedValue: "40ms",
     description: "",
     extensions: {}
   }

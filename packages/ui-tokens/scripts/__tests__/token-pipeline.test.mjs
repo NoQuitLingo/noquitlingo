@@ -612,6 +612,36 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
   }
 });
 
+test("semantic motion tokens generate numeric React Native values", async () => {
+  const model = await loadTokenModel();
+  const generatedFiles = buildGeneratedFiles(model);
+
+  assert.equal(
+    model.byName.get("motion.duration.standard")?.value,
+    "{duration.medium}",
+  );
+  assert.equal(
+    model.byName.get("motion.duration.splash")?.value,
+    "{duration.slow}",
+  );
+  assert.equal(
+    model.byName.get("motion.distance.entrance")?.value,
+    "{spacing.3}",
+  );
+  assert.equal(
+    model.byName.get("motion.stagger.section")?.value,
+    "{duration.fast}",
+  );
+
+  const rnIndex = generatedFiles.get("rn/index.js");
+  assert.match(rnIndex, /motionTokens/);
+  assert.match(rnIndex, /standard: 220/);
+  assert.match(rnIndex, /splash: 300/);
+  assert.match(rnIndex, /entrance: 12/);
+  assert.match(rnIndex, /section: 40/);
+  assert.match(generatedFiles.get("rn/index.d.ts"), /motionTokens/);
+});
+
 test("study-time colors keep eight activity series visually distinct", async () => {
   const model = await loadTokenModel();
   const generatedFiles = buildGeneratedFiles(model);
@@ -695,7 +725,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     tokenUtilsSource,
-    /buildComponentStyleObject\(model, "engineering\.rn\.surfaceStyles"\)/,
+    /buildComponentStyleObject\(\s*model,\s*"engineering\.rn\.surfaceStyles",?\s*\)/,
   );
   assert.ok(
     model.tokens.some(

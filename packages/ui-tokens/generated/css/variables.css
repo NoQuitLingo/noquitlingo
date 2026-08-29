@@ -372,6 +372,9 @@
   --effect-shadow-float: 0px 18px 48px 0px rgba(28, 28, 30, 0.16);
   --effect-background-image-grid: linear-gradient(rgba(28, 28, 30, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(28, 28, 30, 0.03) 1px, transparent 1px);
   --effect-background-size-grid: 60px 60px;
+  --duration-fast: 40ms;
+  --duration-medium: 220ms;
+  --duration-slow: 300ms;
   --font-family-sans: Avenir Next, Segoe UI, Noto Sans, sans-serif;
   --font-family-serif: DM Serif Display, Iowan Old Style, Georgia, serif;
   --font-family-mono: JetBrains Mono, SF Mono, monospace;
@@ -543,4 +546,8 @@
   --shadow-float: 0px 18px 48px 0px rgba(28, 28, 30, 0.16);
   --background-image-grid: linear-gradient(rgba(28, 28, 30, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(28, 28, 30, 0.03) 1px, transparent 1px);
   --background-size-grid: 60px 60px;
+  --motion-duration-standard: 220ms;
+  --motion-duration-splash: 300ms;
+  --motion-distance-entrance: 12px;
+  --motion-stagger-section: 40ms;
 }

@@ -230,5 +230,17 @@ export const radiusTokens = {
   "2xl": 20,
   xxl: 24
 };
+export const motionTokens = {
+  duration: {
+    standard: 220,
+    splash: 300
+  },
+  distance: {
+    entrance: 12
+  },
+  stagger: {
+    section: 40
+  }
+};
 export const rgbaToken = (rgb, opacity) => `rgba(${rgb}, ${opacity})`;
-export default { colorTokens, primitiveColorTokens, spacingTokens, radiusTokens, rgbaToken };
+export default { colorTokens, primitiveColorTokens, spacingTokens, radiusTokens, motionTokens, rgbaToken };

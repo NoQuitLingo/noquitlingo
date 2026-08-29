@@ -44,7 +44,7 @@ import {
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens } from "../src/styles/tokens";
+import { colorTokens, motionTokens } from "../src/styles/tokens";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
@@ -65,6 +65,10 @@ initializePlatformAdapters();
 // setApiBaseUrl("http://localhost:8000");
 
 // Keep the splash screen visible while we fetch resources
+SplashScreen.setOptions({
+  duration: motionTokens.duration.splash,
+  fade: true,
+});
 SplashScreen.preventAutoHideAsync();
 
 function RootContent() {

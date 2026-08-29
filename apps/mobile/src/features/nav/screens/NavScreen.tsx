@@ -61,6 +61,7 @@ import {
 } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
+import { ContentEntrance } from "../../../components/ui/ContentEntrance";
 import { mobileCollectionRenderers } from "../collectionRenderers";
 import {
   NAV_SOURCE_GRID_COLUMN_GAP,
@@ -70,7 +71,6 @@ import {
   NavHomeCollectionLoadingSkeleton,
   NavHomeLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
-import { NavHomeEntrance } from "../components/NavHomeEntrance";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
@@ -1310,7 +1310,7 @@ export default function NavScreen() {
 
           {!loading && !error && view === "home" ? (
             <>
-              <NavHomeEntrance animate={animateHomeEntrance} index={0}>
+              <ContentEntrance animate={animateHomeEntrance} index={0}>
                 <View className="mb-2 mt-3">
                   <Text className="text-text-primary text-2xl font-bold tracking-tight">
                     Pick up where you left off.
@@ -1376,9 +1376,9 @@ export default function NavScreen() {
                     })}
                   </ScrollView>
                 )}
-              </NavHomeEntrance>
+              </ContentEntrance>
 
-              <NavHomeEntrance animate={animateHomeEntrance} index={1}>
+              <ContentEntrance animate={animateHomeEntrance} index={1}>
                 {homeSourcesLoading ? (
                   <NavHomeCollectionLoadingSkeleton />
                 ) : homeSourcesError ? (
@@ -1509,7 +1509,7 @@ export default function NavScreen() {
                     })}
                   </View>
                 )}
-              </NavHomeEntrance>
+              </ContentEntrance>
             </>
           ) : null}
 

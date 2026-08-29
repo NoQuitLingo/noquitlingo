@@ -19,6 +19,11 @@ export declare const primitiveColorTokens: {
 };
 export declare const spacingTokens: Record<string, number>;
 export declare const radiusTokens: Record<string, number>;
+export declare const motionTokens: {
+  readonly duration: { readonly standard: number; readonly splash: number };
+  readonly distance: { readonly entrance: number };
+  readonly stagger: { readonly section: number };
+};
 export declare const rgbaToken: (rgb: string, opacity: number) => string;
-declare const _default: { colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; rgbaToken: typeof rgbaToken };
+declare const _default: { colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; motionTokens: typeof motionTokens; rgbaToken: typeof rgbaToken };
 export default _default;

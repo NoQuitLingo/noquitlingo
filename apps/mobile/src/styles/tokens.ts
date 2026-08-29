@@ -3,6 +3,7 @@ import { shadowTokens as generatedShadowTokens } from "@lumoralingo/ui-tokens/ge
 
 export {
   colorTokens,
+  motionTokens,
   radiusTokens,
   rgbaToken,
   spacingTokens,
@@ -11,7 +12,11 @@ export {
 type ShadowTokenName = "soft" | "accent" | "glow" | "card" | "float";
 type ShadowToken = Pick<
   ViewStyle,
-  "shadowColor" | "shadowOffset" | "shadowOpacity" | "shadowRadius" | "elevation"
+  | "shadowColor"
+  | "shadowOffset"
+  | "shadowOpacity"
+  | "shadowRadius"
+  | "elevation"
 >;
 
 export const shadowTokens = generatedShadowTokens as Record<

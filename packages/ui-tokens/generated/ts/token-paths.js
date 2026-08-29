@@ -371,6 +371,9 @@ export const tokenPaths = [
   "effect.shadow.float",
   "effect.background.image.grid",
   "effect.background.size.grid",
+  "duration.fast",
+  "duration.medium",
+  "duration.slow",
   "font.family.sans",
   "font.family.serif",
   "font.family.mono",
@@ -541,6 +544,10 @@ export const tokenPaths = [
   "shadow.card",
   "shadow.float",
   "background.image.grid",
-  "background.size.grid"
+  "background.size.grid",
+  "motion.duration.standard",
+  "motion.duration.splash",
+  "motion.distance.entrance",
+  "motion.stagger.section"
 ];
 export default tokenPaths;

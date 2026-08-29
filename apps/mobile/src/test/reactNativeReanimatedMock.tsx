@@ -1,5 +1,11 @@
 import { useRef } from "react";
-import { FlatList, Image, ScrollView, Text, View } from "react-native";
+import * as ReactNative from "react-native";
+
+const View = ReactNative.View;
+const FlatList = ReactNative.FlatList ?? View;
+const Image = ReactNative.Image ?? View;
+const ScrollView = ReactNative.ScrollView ?? View;
+const Text = ReactNative.Text ?? View;
 
 export const useSharedValue = <T,>(initialValue: T) =>
   useRef({ value: initialValue }).current;
@@ -44,6 +50,27 @@ export const isSharedValue = (value: unknown) =>
 export const runOnJS = <T extends (...args: never[]) => unknown>(fn: T) => fn;
 
 export const runOnUI = <T extends (...args: never[]) => unknown>(fn: T) => fn;
+
+const layoutAnimationBuilder = {
+  delay: () => layoutAnimationBuilder,
+  duration: () => layoutAnimationBuilder,
+  easing: () => layoutAnimationBuilder,
+  reduceMotion: () => layoutAnimationBuilder,
+  withInitialValues: () => layoutAnimationBuilder,
+};
+
+export const Easing = {
+  cubic: (value: number) => value,
+  out: <T,>(easing: T) => easing,
+};
+
+export const FadeInDown = layoutAnimationBuilder;
+
+export const ReduceMotion = {
+  Always: "always",
+  Never: "never",
+  System: "system",
+};
 
 const Animated = {
   FlatList,
