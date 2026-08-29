@@ -7,10 +7,7 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { mobileStorageAsync } from "./mmkvStorage";
-import {
-  getActiveMobilePersistenceScope,
-  resolveScopedPersistenceKey,
-} from "./persistenceScope";
+import { getActiveMobilePersistenceScope } from "./persistenceScope";
 
 interface CachedSnapshot {
   etag: string | null;
@@ -30,7 +27,7 @@ const EMPTY_SNAPSHOT: HighlightStateResponse = {
 let generation = 0;
 let currentSnapshot = EMPTY_SNAPSHOT;
 const listeners = new Set<() => void>();
-const refreshPromises = new Map<string, Promise<void>>();
+const refreshPromises = new Map<string, Promise<boolean>>();
 
 const readSnapshot = async (key: string): Promise<CachedSnapshot | null> => {
   try {
@@ -91,20 +88,31 @@ export const detachActiveWordbookSnapshot = () => {
   publish(EMPTY_SNAPSHOT);
 };
 
-export const refreshActiveWordbookSnapshot = async () => {
+export const refreshActiveWordbookSnapshot = async (): Promise<boolean> => {
   const selectedScope = await getActiveMobilePersistenceScope();
   const existing = refreshPromises.get(selectedScope.scopeId);
-  if (existing) return existing;
+  if (existing) {
+    const refreshed = await existing;
+    if (refreshed) return true;
+    const currentScope = await getActiveMobilePersistenceScope();
+    return currentScope.scopeId === selectedScope.scopeId
+      ? refreshActiveWordbookSnapshot()
+      : false;
+  }
 
   const refreshPromise = (async () => {
     const selectedGeneration = ++generation;
-    const [key, legacyKey] = await Promise.all([
-      resolveScopedPersistenceKey(BASE_KEY),
-      resolveScopedPersistenceKey(LEGACY_BASE_KEY),
-    ]);
+    const key = `${BASE_KEY}:${selectedScope.scopeId}`;
+    const legacyKey = `${LEGACY_BASE_KEY}:${selectedScope.scopeId}`;
     await mobileStorageAsync.removeItem(legacyKey);
     const cached = await readSnapshot(key);
-    if (selectedGeneration !== generation) return;
+    const scopeAfterCache = await getActiveMobilePersistenceScope();
+    if (
+      selectedGeneration !== generation ||
+      scopeAfterCache.scopeId !== selectedScope.scopeId
+    ) {
+      return false;
+    }
     if (cached) publish(cached.snapshot);
 
     const result = await highlightStateApi.get(cached?.etag);
@@ -113,15 +121,18 @@ export const refreshActiveWordbookSnapshot = async () => {
       selectedGeneration !== generation ||
       currentScope.scopeId !== selectedScope.scopeId
     ) {
-      return;
+      return false;
     }
-    if (result.notModified || !result.snapshot) return;
+    if (result.notModified || !result.snapshot) return true;
     const next: CachedSnapshot = {
       etag: result.etag,
       snapshot: result.snapshot,
     };
     await mobileStorageAsync.setItem(key, JSON.stringify(next));
-    if (selectedGeneration === generation) publish(next.snapshot);
+    if (selectedGeneration === generation) {
+      publish(next.snapshot);
+    }
+    return true;
   })().finally(() => {
     if (refreshPromises.get(selectedScope.scopeId) === refreshPromise) {
       refreshPromises.delete(selectedScope.scopeId);

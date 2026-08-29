@@ -36,6 +36,7 @@ interface ReadingLookupSheetProps {
   isLoading?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
+  onRetry?: () => void;
   onClose: () => void;
   onJumpToSentence: (sentenceIndex: number, sourceId: string) => void;
   onDeleteItem: (item: ReadingLookupItem) => void;
@@ -48,6 +49,7 @@ export function ReadingLookupSheet({
   isLoading = false,
   hasMore = false,
   onLoadMore,
+  onRetry,
   onClose,
   onJumpToSentence,
   onDeleteItem,
@@ -340,6 +342,32 @@ export function ReadingLookupSheet({
                         ? "Could not load lookup history right now."
                         : "No lookups yet for this article."}
                     </Text>
+                    {loadFailed ? (
+                      <Pressable
+                        testID="lookup-retry"
+                        accessibilityRole="button"
+                        onPress={onRetry}
+                        style={{
+                          alignItems: "center",
+                          marginTop: 12,
+                          borderRadius: 14,
+                          borderWidth: 1,
+                          borderColor: colorTokens.border.default,
+                          paddingHorizontal: 16,
+                          paddingVertical: 10,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: colorTokens.text.secondary,
+                            fontSize: 12,
+                            fontWeight: "700",
+                          }}
+                        >
+                          Retry
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ) : null}
 

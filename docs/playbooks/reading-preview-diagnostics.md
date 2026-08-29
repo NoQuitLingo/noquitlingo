@@ -6,7 +6,8 @@ This is a temporary, authenticated diagnostic channel for internal Preview APKs.
 
 - Only builds with `EXPO_PUBLIC_READING_PREVIEW_DIAGNOSTICS=true` upload.
 - Production/store profiles do not set that flag.
-- The client uploads hashed source identity, app/device/viewport metadata, request path without query parameters, timings, counters, restore phases, and content-free renderer layout deltas.
+- The backend accepts uploads only while `READING_PREVIEW_DIAGNOSTICS_ENABLED=true`; keep the window bounded and turn it off after acceptance.
+- The client uploads hashed source identity, app/device/viewport metadata, allowlisted request route templates, timings, counters, restore phases, and content-free renderer layout deltas.
 - It never uploads article text, titles, lookup terms, sentences, request/response bodies, auth headers, tokens, device identifiers, or device names.
 - The backend schema rejects unknown string dimensions and paths containing query strings.
 
@@ -26,9 +27,11 @@ Snapshots live under `USER_HOME/diagnostics/reading-preview-v1`. Storage is boun
 Remove the feature as one isolated slice:
 
 1. Remove the Preview environment flag from `apps/mobile/eas.json`.
-2. Remove `apps/mobile/src/features/reading/previewDiagnostics.ts` and its Reading/platform initialization call sites.
-3. Remove the API observer only if no other feature has adopted it.
-4. Remove the diagnostics endpoint export, backend router include, router, schemas, service, tests, and this playbook.
-5. Delete `USER_HOME/diagnostics/reading-preview-v1` during an explicitly approved maintenance window if retained snapshots are no longer needed.
+2. Remove `READING_PREVIEW_DIAGNOSTICS_ENABLED` from backend settings and the Self-host environment template.
+3. Remove `apps/mobile/src/features/reading/previewDiagnostics.ts`, its sanitizer, and their Reading/platform initialization call sites.
+4. Remove the API observer only if no other feature has adopted it.
+5. Remove the diagnostics endpoint export, backend router include, router, schemas, service, tests, and this playbook.
+6. Bump the Self-host Runtime version after removing the environment template entry.
+7. Delete `USER_HOME/diagnostics/reading-preview-v1` during an explicitly approved maintenance window if retained snapshots are no longer needed.
 
 No database downgrade or migration is required.

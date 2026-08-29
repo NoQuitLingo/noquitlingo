@@ -27,7 +27,6 @@ export interface ApiRequestObservation {
   durationMs: number;
   status: number | null;
   responseBytes: number | null;
-  requestId: string | null;
   retryCount: number;
   errorName: string | null;
 }
@@ -188,7 +187,6 @@ export class AuthService {
         durationMs: Date.now() - startedAt,
         status: response.status,
         responseBytes: Number.isFinite(responseBytes) ? responseBytes : null,
-        requestId: response.headers.get("x-request-id"),
         retryCount,
         errorName: null,
       });
@@ -200,7 +198,6 @@ export class AuthService {
         durationMs: Date.now() - startedAt,
         status: null,
         responseBytes: null,
-        requestId: null,
         retryCount,
         errorName: error instanceof Error ? error.name : "UnknownError",
       });

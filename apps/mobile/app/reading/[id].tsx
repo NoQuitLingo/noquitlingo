@@ -183,6 +183,7 @@ import { buildArticleReviewActivityItem } from "../../src/features/reading/artic
 import {
   endReadingPreviewDiagnosticsSession,
   ensureReadingPreviewDiagnosticsSession,
+  READING_PREVIEW_DIAGNOSTICS_ENABLED,
   recordReadingPreviewDiagnostic,
 } from "../../src/features/reading/previewDiagnostics";
 
@@ -395,20 +396,20 @@ function ReadingScreen() {
     review_mode === "content_review" && Boolean(review_item_id);
   const reviewItemId = review_item_id ? Number(review_item_id) : null;
   const previewDiagnosticsSourceType =
-    (id || "epub").split(":", 1)[0] || "epub";
-  const previewDiagnosticsSession = ensureReadingPreviewDiagnosticsSession(
-    id || "",
-    previewDiagnosticsSourceType,
-  );
+    id && id.includes(":") ? id.split(":", 1)[0] || "epub" : "epub";
 
   useEffect(() => {
-    const sessionKey = previewDiagnosticsSession?.key;
+    const session = ensureReadingPreviewDiagnosticsSession(
+      id || "",
+      previewDiagnosticsSourceType,
+    );
+    const sessionKey = session?.key;
     return () => {
       if (sessionKey) {
         void endReadingPreviewDiagnosticsSession("unmount", sessionKey);
       }
     };
-  }, [previewDiagnosticsSession?.key]);
+  }, [id, previewDiagnosticsSourceType]);
 
   useEffect(() => {
     if (!id) return;
@@ -540,6 +541,8 @@ function ReadingScreen() {
   >({});
   const [tocUnits, setTocUnits] = useState<ReadingTocUnitItem[]>([]);
   const [tocLoadedSourceItemId, setTocLoadedSourceItemId] = useState("");
+  const [tocHasMore, setTocHasMore] = useState(false);
+  const [isTocUnitsLoading, setIsTocUnitsLoading] = useState(false);
   const [accessToken, setAccessToken] = useState("");
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
@@ -811,6 +814,9 @@ function ReadingScreen() {
   const lookupLoadedSourceIdRef = useRef("");
   const lookupRequestRef = useRef<Promise<void> | null>(null);
   const lookupLoadGenerationRef = useRef(0);
+  const tocNextOffsetRef = useRef(0);
+  const tocRequestRef = useRef<Promise<void> | null>(null);
+  const tocLoadGenerationRef = useRef(0);
   const diagnosedArticleSourceRef = useRef("");
   const layoutDiagnosticEventCountRef = useRef(0);
   const markerTapModeRef = useRef({
@@ -959,31 +965,21 @@ function ReadingScreen() {
     };
   }, [article?.reader_bootstrap?.navigation, articleSourceId, tocItems]);
 
-  useEffect(() => {
-    if (!tocSourceItemId) {
-      setTocProgressBySourceId({});
-      setTocUnits([]);
-      setTocLoadedSourceItemId("");
-      return;
-    }
+  const loadTocUnits = useCallback(
+    async (options: { append?: boolean } = {}) => {
+      if (!tocSourceItemId) return;
+      if (tocRequestRef.current) return tocRequestRef.current;
 
-    if (!tocVisible || tocLoadedSourceItemId === tocSourceItemId) {
-      return;
-    }
-
-    if (tocLoadedSourceItemId) {
-      setTocProgressBySourceId({});
-      setTocUnits([]);
-    }
-
-    let isActive = true;
-    const loadTocProgress = async () => {
-      try {
-        const allUnits: ReadingUnitProgressItem[] = [];
-        let offset = 0;
-        while (true) {
+      const append = options.append === true;
+      const sourceItemId = tocSourceItemId;
+      const generation = tocLoadGenerationRef.current;
+      const offset = append ? tocNextOffsetRef.current : 0;
+      let request: Promise<void>;
+      request = (async () => {
+        setIsTocUnitsLoading(true);
+        try {
           const response = (await readingApi.getArticlesWithStatus(
-            tocSourceItemId,
+            sourceItemId,
             {
               limit: READING_TOC_UNITS_PAGE_SIZE,
               offset,
@@ -991,39 +987,84 @@ function ReadingScreen() {
             },
           )) as {
             units?: ReadingUnitProgressItem[];
+            offset?: number;
             has_more?: boolean;
           };
-          if (!isActive) return;
+          if (generation !== tocLoadGenerationRef.current) return;
+
           const page = Array.isArray(response.units) ? response.units : [];
-          allUnits.push(...page);
-          const hasMore =
-            response.has_more ?? page.length === READING_TOC_UNITS_PAGE_SIZE;
-          if (!hasMore || page.length === 0) break;
-          offset += page.length;
-        }
-        if (!isActive) return;
-        setTocUnits(
-          allUnits.filter(
+          const titledPage = page.filter(
             (unit): unit is ReadingTocUnitItem =>
               typeof unit.title === "string" && unit.title.trim().length > 0,
-          ),
-        );
-        setTocProgressBySourceId(buildReadingTocProgressBySourceId(allUnits));
-        setTocLoadedSourceItemId(tocSourceItemId);
-      } catch (error) {
-        console.error("Failed to load reading TOC progress:", error);
-        if (isActive) {
-          setTocProgressBySourceId({});
-          setTocUnits([]);
+          );
+          setTocUnits((previous) => {
+            const merged = new Map<string, ReadingTocUnitItem>();
+            if (append) {
+              previous.forEach((unit) =>
+                merged.set(
+                  unit.source_id || `index:${String(unit.index)}`,
+                  unit,
+                ),
+              );
+            }
+            titledPage.forEach((unit) =>
+              merged.set(unit.source_id || `index:${String(unit.index)}`, unit),
+            );
+            return Array.from(merged.values());
+          });
+          const pageProgress = buildReadingTocProgressBySourceId(page);
+          setTocProgressBySourceId((previous) =>
+            append ? { ...previous, ...pageProgress } : pageProgress,
+          );
+          const responseOffset = Number.isFinite(Number(response.offset))
+            ? Number(response.offset)
+            : offset;
+          tocNextOffsetRef.current = responseOffset + page.length;
+          setTocHasMore(
+            Boolean(
+              response.has_more ?? page.length === READING_TOC_UNITS_PAGE_SIZE,
+            ),
+          );
+          setTocLoadedSourceItemId(sourceItemId);
+        } catch (error) {
+          console.error("Failed to load reading TOC progress:", error);
+        } finally {
+          if (generation === tocLoadGenerationRef.current) {
+            setIsTocUnitsLoading(false);
+          }
         }
-      }
-    };
-    void loadTocProgress();
+      })().finally(() => {
+        if (tocRequestRef.current === request) {
+          tocRequestRef.current = null;
+        }
+      });
+      tocRequestRef.current = request;
+      return request;
+    },
+    [tocSourceItemId],
+  );
 
-    return () => {
-      isActive = false;
-    };
-  }, [tocLoadedSourceItemId, tocSourceItemId, tocVisible]);
+  useEffect(() => {
+    tocLoadGenerationRef.current += 1;
+    tocRequestRef.current = null;
+    tocNextOffsetRef.current = 0;
+    setTocProgressBySourceId({});
+    setTocUnits([]);
+    setTocLoadedSourceItemId("");
+    setTocHasMore(false);
+    setIsTocUnitsLoading(false);
+  }, [tocSourceItemId]);
+
+  useEffect(() => {
+    if (
+      !tocVisible ||
+      !tocSourceItemId ||
+      tocLoadedSourceItemId === tocSourceItemId
+    ) {
+      return;
+    }
+    void loadTocUnits();
+  }, [loadTocUnits, tocLoadedSourceItemId, tocSourceItemId, tocVisible]);
 
   const suppressedLookupTextSet = useMemo(
     () => new Set(suppressedLookupTexts),
@@ -1434,8 +1475,6 @@ function ReadingScreen() {
       reviewResumeSentenceIndex !== null);
 
   useEffect(() => {
-    lookupLoadGenerationRef.current += 1;
-    lookupRequestRef.current = null;
     if (!isContentReviewMode || reviewResumeSentenceIndex === null) return;
     const targetSentenceIndex = reviewResumeSentenceIndex;
     const markReviewPositioned = () => {
@@ -1623,6 +1662,8 @@ function ReadingScreen() {
   );
 
   useEffect(() => {
+    lookupLoadGenerationRef.current += 1;
+    lookupRequestRef.current = null;
     layoutDiagnosticEventCountRef.current = 0;
     diagnosedArticleSourceRef.current = "";
     lookupLoadedSourceIdRef.current = "";
@@ -1669,7 +1710,7 @@ function ReadingScreen() {
     const resumeAnchor = article.metadata?.resume_anchor as
       { kind?: string; index?: number } | undefined;
     const collocationSnapshot = article.collocation_bootstrap;
-    previewDiagnosticsSession?.record("article.ready", {
+    recordReadingPreviewDiagnostic("article.ready", {
       elapsedMs: article.readerDiagnostics?.bundleRequestDurationMs,
       dimensions: {
         source_type: article.source_type || previewDiagnosticsSourceType,
@@ -1694,7 +1735,7 @@ function ReadingScreen() {
     const paintStartedAt = Date.now();
     const firstFrame = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        previewDiagnosticsSession?.record("article.first_paint", {
+        recordReadingPreviewDiagnostic("article.first_paint", {
           elapsedMs: Date.now() - paintStartedAt,
           measurements: {
             visible_sentence_index: visibleSentenceIndexRef.current,
@@ -1708,22 +1749,21 @@ function ReadingScreen() {
     article,
     articleSourceId,
     isArticleFetchSettled,
-    previewDiagnosticsSession,
     previewDiagnosticsSourceType,
     readingCollocationBootstrapEnabled,
   ]);
 
   useEffect(() => {
-    previewDiagnosticsSession?.record("restore.phase", {
+    recordReadingPreviewDiagnostic("restore.phase", {
       dimensions: { phase: restorePhase },
       measurements: {
         visible_sentence_index: visibleSentenceIndexRef.current,
       },
     });
-  }, [previewDiagnosticsSession, restorePhase]);
+  }, [restorePhase]);
 
   useEffect(() => {
-    previewDiagnosticsSession?.record("collocation.state", {
+    recordReadingPreviewDiagnostic("collocation.state", {
       dimensions: {
         collocation_mode: readingCollocationBootstrapEnabled ? "on" : "off",
       },
@@ -1737,13 +1777,12 @@ function ReadingScreen() {
     collocationLoaderDiagnostics.foregroundRequestCount,
     collocationLoaderDiagnostics.initialEntryCount,
     collocationLoaderDiagnostics.publishWaveCount,
-    previewDiagnosticsSession,
     readingCollocationBootstrapEnabled,
   ]);
 
   useEffect(() => {
     if (!lookupVisible) return;
-    previewDiagnosticsSession?.record("lookup.drawer", {
+    recordReadingPreviewDiagnostic("lookup.drawer", {
       dimensions: { phase: "open" },
       measurements: {
         item_count: lookupItems.length,
@@ -1751,17 +1790,11 @@ function ReadingScreen() {
         loading: isLookupItemsLoading,
       },
     });
-  }, [
-    isLookupItemsLoading,
-    lookupHasMore,
-    lookupItems.length,
-    lookupVisible,
-    previewDiagnosticsSession,
-  ]);
+  }, [isLookupItemsLoading, lookupHasMore, lookupItems.length, lookupVisible]);
 
   useEffect(() => {
     if (!tocVisible) return;
-    previewDiagnosticsSession?.record("toc.drawer", {
+    recordReadingPreviewDiagnostic("toc.drawer", {
       dimensions: { phase: "open" },
       measurements: {
         unit_count: tocUnits.length,
@@ -1770,7 +1803,6 @@ function ReadingScreen() {
       },
     });
   }, [
-    previewDiagnosticsSession,
     tocLoadedSourceItemId,
     tocNavigableCount,
     tocSourceItemId,
@@ -2038,7 +2070,7 @@ function ReadingScreen() {
 
   const handlePreviewBenchmarkEvent = useCallback(
     (event: NativeReadingBenchmarkEvent) => {
-      if (!previewDiagnosticsSession) return;
+      if (!READING_PREVIEW_DIAGNOSTICS_ENABLED) return;
       if (layoutDiagnosticEventCountRef.current >= 60) return;
 
       if (event.type === "cell-layout") {
@@ -2050,7 +2082,7 @@ function ReadingScreen() {
           return;
         }
         layoutDiagnosticEventCountRef.current += 1;
-        previewDiagnosticsSession.record("layout.shift", {
+        recordReadingPreviewDiagnostic("layout.shift", {
           dimensions: { phase: event.nodeKind },
           measurements: {
             item_index: event.itemIndex,
@@ -2069,7 +2101,7 @@ function ReadingScreen() {
 
       if (event.type === "jump") {
         layoutDiagnosticEventCountRef.current += 1;
-        previewDiagnosticsSession.record("restore.jump", {
+        recordReadingPreviewDiagnostic("restore.jump", {
           dimensions: { phase: event.phase },
           measurements: {
             sentence_index: event.sentenceIndex,
@@ -2083,7 +2115,7 @@ function ReadingScreen() {
 
       if (event.type === "js-heartbeat" && event.lagMs >= 50) {
         layoutDiagnosticEventCountRef.current += 1;
-        previewDiagnosticsSession.record("runtime.js_lag", {
+        recordReadingPreviewDiagnostic("runtime.js_lag", {
           elapsedMs: event.lagMs,
           measurements: {
             is_scrolling: event.isScrolling,
@@ -2099,7 +2131,7 @@ function ReadingScreen() {
         event.type === "background-load-end"
       ) {
         layoutDiagnosticEventCountRef.current += 1;
-        previewDiagnosticsSession.record("renderer.background_load", {
+        recordReadingPreviewDiagnostic("renderer.background_load", {
           dimensions: { phase: event.type, trigger: event.reason },
           elapsedMs: event.delayMs,
           measurements: {
@@ -2115,7 +2147,7 @@ function ReadingScreen() {
 
       if (event.type === "pinned-chunk-append") {
         layoutDiagnosticEventCountRef.current += 1;
-        previewDiagnosticsSession.record("renderer.chunk_append", {
+        recordReadingPreviewDiagnostic("renderer.chunk_append", {
           dimensions: { trigger: event.reason },
           measurements: {
             chunk_index: event.chunkIndex,
@@ -2129,7 +2161,7 @@ function ReadingScreen() {
         });
       }
     },
-    [previewDiagnosticsSession],
+    [],
   );
 
   const collocationWindowAnchorIndex =
@@ -2557,7 +2589,7 @@ function ReadingScreen() {
 
   const handleVisiblePageChange = useCallback(
     (event: VisiblePageProgressEvent) => {
-      previewDiagnosticsSession?.record("page.visible", {
+      recordReadingPreviewDiagnostic("page.visible", {
         measurements: {
           page_index: event.pageIndex,
           page_count: event.pageCount,
@@ -2580,12 +2612,7 @@ function ReadingScreen() {
         report: trackPageView,
       });
     },
-    [
-      isContentReviewMode,
-      previewDiagnosticsSession,
-      setTrackerContentSource,
-      trackPageView,
-    ],
+    [isContentReviewMode, setTrackerContentSource, trackPageView],
   );
 
   const playTtsAudio = useCallback(
@@ -3426,7 +3453,7 @@ function ReadingScreen() {
             onViewableItemRangeChange={handleViewableItemRangeChange}
             onScrollActivityChange={handleReaderScrollActivityChange}
             onBenchmarkEvent={
-              previewDiagnosticsSession
+              READING_PREVIEW_DIAGNOSTICS_ENABLED
                 ? handlePreviewBenchmarkEvent
                 : undefined
             }
@@ -3467,7 +3494,7 @@ function ReadingScreen() {
             onViewableItemRangeChange={handleViewableItemRangeChange}
             onScrollActivityChange={handleReaderScrollActivityChange}
             onBenchmarkEvent={
-              previewDiagnosticsSession
+              READING_PREVIEW_DIAGNOSTICS_ENABLED
                 ? handlePreviewBenchmarkEvent
                 : undefined
             }
@@ -3585,6 +3612,13 @@ function ReadingScreen() {
         toc={tocItems}
         currentSourceId={articleSourceId}
         tocProgressBySourceId={tocProgressBySourceId}
+        isLoadingMore={isTocUnitsLoading}
+        hasMore={tocHasMore}
+        onLoadMore={() => {
+          if (!isTocUnitsLoading && tocHasMore) {
+            void loadTocUnits({ append: true });
+          }
+        }}
         onClose={() => setTocVisible(false)}
         onSelectSourceId={handleTocSelect}
       />
@@ -3597,6 +3631,9 @@ function ReadingScreen() {
         hasMore={lookupHasMore}
         onLoadMore={() => {
           void loadLookupItems(articleSourceId, { append: true });
+        }}
+        onRetry={() => {
+          void loadLookupItems(articleSourceId);
         }}
         onClose={() => setLookupVisible(false)}
         onJumpToSentence={(sentenceIndex, sourceId) => {

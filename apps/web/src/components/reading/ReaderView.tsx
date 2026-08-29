@@ -128,6 +128,7 @@ interface ReaderViewProps {
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
+  onTocOpen?: () => void;
   onInitialPositionReady?: (articleId: string) => void;
   resumeSentenceIndexOverride?: number | null;
   emphasizedStudyWordSet?: Set<string>;
@@ -168,6 +169,7 @@ const ReaderView = ({
   reviewWorkspaceHeader,
   suppressReadingControls = false,
   tocProgressBySourceId,
+  onTocOpen,
   onInitialPositionReady,
   resumeSentenceIndexOverride,
   emphasizedStudyWordSet,
@@ -1134,7 +1136,10 @@ const ReaderView = ({
 
               {hasToc && (
                 <button
-                  onClick={() => setTocOpen((open) => !open)}
+                  onClick={() => {
+                    if (!tocOpen) onTocOpen?.();
+                    setTocOpen((open) => !open);
+                  }}
                   className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
                     tocOpen
                       ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"

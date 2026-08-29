@@ -87,6 +87,25 @@ describe("ReadingTocSheet", () => {
     expect(onSelectSourceId).toHaveBeenCalledWith("epub:book:0", "navigate");
   });
 
+  it("requests the next TOC page from the virtualized list footer", () => {
+    const onLoadMore = jest.fn();
+    render(
+      <ReadingTocSheet
+        visible={true}
+        toc={toc}
+        currentSourceId="epub:book:1"
+        hasMore={true}
+        onLoadMore={onLoadMore}
+        onClose={jest.fn()}
+        onSelectSourceId={jest.fn()}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("toc-load-more"));
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
   it("resolves mapped, current, and unmapped actions", () => {
     expect(
       resolveReadingTocItemAction(

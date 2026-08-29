@@ -50,6 +50,7 @@ app/
 |   |   |-- core/
 |   |   |   |-- __init__.py
 |   |   |   |-- auth.py
+|   |   |   |-- reading_preview_diagnostics.py
 |   |   |   |-- stats.py
 |   |   |   `-- verify.py
 |   |   |-- learning/
@@ -116,6 +117,7 @@ app/
 |   |   `-- word_example_schemas.py
 |   |-- core/
 |   |   |-- __init__.py
+|   |   |-- reading_preview_diagnostics_schemas.py
 |   |   `-- schemas.py
 |   |-- dictionary/
 |   |   |-- __init__.py
@@ -165,7 +167,9 @@ app/
 |   |-- content/
 |   |   |-- core/
 |   |   |   |-- content_annotation_service.py
-|   |   |   `-- content_note_service.py
+|   |   |   |-- content_bundle_overlay_service.py
+|   |   |   |-- content_note_service.py
+|   |   |   `-- reading_bootstrap_service.py
 |   |   |-- reading/
 |   |   |   |-- content_note_locator_migration.py
 |   |   |   `-- epub_unit_migration.py
@@ -191,6 +195,7 @@ app/
 |   |   |-- observability.py
 |   |   |-- prompt_manager.py
 |   |   |-- process_isolation.py
+|   |   |-- reading_preview_diagnostics_service.py
 |   |   |-- runtime_diagnostics.py
 |   |   |-- source_id.py
 |   |   `-- swr_cache.py
@@ -314,6 +319,7 @@ app/
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
 - `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/core/auth.py`: 处理认证相关业务。
+- `app/api/routers/core/reading_preview_diagnostics.py`: 提供受开关和鉴权保护的临时 Reading Preview 诊断接口。
 - `app/api/routers/core/stats.py`: 提供统计数据接口。
 - `app/api/routers/core/verify.py`: 提供健康检查与校验接口。
 - `app/api/routers/learning/__init__.py`: 声明 Python 包并导出模块入口。
@@ -369,6 +375,7 @@ app/
 - `app/models/content/source_subscription_schemas.py`: 定义内容源订阅/书架/下载接口模型。
 - `app/models/content/word_example_schemas.py`: 定义该子域数据模型。
 - `app/models/core/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/core/reading_preview_diagnostics_schemas.py`: 定义严格、无正文的 Reading Preview 诊断协议。
 - `app/models/core/schemas.py`: 定义该子域数据模型。
 - `app/models/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/dictionary/collins_schemas.py`: 定义该子域数据模型。
@@ -410,7 +417,9 @@ app/
 - `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
 - `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/content/core/content_annotation_service.py`: 实现 PDF 高亮批注持久化。
+- `app/services/content/core/content_bundle_overlay_service.py`: 构建 Reading bundle 的用户学习、高亮、查词与恢复位置覆盖层。
 - `app/services/content/core/content_note_service.py`: 编排阅读笔记规范化、权限、版本、墓碑与本地变更事务。
+- `app/services/content/core/reading_bootstrap_service.py`: 投影 Reading 首屏所需的有界导航、查词计数和版本信息。
 - `app/services/content/reading/content_note_locator_migration.py`: 在 EPUB 重建索引时安全迁移笔记定位器。
 - `app/services/content/reading/epub_unit_migration.py`: 迁移 EPUB 单元引用并在不安全映射时阻止激活。
 - `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
@@ -434,6 +443,7 @@ app/
 - `app/services/core/observability.py`: 提供生产后端结构化 stdout、请求关联、安全诊断字段与稳定应用错误。
 - `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
 - `app/services/core/process_isolation.py`: 在一次性 spawn 子进程中执行 CPU/内存密集型工作并回收 worker。
+- `app/services/core/reading_preview_diagnostics_service.py`: 保存、限流并按保留期清理临时 Preview Reading 诊断快照。
 - `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。
 - `app/services/core/source_id.py`: 解析和构造统一 source_id。
 - `app/services/core/swr_cache.py`: 提供有界 stale-while-revalidate 缓存与 single-flight 刷新。

@@ -1025,6 +1025,7 @@ async def get_article_content(
                 )
 
         content_ver = await cache_service.get_version("content", user_id)
+        overlay_source_id = str(result.get("id") or source_id)
         overlay_cache_key = cache_service.namespaced(
             "content",
             "bundle_overlay",
@@ -1033,7 +1034,7 @@ async def get_article_content(
             "ver",
             str(content_ver),
             "sid",
-            source_id,
+            overlay_source_id,
         )
         overlay_cached = await cache_service.get(overlay_cache_key)
         if overlay_cached is None:
@@ -1042,7 +1043,7 @@ async def get_article_content(
                     await content_bundle_overlay_service.build_study_overlay_for_source(
                         db=db,
                         user_id=user_id,
-                        source_id=source_id,
+                        source_id=overlay_source_id,
                     )
                 )
                 await cache_service.set(
@@ -1087,6 +1088,12 @@ async def get_article_content(
             )
 
         try:
+            indexed_navigation = (
+                await reading_bootstrap_service.fetch_indexed_reader_navigation(
+                    db,
+                    str(result.get("id") or source_id),
+                )
+            )
             result["reader_bootstrap"] = (
                 reading_bootstrap_service.build_reader_bootstrap(
                     payload=result,
@@ -1097,6 +1104,7 @@ async def get_article_content(
                     lookup_count_capped=bool(
                         overlay_cached.get("lookup_count_capped", False)
                     ),
+                    indexed_navigation=indexed_navigation,
                 )
             )
         except Exception as exc:

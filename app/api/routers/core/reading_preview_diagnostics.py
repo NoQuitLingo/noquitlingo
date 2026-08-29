@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.security.auth_deps import AuthenticatedPrincipal, require_current_user
+from app.config import settings
 from app.core.db import get_db
 from app.models.core.reading_preview_diagnostics_schemas import (
     ReadingPreviewDiagnosticList,
@@ -25,8 +26,19 @@ from app.services.core.reading_preview_diagnostics_service import (
 )
 
 
-router = APIRouter(prefix="/api/diagnostics/reading-preview", tags=["diagnostics"])
 logger = logging.getLogger(__name__)
+
+
+def _require_reading_preview_diagnostics_enabled() -> None:
+    if not settings.READING_PREVIEW_DIAGNOSTICS_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+router = APIRouter(
+    prefix="/api/diagnostics/reading-preview",
+    tags=["diagnostics"],
+    dependencies=[Depends(_require_reading_preview_diagnostics_enabled)],
+)
 
 
 async def _is_admin(db: AsyncSession, user_id: int) -> bool:
@@ -63,7 +75,6 @@ async def upload_reading_preview_diagnostics(
         logger,
         "reading_preview_diagnostics.uploaded",
         fields={
-            "user_id": principal.user_id,
             "event_count": summary.event_count,
             "upload_sequence": summary.upload_sequence,
         },

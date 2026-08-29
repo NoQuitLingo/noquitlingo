@@ -284,7 +284,6 @@ describe("AuthService request observations", () => {
         path: "/api/content/bundle",
         status: 200,
         responseBytes: 11,
-        requestId: "request-42",
         retryCount: 0,
         errorName: null,
       }),

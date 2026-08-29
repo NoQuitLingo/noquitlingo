@@ -220,6 +220,7 @@ Load these on demand before touching the matching area:
 | Context-aware image generation           | `docs/playbooks/context-aware-image-generation.md`           |
 | Content protocol, EPUB, source IDs       | `docs/playbooks/content-protocol-epub.md`                    |
 | Content renderer                         | `docs/playbooks/content-renderer.md`                         |
+| Reading Preview diagnostics              | `docs/playbooks/reading-preview-diagnostics.md`              |
 | Content review queues                    | `docs/playbooks/content-review-queues.md`                    |
 | Content source subscriptions             | `docs/playbooks/content-source-subscriptions-v1.md`          |
 | Database management                      | `docs/playbooks/database-management.md`                      |

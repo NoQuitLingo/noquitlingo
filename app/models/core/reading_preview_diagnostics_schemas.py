@@ -6,14 +6,68 @@ import re
 from typing import ClassVar, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 _PATH_RE = re.compile(r"^/api/[A-Za-z0-9_./:{}-]{0,155}$")
+_ALLOWED_PATHS = {
+    "/api/unknown",
+    "/api/content/activity",
+    "/api/content/asset",
+    "/api/content/audiobook/{value}",
+    "/api/content/audiobook/{value}/audio",
+    "/api/content/audiobook/{value}/progress",
+    "/api/content/audiobook/{value}/transcribe",
+    "/api/content/bundle",
+    "/api/content/continue",
+    "/api/content/progress",
+    "/api/content/units/epub",
+    "/api/content-review/items/{id}",
+    "/api/content-review/items/{id}/abandon",
+    "/api/content-review/items/{id}/complete",
+    "/api/content-review/items/{id}/sessions",
+    "/api/content-review/items/{id}/sessions/{id}/progress",
+    "/api/content-review/items/{id}/signals",
+    "/api/context/id/{id}",
+    "/api/context/{value}",
+    "/api/context/{value}/extract",
+    "/api/context/{value}/progress",
+    "/api/contextual-lookup/follow-up",
+    "/api/dictionary/sources",
+    "/api/dictionary/sources/lookup/{value}",
+    "/api/dictionary/sources/{value}/assets/{value}",
+    "/api/dictionary/sources/{value}/lookup/{value}",
+    "/api/learning/highlight-state",
+    "/api/reading-review/items/{id}/sessions",
+    "/api/reading-review/queue",
+    "/api/reading-review/sessions/{id}/complete",
+    "/api/reading-review/sessions/{id}/progress",
+    "/api/reading-review/sessions/{id}/signals",
+    "/api/sentence-study/detect-collocations",
+    "/api/sentence-study/detect-collocations-batch",
+    "/api/sentence-study/explain-word",
+    "/api/sentence-study/prefetch-collocations",
+    "/api/sentence-study/record",
+    "/api/sentence-study/review-evidence",
+    "/api/sentence-study/simplify",
+    "/api/sentence-study/{value}/progress",
+    "/api/sentence-study/{value}/study-highlights",
+    "/api/settings/preferences",
+    "/api/speech-synthesis",
+    "/api/study-basket/{value}/{value}",
+    "/api/vocabulary/log",
+    "/api/vocabulary/logs",
+    "/api/vocabulary/logs/{id}",
+    "/api/vocabulary/unfamiliar-items",
+}
 
 
-class ReadingPreviewDiagnosticEvent(BaseModel):
+class StrictReadingPreviewDiagnosticModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ReadingPreviewDiagnosticEvent(StrictReadingPreviewDiagnosticModel):
     ALLOWED_DIMENSIONS: ClassVar[set[str]] = {
         "anchor_kind",
         "app_state",
@@ -25,7 +79,6 @@ class ReadingPreviewDiagnosticEvent(BaseModel):
         "path",
         "phase",
         "platform",
-        "request_id",
         "source_type",
         "status_group",
         "trigger",
@@ -51,6 +104,8 @@ class ReadingPreviewDiagnosticEvent(BaseModel):
             matcher = _PATH_RE if key == "path" else _TOKEN_RE
             if not matcher.fullmatch(item):
                 raise ValueError(f"invalid diagnostic dimension value: {key}")
+            if key == "path" and item not in _ALLOWED_PATHS:
+                raise ValueError("unsupported diagnostic API path")
             normalized[key] = item
         return normalized
 
@@ -71,7 +126,7 @@ class ReadingPreviewDiagnosticEvent(BaseModel):
         return value
 
 
-class ReadingPreviewAppContext(BaseModel):
+class ReadingPreviewAppContext(StrictReadingPreviewDiagnosticModel):
     channel: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
     version: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.+-]+$")
     build: Optional[str] = Field(
@@ -82,7 +137,7 @@ class ReadingPreviewAppContext(BaseModel):
     )
 
 
-class ReadingPreviewDeviceContext(BaseModel):
+class ReadingPreviewDeviceContext(StrictReadingPreviewDiagnosticModel):
     platform: Literal["android", "ios"]
     os_version: str = Field(min_length=1, max_length=40)
     model: Optional[str] = Field(default=None, max_length=80)
@@ -90,14 +145,14 @@ class ReadingPreviewDeviceContext(BaseModel):
     is_device: Optional[bool] = None
 
 
-class ReadingPreviewViewportContext(BaseModel):
+class ReadingPreviewViewportContext(StrictReadingPreviewDiagnosticModel):
     width: float = Field(gt=0, le=20_000)
     height: float = Field(gt=0, le=20_000)
     pixel_ratio: float = Field(gt=0, le=20)
     font_scale: float = Field(gt=0, le=10)
 
 
-class ReadingPreviewDiagnosticUpload(BaseModel):
+class ReadingPreviewDiagnosticUpload(StrictReadingPreviewDiagnosticModel):
     schema_version: Literal[1] = 1
     session_id: UUID
     upload_sequence: int = Field(ge=0, le=10_000)
@@ -110,8 +165,15 @@ class ReadingPreviewDiagnosticUpload(BaseModel):
     viewport: ReadingPreviewViewportContext
     events: List[ReadingPreviewDiagnosticEvent] = Field(max_length=200)
 
+    @field_validator("started_at", "captured_at")
+    @classmethod
+    def validate_aware_instant(cls, value: datetime) -> datetime:
+        if value.utcoffset() is None:
+            raise ValueError("diagnostic timestamps must include a timezone")
+        return value
 
-class ReadingPreviewDiagnosticSummary(BaseModel):
+
+class ReadingPreviewDiagnosticSummary(StrictReadingPreviewDiagnosticModel):
     session_id: UUID
     user_id: int
     source_hash: str
@@ -126,10 +188,10 @@ class ReadingPreviewDiagnosticSummary(BaseModel):
     server_release: Optional[str] = None
 
 
-class ReadingPreviewDiagnosticStored(BaseModel):
+class ReadingPreviewDiagnosticStored(StrictReadingPreviewDiagnosticModel):
     summary: ReadingPreviewDiagnosticSummary
     snapshot: ReadingPreviewDiagnosticUpload
 
 
-class ReadingPreviewDiagnosticList(BaseModel):
+class ReadingPreviewDiagnosticList(StrictReadingPreviewDiagnosticModel):
     sessions: List[ReadingPreviewDiagnosticSummary]

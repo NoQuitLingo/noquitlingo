@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from threading import Lock
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.config import settings
 from app.models.core.reading_preview_diagnostics_schemas import (
@@ -106,14 +106,26 @@ class ReadingPreviewDiagnosticsStore:
             path = self._path(user_id, snapshot.session_id)
             existing = self._load(path) if path.exists() else None
             if existing:
-                existing_summary = self._summary_from_envelope(existing)
-                if existing_summary.upload_sequence > snapshot.upload_sequence:
+                try:
+                    existing_summary = self._summary_from_envelope(existing)
+                except (KeyError, ValueError, TypeError):
+                    existing_summary = None
+                if existing_summary and (
+                    existing_summary.upload_sequence > snapshot.upload_sequence
+                    or (
+                        existing_summary.upload_sequence == snapshot.upload_sequence
+                        and existing_summary.captured_at >= snapshot.captured_at
+                    )
+                ):
                     return existing_summary
 
             path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_suffix(".json.tmp")
-            temporary.write_bytes(encoded)
-            temporary.replace(path)
+            temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+            try:
+                temporary.write_bytes(encoded)
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
             self._prune_locked(now)
         return summary
 
@@ -155,6 +167,7 @@ class ReadingPreviewDiagnosticsStore:
         self, *, user_id: int | None, limit: int
     ) -> list[ReadingPreviewDiagnosticSummary]:
         with self._lock:
+            self._prune_locked(datetime.now(timezone.utc))
             files = (
                 list(self._user_dir(user_id).glob("*.json"))
                 if user_id is not None and self._user_dir(user_id).exists()
@@ -180,6 +193,7 @@ class ReadingPreviewDiagnosticsStore:
         self, *, user_id: int, session_id: UUID
     ) -> ReadingPreviewDiagnosticStored | None:
         with self._lock:
+            self._prune_locked(datetime.now(timezone.utc))
             envelope = self._load(self._path(user_id, session_id))
         if not envelope:
             return None
@@ -190,6 +204,7 @@ class ReadingPreviewDiagnosticsStore:
 
     def find_any(self, session_id: UUID) -> ReadingPreviewDiagnosticStored | None:
         with self._lock:
+            self._prune_locked(datetime.now(timezone.utc))
             matches = list(self.root.glob(f"*/{session_id}.json"))
             envelope = self._load(matches[0]) if matches else None
         if not envelope:

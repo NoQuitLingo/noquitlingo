@@ -124,7 +124,7 @@ const normalizeLookupText = (value: string) =>
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
 const READING_UNITS_PAGE_SIZE = 80;
-const READING_TOC_UNITS_LIMIT = 500;
+const READING_TOC_UNITS_PAGE_SIZE = 200;
 const LOOKUP_LOG_PAGE_SIZE = 200;
 const DEFERRED_LOOKUP_LOG_DELAY_MS = 1200;
 
@@ -348,6 +348,7 @@ const ReadingMode = () => {
   const [readerTocProgressBySourceId, setReaderTocProgressBySourceId] =
     useState<Record<string, ReadingTocProgress>>({});
   const [readerTocUnits, setReaderTocUnits] = useState<ArticleListItem[]>([]);
+  const [readerTocRequested, setReaderTocRequested] = useState(false);
   const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
@@ -1027,10 +1028,10 @@ const ReadingMode = () => {
 
   // Fetch articles when book changes
   useEffect(() => {
-    if (selectedBookFilename) {
+    if (selectedBookFilename && !bootstrapTarget.sourceId) {
       fetchArticleList(selectedBookFilename);
     }
-  }, [fetchArticleList, selectedBookFilename]);
+  }, [bootstrapTarget.sourceId, fetchArticleList, selectedBookFilename]);
 
   const shutdownTracker = useCallback(async () => {
     const tracker = trackerRef.current;
@@ -2550,20 +2551,79 @@ const ReadingMode = () => {
     return typeof value === "string" ? value.trim() : "";
   }, [selectedArticle?.metadata, selectedBookFilename]);
 
+  const tocProgressSourceItemIdRef = useRef(tocProgressSourceItemId);
+  tocProgressSourceItemIdRef.current = tocProgressSourceItemId;
+  const readerTocProgressRequestsRef = useRef(new Map<string, Promise<void>>());
+
+  useEffect(() => {
+    setReaderTocRequested(false);
+    setReaderTocUnits([]);
+    setReaderTocProgressBySourceId({});
+  }, [tocProgressSourceItemId]);
+
   const refreshReaderTocProgress = useCallback(async () => {
     if (!tocProgressSourceItemId) return;
-    const data = (await getReadingUnitsWithStatus(
+    const existing = readerTocProgressRequestsRef.current.get(
       tocProgressSourceItemId,
-      { limit: READING_TOC_UNITS_LIMIT, offset: 0 },
-      runtimeSettings,
-    )) as ArticleListResponse;
-    const units = Array.isArray(data.units) ? data.units : [];
-    setReaderTocUnits(units);
-    setReaderTocProgressBySourceId(buildReadingTocProgressBySourceId(units));
+    );
+    if (existing) return existing;
+
+    const sourceItemId = tocProgressSourceItemId;
+    let request: Promise<void>;
+    request = (async () => {
+      const allUnits: ArticleListItem[] = [];
+      let offset = 0;
+
+      while (true) {
+        const data = (await getReadingUnitsWithStatus(
+          sourceItemId,
+          { limit: READING_TOC_UNITS_PAGE_SIZE, offset },
+          runtimeSettings,
+        )) as ArticleListResponse;
+        const page = Array.isArray(data.units) ? data.units : [];
+        allUnits.push(...page);
+
+        const responseOffset = Number.isFinite(Number(data.offset))
+          ? Number(data.offset)
+          : offset;
+        const nextOffset = responseOffset + page.length;
+        const totalUnits = Number.isFinite(Number(data.total_units))
+          ? Number(data.total_units)
+          : nextOffset;
+        const hasMore = Boolean(data.has_more ?? nextOffset < totalUnits);
+        if (!hasMore || page.length === 0 || nextOffset <= offset) break;
+        offset = nextOffset;
+      }
+
+      if (tocProgressSourceItemIdRef.current !== sourceItemId) return;
+      const sortedUnits = sortReadingArticleListItems(allUnits);
+      setReaderTocUnits(sortedUnits);
+      setReaderTocProgressBySourceId(
+        buildReadingTocProgressBySourceId(sortedUnits),
+      );
+    })()
+      .catch((error) => {
+        console.error("Failed to load Reading TOC progress:", error);
+      })
+      .finally(() => {
+        if (
+          readerTocProgressRequestsRef.current.get(sourceItemId) === request
+        ) {
+          readerTocProgressRequestsRef.current.delete(sourceItemId);
+        }
+      });
+    readerTocProgressRequestsRef.current.set(sourceItemId, request);
+    return request;
   }, [runtimeSettings, tocProgressSourceItemId]);
+
+  const handleReaderTocOpen = useCallback(() => {
+    setReaderTocRequested(true);
+    void refreshReaderTocProgress();
+  }, [refreshReaderTocProgress]);
 
   useEffect(() => {
     return subscribeContentProgressChanged((event) => {
+      if (!readerTocRequested) return;
       if (event.sourceType !== "epub") return;
       const sourceId = event.sourceId?.trim();
       if (!sourceId || !selectedArticle?.id) return;
@@ -2578,7 +2638,7 @@ const ReadingMode = () => {
       if (!sourceBelongsToReader) return;
       void refreshReaderTocProgress();
     });
-  }, [refreshReaderTocProgress, selectedArticle]);
+  }, [readerTocRequested, refreshReaderTocProgress, selectedArticle]);
 
   const tocProgressBySourceId = useMemo<Record<string, ReadingTocProgress>>(
     () => ({
@@ -2730,6 +2790,7 @@ const ReadingMode = () => {
           reviewWorkspaceHeader={null}
           suppressReadingControls={isContentReviewMode}
           tocProgressBySourceId={tocProgressBySourceId}
+          onTocOpen={handleReaderTocOpen}
           onInitialPositionReady={handleReaderInitialPositionReady}
           resumeSentenceIndexOverride={
             isContentReviewMode ? reviewResumeSentenceIndex : undefined

@@ -64,11 +64,13 @@ describe("ReadingLookupSheet under Jest", () => {
   });
 
   it("renders a stable empty state when no lookups exist", () => {
+    const onRetry = jest.fn();
     renderWithSafeArea(
       <ReadingLookupSheet
         visible={true}
         loadFailed={true}
         items={[]}
+        onRetry={onRetry}
         onClose={jest.fn()}
         onJumpToSentence={jest.fn()}
         onDeleteItem={jest.fn()}
@@ -78,6 +80,8 @@ describe("ReadingLookupSheet under Jest", () => {
     expect(
       screen.getByText("Could not load lookup history right now."),
     ).toBeTruthy();
+    fireEvent.press(screen.getByTestId("lookup-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the lookup list in a bounded scroll area with bottom padding", () => {

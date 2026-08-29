@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import os
 from uuid import uuid4
 
 import pytest
@@ -12,8 +13,8 @@ from app.services.core.reading_preview_diagnostics_service import (
 )
 
 
-def _snapshot(*, sequence: int = 1, session_id=None):
-    now = datetime.now(timezone.utc)
+def _snapshot(*, sequence: int = 1, session_id=None, captured_at=None):
+    now = captured_at or datetime.now(timezone.utc)
     return ReadingPreviewDiagnosticUpload.model_validate(
         {
             "schema_version": 1,
@@ -58,7 +59,17 @@ def _snapshot(*, sequence: int = 1, session_id=None):
 
 def test_preview_diagnostic_schema_rejects_content_and_query_dimensions():
     payload = _snapshot().model_dump(mode="json")
+    payload["article_text"] = "private sentence"
+    with pytest.raises(ValidationError):
+        ReadingPreviewDiagnosticUpload.model_validate(payload)
+
+    payload = _snapshot().model_dump(mode="json")
     payload["events"][0]["dimensions"]["term"] = "private word"
+    with pytest.raises(ValidationError):
+        ReadingPreviewDiagnosticUpload.model_validate(payload)
+
+    payload = _snapshot().model_dump(mode="json")
+    payload["events"][0]["dimensions"]["path"] = "/api/future/private-word"
     with pytest.raises(ValidationError):
         ReadingPreviewDiagnosticUpload.model_validate(payload)
 
@@ -86,3 +97,40 @@ def test_preview_diagnostic_store_keeps_newest_upload_and_scopes_users(tmp_path)
     assert stored is not None
     assert stored.snapshot.upload_sequence == 2
     assert store.get(user_id=8, session_id=session_id) is None
+
+
+def test_preview_diagnostic_store_rejects_older_equal_sequence_snapshot(tmp_path):
+    store = ReadingPreviewDiagnosticsStore(tmp_path)
+    session_id = uuid4()
+    newest_at = datetime.now(timezone.utc)
+
+    store.save(
+        user_id=7,
+        snapshot=_snapshot(
+            sequence=3,
+            session_id=session_id,
+            captured_at=newest_at,
+        ),
+    )
+    retained = store.save(
+        user_id=7,
+        snapshot=_snapshot(
+            sequence=3,
+            session_id=session_id,
+            captured_at=newest_at - timedelta(seconds=1),
+        ),
+    )
+
+    assert retained.captured_at == newest_at
+
+
+def test_preview_diagnostic_store_prunes_expired_sessions_on_read(tmp_path):
+    store = ReadingPreviewDiagnosticsStore(tmp_path)
+    session_id = uuid4()
+    store.save(user_id=7, snapshot=_snapshot(session_id=session_id))
+    stored_path = tmp_path / "7" / f"{session_id}.json"
+    expired_at = (datetime.now(timezone.utc) - timedelta(days=15)).timestamp()
+    os.utime(stored_path, (expired_at, expired_at))
+
+    assert store.list(user_id=7, limit=10) == []
+    assert not stored_path.exists()

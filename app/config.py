@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
+    # Temporary, authenticated ingress for internal Reading Preview builds.
+    # Keep disabled unless an operator is actively collecting Preview traces.
+    READING_PREVIEW_DIAGNOSTICS_ENABLED: bool = False
 
     @field_validator("LOG_FORMAT", mode="before")
     @classmethod
