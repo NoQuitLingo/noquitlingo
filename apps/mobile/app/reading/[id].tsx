@@ -127,6 +127,7 @@ import {
 } from "../../src/features/reading/readingHeader";
 import { resolveReadingSentenceStudySourceId } from "../../src/features/reading/readingSentenceStudy";
 import {
+  canLoadReaderNearCollocations,
   canStartReaderCollocationLoading,
   getInitialReaderCollocationSentences,
   getReaderCollocationPrefetchSentences,
@@ -485,6 +486,7 @@ function ReadingScreen() {
   } = useCollocationLoader({
     enabled: !!article,
     prefetchAhead: 24,
+    foregroundDemandPolicy: "serialize",
     publishBatchSize: 5,
     publishCacheVersion: false,
     publishLoading: false,
@@ -2054,9 +2056,9 @@ function ReadingScreen() {
       }
 
       lastViewportCollocationAnchorRef.current = sentenceIndex;
-      if (!shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
-        lastKnownSentenceIndexRef.current = sentenceIndex;
-      }
+      const restorePhaseAtChange = restorePhaseRef.current;
+      if (shouldSuppressAnchorReportForRestore(restorePhaseAtChange)) return;
+      lastKnownSentenceIndexRef.current = sentenceIndex;
       if (isReaderScrollingRef.current) {
         return;
       }
@@ -2173,7 +2175,7 @@ function ReadingScreen() {
     }
 
     if (
-      !canStartReaderCollocationLoading({
+      !canLoadReaderNearCollocations({
         readerBootstrapReady,
         resumeAnchor,
         restorePhase,

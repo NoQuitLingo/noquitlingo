@@ -51,6 +51,7 @@ afterAll(() => {
 function HookHarness({
   onValue,
   prefetchAhead = 5,
+  foregroundDemandPolicy,
   publishCacheVersion,
   initialEntries,
   cacheScopeKey,
@@ -58,6 +59,7 @@ function HookHarness({
 }: {
   onValue: (value: UseCollocationLoaderReturn) => void;
   prefetchAhead?: number;
+  foregroundDemandPolicy?: "replace" | "serialize";
   publishCacheVersion?: boolean;
   initialEntries?: readonly InitialCollocationEntry[];
   cacheScopeKey?: string;
@@ -66,6 +68,7 @@ function HookHarness({
   const value = useCollocationLoader({
     enabled: true,
     prefetchAhead,
+    foregroundDemandPolicy,
     publishCacheVersion,
     initialEntries,
     cacheScopeKey,
@@ -512,6 +515,70 @@ describe("useCollocationLoader", () => {
     expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
     expect(loader.isLoaded(staleSentence)).toBe(false);
     expect(loader.isLoaded(latestSentence)).toBe(true);
+  });
+
+  it("serializes shifted foreground windows and only requests the uncached remainder", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    let firstSignal!: AbortSignal;
+    const firstSentence = "The first window starts here.";
+    const overlappingSentence = "Both windows contain this sentence.";
+    const shiftedSentence = "The shifted window adds this sentence.";
+    const firstRequest = deferred<{ results: Record<string, unknown[]> }>();
+
+    apiMocks.detectCollocationsBatch.mockImplementation(
+      (sentences: string[], options: { signal: AbortSignal }) => {
+        if (sentences.includes(firstSentence)) {
+          firstSignal = options.signal;
+          return firstRequest.promise;
+        }
+        return Promise.resolve({
+          results: Object.fromEntries(
+            sentences.map((sentence) => [sentence, []]),
+          ),
+        });
+      },
+    );
+
+    act(() => {
+      create(
+        <HookHarness
+          foregroundDemandPolicy="serialize"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    let firstLoad!: Promise<void>;
+    let shiftedLoad!: Promise<void>;
+    act(() => {
+      firstLoad = loader.loadCollocations([firstSentence, overlappingSentence]);
+      shiftedLoad = loader.loadCollocations([
+        overlappingSentence,
+        shiftedSentence,
+      ]);
+    });
+
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+    expect(firstSignal.aborted).toBe(false);
+
+    firstRequest.resolve({
+      results: {
+        [firstSentence]: [],
+        [overlappingSentence]: [],
+      },
+    });
+    await act(async () => {
+      await Promise.all([firstLoad, shiftedLoad]);
+    });
+
+    expect(firstSignal.aborted).toBe(false);
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+    expect(apiMocks.detectCollocationsBatch.mock.calls[1][0]).toEqual([
+      shiftedSentence,
+    ]);
+    expect(loader.isLoaded(firstSentence)).toBe(true);
+    expect(loader.isLoaded(overlappingSentence)).toBe(true);
+    expect(loader.isLoaded(shiftedSentence)).toBe(true);
   });
 
   it("runs at most one foreground batch and caps each request at ten", async () => {

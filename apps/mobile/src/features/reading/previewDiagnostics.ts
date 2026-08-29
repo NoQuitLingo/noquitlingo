@@ -17,6 +17,7 @@ import {
 
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { getActiveMobilePersistenceScope } from "../../lib/persistenceScope";
+import { consumeReadingPreviewNavigationStart } from "./previewNavigationTiming";
 import { sanitizeReadingDiagnosticApiPath } from "./previewDiagnosticsSanitizer";
 
 export const READING_PREVIEW_DIAGNOSTICS_ENABLED =
@@ -260,6 +261,20 @@ class ReadingPreviewDiagnosticsSession {
         app_state: AppState.currentState,
       },
     });
+    const navigationEntry = consumeReadingPreviewNavigationStart(
+      this.startedAtMs,
+    );
+    if (navigationEntry) {
+      this.record("navigation.entry", {
+        elapsedMs: navigationEntry.navigationToSessionMs,
+        dimensions: { trigger: navigationEntry.trigger },
+        measurements: {
+          navigation_to_session_ms: navigationEntry.navigationToSessionMs,
+          js_runtime_to_navigation_ms: navigationEntry.jsRuntimeToNavigationMs,
+          js_runtime_to_session_ms: navigationEntry.jsRuntimeToSessionMs,
+        },
+      });
+    }
     void flushPendingReadingPreviewDiagnostics();
   }
 

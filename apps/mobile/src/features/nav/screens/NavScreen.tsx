@@ -23,6 +23,7 @@ import {
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
+import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { mobileRoutes } from "../../../navigation/routes";
@@ -825,6 +826,11 @@ export default function NavScreen() {
       if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
         const separator = mobilePath.includes("?") ? "&" : "?";
         mobilePath = `${mobilePath}${separator}resume=1&resume_nonce=${Date.now()}`;
+      }
+      if (mobilePath.startsWith("/reading/")) {
+        markReadingPreviewNavigationStart(
+          origin === "continue_card" ? "continue_card" : "nav",
+        );
       }
       router.push(mobilePath as never);
       deferNavSideEffect(() => {

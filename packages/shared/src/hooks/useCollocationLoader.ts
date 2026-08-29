@@ -80,6 +80,12 @@ export interface UseCollocationLoaderOptions {
   publishBatchSize?: number;
   /** Publish broad hook cache-version updates. Disable when using collocationStore subscriptions. */
   publishCacheVersion?: boolean;
+  /**
+   * How a changed foreground window interacts with an active request.
+   * Readers should serialize because aborting a client request does not stop
+   * already-started provider work on the server.
+   */
+  foregroundDemandPolicy?: "replace" | "serialize";
   /** Synchronously seed cache entries before render-sensitive readers mount. */
   initialEntries?: readonly InitialCollocationEntry[];
   /** Reset the cache when the owning content source or preview mode changes. */
@@ -290,6 +296,7 @@ export function useCollocationLoader(
     publishLoading = true,
     publishBatchSize,
     publishCacheVersion = true,
+    foregroundDemandPolicy = "replace",
     initialEntries,
     cacheScopeKey = "",
     publishDiagnostics = false,
@@ -313,6 +320,11 @@ export function useCollocationLoader(
   const foregroundGenerationRef = useRef(0);
   const foregroundRequestRef = useRef<ForegroundRequest | null>(null);
   const mountedRef = useRef(true);
+  const currentScopeRef = useRef(scope);
+  currentScopeRef.current = scope;
+  const loadCollocationsRef = useRef<(sentences: string[]) => Promise<void>>(
+    async () => undefined,
+  );
 
   // Track background prefetch requests separately. A prefetch request warms the
   // backend cache only, so it must not make foreground loads skip the sentence.
@@ -462,6 +474,18 @@ export function useCollocationLoader(
       const existing = foregroundRequestRef.current;
       if (existing?.key === requestKey) {
         return existing.promise;
+      }
+
+      if (existing && foregroundDemandPolicy === "serialize") {
+        const queuedScope = scope;
+        return existing.promise.then(() => {
+          if (!mountedRef.current || currentScopeRef.current !== queuedScope) {
+            return;
+          }
+          // Re-evaluate after the active request publishes. Overlapping
+          // sentences are now cache hits, so only the shifted remainder is sent.
+          return loadCollocationsRef.current(sentences);
+        });
       }
 
       foregroundGenerationRef.current += 1;
@@ -677,6 +701,7 @@ export function useCollocationLoader(
     [
       cancelActivePrefetch,
       enabled,
+      foregroundDemandPolicy,
       publishBatchSize,
       publishCacheVersion,
       publishLoading,
@@ -685,6 +710,7 @@ export function useCollocationLoader(
       scope,
     ],
   );
+  loadCollocationsRef.current = loadCollocations;
 
   const collocationStore = useMemo<CollocationStore>(
     () => ({
