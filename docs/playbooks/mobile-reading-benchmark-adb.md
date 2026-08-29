@@ -1,6 +1,6 @@
 # Mobile Reading Benchmark ADB Playbook
 
-本文记录移动端 Reading benchmark、Expo dev client、ADB/logcat 和 React Profiler 调试中踩过的坑。目标是让下一次采集数据时，指标稳定、入口稳定、问题口径清楚。
+本文记录移动端 Reading benchmark、Expo dev client、ADB/logcat 和 React Profiler 调试中踩过的坑。目标是让下一次采集数据时，指标稳定、入口稳定、问题口径清楚。通用的场景身份、缓存、ready 信号、采样和报告口径遵循 [Application Performance Benchmarking](application-performance-benchmarking.md)。
 
 ## 核心结论
 

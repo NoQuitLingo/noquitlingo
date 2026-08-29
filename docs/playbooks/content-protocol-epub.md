@@ -5,7 +5,7 @@ description: Use when modifying EPUB provider boundaries, source id parsing, con
 
 # Content Protocol And EPUB Boundaries
 
-Use this playbook when changing provider-facing content contracts, especially EPUB and unified content endpoints.
+Use this playbook when changing provider-facing content contracts, especially EPUB and unified content endpoints. For PDF indexing, PDF.js, document Range loading, page images, and thumbnails, use [PDF Runtime](pdf-runtime.md).
 
 ## EPUB Provider Boundary
 

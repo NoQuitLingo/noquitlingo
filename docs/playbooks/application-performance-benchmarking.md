@@ -1,0 +1,159 @@
+---
+name: Application Performance Benchmarking
+description: Cross-platform SOP for measuring user-visible latency, request cost, cache behavior, and causal performance changes on Web, Mobile, and Desktop.
+---
+
+# Application Performance Benchmarking
+
+Use this playbook when diagnosing or comparing interactive performance on Web,
+Mobile, or Desktop. It defines the measurement contract; platform-specific tool
+commands remain in the linked playbooks.
+
+## 1. Define The Scenario Before Measuring
+
+Keep these scenarios separate because they answer different questions:
+
+| Scenario                                  | Measures                                                      | Reporting rule                                         |
+| ----------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------ |
+| Real user journey                         | The supported path from a user action to usable content       | Primary product metric                                 |
+| Direct route or reload                    | Route/runtime work without preceding native or app navigation | Component diagnosis only                               |
+| Synthetic navigation or resource blocking | One suspected cost or dependency                              | Label as diagnostic; never present as the real journey |
+
+Start the clock at the user action named in the report, such as tapping a Continue
+card. Do not silently replace it with route navigation or reload. For a dedicated
+WebView, verify the native screen/component, WebView target, and final URL; forcing
+the WebView to a route that the native navigation policy would reject is not a
+valid mobile journey.
+
+## 2. Record An Identity Manifest
+
+Every comparison must identify enough state to reproduce and interpret it:
+
+- Git commit and build kind (`dev`, `preview`, or `release`).
+- Device/OS and browser, WebView, or Electron version.
+- App/Web origin and actual API backend origin.
+- Account alias or fixture identity without credentials.
+- Source/content ID plus immutable asset revision and byte length when relevant.
+- Entry path, timed action, readiness signal, post-ready observation window, and
+  cache profile.
+
+Before comparing environments or implementations, assert that the backend,
+account scope, and asset revision are the intended ones. A valid frontend route
+pointing at the wrong backend invalidates the comparison. Redact tokens, cookies,
+authorization headers, signed query values, and personal account data from all
+artifacts.
+
+## 3. Use A User-Visible Readiness Signal
+
+Wait for a route-owned semantic result, not `networkidle`, a loading flag, or the
+existence of an empty placeholder. Examples include visible interactive content,
+playback readiness, or a Canvas with rendered pixels. A Canvas node existing in
+the DOM is not proof that it has painted.
+
+Continue collecting requests and runtime activity for 2–5 seconds after readiness.
+Report separately:
+
+```text
+user action
+  ├─ before ready: critical-path latency, requests, and bytes
+  └─ after ready: bounded background work, fan-out, and bytes
+```
+
+This separation catches adjacent-page prefetch, thumbnail loading, lazy data, and
+other work that may not delay the first paint but can still consume bandwidth,
+CPU, or memory and interfere with the next interaction.
+
+## 4. Define Cache Profiles Explicitly
+
+“Cold” and “warm” are not sufficient descriptions. State which layers were reset
+or retained:
+
+1. App/browser/WebView process and Electron profile.
+2. Browser HTTP memory/disk cache.
+3. Service Worker `CacheStorage`.
+4. Derived media/page asset cache.
+5. Frontend build or development-server module cache.
+6. Backend process, filesystem, provider, and generated-asset cache.
+7. Network connection/DNS/TLS reuse.
+
+Clearing the browser HTTP cache does not clear Service Worker `CacheStorage`.
+Clearing all origin storage may also delete authentication and change the tested
+journey. Prefer isolated profiles or targeted cache operations, and document the
+exact operation for every cache profile. Run cold and warm cases separately and
+record the run order because prefetch from one run can warm later resources.
+
+## 5. Measure Latency And Cost Separately
+
+A performance change can reduce cost without moving the local ready time. Always
+report the relevant dimensions independently:
+
+- action-to-ready latency;
+- requests and encoded bytes before ready;
+- requests and encoded bytes during the post-ready window;
+- resource classes and cache hits;
+- main-thread/worker CPU, memory, frames, or jank when those are part of the claim.
+
+Do not use local low-latency results to dismiss a large byte reduction or predict
+remote WAN latency. Conversely, lower total bytes do not prove a faster critical
+path unless the readiness measurement moves.
+
+For three runs, publish all raw values plus p50 and maximum. Do not describe the
+maximum of three samples as a stable p95. Use percentiles and hard budgets only
+after collecting enough samples in a controlled environment. Remote-account or
+production-network runs are diagnostic and should not become required PR gates.
+
+Development clients and development servers are useful for request-shape and
+attribution work, but their startup, bundle, memory, and frame metrics do not
+represent Preview/Release builds. Re-run release-facing claims on the matching
+build type.
+
+## 6. Use Causal A/B Probes Carefully
+
+Change one suspected variable while preserving the identity manifest and cache
+profile. CDP URL blocking can answer questions such as “does this non-critical
+asset compete with readiness?”, but a blocked-resource result is diagnostic
+evidence, not a shippable solution.
+
+When classifying requests or blocking a resource family, parse the URL and query
+parameters structurally. Substring matching can merge similarly named assets or
+block the wrong endpoint. Update benchmark classifiers whenever an asset path or
+protocol version changes.
+
+## 7. Interpret Network Events Semantically
+
+Do not equate every CDP `loadingFailed` event with a product failure:
+
+- A client may abort an initial `200` capability probe before issuing `206` Range
+  requests.
+- A cache revalidation ending in `304` may appear aborted in some CDP views.
+- DevTools-blocked requests may have an empty `errorText` and only a
+  `blockedReason`.
+- CDP `encodedDataLength` can include transfer overhead and is not the same metric
+  as response-body byte length.
+
+Classify a request using URL, method, status, Range headers, cache flags,
+`blockedReason`, and the final user-visible outcome. Compare byte measurements
+only when they use the same definition.
+
+## 8. Handoff Checklist
+
+A reusable benchmark report states:
+
+- the real and diagnostic scenarios, without mixing their conclusions;
+- the complete identity manifest and cache profiles;
+- raw samples, p50, maximum, and sample count;
+- readiness definition and post-ready observation duration;
+- critical-path versus background request/byte totals;
+- causal evidence for each bottleneck claim;
+- limitations such as dev-build overhead or remote-network variance.
+
+Restore temporary keep-awake settings, URL blocking, cache/debug flags, profiles,
+and agent-owned processes after collection.
+
+## Related Playbooks
+
+- [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md)
+- [Desktop E2E Automation](desktop-e2e-automation.md)
+- [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md)
+- [Mobile Reading Benchmark ADB](mobile-reading-benchmark-adb.md)
+- [Visual Automation Verification](visual-automation-verification.md)
