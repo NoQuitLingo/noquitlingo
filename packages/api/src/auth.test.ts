@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, AuthService } from "./auth";
+import { ApiError, AuthService, subscribeApiRequestObserver } from "./auth";
 
 const memoryStorage = {
   getItem: vi.fn(() => null),
@@ -247,5 +247,52 @@ describe("AuthService headers", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = new Headers(init.headers);
     expect(headers.get("X-Lumora-Local-Profile-Id")).toBe("explicit-profile");
+  });
+});
+
+describe("AuthService request observations", () => {
+  it("reports timing metadata without query strings, headers, or bodies", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setBaseUrl("https://api.example.test");
+    const observer = vi.fn();
+    const unsubscribe = subscribeApiRequestObserver(observer);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": "11",
+          "X-Request-ID": "request-42",
+        },
+      }),
+    );
+
+    await service.authFetch(
+      "/api/content/bundle?source_id=private-value",
+      {
+        method: "POST",
+        headers: { Authorization: "secret" },
+        body: JSON.stringify({ sentence: "private sentence" }),
+      },
+      fetchMock,
+    );
+    unsubscribe();
+
+    expect(observer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "POST",
+        path: "/api/content/bundle",
+        status: 200,
+        responseBytes: 11,
+        requestId: "request-42",
+        retryCount: 0,
+        errorName: null,
+      }),
+    );
+    expect(JSON.stringify(observer.mock.calls)).not.toContain("private-value");
+    expect(JSON.stringify(observer.mock.calls)).not.toContain(
+      "private sentence",
+    );
+    expect(JSON.stringify(observer.mock.calls)).not.toContain("secret");
   });
 });

@@ -18,3 +18,4 @@ export * from "./contentOcr";
 export * from "./highlight-state";
 export * from "./contextualLookup";
 export * from "./speechSynthesis";
+export * from "./reading-preview-diagnostics";

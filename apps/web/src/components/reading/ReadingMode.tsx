@@ -125,7 +125,7 @@ const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
 const READING_UNITS_PAGE_SIZE = 80;
 const READING_TOC_UNITS_LIMIT = 500;
-const LOOKUP_LOG_PAGE_SIZE = 500;
+const LOOKUP_LOG_PAGE_SIZE = 200;
 const DEFERRED_LOOKUP_LOG_DELAY_MS = 1200;
 
 const hasDismissedCustomWordbookBanner = () => {
@@ -253,6 +253,14 @@ interface ReadingArticleData {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
+  reader_bootstrap?: {
+    lookup: { count: number; capped: boolean };
+    navigation: {
+      previous?: { source_id: string; title: string } | null;
+      next?: { source_id: string; title: string } | null;
+    };
+    revisions: { core: string; study: string };
+  };
 }
 
 const getReadingArticleSentenceCount = (article: ReadingArticleData | null) => {
@@ -456,6 +464,10 @@ const ReadingMode = () => {
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(false);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
+  const [lookupLogsLoadedSourceId, setLookupLogsLoadedSourceId] = useState("");
+  const [lookupLogsLoading, setLookupLogsLoading] = useState(false);
+  const [lookupLogsHasMore, setLookupLogsHasMore] = useState(false);
+  const [lookupLogsLoadFailed, setLookupLogsLoadFailed] = useState(false);
   const orderedLookupItems = useMemo(() => {
     return [...lookupItems].sort((a, b) => {
       const aTs = Date.parse(a.createdAt || "");
@@ -628,6 +640,8 @@ const ReadingMode = () => {
   const lookupLogHydrationHandleKindRef = useRef<"idle" | "timeout" | null>(
     null,
   );
+  const lookupLogsNextOffsetRef = useRef(0);
+  const lookupLogsRequestRef = useRef<Promise<void> | null>(null);
   const reviewSessionRequestEpochRef = useRef(0);
   const readingReviewContextSequenceRef = useRef(0);
   const readingReviewExitedSessionRef = useRef<string | null>(null);
@@ -1114,6 +1128,8 @@ const ReadingMode = () => {
         setReviewActivityItem(null);
       }
       const loadEpoch = ++articleLoadEpochRef.current;
+      lookupLogsRequestRef.current = null;
+      setLookupLogsLoading(false);
       cancelDeferredLookupLogHydration();
       setArticleLoadFailure(null);
       setIsLoading(true);
@@ -1230,6 +1246,10 @@ const ReadingMode = () => {
         setSelectedArticle(data);
         collocationFilterCacheRef.current.clear();
         setLookupItems([]);
+        setLookupLogsLoadedSourceId("");
+        setLookupLogsHasMore(false);
+        setLookupLogsLoadFailed(false);
+        lookupLogsNextOffsetRef.current = 0;
         setReviewSignals({});
         setReviewSessionId(null);
         setReviewActivityItem(null);
@@ -1300,50 +1320,52 @@ const ReadingMode = () => {
         };
 
         const lookupLogSourceId = data.id || sourceId;
-        void fetchLookupLogsPageForSource(lookupLogSourceId, 0)
-          .then((logs) => {
-            if (
-              isUnmountedRef.current ||
-              loadEpoch !== articleLoadEpochRef.current
-            ) {
-              return;
-            }
-            applyLookupLogs(logs, false);
-            if (logs.length < LOOKUP_LOG_PAGE_SIZE) {
-              return;
-            }
-
-            scheduleDeferredLookupLogHydration(() => {
-              void fetchRemainingLookupLogsForSource(
-                lookupLogSourceId,
-                logs.length,
-              )
-                .then((remainingLogs) => {
-                  if (
-                    isUnmountedRef.current ||
-                    loadEpoch !== articleLoadEpochRef.current ||
-                    remainingLogs.length === 0
-                  ) {
-                    return;
-                  }
-                  applyLookupLogs(remainingLogs, true);
-                })
-                .catch((error) => {
-                  console.error("Failed to load reading lookup logs:", error);
-                });
-            });
-          })
-          .catch((error) => {
-            console.error("Failed to load reading lookup logs:", error);
-            if (
-              !isUnmountedRef.current &&
-              loadEpoch === articleLoadEpochRef.current
-            ) {
-              if (!isContentReviewMode) {
-                setLookupItems([]);
+        if (isContentReviewMode) {
+          void fetchLookupLogsPageForSource(lookupLogSourceId, 0)
+            .then((logs) => {
+              if (
+                isUnmountedRef.current ||
+                loadEpoch !== articleLoadEpochRef.current
+              ) {
+                return;
               }
-            }
-          });
+              applyLookupLogs(logs, false);
+              if (logs.length < LOOKUP_LOG_PAGE_SIZE) {
+                return;
+              }
+
+              scheduleDeferredLookupLogHydration(() => {
+                void fetchRemainingLookupLogsForSource(
+                  lookupLogSourceId,
+                  logs.length,
+                )
+                  .then((remainingLogs) => {
+                    if (
+                      isUnmountedRef.current ||
+                      loadEpoch !== articleLoadEpochRef.current ||
+                      remainingLogs.length === 0
+                    ) {
+                      return;
+                    }
+                    applyLookupLogs(remainingLogs, true);
+                  })
+                  .catch((error) => {
+                    console.error("Failed to load reading lookup logs:", error);
+                  });
+              });
+            })
+            .catch((error) => {
+              console.error("Failed to load reading lookup logs:", error);
+              if (
+                !isUnmountedRef.current &&
+                loadEpoch === articleLoadEpochRef.current
+              ) {
+                if (!isContentReviewMode) {
+                  setLookupItems([]);
+                }
+              }
+            });
+        }
       } catch (e) {
         console.error(e);
         if (
@@ -1380,7 +1402,82 @@ const ReadingMode = () => {
     ],
   );
 
+  const loadLookupLogsForOpenPanel = useCallback(
+    async (options: { append?: boolean; force?: boolean } = {}) => {
+      if (!selectedArticle || isContentReviewMode) return;
+      if (lookupLogsRequestRef.current) {
+        return lookupLogsRequestRef.current;
+      }
+
+      const sourceId = selectedArticle.id;
+      const append =
+        options.append === true && lookupLogsLoadedSourceId === sourceId;
+      if (!append && !options.force && lookupLogsLoadedSourceId === sourceId) {
+        return;
+      }
+
+      const loadEpoch = articleLoadEpochRef.current;
+      let requestPromise: Promise<void>;
+      requestPromise = (async () => {
+        setLookupLogsLoading(true);
+        setLookupLogsLoadFailed(false);
+        try {
+          const offset = append ? lookupLogsNextOffsetRef.current : 0;
+          const logs = await fetchLookupLogsPageForSource(sourceId, offset);
+          if (
+            isUnmountedRef.current ||
+            loadEpoch !== articleLoadEpochRef.current
+          ) {
+            return;
+          }
+          const mapped = filterOutMasteredLookupItems(
+            mapVocabularyLookupLogsToItems(
+              logs,
+              (sentence) => findUniqueSentenceIndex(selectedArticle, sentence),
+              sourceId,
+            ),
+          );
+          setLookupItems((prev) => mergeReadingLookupItems(prev, mapped));
+          lookupLogsNextOffsetRef.current = offset + logs.length;
+          setLookupLogsHasMore(logs.length === LOOKUP_LOG_PAGE_SIZE);
+          setLookupLogsLoadedSourceId(sourceId);
+        } catch (error) {
+          console.error("Failed to load reading lookup logs:", error);
+          if (
+            !isUnmountedRef.current &&
+            loadEpoch === articleLoadEpochRef.current
+          ) {
+            setLookupLogsLoadFailed(true);
+            setLookupLogsLoadedSourceId(sourceId);
+          }
+        } finally {
+          if (loadEpoch === articleLoadEpochRef.current) {
+            setLookupLogsLoading(false);
+          }
+        }
+      })().finally(() => {
+        if (lookupLogsRequestRef.current === requestPromise) {
+          lookupLogsRequestRef.current = null;
+        }
+      });
+      lookupLogsRequestRef.current = requestPromise;
+      return requestPromise;
+    },
+    [
+      fetchLookupLogsPageForSource,
+      findUniqueSentenceIndex,
+      isContentReviewMode,
+      lookupLogsLoadedSourceId,
+      selectedArticle,
+    ],
+  );
+
   // --- Effects ---
+
+  useEffect(() => {
+    if (!lookupSidebarOpen && !lookupSidebarMobileOpen) return;
+    void loadLookupLogsForOpenPanel();
+  }, [loadLookupLogsForOpenPanel, lookupSidebarMobileOpen, lookupSidebarOpen]);
 
   useEffect(() => {
     if (initializedRef.current) {
@@ -2649,6 +2746,17 @@ const ReadingMode = () => {
           isMobileOpen={lookupSidebarMobileOpen}
           lookupItems={lookupItems}
           orderedLookupItems={orderedLookupItems}
+          lookupCountHint={selectedArticle.reader_bootstrap?.lookup.count}
+          lookupCountCapped={selectedArticle.reader_bootstrap?.lookup.capped}
+          isLoading={lookupLogsLoading}
+          hasMore={lookupLogsHasMore}
+          loadFailed={lookupLogsLoadFailed}
+          onLoadMore={() => {
+            void loadLookupLogsForOpenPanel({ append: true });
+          }}
+          onRetry={() => {
+            void loadLookupLogsForOpenPanel({ force: true });
+          }}
           onCloseDesktop={() => setLookupSidebarOpen(false)}
           onCloseMobile={() => setLookupSidebarMobileOpen(false)}
           onJumpToSentence={jumpToSentence}

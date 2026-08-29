@@ -30,10 +30,13 @@ const EMPTY_SNAPSHOT: HighlightStateResponse = {
 let generation = 0;
 let currentSnapshot = EMPTY_SNAPSHOT;
 const listeners = new Set<() => void>();
+const refreshPromises = new Map<string, Promise<void>>();
 
 const readSnapshot = async (key: string): Promise<CachedSnapshot | null> => {
   try {
-    const parsed = JSON.parse((await mobileStorageAsync.getItem(key)) || "null");
+    const parsed = JSON.parse(
+      (await mobileStorageAsync.getItem(key)) || "null",
+    );
     if (
       parsed?.snapshot?.schema_version !== 2 ||
       typeof parsed?.snapshot?.revision !== "string" ||
@@ -55,7 +58,9 @@ const readSnapshot = async (key: string): Promise<CachedSnapshot | null> => {
 
 const publish = (snapshot: HighlightStateResponse) => {
   currentSnapshot = snapshot;
-  useSettingsStore.getState().setActiveWordbookWords(snapshot.wordbook.words || []);
+  useSettingsStore
+    .getState()
+    .setActiveWordbookWords(snapshot.wordbook.words || []);
   useSettingsStore
     .getState()
     .setActiveWordbookPhrases(snapshot.wordbook.phrases || []);
@@ -87,30 +92,42 @@ export const detachActiveWordbookSnapshot = () => {
 };
 
 export const refreshActiveWordbookSnapshot = async () => {
-  const selectedGeneration = ++generation;
   const selectedScope = await getActiveMobilePersistenceScope();
-  const [key, legacyKey] = await Promise.all([
-    resolveScopedPersistenceKey(BASE_KEY),
-    resolveScopedPersistenceKey(LEGACY_BASE_KEY),
-  ]);
-  await mobileStorageAsync.removeItem(legacyKey);
-  const cached = await readSnapshot(key);
-  if (selectedGeneration !== generation) return;
-  if (cached) publish(cached.snapshot);
+  const existing = refreshPromises.get(selectedScope.scopeId);
+  if (existing) return existing;
 
-  const result = await highlightStateApi.get(cached?.etag);
-  const currentScope = await getActiveMobilePersistenceScope();
-  if (
-    selectedGeneration !== generation ||
-    currentScope.scopeId !== selectedScope.scopeId
-  ) {
-    return;
-  }
-  if (result.notModified || !result.snapshot) return;
-  const next: CachedSnapshot = {
-    etag: result.etag,
-    snapshot: result.snapshot,
-  };
-  await mobileStorageAsync.setItem(key, JSON.stringify(next));
-  if (selectedGeneration === generation) publish(next.snapshot);
+  const refreshPromise = (async () => {
+    const selectedGeneration = ++generation;
+    const [key, legacyKey] = await Promise.all([
+      resolveScopedPersistenceKey(BASE_KEY),
+      resolveScopedPersistenceKey(LEGACY_BASE_KEY),
+    ]);
+    await mobileStorageAsync.removeItem(legacyKey);
+    const cached = await readSnapshot(key);
+    if (selectedGeneration !== generation) return;
+    if (cached) publish(cached.snapshot);
+
+    const result = await highlightStateApi.get(cached?.etag);
+    const currentScope = await getActiveMobilePersistenceScope();
+    if (
+      selectedGeneration !== generation ||
+      currentScope.scopeId !== selectedScope.scopeId
+    ) {
+      return;
+    }
+    if (result.notModified || !result.snapshot) return;
+    const next: CachedSnapshot = {
+      etag: result.etag,
+      snapshot: result.snapshot,
+    };
+    await mobileStorageAsync.setItem(key, JSON.stringify(next));
+    if (selectedGeneration === generation) publish(next.snapshot);
+  })().finally(() => {
+    if (refreshPromises.get(selectedScope.scopeId) === refreshPromise) {
+      refreshPromises.delete(selectedScope.scopeId);
+    }
+  });
+
+  refreshPromises.set(selectedScope.scopeId, refreshPromise);
+  return refreshPromise;
 };

@@ -21,6 +21,43 @@ const REFRESH_TOKEN_KEY = "refresh_token";
 type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
 export type AccessTokenListener = (token: string | null) => void;
 
+export interface ApiRequestObservation {
+  method: string;
+  path: string;
+  durationMs: number;
+  status: number | null;
+  responseBytes: number | null;
+  requestId: string | null;
+  retryCount: number;
+  errorName: string | null;
+}
+
+export type ApiRequestObserver = (observation: ApiRequestObservation) => void;
+const apiRequestObservers = new Set<ApiRequestObserver>();
+
+export function subscribeApiRequestObserver(observer: ApiRequestObserver) {
+  apiRequestObservers.add(observer);
+  return () => apiRequestObservers.delete(observer);
+}
+
+function getObservedRequestPath(url: string): string {
+  try {
+    return new URL(url, "http://lumoralingo.local").pathname;
+  } catch {
+    return "/api/unknown";
+  }
+}
+
+function notifyApiRequestObservers(observation: ApiRequestObservation) {
+  apiRequestObservers.forEach((observer) => {
+    try {
+      observer(observation);
+    } catch {
+      // Instrumentation must never affect the product request.
+    }
+  });
+}
+
 const getErrorMessageFromPayload = (
   payload: unknown,
   fallback: string,
@@ -130,6 +167,45 @@ export class AuthService {
       }
     });
     return headers;
+  }
+
+  private async observedFetch(
+    fetchImplementation: FetchImplementation,
+    fullUrl: string,
+    options: RequestInit,
+    retryCount: number,
+  ): Promise<Response> {
+    const startedAt = Date.now();
+    const method = String(options.method || "GET").toUpperCase();
+    const path = getObservedRequestPath(fullUrl);
+    try {
+      const response = await fetchImplementation(fullUrl, options);
+      const rawLength = response.headers.get("content-length");
+      const responseBytes = rawLength === null ? null : Number(rawLength);
+      notifyApiRequestObservers({
+        method,
+        path,
+        durationMs: Date.now() - startedAt,
+        status: response.status,
+        responseBytes: Number.isFinite(responseBytes) ? responseBytes : null,
+        requestId: response.headers.get("x-request-id"),
+        retryCount,
+        errorName: null,
+      });
+      return response;
+    } catch (error) {
+      notifyApiRequestObservers({
+        method,
+        path,
+        durationMs: Date.now() - startedAt,
+        status: null,
+        responseBytes: null,
+        requestId: null,
+        retryCount,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+      throw error;
+    }
   }
 
   private getFullUrl(path: string): string {
@@ -455,10 +531,15 @@ export class AuthService {
     }
 
     const fullUrl = this.getFullUrl(url);
-    const response = await fetchImplementation(fullUrl, {
-      ...options,
-      headers,
-    });
+    const response = await this.observedFetch(
+      fetchImplementation,
+      fullUrl,
+      {
+        ...options,
+        headers,
+      },
+      0,
+    );
 
     // If 401 and we have a token, try refresh once
     if (response.status === 401 && token) {
@@ -470,7 +551,12 @@ export class AuthService {
         } else {
           headers.delete("Authorization");
         }
-        return await fetchImplementation(fullUrl, { ...options, headers });
+        return await this.observedFetch(
+          fetchImplementation,
+          fullUrl,
+          { ...options, headers },
+          1,
+        );
       } catch {
         // Refresh failed
       }

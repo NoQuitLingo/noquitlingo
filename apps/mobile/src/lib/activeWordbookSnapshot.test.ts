@@ -85,4 +85,26 @@ describe("mobile highlight state snapshot", () => {
       JSON.stringify({ etag: 'W/"state-1"', snapshot }),
     );
   });
+
+  it("coalesces concurrent refreshes for the active account", async () => {
+    let resolveRequest!: (value: {
+      notModified: boolean;
+      etag: string | null;
+    }) => void;
+    mocks.getHighlightState.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      }),
+    );
+
+    const first = refreshActiveWordbookSnapshot();
+    const second = refreshActiveWordbookSnapshot();
+    await vi.waitFor(() => {
+      expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
+    });
+    resolveRequest({ notModified: true, etag: null });
+
+    await Promise.all([first, second]);
+    expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
+  });
 });

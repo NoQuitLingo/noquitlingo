@@ -181,6 +181,34 @@ describe("mergePendingReadingProgress", () => {
     });
   });
 
+  it("can omit the duplicate sentence projection from content bundles", async () => {
+    const getArticleDetail = vi
+      .spyOn(readingApi, "getArticleDetail")
+      .mockResolvedValueOnce({
+        id: "epub:stable:1",
+        source_type: "epub",
+        title: "Chapter",
+        blocks: [],
+        metadata: { filename: "book.epub" },
+      });
+
+    try {
+      await loadArticleReaderDetail("epub:stable:1", {
+        trackingOwner: "reading",
+        includeCollocationBootstrap: true,
+        includeSentences: false,
+      });
+
+      expect(getArticleDetail).toHaveBeenCalledWith("epub:stable:1", {
+        includeCollocationBootstrap: true,
+        collocationAnchorIndex: undefined,
+        includeSentences: false,
+      });
+    } finally {
+      getArticleDetail.mockRestore();
+    }
+  });
+
   it("re-requests an alias bundle around stable-id local sentence progress before publish", async () => {
     storageData.set(
       "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Astable%3A1",

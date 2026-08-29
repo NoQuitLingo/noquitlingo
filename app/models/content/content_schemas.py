@@ -449,6 +449,33 @@ class CollocationBootstrapSnapshot(BaseModel):
     entries: List[CollocationBootstrapEntry] = Field(default_factory=list)
 
 
+class ReaderBootstrapNavigationItem(BaseModel):
+    source_id: str
+    title: str
+
+
+class ReaderBootstrapNavigation(BaseModel):
+    previous: Optional[ReaderBootstrapNavigationItem] = None
+    next: Optional[ReaderBootstrapNavigationItem] = None
+
+
+class ReaderBootstrapLookupSummary(BaseModel):
+    count: int = Field(ge=0)
+    capped: bool = False
+
+
+class ReaderBootstrapRevisions(BaseModel):
+    core: str
+    study: str
+
+
+class ReaderBootstrap(BaseModel):
+    schema_version: Literal[1] = 1
+    navigation: ReaderBootstrapNavigation
+    lookup: ReaderBootstrapLookupSummary
+    revisions: ReaderBootstrapRevisions
+
+
 class ContentBundleResponseSentence(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -493,3 +520,4 @@ class ContentBundleResponse(BaseModel):
     capabilities: Optional[ContentBundleResponseCapabilities] = None
     metadata: Optional[ContentBundleResponseMetadata] = None
     collocation_bootstrap: Optional[CollocationBootstrapSnapshot] = None
+    reader_bootstrap: Optional[ReaderBootstrap] = None

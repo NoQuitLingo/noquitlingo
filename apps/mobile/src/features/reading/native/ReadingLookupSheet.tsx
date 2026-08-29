@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Dimensions,
   Modal,
   Pressable,
@@ -32,6 +33,9 @@ interface ReadingLookupSheetProps {
   visible: boolean;
   items: ReadingLookupItem[];
   loadFailed: boolean;
+  isLoading?: boolean;
+  hasMore?: boolean;
+  onLoadMore?: () => void;
   onClose: () => void;
   onJumpToSentence: (sentenceIndex: number, sourceId: string) => void;
   onDeleteItem: (item: ReadingLookupItem) => void;
@@ -41,6 +45,9 @@ export function ReadingLookupSheet({
   visible,
   items,
   loadFailed,
+  isLoading = false,
+  hasMore = false,
+  onLoadMore,
   onClose,
   onJumpToSentence,
   onDeleteItem,
@@ -300,7 +307,16 @@ export function ReadingLookupSheet({
                   </View>
                 ))}
 
-                {items.length === 0 ? (
+                {isLoading && items.length === 0 ? (
+                  <View
+                    testID="lookup-loading-state"
+                    style={{ alignItems: "center", paddingVertical: 24 }}
+                  >
+                    <ActivityIndicator color={colorTokens.action.primaryBg} />
+                  </View>
+                ) : null}
+
+                {!isLoading && items.length === 0 ? (
                   <View
                     testID="lookup-empty-state"
                     style={{
@@ -325,6 +341,41 @@ export function ReadingLookupSheet({
                         : "No lookups yet for this article."}
                     </Text>
                   </View>
+                ) : null}
+
+                {hasMore && items.length > 0 ? (
+                  <Pressable
+                    testID="lookup-load-more"
+                    accessibilityRole="button"
+                    disabled={isLoading}
+                    onPress={onLoadMore}
+                    style={{
+                      alignItems: "center",
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: colorTokens.border.default,
+                      paddingHorizontal: 16,
+                      paddingVertical: 12,
+                      opacity: isLoading ? 0.6 : 1,
+                    }}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colorTokens.action.primaryBg}
+                      />
+                    ) : (
+                      <Text
+                        style={{
+                          color: colorTokens.text.secondary,
+                          fontSize: 12,
+                          fontWeight: "700",
+                        }}
+                      >
+                        Load more
+                      </Text>
+                    )}
+                  </Pressable>
                 ) : null}
               </ScrollView>
             </View>

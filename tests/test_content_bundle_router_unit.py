@@ -1746,7 +1746,12 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         _FakeDB(
             [
                 _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
-                _ExecResult([("lookup phrase",), ("MasteredLookup",)]),
+                _ExecResult(
+                    [
+                        ("lookup phrase", "epub:book:0"),
+                        ("MasteredLookup", "epub:book:0"),
+                    ]
+                ),
                 _ExecResult(
                     [
                         (

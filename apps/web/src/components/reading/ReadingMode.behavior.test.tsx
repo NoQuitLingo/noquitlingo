@@ -121,8 +121,7 @@ const readerViewMocks = vi.hoisted(() => ({
   deferInitialPositionReady: false,
   completeInitialPosition: null as (() => void) | null,
   publishVisibleRange: null as
-    | ((range: { start: number; end: number } | null) => void)
-    | null,
+    ((range: { start: number; end: number } | null) => void) | null,
   resumeSentenceIndexOverrides: [] as Array<number | null | undefined>,
 }));
 const highlightStateMocks = vi.hoisted(() => ({
@@ -1500,7 +1499,8 @@ describe("ReadingMode behavior", () => {
     });
   });
 
-  it("loads only the first lookup-log page while opening an article", async () => {
+  it("loads lookup-log pages only after the drawer opens", async () => {
+    const user = userEvent.setup();
     const idleCallbacks: IdleRequestCallback[] = [];
     vi.stubGlobal(
       "requestIdleCallback",
@@ -1523,7 +1523,7 @@ describe("ReadingMode behavior", () => {
     });
     apiClientMocks.getVocabularyLookupLogs
       .mockResolvedValueOnce(
-        Array.from({ length: 500 }, (_, index) => ({
+        Array.from({ length: 200 }, (_, index) => ({
           id: index + 1,
           word: `word-${index}`,
           context_sentence: "The rule was opaque.",
@@ -1546,6 +1546,9 @@ describe("ReadingMode behavior", () => {
     await waitFor(() => {
       expect(screen.getByText("Chapter One")).toBeVisible();
     });
+    expect(apiClientMocks.getVocabularyLookupLogs).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTitle("Expand lookup list"));
     await waitFor(() => {
       expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
     });
@@ -1553,15 +1556,20 @@ describe("ReadingMode behavior", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(idleCallbacks).toHaveLength(1);
+    expect(idleCallbacks).toHaveLength(0);
     expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
     expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
       "epub:book-one:0",
-      500,
+      200,
       0,
       "unit",
     );
-  });
+
+    await user.click(screen.getAllByRole("button", { name: "Load more" })[0]);
+    await waitFor(() => {
+      expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(2);
+    });
+  }, 15_000);
 
   it("hydrates a matching prior-model lookup under the canonical EPUB unit", async () => {
     const artifactId = "0123456789abcdef";
@@ -1581,7 +1589,7 @@ describe("ReadingMode behavior", () => {
         },
       ],
       metadata: {},
-      study_highlights: [],
+      study_highlights: ["retained"],
       unclear_sentences: [],
     });
     apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
@@ -1626,12 +1634,7 @@ describe("ReadingMode behavior", () => {
     expect(screen.getByTestId("study-words")).not.toHaveTextContent(
       "ambiguous",
     );
-    expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
-      `epub:${artifactId}@u4:7`,
-      500,
-      0,
-      "current_book",
-    );
+    expect(apiClientMocks.getVocabularyLookupLogs).not.toHaveBeenCalled();
   });
 
   it("does not show the custom wordbook import banner after it is dismissed", async () => {

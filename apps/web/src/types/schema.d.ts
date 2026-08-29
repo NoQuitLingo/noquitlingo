@@ -335,6 +335,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics/reading-preview/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reading Preview Diagnostics */
+        get: operations["list_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_get"];
+        put?: never;
+        /** Upload Reading Preview Diagnostics */
+        post: operations["upload_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagnostics/reading-preview/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reading Preview Diagnostics */
+        get: operations["get_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/performance": {
         parameters: {
             query?: never;
@@ -4731,6 +4766,7 @@ export interface components {
             capabilities?: components["schemas"]["ContentBundleResponseCapabilities"] | null;
             metadata?: components["schemas"]["ContentBundleResponseMetadata"] | null;
             collocation_bootstrap?: components["schemas"]["CollocationBootstrapSnapshot"] | null;
+            reader_bootstrap?: components["schemas"]["ReaderBootstrap"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -8510,6 +8546,47 @@ export interface components {
             /** Recommendation */
             recommendation?: string | null;
         };
+        /** ReaderBootstrap */
+        ReaderBootstrap: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            navigation: components["schemas"]["ReaderBootstrapNavigation"];
+            lookup: components["schemas"]["ReaderBootstrapLookupSummary"];
+            revisions: components["schemas"]["ReaderBootstrapRevisions"];
+        };
+        /** ReaderBootstrapLookupSummary */
+        ReaderBootstrapLookupSummary: {
+            /** Count */
+            count: number;
+            /**
+             * Capped
+             * @default false
+             */
+            capped: boolean;
+        };
+        /** ReaderBootstrapNavigation */
+        ReaderBootstrapNavigation: {
+            previous?: components["schemas"]["ReaderBootstrapNavigationItem"] | null;
+            next?: components["schemas"]["ReaderBootstrapNavigationItem"] | null;
+        };
+        /** ReaderBootstrapNavigationItem */
+        ReaderBootstrapNavigationItem: {
+            /** Source Id */
+            source_id: string;
+            /** Title */
+            title: string;
+        };
+        /** ReaderBootstrapRevisions */
+        ReaderBootstrapRevisions: {
+            /** Core */
+            core: string;
+            /** Study */
+            study: string;
+        };
         /** ReadinessResponse */
         ReadinessResponse: {
             /**
@@ -8521,6 +8598,147 @@ export interface components {
             timestamp: string;
             /** Db Connected */
             db_connected: boolean;
+        };
+        /** ReadingPreviewAppContext */
+        ReadingPreviewAppContext: {
+            /** Channel */
+            channel: string;
+            /** Version */
+            version: string;
+            /** Build */
+            build?: string | null;
+            /** Runtime Version */
+            runtime_version?: string | null;
+        };
+        /** ReadingPreviewDeviceContext */
+        ReadingPreviewDeviceContext: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "android" | "ios";
+            /** Os Version */
+            os_version: string;
+            /** Model */
+            model?: string | null;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /** Is Device */
+            is_device?: boolean | null;
+        };
+        /** ReadingPreviewDiagnosticEvent */
+        ReadingPreviewDiagnosticEvent: {
+            /** Sequence */
+            sequence: number;
+            /** At Ms */
+            at_ms: number;
+            /** Name */
+            name: string;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+            /** Dimensions */
+            dimensions?: {
+                [key: string]: string;
+            };
+            /** Measurements */
+            measurements?: {
+                [key: string]: number | boolean;
+            };
+        };
+        /** ReadingPreviewDiagnosticList */
+        ReadingPreviewDiagnosticList: {
+            /** Sessions */
+            sessions: components["schemas"]["ReadingPreviewDiagnosticSummary"][];
+        };
+        /** ReadingPreviewDiagnosticStored */
+        ReadingPreviewDiagnosticStored: {
+            summary: components["schemas"]["ReadingPreviewDiagnosticSummary"];
+            snapshot: components["schemas"]["ReadingPreviewDiagnosticUpload"];
+        };
+        /** ReadingPreviewDiagnosticSummary */
+        ReadingPreviewDiagnosticSummary: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** User Id */
+            user_id: number;
+            /** Source Hash */
+            source_hash: string;
+            /** Source Type */
+            source_type: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Upload Sequence */
+            upload_sequence: number;
+            /** Event Count */
+            event_count: number;
+            /** App Version */
+            app_version: string;
+            /** App Build */
+            app_build?: string | null;
+            /** Server Release */
+            server_release?: string | null;
+        };
+        /** ReadingPreviewDiagnosticUpload */
+        ReadingPreviewDiagnosticUpload: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Upload Sequence */
+            upload_sequence: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Source Hash */
+            source_hash: string;
+            /** Source Type */
+            source_type: string;
+            app: components["schemas"]["ReadingPreviewAppContext"];
+            device: components["schemas"]["ReadingPreviewDeviceContext"];
+            viewport: components["schemas"]["ReadingPreviewViewportContext"];
+            /** Events */
+            events: components["schemas"]["ReadingPreviewDiagnosticEvent"][];
+        };
+        /** ReadingPreviewViewportContext */
+        ReadingPreviewViewportContext: {
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Pixel Ratio */
+            pixel_ratio: number;
+            /** Font Scale */
+            font_scale: number;
         };
         /** ReadingReviewItemResponse */
         ReadingReviewItemResponse: {
@@ -10403,6 +10621,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    list_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_get: {
+        parameters: {
+            query?: {
+                user_id?: number | null;
+                all_users?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingPreviewDiagnosticList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingPreviewDiagnosticUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingPreviewDiagnosticSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingPreviewDiagnosticStored"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -53,6 +53,7 @@ export type CollocationBootstrapEntry =
   components["schemas"]["CollocationBootstrapEntry"];
 export type CollocationBootstrapSnapshot =
   components["schemas"]["CollocationBootstrapSnapshot"];
+export type ReaderBootstrap = components["schemas"]["ReaderBootstrap"];
 
 export interface ArticleReaderDiagnostics {
   bundleRequestDurationMs: number;
@@ -131,6 +132,7 @@ export interface ArticleDetail {
   study_highlights?: string[];
   unclearSentenceMap?: Record<number, any>;
   collocation_bootstrap?: CollocationBootstrapSnapshot;
+  reader_bootstrap?: ReaderBootstrap;
   readerDiagnostics?: ArticleReaderDiagnostics;
   metadata: {
     filename: string;
@@ -196,6 +198,7 @@ export type ArticleReaderTrackingOwner = "reading" | "review";
 export interface UseArticleReaderOptions {
   trackingOwner?: ArticleReaderTrackingOwner;
   includeCollocationBootstrap?: boolean;
+  includeSentences?: boolean;
 }
 
 export function getCollocationBootstrapAnchorHint(
@@ -211,9 +214,19 @@ export function inferReadingSourceType(articleId: string): string {
 
 export async function loadArticleReaderDetail(
   articleId: string,
-  options: Required<UseArticleReaderOptions>,
+  options: Required<
+    Pick<
+      UseArticleReaderOptions,
+      "trackingOwner" | "includeCollocationBootstrap"
+    >
+  > &
+    Pick<UseArticleReaderOptions, "includeSentences">,
 ): Promise<ArticleDetail> {
-  const { trackingOwner, includeCollocationBootstrap } = options;
+  const {
+    trackingOwner,
+    includeCollocationBootstrap,
+    includeSentences = true,
+  } = options;
   const sourceType = inferReadingSourceType(articleId);
   let pendingAnchor =
     trackingOwner === "reading"
@@ -232,6 +245,7 @@ export async function loadArticleReaderDetail(
       return (await readingApi.getArticleDetail(articleId, {
         includeCollocationBootstrap,
         collocationAnchorIndex: anchorHint ?? undefined,
+        ...(includeSentences ? {} : { includeSentences: false }),
       })) as Record<string, any>;
     } finally {
       bundleRequestDurationMs += Date.now() - requestStartedAt;
@@ -316,6 +330,7 @@ export function useArticleReader(
   const trackingOwner = options.trackingOwner ?? "reading";
   const includeCollocationBootstrap =
     options.includeCollocationBootstrap ?? false;
+  const includeSentences = options.includeSentences ?? true;
   // 1. Fetch Article Data
   const query = useQuery({
     queryKey: [
@@ -323,11 +338,13 @@ export function useArticleReader(
       articleId,
       trackingOwner,
       includeCollocationBootstrap ? "collocation-bootstrap" : "baseline",
+      includeSentences ? "sentences" : "blocks-only",
     ],
     queryFn: () =>
       loadArticleReaderDetail(articleId, {
         trackingOwner,
         includeCollocationBootstrap,
+        includeSentences,
       }),
     enabled: !!articleId,
     retry: shouldRetryArticleReaderRequest,

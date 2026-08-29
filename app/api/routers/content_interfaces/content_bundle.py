@@ -21,6 +21,7 @@ from app.services.content.subscription import source_subscription_service
 from app.services.content.core import (
     content_bundle_overlay_service,
     content_progress_service,
+    reading_bootstrap_service,
 )
 from app.services.content.core.content_service import content_service
 from app.services.content.index import content_index_query_service
@@ -1056,6 +1057,8 @@ async def get_article_content(
                 overlay_cached = {
                     "study_highlights": [],
                     "unclear_sentences": [],
+                    "lookup_count": 0,
+                    "lookup_count_capped": False,
                 }
 
         result["study_highlights"] = overlay_cached.get("study_highlights", [])
@@ -1079,6 +1082,27 @@ async def get_article_content(
             report_exception(
                 logger,
                 "content.reading_cursor_fetch.failed",
+                exc,
+                level=logging.WARNING,
+            )
+
+        try:
+            result["reader_bootstrap"] = (
+                reading_bootstrap_service.build_reader_bootstrap(
+                    payload=result,
+                    source_id=source_id,
+                    core_revision=active_artifact_key,
+                    study_revision=f"content:{content_ver}",
+                    lookup_count=int(overlay_cached.get("lookup_count") or 0),
+                    lookup_count_capped=bool(
+                        overlay_cached.get("lookup_count_capped", False)
+                    ),
+                )
+            )
+        except Exception as exc:
+            report_exception(
+                logger,
+                "content.reader_bootstrap.failed",
                 exc,
                 level=logging.WARNING,
             )

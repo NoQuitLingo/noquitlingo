@@ -19,6 +19,13 @@ type ReadingLookupPanelProps = {
   isMobileOpen: boolean;
   lookupItems: ReadingLookupItem[];
   orderedLookupItems: ReadingLookupItem[];
+  lookupCountHint?: number;
+  lookupCountCapped?: boolean;
+  isLoading?: boolean;
+  hasMore?: boolean;
+  loadFailed?: boolean;
+  onLoadMore?: () => void;
+  onRetry?: () => void;
   onCloseDesktop: () => void;
   onCloseMobile: () => void;
   onJumpToSentence: (sentenceIndex: number) => void;
@@ -32,6 +39,13 @@ export function ReadingLookupPanel({
   isMobileOpen,
   lookupItems,
   orderedLookupItems,
+  lookupCountHint = 0,
+  lookupCountCapped = false,
+  isLoading = false,
+  hasMore = false,
+  loadFailed = false,
+  onLoadMore,
+  onRetry,
   onCloseDesktop,
   onCloseMobile,
   onJumpToSentence,
@@ -39,6 +53,10 @@ export function ReadingLookupPanel({
   onOpenMobile,
   onRemoveLookupItem,
 }: ReadingLookupPanelProps) {
+  const lookupCount = Math.max(lookupItems.length, lookupCountHint);
+  const lookupCountLabel = lookupCountCapped
+    ? `${lookupCount}+`
+    : String(lookupCount);
   return (
     <>
       {!isDesktopOpen ? (
@@ -76,11 +94,13 @@ export function ReadingLookupPanel({
             </div>
             <section>
               <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-                Lookups ({lookupItems.length})
+                Lookups ({lookupCountLabel})
               </div>
-              {lookupItems.length === 0 ? (
+              {!isLoading && lookupItems.length === 0 ? (
                 <div className="text-xs text-text-muted">
-                  {EMPTY_LOOKUP_MESSAGE}
+                  {loadFailed
+                    ? "Could not load lookup history right now."
+                    : EMPTY_LOOKUP_MESSAGE}
                 </div>
               ) : null}
               {orderedLookupItems.map((item) => (
@@ -92,6 +112,13 @@ export function ReadingLookupPanel({
                   onRemoveLookupItem={onRemoveLookupItem}
                 />
               ))}
+              <LookupLoadControl
+                isLoading={isLoading}
+                hasMore={hasMore}
+                loadFailed={loadFailed}
+                onLoadMore={onLoadMore}
+                onRetry={onRetry}
+              />
             </section>
           </div>
         </aside>
@@ -136,7 +163,7 @@ export function ReadingLookupPanel({
         </div>
         <div className="p-3 space-y-3 overflow-y-auto min-h-0 pb-5">
           <div className="text-xs text-text-muted">
-            Lookups: {lookupItems.length}
+            Lookups: {lookupCountLabel}
           </div>
           <div className="text-[11px] text-text-muted leading-relaxed">
             {LOOKUP_SCOPE_DESCRIPTION} Select an item to jump.
@@ -157,15 +184,63 @@ export function ReadingLookupPanel({
                 onRemoveLookupItem={onRemoveLookupItem}
               />
             ))}
-            {lookupItems.length === 0 ? (
+            {!isLoading && lookupItems.length === 0 ? (
               <div className="text-xs text-text-muted">
-                {EMPTY_LOOKUP_MESSAGE}
+                {loadFailed
+                  ? "Could not load lookup history right now."
+                  : EMPTY_LOOKUP_MESSAGE}
               </div>
             ) : null}
+            <LookupLoadControl
+              isLoading={isLoading}
+              hasMore={hasMore}
+              loadFailed={loadFailed}
+              onLoadMore={onLoadMore}
+              onRetry={onRetry}
+            />
           </section>
         </div>
       </aside>
     </>
+  );
+}
+
+function LookupLoadControl({
+  isLoading,
+  hasMore,
+  loadFailed,
+  onLoadMore,
+  onRetry,
+}: {
+  isLoading: boolean;
+  hasMore: boolean;
+  loadFailed: boolean;
+  onLoadMore?: () => void;
+  onRetry?: () => void;
+}) {
+  if (isLoading) {
+    return <div className="py-2 text-xs text-text-muted">Loading…</div>;
+  }
+  if (loadFailed) {
+    return (
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised"
+      >
+        Retry
+      </button>
+    );
+  }
+  if (!hasMore) return null;
+  return (
+    <button
+      type="button"
+      onClick={onLoadMore}
+      className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised"
+    >
+      Load more
+    </button>
   );
 }
 

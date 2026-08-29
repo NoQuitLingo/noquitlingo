@@ -9,6 +9,11 @@ from app.services.learning.lexical_item import canonicalize_unique_lexical_items
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
+from app.services.core.source_id import derive_epub_artifact_key
+from app.services.learning.vocabulary_usage_pipeline import (
+    apply_epub_artifact_source_filter,
+    source_ids_share_epub_artifact,
+)
 
 
 async def build_study_overlay_for_source(
@@ -38,18 +43,33 @@ async def build_study_overlay_for_source(
             target.add(identity.canonical_text)
 
     lookup_stmt = (
-        select(VocabLearningLog.word)
+        select(VocabLearningLog.word, VocabLearningLog.source_id)
         .where(VocabLearningLog.user_id == user_id)
-        .where(VocabLearningLog.source_id == source_id)
         .order_by(VocabLearningLog.last_looked_up_at.desc())
-        .limit(max_scan_rows)
     )
+    epub_artifact_key = derive_epub_artifact_key(source_id)
+    if epub_artifact_key is not None:
+        lookup_stmt = apply_epub_artifact_source_filter(
+            lookup_stmt,
+            VocabLearningLog.source_id,
+            source_id,
+        )
+    else:
+        lookup_stmt = lookup_stmt.where(VocabLearningLog.source_id == source_id)
+    lookup_stmt = lookup_stmt.limit(max_scan_rows)
     lookup_result = await db.execute(lookup_stmt)
+    lookup_rows = [
+        row
+        for row in lookup_result.fetchall()
+        if (
+            source_ids_share_epub_artifact(row[1], source_id)
+            if epub_artifact_key is not None
+            else row[1] == source_id
+        )
+    ]
     all_lookup_words = {
         identity.canonical_text
-        for identity in canonicalize_unique_lexical_items(
-            row[0] for row in lookup_result.fetchall()
-        )
+        for identity in canonicalize_unique_lexical_items(row[0] for row in lookup_rows)
     }
 
     unclear_stmt = (
@@ -95,6 +115,8 @@ async def build_study_overlay_for_source(
     return {
         "study_highlights": list(all_study_words),
         "unclear_sentences": unclear_sentences,
+        "lookup_count": len(all_lookup_words),
+        "lookup_count_capped": len(lookup_rows) >= max_scan_rows,
     }
 
 
