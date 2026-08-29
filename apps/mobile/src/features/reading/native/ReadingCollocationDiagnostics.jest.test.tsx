@@ -4,9 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ReadingCollocationDiagnostics } from "./ReadingCollocationDiagnostics";
 
 describe("ReadingCollocationDiagnostics", () => {
-  it("expands Preview evidence and saves the next-open mode", () => {
-    const onToggleNextOpen = jest.fn();
-
+  it("expands read-only Preview evidence", () => {
     render(
       <ReadingCollocationDiagnostics
         visible
@@ -32,7 +30,6 @@ describe("ReadingCollocationDiagnostics", () => {
           foregroundRequestCount: 1,
           publishWaveCount: 1,
         }}
-        onToggleNextOpen={onToggleNextOpen}
       />,
     );
 
@@ -43,10 +40,8 @@ describe("ReadingCollocationDiagnostics", () => {
     expect(screen.getByText("epub:book:1")).toBeTruthy();
     expect(screen.getByText("20/24")).toBeTruthy();
     expect(screen.getByText("286ms")).toBeTruthy();
-
-    fireEvent.press(
-      screen.getByLabelText("Use collocation bootstrap off next open"),
-    );
-    expect(onToggleNextOpen).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("reading-collocation-diagnostics-toggle"),
+    ).toBeNull();
   });
 });

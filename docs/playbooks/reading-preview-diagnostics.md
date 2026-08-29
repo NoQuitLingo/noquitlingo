@@ -8,6 +8,7 @@ This is a temporary, authenticated diagnostic channel for internal Preview APKs.
 - Production/store profiles do not set that flag.
 - The backend accepts uploads only while `READING_PREVIEW_DIAGNOSTICS_ENABLED=true`; keep the window bounded and turn it off after acceptance.
 - The client uploads hashed source identity, app/device/viewport metadata, allowlisted request route templates, timings, counters, restore phases, and content-free renderer layout deltas. Home-to-Reading opens also include approximate JS-runtime-to-navigation and navigation-to-session timings, without route parameters or source identifiers.
+- Collocation bootstrap is finalized ON for eligible normal EPUB Reading. The Preview panel observes this policy but no longer offers an OFF switch; Reading Review remains outside this bootstrap phase.
 - It never uploads article text, titles, lookup terms, sentences, request/response bodies, auth headers, tokens, device identifiers, or device names.
 - The backend schema rejects unknown string dimensions and paths containing query strings.
 

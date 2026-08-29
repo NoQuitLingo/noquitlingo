@@ -54,7 +54,6 @@ import ImageLightbox from "../../src/components/ImageLightbox";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
-import { mobileStorage } from "../../src/lib/mmkvStorage";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { TtsPlaybackSession } from "../../src/utils/ttsAudio";
@@ -92,8 +91,7 @@ import {
   getReadingArticleSentences,
   getReadingCollocationCacheScopeKey,
   isReadingCollocationBootstrapEligible,
-  READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY,
-  resolveReadingCollocationBootstrapEnabled,
+  shouldUseReadingCollocationBootstrap,
 } from "../../src/features/reading/collocationBootstrap";
 import {
   getReadingReviewHighlightNavigationTarget,
@@ -212,12 +210,6 @@ const READING_TOC_UNITS_PAGE_SIZE = 200;
 const READING_LOOKUP_LOG_PAGE_SIZE = 200;
 const READING_COLLOCATION_DIAGNOSTICS_ENABLED =
   process.env.EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS === "true";
-// Freeze the A/B choice for this JS process. Saving the opposite value below
-// cannot alter an already-running reader; a full app restart is intentional.
-const READING_COLLOCATION_BOOTSTRAP_PREVIEW_MODE =
-  READING_COLLOCATION_DIAGNOSTICS_ENABLED
-    ? mobileStorage.getItem(READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY)
-    : null;
 
 type PendingReaderCollocationWindow = {
   articleSourceId: string;
@@ -420,11 +412,9 @@ function ReadingScreen() {
   const readingCollocationBootstrapEligible =
     isReadingCollocationBootstrapEligible(id || "");
   const readingCollocationBootstrapEnabled =
-    readingCollocationBootstrapEligible &&
-    resolveReadingCollocationBootstrapEnabled({
+    shouldUseReadingCollocationBootstrap({
+      sourceId: id || "",
       isReviewMode: isContentReviewMode,
-      previewDiagnosticsEnabled: READING_COLLOCATION_DIAGNOSTICS_ENABLED,
-      storedPreviewMode: READING_COLLOCATION_BOOTSTRAP_PREVIEW_MODE,
     });
 
   // Hooks
@@ -3336,15 +3326,6 @@ function ReadingScreen() {
     recordArticleReviewInteraction();
   }, [recordArticleReviewInteraction, trackDictionaryInteraction]);
 
-  const handleToggleCollocationBootstrapNextOpen = useCallback(() => {
-    const nextMode = readingCollocationBootstrapEnabled ? "off" : "on";
-    mobileStorage.setItem(READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY, nextMode);
-    void showNativeAlert({
-      title: "Preview mode saved",
-      message: `Collocation bootstrap will be ${nextMode.toUpperCase()} after you completely close and reopen the app.`,
-    });
-  }, [readingCollocationBootstrapEnabled]);
-
   if (fallbackReason !== "ready") {
     return (
       <>
@@ -3606,7 +3587,6 @@ function ReadingScreen() {
         snapshot={article?.collocation_bootstrap}
         request={article?.readerDiagnostics}
         loader={collocationLoaderDiagnostics}
-        onToggleNextOpen={handleToggleCollocationBootstrapNextOpen}
       />
 
       <ReadingTocSheet

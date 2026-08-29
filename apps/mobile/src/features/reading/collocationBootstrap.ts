@@ -3,11 +3,6 @@ import type {
   InitialCollocationEntry,
 } from "@lumoralingo/shared";
 
-export type ReadingCollocationBootstrapMode = "on" | "off";
-
-export const READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY =
-  "lumoralingo:preview:reading-collocation-bootstrap:v1";
-
 type BootstrapEntry = NonNullable<
   NonNullable<ArticleDetail["collocation_bootstrap"]>["entries"]
 >[number];
@@ -57,6 +52,16 @@ export function isReadingCollocationBootstrapEligible(
   return sourceType === "epub";
 }
 
+export function shouldUseReadingCollocationBootstrap({
+  sourceId,
+  isReviewMode,
+}: {
+  sourceId: string;
+  isReviewMode: boolean;
+}): boolean {
+  return !isReviewMode && isReadingCollocationBootstrapEligible(sourceId);
+}
+
 export function buildInitialReadingCollocationEntries(
   article: ArticleDetail | null | undefined,
   sentences = getReadingArticleSentences(article),
@@ -90,18 +95,4 @@ export function getReadingCollocationCacheScopeKey(
   const sourceId = String(article.source_id || article.id || "").trim();
   if (!sourceId) return "";
   return `${sourceId}:${bootstrapEnabled ? "bootstrap" : "baseline"}`;
-}
-
-export function resolveReadingCollocationBootstrapEnabled({
-  isReviewMode,
-  previewDiagnosticsEnabled,
-  storedPreviewMode,
-}: {
-  isReviewMode: boolean;
-  previewDiagnosticsEnabled: boolean;
-  storedPreviewMode: string | null;
-}): boolean {
-  if (isReviewMode) return false;
-  if (!previewDiagnosticsEnabled) return true;
-  return storedPreviewMode !== "off";
 }

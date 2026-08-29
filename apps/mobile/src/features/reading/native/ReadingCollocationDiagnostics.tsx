@@ -70,7 +70,6 @@ export function ReadingCollocationDiagnostics({
   snapshot,
   request,
   loader,
-  onToggleNextOpen,
 }: {
   visible: boolean;
   sourceId: string;
@@ -78,7 +77,6 @@ export function ReadingCollocationDiagnostics({
   snapshot?: CollocationBootstrapSnapshot;
   request?: ArticleReaderDiagnostics;
   loader: CollocationLoaderDiagnostics;
-  onToggleNextOpen: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (!visible) return null;
@@ -130,18 +128,6 @@ export function ReadingCollocationDiagnostics({
           <Text style={styles.value}>{row.value}</Text>
         </View>
       ))}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Use collocation bootstrap ${bootstrapEnabled ? "off" : "on"} next open`}
-        testID="reading-collocation-diagnostics-toggle"
-        onPress={onToggleNextOpen}
-        style={styles.toggle}
-      >
-        <Text style={styles.toggleText}>
-          下次启动改为 {bootstrapEnabled ? "OFF" : "ON"}
-        </Text>
-      </Pressable>
-      <Text style={styles.hint}>切换后完全关闭 App，再重新打开文章</Text>
     </View>
   );
 }
@@ -211,25 +197,5 @@ const styles = StyleSheet.create({
     color: rgbaToken(colorTokens.overlay.whiteRgb, 0.96),
     fontSize: 10,
     fontWeight: "700",
-  },
-  toggle: {
-    alignItems: "center",
-    marginTop: 7,
-    borderRadius: 8,
-    borderCurve: "continuous",
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.9),
-  },
-  toggleText: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.98),
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  hint: {
-    marginTop: 5,
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.75),
-    fontSize: 9,
-    textAlign: "center",
   },
 });

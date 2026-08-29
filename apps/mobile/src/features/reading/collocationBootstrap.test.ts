@@ -5,7 +5,7 @@ import {
   getReadingArticleSentences,
   getReadingCollocationCacheScopeKey,
   isReadingCollocationBootstrapEligible,
-  resolveReadingCollocationBootstrapEnabled,
+  shouldUseReadingCollocationBootstrap,
 } from "./collocationBootstrap";
 
 const article = {
@@ -96,7 +96,7 @@ describe("reading collocation bootstrap", () => {
     expect(buildInitialReadingCollocationEntries(invalid)).toEqual([]);
   });
 
-  it("scopes cache state by source and preview mode", () => {
+  it("scopes cache state by source and bootstrap policy", () => {
     expect(getReadingCollocationCacheScopeKey(article, true)).toBe(
       "epub:book:1:bootstrap",
     );
@@ -106,35 +106,38 @@ describe("reading collocation bootstrap", () => {
     expect(getReadingCollocationCacheScopeKey(null, true)).toBe("");
   });
 
-  it("enables normal reading by default and keeps review out of phase one", () => {
-    expect(
-      resolveReadingCollocationBootstrapEnabled({
-        isReviewMode: false,
-        previewDiagnosticsEnabled: false,
-        storedPreviewMode: "off",
-      }),
-    ).toBe(true);
-    expect(
-      resolveReadingCollocationBootstrapEnabled({
-        isReviewMode: false,
-        previewDiagnosticsEnabled: true,
-        storedPreviewMode: "off",
-      }),
-    ).toBe(false);
-    expect(
-      resolveReadingCollocationBootstrapEnabled({
-        isReviewMode: true,
-        previewDiagnosticsEnabled: true,
-        storedPreviewMode: "on",
-      }),
-    ).toBe(false);
-  });
-
   it("limits phase-one bootstrap to EPUB and legacy EPUB ids", () => {
     expect(isReadingCollocationBootstrapEligible("epub:book:1")).toBe(true);
     expect(isReadingCollocationBootstrapEligible("legacy-book-id")).toBe(true);
     expect(isReadingCollocationBootstrapEligible("plain_text:note:1")).toBe(
       false,
     );
+  });
+
+  it("keeps bootstrap on for eligible normal reading and out of review", () => {
+    expect(
+      shouldUseReadingCollocationBootstrap({
+        sourceId: "epub:book:1",
+        isReviewMode: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldUseReadingCollocationBootstrap({
+        sourceId: "legacy-book-id",
+        isReviewMode: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldUseReadingCollocationBootstrap({
+        sourceId: "epub:book:1",
+        isReviewMode: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldUseReadingCollocationBootstrap({
+        sourceId: "plain_text:note:1",
+        isReviewMode: false,
+      }),
+    ).toBe(false);
   });
 });
