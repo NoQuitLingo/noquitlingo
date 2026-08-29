@@ -137,7 +137,10 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
 async def test_collocation_prefetch_and_batch(monkeypatch):
     async def _detect(sentence, _session_factory=None):
         if "bad" in sentence:
-            raise router.CollocationGenerationError("failed")
+            raise router.CollocationGenerationError(
+                "failed",
+                reason="single_token_output",
+            )
         return [
             {
                 "text": "kick off",
@@ -182,14 +185,15 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_task", original_create_task)
 
-    with pytest.raises(router.ApplicationError) as exc:
-        await router.detect_collocations_batch(
-            router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
-        )
-    assert exc.value.status_code == 503
-    assert exc.value.code == "COLLOCATION_PROVIDER_UNAVAILABLE"
-    assert exc.value.diagnostic_fields["batch_size"] == 2
-    assert exc.value.headers == {"Retry-After": "5"}
+    batch = await router.detect_collocations_batch(
+        router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
+    )
+
+    assert [item.text for item in batch.results["ok one"]] == ["kick off"]
+    assert "bad one" not in batch.results
+    assert batch.failures["bad one"].code == "COLLOCATION_PROVIDER_OUTPUT_INVALID"
+    assert batch.failures["bad one"].retryable is True
+    assert batch.failures["bad one"].retry_after_seconds == 5
 
 
 @pytest.mark.asyncio

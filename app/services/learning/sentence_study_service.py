@@ -44,13 +44,14 @@ from app.services.learning import sentence_study_diagnosis as diagnosis_ops
 logger = logging.getLogger(__name__)
 
 COLLOCATION_CACHE_SCHEMA_VERSION = 2
-COLLOCATION_PROMPT_VERSION = 4
+COLLOCATION_PROMPT_VERSION = 5
 
 
 class CollocationFailureReason(StrEnum):
     GENERATION_FAILED = "generation_failed"
     EMPTY_OUTPUT = "empty_output"
     MALFORMED_OUTPUT = "malformed_output"
+    SINGLE_TOKEN_OUTPUT = "single_token_output"
     UNMATCHED_OUTPUT = "unmatched_output"
     TIMEOUT = "timeout"
     RATE_LIMITED = "rate_limited"
@@ -64,6 +65,7 @@ class CollocationFailureReason(StrEnum):
         return self in {
             CollocationFailureReason.EMPTY_OUTPUT,
             CollocationFailureReason.MALFORMED_OUTPUT,
+            CollocationFailureReason.SINGLE_TOKEN_OUTPUT,
             CollocationFailureReason.UNMATCHED_OUTPUT,
         }
 
@@ -1759,9 +1761,6 @@ class SentenceStudyService:
         prompt = COLLOCATION_PROMPT.format(
             sentence=english_sentence, word_list=word_list_str
         )
-        retry_prompt = COLLOCATION_RETRY_PROMPT.format(
-            sentence=english_sentence, word_list=word_list_str
-        )
         attempts = 0
         provider = str(getattr(self.llm, "provider", "unknown"))
         model = str(getattr(self.llm, "model_name", "unknown"))
@@ -1824,10 +1823,44 @@ class SentenceStudyService:
                 if collocations is None:
                     failure_reason = "malformed_output"
                 elif collocations and not normalized:
-                    failure_reason = "unmatched_output"
+
+                    def has_single_token_text(item: Any) -> bool:
+                        if not isinstance(item, dict):
+                            return False
+                        normalized_tokens = [
+                            self._normalize_word_token(word)
+                            for word in self._tokenize_sentence_words(
+                                str(item.get("text") or "")
+                            )
+                        ]
+                        return sum(bool(token) for token in normalized_tokens) == 1
+
+                    failure_reason = (
+                        CollocationFailureReason.SINGLE_TOKEN_OUTPUT.value
+                        if all(has_single_token_text(item) for item in collocations)
+                        else CollocationFailureReason.UNMATCHED_OUTPUT.value
+                    )
                 else:
                     failure_reason = None
                 return collocations, normalized, failure_reason
+
+            def _repair_instruction(failure_reason: str | None) -> str:
+                if failure_reason == CollocationFailureReason.SINGLE_TOKEN_OUTPUT.value:
+                    return (
+                        "The previous output was rejected because text contained a "
+                        "single word. Every text value must contain at least two "
+                        "consecutive listed tokens. Return - if no such expression "
+                        "qualifies."
+                    )
+                if failure_reason == CollocationFailureReason.UNMATCHED_OUTPUT.value:
+                    return (
+                        "The previous output did not resolve to a valid exact phrase. "
+                        "Copy text exactly from consecutive listed tokens."
+                    )
+                return (
+                    "The previous output did not follow the required compact format. "
+                    "Return only valid collocation lines or -."
+                )
 
             def _response_fields(
                 prefix: str,
@@ -1850,6 +1883,11 @@ class SentenceStudyService:
             final_response = initial_response
             final_reason = initial_reason
             if should_retry:
+                retry_prompt = COLLOCATION_RETRY_PROMPT.format(
+                    sentence=english_sentence,
+                    word_list=word_list_str,
+                    repair_instruction=_repair_instruction(initial_reason),
+                )
                 final_response = await _request(retry_prompt, 96)
                 collocations, normalized, final_reason = _decode_and_normalize(
                     final_response.content

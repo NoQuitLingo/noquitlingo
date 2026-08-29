@@ -1,4 +1,5 @@
 import { apiGet, apiPost, authFetch } from "../auth";
+import type { components } from "../schema";
 
 export interface SentenceReviewEvidenceInput {
   source_id: string;
@@ -10,6 +11,11 @@ export interface SentenceReviewEvidenceInput {
 }
 
 export type CollocationRequestOptions = Pick<RequestInit, "signal">;
+
+export type CollocationBatchFailure =
+  components["schemas"]["CollocationBatchFailure"];
+export type CollocationBatchResponse =
+  components["schemas"]["DetectCollocationsBatchResponse"];
 
 export const sentenceStudyApi = {
   // Get books for sentence study
@@ -89,7 +95,7 @@ export const sentenceStudyApi = {
   async detectCollocationsBatch(
     sentences: string[],
     options?: CollocationRequestOptions,
-  ): Promise<{ results: Record<string, any[]> }> {
+  ): Promise<CollocationBatchResponse> {
     const data = {
       sentences,
     };

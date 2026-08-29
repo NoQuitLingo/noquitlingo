@@ -4400,6 +4400,24 @@ export interface components {
             episode_ids: number[];
         };
         /**
+         * CollocationBatchFailure
+         * @description Retryable failure for one sentence in a batch response.
+         */
+        CollocationBatchFailure: {
+            /** Code */
+            code: string;
+            /**
+             * Retryable
+             * @default true
+             */
+            retryable: boolean;
+            /**
+             * Retry After Seconds
+             * @default 5
+             */
+            retry_after_seconds: number;
+        };
+        /**
          * CollocationBootstrapCollocation
          * @description A normalized cached collocation included in a Reading bundle snapshot.
          */
@@ -5948,12 +5966,16 @@ export interface components {
         };
         /**
          * DetectCollocationsBatchResponse
-         * @description Response with collocations for multiple sentences.
+         * @description Partial-success response with collocations and per-sentence failures.
          */
         DetectCollocationsBatchResponse: {
             /** Results */
             results: {
                 [key: string]: components["schemas"]["CollocationItem"][];
+            };
+            /** Failures */
+            failures?: {
+                [key: string]: components["schemas"]["CollocationBatchFailure"];
             };
         };
         /**

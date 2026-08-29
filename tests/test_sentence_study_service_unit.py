@@ -691,6 +691,8 @@ def test_collocation_prompts_define_visibility_layer_contract():
     for prompt in (COLLOCATION_PROMPT, COLLOCATION_RETRY_PROMPT):
         lowered = prompt.lower()
         assert "exact contiguous" in lowered
+        assert "at least two listed tokens" in lowered
+        assert "never return a single word" in lowered
         assert '"doomed to never enjoy" -> "doomed to"' in lowered
         assert 'ordinary verb + "to" grammar' in lowered
 
@@ -1250,6 +1252,37 @@ async def test_collocation_generation_retries_malformed_or_unmatched_text():
     ]
     assert await service.generate_collocations("They end up at home.") == []
     assert completion.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_retries_single_word_with_specific_guidance():
+    service = ss_mod.SentenceStudyService()
+    sentence = (
+        "After a half-hour massage, my clothes, down to my underwear, are soaked."
+    )
+    completion = AsyncMock(
+        side_effect=[
+            _chat_response("soaked,soaked,1"),
+            _chat_response("soaked,soaked,3"),
+        ]
+    )
+    service.llm = SimpleNamespace(
+        provider="deepseek",
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    with pytest.raises(ss_mod.CollocationGenerationError) as exc:
+        await service.generate_collocations(sentence)
+
+    assert exc.value.reason == ss_mod.CollocationFailureReason.SINGLE_TOKEN_OUTPUT
+    assert exc.value.diagnostic_fields["initial_failure_reason"] == (
+        "single_token_output"
+    )
+    retry_prompt = completion.await_args_list[1].kwargs["messages"][0]["content"]
+    assert "previous output" in retry_prompt.casefold()
+    assert "single word" in retry_prompt.casefold()
+    assert "at least two" in retry_prompt.casefold()
 
 
 @pytest.mark.asyncio

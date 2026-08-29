@@ -178,10 +178,19 @@ class DetectCollocationsBatchRequest(BaseModel):
     sentences: List[str]  # Up to 10 sentences
 
 
+class CollocationBatchFailure(BaseModel):
+    """Retryable failure for one sentence in a batch response."""
+
+    code: str
+    retryable: bool = True
+    retry_after_seconds: int = Field(default=5, ge=0)
+
+
 class DetectCollocationsBatchResponse(BaseModel):
-    """Response with collocations for multiple sentences."""
+    """Partial-success response with collocations and per-sentence failures."""
 
     results: Dict[str, List[CollocationItem]]  # sentence -> collocations
+    failures: Dict[str, CollocationBatchFailure] = Field(default_factory=dict)
 
 
 # ============================================================

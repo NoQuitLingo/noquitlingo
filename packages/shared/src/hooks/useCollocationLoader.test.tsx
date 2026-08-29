@@ -559,6 +559,132 @@ describe("useCollocationLoader", () => {
     });
   });
 
+  it("caches only explicit partial results and continues with later chunks", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    let loader!: UseCollocationLoaderReturn;
+    const sentences = Array.from(
+      { length: 11 },
+      (_, index) => `Partial response sentence ${index}.`,
+    );
+    const failedSentence = sentences[4];
+    apiMocks.detectCollocationsBatch
+      .mockResolvedValueOnce({
+        results: Object.fromEntries(
+          sentences
+            .slice(0, 10)
+            .filter((sentence) => sentence !== failedSentence)
+            .map((sentence) => [sentence, []]),
+        ),
+        failures: {
+          [failedSentence]: {
+            code: "COLLOCATION_PROVIDER_OUTPUT_INVALID",
+            retryable: true,
+            retry_after_seconds: 5,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        results: { [sentences[10]]: [] },
+        failures: {},
+      })
+      .mockResolvedValueOnce({
+        results: { [failedSentence]: [] },
+        failures: {},
+      });
+
+    act(() => {
+      create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+
+    await act(async () => {
+      await loader.loadCollocations(sentences);
+    });
+
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+    expect(loader.isLoaded(sentences[0])).toBe(true);
+    expect(loader.isLoaded(failedSentence)).toBe(false);
+    expect(loader.getCollocations(failedSentence)).toBeUndefined();
+    expect(loader.isLoaded(sentences[10])).toBe(true);
+
+    await act(async () => {
+      await loader.loadCollocations([failedSentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+
+    now.mockReturnValue(6_001);
+    await act(async () => {
+      await loader.loadCollocations([failedSentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(3);
+    expect(loader.isLoaded(failedSentence)).toBe(true);
+    now.mockRestore();
+  });
+
+  it("isolates a legacy 503 sentence and continues with later chunks", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentences = Array.from(
+      { length: 11 },
+      (_, index) => `Legacy batch sentence ${index}.`,
+    );
+    const failedSentence = sentences[4];
+    const providerOutputError = Object.assign(new Error("invalid output"), {
+      status: 503,
+    });
+    apiMocks.detectCollocationsBatch.mockImplementation(
+      async (chunk: string[]) => {
+        if (chunk.includes(failedSentence)) {
+          throw providerOutputError;
+        }
+        return {
+          results: Object.fromEntries(chunk.map((sentence) => [sentence, []])),
+        };
+      },
+    );
+
+    act(() => {
+      create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+
+    await act(async () => {
+      await loader.loadCollocations(sentences);
+    });
+
+    expect(apiMocks.detectCollocationsBatch.mock.calls.length).toBeGreaterThan(
+      2,
+    );
+    sentences
+      .filter((sentence) => sentence !== failedSentence)
+      .forEach((sentence) => expect(loader.isLoaded(sentence)).toBe(true));
+    expect(loader.isLoaded(failedSentence)).toBe(false);
+    expect(loader.getCollocations(failedSentence)).toBeUndefined();
+  });
+
+  it("bounds legacy 503 split attempts across the whole foreground load", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentences = Array.from(
+      { length: 21 },
+      (_, index) => `Unavailable provider sentence ${index}.`,
+    );
+    apiMocks.detectCollocationsBatch.mockRejectedValue(
+      Object.assign(new Error("provider unavailable"), { status: 503 }),
+    );
+
+    act(() => {
+      create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+
+    await act(async () => {
+      await loader.loadCollocations(sentences);
+    });
+
+    // Three root chunks still run; recursive compatibility probes share eight
+    // additional calls instead of multiplying the outage per chunk.
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(11);
+    sentences.forEach((sentence) =>
+      expect(loader.isLoaded(sentence)).toBe(false),
+    );
+  });
+
   it("retries 429 responses only within the bounded Retry-After policy", async () => {
     vi.useFakeTimers();
     const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.5);

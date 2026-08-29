@@ -178,6 +178,7 @@ SELECTION TARGET
 
 SPAN AND HEADWORD
 - text must be an exact contiguous surface span copied from consecutive listed tokens, with no ellipses, substitutions, or lemmatization.
+- text must contain at least two listed tokens. Never return a single word as text; use - when no multi-word expression qualifies.
 - A span must stand alone as a complete recognizable expression, not a dangling or context-only beginning of a longer construction.
 - Prefer the shortest stable reusable span. Keep a required particle or trailing preposition before a variable complement; omit a variable contextual object after the stable expression.
 - Never end at "to not/never/only/always/just/really/actually/simply/still/also/even/ever/fully/completely".
@@ -240,6 +241,9 @@ Sentence: "{sentence}"
 Word list:
 {word_list}
 
+REPAIR REQUIRED
+{repair_instruction}
+
 Only use English candidate tokens listed above. Missing indices are non-English
 or skipped tokens; do not include or bridge across them.
 
@@ -247,6 +251,7 @@ Rules:
 - include reusable collocations, phrasal verbs, fixed expressions, and idioms
 - exclude non-English/CJK tokens and spans crossing missing indices
 - exclude trivial fragments and ordinary literal grammatical phrases
+- text must contain at least two listed tokens; never return a single word as text
 - text must be copied from consecutive original positions with no missing index; use an exact contiguous surface span with no ellipses, placeholders, or lemmatized substitutions
 - return only complete reusable expressions, never a prefix ending in "to not/never/only/always/just/really/actually/simply/still/also/even/ever/fully/completely"
 - for an established open adjective/participle + "to" frame, return the stable frame: "doomed to never enjoy" -> "doomed to" with key_word "doomed"

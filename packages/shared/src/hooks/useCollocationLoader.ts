@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { sentenceStudyApi } from "@lumoralingo/api";
+import {
+  sentenceStudyApi,
+  type CollocationBatchFailure,
+  type CollocationBatchResponse,
+} from "@lumoralingo/api";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
@@ -7,6 +11,10 @@ const FOREGROUND_BATCH_LIMIT = 10;
 const MAX_OVERLOAD_RETRIES = 2;
 const DEFAULT_RETRY_AFTER_MS = 1_000;
 const MAX_RETRY_AFTER_MS = 5_000;
+const DEFAULT_FAILURE_RETRY_AFTER_MS = 5_000;
+const MAX_FAILURE_RETRY_AFTER_MS = 60_000;
+// Root chunks always get one attempt; recursive legacy-503 probes share this budget.
+const MAX_LEGACY_SPLIT_REQUESTS = 8;
 
 interface ForegroundRequest {
   controller: AbortController;
@@ -50,6 +58,7 @@ export interface CollocationLoaderDiagnostics {
 interface CollocationScopeState {
   key: string;
   cache: Map<string, Collocation[]>;
+  retryAt: Map<string, number>;
   pending: Set<string>;
   prefetched: Set<string>;
   sentenceVersions: Map<string, number>;
@@ -151,6 +160,7 @@ function createCollocationScopeState(
   return {
     key,
     cache,
+    retryAt: new Map(),
     pending: new Set(),
     prefetched: new Set(),
     sentenceVersions: new Map(),
@@ -232,6 +242,16 @@ function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
     };
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function getFailureRetryAfterMs(
+  failure: CollocationBatchFailure | undefined,
+): number {
+  const seconds = failure?.retry_after_seconds;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+    return DEFAULT_FAILURE_RETRY_AFTER_MS;
+  }
+  return Math.min(MAX_FAILURE_RETRY_AFTER_MS, Math.round(seconds * 1_000));
 }
 
 /**
@@ -426,6 +446,11 @@ export function useCollocationLoader(
         if (!sentence?.trim()) return false;
         const hash = hashSentence(sentence);
         if (seen.has(hash) || scope.cache.has(hash)) return false;
+        const retryAt = scope.retryAt.get(hash);
+        if (retryAt !== undefined) {
+          if (retryAt > Date.now()) return false;
+          scope.retryAt.delete(hash);
+        }
         seen.add(hash);
         return true;
       });
@@ -455,108 +480,168 @@ export function useCollocationLoader(
       const controller = new AbortController();
 
       const run = async () => {
+        const legacySplitState = {
+          remaining: MAX_LEGACY_SPLIT_REQUESTS,
+          failedSentenceCount: 0,
+        };
+        const ensureActive = () => {
+          if (
+            controller.signal.aborted ||
+            foregroundGenerationRef.current !== generation
+          ) {
+            throw createAbortError();
+          }
+        };
+
+        const markForRetry = (chunk: string[], retryAfterMs: number) => {
+          const retryAt = Date.now() + retryAfterMs;
+          chunk.forEach((sentence) => {
+            scope.retryAt.set(hashSentence(sentence), retryAt);
+          });
+        };
+
+        const requestChunk = async (
+          chunk: string[],
+        ): Promise<CollocationBatchResponse> => {
+          let batchResult: CollocationBatchResponse | undefined;
+          for (let attempt = 0; attempt <= MAX_OVERLOAD_RETRIES; attempt += 1) {
+            try {
+              scope.diagnostics.foregroundRequestCount += 1;
+              publishDiagnosticsUpdate();
+              batchResult = await sentenceStudyApi.detectCollocationsBatch(
+                chunk,
+                { signal: controller.signal },
+              );
+              break;
+            } catch (error) {
+              ensureActive();
+              if (isAbortError(error)) throw createAbortError();
+              if (
+                getErrorStatus(error) !== 429 ||
+                attempt >= MAX_OVERLOAD_RETRIES
+              ) {
+                throw error;
+              }
+              await waitForRetry(getRetryAfterMs(error), controller.signal);
+            }
+          }
+          ensureActive();
+          if (!batchResult)
+            throw new Error("Collocation batch returned no result");
+          return batchResult;
+        };
+
+        const publishBatchResult = async (
+          chunk: string[],
+          batchResult: CollocationBatchResponse,
+        ) => {
+          const results = batchResult.results || {};
+          const failures = batchResult.failures || {};
+          const publishItems = chunk.flatMap((sentence) => {
+            if (!Object.prototype.hasOwnProperty.call(results, sentence)) {
+              const hash = hashSentence(sentence);
+              scope.retryAt.set(
+                hash,
+                Date.now() + getFailureRetryAfterMs(failures[sentence]),
+              );
+              return [];
+            }
+            return [
+              {
+                sentence,
+                collocations: results[sentence] as Collocation[],
+              },
+            ];
+          });
+          const normalizedPublishBatchSize =
+            normalizePublishBatchSize(publishBatchSize);
+
+          for (
+            let publishIndex = 0;
+            publishIndex < publishItems.length;
+            publishIndex += normalizedPublishBatchSize
+          ) {
+            ensureActive();
+            const publishBatch = publishItems.slice(
+              publishIndex,
+              publishIndex + normalizedPublishBatchSize,
+            );
+            publishBatch.forEach(({ sentence, collocations }) => {
+              const hash = hashSentence(sentence);
+              scope.cache.set(hash, collocations);
+              scope.retryAt.delete(hash);
+              scope.pending.delete(hash);
+            });
+
+            publishSentenceUpdates(
+              publishBatch.map(({ sentence }) => hashSentence(sentence)),
+            );
+            scope.diagnostics.publishWaveCount += 1;
+            publishDiagnosticsUpdate();
+
+            if (publishCacheVersion && mountedRef.current) {
+              setVersion((current) => current + 1);
+            }
+
+            if (
+              publishIndex + normalizedPublishBatchSize <
+              publishItems.length
+            ) {
+              await waitForNextFrame();
+            }
+          }
+        };
+
+        const loadChunk = async (
+          chunk: string[],
+          isRootChunk = false,
+        ): Promise<void> => {
+          ensureActive();
+          if (!isRootChunk) {
+            if (legacySplitState.remaining <= 0) {
+              markForRetry(chunk, DEFAULT_FAILURE_RETRY_AFTER_MS);
+              legacySplitState.failedSentenceCount += chunk.length;
+              return;
+            }
+            legacySplitState.remaining -= 1;
+          }
+
+          try {
+            const batchResult = await requestChunk(chunk);
+            await publishBatchResult(chunk, batchResult);
+          } catch (error) {
+            ensureActive();
+            if (isAbortError(error)) throw createAbortError();
+            if (getErrorStatus(error) !== 503) throw error;
+
+            if (chunk.length > 1 && legacySplitState.remaining >= 2) {
+              const midpoint = Math.floor(chunk.length / 2);
+              await loadChunk(chunk.slice(0, midpoint));
+              await loadChunk(chunk.slice(midpoint));
+              return;
+            }
+
+            markForRetry(chunk, getRetryAfterMs(error));
+            legacySplitState.failedSentenceCount += chunk.length;
+          }
+        };
+
         try {
           for (
             let index = 0;
             index < toLoad.length;
             index += FOREGROUND_BATCH_LIMIT
           ) {
-            if (
-              controller.signal.aborted ||
-              foregroundGenerationRef.current !== generation
-            ) {
-              throw createAbortError();
-            }
-
+            ensureActive();
             const chunk = toLoad.slice(index, index + FOREGROUND_BATCH_LIMIT);
-            let batchResult:
-              { results?: Record<string, unknown[]> } | undefined;
-
-            for (
-              let attempt = 0;
-              attempt <= MAX_OVERLOAD_RETRIES;
-              attempt += 1
-            ) {
-              try {
-                scope.diagnostics.foregroundRequestCount += 1;
-                publishDiagnosticsUpdate();
-                batchResult = await sentenceStudyApi.detectCollocationsBatch(
-                  chunk,
-                  { signal: controller.signal },
-                );
-                break;
-              } catch (error) {
-                if (
-                  controller.signal.aborted ||
-                  foregroundGenerationRef.current !== generation ||
-                  isAbortError(error)
-                ) {
-                  throw createAbortError();
-                }
-                if (
-                  getErrorStatus(error) !== 429 ||
-                  attempt >= MAX_OVERLOAD_RETRIES
-                ) {
-                  throw error;
-                }
-                await waitForRetry(getRetryAfterMs(error), controller.signal);
-              }
-            }
-
-            if (
-              !batchResult ||
-              controller.signal.aborted ||
-              foregroundGenerationRef.current !== generation
-            ) {
-              throw createAbortError();
-            }
-
-            const results = batchResult.results || {};
-            const publishItems = chunk.map((sentence) => ({
-              sentence,
-              collocations: (results[sentence] || []) as Collocation[],
-            }));
-            const normalizedPublishBatchSize =
-              normalizePublishBatchSize(publishBatchSize);
-
-            for (
-              let publishIndex = 0;
-              publishIndex < publishItems.length;
-              publishIndex += normalizedPublishBatchSize
-            ) {
-              if (
-                controller.signal.aborted ||
-                foregroundGenerationRef.current !== generation
-              ) {
-                throw createAbortError();
-              }
-
-              const publishBatch = publishItems.slice(
-                publishIndex,
-                publishIndex + normalizedPublishBatchSize,
+            const failuresBefore = legacySplitState.failedSentenceCount;
+            await loadChunk(chunk, true);
+            const failedSentenceCount =
+              legacySplitState.failedSentenceCount - failuresBefore;
+            if (failedSentenceCount > 0) {
+              console.error(
+                `[useCollocationLoader] Collocation provider failed for ${failedSentenceCount} isolated sentence(s) status=503`,
               );
-              publishBatch.forEach(({ sentence, collocations }) => {
-                const hash = hashSentence(sentence);
-                scope.cache.set(hash, collocations);
-                scope.pending.delete(hash);
-              });
-
-              publishSentenceUpdates(
-                publishBatch.map(({ sentence }) => hashSentence(sentence)),
-              );
-              scope.diagnostics.publishWaveCount += 1;
-              publishDiagnosticsUpdate();
-
-              if (publishCacheVersion && mountedRef.current) {
-                setVersion((current) => current + 1);
-              }
-
-              if (
-                publishIndex + normalizedPublishBatchSize <
-                publishItems.length
-              ) {
-                await waitForNextFrame();
-              }
             }
           }
         } catch (error) {
