@@ -1,5 +1,5 @@
 export interface SentenceStudyCapabilities {
-  supports_sentence_study?: boolean;
+  supports_sentence_study?: boolean | null;
 }
 
 export interface SentenceStudyArticleLike {
@@ -16,8 +16,8 @@ export interface SentenceStudyArticleLike {
 }
 
 export interface SentenceStudyBlockLike {
-  type?: string;
-  sentences?: string[];
+  type?: string | null;
+  sentences?: string[] | null;
 }
 
 export interface SentenceStudyBundleLike {

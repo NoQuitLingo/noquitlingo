@@ -54,6 +54,7 @@ import ImageLightbox from "../../src/components/ImageLightbox";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+import { mobileStorage } from "../../src/lib/mmkvStorage";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { TtsPlaybackSession } from "../../src/utils/ttsAudio";
@@ -86,6 +87,14 @@ import {
   reviewSignalsToLookupItems,
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
+import {
+  buildInitialReadingCollocationEntries,
+  getReadingArticleSentences,
+  getReadingCollocationCacheScopeKey,
+  isReadingCollocationBootstrapEligible,
+  READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY,
+  resolveReadingCollocationBootstrapEnabled,
+} from "../../src/features/reading/collocationBootstrap";
 import {
   getReadingReviewHighlightNavigationTarget,
   getReadingReviewHighlightSentenceIndexes,
@@ -158,6 +167,7 @@ import { getMobileReaderChromeState } from "../../src/features/reading/native/re
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
 import { ReadingReviewHighlightNavigation } from "../../src/features/reading/native/ReadingReviewHighlightNavigation";
+import { ReadingCollocationDiagnostics } from "../../src/features/reading/native/ReadingCollocationDiagnostics";
 import {
   ReadingTocSheet,
   type ReadingTocProgress,
@@ -191,6 +201,14 @@ const NEAR_ANCHOR_COLLOCATION_BEFORE = 2;
 const NEAR_ANCHOR_COLLOCATION_AFTER = 8;
 const READER_COLLOCATION_WINDOW_FLUSH_DELAY_MS = 180;
 const READING_TOC_UNITS_LIMIT = 500;
+const READING_COLLOCATION_DIAGNOSTICS_ENABLED =
+  process.env.EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS === "true";
+// Freeze the A/B choice for this JS process. Saving the opposite value below
+// cannot alter an already-running reader; a full app restart is intentional.
+const READING_COLLOCATION_BOOTSTRAP_PREVIEW_MODE =
+  READING_COLLOCATION_DIAGNOSTICS_ENABLED
+    ? mobileStorage.getItem(READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY)
+    : null;
 
 type PendingReaderCollocationWindow = {
   articleSourceId: string;
@@ -359,11 +377,44 @@ function ReadingScreen() {
     trackScreenView("reading_detail", { content_id: id });
   }, [id]);
 
+  const readingCollocationBootstrapEligible =
+    isReadingCollocationBootstrapEligible(id || "");
+  const readingCollocationBootstrapEnabled =
+    readingCollocationBootstrapEligible &&
+    resolveReadingCollocationBootstrapEnabled({
+      isReviewMode: isContentReviewMode,
+      previewDiagnosticsEnabled: READING_COLLOCATION_DIAGNOSTICS_ENABLED,
+      storedPreviewMode: READING_COLLOCATION_BOOTSTRAP_PREVIEW_MODE,
+    });
+
   // Hooks
   const { article, isLoading, isFetching, error, errorCode, tracker, refetch } =
     useArticleReader(id, {
       trackingOwner: isContentReviewMode ? "review" : "reading",
+      includeCollocationBootstrap: readingCollocationBootstrapEnabled,
     });
+  const allSentences = useMemo(
+    () => getReadingArticleSentences(article),
+    [article],
+  );
+  const initialCollocationEntries = useMemo(
+    () => buildInitialReadingCollocationEntries(article, allSentences),
+    [allSentences, article],
+  );
+  const articleSourceId = useMemo(() => {
+    if (article?.source_id) {
+      return article.source_id;
+    }
+    return id || "";
+  }, [article?.source_id, id]);
+  const collocationCacheScopeKey = useMemo(
+    () =>
+      getReadingCollocationCacheScopeKey(
+        article,
+        readingCollocationBootstrapEnabled,
+      ),
+    [article, readingCollocationBootstrapEnabled],
+  );
   const {
     onPageView: trackPageView,
     onSentenceView: trackSentenceView,
@@ -384,14 +435,21 @@ function ReadingScreen() {
   );
   const highlightState = useEffectiveHighlightSets();
   const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
-  const { collocationStore, loadCollocations, prefetchCollocations } =
-    useCollocationLoader({
-      enabled: !!article,
-      prefetchAhead: 24,
-      publishBatchSize: 5,
-      publishCacheVersion: false,
-      publishLoading: false,
-    });
+  const {
+    collocationStore,
+    loadCollocations,
+    prefetchCollocations,
+    diagnostics: collocationLoaderDiagnostics,
+  } = useCollocationLoader({
+    enabled: !!article,
+    prefetchAhead: 24,
+    publishBatchSize: 5,
+    publishCacheVersion: false,
+    publishLoading: false,
+    initialEntries: initialCollocationEntries,
+    cacheScopeKey: collocationCacheScopeKey,
+    publishDiagnostics: READING_COLLOCATION_DIAGNOSTICS_ENABLED,
+  });
   const readingSentenceStudySourceId = useMemo(
     () => resolveReadingSentenceStudySourceId(article, id),
     [article, id],
@@ -787,27 +845,6 @@ function ReadingScreen() {
     };
   }, [clearPendingReaderCollocationWindow]);
 
-  const allSentences = useMemo(() => {
-    if (!article?.blocks) return [] as string[];
-    const sentences: string[] = [];
-    article.blocks.forEach((block) => {
-      if (block.type === "paragraph" && Array.isArray(block.sentences)) {
-        block.sentences.forEach((sentence) => {
-          if (sentence && sentence.trim()) {
-            sentences.push(sentence);
-          }
-        });
-      }
-    });
-    return sentences;
-  }, [article?.blocks]);
-
-  const articleSourceId = useMemo(() => {
-    if (article?.source_id) {
-      return article.source_id;
-    }
-    return id || "";
-  }, [article?.source_id, id]);
   const lookupSourceTitle = useMemo(() => {
     const routeTitle = source_title?.trim();
     if (routeTitle) return routeTitle;
@@ -2848,6 +2885,15 @@ function ReadingScreen() {
     recordArticleReviewInteraction();
   }, [recordArticleReviewInteraction, trackDictionaryInteraction]);
 
+  const handleToggleCollocationBootstrapNextOpen = useCallback(() => {
+    const nextMode = readingCollocationBootstrapEnabled ? "off" : "on";
+    mobileStorage.setItem(READING_COLLOCATION_BOOTSTRAP_PREVIEW_KEY, nextMode);
+    void showNativeAlert({
+      title: "Preview mode saved",
+      message: `Collocation bootstrap will be ${nextMode.toUpperCase()} after you completely close and reopen the app.`,
+    });
+  }, [readingCollocationBootstrapEnabled]);
+
   if (fallbackReason !== "ready") {
     return (
       <>
@@ -3086,6 +3132,21 @@ function ReadingScreen() {
           </Text>
         </TouchableOpacity>
       ) : null}
+
+      <ReadingCollocationDiagnostics
+        visible={
+          READING_COLLOCATION_DIAGNOSTICS_ENABLED &&
+          readingCollocationBootstrapEligible &&
+          !isContentReviewMode &&
+          !isPageReader
+        }
+        sourceId={articleSourceId}
+        bootstrapEnabled={readingCollocationBootstrapEnabled}
+        snapshot={article?.collocation_bootstrap}
+        request={article?.readerDiagnostics}
+        loader={collocationLoaderDiagnostics}
+        onToggleNextOpen={handleToggleCollocationBootstrapNextOpen}
+      />
 
       <ReadingTocSheet
         visible={tocVisible}

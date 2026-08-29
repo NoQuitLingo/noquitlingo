@@ -16,6 +16,9 @@
     },
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS": "true"
+      },
       "android": {
         "buildType": "apk"
       }

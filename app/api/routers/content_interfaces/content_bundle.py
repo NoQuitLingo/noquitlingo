@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
-from app.models.content.content_schemas import SourceType
+from app.models.content.content_schemas import ContentBundleResponse, SourceType
 from app.services.content.subscription import source_subscription_service
 from app.services.content.core import (
     content_bundle_overlay_service,
@@ -55,6 +55,9 @@ from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     parse_epub_source_id,
     parse_source_id,
+)
+from app.services.learning.collocation_bootstrap_service import (
+    collocation_bootstrap_service,
 )
 
 router = APIRouter()
@@ -420,6 +423,46 @@ def _get_progress_total_from_bundle_payload(payload: dict) -> int:
     return max(int(sentence_count or 0), 0)
 
 
+def _get_sentence_texts_from_bundle_payload(payload: dict) -> list[str]:
+    flattened = payload.get("sentences")
+    if isinstance(flattened, list):
+        texts = [
+            str(sentence.get("text") or "").strip()
+            for sentence in flattened
+            if isinstance(sentence, dict) and str(sentence.get("text") or "").strip()
+        ]
+        if texts:
+            return texts
+
+    texts: list[str] = []
+    for block in payload.get("blocks", []) or []:
+        if not isinstance(block, dict) or block.get("type") != "paragraph":
+            continue
+        block_sentences = block.get("sentences")
+        if not isinstance(block_sentences, list):
+            continue
+        texts.extend(
+            normalized
+            for sentence in block_sentences
+            if (normalized := str(sentence or "").strip())
+        )
+    return texts
+
+
+def _supports_collocation_bootstrap(payload: dict) -> bool:
+    """Keep sentence decoration snapshots out of page/region reader bundles."""
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return True
+
+    progress_unit = str(metadata.get("progress_unit") or "").strip().lower()
+    content_profile = str(metadata.get("content_profile") or "").strip().lower()
+    return progress_unit not in {"page", "region"} and content_profile not in {
+        "image_pages",
+        "fixed_layout",
+    }
+
+
 async def _build_epub_core_bundle_payload(
     *,
     core_cache_key: str,
@@ -510,10 +553,16 @@ async def _trigger_epub_reindex(reason: str) -> None:
         )
 
 
-@router.get("/api/content/bundle")
+@router.get(
+    "/api/content/bundle",
+    response_model=ContentBundleResponse,
+    response_model_exclude_unset=True,
+)
 async def get_content_bundle(
     source_id: str,
     include_sentences: bool = True,
+    include_collocation_bootstrap: bool = False,
+    collocation_anchor_index: Optional[int] = None,
     include_text_layer: bool = False,
     text_layer_min_page: Optional[int] = None,
     text_layer_max_page: Optional[int] = None,
@@ -623,6 +672,8 @@ async def get_content_bundle(
     return await get_article_content(
         source_id=source_id,
         include_sentences=include_sentences,
+        include_collocation_bootstrap=include_collocation_bootstrap,
+        collocation_anchor_index=collocation_anchor_index,
         book_code=book_code,
         min_sequence=min_sequence,
         max_sequence=max_sequence,
@@ -859,6 +910,8 @@ async def head_content_asset(
 async def get_article_content(
     source_id: str,
     include_sentences: bool = True,
+    include_collocation_bootstrap: bool = False,
+    collocation_anchor_index: Optional[int] = None,
     book_code: Optional[str] = None,
     min_sequence: Optional[int] = None,
     max_sequence: Optional[int] = None,
@@ -1029,6 +1082,32 @@ async def get_article_content(
                 exc,
                 level=logging.WARNING,
             )
+
+        if include_collocation_bootstrap and _supports_collocation_bootstrap(result):
+            try:
+                metadata = (
+                    result.get("metadata")
+                    if isinstance(result.get("metadata"), dict)
+                    else {}
+                )
+                snapshot = await collocation_bootstrap_service.build_cached_snapshot(
+                    db=db,
+                    sentences=_get_sentence_texts_from_bundle_payload(result),
+                    anchor_hint=collocation_anchor_index,
+                    resume_anchor=metadata.get("resume_anchor"),
+                )
+                if snapshot is not None:
+                    result["collocation_bootstrap"] = snapshot.model_dump(
+                        mode="json",
+                        exclude_none=True,
+                    )
+            except Exception as exc:
+                report_exception(
+                    logger,
+                    "content.collocation_bootstrap_fetch.failed",
+                    exc,
+                    level=logging.WARNING,
+                )
 
         return result
 

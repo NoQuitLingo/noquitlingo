@@ -4365,6 +4365,61 @@ export interface components {
             episode_ids: number[];
         };
         /**
+         * CollocationBootstrapCollocation
+         * @description A normalized cached collocation included in a Reading bundle snapshot.
+         */
+        CollocationBootstrapCollocation: {
+            /** Text */
+            text: string;
+            /** Start Word Idx */
+            start_word_idx: number;
+            /** End Word Idx */
+            end_word_idx: number;
+            /** Reasoning */
+            reasoning?: string | null;
+            /** Key Word */
+            key_word?: string | null;
+            /**
+             * Difficulty
+             * @default 2
+             * @enum {integer}
+             */
+            difficulty: 1 | 2 | 3;
+            /** Confidence */
+            confidence?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CollocationBootstrapEntry */
+        CollocationBootstrapEntry: {
+            /** Sentence Index */
+            sentence_index: number;
+            /** Collocations */
+            collocations?: components["schemas"]["CollocationBootstrapCollocation"][];
+        };
+        /** CollocationBootstrapSnapshot */
+        CollocationBootstrapSnapshot: {
+            /** Anchor Index */
+            anchor_index: number;
+            /**
+             * Anchor Source
+             * @enum {string}
+             */
+            anchor_source: "client_hint" | "server_resume" | "start";
+            /** Start Index */
+            start_index: number;
+            /** End Index */
+            end_index: number;
+            /** Requested Sentence Count */
+            requested_sentence_count: number;
+            /** Cache Hit Count */
+            cache_hit_count: number;
+            /** Cache Miss Count */
+            cache_miss_count: number;
+            /** Entries */
+            entries?: components["schemas"]["CollocationBootstrapEntry"][];
+        };
+        /**
          * CollocationItem
          * @description A detected collocation/phrase.
          */
@@ -4651,6 +4706,62 @@ export interface components {
             start_offset?: number | null;
             /** End Offset */
             end_offset?: number | null;
+        };
+        /**
+         * ContentBundleResponse
+         * @description Extensible bundle envelope with typed per-request decorations.
+         */
+        ContentBundleResponse: {
+            /** Id */
+            id?: string | number | null;
+            /** Source Id */
+            source_id?: string | null;
+            /** Source Type */
+            source_type?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Full Text */
+            full_text?: string | null;
+            /** Sentence Count */
+            sentence_count?: number | null;
+            /** Sentences */
+            sentences?: (string | components["schemas"]["ContentBundleResponseSentence"])[] | null;
+            /** Blocks */
+            blocks?: components["schemas"]["ContentBundleResponseBlock"][] | null;
+            capabilities?: components["schemas"]["ContentBundleResponseCapabilities"] | null;
+            metadata?: components["schemas"]["ContentBundleResponseMetadata"] | null;
+            collocation_bootstrap?: components["schemas"]["CollocationBootstrapSnapshot"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ContentBundleResponseBlock */
+        ContentBundleResponseBlock: {
+            /** Type */
+            type?: string | null;
+            /** Sentences */
+            sentences?: string[] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ContentBundleResponseCapabilities */
+        ContentBundleResponseCapabilities: {
+            /** Supports Sentence Study */
+            supports_sentence_study?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ContentBundleResponseMetadata */
+        ContentBundleResponseMetadata: {
+            capabilities?: components["schemas"]["ContentBundleResponseCapabilities"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ContentBundleResponseSentence */
+        ContentBundleResponseSentence: {
+            /** Text */
+            text?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** ContentIndexRefreshResponse */
         ContentIndexRefreshResponse: {
@@ -10531,6 +10642,8 @@ export interface operations {
             query: {
                 source_id: string;
                 include_sentences?: boolean;
+                include_collocation_bootstrap?: boolean;
+                collocation_anchor_index?: number | null;
                 include_text_layer?: boolean;
                 text_layer_min_page?: number | null;
                 text_layer_max_page?: number | null;
@@ -10553,7 +10666,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ContentBundleResponse"];
                 };
             };
             /** @description Validation Error */

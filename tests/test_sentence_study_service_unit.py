@@ -415,6 +415,51 @@ async def test_collocation_cached_results_drop_dangling_to_modifier():
     assert db.commits == 1
 
 
+@pytest.mark.asyncio
+async def test_load_cached_collocations_batch_preserves_hit_empty_and_miss(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    generate_collocations = AsyncMock()
+    monkeypatch.setattr(service, "generate_collocations", generate_collocations)
+    memory_sentence = "We look forward to weekends."
+    empty_sentence = "This sentence has no cached phrase."
+    missing_sentence = "This sentence was never detected."
+    memory_key = service.get_collocation_cache_key(memory_sentence)
+    empty_key = service.get_collocation_cache_key(empty_sentence)
+    ss_mod._collocation_cache[memory_key] = [
+        {
+            "text": "look forward to",
+            "start_word_idx": 1,
+            "end_word_idx": 3,
+            "difficulty": 2,
+        }
+    ]
+    db = _FakeDB(
+        [
+            _ExecResult(
+                scalars_all=[
+                    SimpleNamespace(
+                        sentence_hash=empty_key,
+                        collocations=[],
+                    )
+                ]
+            )
+        ]
+    )
+
+    result = await service.load_cached_collocations_batch(
+        db,
+        [memory_sentence, empty_sentence, missing_sentence, empty_sentence],
+    )
+
+    assert result[0] and result[0][0]["text"] == "look forward to"
+    assert result[1] == []
+    assert result[2] is None
+    assert result[3] == []
+    assert db.commits == 0
+    assert db._results == []
+    generate_collocations.assert_not_awaited()
+
+
 def test_collocation_normalization_realigns_shifted_word_indices():
     service = ss_mod.SentenceStudyService()
     sentence = (

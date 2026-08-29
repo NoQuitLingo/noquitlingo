@@ -24,6 +24,7 @@ vi.mock("@lumoralingo/api", () => ({
 
 import {
   useCollocationLoader,
+  type InitialCollocationEntry,
   type UseCollocationLoaderReturn,
 } from "./useCollocationLoader";
 
@@ -51,15 +52,24 @@ function HookHarness({
   onValue,
   prefetchAhead = 5,
   publishCacheVersion,
+  initialEntries,
+  cacheScopeKey,
+  publishDiagnostics,
 }: {
   onValue: (value: UseCollocationLoaderReturn) => void;
   prefetchAhead?: number;
   publishCacheVersion?: boolean;
+  initialEntries?: readonly InitialCollocationEntry[];
+  cacheScopeKey?: string;
+  publishDiagnostics?: boolean;
 }) {
   const value = useCollocationLoader({
     enabled: true,
     prefetchAhead,
     publishCacheVersion,
+    initialEntries,
+    cacheScopeKey,
+    publishDiagnostics,
   });
   onValue(value);
   return null;
@@ -83,6 +93,182 @@ describe("useCollocationLoader", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("synchronously seeds cached and cached-empty entries when a scope appears", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const cachedSentence = "They carry out the plan.";
+    const emptySentence = "Nothing special happens here.";
+    let renderer!: ReturnType<typeof create>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness cacheScopeKey="" onValue={(value) => (loader = value)} />,
+      );
+    });
+    expect(loader.isLoaded(cachedSentence)).toBe(false);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="epub:book:1:bootstrap"
+          initialEntries={[
+            {
+              sentence: cachedSentence,
+              collocations: [
+                {
+                  text: "carry out",
+                  start_word_idx: 1,
+                  end_word_idx: 2,
+                },
+              ],
+            },
+            { sentence: emptySentence, collocations: [] },
+          ]}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    expect(loader.collocationStore.getCollocations(cachedSentence)).toEqual([
+      {
+        text: "carry out",
+        start_word_idx: 1,
+        end_word_idx: 2,
+      },
+    ]);
+    expect(loader.collocationStore.getCollocations(emptySentence)).toEqual([]);
+    expect(loader.diagnostics.initialEntryCount).toBe(2);
+
+    await act(async () => {
+      await loader.loadCollocations([cachedSentence, emptySentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).not.toHaveBeenCalled();
+  });
+
+  it("clears seeded and asynchronously loaded data when the cache scope changes", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const oldSentence = "Old source sentence.";
+    let renderer!: ReturnType<typeof create>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness
+          cacheScopeKey="source-a"
+          initialEntries={[{ sentence: oldSentence, collocations: [] }]}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    expect(loader.isLoaded(oldSentence)).toBe(true);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="source-b"
+          initialEntries={[]}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    expect(loader.isLoaded(oldSentence)).toBe(false);
+    expect(loader.diagnostics.initialEntryCount).toBe(0);
+  });
+
+  it("does not coalesce a new scope onto a stale same-sentence request", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentence = "The same sentence appears in both sources.";
+    const oldRequest = deferred<{ results: Record<string, unknown[]> }>();
+    const newRequest = deferred<{ results: Record<string, unknown[]> }>();
+    apiMocks.detectCollocationsBatch
+      .mockReturnValueOnce(oldRequest.promise)
+      .mockReturnValueOnce(newRequest.promise);
+    let renderer!: ReturnType<typeof create>;
+    let oldLoad!: Promise<void>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness
+          cacheScopeKey="source-a"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    act(() => {
+      oldLoad = loader.loadCollocations([sentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="source-b"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    const newLoad = loader.loadCollocations([sentence]);
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      oldRequest.resolve({
+        results: {
+          [sentence]: [
+            { text: "old phrase", start_word_idx: 0, end_word_idx: 1 },
+          ],
+        },
+      });
+      newRequest.resolve({
+        results: {
+          [sentence]: [
+            { text: "new phrase", start_word_idx: 1, end_word_idx: 2 },
+          ],
+        },
+      });
+      await Promise.all([oldLoad, newLoad]);
+    });
+
+    expect(loader.collocationStore.getCollocations(sentence)).toEqual([
+      { text: "new phrase", start_word_idx: 1, end_word_idx: 2 },
+    ]);
+  });
+
+  it("resets published loading state when the owner scope changes", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const request = deferred<{ results: Record<string, unknown[]> }>();
+    apiMocks.detectCollocationsBatch.mockReturnValueOnce(request.promise);
+    let renderer!: ReturnType<typeof create>;
+    let load!: Promise<void>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness
+          cacheScopeKey="source-a"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    act(() => {
+      load = loader.loadCollocations(["A pending sentence."]);
+    });
+    expect(loader.isLoading).toBe(true);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="source-b"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    expect(loader.isLoading).toBe(false);
+
+    await act(async () => {
+      request.resolve({ results: {} });
+      await load;
+    });
+    expect(loader.isLoading).toBe(false);
   });
 
   it("makes prefetch yield while a foreground load is active", () => {
@@ -232,6 +418,34 @@ describe("useCollocationLoader", () => {
     expect(loader.cacheVersion).toBe(initialCacheVersion);
 
     unsubscribe();
+  });
+
+  it("publishes Preview diagnostics for actual requests and cache waves", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentence = "They carry out the diagnostic plan.";
+    apiMocks.detectCollocationsBatch.mockResolvedValue({
+      results: { [sentence]: [] },
+    });
+
+    act(() => {
+      create(
+        <HookHarness
+          cacheScopeKey="diagnostic-source"
+          publishDiagnostics
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    await act(async () => {
+      await loader.loadCollocations([sentence]);
+    });
+
+    expect(loader.diagnostics).toEqual({
+      initialEntryCount: 0,
+      foregroundRequestCount: 1,
+      publishWaveCount: 1,
+    });
   });
 
   it("coalesces duplicate foreground demand into one request", async () => {

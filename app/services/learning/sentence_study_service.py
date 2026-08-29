@@ -10,7 +10,7 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Dict, List, Optional
@@ -1694,6 +1694,56 @@ class SentenceStudyService:
             await db.commit()
 
         return normalized
+
+    async def load_cached_collocations_batch(
+        self,
+        db: AsyncSession,
+        sentences: Sequence[str],
+    ) -> List[List[Dict[str, Any]] | None]:
+        """Read cached collocations for many sentences without generating them.
+
+        Results stay aligned with ``sentences``. ``None`` means cache miss while
+        ``[]`` is a cached empty result. Memory hits are reused first and every
+        remaining cache key is fetched in one database query.
+        """
+        results: List[List[Dict[str, Any]] | None] = [None] * len(sentences)
+        missing_positions_by_key: Dict[str, List[int]] = {}
+
+        for index, sentence in enumerate(sentences):
+            cached = self.get_collocations_from_memory(sentence)
+            if cached is not None:
+                results[index] = cached
+                continue
+            cache_key = self.get_collocation_cache_key(sentence)
+            missing_positions_by_key.setdefault(cache_key, []).append(index)
+
+        if not missing_positions_by_key:
+            return results
+
+        db_result = await db.execute(
+            select(SentenceCollocationCache).where(
+                SentenceCollocationCache.sentence_hash.in_(
+                    list(missing_positions_by_key)
+                )
+            )
+        )
+        rows_by_key = {row.sentence_hash: row for row in db_result.scalars().all()}
+
+        for cache_key, positions in missing_positions_by_key.items():
+            row = rows_by_key.get(cache_key)
+            if row is None:
+                continue
+            for index in positions:
+                sentence = sentences[index]
+                normalized = self._normalize_collocation_list(
+                    row.collocations,
+                    self._tokenize_sentence_words(sentence),
+                )
+                results[index] = normalized
+            # All positions for a cache key refer to the same sentence identity.
+            _collocation_cache[cache_key] = results[positions[0]] or []
+
+        return results
 
     async def generate_collocations(self, sentence: str) -> List[Dict[str, Any]]:
         """Call the provider without owning or receiving a database session."""

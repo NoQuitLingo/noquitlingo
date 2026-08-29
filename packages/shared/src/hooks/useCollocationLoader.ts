@@ -13,12 +13,14 @@ interface ForegroundRequest {
   generation: number;
   hashes: Set<string>;
   key: string;
+  pending: Set<string>;
   promise: Promise<void>;
 }
 
 interface PrefetchRequest {
   controller: AbortController;
   hashes: string[];
+  prefetched: Set<string>;
 }
 
 /**
@@ -32,6 +34,27 @@ export interface Collocation {
   key_word?: string;
   difficulty?: 1 | 2 | 3;
   confidence?: number;
+}
+
+export interface InitialCollocationEntry {
+  sentence: string;
+  collocations: Collocation[];
+}
+
+export interface CollocationLoaderDiagnostics {
+  initialEntryCount: number;
+  foregroundRequestCount: number;
+  publishWaveCount: number;
+}
+
+interface CollocationScopeState {
+  key: string;
+  cache: Map<string, Collocation[]>;
+  pending: Set<string>;
+  prefetched: Set<string>;
+  sentenceVersions: Map<string, number>;
+  listeners: Map<string, Set<() => void>>;
+  diagnostics: CollocationLoaderDiagnostics;
 }
 
 /**
@@ -48,6 +71,12 @@ export interface UseCollocationLoaderOptions {
   publishBatchSize?: number;
   /** Publish broad hook cache-version updates. Disable when using collocationStore subscriptions. */
   publishCacheVersion?: boolean;
+  /** Synchronously seed cache entries before render-sensitive readers mount. */
+  initialEntries?: readonly InitialCollocationEntry[];
+  /** Reset the cache when the owning content source or preview mode changes. */
+  cacheScopeKey?: string;
+  /** Publish lightweight counters for Preview diagnostics. */
+  publishDiagnostics?: boolean;
 }
 
 /**
@@ -77,6 +106,9 @@ export interface UseCollocationLoaderReturn {
 
   /** Store-style API for localized sentence subscriptions. */
   collocationStore: CollocationStore;
+
+  /** Preview-only request/publication counters. */
+  diagnostics: CollocationLoaderDiagnostics;
 }
 
 export interface CollocationStore {
@@ -98,6 +130,37 @@ function normalizePublishBatchSize(value: number | undefined): number {
     return 10;
   }
   return Math.max(1, Math.floor(value));
+}
+
+function buildInitialCache(
+  entries: readonly InitialCollocationEntry[] | undefined,
+): Map<string, Collocation[]> {
+  const cache = new Map<string, Collocation[]>();
+  entries?.forEach(({ sentence, collocations }) => {
+    if (!sentence?.trim()) return;
+    cache.set(hashSentence(sentence), collocations);
+  });
+  return cache;
+}
+
+function createCollocationScopeState(
+  key: string,
+  entries: readonly InitialCollocationEntry[] | undefined,
+): CollocationScopeState {
+  const cache = buildInitialCache(entries);
+  return {
+    key,
+    cache,
+    pending: new Set(),
+    prefetched: new Set(),
+    sentenceVersions: new Map(),
+    listeners: new Map(),
+    diagnostics: {
+      initialEntryCount: cache.size,
+      foregroundRequestCount: 0,
+      publishWaveCount: 0,
+    },
+  };
 }
 
 function waitForNextFrame(): Promise<void> {
@@ -207,32 +270,45 @@ export function useCollocationLoader(
     publishLoading = true,
     publishBatchSize,
     publishCacheVersion = true,
+    initialEntries,
+    cacheScopeKey = "",
+    publishDiagnostics = false,
   } = options;
 
-  // In-memory cache (persists across re-renders)
-  const cacheRef = useRef<Map<string, Collocation[]>>(new Map());
+  // Loading state is reset synchronously with an owner-scope replacement.
+  const [isLoading, setIsLoading] = useState(false);
+  const [committedScope, setCommittedScope] = useState(() =>
+    createCollocationScopeState(cacheScopeKey, initialEntries),
+  );
+  let scope = committedScope;
+  if (committedScope.key !== cacheScopeKey) {
+    // React discards this render and retries immediately with the new keyed
+    // state, so children never observe or mutate the previous committed store.
+    scope = createCollocationScopeState(cacheScopeKey, initialEntries);
+    setCommittedScope(scope);
+    if (isLoading) setIsLoading(false);
+  }
 
   // Track pending requests to avoid duplicates
-  const pendingRef = useRef<Set<string>>(new Set());
   const foregroundGenerationRef = useRef(0);
   const foregroundRequestRef = useRef<ForegroundRequest | null>(null);
   const mountedRef = useRef(true);
 
   // Track background prefetch requests separately. A prefetch request warms the
   // backend cache only, so it must not make foreground loads skip the sentence.
-  const prefetchedRef = useRef<Set<string>>(new Set());
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPrefetchSentencesRef = useRef<string[]>([]);
   const prefetchRequestRef = useRef<PrefetchRequest | null>(null);
 
-  // Loading state
-  const [isLoading, setIsLoading] = useState(false);
-
   // Force re-render when cache updates - this version is used to invalidate getCollocations
   const [version, setVersion] = useState(0);
+  const [, setDiagnosticsVersion] = useState(0);
 
-  const sentenceVersionsRef = useRef<Map<string, number>>(new Map());
-  const listenersRef = useRef<Map<string, Set<() => void>>>(new Map());
+  const publishDiagnosticsUpdate = useCallback(() => {
+    if (publishDiagnostics && mountedRef.current) {
+      setDiagnosticsVersion((current) => current + 1);
+    }
+  }, [publishDiagnostics]);
 
   /**
    * Get collocations for a sentence from cache
@@ -242,28 +318,31 @@ export function useCollocationLoader(
     (sentence: string): Collocation[] | undefined => {
       if (!enabled || !sentence) return undefined;
       const hash = hashSentence(sentence);
-      return cacheRef.current.get(hash);
+      return scope.cache.get(hash);
     },
-    [enabled, version], // version dependency ensures this updates when cache changes
+    [enabled, scope, version], // version dependency ensures this updates when cache changes
   );
 
   const getCollocationsStable = useCallback(
     (sentence: string): Collocation[] | undefined => {
       if (!enabled || !sentence) return undefined;
-      return cacheRef.current.get(hashSentence(sentence));
+      return scope.cache.get(hashSentence(sentence));
     },
-    [enabled],
+    [enabled, scope],
   );
 
-  const getSentencesSnapshot = useCallback((sentences: string[]): string => {
-    if (!sentences.length) return "";
-    return sentences
-      .map((sentence) => {
-        const hash = hashSentence(sentence);
-        return `${hash}:${sentenceVersionsRef.current.get(hash) || 0}`;
-      })
-      .join("|");
-  }, []);
+  const getSentencesSnapshot = useCallback(
+    (sentences: string[]): string => {
+      if (!sentences.length) return "";
+      return sentences
+        .map((sentence) => {
+          const hash = hashSentence(sentence);
+          return `${hash}:${scope.sentenceVersions.get(hash) || 0}`;
+        })
+        .join("|");
+    },
+    [scope],
+  );
 
   const subscribeSentences = useCallback(
     (sentences: string[], listener: () => void): (() => void) => {
@@ -273,47 +352,50 @@ export function useCollocationLoader(
       if (!hashes.length) return () => {};
 
       hashes.forEach((hash) => {
-        let listeners = listenersRef.current.get(hash);
+        let listeners = scope.listeners.get(hash);
         if (!listeners) {
           listeners = new Set();
-          listenersRef.current.set(hash, listeners);
+          scope.listeners.set(hash, listeners);
         }
         listeners.add(listener);
       });
 
       return () => {
         hashes.forEach((hash) => {
-          const listeners = listenersRef.current.get(hash);
+          const listeners = scope.listeners.get(hash);
           if (!listeners) return;
           listeners.delete(listener);
           if (listeners.size === 0) {
-            listenersRef.current.delete(hash);
+            scope.listeners.delete(hash);
           }
         });
       };
     },
-    [],
+    [scope],
   );
 
-  const publishSentenceUpdates = useCallback((hashes: string[]) => {
-    const listeners = new Set<() => void>();
-    hashes.forEach((hash) => {
-      sentenceVersionsRef.current.set(
-        hash,
-        (sentenceVersionsRef.current.get(hash) || 0) + 1,
-      );
-      listenersRef.current.get(hash)?.forEach((listener) => {
-        listeners.add(listener);
+  const publishSentenceUpdates = useCallback(
+    (hashes: string[]) => {
+      const listeners = new Set<() => void>();
+      hashes.forEach((hash) => {
+        scope.sentenceVersions.set(
+          hash,
+          (scope.sentenceVersions.get(hash) || 0) + 1,
+        );
+        scope.listeners.get(hash)?.forEach((listener) => {
+          listeners.add(listener);
+        });
       });
-    });
-    listeners.forEach((listener) => listener());
-  }, []);
+      listeners.forEach((listener) => listener());
+    },
+    [scope],
+  );
 
   const cancelActivePrefetch = useCallback(() => {
     const request = prefetchRequestRef.current;
     if (!request) return;
     request.controller.abort();
-    request.hashes.forEach((hash) => prefetchedRef.current.delete(hash));
+    request.hashes.forEach((hash) => request.prefetched.delete(hash));
     prefetchRequestRef.current = null;
   }, []);
 
@@ -324,9 +406,9 @@ export function useCollocationLoader(
     (sentence: string): boolean => {
       if (!enabled || !sentence) return false;
       const hash = hashSentence(sentence);
-      return cacheRef.current.has(hash);
+      return scope.cache.has(hash);
     },
-    [enabled],
+    [enabled, scope],
   );
 
   /**
@@ -343,7 +425,7 @@ export function useCollocationLoader(
       const toLoad = sentences.filter((sentence) => {
         if (!sentence?.trim()) return false;
         const hash = hashSentence(sentence);
-        if (seen.has(hash) || cacheRef.current.has(hash)) return false;
+        if (seen.has(hash) || scope.cache.has(hash)) return false;
         seen.add(hash);
         return true;
       });
@@ -351,7 +433,7 @@ export function useCollocationLoader(
       if (!toLoad.length) return;
 
       const hashes = new Set(toLoad.map(hashSentence));
-      const requestKey = Array.from(hashes).sort().join("|");
+      const requestKey = `${scope.key}|${Array.from(hashes).sort().join("|")}`;
       const existing = foregroundRequestRef.current;
       if (existing?.key === requestKey) {
         return existing.promise;
@@ -361,7 +443,7 @@ export function useCollocationLoader(
       const generation = foregroundGenerationRef.current;
       if (existing) {
         existing.controller.abort();
-        existing.hashes.forEach((hash) => pendingRef.current.delete(hash));
+        existing.hashes.forEach((hash) => existing.pending.delete(hash));
       }
       cancelActivePrefetch();
 
@@ -369,7 +451,7 @@ export function useCollocationLoader(
         setIsLoading(true);
       }
 
-      hashes.forEach((hash) => pendingRef.current.add(hash));
+      hashes.forEach((hash) => scope.pending.add(hash));
       const controller = new AbortController();
 
       const run = async () => {
@@ -388,8 +470,7 @@ export function useCollocationLoader(
 
             const chunk = toLoad.slice(index, index + FOREGROUND_BATCH_LIMIT);
             let batchResult:
-              | { results?: Record<string, unknown[]> }
-              | undefined;
+              { results?: Record<string, unknown[]> } | undefined;
 
             for (
               let attempt = 0;
@@ -397,6 +478,8 @@ export function useCollocationLoader(
               attempt += 1
             ) {
               try {
+                scope.diagnostics.foregroundRequestCount += 1;
+                publishDiagnosticsUpdate();
                 batchResult = await sentenceStudyApi.detectCollocationsBatch(
                   chunk,
                   { signal: controller.signal },
@@ -454,13 +537,15 @@ export function useCollocationLoader(
               );
               publishBatch.forEach(({ sentence, collocations }) => {
                 const hash = hashSentence(sentence);
-                cacheRef.current.set(hash, collocations);
-                pendingRef.current.delete(hash);
+                scope.cache.set(hash, collocations);
+                scope.pending.delete(hash);
               });
 
               publishSentenceUpdates(
                 publishBatch.map(({ sentence }) => hashSentence(sentence)),
               );
+              scope.diagnostics.publishWaveCount += 1;
+              publishDiagnosticsUpdate();
 
               if (publishCacheVersion && mountedRef.current) {
                 setVersion((current) => current + 1);
@@ -483,7 +568,7 @@ export function useCollocationLoader(
         } finally {
           const current = foregroundRequestRef.current;
           if (current?.generation === generation) {
-            hashes.forEach((hash) => pendingRef.current.delete(hash));
+            hashes.forEach((hash) => scope.pending.delete(hash));
             foregroundRequestRef.current = null;
             if (publishLoading && mountedRef.current) {
               setIsLoading(false);
@@ -497,6 +582,7 @@ export function useCollocationLoader(
         generation,
         hashes,
         key: requestKey,
+        pending: scope.pending,
         promise: Promise.resolve(),
       };
       request.promise = run();
@@ -509,7 +595,9 @@ export function useCollocationLoader(
       publishBatchSize,
       publishCacheVersion,
       publishLoading,
+      publishDiagnosticsUpdate,
       publishSentenceUpdates,
+      scope,
     ],
   );
 
@@ -554,9 +642,9 @@ export function useCollocationLoader(
           const hash = hashSentence(sentence);
           if (
             seen.has(hash) ||
-            cacheRef.current.has(hash) ||
-            pendingRef.current.has(hash) ||
-            prefetchedRef.current.has(hash)
+            scope.cache.has(hash) ||
+            scope.pending.has(hash) ||
+            scope.prefetched.has(hash)
           ) {
             continue;
           }
@@ -569,15 +657,19 @@ export function useCollocationLoader(
 
         cancelActivePrefetch();
         toFetch.forEach((sentence) => {
-          prefetchedRef.current.add(hashSentence(sentence));
+          scope.prefetched.add(hashSentence(sentence));
         });
         const prefetchHashes = toFetch.map(hashSentence);
         const controller = new AbortController();
-        const activePrefetch = { controller, hashes: prefetchHashes };
+        const activePrefetch = {
+          controller,
+          hashes: prefetchHashes,
+          prefetched: scope.prefetched,
+        };
         prefetchRequestRef.current = activePrefetch;
         const releasePrefetched = () => {
           prefetchHashes.forEach((hash) => {
-            prefetchedRef.current.delete(hash);
+            scope.prefetched.delete(hash);
           });
         };
         const clearActivePrefetch = () => {
@@ -635,7 +727,7 @@ export function useCollocationLoader(
         }
       }, PREFETCH_DEBOUNCE_MS);
     },
-    [cancelActivePrefetch, enabled, prefetchAhead],
+    [cancelActivePrefetch, enabled, prefetchAhead, scope],
   );
 
   useEffect(() => {
@@ -645,7 +737,7 @@ export function useCollocationLoader(
       foregroundGenerationRef.current += 1;
       const foreground = foregroundRequestRef.current;
       foreground?.controller.abort();
-      foreground?.hashes.forEach((hash) => pendingRef.current.delete(hash));
+      foreground?.hashes.forEach((hash) => foreground.pending.delete(hash));
       foregroundRequestRef.current = null;
       if (prefetchTimerRef.current !== null) {
         clearTimeout(prefetchTimerRef.current);
@@ -653,14 +745,14 @@ export function useCollocationLoader(
       }
       cancelActivePrefetch();
     };
-  }, [cancelActivePrefetch]);
+  }, [cancelActivePrefetch, scope]);
 
   useEffect(() => {
     if (enabled) return;
     foregroundGenerationRef.current += 1;
     const foreground = foregroundRequestRef.current;
     foreground?.controller.abort();
-    foreground?.hashes.forEach((hash) => pendingRef.current.delete(hash));
+    foreground?.hashes.forEach((hash) => foreground.pending.delete(hash));
     foregroundRequestRef.current = null;
     if (prefetchTimerRef.current !== null) {
       clearTimeout(prefetchTimerRef.current);
@@ -668,10 +760,10 @@ export function useCollocationLoader(
     }
     cancelActivePrefetch();
     if (publishLoading) setIsLoading(false);
-  }, [cancelActivePrefetch, enabled, publishLoading]);
+  }, [cancelActivePrefetch, enabled, publishLoading, scope]);
 
   return {
-    collocationsMap: cacheRef.current,
+    collocationsMap: scope.cache,
     getCollocations,
     loadCollocations,
     prefetchCollocations,
@@ -679,5 +771,6 @@ export function useCollocationLoader(
     isLoading,
     cacheVersion: version,
     collocationStore,
+    diagnostics: { ...scope.diagnostics },
   };
 }

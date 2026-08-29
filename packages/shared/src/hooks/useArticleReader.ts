@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, readingApi } from "@lumoralingo/api";
+import {
+  ApiError,
+  readingApi,
+  type components,
+  type ContentAnchor,
+} from "@lumoralingo/api";
 import {
   getPendingReadingProgress,
   useReadingTracker,
@@ -7,6 +12,7 @@ import {
 import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
+import type { Collocation } from "./useCollocationLoader";
 
 // Types (Mirrored from Mobile/Web)
 export interface ContentInlineSpan {
@@ -41,6 +47,17 @@ export interface ContentBlock {
   image_path?: string;
   alt?: string;
   caption?: string;
+}
+
+export type CollocationBootstrapEntry =
+  components["schemas"]["CollocationBootstrapEntry"];
+export type CollocationBootstrapSnapshot =
+  components["schemas"]["CollocationBootstrapSnapshot"];
+
+export interface ArticleReaderDiagnostics {
+  bundleRequestDurationMs: number;
+  collocationBootstrapRequested: boolean;
+  collocationAnchorHint: number | null;
 }
 
 const ARTICLE_READER_MAX_RETRIES = 2;
@@ -113,9 +130,29 @@ export interface ArticleDetail {
   highlights?: string[];
   study_highlights?: string[];
   unclearSentenceMap?: Record<number, any>;
+  collocation_bootstrap?: CollocationBootstrapSnapshot;
+  readerDiagnostics?: ArticleReaderDiagnostics;
   metadata: {
     filename: string;
     [key: string]: any;
+  };
+}
+
+export function applyPendingReadingProgress(
+  article: ArticleDetail,
+  pendingAnchor: ContentAnchor | null,
+): ArticleDetail {
+  if (!pendingAnchor) {
+    return article;
+  }
+
+  const metadata = article.metadata || { filename: "" };
+  return {
+    ...article,
+    metadata: {
+      ...metadata,
+      resume_anchor: pendingAnchor,
+    },
   };
 }
 
@@ -128,19 +165,7 @@ export async function mergePendingReadingProgress(
     source_id: article.source_id,
     source_type: article.source_type || "epub",
   });
-  if (!pendingAnchor) {
-    return article;
-  }
-
-  const metadata = article.metadata || { filename: "" };
-
-  return {
-    ...article,
-    metadata: {
-      ...metadata,
-      resume_anchor: pendingAnchor,
-    },
-  };
+  return applyPendingReadingProgress(article, pendingAnchor);
 }
 
 export function resolveReadingTrackerArticleId(
@@ -170,6 +195,118 @@ export type ArticleReaderTrackingOwner = "reading" | "review";
 
 export interface UseArticleReaderOptions {
   trackingOwner?: ArticleReaderTrackingOwner;
+  includeCollocationBootstrap?: boolean;
+}
+
+export function getCollocationBootstrapAnchorHint(
+  pendingAnchor: ContentAnchor | null,
+): number | null {
+  return pendingAnchor?.kind === "sentence" ? pendingAnchor.index : null;
+}
+
+export function inferReadingSourceType(articleId: string): string {
+  const separatorIndex = articleId.indexOf(":");
+  return separatorIndex > 0 ? articleId.slice(0, separatorIndex) : "epub";
+}
+
+export async function loadArticleReaderDetail(
+  articleId: string,
+  options: Required<UseArticleReaderOptions>,
+): Promise<ArticleDetail> {
+  const { trackingOwner, includeCollocationBootstrap } = options;
+  const sourceType = inferReadingSourceType(articleId);
+  let pendingAnchor =
+    trackingOwner === "reading"
+      ? await getPendingReadingProgress({
+          id: articleId,
+          source_id: articleId,
+          source_type: sourceType,
+        })
+      : null;
+  let collocationAnchorHint = getCollocationBootstrapAnchorHint(pendingAnchor);
+  let bundleRequestDurationMs = 0;
+
+  const requestBundle = async (anchorHint: number | null) => {
+    const requestStartedAt = Date.now();
+    try {
+      return (await readingApi.getArticleDetail(articleId, {
+        includeCollocationBootstrap,
+        collocationAnchorIndex: anchorHint ?? undefined,
+      })) as Record<string, any>;
+    } finally {
+      bundleRequestDurationMs += Date.now() - requestStartedAt;
+    }
+  };
+
+  let raw = await requestBundle(collocationAnchorHint);
+  let normalized = normalizeArticleDetail(raw);
+  if (
+    trackingOwner === "reading" &&
+    !pendingAnchor &&
+    normalized.source_id &&
+    normalized.source_id !== articleId
+  ) {
+    pendingAnchor = await getPendingReadingProgress({
+      id: articleId,
+      source_id: normalized.source_id,
+      source_type: normalized.source_type || sourceType,
+    });
+    const stableIdAnchorHint = getCollocationBootstrapAnchorHint(pendingAnchor);
+    if (
+      includeCollocationBootstrap &&
+      stableIdAnchorHint !== null &&
+      normalized.collocation_bootstrap &&
+      normalized.collocation_bootstrap.anchor_index !== stableIdAnchorHint
+    ) {
+      // Alias resolution is the only path where the stable pending-progress key
+      // becomes known after the first request. Re-read the cached bundle window
+      // before publishing article data so the first native commit still uses the
+      // local anchor. Canonical source ids keep the one-request fast path.
+      collocationAnchorHint = stableIdAnchorHint;
+      try {
+        raw = await requestBundle(collocationAnchorHint);
+        normalized = normalizeArticleDetail(raw);
+      } catch {
+        // The first bundle is already usable and collocations are decoration.
+        // Drop its now-misaligned snapshot, keep local progress authoritative,
+        // and let the ordinary foreground loader fill the restored window.
+        delete normalized.collocation_bootstrap;
+      }
+    } else if (stableIdAnchorHint !== null) {
+      collocationAnchorHint = stableIdAnchorHint;
+    }
+  }
+  normalized.readerDiagnostics = {
+    bundleRequestDurationMs,
+    collocationBootstrapRequested: includeCollocationBootstrap,
+    collocationAnchorHint,
+  };
+
+  // Normalize study highlights from backend payload (legacy: study_highlights[]).
+  const studyHighlightsSource =
+    raw.studyHighlightSet || raw.study_highlights || [];
+  const { studyHighlightMap, studyWordSet, studyPhraseSet } =
+    normalizeStudyHighlights(studyHighlightsSource);
+
+  normalized.studyHighlightSet = studyHighlightMap;
+  normalized.studyWordSet = studyWordSet;
+  normalized.studyPhraseSet = studyPhraseSet;
+
+  // Normalize vocabulary highlight map if backend returns a plain string list.
+  if (!raw.highlightSet && Array.isArray(raw.highlights)) {
+    const fallbackMap: Record<string, number> = {};
+    raw.highlights.forEach((word: unknown) => {
+      if (typeof word === "string") {
+        const key = word.toLowerCase().trim();
+        if (key) fallbackMap[key] = 1;
+      }
+    });
+    normalized.highlightSet = fallbackMap;
+  }
+
+  return trackingOwner === "reading"
+    ? applyPendingReadingProgress(normalized, pendingAnchor)
+    : normalized;
 }
 
 export function useArticleReader(
@@ -177,43 +314,21 @@ export function useArticleReader(
   options: UseArticleReaderOptions = {},
 ) {
   const trackingOwner = options.trackingOwner ?? "reading";
+  const includeCollocationBootstrap =
+    options.includeCollocationBootstrap ?? false;
   // 1. Fetch Article Data
   const query = useQuery({
-    queryKey: ["article", articleId, trackingOwner],
-    queryFn: async () => {
-      const raw = (await readingApi.getArticleDetail(articleId)) as Record<
-        string,
-        any
-      >;
-
-      const normalized = normalizeArticleDetail(raw);
-
-      // Normalize study highlights from backend payload (legacy: study_highlights[]).
-      const studyHighlightsSource =
-        raw.studyHighlightSet || raw.study_highlights || [];
-      const { studyHighlightMap, studyWordSet, studyPhraseSet } =
-        normalizeStudyHighlights(studyHighlightsSource);
-
-      normalized.studyHighlightSet = studyHighlightMap;
-      normalized.studyWordSet = studyWordSet;
-      normalized.studyPhraseSet = studyPhraseSet;
-
-      // Normalize vocabulary highlight map if backend returns a plain string list.
-      if (!raw.highlightSet && Array.isArray(raw.highlights)) {
-        const fallbackMap: Record<string, number> = {};
-        raw.highlights.forEach((word: unknown) => {
-          if (typeof word === "string") {
-            const key = word.toLowerCase().trim();
-            if (key) fallbackMap[key] = 1;
-          }
-        });
-        normalized.highlightSet = fallbackMap;
-      }
-
-      return trackingOwner === "reading"
-        ? mergePendingReadingProgress(articleId, normalized)
-        : normalized;
-    },
+    queryKey: [
+      "article",
+      articleId,
+      trackingOwner,
+      includeCollocationBootstrap ? "collocation-bootstrap" : "baseline",
+    ],
+    queryFn: () =>
+      loadArticleReaderDetail(articleId, {
+        trackingOwner,
+        includeCollocationBootstrap,
+      }),
     enabled: !!articleId,
     retry: shouldRetryArticleReaderRequest,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
@@ -226,9 +341,7 @@ export function useArticleReader(
   );
   const initialProgressSuppressed = useMemo(() => {
     const metadata = article?.metadata as
-      | { resume_anchor?: unknown }
-      | null
-      | undefined;
+      { resume_anchor?: unknown } | null | undefined;
     const anchor = parseResumeAnchor({ metadata: metadata ?? null });
     return Boolean(anchor && anchor.index > 0);
   }, [article?.metadata]);
