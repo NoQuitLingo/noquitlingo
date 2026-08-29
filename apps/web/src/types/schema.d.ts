@@ -5963,6 +5963,11 @@ export interface components {
         DetectCollocationsBatchRequest: {
             /** Sentences */
             sentences: string[];
+            /**
+             * Allow Partial Results
+             * @default false
+             */
+            allow_partial_results: boolean;
         };
         /**
          * DetectCollocationsBatchResponse

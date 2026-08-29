@@ -658,6 +658,8 @@ async def detect_collocations_batch(
                     "error_code": failure.code,
                 },
             )
+            if not req.allow_partial_results:
+                raise
             return sentence, None, failure
 
     # Run foreground detections in parallel; actual detection work is bounded and
@@ -665,7 +667,7 @@ async def detect_collocations_batch(
     tasks = [asyncio.create_task(detect_one(sentence)) for sentence in sentences]
     try:
         outcomes = await asyncio.gather(*tasks)
-    except CollocationOverloadedError as exc:
+    except (CollocationOverloadedError, CollocationGenerationError) as exc:
         for task in tasks:
             if not task.done():
                 task.cancel()

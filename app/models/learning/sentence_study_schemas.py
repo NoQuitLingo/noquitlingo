@@ -176,6 +176,8 @@ class DetectCollocationsBatchRequest(BaseModel):
     """Request to detect collocations for multiple sentences at once."""
 
     sentences: List[str]  # Up to 10 sentences
+    # Capability flag: legacy clients expect any sentence failure to return 503.
+    allow_partial_results: bool = False
 
 
 class CollocationBatchFailure(BaseModel):

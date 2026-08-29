@@ -121,11 +121,14 @@ payloads remain accepted.
 
 The batch endpoint is partial-success: provider-generation failures are returned
 under `failures[sentence]` while successful sentences remain under
-`results[sentence]`. Clients cache only sentences explicitly present in
-`results`; failures and missing keys remain uncached and receive a short retry
-cooldown. For compatibility with older backends, a 503 batch is split with a
-bounded request budget so one bad sentence does not stop later chunks. A 429 is
-still a whole-batch overload signal and follows `Retry-After`.
+`results[sentence]` when the request opts in with `allow_partial_results=true`.
+The flag defaults to false so older clients retain the whole-batch 503 contract
+and cannot mis-cache an omitted sentence as an empty result. Opted-in clients
+cache only sentences explicitly present in `results`; failures and missing keys
+remain uncached and receive a short retry cooldown. For compatibility with older
+backends, a 503 batch is split with a bounded request budget so one bad sentence
+does not stop later chunks. A 429 is still a whole-batch overload signal and
+follows `Retry-After`.
 
 The model does not return word indices. The backend validates that `text` is an
 exact contiguous sentence phrase, repairs unusable headwords, derives

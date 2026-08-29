@@ -98,6 +98,7 @@ export const sentenceStudyApi = {
   ): Promise<CollocationBatchResponse> {
     const data = {
       sentences,
+      allow_partial_results: true,
     };
     if (options) {
       return await apiPost(

@@ -63,7 +63,7 @@ describe("sentenceStudyApi", () => {
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/detect-collocations-batch",
-      { sentences },
+      { sentences, allow_partial_results: true },
     );
   });
 
@@ -81,7 +81,10 @@ describe("sentenceStudyApi", () => {
     expect(apiPostMock).toHaveBeenNthCalledWith(
       1,
       "/api/sentence-study/detect-collocations-batch",
-      { sentences: ["Foreground sentence."] },
+      {
+        sentences: ["Foreground sentence."],
+        allow_partial_results: true,
+      },
       { signal: controller.signal },
     );
     expect(apiPostMock).toHaveBeenNthCalledWith(
