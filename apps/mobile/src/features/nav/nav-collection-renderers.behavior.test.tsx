@@ -143,19 +143,6 @@ vi.mock("@legendapp/list/react-native", async () => {
   return { LegendList };
 });
 
-vi.mock("react-native-svg", async () => {
-  const React = await import("react");
-  const { createReactNativeMock } =
-    await import("../../test/reactNativeTestingMocks");
-  const base = createReactNativeMock(React);
-
-  return {
-    __esModule: true,
-    default: base.View,
-    Circle: base.View,
-  };
-});
-
 vi.mock("expo-router", () => ({
   useFocusEffect: vi.fn(),
   useRouter: () => ({
@@ -774,6 +761,7 @@ describe("mobile nav collection renderers", () => {
       expect.objectContaining({
         opacity: expect.closeTo(0.71, 2),
         transform: expect.arrayContaining([
+          expect.objectContaining({ translateX: expect.closeTo(-5.54, 2) }),
           expect.objectContaining({ scale: expect.closeTo(0.99, 2) }),
         ]),
       }),

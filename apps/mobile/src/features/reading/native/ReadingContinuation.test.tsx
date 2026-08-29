@@ -22,8 +22,16 @@ vi.mock("react-native-reanimated", async () => {
   const React = await import("react");
   const { Text, View } = await import("react-native");
   return {
-    default: { Text, View },
+    default: {
+      Text,
+      View,
+      createAnimatedComponent: (component: unknown) => component,
+    },
     runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
+    useAnimatedProps: (factory: () => Record<string, unknown>) => ({
+      ...factory(),
+      __animatedPropsFactory: factory,
+    }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     useSharedValue: (value: unknown) => React.useRef({ value }).current,
     withTiming: (value: unknown) => value,
@@ -85,6 +93,9 @@ describe("ReadingContinuation", () => {
   it("navigates after an extra upward pull when prose content fits the viewport", async () => {
     const onNavigateToSection = vi.fn();
     render(<Harness onNavigateToSection={onNavigateToSection} />);
+
+    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.getByText("Next section")).toBeTruthy();
 
     act(() => {
       latestContinuation.setViewportHeight(700);

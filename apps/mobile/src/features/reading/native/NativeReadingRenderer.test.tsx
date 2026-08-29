@@ -1098,17 +1098,12 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
+    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.getByText("Next section")).toBeTruthy();
     expect(screen.getByText("The Next Chapter")).toBeTruthy();
     expect(
       screen.queryByText("At the end, swipe up once more — or tap here."),
     ).toBeNull();
-    expect(screen.getByTestId("reading-next-section-card").props.style).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ minHeight: 112, paddingVertical: 16 }),
-      ]),
-    );
-
     fireEvent.press(screen.getByTestId("reading-next-section-trigger"));
 
     expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:1");

@@ -693,7 +693,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
       />,
     );
 
-    expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
+    expect(screen.getByText("Pull up to continue")).toBeTruthy();
     expect(screen.getByTestId("pinned-chunk-0")).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("reading-next-section-trigger"));

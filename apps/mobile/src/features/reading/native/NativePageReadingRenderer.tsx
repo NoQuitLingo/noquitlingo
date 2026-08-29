@@ -7,26 +7,16 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Reanimated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { colorTokens, rgbaToken } from "../../../styles";
 import { LegendList, type LegendListRef } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
+import { ReadingContinuationFooter } from "./ReadingContinuation";
 import type {
   NativeArticleHeaderNode,
   NativeImageNode,
@@ -68,10 +58,7 @@ type SectionHeaderNode = NativeArticleHeaderNode & {
 };
 
 type NativePageReadingItem =
-  | SectionHeaderNode
-  | SectionImageNode
-  | ContinuationNode
-  | EmptyPageNode;
+  SectionHeaderNode | SectionImageNode | ContinuationNode | EmptyPageNode;
 
 type ViewablePageEntry = {
   index?: number | null;
@@ -614,37 +601,6 @@ export const NativePageReadingRenderer = forwardRef<
     viewportHeightValue,
   ]);
 
-  const continuationCardAnimatedStyle = useAnimatedStyle(() => {
-    const progress = pullProgress.value;
-    return {
-      transform: [
-        { translateY: progress * -12 },
-        { scale: 1 + progress * 0.012 },
-      ] as const,
-    };
-  });
-
-  const continuationFillAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: pullProgress.value > 0 ? 1 : 0,
-    transform: [{ scaleX: Math.max(pullProgress.value, 0.001) }] as const,
-  }));
-
-  const continuationIdlePromptAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - pullProgress.value * 4),
-  }));
-
-  const continuationReadyPromptAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, pullProgress.value * 4 - 3)),
-  }));
-
-  const continuationIconAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: 0.72 + pullProgress.value * 0.28,
-    transform: [
-      { translateY: pullProgress.value * -4 },
-      { scale: 0.92 + pullProgress.value * 0.12 },
-    ] as const,
-  }));
-
   useEffect(() => {
     const adjacentDenseIndexes = [
       currentDensePageIndex - 1,
@@ -856,15 +812,11 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       if (item.kind === "continuation") {
-        const isLoadingNextSection = continuationStatus === "loading";
-        const didFailNextSection = continuationStatus === "error";
-        const nextSectionAccessibilityLabel = isLoadingNextSection
-          ? `Opening next section: ${nextSection?.title || ""}`
-          : didFailNextSection
-            ? `Could not open next section: ${nextSection?.title || ""}. Swipe up or double tap to retry.`
-            : `Continue to next section: ${nextSection?.title || ""}. Swipe up at the end or double tap.`;
         return (
-          <View style={styles.continuation} testID="page-reading-continuation">
+          <View
+            style={styles.continuation}
+            testID="page-reading-continuation-group"
+          >
             {previousSection ? (
               <Pressable
                 accessibilityLabel={`Previous section: ${previousSection.title}`}
@@ -881,102 +833,14 @@ export const NativePageReadingRenderer = forwardRef<
               </Pressable>
             ) : null}
             {nextSection ? (
-              <Pressable
-                accessibilityHint="Swipe up once more at the end of the page, or double tap, to open the next section."
-                accessibilityLabel={nextSectionAccessibilityLabel}
-                accessibilityRole="button"
-                accessibilityState={{
-                  busy: isLoadingNextSection,
-                  disabled: isLoadingNextSection,
-                }}
-                disabled={isLoadingNextSection}
-                onPress={() => {
-                  void requestNextSection();
-                }}
-                testID="page-reading-next-section-trigger"
-              >
-                <Reanimated.View
-                  style={[
-                    styles.continuationTrigger,
-                    continuationCardAnimatedStyle,
-                  ]}
-                  testID="page-reading-next-section-card"
-                >
-                  {isLoadingNextSection ? (
-                    <View style={styles.continuationStatusRow}>
-                      <ActivityIndicator
-                        color={colorTokens.status.warning}
-                        size="small"
-                      />
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={[
-                          styles.continuationEyebrow,
-                          styles.continuationEyebrowPrimary,
-                        ]}
-                      >
-                        Opening next section…
-                      </Text>
-                    </View>
-                  ) : didFailNextSection ? (
-                    <View style={styles.continuationStatusRow}>
-                      <Text style={styles.continuationErrorIcon}>!</Text>
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={[
-                          styles.continuationEyebrow,
-                          styles.continuationEyebrowError,
-                        ]}
-                      >
-                        Couldn’t open next section
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={styles.continuationStatusRow}>
-                      <Reanimated.View
-                        style={[
-                          styles.continuationPullIcon,
-                          continuationIconAnimatedStyle,
-                        ]}
-                      >
-                        <Text style={styles.continuationPullIconText}>↑</Text>
-                      </Reanimated.View>
-                      <View style={styles.continuationPromptSlot}>
-                        <Reanimated.Text
-                          style={[
-                            styles.continuationEyebrow,
-                            styles.continuationEyebrowPrimary,
-                            continuationIdlePromptAnimatedStyle,
-                          ]}
-                        >
-                          Keep scrolling to continue
-                        </Reanimated.Text>
-                        <Reanimated.Text
-                          style={[
-                            styles.continuationEyebrow,
-                            styles.continuationEyebrowPrimary,
-                            styles.continuationReadyPrompt,
-                            continuationReadyPromptAnimatedStyle,
-                          ]}
-                        >
-                          Release to continue
-                        </Reanimated.Text>
-                      </View>
-                    </View>
-                  )}
-                  <Text style={styles.continuationTitle}>
-                    {nextSection.title}
-                  </Text>
-                  <View style={styles.continuationTrack}>
-                    <Reanimated.View
-                      style={[
-                        styles.continuationFill,
-                        continuationFillAnimatedStyle,
-                      ]}
-                    />
-                  </View>
-                </Reanimated.View>
-              </Pressable>
+              <ReadingContinuationFooter
+                containerStyle={styles.nextContinuation}
+                nextSection={nextSection}
+                pullProgress={pullProgress}
+                requestNextSection={requestNextSection}
+                status={continuationStatus}
+                testIDPrefix="page-reading"
+              />
             ) : null}
           </View>
         );
@@ -1005,16 +869,12 @@ export const NativePageReadingRenderer = forwardRef<
     [
       accessToken,
       baseUrl,
-      continuationCardAnimatedStyle,
-      continuationFillAnimatedStyle,
-      continuationIconAnimatedStyle,
-      continuationIdlePromptAnimatedStyle,
-      continuationReadyPromptAnimatedStyle,
       continuationStatus,
       nextSection,
       onImagePress,
       onNavigateToSection,
       previousSection,
+      pullProgress,
       requestNextSection,
       sourceId,
     ],
@@ -1121,75 +981,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
   },
-  continuationTrigger: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
-    borderCurve: "continuous",
-    borderRadius: 20,
-    borderStyle: "dashed",
-    borderWidth: 1,
-    minHeight: 112,
-    justifyContent: "center",
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-  },
   continuationEyebrow: {
     color: colorTokens.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.4,
     textTransform: "uppercase",
-  },
-  continuationEyebrowPrimary: {
-    color: colorTokens.status.warning,
-  },
-  continuationEyebrowError: {
-    color: colorTokens.status.error,
-  },
-  continuationErrorIcon: {
-    color: colorTokens.status.error,
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 20,
-    textAlign: "center",
-    width: 24,
-  },
-  continuationStatusRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    minHeight: 28,
-  },
-  continuationPullIcon: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
-    borderCurve: "continuous",
-    borderRadius: 12,
-    borderWidth: 1,
-    height: 24,
-    justifyContent: "center",
-    width: 24,
-  },
-  continuationPullIconText: {
-    color: colorTokens.status.warning,
-    fontSize: 15,
-    fontWeight: "800",
-    lineHeight: 18,
-  },
-  continuationPromptSlot: {
-    height: 16,
-    justifyContent: "center",
-    minWidth: 208,
-    position: "relative",
-  },
-  continuationReadyPrompt: {
-    left: 0,
-    position: "absolute",
-    right: 0,
-    textAlign: "center",
   },
   continuationTitle: {
     color: colorTokens.text.primary,
@@ -1198,23 +995,9 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginTop: 2,
   },
-  continuationTrack: {
-    alignSelf: "stretch",
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.88),
-    borderCurve: "continuous",
-    borderRadius: 999,
-    height: 4,
-    marginTop: 12,
-    overflow: "hidden",
-  },
-  continuationFill: {
-    alignSelf: "stretch",
-    backgroundColor: colorTokens.status.warning,
-    borderCurve: "continuous",
-    borderRadius: 999,
-    height: "100%",
-    transformOrigin: "left center",
-    width: "100%",
+  nextContinuation: {
+    paddingHorizontal: 0,
+    paddingTop: 0,
   },
   emptyState: {
     alignItems: "center",
