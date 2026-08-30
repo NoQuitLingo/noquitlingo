@@ -19,6 +19,30 @@ export interface VocabularyUsageGroup {
 
 const MARKDOWN_REGEX_CHARACTERS = /[.*+?^${}()|[\]\\]/g;
 const VOCABULARY_WORD_CHARACTER = /[\p{L}\p{N}_]/u;
+const VOCABULARY_WHITESPACE = /\s/u;
+const VOCABULARY_APOSTROPHE = /['\u2018\u2019]/u;
+
+const buildVocabularyTermPattern = (term: string): string => {
+  const patternParts: string[] = [];
+  let previousWasWhitespace = false;
+
+  for (const character of term) {
+    if (VOCABULARY_WHITESPACE.test(character)) {
+      if (!previousWasWhitespace) patternParts.push("\\s+");
+      previousWasWhitespace = true;
+      continue;
+    }
+
+    previousWasWhitespace = false;
+    patternParts.push(
+      VOCABULARY_APOSTROPHE.test(character)
+        ? "['\\u2018\\u2019]"
+        : character.replace(MARKDOWN_REGEX_CHARACTERS, "\\$&"),
+    );
+  }
+
+  return patternParts.join("");
+};
 
 export const emphasizeVocabularyTermInMarkdown = (
   contextSentence: string,
@@ -27,13 +51,13 @@ export const emphasizeVocabularyTermInMarkdown = (
   const term = selectedTerm?.trim();
   if (!contextSentence || !term) return contextSentence;
 
-  const pattern = new RegExp(
-    term.replace(MARKDOWN_REGEX_CHARACTERS, "\\$&"),
-    "giu",
+  const pattern = new RegExp(buildVocabularyTermPattern(term), "giu");
+  const termCharacters = Array.from(term);
+  const needsLeadingBoundary = VOCABULARY_WORD_CHARACTER.test(
+    termCharacters[0] || "",
   );
-  const needsLeadingBoundary = VOCABULARY_WORD_CHARACTER.test(term[0] || "");
   const needsTrailingBoundary = VOCABULARY_WORD_CHARACTER.test(
-    term[term.length - 1] || "",
+    termCharacters[termCharacters.length - 1] || "",
   );
 
   return contextSentence.replace(

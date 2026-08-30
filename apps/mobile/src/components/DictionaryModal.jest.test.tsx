@@ -312,7 +312,7 @@ describe("Dictionary history presentation", () => {
     expect(screen.getByText("Chapter 2")).toBeOnTheScreen();
   });
 
-  it("renders the selected collocation as Markdown strong emphasis", () => {
+  it("renders a normalized collocation as Markdown strong emphasis", () => {
     const { UNSAFE_getByType } = render(
       <DictionaryBodySection
         hasInspectorData={true}
@@ -326,7 +326,7 @@ describe("Dictionary history presentation", () => {
             source_type: "browser_extension",
             source_id: "https://example.com/article",
             source_title: "Example article",
-            context_sentence: "Please take care when crossing the road.",
+            context_sentence: "Please take\u00a0care when crossing the road.",
             created_at: "2026-08-20T10:00:00.000Z",
           },
         ]}
@@ -338,7 +338,7 @@ describe("Dictionary history presentation", () => {
     );
 
     expect(UNSAFE_getByType(SimpleMarkdown).props.children).toBe(
-      "Please **take care** when crossing the road.",
+      "Please **take\u00a0care** when crossing the road.",
     );
   });
 });
