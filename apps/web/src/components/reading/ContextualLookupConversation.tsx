@@ -8,10 +8,10 @@ import {
   type ReactNode,
 } from "react";
 import { Loader2, RefreshCw, Send } from "lucide-react";
-import ReactMarkdown from "react-markdown";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
 import { useToast } from "../ui/Toast";
+import { StreamingMarkdown } from "./StreamingMarkdown";
 
 const MAX_QUESTION_CHARS = 1000;
 const COUNT_HINT_CHARS = 800;
@@ -105,9 +105,13 @@ export const ContextualLookupConversation = forwardRef<
             >
               {message.role === "assistant" ? (
                 message.content ? (
-                  <ReactMarkdown components={messageMarkdownComponents}>
+                  <StreamingMarkdown
+                    components={messageMarkdownComponents}
+                    isStreaming={message.status === "streaming"}
+                    revealKey={message.id}
+                  >
                     {message.content}
-                  </ReactMarkdown>
+                  </StreamingMarkdown>
                 ) : message.status === "streaming" ? (
                   <span className="inline-flex items-center gap-2 text-text-muted">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" /> Thinking…

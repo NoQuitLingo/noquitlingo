@@ -13,7 +13,7 @@ import {
 import { RefreshCw, Send } from "lucide-react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
-import { SimpleMarkdown } from "./SimpleMarkdown";
+import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 
@@ -234,9 +234,14 @@ export const DictionaryConversationSection = memo(
                 {message.role === "user" ? (
                   <Text style={styles.userText}>{message.content}</Text>
                 ) : message.content ? (
-                  <SimpleMarkdown compact style={styles.assistantText}>
+                  <StreamingSimpleMarkdown
+                    compact
+                    isStreaming={message.status === "streaming"}
+                    revealKey={message.id}
+                    style={styles.assistantText}
+                  >
                     {message.content}
-                  </SimpleMarkdown>
+                  </StreamingSimpleMarkdown>
                 ) : message.status === "streaming" ? (
                   <View style={styles.streaming}>
                     <ActivityIndicator

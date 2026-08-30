@@ -51,11 +51,12 @@ describe("WordInspector render isolation", () => {
       currentSentenceContext: "Speculation mounted.",
     };
 
-    const { rerender } = render(
+    const { container, rerender } = render(
       <WordInspector {...props} contextExplanation="First chunk" />,
     );
 
     expect(dictionaryRenderCount).toBe(1);
+    expect(container.querySelector(".streaming-word-reveal")).not.toBeNull();
 
     rerender(
       <WordInspector
@@ -65,5 +66,11 @@ describe("WordInspector render isolation", () => {
     );
 
     expect(dictionaryRenderCount).toBe(1);
+    expect(
+      Array.from(
+        container.querySelectorAll(".streaming-word-reveal"),
+        (node) => node.textContent,
+      ).join(""),
+    ).toBe("First chunk and second chunk");
   });
 });

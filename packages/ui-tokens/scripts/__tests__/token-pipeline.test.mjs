@@ -632,6 +632,10 @@ test("semantic motion tokens generate numeric React Native values", async () => 
     model.byName.get("motion.stagger.section")?.value,
     "{duration.fast}",
   );
+  assert.equal(
+    model.byName.get("motion.stagger.streamWord")?.value,
+    "{duration.fast}",
+  );
 
   const rnIndex = generatedFiles.get("rn/index.js");
   assert.match(rnIndex, /motionTokens/);
@@ -639,7 +643,13 @@ test("semantic motion tokens generate numeric React Native values", async () => 
   assert.match(rnIndex, /splash: 300/);
   assert.match(rnIndex, /entrance: 12/);
   assert.match(rnIndex, /section: 40/);
+  assert.match(rnIndex, /streamWord: 40/);
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /--motion-stagger-streamWord: 40ms/,
+  );
   assert.match(generatedFiles.get("rn/index.d.ts"), /motionTokens/);
+  assert.match(generatedFiles.get("rn/index.d.ts"), /streamWord: number/);
 });
 
 test("study-time colors keep eight activity series visually distinct", async () => {

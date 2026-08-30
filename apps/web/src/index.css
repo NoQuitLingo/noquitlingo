@@ -79,6 +79,60 @@
     opacity: 0;
   }
 
+  @keyframes streaming-word-reveal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .streaming-word-reveal {
+    animation: streaming-word-reveal var(--motion-duration-standard)
+      cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(
+      var(--motion-stagger-streamWord) * var(--streaming-word-reveal-step)
+    );
+  }
+
+  .streaming-word-reveal-step-0 {
+    --streaming-word-reveal-step: 0;
+  }
+  .streaming-word-reveal-step-1 {
+    --streaming-word-reveal-step: 1;
+  }
+  .streaming-word-reveal-step-2 {
+    --streaming-word-reveal-step: 2;
+  }
+  .streaming-word-reveal-step-3 {
+    --streaming-word-reveal-step: 3;
+  }
+  .streaming-word-reveal-step-4 {
+    --streaming-word-reveal-step: 4;
+  }
+  .streaming-word-reveal-step-5 {
+    --streaming-word-reveal-step: 5;
+  }
+  .streaming-word-reveal-step-6 {
+    --streaming-word-reveal-step: 6;
+  }
+  .streaming-word-reveal-step-7 {
+    --streaming-word-reveal-step: 7;
+  }
+  .streaming-word-reveal-step-8 {
+    --streaming-word-reveal-step: 8;
+  }
+  .streaming-word-reveal-step-9 {
+    --streaming-word-reveal-step: 9;
+  }
+  .streaming-word-reveal-step-10 {
+    --streaming-word-reveal-step: 10;
+  }
+  .streaming-word-reveal-step-11 {
+    --streaming-word-reveal-step: 11;
+  }
+
   @keyframes podcast-title-marquee {
     0%,
     10% {
@@ -118,6 +172,11 @@
     .animate-ai-icon-sheen {
       animation: none;
       opacity: 0;
+    }
+
+    .streaming-word-reveal {
+      animation: none;
+      opacity: 1;
     }
 
     .podcast-title-marquee {

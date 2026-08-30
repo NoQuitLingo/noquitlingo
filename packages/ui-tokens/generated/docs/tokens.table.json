@@ -15045,5 +15045,29 @@
     ],
     "status": "active",
     "source": "tokens/semantic/motion.json"
+  },
+  {
+    "name": "motion-stagger-streamWord",
+    "path": "motion.stagger.streamWord",
+    "tokenPath": "motion.stagger.streamWord",
+    "layer": "semantic",
+    "type": "duration",
+    "canonicalValue": "{duration.fast}",
+    "value": "{duration.fast}",
+    "resolvedValue": "40ms",
+    "webValue": "40ms",
+    "rnValue": "40ms",
+    "webCssVar": "--motion-stagger-streamWord",
+    "webRgbVar": null,
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/motion.json"
   }
 ]

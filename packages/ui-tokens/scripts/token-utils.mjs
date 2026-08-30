@@ -118,7 +118,13 @@ export function buildGeneratedFiles(model) {
   files.set("js/index.js", buildJsIndex(model));
   files.set("js/index.d.ts", buildJsTypes());
   files.set("rn/index.js", buildRnIndex(model));
-  files.set("rn/index.d.ts", buildRnTypes());
+  files.set(
+    "rn/index.d.ts",
+    buildRnTypes().replace(
+      "readonly stagger: { readonly section: number };",
+      "readonly stagger: { readonly section: number; readonly streamWord: number };",
+    ),
+  );
   files.set("rn/shadows.js", buildRnShadows(model));
   files.set("rn/shadows.d.ts", buildRnShadowTypes());
   files.set("rn/status.js", buildRnStatus(model));
@@ -874,6 +880,7 @@ function buildRnTokenObject(model) {
       },
       stagger: {
         section: numberMs("motion.stagger.section"),
+        streamWord: numberMs("motion.stagger.streamWord"),
       },
     },
   };

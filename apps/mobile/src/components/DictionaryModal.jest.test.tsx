@@ -37,6 +37,7 @@ import {
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { colorTokens } from "../styles/tokens";
 
@@ -344,7 +345,7 @@ describe("Dictionary history presentation", () => {
 
 describe("DictionaryExplanationSection layout", () => {
   it("renders context markdown with compact mobile line height", () => {
-    const { UNSAFE_getAllByType } = render(
+    const { UNSAFE_getAllByType, UNSAFE_getByType } = render(
       <DictionaryExplanationSection
         contextExplanation={"A short **context** note."}
         isExplaining={false}
@@ -365,6 +366,10 @@ describe("DictionaryExplanationSection layout", () => {
     });
 
     expect(markdownLine).toBeTruthy();
+    expect(UNSAFE_getByType(StreamingSimpleMarkdown).props).toMatchObject({
+      isStreaming: false,
+      revealKey: "context:default",
+    });
   });
 
   it("uses the web-aligned neutral explanation surface", () => {
@@ -890,7 +895,8 @@ describe("DictionaryModal contextual conversation", () => {
       <DictionaryConversationSection conversation={conversation} />,
     );
 
-    const markdown = UNSAFE_getByType(SimpleMarkdown);
+    const markdown = UNSAFE_getByType(StreamingSimpleMarkdown);
+    expect(markdown.props.isStreaming).toBe(false);
     expect(StyleSheet.flatten(markdown.parent?.props.style)).toEqual(
       expect.objectContaining({ width: "90%" }),
     );

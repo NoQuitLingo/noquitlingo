@@ -48,6 +48,7 @@ import {
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
   emphasizeVocabularyTermInMarkdown,
@@ -425,6 +426,7 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle,
     onGenerateImage,
     onScrollToTop,
+    revealKey,
   }: {
     contextExplanation: string | null;
     isExplaining: boolean;
@@ -436,6 +438,7 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle: (style: string) => void;
     onGenerateImage: () => void;
     onScrollToTop: () => void;
+    revealKey?: string;
   }) {
     if (!contextExplanation && !isExplaining) {
       return null;
@@ -448,8 +451,12 @@ export const DictionaryExplanationSection = memo(
         style={dictionaryExplanationStyles.section}
       >
         {contextExplanation ? (
-          <SimpleMarkdown
+          <StreamingSimpleMarkdown
             compact
+            isStreaming={isExplaining}
+            revealKey={
+              revealKey || `${selectedWord || "lookup"}:${explainStyle}`
+            }
             style={{
               color: colorTokens.text.primary,
               lineHeight: 22,
@@ -457,7 +464,7 @@ export const DictionaryExplanationSection = memo(
             }}
           >
             {contextExplanation}
-          </SimpleMarkdown>
+          </StreamingSimpleMarkdown>
         ) : (
           <Text className="text-text-primary leading-7 font-serif text-base">
             Analyzing...
@@ -1266,6 +1273,10 @@ export function DictionaryModal({
               onExplainStyle={onExplainStyle}
               onGenerateImage={onGenerateImage}
               onScrollToTop={scrollToTop}
+              revealKey={
+                contextualLookupSessionKey ||
+                `${selectedWord || "lookup"}:${currentSentenceContext || ""}:${explainStyle}`
+              }
             />
 
             {conversation ? (

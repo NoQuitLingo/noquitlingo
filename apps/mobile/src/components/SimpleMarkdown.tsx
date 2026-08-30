@@ -1,11 +1,94 @@
-import React from "react";
-import { Text, View, StyleSheet } from "react-native";
-import { colorTokens } from "../styles/tokens";
+import React, { memo, useMemo } from "react";
+import {
+  Text,
+  View,
+  StyleSheet,
+  type StyleProp,
+  type TextStyle,
+} from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  ReduceMotion,
+} from "react-native-reanimated";
+import {
+  splitStreamingRevealPieces,
+  type StreamingRevealRange,
+} from "@lumoralingo/shared";
+
+import { colorTokens, motionTokens } from "../styles/tokens";
 
 interface SimpleMarkdownProps {
   children: string;
-  style?: any;
+  style?: StyleProp<TextStyle>;
   compact?: boolean;
+  revealPlan?: readonly StreamingRevealRange[];
+}
+
+interface FormattedPart {
+  text: string;
+  sourceStart: number;
+  bold?: boolean;
+  italic?: boolean;
+}
+
+const StreamingRevealText = memo(function StreamingRevealText({
+  children,
+  revealStep,
+  style,
+}: {
+  children: string;
+  revealStep: number;
+  style: StyleProp<TextStyle>;
+}) {
+  const entering = useMemo(
+    () =>
+      FadeIn.duration(motionTokens.duration.standard)
+        .delay(revealStep * motionTokens.stagger.streamWord)
+        .easing(Easing.out(Easing.cubic))
+        .reduceMotion(ReduceMotion.System),
+    [revealStep],
+  );
+
+  return (
+    <Animated.Text
+      entering={entering}
+      style={style}
+      testID="streaming-word-reveal"
+    >
+      {children}
+    </Animated.Text>
+  );
+});
+
+function renderFormattedParts(
+  parts: FormattedPart[],
+  revealPlan: readonly StreamingRevealRange[],
+) {
+  return parts.flatMap((part, partIndex) => {
+    const textStyle = [part.bold && styles.bold, part.italic && styles.italic];
+    const pieces = splitStreamingRevealPieces(
+      part.text,
+      part.sourceStart,
+      revealPlan,
+    );
+
+    return pieces.map((piece, pieceIndex) =>
+      piece.revealStep === null ? (
+        <Text key={`${partIndex}:${pieceIndex}`} style={textStyle}>
+          {piece.text}
+        </Text>
+      ) : (
+        <StreamingRevealText
+          key={`${partIndex}:${pieceIndex}:${piece.revealStep}`}
+          revealStep={piece.revealStep}
+          style={textStyle}
+        >
+          {piece.text}
+        </StreamingRevealText>
+      ),
+    );
+  });
 }
 
 /**
@@ -20,21 +103,28 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   children,
   style,
   compact = false,
+  revealPlan = [],
 }) => {
   if (!children) return null;
 
   const lines = children.split("\n");
+  let lineSourceStart = 0;
 
   return (
     <View>
       {lines.map((line, index) => {
+        const currentLineSourceStart = lineSourceStart;
+        lineSourceStart += line.length + 1;
+
         // Check for headers
         const headerMatch = line.match(/^(#{1,6})\s+(.*)$/);
         if (headerMatch) {
           const level = headerMatch[1].length;
           const content = headerMatch[2];
+          const contentSourceStart =
+            currentLineSourceStart + line.length - content.length;
           // Parse formatting inside header too (e.g. **Bold** in header)
-          const parts = parseFormatting(content);
+          const parts = parseFormatting(content, contentSourceStart);
 
           return (
             <Text
@@ -46,17 +136,7 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
                 style,
               ]}
             >
-              {parts.map((part, i) => (
-                <Text
-                  key={i}
-                  style={[
-                    part.bold && styles.bold,
-                    part.italic && styles.italic,
-                  ]}
-                >
-                  {part.text}
-                </Text>
-              ))}
+              {renderFormattedParts(parts, revealPlan)}
             </Text>
           );
         }
@@ -66,17 +146,21 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
         const isOrdered = /^\d+\.\s/.test(line.trim());
 
         let content = line;
+        let contentSourceStart = currentLineSourceStart;
         let prefix = "";
 
         if (isBullet) {
-          content = line.trim().substring(2);
+          const trimmed = line.trim();
+          const trimmedStart = line.indexOf(trimmed);
+          content = trimmed.substring(2);
+          contentSourceStart = currentLineSourceStart + trimmedStart + 2;
           prefix = "• ";
         } else if (isOrdered) {
           // Keep the number
         }
 
         // Parse bold and italic
-        const parts = parseFormatting(content);
+        const parts = parseFormatting(content, contentSourceStart);
 
         return (
           <View
@@ -89,17 +173,7 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
           >
             {isBullet && <Text style={[styles.bullet, style]}>{prefix}</Text>}
             <Text style={[styles.text, compact && styles.compactText, style]}>
-              {parts.map((part, i) => (
-                <Text
-                  key={i}
-                  style={[
-                    part.bold && styles.bold,
-                    part.italic && styles.italic,
-                  ]}
-                >
-                  {part.text}
-                </Text>
-              ))}
+              {renderFormattedParts(parts, revealPlan)}
             </Text>
           </View>
         );
@@ -108,34 +182,38 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   );
 };
 
-function parseFormatting(text: string) {
-  const parts: { text: string; bold?: boolean; italic?: boolean }[] = [];
+function parseFormatting(text: string, sourceStart: number): FormattedPart[] {
+  const parts: FormattedPart[] = [];
+  const formattingPattern = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
 
-  // Simple parser for **bold**
-  // Note: This is a basic implementation and doesn't handle nested or complex markdown perfectly
-  const boldSplit = text.split(/(\*\*.*?\*\*)/g);
-
-  boldSplit.forEach((segment) => {
-    if (segment.startsWith("**") && segment.endsWith("**")) {
+  while ((match = formattingPattern.exec(text)) !== null) {
+    if (match.index > cursor) {
       parts.push({
-        text: segment.substring(2, segment.length - 2),
-        bold: true,
-      });
-    } else {
-      // Check for italic *text* within non-bold segments
-      const italicSplit = segment.split(/(\*.*?\*)/g);
-      italicSplit.forEach((subSegment) => {
-        if (subSegment.startsWith("*") && subSegment.endsWith("*")) {
-          parts.push({
-            text: subSegment.substring(1, subSegment.length - 1),
-            italic: true,
-          });
-        } else {
-          if (subSegment) parts.push({ text: subSegment });
-        }
+        text: text.slice(cursor, match.index),
+        sourceStart: sourceStart + cursor,
       });
     }
-  });
+
+    const isBold = match[2] !== undefined;
+    const content = isBold ? match[2] : match[3];
+    const markerWidth = isBold ? 2 : 1;
+    parts.push({
+      text: content,
+      sourceStart: sourceStart + match.index + markerWidth,
+      bold: isBold || undefined,
+      italic: isBold ? undefined : true,
+    });
+    cursor = match.index + match[0].length;
+  }
+
+  if (cursor < text.length) {
+    parts.push({
+      text: text.slice(cursor),
+      sourceStart: sourceStart + cursor,
+    });
+  }
 
   return parts;
 }

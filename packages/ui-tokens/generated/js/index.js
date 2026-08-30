@@ -8621,6 +8621,19 @@ export const tokens = [
     resolvedValue: "40ms",
     description: "",
     extensions: {}
+  },
+  {
+    name: "motion-stagger-streamWord",
+    path: [
+      "motion",
+      "stagger",
+      "streamWord"
+    ],
+    type: "duration",
+    value: "{duration.fast}",
+    resolvedValue: "40ms",
+    description: "",
+    extensions: {}
   }
 ];
 export default tokens;

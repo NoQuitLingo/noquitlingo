@@ -548,6 +548,7 @@ export const tokenPaths = [
   "motion.duration.standard",
   "motion.duration.splash",
   "motion.distance.entrance",
-  "motion.stagger.section"
+  "motion.stagger.section",
+  "motion.stagger.streamWord"
 ];
 export default tokenPaths;

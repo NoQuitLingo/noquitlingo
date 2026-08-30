@@ -8,7 +8,8 @@
       "entrance": { "$value": "{spacing.3}", "$type": "dimension" }
     },
     "stagger": {
-      "section": { "$value": "{duration.fast}", "$type": "duration" }
+      "section": { "$value": "{duration.fast}", "$type": "duration" },
+      "streamWord": { "$value": "{duration.fast}", "$type": "duration" }
     }
   }
 }

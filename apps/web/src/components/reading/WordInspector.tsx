@@ -15,7 +15,6 @@ import {
   Puzzle,
 } from "lucide-react";
 import DictionaryResults from "../aui/DictionaryResults";
-import ReactMarkdown from "react-markdown";
 import DangerousHtml from "../Dictionary/DangerousHtml";
 import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
@@ -35,6 +34,7 @@ import {
   ContextualLookupConversation,
   type ContextualLookupConversationHandle,
 } from "./ContextualLookupConversation";
+import { StreamingMarkdown } from "./StreamingMarkdown";
 
 type ActiveTab = string;
 
@@ -678,9 +678,16 @@ const WordInspector = ({
             <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
               <div className="text-sm leading-relaxed text-text-secondary font-sans">
                 {contextExplanation ? (
-                  <ReactMarkdown components={markdownComponents}>
+                  <StreamingMarkdown
+                    components={markdownComponents}
+                    isStreaming={isExplaining}
+                    revealKey={
+                      contextualLookupSessionKey ||
+                      `${selectedWord}:${currentSentenceContext}:${currentStyle}`
+                    }
+                  >
                     {contextExplanation}
-                  </ReactMarkdown>
+                  </StreamingMarkdown>
                 ) : (
                   "Analyzing..."
                 )}
