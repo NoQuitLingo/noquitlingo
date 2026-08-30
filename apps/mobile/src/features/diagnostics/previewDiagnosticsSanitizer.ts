@@ -1,4 +1,4 @@
-const STATIC_READING_DIAGNOSTIC_API_PATHS = new Set([
+const STATIC_PREVIEW_DIAGNOSTIC_API_PATHS = new Set([
   "/api/content/activity",
   "/api/content/asset",
   "/api/content/bundle",
@@ -21,9 +21,10 @@ const STATIC_READING_DIAGNOSTIC_API_PATHS = new Set([
   "/api/vocabulary/log",
   "/api/vocabulary/logs",
   "/api/vocabulary/unfamiliar-items",
+  "/api/voice/captions/capability",
 ]);
 
-const DYNAMIC_READING_DIAGNOSTIC_API_PATHS: Array<[RegExp, string]> = [
+const DYNAMIC_PREVIEW_DIAGNOSTIC_API_PATHS: Array<[RegExp, string]> = [
   [
     /^\/api\/dictionary\/sources\/lookup\/[^/]+$/,
     "/api/dictionary/sources/lookup/{value}",
@@ -71,18 +72,17 @@ const DYNAMIC_READING_DIAGNOSTIC_API_PATHS: Array<[RegExp, string]> = [
 
 /**
  * Converts a request URL to a small allowlisted route template. Unknown paths
- * collapse completely so a future endpoint cannot accidentally upload a word,
- * title, source id, asset name, or other user-controlled path segment.
+ * collapse completely so user-controlled path segments can never be uploaded.
  */
-export function sanitizeReadingDiagnosticApiPath(path: string) {
+export function sanitizePreviewDiagnosticApiPath(path: string) {
   const rawPathname = path.split("?", 1)[0] || "/api/unknown";
   const pathname =
     rawPathname.length > 1 && rawPathname.endsWith("/")
       ? rawPathname.slice(0, -1)
       : rawPathname;
-  if (STATIC_READING_DIAGNOSTIC_API_PATHS.has(pathname)) return pathname;
+  if (STATIC_PREVIEW_DIAGNOSTIC_API_PATHS.has(pathname)) return pathname;
 
-  for (const [pattern, template] of DYNAMIC_READING_DIAGNOSTIC_API_PATHS) {
+  for (const [pattern, template] of DYNAMIC_PREVIEW_DIAGNOSTIC_API_PATHS) {
     if (!pattern.test(pathname)) continue;
     return pathname.replace(pattern, template).replace(/\/$/, "");
   }

@@ -1,4 +1,4 @@
-"""Strict, content-free schema for temporary Preview Reading diagnostics."""
+"""Strict, content-free schema for internal Preview diagnostics."""
 
 from datetime import datetime
 import math
@@ -60,25 +60,30 @@ _ALLOWED_PATHS = {
     "/api/vocabulary/logs",
     "/api/vocabulary/logs/{id}",
     "/api/vocabulary/unfamiliar-items",
+    "/api/voice/captions/capability",
 }
 
 
-class StrictReadingPreviewDiagnosticModel(BaseModel):
+class StrictPreviewDiagnosticModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class ReadingPreviewDiagnosticEvent(StrictReadingPreviewDiagnosticModel):
+class PreviewDiagnosticEvent(StrictPreviewDiagnosticModel):
     ALLOWED_DIMENSIONS: ClassVar[set[str]] = {
         "anchor_kind",
         "app_state",
+        "capture_state",
         "collocation_mode",
+        "completion_reason",
         "error_kind",
         "method",
         "network_state",
         "outcome",
         "path",
+        "permission_status",
         "phase",
         "platform",
+        "socket_state",
         "source_type",
         "status_group",
         "trigger",
@@ -126,7 +131,7 @@ class ReadingPreviewDiagnosticEvent(StrictReadingPreviewDiagnosticModel):
         return value
 
 
-class ReadingPreviewAppContext(StrictReadingPreviewDiagnosticModel):
+class PreviewAppContext(StrictPreviewDiagnosticModel):
     channel: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")
     version: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.+-]+$")
     build: Optional[str] = Field(
@@ -137,7 +142,7 @@ class ReadingPreviewAppContext(StrictReadingPreviewDiagnosticModel):
     )
 
 
-class ReadingPreviewDeviceContext(StrictReadingPreviewDiagnosticModel):
+class PreviewDeviceContext(StrictPreviewDiagnosticModel):
     platform: Literal["android", "ios"]
     os_version: str = Field(min_length=1, max_length=40)
     model: Optional[str] = Field(default=None, max_length=80)
@@ -145,25 +150,28 @@ class ReadingPreviewDeviceContext(StrictReadingPreviewDiagnosticModel):
     is_device: Optional[bool] = None
 
 
-class ReadingPreviewViewportContext(StrictReadingPreviewDiagnosticModel):
+class PreviewViewportContext(StrictPreviewDiagnosticModel):
     width: float = Field(gt=0, le=20_000)
     height: float = Field(gt=0, le=20_000)
     pixel_ratio: float = Field(gt=0, le=20)
     font_scale: float = Field(gt=0, le=10)
 
 
-class ReadingPreviewDiagnosticUpload(StrictReadingPreviewDiagnosticModel):
+class PreviewDiagnosticUpload(StrictPreviewDiagnosticModel):
     schema_version: Literal[1] = 1
     session_id: UUID
     upload_sequence: int = Field(ge=0, le=10_000)
+    module: str = Field(min_length=1, max_length=40, pattern=r"^[a-z][a-z0-9_-]*$")
     started_at: datetime
     captured_at: datetime
-    source_hash: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
-    source_type: str = Field(min_length=1, max_length=32, pattern=r"^[a-z][a-z0-9_-]*$")
-    app: ReadingPreviewAppContext
-    device: ReadingPreviewDeviceContext
-    viewport: ReadingPreviewViewportContext
-    events: List[ReadingPreviewDiagnosticEvent] = Field(max_length=200)
+    subject_hash: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    subject_type: str = Field(
+        min_length=1, max_length=32, pattern=r"^[a-z][a-z0-9_-]*$"
+    )
+    app: PreviewAppContext
+    device: PreviewDeviceContext
+    viewport: PreviewViewportContext
+    events: List[PreviewDiagnosticEvent] = Field(max_length=200)
 
     @field_validator("started_at", "captured_at")
     @classmethod
@@ -173,11 +181,12 @@ class ReadingPreviewDiagnosticUpload(StrictReadingPreviewDiagnosticModel):
         return value
 
 
-class ReadingPreviewDiagnosticSummary(StrictReadingPreviewDiagnosticModel):
+class PreviewDiagnosticSummary(StrictPreviewDiagnosticModel):
     session_id: UUID
     user_id: int
-    source_hash: str
-    source_type: str
+    module: str
+    subject_hash: str
+    subject_type: str
     started_at: datetime
     captured_at: datetime
     received_at: datetime
@@ -188,10 +197,10 @@ class ReadingPreviewDiagnosticSummary(StrictReadingPreviewDiagnosticModel):
     server_release: Optional[str] = None
 
 
-class ReadingPreviewDiagnosticStored(StrictReadingPreviewDiagnosticModel):
-    summary: ReadingPreviewDiagnosticSummary
-    snapshot: ReadingPreviewDiagnosticUpload
+class PreviewDiagnosticStored(StrictPreviewDiagnosticModel):
+    summary: PreviewDiagnosticSummary
+    snapshot: PreviewDiagnosticUpload
 
 
-class ReadingPreviewDiagnosticList(StrictReadingPreviewDiagnosticModel):
-    sessions: List[ReadingPreviewDiagnosticSummary]
+class PreviewDiagnosticList(StrictPreviewDiagnosticModel):
+    sessions: List[PreviewDiagnosticSummary]

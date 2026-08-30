@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render } from "@testing-library/react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import { StyleSheet } from "react-native";
 
 import { DictionaryConversationComposer } from "./DictionaryConversationSection";
 
@@ -64,6 +65,11 @@ describe("DictionaryConversationComposer dictation", () => {
     fireEvent.press(screen.getByLabelText("Start voice input"));
     expect(mockDictation.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Send follow-up question")).toBeTruthy();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-conversation-composer").props.style,
+      ).alignItems,
+    ).toBe("center");
   });
 
   it("locks the draft and send action while listening", () => {

@@ -15,6 +15,7 @@ from app.services.voice.shared.errors import (
 from app.services.voice.shared.ids import new_caption_session_id, new_trace_id
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from app.services.voice.shared.runtime import SerializedWebSocketWriter
+from app.services.core.observability import log_event
 
 from .models import (
     CaptionEndOfUtterance,
@@ -203,6 +204,16 @@ class _CaptionSession:
                     max_seconds=self.max_seconds,
                 )
             )
+            log_event(
+                logger,
+                "realtime_caption.session_ready",
+                fields={
+                    "session_id": self.session_id,
+                    "mode": self.mode,
+                    "provider_id": self.profile.provider_id,
+                    "max_seconds": self.max_seconds,
+                },
+            )
             tasks = {
                 asyncio.create_task(
                     self._client_loop(), name=f"caption-client-{self.session_id}"
@@ -243,6 +254,17 @@ class _CaptionSession:
                 )
             )
         finally:
+            log_event(
+                logger,
+                "realtime_caption.session_closed",
+                fields={
+                    "session_id": self.session_id,
+                    "input_audio_bytes": self.input_audio_bytes,
+                    "input_ended": self.input_ended,
+                    "input_end_reason": self.input_end_reason,
+                    "completed": self.completed,
+                },
+            )
             await self._cancel_tasks(tasks)
             await self._close_provider()
             with suppress(Exception):
@@ -310,6 +332,7 @@ class _CaptionSession:
             return
         accepted = audio[: remaining - (remaining % 2)]
         if accepted:
+            is_first_audio = self.input_audio_bytes == 0
             try:
                 async with asyncio.timeout(
                     self.limits.provider_operation_timeout_seconds
@@ -318,6 +341,15 @@ class _CaptionSession:
             except TimeoutError as exc:
                 raise ProviderTimeoutError("Caption audio send timed out") from exc
             self.input_audio_bytes += len(accepted)
+            if is_first_audio:
+                log_event(
+                    logger,
+                    "realtime_caption.first_audio",
+                    fields={
+                        "session_id": self.session_id,
+                        "frame_bytes": len(accepted),
+                    },
+                )
         if len(accepted) < len(audio) or self.input_audio_bytes >= self.max_audio_bytes:
             await self._finish_input("max_duration")
 

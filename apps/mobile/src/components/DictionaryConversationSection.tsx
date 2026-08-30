@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   },
   composer: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -350,7 +350,7 @@ export const DictionaryConversationComposer = memo(
 
     return (
       <View style={styles.composerShell}>
-        <View style={styles.composer}>
+        <View testID="dictionary-conversation-composer" style={styles.composer}>
           <TextInput
             accessibilityLabel="Ask a follow-up question"
             placeholder="Ask about this word or phrase…"

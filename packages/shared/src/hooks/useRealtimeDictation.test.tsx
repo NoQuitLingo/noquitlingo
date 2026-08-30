@@ -26,6 +26,7 @@ class FakeCaptionClient implements RealtimeDictationClient {
   ) {}
 
   async connect(mode: RealtimeCaptionMode): Promise<CaptionSessionReadyEvent> {
+    this.order.push("connect");
     return {
       type: "session.ready",
       protocol_version: 1,
@@ -98,7 +99,11 @@ describe("useRealtimeDictationViewModel", () => {
     const onChange = vi.fn();
     const capture: RealtimeDictationCaptureAdapter = {
       available: true,
+      prepare: vi.fn(async () => {
+        order.push("permission.prepare");
+      }),
       start: vi.fn(async (sink) => {
+        order.push("capture.start");
         audioSink = sink;
       }),
       stop: vi.fn(async ({ flush }) => {
@@ -128,6 +133,11 @@ describe("useRealtimeDictationViewModel", () => {
       await viewModel.actions.start();
     });
     expect(viewModel.data.phase).toBe("listening");
+    expect(order.slice(0, 3)).toEqual([
+      "permission.prepare",
+      "connect",
+      "capture.start",
+    ]);
 
     act(() => {
       client.callbacks.onPartial?.({
@@ -148,7 +158,12 @@ describe("useRealtimeDictationViewModel", () => {
     await act(async () => {
       await viewModel.actions.stop();
     });
-    expect(order.slice(0, 3)).toEqual(["capture.flush", "audio", "input.end"]);
+    expect(order.slice(-4)).toEqual([
+      "capture.flush",
+      "audio",
+      "input.end",
+      "capture.discard",
+    ]);
     expect(viewModel.data.phase).toBe("idle");
   });
 });

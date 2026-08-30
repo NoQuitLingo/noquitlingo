@@ -18,7 +18,7 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS": "true",
-        "EXPO_PUBLIC_READING_PREVIEW_DIAGNOSTICS": "true"
+        "EXPO_PUBLIC_PREVIEW_DIAGNOSTICS": "true"
       },
       "android": {
         "buildType": "apk"

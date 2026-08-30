@@ -335,33 +335,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/diagnostics/reading-preview/sessions": {
+    "/api/diagnostics/preview/sessions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Reading Preview Diagnostics */
-        get: operations["list_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_get"];
+        /** List Preview Diagnostics */
+        get: operations["list_preview_diagnostics_api_diagnostics_preview_sessions_get"];
         put?: never;
-        /** Upload Reading Preview Diagnostics */
-        post: operations["upload_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_post"];
+        /** Upload Preview Diagnostics */
+        post: operations["upload_preview_diagnostics_api_diagnostics_preview_sessions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/diagnostics/reading-preview/sessions/{session_id}": {
+    "/api/diagnostics/preview/sessions/{session_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Reading Preview Diagnostics */
-        get: operations["get_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions__session_id__get"];
+        /** Get Preview Diagnostics */
+        get: operations["get_preview_diagnostics_api_diagnostics_preview_sessions__session_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9037,10 +9037,155 @@ export interface components {
             /** Sentences */
             sentences: string[];
         };
+        /** PreviewAppContext */
+        PreviewAppContext: {
+            /** Channel */
+            channel: string;
+            /** Version */
+            version: string;
+            /** Build */
+            build?: string | null;
+            /** Runtime Version */
+            runtime_version?: string | null;
+        };
+        /** PreviewDeviceContext */
+        PreviewDeviceContext: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "android" | "ios";
+            /** Os Version */
+            os_version: string;
+            /** Model */
+            model?: string | null;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /** Is Device */
+            is_device?: boolean | null;
+        };
+        /** PreviewDiagnosticEvent */
+        PreviewDiagnosticEvent: {
+            /** Sequence */
+            sequence: number;
+            /** At Ms */
+            at_ms: number;
+            /** Name */
+            name: string;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+            /** Dimensions */
+            dimensions?: {
+                [key: string]: string;
+            };
+            /** Measurements */
+            measurements?: {
+                [key: string]: number | boolean;
+            };
+        };
+        /** PreviewDiagnosticList */
+        PreviewDiagnosticList: {
+            /** Sessions */
+            sessions: components["schemas"]["PreviewDiagnosticSummary"][];
+        };
+        /** PreviewDiagnosticStored */
+        PreviewDiagnosticStored: {
+            summary: components["schemas"]["PreviewDiagnosticSummary"];
+            snapshot: components["schemas"]["PreviewDiagnosticUpload"];
+        };
+        /** PreviewDiagnosticSummary */
+        PreviewDiagnosticSummary: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** User Id */
+            user_id: number;
+            /** Module */
+            module: string;
+            /** Subject Hash */
+            subject_hash: string;
+            /** Subject Type */
+            subject_type: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Upload Sequence */
+            upload_sequence: number;
+            /** Event Count */
+            event_count: number;
+            /** App Version */
+            app_version: string;
+            /** App Build */
+            app_build?: string | null;
+            /** Server Release */
+            server_release?: string | null;
+        };
+        /** PreviewDiagnosticUpload */
+        PreviewDiagnosticUpload: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Upload Sequence */
+            upload_sequence: number;
+            /** Module */
+            module: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Subject Hash */
+            subject_hash: string;
+            /** Subject Type */
+            subject_type: string;
+            app: components["schemas"]["PreviewAppContext"];
+            device: components["schemas"]["PreviewDeviceContext"];
+            viewport: components["schemas"]["PreviewViewportContext"];
+            /** Events */
+            events: components["schemas"]["PreviewDiagnosticEvent"][];
+        };
         /** PreviewRequest */
         PreviewRequest: {
             /** Rss Url */
             rss_url: string;
+        };
+        /** PreviewViewportContext */
+        PreviewViewportContext: {
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Pixel Ratio */
+            pixel_ratio: number;
+            /** Font Scale */
+            font_scale: number;
         };
         /**
          * ProfileResponse
@@ -9122,147 +9267,6 @@ export interface components {
             timestamp: string;
             /** Db Connected */
             db_connected: boolean;
-        };
-        /** ReadingPreviewAppContext */
-        ReadingPreviewAppContext: {
-            /** Channel */
-            channel: string;
-            /** Version */
-            version: string;
-            /** Build */
-            build?: string | null;
-            /** Runtime Version */
-            runtime_version?: string | null;
-        };
-        /** ReadingPreviewDeviceContext */
-        ReadingPreviewDeviceContext: {
-            /**
-             * Platform
-             * @enum {string}
-             */
-            platform: "android" | "ios";
-            /** Os Version */
-            os_version: string;
-            /** Model */
-            model?: string | null;
-            /** Manufacturer */
-            manufacturer?: string | null;
-            /** Is Device */
-            is_device?: boolean | null;
-        };
-        /** ReadingPreviewDiagnosticEvent */
-        ReadingPreviewDiagnosticEvent: {
-            /** Sequence */
-            sequence: number;
-            /** At Ms */
-            at_ms: number;
-            /** Name */
-            name: string;
-            /** Elapsed Ms */
-            elapsed_ms?: number | null;
-            /** Dimensions */
-            dimensions?: {
-                [key: string]: string;
-            };
-            /** Measurements */
-            measurements?: {
-                [key: string]: number | boolean;
-            };
-        };
-        /** ReadingPreviewDiagnosticList */
-        ReadingPreviewDiagnosticList: {
-            /** Sessions */
-            sessions: components["schemas"]["ReadingPreviewDiagnosticSummary"][];
-        };
-        /** ReadingPreviewDiagnosticStored */
-        ReadingPreviewDiagnosticStored: {
-            summary: components["schemas"]["ReadingPreviewDiagnosticSummary"];
-            snapshot: components["schemas"]["ReadingPreviewDiagnosticUpload"];
-        };
-        /** ReadingPreviewDiagnosticSummary */
-        ReadingPreviewDiagnosticSummary: {
-            /**
-             * Session Id
-             * Format: uuid
-             */
-            session_id: string;
-            /** User Id */
-            user_id: number;
-            /** Source Hash */
-            source_hash: string;
-            /** Source Type */
-            source_type: string;
-            /**
-             * Started At
-             * Format: date-time
-             */
-            started_at: string;
-            /**
-             * Captured At
-             * Format: date-time
-             */
-            captured_at: string;
-            /**
-             * Received At
-             * Format: date-time
-             */
-            received_at: string;
-            /** Upload Sequence */
-            upload_sequence: number;
-            /** Event Count */
-            event_count: number;
-            /** App Version */
-            app_version: string;
-            /** App Build */
-            app_build?: string | null;
-            /** Server Release */
-            server_release?: string | null;
-        };
-        /** ReadingPreviewDiagnosticUpload */
-        ReadingPreviewDiagnosticUpload: {
-            /**
-             * Schema Version
-             * @default 1
-             * @constant
-             */
-            schema_version: 1;
-            /**
-             * Session Id
-             * Format: uuid
-             */
-            session_id: string;
-            /** Upload Sequence */
-            upload_sequence: number;
-            /**
-             * Started At
-             * Format: date-time
-             */
-            started_at: string;
-            /**
-             * Captured At
-             * Format: date-time
-             */
-            captured_at: string;
-            /** Source Hash */
-            source_hash: string;
-            /** Source Type */
-            source_type: string;
-            app: components["schemas"]["ReadingPreviewAppContext"];
-            device: components["schemas"]["ReadingPreviewDeviceContext"];
-            viewport: components["schemas"]["ReadingPreviewViewportContext"];
-            /** Events */
-            events: components["schemas"]["ReadingPreviewDiagnosticEvent"][];
-        };
-        /** ReadingPreviewViewportContext */
-        ReadingPreviewViewportContext: {
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
-            /** Pixel Ratio */
-            pixel_ratio: number;
-            /** Font Scale */
-            font_scale: number;
         };
         /** ReadingReviewItemResponse */
         ReadingReviewItemResponse: {
@@ -11162,11 +11166,12 @@ export interface operations {
             };
         };
     };
-    list_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_get: {
+    list_preview_diagnostics_api_diagnostics_preview_sessions_get: {
         parameters: {
             query?: {
                 user_id?: number | null;
                 all_users?: boolean;
+                module?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -11181,7 +11186,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReadingPreviewDiagnosticList"];
+                    "application/json": components["schemas"]["PreviewDiagnosticList"];
                 };
             };
             /** @description Validation Error */
@@ -11195,7 +11200,7 @@ export interface operations {
             };
         };
     };
-    upload_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions_post: {
+    upload_preview_diagnostics_api_diagnostics_preview_sessions_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -11204,7 +11209,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReadingPreviewDiagnosticUpload"];
+                "application/json": components["schemas"]["PreviewDiagnosticUpload"];
             };
         };
         responses: {
@@ -11214,7 +11219,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReadingPreviewDiagnosticSummary"];
+                    "application/json": components["schemas"]["PreviewDiagnosticSummary"];
                 };
             };
             /** @description Validation Error */
@@ -11228,7 +11233,7 @@ export interface operations {
             };
         };
     };
-    get_reading_preview_diagnostics_api_diagnostics_reading_preview_sessions__session_id__get: {
+    get_preview_diagnostics_api_diagnostics_preview_sessions__session_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -11245,7 +11250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReadingPreviewDiagnosticStored"];
+                    "application/json": components["schemas"]["PreviewDiagnosticStored"];
                 };
             };
             /** @description Validation Error */

@@ -10,20 +10,21 @@ vi.mock("../auth", () => ({
   apiPost: apiPostMock,
 }));
 
-import { readingPreviewDiagnosticsApi } from "./reading-preview-diagnostics";
+import { previewDiagnosticsApi } from "./preview-diagnostics";
 
-describe("readingPreviewDiagnosticsApi", () => {
+describe("previewDiagnosticsApi", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("uploads one bounded session snapshot", async () => {
+  it("uploads one bounded module session snapshot", async () => {
     const snapshot = {
       schema_version: 1 as const,
       session_id: "74470d1e-8a68-4a86-9782-ca5d16376d8c",
       upload_sequence: 1,
+      module: "voice_dictation",
       started_at: "2026-08-29T00:00:00.000Z",
       captured_at: "2026-08-29T00:00:01.000Z",
-      source_hash: `sha256:${"a".repeat(64)}`,
-      source_type: "epub",
+      subject_hash: `sha256:${"a".repeat(64)}`,
+      subject_type: "contextual_lookup",
       app: { channel: "preview", version: "1.0.0" },
       device: { platform: "android" as const, os_version: "16" },
       viewport: { width: 400, height: 800, pixel_ratio: 2, font_scale: 1 },
@@ -31,25 +32,26 @@ describe("readingPreviewDiagnosticsApi", () => {
     };
     apiPostMock.mockResolvedValue({ session_id: snapshot.session_id });
 
-    await readingPreviewDiagnosticsApi.upload(snapshot);
+    await previewDiagnosticsApi.upload(snapshot);
 
     expect(apiPostMock).toHaveBeenCalledWith(
-      "/api/diagnostics/reading-preview/sessions",
+      "/api/diagnostics/preview/sessions",
       snapshot,
     );
   });
 
-  it("builds an admin list query without leaking it into path segments", async () => {
+  it("builds a module-filtered admin query without path leakage", async () => {
     apiGetMock.mockResolvedValue({ sessions: [] });
 
-    await readingPreviewDiagnosticsApi.list({
+    await previewDiagnosticsApi.list({
       userId: 7,
       allUsers: true,
+      module: "voice_dictation",
       limit: 10,
     });
 
     expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/diagnostics/reading-preview/sessions?user_id=7&all_users=true&limit=10",
+      "/api/diagnostics/preview/sessions?user_id=7&all_users=true&module=voice_dictation&limit=10",
     );
   });
 });

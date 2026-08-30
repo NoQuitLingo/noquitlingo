@@ -61,7 +61,7 @@ export const createReadingPreviewNavigationTiming = ({
 };
 
 const readingPreviewNavigationTiming = createReadingPreviewNavigationTiming({
-  enabled: process.env.EXPO_PUBLIC_READING_PREVIEW_DIAGNOSTICS === "true",
+  enabled: process.env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS === "true",
 });
 
 export const markReadingPreviewNavigationStart =

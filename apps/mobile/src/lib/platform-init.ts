@@ -35,7 +35,7 @@ import {
   warmAuthenticatedSseHeader,
 } from "./sseAuthCache";
 import { mobileStorageAsync } from "./mmkvStorage";
-import { flushPendingReadingPreviewDiagnostics } from "../features/reading/previewDiagnostics";
+import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -452,9 +452,7 @@ export function initializePlatformAdapters() {
             callback(nextAppState === "active");
             if (nextAppState === "active") {
               void refreshActiveWordbookSnapshot().catch(() => undefined);
-              void flushPendingReadingPreviewDiagnostics().catch(
-                () => undefined,
-              );
+              void flushPendingPreviewDiagnostics().catch(() => undefined);
             }
           },
         );
@@ -471,7 +469,7 @@ export function initializePlatformAdapters() {
     .then(() => syncMobilePreferencesOnce())
     .then(() => refreshActiveNativePodcastSyncScopeId())
     .then(() => refreshActiveWordbookSnapshot())
-    .then(() => flushPendingReadingPreviewDiagnostics())
+    .then(() => flushPendingPreviewDiagnostics())
     .catch(() => undefined);
 
   settingsStoreUnsubscribe?.();

@@ -35,9 +35,15 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
-    # Temporary, authenticated ingress for internal Reading Preview builds.
-    # Keep disabled unless an operator is actively collecting Preview traces.
-    READING_PREVIEW_DIAGNOSTICS_ENABLED: bool = False
+    # Temporary, authenticated ingress for internal Preview builds. The legacy
+    # alias keeps already-installed self-host environments enabled during rename.
+    PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "PREVIEW_DIAGNOSTICS_ENABLED",
+            "READING_PREVIEW_DIAGNOSTICS_ENABLED",
+        ),
+    )
 
     @field_validator("LOG_FORMAT", mode="before")
     @classmethod

@@ -15,6 +15,7 @@ export type RealtimeDictationPhase =
 
 export interface RealtimeDictationCaptureAdapter {
   available: boolean;
+  prepare?: () => Promise<void>;
   start: (onAudio: (audio: ArrayBuffer) => void) => Promise<void>;
   stop: (options: { flush: boolean }) => Promise<void>;
 }
@@ -170,77 +171,80 @@ export function useRealtimeDictationViewModel({
     setError(null);
     updatePhase("connecting");
 
-    const client = createClient({
-      onCompleted: (event) => {
-        if (generationRef.current !== generation) return;
-        applyTranscript(event.text || transcriptRef.current.text);
-        void stopCapture(false);
-        if (clientRef.current === client) clientRef.current = null;
-        updatePhase("idle");
-      },
-      onDisconnect: () => {
-        if (generationRef.current !== generation) return;
-        void stopCapture(false);
-        if (clientRef.current === client) clientRef.current = null;
-        if (phaseRef.current !== "error") updatePhase("idle");
-      },
-      onError: (event) => {
-        if (generationRef.current !== generation) return;
-        void stopCapture(false);
-        if (mountedRef.current) {
-          setError(toDictationErrorMessage(event.code, event.message));
-          updatePhase("error");
-        }
-        if (clientRef.current === client) clientRef.current = null;
-      },
-      onFinal: (event) => {
-        if (generationRef.current !== generation) return;
-        if (
-          transcriptRef.current.applyFinal({
-            segmentId: event.segment_id,
-            text: event.text,
-          })
-        ) {
-          applyTranscript(transcriptRef.current.text);
-        }
-      },
-      onInputEnded: () => {
-        if (generationRef.current !== generation) return;
-        updatePhase("finalizing");
-        void stopCapture(false);
-      },
-      onPartial: (event) => {
-        if (generationRef.current !== generation) return;
-        if (
-          transcriptRef.current.applyPartial({
-            revision: event.revision,
-            segmentId: event.segment_id,
-            text: event.text,
-          })
-        ) {
-          applyTranscript(transcriptRef.current.text);
-        }
-      },
-    });
-    clientRef.current = client;
-
+    let client: RealtimeDictationClient | null = null;
     try {
-      await client.connect("dictation");
+      await capture.prepare?.();
+      if (!mountedRef.current || generationRef.current !== generation) return;
+      client = createClient({
+        onCompleted: (event) => {
+          if (generationRef.current !== generation) return;
+          applyTranscript(event.text || transcriptRef.current.text);
+          void stopCapture(false);
+          if (clientRef.current === client) clientRef.current = null;
+          updatePhase("idle");
+        },
+        onDisconnect: () => {
+          if (generationRef.current !== generation) return;
+          void stopCapture(false);
+          if (clientRef.current === client) clientRef.current = null;
+          if (phaseRef.current !== "error") updatePhase("idle");
+        },
+        onError: (event) => {
+          if (generationRef.current !== generation) return;
+          void stopCapture(false);
+          if (mountedRef.current) {
+            setError(toDictationErrorMessage(event.code, event.message));
+            updatePhase("error");
+          }
+          if (clientRef.current === client) clientRef.current = null;
+        },
+        onFinal: (event) => {
+          if (generationRef.current !== generation) return;
+          if (
+            transcriptRef.current.applyFinal({
+              segmentId: event.segment_id,
+              text: event.text,
+            })
+          ) {
+            applyTranscript(transcriptRef.current.text);
+          }
+        },
+        onInputEnded: () => {
+          if (generationRef.current !== generation) return;
+          updatePhase("finalizing");
+          void stopCapture(false);
+        },
+        onPartial: (event) => {
+          if (generationRef.current !== generation) return;
+          if (
+            transcriptRef.current.applyPartial({
+              revision: event.revision,
+              segmentId: event.segment_id,
+              text: event.text,
+            })
+          ) {
+            applyTranscript(transcriptRef.current.text);
+          }
+        },
+      });
+      clientRef.current = client;
+      const activeClient = client;
+      await activeClient.connect("dictation");
       if (!mountedRef.current || generationRef.current !== generation) {
-        client.disconnect();
+        activeClient.disconnect();
         return;
       }
-      await capture.start((audio) => client.sendAudio(audio));
+      await capture.start((audio) => activeClient.sendAudio(audio));
       if (!mountedRef.current || generationRef.current !== generation) {
         await stopCapture(false);
-        client.disconnect();
+        activeClient.disconnect();
         return;
       }
       updatePhase("listening");
     } catch (cause) {
       await stopCapture(false);
       if (clientRef.current === client) clientRef.current = null;
-      client.disconnect();
+      client?.disconnect();
       if (mountedRef.current && generationRef.current === generation) {
         setError(
           toDictationErrorMessage(readErrorCode(cause), readError(cause)),

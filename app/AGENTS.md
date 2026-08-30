@@ -50,7 +50,7 @@ app/
 |   |   |-- core/
 |   |   |   |-- __init__.py
 |   |   |   |-- auth.py
-|   |   |   |-- reading_preview_diagnostics.py
+|   |   |   |-- preview_diagnostics.py
 |   |   |   |-- stats.py
 |   |   |   `-- verify.py
 |   |   |-- learning/
@@ -118,7 +118,7 @@ app/
 |   |   `-- word_example_schemas.py
 |   |-- core/
 |   |   |-- __init__.py
-|   |   |-- reading_preview_diagnostics_schemas.py
+|   |   |-- preview_diagnostics_schemas.py
 |   |   `-- schemas.py
 |   |-- dictionary/
 |   |   |-- __init__.py
@@ -197,7 +197,7 @@ app/
 |   |   |-- observability.py
 |   |   |-- prompt_manager.py
 |   |   |-- process_isolation.py
-|   |   |-- reading_preview_diagnostics_service.py
+|   |   |-- preview_diagnostics_service.py
 |   |   |-- runtime_diagnostics.py
 |   |   |-- source_id.py
 |   |   `-- swr_cache.py
@@ -333,7 +333,7 @@ app/
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
 - `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/core/auth.py`: 处理认证相关业务。
-- `app/api/routers/core/reading_preview_diagnostics.py`: 提供受开关和鉴权保护的临时 Reading Preview 诊断接口。
+- `app/api/routers/core/preview_diagnostics.py`: 提供受开关、鉴权和模块筛选保护的通用 Preview 诊断接口。
 - `app/api/routers/core/stats.py`: 提供统计数据接口。
 - `app/api/routers/core/verify.py`: 提供健康检查与校验接口。
 - `app/api/routers/learning/__init__.py`: 声明 Python 包并导出模块入口。
@@ -390,7 +390,7 @@ app/
 - `app/models/content/source_subscription_schemas.py`: 定义内容源订阅/书架/下载接口模型。
 - `app/models/content/word_example_schemas.py`: 定义该子域数据模型。
 - `app/models/core/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/models/core/reading_preview_diagnostics_schemas.py`: 定义严格、无正文的 Reading Preview 诊断协议。
+- `app/models/core/preview_diagnostics_schemas.py`: 定义严格、无正文和音频的通用 Preview 诊断协议。
 - `app/models/core/schemas.py`: 定义该子域数据模型。
 - `app/models/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/dictionary/collins_schemas.py`: 定义该子域数据模型。
@@ -459,7 +459,7 @@ app/
 - `app/services/core/observability.py`: 提供生产后端结构化 stdout、请求关联、安全诊断字段与稳定应用错误。
 - `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
 - `app/services/core/process_isolation.py`: 在一次性 spawn 子进程中执行 CPU/内存密集型工作并回收 worker。
-- `app/services/core/reading_preview_diagnostics_service.py`: 保存、限流并按保留期清理临时 Preview Reading 诊断快照。
+- `app/services/core/preview_diagnostics_service.py`: 保存、限流、筛选并按保留期清理通用 Preview 诊断快照。
 - `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。
 - `app/services/core/source_id.py`: 解析和构造统一 source_id。
 - `app/services/core/swr_cache.py`: 提供有界 stale-while-revalidate 缓存与 single-flight 刷新。

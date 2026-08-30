@@ -1,4 +1,4 @@
-"""Bounded file store for removable Preview-only Reading diagnostics."""
+"""Bounded file store for internal, removable Preview diagnostics."""
 
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
@@ -10,10 +10,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.config import settings
-from app.models.core.reading_preview_diagnostics_schemas import (
-    ReadingPreviewDiagnosticStored,
-    ReadingPreviewDiagnosticSummary,
-    ReadingPreviewDiagnosticUpload,
+from app.models.core.preview_diagnostics_schemas import (
+    PreviewDiagnosticStored,
+    PreviewDiagnosticSummary,
+    PreviewDiagnosticUpload,
 )
 
 
@@ -24,15 +24,15 @@ RETENTION_DAYS = 14
 RATE_LIMIT_PER_MINUTE = 30
 
 
-class ReadingPreviewDiagnosticsRateLimitedError(RuntimeError):
+class PreviewDiagnosticsRateLimitedError(RuntimeError):
     pass
 
 
-class ReadingPreviewDiagnosticsTooLargeError(ValueError):
+class PreviewDiagnosticsTooLargeError(ValueError):
     pass
 
 
-class ReadingPreviewDiagnosticsStore:
+class PreviewDiagnosticsStore:
     def __init__(self, root: Path | None = None) -> None:
         self._root = root
         self._lock = Lock()
@@ -40,7 +40,7 @@ class ReadingPreviewDiagnosticsStore:
 
     @property
     def root(self) -> Path:
-        return self._root or (settings.home_dir / "diagnostics" / "reading-preview-v1")
+        return self._root or (settings.home_dir / "diagnostics" / "preview-v1")
 
     def _user_dir(self, user_id: int) -> Path:
         return self.root / str(int(user_id))
@@ -54,7 +54,7 @@ class ReadingPreviewDiagnosticsStore:
         while uploads and uploads[0] < cutoff:
             uploads.popleft()
         if len(uploads) >= RATE_LIMIT_PER_MINUTE:
-            raise ReadingPreviewDiagnosticsRateLimitedError
+            raise PreviewDiagnosticsRateLimitedError
         uploads.append(now)
 
     @staticmethod
@@ -67,21 +67,22 @@ class ReadingPreviewDiagnosticsStore:
 
     @staticmethod
     def _summary_from_envelope(envelope: dict[str, Any]):
-        return ReadingPreviewDiagnosticSummary.model_validate(envelope["summary"])
+        return PreviewDiagnosticSummary.model_validate(envelope["summary"])
 
     def save(
         self,
         *,
         user_id: int,
-        snapshot: ReadingPreviewDiagnosticUpload,
-    ) -> ReadingPreviewDiagnosticSummary:
+        snapshot: PreviewDiagnosticUpload,
+    ) -> PreviewDiagnosticSummary:
         now = datetime.now(timezone.utc)
         payload = snapshot.model_dump(mode="json")
-        summary = ReadingPreviewDiagnosticSummary(
+        summary = PreviewDiagnosticSummary(
             session_id=snapshot.session_id,
             user_id=user_id,
-            source_hash=snapshot.source_hash,
-            source_type=snapshot.source_type,
+            module=snapshot.module,
+            subject_hash=snapshot.subject_hash,
+            subject_type=snapshot.subject_type,
             started_at=snapshot.started_at,
             captured_at=snapshot.captured_at,
             received_at=now,
@@ -99,7 +100,7 @@ class ReadingPreviewDiagnosticsStore:
             "utf-8"
         )
         if len(encoded) > MAX_SNAPSHOT_BYTES:
-            raise ReadingPreviewDiagnosticsTooLargeError
+            raise PreviewDiagnosticsTooLargeError
 
         with self._lock:
             self._check_rate_limit(user_id, now)
@@ -164,8 +165,12 @@ class ReadingPreviewDiagnosticsStore:
             path.unlink(missing_ok=True)
 
     def list(
-        self, *, user_id: int | None, limit: int
-    ) -> list[ReadingPreviewDiagnosticSummary]:
+        self,
+        *,
+        user_id: int | None,
+        limit: int,
+        module: str | None = None,
+    ) -> list[PreviewDiagnosticSummary]:
         with self._lock:
             self._prune_locked(datetime.now(timezone.utc))
             files = (
@@ -176,33 +181,34 @@ class ReadingPreviewDiagnosticsStore:
                 else []
             )
             files.sort(key=lambda candidate: candidate.stat().st_mtime, reverse=True)
-            summaries: list[ReadingPreviewDiagnosticSummary] = []
+            summaries: list[PreviewDiagnosticSummary] = []
             for path in files:
                 envelope = self._load(path)
                 if not envelope:
                     continue
                 try:
-                    summaries.append(self._summary_from_envelope(envelope))
+                    summary = self._summary_from_envelope(envelope)
                 except (KeyError, ValueError, TypeError):
                     continue
+                if module is not None and summary.module != module:
+                    continue
+                summaries.append(summary)
                 if len(summaries) >= limit:
                     break
             return summaries
 
-    def get(
-        self, *, user_id: int, session_id: UUID
-    ) -> ReadingPreviewDiagnosticStored | None:
+    def get(self, *, user_id: int, session_id: UUID) -> PreviewDiagnosticStored | None:
         with self._lock:
             self._prune_locked(datetime.now(timezone.utc))
             envelope = self._load(self._path(user_id, session_id))
         if not envelope:
             return None
         try:
-            return ReadingPreviewDiagnosticStored.model_validate(envelope)
+            return PreviewDiagnosticStored.model_validate(envelope)
         except (ValueError, TypeError):
             return None
 
-    def find_any(self, session_id: UUID) -> ReadingPreviewDiagnosticStored | None:
+    def find_any(self, session_id: UUID) -> PreviewDiagnosticStored | None:
         with self._lock:
             self._prune_locked(datetime.now(timezone.utc))
             matches = list(self.root.glob(f"*/{session_id}.json"))
@@ -210,9 +216,9 @@ class ReadingPreviewDiagnosticsStore:
         if not envelope:
             return None
         try:
-            return ReadingPreviewDiagnosticStored.model_validate(envelope)
+            return PreviewDiagnosticStored.model_validate(envelope)
         except (ValueError, TypeError):
             return None
 
 
-reading_preview_diagnostics_store = ReadingPreviewDiagnosticsStore()
+preview_diagnostics_store = PreviewDiagnosticsStore()
