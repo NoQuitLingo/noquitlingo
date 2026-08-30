@@ -54,6 +54,16 @@ from app.models.learning.content_review_orm import (
     ContentReviewSignal,
     ContentReviewSession,
 )
+from app.models.learning.podcast_review_orm import (
+    PodcastClipPlan,
+    PodcastReviewAnswer,
+    PodcastReviewClip,
+    PodcastReviewClipAsset,
+    PodcastReviewEvidence,
+    PodcastReviewItem,
+    PodcastReviewSession,
+    PodcastReviewSessionItem,
+)
 from app.models.aui.aui_orm import AUIInputRecord
 from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
@@ -108,6 +118,14 @@ __all__ = [
     "ContentReviewItem",
     "ContentReviewSignal",
     "ContentReviewSession",
+    "PodcastClipPlan",
+    "PodcastReviewAnswer",
+    "PodcastReviewClip",
+    "PodcastReviewClipAsset",
+    "PodcastReviewEvidence",
+    "PodcastReviewItem",
+    "PodcastReviewSession",
+    "PodcastReviewSessionItem",
     "AUIInputRecord",
     "PodcastEpisodeProgress",
     "PodcastPlaybackContext",

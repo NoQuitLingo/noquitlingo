@@ -42,7 +42,7 @@ const actions = {
 };
 
 describe("AudioPlayerUI controls", () => {
-  it("uses icon-and-text Focus actions while exposing shortcuts and saved state", () => {
+  it("uses icon-only Focus actions while exposing shortcuts and saved state", () => {
     const onFocusMark = vi.fn();
     const onToggleSentenceBookmark = vi.fn();
     const focusSegment = {
@@ -78,10 +78,10 @@ describe("AudioPlayerUI controls", () => {
       name: "Save sentence (B)",
     });
 
-    expect(markButton).toHaveTextContent("Mark Unclear");
+    expect(markButton.textContent).toBe("");
     expect(markButton).toHaveAttribute("title", "Mark unclear (M)");
     expect(markButton.querySelector("svg")).not.toBeNull();
-    expect(saveButton).toHaveTextContent("Save Sentence");
+    expect(saveButton.textContent).toBe("");
     expect(saveButton).toHaveAttribute("title", "Save sentence (B)");
     expect(saveButton).toHaveAttribute("aria-pressed", "false");
     expect(saveButton.querySelector("svg")).not.toHaveClass("fill-current");
@@ -103,7 +103,7 @@ describe("AudioPlayerUI controls", () => {
     const savedButton = screen.getByRole("button", {
       name: "Remove saved sentence (B)",
     });
-    expect(savedButton).toHaveTextContent("Saved");
+    expect(savedButton.textContent).toBe("");
     expect(savedButton).toHaveAttribute("title", "Remove saved sentence (B)");
     expect(savedButton).toHaveAttribute("aria-pressed", "true");
     expect(savedButton.querySelector("svg")).toHaveClass("fill-current");

@@ -703,9 +703,12 @@ test("podcast search subscribes and previews a discovered feed", async ({
 
   await page.goto("/podcast/search");
 
-  await expect(page.getByPlaceholder("Search podcasts...")).toBeVisible();
-  await page.getByPlaceholder("Search podcasts...").fill("context");
-  await page.getByPlaceholder("Search podcasts...").press("Enter");
+  const searchInput = page.getByPlaceholder(
+    "Search podcasts or paste an RSS URL...",
+  );
+  await expect(searchInput).toBeVisible();
+  await searchInput.fill("context");
+  await searchInput.press("Enter");
 
   await expect(
     page.getByRole("heading", { name: "Search Results" }),

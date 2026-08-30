@@ -1,5 +1,5 @@
 import {
-  contentReviewApi,
+  podcastReviewApi,
   readingReviewApi,
   reviewApi,
 } from "@lumoralingo/api";
@@ -13,6 +13,7 @@ import {
   Brain,
   CheckCircle2,
   Headphones,
+  RotateCcw,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -34,12 +35,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
+import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
+import { flushPendingPodcastClipUploads } from "../../podcast/podcastClipUploadQueue";
 import {
   REVIEW_MODE_ORDER,
   normalizeReviewTab,
@@ -72,11 +75,6 @@ type ReviewHubMediaItem = {
   metadata_json?: ReviewItemMetadata | null;
 };
 
-type ContentReviewHubItem = ReviewHubMediaItem & {
-  content_scope_id: string;
-  next_due_at?: string | null;
-};
-
 type ReadingReviewHubItem = ReviewHubMediaItem & {
   unit_source_id: string;
   due_at?: string | null;
@@ -94,8 +92,10 @@ type ReviewHubData = {
   };
   podcast: {
     dueCount: number;
-    totalCount: number;
-    items: ContentReviewHubItem[];
+    newCount: number;
+    pendingSyncCount: number;
+    uploadFailedCount: number;
+    items: ReviewHubMediaItem[];
   };
 };
 
@@ -109,15 +109,26 @@ export type ReviewModeCardData = {
   dueCount: number;
   startLabel: string;
   fallbackLabel: string;
+  countLabel?: string;
   clearActionLabel?: string;
+  emptyStatusLabel?: string;
+  pendingSyncCount?: number;
+  uploadFailedCount?: number;
   icon: typeof Brain;
   onStart: () => void;
+  onRetrySync?: () => void;
 };
 
 const EMPTY_DATA: ReviewHubData = {
   sentence: { dueCount: 0, items: [] },
   reading: { dueCount: 0, totalCount: 0, items: [] },
-  podcast: { dueCount: 0, totalCount: 0, items: [] },
+  podcast: {
+    dueCount: 0,
+    newCount: 0,
+    pendingSyncCount: 0,
+    uploadFailedCount: 0,
+    items: [],
+  },
 };
 
 const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
@@ -212,13 +223,18 @@ const imageLoadAspectRatio = (event: unknown) => {
 const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
   sentence: data.sentence.dueCount,
   reading: data.reading.dueCount,
-  podcast: data.podcast.dueCount,
+  podcast:
+    data.podcast.dueCount +
+    data.podcast.newCount +
+    data.podcast.pendingSyncCount +
+    data.podcast.uploadFailedCount,
 });
 
 export default function ReviewHubScreen() {
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
+  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const lastReviewMode = useSettingsStore((state) => state.lastReviewMode);
   const setLastReviewMode = useSettingsStore(
     (state) => state.setLastReviewMode,
@@ -246,49 +262,90 @@ export default function ReviewHubScreen() {
     }, [syncImageAuthToken]),
   );
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
-      const [sentence, reading, podcast] = await Promise.all([
-        reviewApi.getQueue(4) as Promise<{
-          count?: number;
-          items?: SentencePreviewItem[];
-        }>,
-        readingReviewApi.getQueue(20),
-        contentReviewApi.getPodcastQueue<ContentReviewHubItem>(20),
-      ]);
+      const [sentenceResult, readingResult, podcastResult] =
+        await Promise.allSettled([
+          reviewApi.getQueue(4) as Promise<{
+            count?: number;
+            items?: SentencePreviewItem[];
+          }>,
+          readingReviewApi.getQueue(20),
+          podcastReviewApi.getInventory(),
+        ]);
 
-      const nextData = {
-        sentence: {
-          dueCount: sentence.count || 0,
-          items: sentence.items || [],
-        },
-        reading: {
-          dueCount: reading.due_count || 0,
-          totalCount: reading.total_count || 0,
-          items: reading.items || [],
-        },
-        podcast: {
-          dueCount: podcast.due_count || 0,
-          totalCount: podcast.total_count || 0,
-          items: podcast.items || [],
-        },
-      };
+      const results = [sentenceResult, readingResult, podcastResult];
+      const failedResults = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+      if (failedResults.length === results.length) {
+        throw failedResults[0]?.reason;
+      }
+      if (failedResults.length > 0) {
+        console.warn(
+          "Some mobile review queues could not be refreshed",
+          failedResults[0]?.reason,
+        );
+      }
 
-      setData(nextData);
+      setData((current) => {
+        const podcast =
+          podcastResult.status === "fulfilled" ? podcastResult.value : null;
+        return {
+          sentence:
+            sentenceResult.status === "fulfilled"
+              ? {
+                  dueCount: sentenceResult.value.count || 0,
+                  items: sentenceResult.value.items || [],
+                }
+              : current.sentence,
+          reading:
+            readingResult.status === "fulfilled"
+              ? {
+                  dueCount: readingResult.value.due_count || 0,
+                  totalCount: readingResult.value.total_count || 0,
+                  items: readingResult.value.items || [],
+                }
+              : current.reading,
+          podcast: podcast
+            ? {
+                dueCount: podcast.due_count || 0,
+                newCount: podcast.new_count || 0,
+                pendingSyncCount: podcast.pending_sync_count || 0,
+                uploadFailedCount: podcast.upload_failed_count || 0,
+                items: [podcast.first_due_clip, podcast.first_new_clip]
+                  .filter((item) => item != null)
+                  .map((item) => ({
+                    id: item.id,
+                    title: item.title,
+                    subtitle: item.source_title,
+                    cover_url: `/api/podcast/episode/${item.episode_id}/artwork?variant=large`,
+                  })),
+              }
+            : current.podcast,
+        };
+      });
     } catch (err) {
       console.error("Failed to load mobile review hub", err);
       setError("Review queues could not be loaded.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      void loadData();
-    }, [loadData]),
+      if (!podcastScopeKey) {
+        void loadData();
+        return;
+      }
+      void flushPendingPodcastClipUploads(podcastScopeKey).finally(() => {
+        void loadData();
+      });
+    }, [loadData, podcastScopeKey]),
   );
 
   // Active mode priority: URL tab, then the current selection, then the
@@ -379,22 +436,20 @@ export default function ReviewHubScreen() {
     [router],
   );
 
-  const openPodcastReview = useCallback(
-    (item?: ContentReviewHubItem) => {
-      if (!item) {
-        router.push(mobileRoutes.podcastRoot() as never);
-        return;
-      }
-      router.push(
-        `/review/podcast/${encodeURIComponent(String(item.id))}` as never,
-      );
-    },
-    [router],
-  );
+  const openPodcastReview = useCallback(() => {
+    const queue = data.podcast.dueCount > 0 ? "due" : "new";
+    router.push(mobileRoutes.podcastClipReview(queue) as never);
+  }, [data.podcast.dueCount, router]);
+
+  const retryPodcastClipSync = useCallback(() => {
+    if (!podcastScopeKey) return;
+    void flushPendingPodcastClipUploads(podcastScopeKey)
+      .then(() => loadData(true))
+      .catch(() => setError("Clip sync could not be retried."));
+  }, [loadData, podcastScopeKey]);
 
   const modeCards = useMemo<ReviewModeCardData[]>(() => {
     const firstReadingItem = data.reading.items[0];
-    const firstPodcastItem = data.podcast.items[0];
 
     return [
       {
@@ -433,21 +488,49 @@ export default function ReviewHubScreen() {
         title: "Podcast Review",
         eyebrow: "Listening Review",
         description:
-          "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",
+          "Replay short, immutable Clips from your intensive listening session, then answer whether you understand them now.",
         emptyTitle: "Podcast queue is clear",
         emptyDescription:
-          "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
-        dueCount: data.podcast.dueCount,
-        startLabel: "Continue podcast review",
+          data.podcast.pendingSyncCount > 0
+            ? `${data.podcast.pendingSyncCount} Clips are waiting to sync.`
+            : data.podcast.uploadFailedCount > 0
+              ? `${data.podcast.uploadFailedCount} Clips need another sync attempt.`
+              : "No Podcast Clips are ready. Finish an intensive listening session to create them.",
+        dueCount: data.podcast.dueCount + data.podcast.newCount,
+        countLabel: `${data.podcast.dueCount} due · ${data.podcast.newCount} new`,
+        startLabel:
+          data.podcast.dueCount > 0 ? "Review due Clips" : "Learn new Clips",
         fallbackLabel: "Stay in Podcast review",
         clearActionLabel: "Open podcasts",
+        emptyStatusLabel:
+          data.podcast.pendingSyncCount > 0
+            ? "Waiting to sync"
+            : data.podcast.uploadFailedCount > 0
+              ? "Sync needed"
+              : "Clear",
+        pendingSyncCount: data.podcast.pendingSyncCount,
+        uploadFailedCount: data.podcast.uploadFailedCount,
         icon: Headphones,
-        onStart: () => openPodcastReview(firstPodcastItem),
+        onStart: openPodcastReview,
+        onRetrySync:
+          data.podcast.pendingSyncCount > 0 ||
+          data.podcast.uploadFailedCount > 0
+            ? retryPodcastClipSync
+            : undefined,
       },
     ];
-  }, [data, openPodcastReview, openReadingReview, openSentenceReview]);
+  }, [
+    data,
+    openPodcastReview,
+    openReadingReview,
+    openSentenceReview,
+    retryPodcastClipSync,
+  ]);
 
-  const totalDue = modeCards.reduce((sum, mode) => sum + mode.dueCount, 0);
+  const totalVisibleReviewState =
+    modeCards.reduce((sum, mode) => sum + mode.dueCount, 0) +
+    data.podcast.pendingSyncCount +
+    data.podcast.uploadFailedCount;
   const activeMode = modeCards.find((mode) => mode.id === selectedMode) || null;
   const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
 
@@ -586,7 +669,7 @@ export default function ReviewHubScreen() {
               Loading queues
             </Text>
           </View>
-        ) : !error && totalDue === 0 ? (
+        ) : !error && totalVisibleReviewState === 0 ? (
           <ReviewWorkspaceEmpty />
         ) : !error && activeMode ? (
           <GestureDetector gesture={modePanGesture}>
@@ -699,7 +782,7 @@ function ReviewModeNavigator({
                   className="mt-0.5 text-[11px] text-text-muted"
                   numberOfLines={1}
                 >
-                  {mode.dueCount} due
+                  {mode.countLabel || `${mode.dueCount} due`}
                 </Text>
               </View>
             </Pressable>
@@ -951,7 +1034,9 @@ export function ReviewModeCard({
   const buttonLabel = hasDue
     ? mode.startLabel
     : mode.clearActionLabel || mode.fallbackLabel;
-  const statusLabel = hasDue ? `${mode.dueCount} due` : "Clear";
+  const statusLabel = hasDue
+    ? mode.countLabel || `${mode.dueCount} due`
+    : mode.emptyStatusLabel || "Clear";
 
   return (
     <View
@@ -975,7 +1060,7 @@ export function ReviewModeCard({
           >
             <Icon size={14} color={ICON_COLOR} />
             <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-              Nothing due for this mode
+              {mode.emptyStatusLabel || "Nothing due for this mode"}
             </Text>
           </View>
         ) : null}
@@ -991,19 +1076,68 @@ export function ReviewModeCard({
         <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
           {description}
         </Text>
-        <Pressable
-          className="mt-4 flex-row items-center rounded-full bg-text-primary px-5 py-3"
-          onPress={mode.onStart}
-        >
-          <Text className="text-sm font-bold text-text-inverse">
-            {buttonLabel}
-          </Text>
-          <ArrowRight
-            size={15}
-            color={colorTokens.text.inverse}
-            style={reviewHubStyles.buttonIcon}
-          />
-        </Pressable>
+        {hasDue &&
+        mode.id === "podcast" &&
+        ((mode.pendingSyncCount || 0) > 0 ||
+          (mode.uploadFailedCount || 0) > 0) ? (
+          <View
+            className="mt-3 flex-row items-center gap-3 rounded-full border border-border-default bg-surface-card px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            {(mode.pendingSyncCount || 0) > 0 ? (
+              <View className="flex-row items-center">
+                <ActivityIndicator
+                  size="small"
+                  color={colorTokens.text.muted}
+                />
+                <Text className="ml-1.5 text-xs text-text-muted">
+                  {mode.pendingSyncCount} pending sync
+                </Text>
+              </View>
+            ) : null}
+            {(mode.uploadFailedCount || 0) > 0 ? (
+              <View className="flex-row items-center">
+                <AlertTriangle size={14} color={colorTokens.status.warning} />
+                <Text className="ml-1.5 text-xs text-text-secondary">
+                  {mode.uploadFailedCount} need sync
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry Clip sync"
+                  className="ml-1 h-8 w-8 items-center justify-center rounded-full"
+                  onPress={mode.onRetrySync}
+                >
+                  <RotateCcw size={15} color={colorTokens.text.secondary} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {!hasDue && mode.onRetrySync ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry Clip sync"
+            className="mt-4 h-12 w-12 items-center justify-center rounded-full border border-border-default bg-surface-card"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={mode.onRetrySync}
+          >
+            <RotateCcw size={18} color={colorTokens.text.secondary} />
+          </Pressable>
+        ) : !hasDue && mode.id === "podcast" ? null : (
+          <Pressable
+            className="mt-4 flex-row items-center rounded-full bg-text-primary px-5 py-3"
+            onPress={mode.onStart}
+          >
+            <Text className="text-sm font-bold text-text-inverse">
+              {buttonLabel}
+            </Text>
+            <ArrowRight
+              size={15}
+              color={colorTokens.text.inverse}
+              style={reviewHubStyles.buttonIcon}
+            />
+          </Pressable>
+        )}
       </View>
     </View>
   );

@@ -57,6 +57,7 @@ interface UsePlayerHotkeysParams {
   handleSaveCurrentSentence: (
     trigger?: KeyboardSentenceNavigationTrigger,
   ) => void;
+  handleClipCurrentMoment?: () => void;
   markPodcastInteraction: () => void;
   adjustSubtitleOffset: (deltaSeconds: number) => void;
   subtitleOffsetStepSeconds: number;
@@ -181,6 +182,7 @@ export function usePlayerHotkeys({
   focusQuickMarkEnabled,
   handleMarkUnclearAtCurrentSentence,
   handleSaveCurrentSentence,
+  handleClipCurrentMoment,
   markPodcastInteraction,
   adjustSubtitleOffset,
   subtitleOffsetStepSeconds,
@@ -336,6 +338,18 @@ export function usePlayerHotkeys({
       }
 
       const hasCommandModifier = event.ctrlKey || event.altKey || event.metaKey;
+
+      if (
+        event.key.toLowerCase() === "c" &&
+        !hasCommandModifier &&
+        handleClipCurrentMoment
+      ) {
+        if (event.repeat) return;
+        event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
+        handleClipCurrentMoment();
+        return;
+      }
 
       if (event.key.toLowerCase() === "l" && !hasCommandModifier) {
         event.preventDefault();
@@ -515,6 +529,7 @@ export function usePlayerHotkeys({
     focusQuickMarkEnabled,
     handleMarkUnclearAtCurrentSentence,
     handleSaveCurrentSentence,
+    handleClipCurrentMoment,
     cancelFocusReplayFlow,
     quickJumpInputRef,
     setQuickJumpInput,

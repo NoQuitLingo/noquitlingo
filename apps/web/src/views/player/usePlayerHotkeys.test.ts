@@ -141,6 +141,7 @@ describe("usePlayerHotkeys", () => {
       focusQuickMarkEnabled: true,
       handleMarkUnclearAtCurrentSentence: vi.fn(),
       handleSaveCurrentSentence: vi.fn(),
+      handleClipCurrentMoment: vi.fn(),
       markPodcastInteraction: vi.fn(),
       adjustSubtitleOffset: vi.fn(),
       subtitleOffsetStepSeconds: 0.25,
@@ -223,6 +224,30 @@ describe("usePlayerHotkeys", () => {
     );
 
     expect(params.onToggleSegmentLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates one Clip with bare C and leaves modified C available", () => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "c", bubbles: true }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "c",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "c",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.handleClipCurrentMoment).toHaveBeenCalledTimes(1);
   });
 
   it.each([

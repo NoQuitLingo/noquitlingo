@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -58,6 +59,8 @@ interface StudyBasketPanelProps {
   canEnqueuePodcastReview?: boolean;
   isEnqueueingPodcastReview?: boolean;
   onEnqueuePodcastReview?: () => void;
+  podcastReviewActionSlot?: ReactNode;
+  podcastClipTrigger?: ReactNode;
   selectedStudyBasketItemKey?: string | null;
   selectStudyBasketItem?: (key: string) => void;
   activeSegmentIndex?: number;
@@ -338,6 +341,8 @@ export function areStudyBasketPanelPropsEqual(
     prev.showPodcastReviewAction === next.showPodcastReviewAction &&
     prev.canEnqueuePodcastReview === next.canEnqueuePodcastReview &&
     prev.isEnqueueingPodcastReview === next.isEnqueueingPodcastReview &&
+    prev.podcastReviewActionSlot === next.podcastReviewActionSlot &&
+    prev.podcastClipTrigger === next.podcastClipTrigger &&
     prev.selectedStudyBasketItemKey === next.selectedStudyBasketItemKey
   );
 }
@@ -857,6 +862,8 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   canEnqueuePodcastReview = false,
   isEnqueueingPodcastReview = false,
   onEnqueuePodcastReview,
+  podcastReviewActionSlot,
+  podcastClipTrigger,
   selectedStudyBasketItemKey: controlledSelectedStudyBasketItemKey,
   selectStudyBasketItem: controlledSelectStudyBasketItem,
   activeSegmentIndex,
@@ -1025,27 +1032,32 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             : "translate-x-full opacity-0 pointer-events-none"
         }`}
         aria-hidden={!showStudySidebarDesktop}
+        inert={!showStudySidebarDesktop}
       >
         <div className="p-3 border-b border-border space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
+            <h2 className="text-xs uppercase tracking-widest text-text-muted font-mono">
               Study Basket
+            </h2>
+            <div className="flex items-center gap-1">
+              {podcastClipTrigger}
+              <button
+                onClick={() => setShowStudySidebarDesktop(false)}
+                className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
+                title="Collapse study basket"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button
-              onClick={() => setShowStudySidebarDesktop(false)}
-              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-              title="Collapse study basket"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
           </div>
-          {showPodcastReviewAction && (
-            <PodcastReviewAction
-              canEnqueuePodcastReview={canEnqueuePodcastReview}
-              isEnqueueingPodcastReview={isEnqueueingPodcastReview}
-              onEnqueuePodcastReview={onEnqueuePodcastReview}
-            />
-          )}
+          {podcastReviewActionSlot ??
+            (showPodcastReviewAction && (
+              <PodcastReviewAction
+                canEnqueuePodcastReview={canEnqueuePodcastReview}
+                isEnqueueingPodcastReview={isEnqueueingPodcastReview}
+                onEnqueuePodcastReview={onEnqueuePodcastReview}
+              />
+            ))}
         </div>
 
         {showStudySidebarDesktop && (
@@ -1101,31 +1113,39 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       </button>
 
       <aside
+        data-study-basket-panel="mobile"
         className={`lg:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform duration-200 ${
           showStudySidebarMobile
             ? "translate-y-0"
             : "translate-y-[110%] pointer-events-none"
         }`}
+        aria-hidden={!showStudySidebarMobile}
+        inert={!showStudySidebarMobile}
       >
         <div className="p-3 border-b border-border space-y-2">
           <div className="flex items-center justify-between">
-            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
+            <h2 className="text-xs uppercase tracking-widest text-text-muted font-mono">
               Study Basket
+            </h2>
+            <div className="flex items-center gap-2">
+              {podcastClipTrigger}
+              <button
+                onClick={closeStudySidebarMobile}
+                aria-label="Close study basket"
+                className="text-text-muted hover:text-text-primary"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              onClick={closeStudySidebarMobile}
-              className="text-text-muted hover:text-text-primary"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
           </div>
-          {showPodcastReviewAction && (
-            <PodcastReviewAction
-              canEnqueuePodcastReview={canEnqueuePodcastReview}
-              isEnqueueingPodcastReview={isEnqueueingPodcastReview}
-              onEnqueuePodcastReview={onEnqueuePodcastReview}
-            />
-          )}
+          {podcastReviewActionSlot ??
+            (showPodcastReviewAction && (
+              <PodcastReviewAction
+                canEnqueuePodcastReview={canEnqueuePodcastReview}
+                isEnqueueingPodcastReview={isEnqueueingPodcastReview}
+                onEnqueuePodcastReview={onEnqueuePodcastReview}
+              />
+            ))}
         </div>
         {showStudySidebarMobile && (
           <div
@@ -1285,6 +1305,8 @@ export function HotkeyHelpModal({
             </div>
             <div className="text-text-muted">Bookmark current sentence</div>
             <div className="font-mono">B</div>
+            <div className="text-text-muted">Clip current moment</div>
+            <div className="font-mono">C</div>
             <div className="text-text-muted">Lookup selected (Quick Jump)</div>
             <div className="font-mono">Enter / Shift+K</div>
             <div className="text-text-muted">Jump cycle</div>

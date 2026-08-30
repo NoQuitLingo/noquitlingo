@@ -8,9 +8,10 @@ from datetime import datetime
 import gzip
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import sys
+import tarfile
 from typing import Any
 
 
@@ -58,7 +59,7 @@ RELEASE_FIELDS = {
     "images.postgres.major",
     "database.alembic_revision",
 }
-BACKUP_FIELDS = {
+BACKUP_FIELDS_V1 = {
     "manifest_version",
     "backup_format",
     "filename",
@@ -72,6 +73,12 @@ BACKUP_FIELDS = {
     "postgres_version",
     "postgres_major",
 }
+BACKUP_FIELDS_V2 = BACKUP_FIELDS_V1 | {
+    "clip_archive_filename",
+    "clip_archive_size_bytes",
+    "clip_archive_sha256",
+}
+BACKUP_FIELDS = BACKUP_FIELDS_V1 | BACKUP_FIELDS_V2
 
 
 class MetadataError(ValueError):
@@ -310,11 +317,19 @@ def validate_backup_manifest(
     backup_path: Path, manifest_path: Path, *, check_gzip: bool
 ) -> dict[str, Any]:
     data = _load_json(manifest_path)
-    _require_exact_keys(data, BACKUP_FIELDS, "backup manifest")
-    if _require_int(data["manifest_version"], "manifest_version", minimum=1) != 1:
+    manifest_version = _require_int(
+        data.get("manifest_version"), "manifest_version", minimum=1
+    )
+    if manifest_version == 1:
+        _require_exact_keys(data, BACKUP_FIELDS_V1, "backup manifest")
+        if data["backup_format"] != "postgres-plain-sql-gzip-v1":
+            raise MetadataError("unsupported backup_format")
+    elif manifest_version == 2:
+        _require_exact_keys(data, BACKUP_FIELDS_V2, "backup manifest")
+        if data["backup_format"] != "postgres-plus-podcast-clips-v1":
+            raise MetadataError("unsupported backup_format")
+    else:
         raise MetadataError("unsupported backup manifest_version")
-    if data["backup_format"] != "postgres-plain-sql-gzip-v1":
-        raise MetadataError("unsupported backup_format")
     if data["filename"] != backup_path.name:
         raise MetadataError("backup filename does not match manifest")
     expected_size = _require_int(data["size_bytes"], "size_bytes", minimum=1)
@@ -351,7 +366,72 @@ def validate_backup_manifest(
                     pass
         except (OSError, EOFError) as exc:
             raise MetadataError(f"backup gzip validation failed: {exc}") from exc
+    if manifest_version == 2:
+        _validate_clip_archive(data, backup_path, manifest_path, check_gzip=check_gzip)
     return data
+
+
+def _validate_clip_archive(
+    data: dict[str, Any],
+    backup_path: Path,
+    manifest_path: Path,
+    *,
+    check_gzip: bool,
+) -> None:
+    archive_filename = _require_string(
+        data["clip_archive_filename"], "clip_archive_filename"
+    )
+    expected_filename = f"{backup_path.name}.podcast-clips.tar.gz"
+    if (
+        archive_filename != expected_filename
+        or Path(archive_filename).name != archive_filename
+    ):
+        raise MetadataError("Clip archive filename does not match backup")
+    expected_size = _require_int(
+        data["clip_archive_size_bytes"], "clip_archive_size_bytes", minimum=1
+    )
+    expected_sha256 = _require_string(
+        data["clip_archive_sha256"],
+        "clip_archive_sha256",
+        pattern=re.compile(r"^[0-9a-f]{64}$"),
+    )
+    archive_path = manifest_path.parent / archive_filename
+    try:
+        actual_size = archive_path.stat().st_size
+    except OSError as exc:
+        raise MetadataError(f"cannot read Clip archive: {archive_path}: {exc}") from exc
+    if actual_size != expected_size:
+        raise MetadataError(
+            f"Clip archive size mismatch: {actual_size} != {expected_size}"
+        )
+    digest = hashlib.sha256()
+    with archive_path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != expected_sha256:
+        raise MetadataError("Clip archive SHA-256 does not match manifest")
+    if not check_gzip:
+        return
+    try:
+        with tarfile.open(archive_path, mode="r:gz") as archive:
+            for member in archive.getmembers():
+                _validate_clip_archive_member(member)
+    except (OSError, tarfile.TarError) as exc:
+        raise MetadataError(f"Clip archive validation failed: {exc}") from exc
+
+
+def _validate_clip_archive_member(member: tarfile.TarInfo) -> None:
+    if member.name == ".":
+        if not member.isdir():
+            raise MetadataError("Clip archive root entry must be a directory")
+        return
+    path = PurePosixPath(member.name)
+    if not member.name or path.is_absolute() or ".." in path.parts:
+        raise MetadataError(f"Clip archive contains an unsafe path: {member.name!r}")
+    if not (member.isdir() or member.isreg()):
+        raise MetadataError(
+            f"Clip archive contains an unsupported entry: {member.name!r}"
+        )
 
 
 def _get_field(data: dict[str, Any], field: str, allowed: set[str]) -> Any:

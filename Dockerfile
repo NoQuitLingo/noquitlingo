@@ -195,7 +195,7 @@ RUN set -eux; \
     apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
-    pkgs="curl ca-certificates"; \
+    pkgs="curl ca-certificates ffmpeg"; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libjxr-tools libopengl0 libxkbcommon0 optipng poppler-utils xdg-utils xz-utils"; \

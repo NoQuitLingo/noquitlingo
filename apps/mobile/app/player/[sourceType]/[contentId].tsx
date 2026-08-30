@@ -12,6 +12,7 @@ import {
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,7 +24,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
-import { lexicalMasteryApi, reviewApi } from "@lumoralingo/api";
+import {
+  lexicalMasteryApi,
+  podcastReviewApi,
+  reviewApi,
+} from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   type CollocationDisplayLevel,
@@ -52,6 +57,7 @@ import {
   Flag,
   ListChecks,
   Repeat,
+  Scissors,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -125,6 +131,11 @@ import {
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
+import { PodcastClipPlanCard } from "../../../src/features/player/PodcastClipPlanCard";
+import {
+  flushPendingPodcastClipUploads,
+  materializePodcastClipUploads,
+} from "../../../src/features/podcast/podcastClipUploadQueue";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
@@ -289,6 +300,13 @@ export default function UnifiedPlayerRoute() {
   const [loopStart, setLoopStart] = useState<number | null>(null);
   const [loopEnd, setLoopEnd] = useState<number | null>(null);
   const [loopSegmentId, setLoopSegmentId] = useState<string | null>(null);
+  const [manualClipEvidenceBySegment, setManualClipEvidenceBySegment] =
+    useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
+      new Map(),
+    );
+  const [clipPlanReadyContentKey, setClipPlanReadyContentKey] = useState<
+    string | null
+  >(null);
 
   const [replayTransitionActive, setReplayTransitionActive] = useState(false);
   const wasAudioPlayingBeforeInspectRef = useRef(false);
@@ -325,7 +343,6 @@ export default function UnifiedPlayerRoute() {
   const stickyTranscriptActiveSegmentIndexRef = useRef<number | null>(null);
   const stickyTranscriptContentKeyRef = useRef<string | null>(null);
   const lastLoopJumpAtRef = useRef(0);
-
   const podcastAccountScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastEpisodeId = Number(contentId);
   const podcastOffsetScope =
@@ -415,6 +432,7 @@ export default function UnifiedPlayerRoute() {
     title,
     adjustedSegments,
     playbackUrl,
+    downloadedPodcastAudioPath,
     artworkUrl,
   } = useUnifiedPlayerContent({
     sourceType,
@@ -546,6 +564,7 @@ export default function UnifiedPlayerRoute() {
     previousActiveSegmentIndexRef.current = null;
     stickyTranscriptActiveSegmentIndexRef.current = null;
     stickyTranscriptContentKeyRef.current = null;
+    setClipPlanReadyContentKey(null);
   }, [contentId, normalizedSourceType, setLookupItems]);
 
   useEffect(() => {
@@ -583,16 +602,102 @@ export default function UnifiedPlayerRoute() {
     fallbackDurationSeconds: transcriptDurationSeconds,
     onResetReplay: resetReplay,
   });
+  const { recordPodcastInteraction, sessionKey: podcastClipSessionKey } =
+    usePodcastIntensiveSessionTracking({
+      sourceType: normalizedSourceType,
+      contentId,
+      isAudioPlaying,
+      currentAudioSeconds,
+      totalAudioSeconds,
+      audioPositionSecondsRef,
+      isAudioPlayingRef,
+    });
+  const podcastAnalyticsSessionId = podcastClipSessionKey?.startsWith(
+    "podcast-session:",
+  )
+    ? podcastClipSessionKey.slice("podcast-session:".length)
+    : undefined;
+  const podcastClipAvailable =
+    Platform.OS === "android" &&
+    normalizedSourceType === "podcast" &&
+    Number.isInteger(podcastEpisodeId) &&
+    podcastEpisodeId > 0 &&
+    Boolean(downloadedPodcastAudioPath) &&
+    Boolean(podcastAccountScopeKey) &&
+    Boolean(podcastClipSessionKey);
 
-  const { recordPodcastInteraction } = usePodcastIntensiveSessionTracking({
-    sourceType: normalizedSourceType,
+  useEffect(() => {
+    if (!podcastAccountScopeKey) return;
+    void flushPendingPodcastClipUploads(podcastAccountScopeKey);
+  }, [podcastAccountScopeKey]);
+
+  useEffect(() => {
+    if (
+      !podcastClipAvailable ||
+      !podcastClipSessionKey ||
+      !Number.isInteger(podcastEpisodeId) ||
+      podcastEpisodeId <= 0
+    ) {
+      setManualClipEvidenceBySegment(new Map());
+      return;
+    }
+    let cancelled = false;
+    void podcastReviewApi
+      .getEvidence(podcastEpisodeId, podcastClipSessionKey)
+      .then((evidence) => {
+        if (cancelled) return;
+        setManualClipEvidenceBySegment(
+          new Map(
+            evidence
+              .filter(
+                (item) =>
+                  item.kind === "manual_clip" && item.sentence_index != null,
+              )
+              .map((item) => [
+                item.sentence_index as number,
+                {
+                  evidenceKey: item.evidence_key,
+                  positionSeconds: item.position_seconds ?? 0,
+                },
+              ]),
+          ),
+        );
+      })
+      .catch((clipError: unknown) => {
+        if (!cancelled) {
+          console.warn("Could not restore Podcast Clip markers:", clipError);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [podcastClipAvailable, podcastClipSessionKey, podcastEpisodeId]);
+
+  const openPodcastClipPlan = useCallback(() => {
+    if (!podcastClipAvailable || !contentId) return;
+    setClipPlanReadyContentKey(`podcast:${contentId}`);
+    setShowStudyBasketDrawer(true);
+  }, [contentId, podcastClipAvailable]);
+  const podcastClipPlanReady =
+    podcastClipAvailable &&
+    totalAudioSeconds > 0 &&
+    currentAudioSeconds >= Math.max(totalAudioSeconds - 1, 0);
+
+  useEffect(() => {
+    if (!podcastClipPlanReady || !contentId) return;
+    const key = `podcast:${contentId}`;
+    if (clipPlanReadyContentKey === key) return;
+    openPodcastClipPlan();
+  }, [
+    clipPlanReadyContentKey,
     contentId,
-    isAudioPlaying,
-    currentAudioSeconds,
-    totalAudioSeconds,
-    audioPositionSecondsRef,
-    isAudioPlayingRef,
-  });
+    openPodcastClipPlan,
+    podcastClipPlanReady,
+  ]);
+  const podcastClipPlanVisible =
+    podcastClipAvailable &&
+    Boolean(contentId) &&
+    clipPlanReadyContentKey === `podcast:${contentId}`;
 
   const selectedSegment = useMemo(
     () =>
@@ -1441,6 +1546,7 @@ export default function UnifiedPlayerRoute() {
       action: "mark_unclear",
       source_type: normalizedSourceType || undefined,
       content_id: contentId,
+      session_id: podcastAnalyticsSessionId,
       position_seconds: targetSegment.startTime,
     });
     if (unclearMarkAutoReplayCount > 0) {
@@ -1535,6 +1641,7 @@ export default function UnifiedPlayerRoute() {
         action: "replay_start",
         source_type: normalizedSourceType || undefined,
         content_id: contentId,
+        session_id: podcastAnalyticsSessionId,
         position_seconds: replayStart,
         attributes: {
           target_id: targetId,
@@ -1549,6 +1656,7 @@ export default function UnifiedPlayerRoute() {
       hasAudioPlayer,
       mediaActivityResource,
       openAudiobookPlayer,
+      podcastAnalyticsSessionId,
       resumeAudio,
       seekAudio,
       unclearMarkAutoReplayCount,
@@ -1686,6 +1794,7 @@ export default function UnifiedPlayerRoute() {
       action: "basket_add",
       source_type: normalizedSourceType || undefined,
       content_id: contentId,
+      session_id: podcastAnalyticsSessionId,
       position_seconds: targetSegment.startTime,
     });
   };
@@ -1736,6 +1845,7 @@ export default function UnifiedPlayerRoute() {
       action: exists ? "bookmark_remove" : "bookmark_add",
       source_type: normalizedSourceType || undefined,
       content_id: contentId,
+      session_id: podcastAnalyticsSessionId,
       position_seconds: targetSegment.startTime,
       attributes: {
         segment_id: targetSegment.id,
@@ -1782,6 +1892,7 @@ export default function UnifiedPlayerRoute() {
         action: exists ? "bookmark_remove" : "bookmark_add",
         source_type: normalizedSourceType || undefined,
         content_id: contentId,
+        session_id: podcastAnalyticsSessionId,
         position_seconds: targetSegment.startTime,
         attributes: {
           segment_id: targetSegment.id,
@@ -1794,6 +1905,7 @@ export default function UnifiedPlayerRoute() {
       contentId,
       mediaActivityResource,
       normalizedSourceType,
+      podcastAnalyticsSessionId,
       setBookmarkedSentences,
     ],
   );
@@ -1804,6 +1916,80 @@ export default function UnifiedPlayerRoute() {
       toggleSegmentBookmark(targetSegment);
     }
   }, [toggleSegmentBookmark]);
+
+  const togglePodcastClip = useCallback(
+    (directSegment?: SegmentItem) => {
+      const targetSegment = directSegment ?? lastFocusActionSegmentRef.current;
+      if (
+        !podcastClipAvailable ||
+        !podcastClipSessionKey ||
+        !targetSegment ||
+        !Number.isInteger(podcastEpisodeId) ||
+        podcastEpisodeId <= 0
+      ) {
+        return;
+      }
+      const segmentIndex = targetSegment.segmentIndex;
+      const existing = manualClipEvidenceBySegment.get(segmentIndex);
+      const evidenceKey =
+        existing?.evidenceKey ??
+        `manual:${podcastClipSessionKey}:segment:${segmentIndex}`;
+      const positionSeconds = Math.max(0, currentAudioSeconds || 0);
+      setManualClipEvidenceBySegment((current) => {
+        const next = new Map(current);
+        if (existing) next.delete(segmentIndex);
+        else next.set(segmentIndex, { evidenceKey, positionSeconds });
+        return next;
+      });
+      const request = existing
+        ? podcastReviewApi.removeEvidence(
+            podcastEpisodeId,
+            podcastClipSessionKey,
+            evidenceKey,
+          )
+        : podcastReviewApi.putEvidence(podcastEpisodeId, {
+            session_key: podcastClipSessionKey,
+            evidence_key: evidenceKey,
+            kind: "manual_clip",
+            observed_at: new Date().toISOString(),
+            position_seconds: positionSeconds,
+            sentence_index: segmentIndex,
+            sentence_text: targetSegment.text,
+            occurrence_count: 1,
+            metadata: {
+              input_mode: "intensive_listening",
+              client: "android",
+            },
+          });
+      void request
+        .then(() => {
+          showNativeNotice({
+            message: existing ? "Clip marker removed." : "Clip marked.",
+            tone: "success",
+          });
+        })
+        .catch((clipError: unknown) => {
+          setManualClipEvidenceBySegment((current) => {
+            const next = new Map(current);
+            if (existing) next.set(segmentIndex, existing);
+            else next.delete(segmentIndex);
+            return next;
+          });
+          console.warn("Could not update Podcast Clip:", clipError);
+          showNativeNotice({
+            message: "Could not mark Clip.",
+            tone: "warning",
+          });
+        });
+    },
+    [
+      currentAudioSeconds,
+      manualClipEvidenceBySegment,
+      podcastClipAvailable,
+      podcastClipSessionKey,
+      podcastEpisodeId,
+    ],
+  );
 
   const onMarkAsKnown = useCallback(
     async (word: string) => {
@@ -1968,12 +2154,14 @@ export default function UnifiedPlayerRoute() {
           },
         )}
         isBookmarked={bookmarkedSegmentIds.has(segment.id)}
+        isClipped={manualClipEvidenceBySegment.has(segment.segmentIndex)}
         wordbookHighlights={EMPTY_WORD_HIGHLIGHTS}
         focusListeningTranscriptRevealOnDemand={
           shouldHideTranscriptUntilSelected
         }
         onPress={handleTranscriptSegmentPress}
         onToggleBookmark={toggleSegmentBookmark}
+        onToggleClip={podcastClipAvailable ? togglePodcastClip : undefined}
         renderText={renderInteractiveSegmentText}
       />
     ),
@@ -1982,9 +2170,13 @@ export default function UnifiedPlayerRoute() {
       activeTranscriptSegmentIndex,
       bookmarkedSegmentIds,
       handleTranscriptSegmentPress,
+      manualClipEvidenceBySegment,
+      normalizedSourceType,
+      podcastClipAvailable,
       renderInteractiveSegmentText,
       shouldHideTranscriptUntilSelected,
       toggleSegmentBookmark,
+      togglePodcastClip,
       visualActiveSegmentId,
     ],
   );
@@ -2064,6 +2256,26 @@ export default function UnifiedPlayerRoute() {
             {title || fallbackTitle}
           </Text>
         </View>
+        {podcastClipAvailable ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open Clip Plan"
+            onPress={openPodcastClipPlan}
+            className="relative h-10 w-10 rounded-full items-center justify-center"
+          >
+            <Scissors size={18} color={colorTokens.text.secondary} />
+            {manualClipEvidenceBySegment.size > 0 ? (
+              <View
+                pointerEvents="none"
+                className="absolute right-0 top-0 min-w-4 h-4 rounded-full bg-action-primary-bg items-center justify-center px-1"
+              >
+                <Text className="text-[9px] font-bold text-text-inverse">
+                  {manualClipEvidenceBySegment.size}
+                </Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {showFocusListeningPanel ? (
@@ -2350,12 +2562,18 @@ export default function UnifiedPlayerRoute() {
           replayLeadSeconds={DEFAULT_UNCLEAR_REWIND_SECONDS}
           replayCount={unclearMarkAutoReplayCount}
           canUseActions={Boolean(focusActionSegment)}
+          canClip={Boolean(focusActionSegment && podcastClipAvailable)}
           sentenceSaved={Boolean(
             focusActionSegment &&
             bookmarkedSegmentIds.has(focusActionSegment.id),
           )}
+          clipSaved={Boolean(
+            focusActionSegment &&
+            manualClipEvidenceBySegment.has(focusActionSegment.segmentIndex),
+          )}
           onMarkUnclear={markUnclear}
           onSaveSentence={saveFocusActionSegment}
+          onClip={togglePodcastClip}
         />
       ) : (
         <>
@@ -2770,15 +2988,37 @@ export default function UnifiedPlayerRoute() {
                 Lookups, saved lines, and unclear marks
               </Text>
             </View>
-            <TouchableOpacity
-              accessibilityLabel="Close study basket"
-              accessibilityRole="button"
-              onPress={() => setShowStudyBasketDrawer(false)}
-              className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <ArrowLeft size={16} color={colorTokens.text.secondary} />
-            </TouchableOpacity>
+            <View className="flex-row items-center gap-1">
+              {podcastClipAvailable ? (
+                <TouchableOpacity
+                  accessibilityLabel="Open Clip Plan"
+                  accessibilityRole="button"
+                  onPress={openPodcastClipPlan}
+                  className="relative h-9 w-9 rounded-full items-center justify-center"
+                >
+                  <Scissors size={16} color={colorTokens.text.secondary} />
+                  {manualClipEvidenceBySegment.size > 0 ? (
+                    <View
+                      pointerEvents="none"
+                      className="absolute right-0 top-0 min-w-4 h-4 rounded-full bg-action-primary-bg items-center justify-center px-1"
+                    >
+                      <Text className="text-[9px] font-bold text-text-inverse">
+                        {manualClipEvidenceBySegment.size}
+                      </Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                accessibilityLabel="Close study basket"
+                accessibilityRole="button"
+                onPress={() => setShowStudyBasketDrawer(false)}
+                className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <ArrowLeft size={16} color={colorTokens.text.secondary} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <ScrollView
@@ -2840,6 +3080,37 @@ export default function UnifiedPlayerRoute() {
               }}
               onRemoveUnclearMark={removeUnclearMark}
             />
+            {podcastClipPlanVisible ? (
+              <PodcastClipPlanCard
+                episodeId={podcastEpisodeId}
+                sessionKey={podcastClipSessionKey!}
+                audioDurationSeconds={totalAudioSeconds}
+                onConfirmed={async (result) => {
+                  if (!downloadedPodcastAudioPath || !podcastAccountScopeKey) {
+                    throw new Error("Downloaded Podcast audio is unavailable.");
+                  }
+                  const sync = await materializePodcastClipUploads({
+                    result,
+                    scopeKey: podcastAccountScopeKey,
+                    sourceUri: downloadedPodcastAudioPath,
+                  });
+                  showNativeNotice({
+                    message:
+                      sync.pending > 0
+                        ? `${sync.created} Clips created · ${sync.pending} pending sync`
+                        : `${sync.uploaded} Clips ready to review`,
+                    tone: "success",
+                  });
+                }}
+                onSaved={(confirmed) =>
+                  setClipPlanReadyContentKey(
+                    confirmed.status === "confirmed"
+                      ? `podcast:${contentId}`
+                      : null,
+                  )
+                }
+              />
+            ) : null}
           </ScrollView>
         </View>
       </NativeBottomSheet>

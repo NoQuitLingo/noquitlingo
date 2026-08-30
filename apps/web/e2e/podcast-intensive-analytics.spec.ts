@@ -216,6 +216,9 @@ test("podcast intensive interactions emit normalized analytics events", async ({
           }
           await fulfillJson(route, {});
           return true;
+        case `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`:
+          await fulfillJson(route, []);
+          return true;
         case "/api/sentence-study/detect-collocations-batch": {
           const body = await readJsonBody<{ sentences?: string[] }>(route);
           await fulfillJson(route, {

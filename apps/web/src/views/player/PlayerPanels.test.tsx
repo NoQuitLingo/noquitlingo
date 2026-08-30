@@ -48,12 +48,20 @@ const baseProps = {
 };
 
 describe("StudyBasketPanel desktop drawer", () => {
-  it("does not render a fullscreen close overlay on desktop when open", () => {
+  it("keeps desktop controls separate from the closed mobile drawer", () => {
     const html = renderToString(<StudyBasketPanel {...baseProps} />);
+    const desktopDrawer = html.match(
+      /<aside data-study-basket-panel="desktop"[\s\S]*?<\/aside>/,
+    )?.[0];
+    const mobileDrawer = html.match(
+      /<aside data-study-basket-panel="mobile"[\s\S]*?<\/aside>/,
+    )?.[0];
 
-    expect(html).toContain("Study Basket");
-    expect(html).not.toContain('aria-label="Close study basket"');
-    expect(html).not.toContain("Add All to Review");
+    expect(desktopDrawer).toContain("Study Basket");
+    expect(desktopDrawer).not.toContain('aria-label="Close study basket"');
+    expect(desktopDrawer).not.toContain("Add All to Review");
+    expect(mobileDrawer).toContain('aria-hidden="true"');
+    expect(mobileDrawer).toContain("inert");
   });
 
   it("keeps the desktop aside mounted even when collapsed", () => {
@@ -77,7 +85,9 @@ describe("StudyBasketPanel desktop drawer", () => {
 
     expect(html).toContain('data-study-basket-panel="desktop"');
     expect(html).toContain("translate-x-full");
-    expect(html).not.toContain('data-study-basket-item-key="lookup:lookup-closed"');
+    expect(html).not.toContain(
+      'data-study-basket-item-key="lookup:lookup-closed"',
+    );
   });
 
   it("uses a solid desktop drawer surface and isolated scroll container for smoother scrolling", () => {
@@ -141,8 +151,7 @@ describe("StudyBasketPanel desktop drawer", () => {
       html.split('data-study-basket-item-key="lookup:lookup-1"').length - 1,
     ).toBe(1);
     expect(
-      html.split('data-study-basket-item-key="sentence:sentence-1"').length -
-        1,
+      html.split('data-study-basket-item-key="sentence:sentence-1"').length - 1,
     ).toBe(1);
     expect(
       html.split('data-study-basket-item-key="unclear:unclear-1"').length - 1,

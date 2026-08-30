@@ -1,14 +1,14 @@
-import type { DesktopProviderDomain, DesktopSettingsSnapshot } from "./desktopBridge";
+import type {
+  DesktopProviderDomain,
+  DesktopSettingsSnapshot,
+} from "./desktopBridge";
 import {
   getDesktopProviderRuntimeCapabilities,
   type DesktopProviderRuntimeCapability,
 } from "./providerCapabilities";
 
 export type RuntimeDataSource =
-  | "remote-api"
-  | "desktop-local"
-  | "cached-local"
-  | "unavailable";
+  "remote-api" | "desktop-local" | "cached-local" | "unavailable";
 
 export type FeatureCapabilityState =
   | "available_local"
@@ -68,8 +68,7 @@ const localAvailable = (
 });
 
 const requiresCloudOrSelfHosted = (
-  description =
-    "This route has not been connected to the local backend data source yet. Local-Only mode keeps you in supported local surfaces instead of sending you to cloud login.",
+  description = "This route has not been connected to the local backend data source yet. Local-Only mode keeps you in supported local surfaces instead of sending you to cloud login.",
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_cloud_or_self_hosted",
   dataSource: "unavailable",
@@ -96,8 +95,7 @@ const networkBackedLocalAvailable = (
   });
 
 const requiresProviderSetup = (
-  description =
-    "AI, voice, OCR, and transcription features are disabled in Local-Only mode until you configure a supported local or remote provider.",
+  description = "AI, voice, OCR, and transcription features are disabled in Local-Only mode until you configure a supported local or remote provider.",
   providerDomains: DesktopProviderDomain[] = [],
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_provider_setup",
@@ -116,8 +114,7 @@ const requiresProviderSetup = (
 });
 
 const providerConfiguredAdapterPending = (
-  description =
-    "A provider is configured, but this feature still needs a local domain adapter before it can run in Local-Only mode.",
+  description = "A provider is configured, but this feature still needs a local domain adapter before it can run in Local-Only mode.",
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "not_supported_yet",
   dataSource: "unavailable",
@@ -238,7 +235,8 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
   },
   {
     featureId: "pdf_visual_reading",
-    match: (pathname) => isPrefix("/pdf")(pathname) || isPrefix("/mobile-pdf")(pathname),
+    match: (pathname) =>
+      isPrefix("/pdf")(pathname) || isPrefix("/mobile-pdf")(pathname),
     capability: requiresCloudOrSelfHosted(
       "PDF and visual reading still need local file, asset, and OCR/provider adapters before this route is enabled in Local-Only mode. Highlight annotations already use the shared local annotation contract.",
     ),
@@ -261,7 +259,8 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     featureId: "podcast_intensive_listening",
     match: (pathname) =>
       pathname.startsWith("/player/podcast/") ||
-      pathname.startsWith("/review/podcast/"),
+      pathname.startsWith("/review/podcast/") ||
+      pathname === "/review/podcast-clips",
     providerDomains: ["transcription"],
     capability: localAvailable({
       providerDomains: ["transcription"],
@@ -314,7 +313,8 @@ export const DEFAULT_LOCAL_ONLY_CAPABILITY: FeatureCapability = {
 };
 
 export type LocalOnlyCapabilityOptions = {
-  settings?: (Partial<DesktopSettingsSnapshot> & Record<string, unknown>) | null;
+  settings?:
+    (Partial<DesktopSettingsSnapshot> & Record<string, unknown>) | null;
 };
 
 export function getLocalOnlyRouteCapability(
@@ -329,7 +329,10 @@ export function getLocalOnlyRouteCapability(
     return DEFAULT_LOCAL_ONLY_CAPABILITY;
   }
   const providerStatus = rule.providerDomains?.length
-    ? getDesktopProviderRuntimeCapabilities(options.settings, rule.providerDomains)
+    ? getDesktopProviderRuntimeCapabilities(
+        options.settings,
+        rule.providerDomains,
+      )
     : undefined;
   if (
     providerStatus?.length &&
@@ -356,5 +359,7 @@ export function canUseLocalOnlyRoute(
   options: LocalOnlyCapabilityOptions = {},
 ): boolean {
   const capability = getLocalOnlyRouteCapability(pathname, options);
-  return capability.canRead || capability.canWrite || capability.canQueueMutation;
+  return (
+    capability.canRead || capability.canWrite || capability.canQueueMutation
+  );
 }

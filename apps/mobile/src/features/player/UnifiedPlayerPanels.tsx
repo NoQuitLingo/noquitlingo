@@ -8,6 +8,7 @@ import {
   Flag,
   Plus,
   Repeat,
+  Scissors,
   Trash2,
 } from "lucide-react-native";
 
@@ -108,9 +109,12 @@ export function FocusListeningPanel({
   replayLeadSeconds,
   replayCount,
   canUseActions,
+  canClip,
   sentenceSaved,
+  clipSaved,
   onMarkUnclear,
   onSaveSentence,
+  onClip,
 }: {
   artworkUrl?: string | null;
   currentTimeLabel: string;
@@ -119,9 +123,12 @@ export function FocusListeningPanel({
   replayLeadSeconds: number;
   replayCount: number;
   canUseActions: boolean;
+  canClip: boolean;
   sentenceSaved: boolean;
+  clipSaved: boolean;
   onMarkUnclear: () => void;
   onSaveSentence: () => void;
+  onClip: () => void;
 }) {
   return (
     <View className="flex-1 px-5 py-2 justify-center">
@@ -167,18 +174,42 @@ export function FocusListeningPanel({
         </Text>
         <View className="mt-3 flex-row gap-2 self-stretch">
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Mark current sentence unclear"
             disabled={!canUseActions}
             onPress={onMarkUnclear}
-            className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
+            className="flex-1 h-11 rounded-full border items-center justify-center"
             style={[
               focusPanelStyles.actionSurface,
               !canUseActions ? { opacity: 0.45 } : null,
             ]}
           >
-            <Flag size={16} color={colorTokens.text.secondary} />
-            <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
-              Mark
-            </Text>
+            <Flag size={18} color={colorTokens.text.secondary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="focus-clip-button"
+            accessibilityRole="button"
+            accessibilityLabel={
+              clipSaved ? "Remove current Clip" : "Clip current moment"
+            }
+            accessibilityState={{ selected: clipSaved }}
+            disabled={!canClip}
+            onPress={onClip}
+            className="flex-1 h-11 rounded-full border items-center justify-center"
+            style={[
+              focusPanelStyles.actionSurface,
+              clipSaved ? nativeWindFallbacks.primarySoft : null,
+              !canClip ? { opacity: 0.45 } : null,
+            ]}
+          >
+            <Scissors
+              size={18}
+              color={
+                clipSaved
+                  ? colorTokens.action.primaryBg
+                  : colorTokens.text.secondary
+              }
+            />
           </TouchableOpacity>
           <FocusSaveSentenceButton
             canUseActions={canUseActions}
@@ -187,8 +218,8 @@ export function FocusListeningPanel({
           />
         </View>
         <Text className="mt-3 text-text-muted text-[11px] leading-4 text-center">
-          Mark rewinds {replayLeadSeconds}s and replays x
-          {Math.max(1, replayCount)}. Save bookmarks the current sentence.
+          Flag replays x{Math.max(1, replayCount)} from {replayLeadSeconds}s
+          earlier. Scissors saves a Clip. Bookmark keeps the sentence.
         </Text>
       </View>
     </View>
@@ -203,22 +234,24 @@ export const FocusSaveSentenceButton = memo(function FocusSaveSentenceButton({
   return (
     <TouchableOpacity
       testID="focus-save-sentence-button"
+      accessibilityRole="button"
+      accessibilityLabel={
+        sentenceSaved ? "Remove sentence bookmark" : "Bookmark current sentence"
+      }
+      accessibilityState={{ selected: sentenceSaved }}
       disabled={!canUseActions}
       onPress={onSaveSentence}
-      className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
+      className="flex-1 h-11 rounded-full border items-center justify-center"
       style={[
         focusPanelStyles.actionSurface,
         !canUseActions ? { opacity: 0.45 } : null,
       ]}
     >
       <Bookmark
-        size={16}
+        size={18}
         color={colorTokens.text.secondary}
         fill={sentenceSaved ? colorTokens.text.secondary : "none"}
       />
-      <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
-        {sentenceSaved ? "Saved" : "Save"}
-      </Text>
     </TouchableOpacity>
   );
 });
@@ -906,10 +939,12 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   playbackActive,
   collocationPreviewActive,
   isBookmarked,
+  isClipped,
   wordbookHighlights,
   focusListeningTranscriptRevealOnDemand,
   onPress,
   onToggleBookmark,
+  onToggleClip,
   renderText,
 }: {
   segment: SegmentItem;
@@ -917,10 +952,12 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   playbackActive?: boolean;
   collocationPreviewActive?: boolean;
   isBookmarked?: boolean;
+  isClipped?: boolean;
   wordbookHighlights: Set<string>;
   focusListeningTranscriptRevealOnDemand: boolean;
   onPress: (segment: SegmentItem) => void;
   onToggleBookmark?: (segment: SegmentItem) => void;
+  onToggleClip?: (segment: SegmentItem) => void;
   renderText?: (
     segment: SegmentItem,
     selected: boolean,
@@ -956,6 +993,34 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             <Text className="text-text-muted text-[10px] font-mono">
               {Math.floor(segment.endTime)}s
             </Text>
+          ) : null}
+          {selected && onToggleClip ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                isClipped ? "Remove Clip" : "Clip current moment"
+              }
+              accessibilityState={{ selected: isClipped }}
+              className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
+              style={
+                isClipped
+                  ? nativeWindFallbacks.primarySoft
+                  : nativeWindFallbacks.borderDefault
+              }
+              onPress={(event) => {
+                event.stopPropagation();
+                onToggleClip(segment);
+              }}
+            >
+              <Scissors
+                size={13}
+                color={
+                  isClipped
+                    ? colorTokens.action.primaryBg
+                    : colorTokens.text.muted
+                }
+              />
+            </TouchableOpacity>
           ) : null}
           {onToggleBookmark ? (
             <TouchableOpacity
@@ -1020,10 +1085,12 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     playbackActive?: boolean;
     collocationPreviewActive?: boolean;
     isBookmarked?: boolean;
+    isClipped?: boolean;
     wordbookHighlights: Set<string>;
     focusListeningTranscriptRevealOnDemand: boolean;
     onPress: (segment: SegmentItem) => void;
     onToggleBookmark?: (segment: SegmentItem) => void;
+    onToggleClip?: (segment: SegmentItem) => void;
     renderText?: (
       segment: SegmentItem,
       selected: boolean,
@@ -1037,10 +1104,12 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     playbackActive?: boolean;
     collocationPreviewActive?: boolean;
     isBookmarked?: boolean;
+    isClipped?: boolean;
     wordbookHighlights: Set<string>;
     focusListeningTranscriptRevealOnDemand: boolean;
     onPress: (segment: SegmentItem) => void;
     onToggleBookmark?: (segment: SegmentItem) => void;
+    onToggleClip?: (segment: SegmentItem) => void;
     renderText?: (
       segment: SegmentItem,
       selected: boolean,
@@ -1055,11 +1124,13 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     prev.playbackActive === next.playbackActive &&
     prev.collocationPreviewActive === next.collocationPreviewActive &&
     prev.isBookmarked === next.isBookmarked &&
+    prev.isClipped === next.isClipped &&
     prev.wordbookHighlights === next.wordbookHighlights &&
     prev.focusListeningTranscriptRevealOnDemand ===
       next.focusListeningTranscriptRevealOnDemand &&
     prev.onPress === next.onPress &&
     prev.onToggleBookmark === next.onToggleBookmark &&
+    prev.onToggleClip === next.onToggleClip &&
     prev.renderText === next.renderText
   );
 }

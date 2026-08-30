@@ -20,7 +20,7 @@ interface PlayerToolbarProps {
 }
 
 const toolbarLabelClass =
-  "whitespace-nowrap pr-2 font-mono text-[10px] uppercase tracking-[0.18em] text-text-muted";
+  "whitespace-nowrap pr-2 font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary";
 const toolbarSegmentClass =
   "inline-flex h-8 items-center rounded-md border border-border bg-surface-card p-0.5";
 const toolbarFocusClass =
@@ -155,9 +155,7 @@ export default function PlayerToolbar({
                 : "grid-cols-[auto] justify-end"
             }`}
           >
-            {isPodcast ? (
-              <span aria-hidden="true" className="h-8 w-8" />
-            ) : null}
+            {isPodcast ? <span aria-hidden="true" className="h-8 w-8" /> : null}
 
             {isPodcast ? (
               <div

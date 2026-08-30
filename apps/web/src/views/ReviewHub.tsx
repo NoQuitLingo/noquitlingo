@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   BookOpen,
@@ -14,7 +14,10 @@ import AppTopNav from "../components/layout/AppTopNav";
 import { CoverArtwork } from "./navDashboard/coverCard";
 import { resolveLargeCoverImageUrl } from "../utils/coverResource";
 import { ReviewModeNavigator } from "./reviewWorkspace/ReviewModeNavigator";
-import { useReviewWorkspaceData } from "./reviewWorkspace/useReviewWorkspaceData";
+import {
+  requestReviewWorkspaceRefresh,
+  useReviewWorkspaceData,
+} from "./reviewWorkspace/useReviewWorkspaceData";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import {
   buildReviewLaunchHref,
@@ -22,14 +25,17 @@ import {
   selectReviewWorkspaceMode,
   type ReviewModeId,
   type ReviewWorkspaceData,
+  type ReviewWorkspaceInputData,
   type ContentReviewWorkspaceItem,
   type ReadingReviewWorkspaceItem,
   type SentencePreviewItem,
 } from "./reviewWorkspace/workspaceData";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
+import { PodcastReviewInventorySummary } from "../components/podcast/PodcastReviewClipSurfaces";
+import { flushPendingPodcastClipUploads } from "../utils/podcastClipUploadQueue";
 
 interface ReviewHubProps {
-  initialData?: Partial<ReviewWorkspaceData>;
+  initialData?: ReviewWorkspaceInputData;
   showTopNav?: boolean;
 }
 
@@ -75,11 +81,10 @@ const MODE_COPY: Record<ReviewModeId, ModeCopy> = {
     title: "Podcast Review",
     eyebrow: "Listening Review",
     description:
-      "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",
+      "Recall short Clips first, then reveal transcript or context only when needed.",
     emptyTitle: "Podcast queue is clear",
-    emptyDescription:
-      "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
-    cta: "Continue podcast review",
+    emptyDescription: "No Podcast Clips are ready right now.",
+    cta: "Continue Podcast Review",
     fallbackCta: "Stay in Podcast review",
     icon: Headphones,
   },
@@ -254,11 +259,15 @@ function ActiveModePanel({
   activeMode: ReviewModeId;
   data: ReviewWorkspaceData;
 }) {
+  const navigate = useNavigate();
+  const [syncDetailsVisible, setSyncDetailsVisible] = useState(false);
+  const [retryingSync, setRetryingSync] = useState(false);
   const copy = MODE_COPY[activeMode];
   const Icon = copy.icon;
   const dueCount = data[activeMode].dueCount;
   const launchHref = buildReviewLaunchHref(activeMode, data);
-  const hasDue = dueCount > 0;
+  const hasDue =
+    dueCount > 0 || (activeMode === "podcast" && data.podcast.newCount > 0);
   const contentItem =
     activeMode === "reading"
       ? data.reading.items[0] || null
@@ -299,10 +308,19 @@ function ActiveModePanel({
         (activeMode === "podcast"
           ? contentItem?.subtitle || undefined
           : undefined);
-  const statusLabel = hasDue ? `${dueCount} due` : "Clear";
+  const statusLabel =
+    activeMode === "podcast"
+      ? `${data.podcast.dueCount} due · ${data.podcast.newCount} new`
+      : hasDue
+        ? `${dueCount} due`
+        : "Clear";
   const fallbackHref = activeMode === "reading" ? "/sources" : "/podcast";
 
-  if (!hasDue && activeMode !== "sentence") {
+  const hasPodcastBackgroundWork =
+    activeMode === "podcast" &&
+    (data.podcast.pendingSyncCount > 0 || data.podcast.uploadFailedCount > 0);
+
+  if (!hasDue && activeMode !== "sentence" && !hasPodcastBackgroundWork) {
     return (
       <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center lg:px-4">
         <span className="sr-only">Cover first review item</span>
@@ -355,13 +373,40 @@ function ActiveModePanel({
         <p className="mt-3 text-sm leading-6 text-text-secondary md:text-base">
           {description}
         </p>
-        <Link
-          to={launchHref}
-          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 sm:w-auto"
-        >
-          {cta}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        {activeMode === "podcast" ? (
+          <PodcastReviewInventorySummary
+            dueCount={data.podcast.dueCount}
+            readyCount={data.podcast.newCount}
+            pendingSyncCount={data.podcast.pendingSyncCount}
+            uploadFailedCount={
+              retryingSync ? 0 : data.podcast.uploadFailedCount
+            }
+            syncDetailsVisible={syncDetailsVisible}
+            onToggleSyncDetails={() =>
+              setSyncDetailsVisible((visible) => !visible)
+            }
+            onRetrySync={() => {
+              if (retryingSync) return;
+              setRetryingSync(true);
+              void flushPendingPodcastClipUploads()
+                .then(() => requestReviewWorkspaceRefresh())
+                .catch((retryError) =>
+                  console.error("Failed to retry Podcast Clips:", retryError),
+                )
+                .finally(() => setRetryingSync(false));
+            }}
+            onStartDue={() => navigate("/review/podcast-clips?queue=due")}
+            onStartNew={() => navigate("/review/podcast-clips?queue=new")}
+          />
+        ) : (
+          <Link
+            to={launchHref}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 sm:w-auto"
+          >
+            {cta}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
       </div>
     </section>
   );
@@ -437,7 +482,13 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-canvas to-surface-canvas" />
         <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-4 md:px-8 md:pb-6 md:pt-8">
           <div className="mx-auto flex min-h-full w-full max-w-6xl flex-1 flex-col">
-            <ReviewModeNavigator activeMode={activeMode} data={data} />
+            <ReviewModeNavigator
+              activeMode={activeMode}
+              data={data}
+              statusByMode={{
+                podcast: `${data.podcast.dueCount} due · ${data.podcast.newCount} new`,
+              }}
+            />
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {loading ? <ReviewWorkspaceLoading /> : null}

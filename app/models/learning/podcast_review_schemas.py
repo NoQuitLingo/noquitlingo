@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+PodcastEvidenceKind = Literal[
+    "manual_clip",
+    "unclear",
+    "lookup",
+    "bookmark",
+    "replay",
+    "slow_playback",
+]
+
+
+class PodcastReviewEvidenceInput(BaseModel):
+    session_key: str = Field(min_length=1, max_length=200)
+    evidence_key: str = Field(min_length=1, max_length=300)
+    kind: PodcastEvidenceKind
+    observed_at: datetime | None = None
+    position_seconds: float | None = Field(default=None, ge=0)
+    start_seconds: float | None = Field(default=None, ge=0)
+    end_seconds: float | None = Field(default=None, ge=0)
+    sentence_index: int | None = Field(default=None, ge=0)
+    sentence_text: str | None = Field(default=None, max_length=4000)
+    occurrence_count: int = Field(default=1, ge=1, le=1000)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_location(self) -> "PodcastReviewEvidenceInput":
+        if self.kind == "manual_clip" and self.position_seconds is None:
+            raise ValueError("manual_clip evidence requires position_seconds")
+        if (
+            self.start_seconds is not None
+            and self.end_seconds is not None
+            and self.end_seconds <= self.start_seconds
+        ):
+            raise ValueError("end_seconds must be after start_seconds")
+        return self
+
+
+class PodcastReviewEvidenceResponse(PodcastReviewEvidenceInput):
+    id: int
+    episode_id: int
+
+
+class PodcastClipPlanRequest(BaseModel):
+    session_key: str = Field(min_length=1, max_length=200)
+    coverage: int = Field(default=1, ge=0, le=3)
+    audio_duration_seconds: float | None = Field(default=None, gt=0)
+    observations: list[PodcastReviewEvidenceInput] = Field(default_factory=list)
+
+
+class PodcastClipCandidateResponse(BaseModel):
+    candidate_key: str
+    start_seconds: float
+    end_seconds: float
+    transcript: str
+    previous_context: str | None = None
+    next_context: str | None = None
+    reasons: list[str]
+    score: float
+    is_manual: bool
+
+
+class PodcastClipPlanResponse(BaseModel):
+    id: int
+    episode_id: int
+    session_key: str
+    batch_number: int
+    revision: int
+    status: Literal["draft", "confirmed"]
+    coverage: int
+    coverage_label: str
+    candidate_count: int
+    selected_count: int
+    manual_count: int
+    estimated_minutes: int
+    algorithm_version: str
+    candidates: list[PodcastClipCandidateResponse]
+    created_at: datetime
+    confirmed_at: datetime | None = None
+
+
+class PodcastClipPlanConfirmRequest(BaseModel):
+    coverage: int = Field(ge=0, le=3)
+    plan_revision: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=1, max_length=200)
+    selected_candidate_keys: list[str] = Field(min_length=1, max_length=1000)
+
+
+class PodcastReviewClipResponse(BaseModel):
+    id: int
+    episode_id: int
+    candidate_key: str
+    title: str
+    source_title: str | None = None
+    start_seconds: float
+    end_seconds: float
+    duration_seconds: float
+    transcript: str
+    previous_context: str | None = None
+    next_context: str | None = None
+    reasons: list[str]
+    is_manual: bool
+    status: Literal["awaiting_upload", "ready_new", "scheduled", "upload_failed"]
+    upload_error: str | None = None
+    asset_id: int | None = None
+    asset_sha256: str | None = None
+    source_sha256: str | None = None
+    asset_url: str | None = None
+
+
+class PodcastReviewInventoryResponse(BaseModel):
+    due_count: int
+    new_count: int
+    pending_sync_count: int
+    upload_failed_count: int
+    next_due_at: datetime | None = None
+    first_due_clip: PodcastReviewClipResponse | None = None
+    first_new_clip: PodcastReviewClipResponse | None = None
+
+
+class PodcastReviewSessionCreateRequest(BaseModel):
+    queue_kind: Literal["new", "due"]
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+class PodcastReviewSessionItemResponse(BaseModel):
+    id: int
+    position: int
+    status: Literal["pending", "answered"]
+    clip: PodcastReviewClipResponse
+
+
+class PodcastReviewSessionResponse(BaseModel):
+    id: int
+    queue_kind: Literal["new", "due"]
+    status: Literal["active", "completed"]
+    started_at: datetime
+    completed_at: datetime | None = None
+    current_position: int
+    total_count: int
+    items: list[PodcastReviewSessionItemResponse]
+
+
+class PodcastReviewAnswerRequest(BaseModel):
+    outcome: Literal["understood", "still_unclear"]
+    assistance: dict[str, bool] = Field(default_factory=dict)
+
+
+class PodcastReviewAnswerResponse(BaseModel):
+    answer_id: int
+    review_item_id: int
+    transition_id: int
+    rating: Literal["Again", "Hard", "Good", "Easy"]
+    answered_at: datetime
+    next_due_at: datetime
+    session: PodcastReviewSessionResponse
+
+
+class PodcastReviewAssetUploadResponse(BaseModel):
+    clip: PodcastReviewClipResponse
+    reused: bool
+
+
+class PodcastClipPlanConfirmResponse(BaseModel):
+    plan: PodcastClipPlanResponse
+    clips: list[PodcastReviewClipResponse]

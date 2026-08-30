@@ -15,7 +15,7 @@ import {
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
-import { apiPost } from "../../api/auth";
+import { podcastReviewApi } from "@lumoralingo/api";
 import { setLexicalMastery } from "../../api/client";
 import {
   buildAudiobookSourceId,
@@ -26,7 +26,11 @@ import {
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
-import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
+import {
+  useAudioPlayer,
+  useCollocationLoader,
+  usePodcastClipPlan,
+} from "@lumoralingo/shared";
 import type { AudioLoopReplayEvent, LookupOrigin } from "@lumoralingo/shared";
 import {
   mediaActivity,
@@ -53,7 +57,6 @@ import {
   useSubtitleOffset,
 } from "./useSubtitleOffset";
 import { sortUnclearMarks } from "./unclearMarks";
-import { buildPodcastReviewEnqueuePayload } from "./podcastReviewPayload";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   clampReplayCount,
@@ -106,6 +109,14 @@ import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
 import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import {
+  PodcastClipPlanControllerView,
+  PodcastClipPlanTrigger,
+} from "../../components/podcast/PodcastReviewClipSurfaces";
+import {
+  flushPendingPodcastClipUploads,
+  materializePodcastClipUploads,
+} from "../../utils/podcastClipUploadQueue";
 
 interface AudioSegment {
   index: number;
@@ -395,8 +406,16 @@ export default function UnifiedPlayerView() {
   const [focusReplayNotice, setFocusReplayNotice] = useState<string | null>(
     null,
   );
-  const [isEnqueueingPodcastReview, setIsEnqueueingPodcastReview] =
-    useState(false);
+  const [manualClipEvidenceBySegment, setManualClipEvidenceBySegment] =
+    useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
+      new Map(),
+    );
+  const [clipPlanEligibleEpisodeId, setClipPlanEligibleEpisodeId] = useState<
+    number | null
+  >(null);
+  const [podcastClipSessionId, setPodcastClipSessionId] = useState<
+    number | null
+  >(null);
   const [revealedUnclearKeys, setRevealedUnclearKeys] = useState<Set<string>>(
     new Set(),
   );
@@ -416,6 +435,7 @@ export default function UnifiedPlayerView() {
   const lastSentenceNavAtRef = useRef(0);
   const focusReplayGuardUntilMsRef = useRef(0);
   const focusReplayPrevPlayingRef = useRef(false);
+  const clipPlanPresentedEpisodeIdRef = useRef<number | null>(null);
 
   const audiobookTrackIndex = useMemo(() => {
     if (sourceType !== "audiobook") return 0;
@@ -435,17 +455,23 @@ export default function UnifiedPlayerView() {
     Number(settings.unclearMarkAutoReplayCount ?? 2),
   );
 
-  const { bundle, loading, error, audioUrl, audioSourcePending } =
-    useUnifiedPlayerBundle({
-      sourceType,
-      contentId,
-      audiobookTrackIndex,
-      audiobookOrigin,
-      podcastProxyPlaybackEnabled: localOnlyMode
-        ? false
-        : settings.podcastProxyPlaybackEnabled,
-      desktopLocal: localOnlyMode,
-    });
+  const {
+    bundle,
+    loading,
+    error,
+    audioUrl,
+    audioSourcePending,
+    podcastAudioSource,
+  } = useUnifiedPlayerBundle({
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    audiobookOrigin,
+    podcastProxyPlaybackEnabled: localOnlyMode
+      ? false
+      : settings.podcastProxyPlaybackEnabled,
+    desktopLocal: localOnlyMode,
+  });
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -599,6 +625,10 @@ export default function UnifiedPlayerView() {
     cancelFocusReplayFlow();
     setFocusReplayNotice(null);
     setRevealedUnclearKeys(new Set());
+    setManualClipEvidenceBySegment(new Map());
+    setClipPlanEligibleEpisodeId(null);
+    setPodcastClipSessionId(null);
+    clipPlanPresentedEpisodeIdRef.current = null;
   }, [sourceType, contentId, cancelFocusReplayFlow]);
 
   useEffect(() => {
@@ -644,37 +674,6 @@ export default function UnifiedPlayerView() {
     [getSentenceText],
   );
 
-  const handleEnqueuePodcastReview = useCallback(async () => {
-    if (
-      sourceType !== "podcast" ||
-      !contentId ||
-      isEnqueueingPodcastReview ||
-      sortedUnclearMarks.length === 0
-    ) {
-      return;
-    }
-
-    setIsEnqueueingPodcastReview(true);
-    try {
-      await apiPost(
-        `/api/content-review/podcast/${encodeURIComponent(contentId)}/enqueue`,
-        buildPodcastReviewEnqueuePayload(sortedUnclearMarks),
-      );
-      addToast("Episode added to Podcast Review Queue", "success");
-    } catch (error) {
-      console.error("Failed to enqueue podcast content review:", error);
-      addToast("Failed to add episode to Podcast Review Queue", "error");
-    } finally {
-      setIsEnqueueingPodcastReview(false);
-    }
-  }, [
-    addToast,
-    contentId,
-    isEnqueueingPodcastReview,
-    sortedUnclearMarks,
-    sourceType,
-  ]);
-
   // Convert ContentBlocks to AudioSegments
   const segments = useMemo(() => {
     if (!bundle?.blocks) return [];
@@ -707,12 +706,7 @@ export default function UnifiedPlayerView() {
     (
       segmentIndex: number,
       trigger:
-        | "button"
-        | "keyboard"
-        | "touch"
-        | "seek"
-        | "loop"
-        | "programmatic",
+        "button" | "keyboard" | "touch" | "seek" | "loop" | "programmatic",
       triggerDetail?: string,
     ) => {
       const segment = subtitleSyncedSegments.find(
@@ -771,6 +765,9 @@ export default function UnifiedPlayerView() {
       audioActions,
       desktopLocal: localOnlyMode,
     });
+  useEffect(() => {
+    if (podcastSessionId != null) setPodcastClipSessionId(podcastSessionId);
+  }, [podcastSessionId]);
   const audioActionsRef = useRef(audioActions);
   const audioSnapshotRef = useRef({
     currentTime: 0,
@@ -802,6 +799,192 @@ export default function UnifiedPlayerView() {
     sourceType === "podcast"
       ? String(bundle?.metadata?.episode_id || contentId || bundle?.id || "")
       : undefined;
+  const podcastReviewEpisodeId = useMemo(() => {
+    const numericId = Number(podcastTrackingContentId);
+    return Number.isInteger(numericId) && numericId > 0 ? numericId : null;
+  }, [podcastTrackingContentId]);
+  const isPodcastCompletionState =
+    sourceType === "podcast" &&
+    audioState.duration > 0 &&
+    audioState.currentTime >= Math.max(audioState.duration - 1, 0);
+  const podcastClipSessionKey =
+    podcastClipSessionId != null
+      ? `podcast-session:${podcastClipSessionId}`
+      : null;
+  const podcastClipAvailable =
+    podcastReviewEpisodeId != null &&
+    podcastClipSessionKey != null &&
+    (podcastAudioSource === "cache" || podcastAudioSource === "desktop-file");
+  useEffect(() => {
+    if (
+      isPodcastCompletionState &&
+      podcastReviewEpisodeId != null &&
+      podcastClipAvailable
+    ) {
+      setClipPlanEligibleEpisodeId(podcastReviewEpisodeId);
+    }
+  }, [isPodcastCompletionState, podcastClipAvailable, podcastReviewEpisodeId]);
+  const podcastClipPlanEnabled =
+    podcastReviewEpisodeId != null &&
+    clipPlanEligibleEpisodeId === podcastReviewEpisodeId;
+  const podcastClipPlanController = usePodcastClipPlan({
+    episodeId: podcastReviewEpisodeId,
+    sessionKey: podcastClipSessionKey,
+    audioDurationSeconds: audioState.duration,
+    enabled: podcastClipAvailable,
+    onConfirmed: async (result) => {
+      const sync = await materializePodcastClipUploads({
+        audioUrl,
+        clips: result.clips,
+      });
+      addToast(
+        sync.pending > 0
+          ? `${sync.created} Clips created · ${sync.pending} pending sync`
+          : `${sync.uploaded} Clips ready to review`,
+        "success",
+      );
+    },
+  });
+  useEffect(() => {
+    const flush = () => {
+      void flushPendingPodcastClipUploads();
+    };
+    flush();
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
+  }, []);
+  useEffect(() => {
+    if (
+      !podcastClipPlanEnabled ||
+      podcastReviewEpisodeId == null ||
+      clipPlanPresentedEpisodeIdRef.current === podcastReviewEpisodeId
+    ) {
+      return;
+    }
+    clipPlanPresentedEpisodeIdRef.current = podcastReviewEpisodeId;
+    const desktopViewport =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(min-width: 1024px)").matches;
+    if (desktopViewport) setShowStudySidebarDesktop(true);
+    else setShowStudySidebarMobile(true);
+  }, [podcastClipPlanEnabled, podcastReviewEpisodeId]);
+  useEffect(() => {
+    if (
+      sourceType !== "podcast" ||
+      podcastReviewEpisodeId == null ||
+      podcastClipSessionKey == null
+    )
+      return;
+    let cancelled = false;
+    void podcastReviewApi
+      .getEvidence(podcastReviewEpisodeId, podcastClipSessionKey)
+      .then((evidence) => {
+        if (cancelled) return;
+        setManualClipEvidenceBySegment(
+          new Map(
+            evidence
+              .filter(
+                (item) =>
+                  item.kind === "manual_clip" &&
+                  item.session_key === podcastClipSessionKey &&
+                  item.sentence_index != null,
+              )
+              .map((item) => [
+                item.sentence_index as number,
+                {
+                  evidenceKey: item.evidence_key,
+                  positionSeconds: item.position_seconds ?? 0,
+                },
+              ]),
+          ),
+        );
+      })
+      .catch((clipError: unknown) => {
+        if (!cancelled) {
+          console.warn("Could not restore Podcast Clip markers:", clipError);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [podcastClipSessionKey, podcastReviewEpisodeId, sourceType]);
+  const clippedSegmentIndexes = useMemo(
+    () => new Set(manualClipEvidenceBySegment.keys()),
+    [manualClipEvidenceBySegment],
+  );
+  const isCurrentMomentClipped = manualClipEvidenceBySegment.has(
+    audioState.activeSegmentIndex,
+  );
+  const handleClipCurrentMoment = useCallback(() => {
+    const segmentIndex = audioState.activeSegmentIndex;
+    const positionSeconds = Math.max(0, audioState.currentTime || 0);
+    if (
+      sourceType !== "podcast" ||
+      !podcastClipAvailable ||
+      podcastClipSessionKey == null ||
+      podcastReviewEpisodeId == null ||
+      segmentIndex < 0 ||
+      positionSeconds <= 0
+    ) {
+      return;
+    }
+    const existing = manualClipEvidenceBySegment.get(segmentIndex);
+    const evidenceKey =
+      existing?.evidenceKey ??
+      `manual:${podcastClipSessionKey}:segment:${segmentIndex}`;
+    setManualClipEvidenceBySegment((current) => {
+      const next = new Map(current);
+      if (existing) next.delete(segmentIndex);
+      else next.set(segmentIndex, { evidenceKey, positionSeconds });
+      return next;
+    });
+    const request = existing
+      ? podcastReviewApi.removeEvidence(
+          podcastReviewEpisodeId,
+          podcastClipSessionKey,
+          evidenceKey,
+        )
+      : podcastReviewApi.putEvidence(podcastReviewEpisodeId, {
+          session_key: podcastClipSessionKey,
+          evidence_key: evidenceKey,
+          kind: "manual_clip",
+          observed_at: new Date().toISOString(),
+          position_seconds: positionSeconds,
+          sentence_index: segmentIndex,
+          sentence_text:
+            subtitleSyncedSegments[segmentIndex]?.sentences?.[0] ||
+            subtitleSyncedSegments[segmentIndex]?.text ||
+            undefined,
+          occurrence_count: 1,
+          metadata: { input_mode: "intensive_listening" },
+        });
+    void request
+      .then(() => {
+        addToast(existing ? "Clip marker removed" : "Clip marked", "success");
+        void podcastClipPlanController.actions.load();
+      })
+      .catch((clipError: unknown) => {
+        setManualClipEvidenceBySegment((current) => {
+          const next = new Map(current);
+          if (existing) next.set(segmentIndex, existing);
+          else next.delete(segmentIndex);
+          return next;
+        });
+        console.error("Failed to update Podcast Clip:", clipError);
+        addToast("Could not mark Clip", "error");
+      });
+  }, [
+    addToast,
+    audioState.activeSegmentIndex,
+    audioState.currentTime,
+    manualClipEvidenceBySegment,
+    podcastClipAvailable,
+    podcastClipSessionKey,
+    podcastClipPlanController.actions,
+    podcastReviewEpisodeId,
+    sourceType,
+    subtitleSyncedSegments,
+  ]);
   const {
     trackControl: trackPodcastControl,
     trackKeyboardSeek,
@@ -1732,66 +1915,95 @@ export default function UnifiedPlayerView() {
       audioActions.setPlaybackRate(rate);
       if (sourceType === "podcast") {
         updateSetting("podcastSpeed", rate);
+        trackPodcastControlNow({
+          action: "playback_rate",
+          positionSeconds: getCurrentTrackingPositionSeconds(),
+          attributes: {
+            input_method: "button",
+            rate,
+          },
+        });
       }
     },
-    [audioActions, sourceType, updateSetting, markPodcastInteraction],
+    [
+      audioActions,
+      getCurrentTrackingPositionSeconds,
+      markPodcastInteraction,
+      sourceType,
+      trackPodcastControlNow,
+      updateSetting,
+    ],
+  );
+
+  const handleRendererTogglePlay = useCallback(() => {
+    trackPodcastPlaybackToggle({
+      inputMethod: "button",
+      trigger: "play_pause_button",
+      wasPlaying: audioSnapshotRef.current.isPlaying,
+      positionSeconds: getCurrentTrackingPositionSeconds(),
+    });
+    audioActions.togglePlay();
+  }, [
+    audioActions,
+    getCurrentTrackingPositionSeconds,
+    trackPodcastPlaybackToggle,
+  ]);
+
+  const handleRendererSkip = useCallback(
+    (seconds: number) => {
+      const fromPositionSeconds = getCurrentTrackingPositionSeconds();
+      const rawToPositionSeconds = fromPositionSeconds + seconds;
+      const duration = Math.max(0, audioSnapshotRef.current.duration || 0);
+      const toPositionSeconds =
+        duration > 0
+          ? Math.max(0, Math.min(rawToPositionSeconds, duration))
+          : Math.max(0, rawToPositionSeconds);
+      const deltaSeconds = toPositionSeconds - fromPositionSeconds;
+      emitReplayForBackwardSeek(
+        fromPositionSeconds,
+        toPositionSeconds,
+        "button",
+        "skip_button",
+      );
+      if (Math.abs(deltaSeconds) > 0.001) {
+        trackPodcastControlNow({
+          action: classifyPodcastSeekAction(deltaSeconds),
+          positionSeconds: toPositionSeconds,
+          attributes: {
+            input_method: "button",
+            trigger: "skip_button",
+            from_position_seconds: roundAnalyticsSeconds(fromPositionSeconds),
+            to_position_seconds: roundAnalyticsSeconds(toPositionSeconds),
+            delta_seconds: Math.round(deltaSeconds * 1000) / 1000,
+          },
+        });
+      }
+      audioActions.skip(seconds);
+    },
+    [
+      audioActions,
+      emitReplayForBackwardSeek,
+      getCurrentTrackingPositionSeconds,
+      trackPodcastControlNow,
+    ],
   );
 
   const rendererAudioActions = useMemo(
     () => ({
       ...audioActions,
-      togglePlay: () => {
-        trackPodcastPlaybackToggle({
-          inputMethod: "button",
-          trigger: "play_pause_button",
-          wasPlaying: audioSnapshotRef.current.isPlaying,
-          positionSeconds: getCurrentTrackingPositionSeconds(),
-        });
-        audioActions.togglePlay();
-      },
-      skip: (seconds: number) => {
-        const fromPositionSeconds = getCurrentTrackingPositionSeconds();
-        const rawToPositionSeconds = fromPositionSeconds + seconds;
-        const duration = Math.max(0, audioSnapshotRef.current.duration || 0);
-        const toPositionSeconds =
-          duration > 0
-            ? Math.max(0, Math.min(rawToPositionSeconds, duration))
-            : Math.max(0, rawToPositionSeconds);
-        const deltaSeconds = toPositionSeconds - fromPositionSeconds;
-        emitReplayForBackwardSeek(
-          fromPositionSeconds,
-          toPositionSeconds,
-          "button",
-          "skip_button",
-        );
-        if (Math.abs(deltaSeconds) > 0.001) {
-          trackPodcastControlNow({
-            action: classifyPodcastSeekAction(deltaSeconds),
-            positionSeconds: toPositionSeconds,
-            attributes: {
-              input_method: "button",
-              trigger: "skip_button",
-              from_position_seconds: roundAnalyticsSeconds(fromPositionSeconds),
-              to_position_seconds: roundAnalyticsSeconds(toPositionSeconds),
-              delta_seconds: Math.round(deltaSeconds * 1000) / 1000,
-            },
-          });
-        }
-        audioActions.skip(seconds);
-      },
+      togglePlay: handleRendererTogglePlay,
+      skip: handleRendererSkip,
       seekTo: handleExternalSeekTo,
       seekToSegment: handleExternalSeekToSegment,
       setPlaybackRate: handlePlaybackRateChange,
     }),
     [
       audioActions,
-      emitReplayForBackwardSeek,
-      getCurrentTrackingPositionSeconds,
       handleExternalSeekTo,
       handleExternalSeekToSegment,
       handlePlaybackRateChange,
-      trackPodcastControlNow,
-      trackPodcastPlaybackToggle,
+      handleRendererSkip,
+      handleRendererTogglePlay,
     ],
   );
 
@@ -2350,65 +2562,13 @@ export default function UnifiedPlayerView() {
     [bookmarkedSentences],
   );
 
-  // Convert bundle to renderer props format
-  const rendererProps = useMemo(() => {
-    if (!bundle) return null;
-    return {
-      bundle,
-      highlightSet: globalWordbookWordSet,
-      studyWordSet: mergedStudyHighlights.wordSet,
-      studyPhraseSet: mergedStudyHighlights.phraseSet,
-      wordbookPhraseSet: globalWordbookPhraseSet,
-      knownWords: sessionKnownWords,
-      showHighlights: true,
-      getCollocations: getFilteredCollocations,
-      onWordClick: handleWordClick,
-      hideTranscript: sourceType === "podcast" && focusListening,
-      onVisibleSegmentRangeChange: handleVisibleSegmentRangeChange,
-      focusReplayCount: unclearAutoReplayCount,
-      focusMarkLeadSeconds: DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
-      focusUnclearCount: sortedUnclearMarks.length,
-      // Pass player state/actions/segments
-      segments: subtitleSyncedSegments,
-      bookmarkedSentenceKeys,
-      getSentenceKey,
-      onToggleSentenceBookmark: handleToggleSentenceBookmark,
-      state: audioState,
-      actions: rendererAudioActions,
-      onFocusMark:
-        sourceType === "podcast" && focusListening && focusQuickMarkEnabled
-          ? () => {
-              markPodcastInteraction();
-              handleMarkUnclearAtCurrentSentence({
-                inputMethod: "button",
-                trigger: "focus_mark_button",
-              });
-            }
-          : undefined,
-    };
-  }, [
-    bundle,
-    globalWordbookWordSet,
-    globalWordbookPhraseSet,
-    mergedStudyHighlights,
-    sessionKnownWords,
-    getFilteredCollocations,
-    handleWordClick,
-    sourceType,
-    focusListening,
-    handleVisibleSegmentRangeChange,
-    unclearAutoReplayCount,
-    sortedUnclearMarks.length,
-    subtitleSyncedSegments,
-    bookmarkedSentenceKeys,
-    getSentenceKey,
-    handleToggleSentenceBookmark,
-    audioState,
-    rendererAudioActions,
-    focusQuickMarkEnabled,
-    markPodcastInteraction,
-    handleMarkUnclearAtCurrentSentence,
-  ]);
+  const handleRendererFocusMark = useCallback(() => {
+    markPodcastInteraction();
+    handleMarkUnclearAtCurrentSentence({
+      inputMethod: "button",
+      trigger: "focus_mark_button",
+    });
+  }, [handleMarkUnclearAtCurrentSentence, markPodcastInteraction]);
 
   usePlayerHotkeys({
     sourceType,
@@ -2429,6 +2589,7 @@ export default function UnifiedPlayerView() {
     focusQuickMarkEnabled,
     handleMarkUnclearAtCurrentSentence,
     handleSaveCurrentSentence,
+    handleClipCurrentMoment,
     markPodcastInteraction,
     adjustSubtitleOffset,
     subtitleOffsetStepSeconds: SUBTITLE_OFFSET_STEP_SECONDS,
@@ -2512,12 +2673,6 @@ export default function UnifiedPlayerView() {
     typeof bundle?.metadata?.feed_title === "string"
       ? bundle.metadata.feed_title
       : null;
-  const isPodcastCompletionState =
-    sourceType === "podcast" &&
-    (Boolean(bundle?.metadata?.is_finished) ||
-      (audioState.duration > 0 &&
-        audioState.currentTime >= Math.max(audioState.duration - 1, 0)));
-
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
       {/* Header */}
@@ -2577,7 +2732,44 @@ export default function UnifiedPlayerView() {
       <div ref={playerShellRef} className="flex-1 flex min-h-0 relative">
         {/* Main content */}
         <main className="flex-1 flex flex-col min-h-0">
-          {rendererProps && <AudioPlayerUI {...rendererProps} />}
+          {bundle && (
+            <AudioPlayerUI
+              bundle={bundle}
+              highlightSet={globalWordbookWordSet}
+              studyWordSet={mergedStudyHighlights.wordSet}
+              studyPhraseSet={mergedStudyHighlights.phraseSet}
+              wordbookPhraseSet={globalWordbookPhraseSet}
+              knownWords={sessionKnownWords}
+              showHighlights
+              getCollocations={getFilteredCollocations}
+              onWordClick={handleWordClick}
+              hideTranscript={sourceType === "podcast" && focusListening}
+              onVisibleSegmentRangeChange={handleVisibleSegmentRangeChange}
+              focusReplayCount={unclearAutoReplayCount}
+              focusMarkLeadSeconds={DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}
+              focusUnclearCount={sortedUnclearMarks.length}
+              segments={subtitleSyncedSegments}
+              bookmarkedSentenceKeys={bookmarkedSentenceKeys}
+              getSentenceKey={getSentenceKey}
+              onToggleSentenceBookmark={handleToggleSentenceBookmark}
+              state={audioState}
+              actions={rendererAudioActions}
+              onFocusMark={
+                sourceType === "podcast" &&
+                focusListening &&
+                focusQuickMarkEnabled
+                  ? handleRendererFocusMark
+                  : undefined
+              }
+              isCurrentMomentClipped={isCurrentMomentClipped}
+              clippedSegmentIndexes={clippedSegmentIndexes}
+              onClipCurrentMoment={
+                sourceType === "podcast" && podcastClipAvailable
+                  ? handleClipCurrentMoment
+                  : undefined
+              }
+            />
+          )}
         </main>
 
         <StudyBasketPanel
@@ -2601,12 +2793,33 @@ export default function UnifiedPlayerView() {
           toggleRevealUnclearSentence={toggleRevealUnclearSentence}
           jumpToSentence={jumpToSentence}
           defaultUnclearMarkRewindSeconds={DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}
-          showPodcastReviewAction={
-            sourceType === "podcast" && isPodcastCompletionState
+          showPodcastReviewAction={false}
+          podcastReviewActionSlot={
+            sourceType === "podcast" &&
+            podcastClipPlanEnabled &&
+            podcastReviewEpisodeId != null ? (
+              <PodcastClipPlanControllerView
+                controller={podcastClipPlanController}
+              />
+            ) : undefined
           }
-          canEnqueuePodcastReview={sortedUnclearMarks.length > 0}
-          isEnqueueingPodcastReview={isEnqueueingPodcastReview}
-          onEnqueuePodcastReview={() => void handleEnqueuePodcastReview()}
+          podcastClipTrigger={
+            sourceType === "podcast" && podcastClipAvailable ? (
+              <PodcastClipPlanTrigger
+                active={podcastClipPlanEnabled}
+                candidateCount={
+                  podcastClipPlanController.data.plan?.candidate_count ?? 0
+                }
+                onClick={() => {
+                  const nextOpen = !podcastClipPlanEnabled;
+                  setClipPlanEligibleEpisodeId(
+                    nextOpen ? podcastReviewEpisodeId : null,
+                  );
+                  if (nextOpen) void podcastClipPlanController.actions.load();
+                }}
+              />
+            ) : undefined
+          }
           selectedStudyBasketItemKey={selectedStudyBasketItemKey}
           selectStudyBasketItem={setSelectedStudyBasketItemKey}
           activeSegmentIndex={audioState.activeSegmentIndex}

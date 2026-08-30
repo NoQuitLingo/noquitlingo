@@ -12,6 +12,7 @@ import {
   Bookmark,
   Flag,
   Repeat,
+  Scissors,
   X,
 } from "lucide-react";
 import {
@@ -96,6 +97,8 @@ interface AudioSegmentBlockProps {
   isBookmarked?: boolean;
   onToggleBookmark?: (segment: AudioSegment) => void;
   bookmarkShortcut?: string;
+  isClipped?: boolean;
+  onToggleClip?: (segment: AudioSegment) => void;
 }
 
 const AudioSegmentBlock = memo(function AudioSegmentBlock({
@@ -113,6 +116,8 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   isBookmarked,
   onToggleBookmark,
   bookmarkShortcut,
+  isClipped = false,
+  onToggleClip,
 }: AudioSegmentBlockProps) {
   const bookmarked = Boolean(isBookmarked);
   const bookmarkActionLabel = bookmarked
@@ -175,32 +180,55 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
             </span>
           )}
         </div>
-        {onToggleBookmark && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleBookmark(segment);
-            }}
-            className={getSegmentBookmarkButtonClass(bookmarked)}
-            aria-label={
-              bookmarkShortcut
-                ? `${bookmarkActionLabel} (${bookmarkShortcut})`
-                : bookmarkActionLabel
-            }
-            aria-pressed={bookmarked}
-            title={
-              bookmarkShortcut
-                ? `${bookmarkTooltipLabel} (${bookmarkShortcut})`
-                : bookmarkTooltipLabel
-            }
-          >
-            <Bookmark
-              aria-hidden="true"
-              className={getSegmentBookmarkIconClass(bookmarked)}
-            />
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {onToggleBookmark && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleBookmark(segment);
+              }}
+              className={getSegmentBookmarkButtonClass(bookmarked)}
+              aria-label={
+                bookmarkShortcut
+                  ? `${bookmarkActionLabel} (${bookmarkShortcut})`
+                  : bookmarkActionLabel
+              }
+              aria-pressed={bookmarked}
+              title={
+                bookmarkShortcut
+                  ? `${bookmarkTooltipLabel} (${bookmarkShortcut})`
+                  : bookmarkTooltipLabel
+              }
+            >
+              <Bookmark
+                aria-hidden="true"
+                className={getSegmentBookmarkIconClass(bookmarked)}
+              />
+            </button>
+          )}
+          {onToggleClip ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleClip(segment);
+              }}
+              aria-label={
+                isClipped ? "Remove Clip (C)" : "Clip this moment (C)"
+              }
+              aria-pressed={isClipped}
+              title={isClipped ? "Remove Clip (C)" : "Clip this moment (C)"}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                isClipped
+                  ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
+                  : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+              }`}
+            >
+              <Scissors aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* Sentences */}
@@ -255,6 +283,8 @@ interface TranscriptViewportProps {
   getSentenceKey?: (segment: AudioSegment) => string;
   onToggleSentenceBookmark?: (segment: AudioSegment) => void;
   bookmarkShortcut?: string;
+  clippedSegmentIndexes?: Set<number>;
+  onClipSegment?: (segment: AudioSegment) => void;
 }
 
 const TranscriptViewport = memo(function TranscriptViewport({
@@ -277,6 +307,8 @@ const TranscriptViewport = memo(function TranscriptViewport({
   getSentenceKey,
   onToggleSentenceBookmark,
   bookmarkShortcut,
+  clippedSegmentIndexes,
+  onClipSegment,
 }: TranscriptViewportProps) {
   return (
     <Virtuoso
@@ -326,6 +358,10 @@ const TranscriptViewport = memo(function TranscriptViewport({
               isBookmarked={isBookmarked}
               onToggleBookmark={onToggleSentenceBookmark}
               bookmarkShortcut={bookmarkShortcut}
+              isClipped={Boolean(clippedSegmentIndexes?.has(segment.index))}
+              onToggleClip={
+                segment.index === activeSegmentIndex ? onClipSegment : undefined
+              }
             />
           </div>
         );
@@ -678,6 +714,9 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   onToggleSentenceBookmark?: (segment: AudioSegment) => void;
   onVisibleSegmentRangeChange?: (range: SegmentRange | null) => void;
   onAudioSegmentReplay?: AudioContextCallbacks["onAudioSegmentReplay"];
+  isCurrentMomentClipped?: boolean;
+  clippedSegmentIndexes?: Set<number>;
+  onClipCurrentMoment?: () => void;
 }
 
 export function AudioPlayerUI({
@@ -705,6 +744,9 @@ export function AudioPlayerUI({
   onToggleSentenceBookmark,
   onVisibleSegmentRangeChange,
   onAudioSegmentReplay,
+  isCurrentMomentClipped = false,
+  clippedSegmentIndexes,
+  onClipCurrentMoment,
 }: AudioPlayerUIProps) {
   const initialVisibleRange = useMemo(() => {
     if (segments.length <= 0) return null;
@@ -1042,16 +1084,15 @@ export function AudioPlayerUI({
                   Quick Action
                 </div>
                 <div className="mt-2 flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <div className="flex items-center gap-2">
                     <button
                       onClick={() => onFocusMark?.()}
                       disabled={!onFocusMark}
                       aria-label="Mark unclear (M)"
                       title="Mark unclear (M)"
-                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-action-primary-bg/35 bg-action-primary-bg/10 text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      <Flag aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>Mark Unclear</span>
+                      <Flag aria-hidden="true" className="h-4 w-4" />
                     </button>
                     <button
                       onClick={() =>
@@ -1070,20 +1111,40 @@ export function AudioPlayerUI({
                           ? "Remove saved sentence (B)"
                           : "Save sentence (B)"
                       }
-                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-action-primary-bg/35 bg-action-primary-bg/10 text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Bookmark
                         aria-hidden="true"
-                        className={`h-3.5 w-3.5 ${isActiveSegmentBookmarked ? "fill-current" : ""}`}
+                        className={`h-4 w-4 ${isActiveSegmentBookmarked ? "fill-current" : ""}`}
                       />
-                      <span>
-                        {isActiveSegmentBookmarked ? "Saved" : "Save Sentence"}
-                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onClipCurrentMoment}
+                      disabled={!activeSegment || !onClipCurrentMoment}
+                      aria-label={
+                        isCurrentMomentClipped
+                          ? "Remove Clip (C)"
+                          : "Clip this moment (C)"
+                      }
+                      aria-pressed={isCurrentMomentClipped}
+                      title={
+                        isCurrentMomentClipped
+                          ? "Remove Clip (C)"
+                          : "Clip this moment (C)"
+                      }
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                        isCurrentMomentClipped
+                          ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
+                          : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                      }`}
+                    >
+                      <Scissors aria-hidden="true" className="h-4 w-4" />
                     </button>
                   </div>
                   <p className="text-[11px] text-text-muted sm:text-right">
                     M rewinds {focusMarkLeadSeconds}s and replays x
-                    {focusReplayCount}. B bookmarks the current sentence.
+                    {focusReplayCount}. B saves. C creates a Clip.
                   </p>
                 </div>
               </div>
@@ -1111,6 +1172,10 @@ export function AudioPlayerUI({
             onToggleSentenceBookmark={onToggleSentenceBookmark}
             bookmarkShortcut={
               bundle.source_type === "podcast" ? "B" : undefined
+            }
+            clippedSegmentIndexes={clippedSegmentIndexes}
+            onClipSegment={
+              onClipCurrentMoment ? () => onClipCurrentMoment() : undefined
             }
           />
         ) : (

@@ -322,6 +322,17 @@ async function mockPodcastReviewDetailApis(page: Page) {
         case "/api/content-review/podcast/queue":
           await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
           return true;
+        case "/api/podcast-review/inventory":
+          await fulfillJson(route, {
+            due_count: 0,
+            new_count: 0,
+            pending_sync_count: 0,
+            upload_failed_count: 0,
+            next_due_at: null,
+            first_due_clip: null,
+            first_new_clip: null,
+          });
+          return true;
         default:
           return false;
       }
@@ -375,6 +386,17 @@ async function mockReviewApis(page: Page) {
           due_count: 0,
           total_count: 0,
           items: [],
+        });
+        return true;
+      case "/api/podcast-review/inventory":
+        await fulfillJson(route, {
+          due_count: 0,
+          new_count: 0,
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+          next_due_at: null,
+          first_due_clip: null,
+          first_new_clip: null,
         });
         return true;
       case "/api/review/stats":
@@ -560,11 +582,9 @@ test("podcast review detail starts a session, saves progress, and completes", as
     .poll(() =>
       progressWrites.some((write) => {
         const state = write.progress_state as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         const failCounts = state?.session_fail_counts as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         return failCounts?.["signal-one"] === 2;
       }),
     )

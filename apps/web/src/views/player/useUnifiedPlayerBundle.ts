@@ -8,7 +8,10 @@ import { getContentPlayerBundle } from "../../api/contentPlayer";
 import type { ContentBundle } from "../../components/content/types";
 import { getLatestPosition } from "../../utils/localProgress";
 import { mergePodcastResumePosition } from "./podcastResumePosition";
-import { resolvePodcastAudioSource } from "./podcastAudioSource";
+import {
+  resolvePodcastAudioSource,
+  type PodcastAudioUrlSource,
+} from "./podcastAudioSource";
 
 interface UseUnifiedPlayerBundleParams {
   sourceType: string | undefined;
@@ -31,6 +34,8 @@ export function useUnifiedPlayerBundle({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
+  const [podcastAudioSource, setPodcastAudioSource] =
+    useState<PodcastAudioUrlSource | null>(null);
   const [audioSourcePending, setAudioSourcePending] = useState(false);
   const ownedObjectUrlRef = useRef<string | null>(null);
 
@@ -51,6 +56,7 @@ export function useUnifiedPlayerBundle({
         setError("Invalid player route parameters");
         setLoading(false);
         setAudioUrl("");
+        setPodcastAudioSource(null);
         setAudioSourcePending(false);
         return;
       }
@@ -194,6 +200,7 @@ export function useUnifiedPlayerBundle({
 
         if (sourceType !== "podcast" || !enrichedData.audio_url) {
           setAudioUrl(enrichedData.audio_url || "");
+          setPodcastAudioSource(null);
           setAudioSourcePending(false);
           return;
         }
@@ -220,6 +227,7 @@ export function useUnifiedPlayerBundle({
 
           replaceOwnedObjectUrl(resolvedOwnedObjectUrl);
           setAudioUrl(resolvedAudio.audioUrl);
+          setPodcastAudioSource(resolvedAudio.source);
           console.log(
             "[UnifiedPlayer] Podcast audio source:",
             resolvedAudio.source,
@@ -229,6 +237,7 @@ export function useUnifiedPlayerBundle({
         } catch (audioSourceError) {
           if (cancelled) return;
           setAudioUrl(enrichedData.audio_url);
+          setPodcastAudioSource("remote");
           console.warn(
             "[UnifiedPlayer] Failed to resolve preferred podcast audio source; using remote audio:",
             audioSourceError,
@@ -278,6 +287,7 @@ export function useUnifiedPlayerBundle({
     loading,
     error,
     audioUrl,
+    podcastAudioSource,
     audioSourcePending,
   };
 }

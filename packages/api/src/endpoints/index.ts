@@ -11,6 +11,7 @@ export * from "./analytics";
 export * from "./user-settings";
 export * from "./preferences";
 export * from "./content-review";
+export * from "./podcast-review";
 export * from "./reading-review";
 export * from "./study-basket";
 export * from "./contentProgress";

@@ -19,6 +19,8 @@ import type {
   LumoraMedia3PodcastProgressAckResult,
   LumoraMedia3PodcastProgressFact,
   LumoraMedia3PodcastProgressSnapshot,
+  LumoraPodcastClipExportOptions,
+  LumoraPodcastClipExportResult,
 } from "../../../modules/lumora-media3-audio";
 
 const NATIVE_MODULE_NAME = "LumoraMedia3Audio";
@@ -64,6 +66,8 @@ export type NativePodcastProgressAckResult =
 export type Media3PodcastPlaybackCacheInfo = LumoraMedia3AudioPlaybackCacheInfo;
 
 export type Media3AudioOptions = LumoraMedia3AudioStartOptions;
+export type PodcastClipExportOptions = LumoraPodcastClipExportOptions;
+export type PodcastClipExportResult = LumoraPodcastClipExportResult;
 
 export type Media3AudioListeners = {
   onChunk?: (chunk: Media3PcmChunk) => void;
@@ -230,6 +234,17 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
       error: errorMessage(error, "Failed to clear playback cache."),
     };
   }
+}
+
+export async function exportDownloadedPodcastClip(
+  options: PodcastClipExportOptions,
+): Promise<PodcastClipExportResult> {
+  if (Platform.OS !== "android" || !nativeModule?.exportPodcastClip) {
+    throw new Error(
+      "Downloaded Podcast Clip export is unavailable in this build.",
+    );
+  }
+  return nativeModule.exportPodcastClip(options);
 }
 
 export async function getPendingMedia3PodcastProgressSnapshots(): Promise<

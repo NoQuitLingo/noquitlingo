@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { PodcastSessionTracker } from "../../services/PodcastSessionTracker";
@@ -32,6 +32,7 @@ export function usePodcastIntensiveSessionTracking({
   const podcastSessionPendingFinalizeRef = useRef(false);
   const podcastWasPlayingRef = useRef(false);
   const lastInteractionSnapshotMsRef = useRef(0);
+  const [sessionKey, setSessionKey] = useState<string | null>(null);
 
   useEffect(() => {
     podcastSessionTrackerRef.current = null;
@@ -40,6 +41,7 @@ export function usePodcastIntensiveSessionTracking({
     podcastSessionPendingFinalizeRef.current = false;
     podcastWasPlayingRef.current = false;
     lastInteractionSnapshotMsRef.current = 0;
+    setSessionKey(null);
   }, [contentId, sourceType]);
 
   useEffect(() => {
@@ -69,7 +71,8 @@ export function usePodcastIntensiveSessionTracking({
 
     void tracker
       .start()
-      .then(() => {
+      .then((response) => {
+        setSessionKey(`podcast-session:${response.session_id}`);
         if (podcastSessionPendingFinalizeRef.current) {
           podcastSessionPendingFinalizeRef.current = false;
           podcastSessionFinalizedRef.current = true;
@@ -192,6 +195,7 @@ export function usePodcastIntensiveSessionTracking({
   }, [contentId, sourceType]);
 
   return {
+    sessionKey,
     recordPodcastInteraction: () => {
       if (sourceType !== "podcast") return;
       const now = Date.now();

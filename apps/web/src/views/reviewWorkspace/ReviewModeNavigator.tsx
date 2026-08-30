@@ -23,10 +23,12 @@ export function ReviewModeNavigator({
   activeMode,
   data,
   onBeforeNavigate,
+  statusByMode,
 }: {
   activeMode: ReviewModeId | null;
   data: ReviewWorkspaceData;
   onBeforeNavigate?: (mode: ReviewModeId, href: string) => boolean;
+  statusByMode?: Partial<Record<ReviewModeId, string>>;
 }) {
   return (
     <nav
@@ -65,7 +67,7 @@ export function ReviewModeNavigator({
                   <span className="hidden sm:inline">{LABELS[mode]}</span>
                 </span>
                 <span className="mt-0.5 block truncate text-[11px] text-text-muted">
-                  {`${dueCount} due`}
+                  {statusByMode?.[mode] ?? `${dueCount} due`}
                 </span>
               </span>
             </Link>

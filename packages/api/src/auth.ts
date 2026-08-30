@@ -649,6 +649,19 @@ export class AuthService {
     return this.handleResponse<T>(response);
   }
 
+  async putForm<T = any>(
+    url: string,
+    formData: FormData,
+    options?: RequestInit,
+  ): Promise<T> {
+    const response = await this.authFetch(url, {
+      ...options,
+      method: "PUT",
+      body: formData,
+    });
+    return this.handleResponse<T>(response);
+  }
+
   /**
    * DELETE request with automatic JSON parsing
    */
@@ -792,5 +805,6 @@ export const authFetch = authService.authFetch.bind(authService);
 export const apiGet = authService.get.bind(authService);
 export const apiPost = authService.post.bind(authService);
 export const apiPut = authService.put.bind(authService);
+export const apiPutForm = authService.putForm.bind(authService);
 export const apiDelete = authService.delete.bind(authService);
 export const apiPatch = authService.patch.bind(authService);

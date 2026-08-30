@@ -45,6 +45,7 @@ vi.mock("lucide-react-native", async () => {
     Flag: Icon,
     Plus: Icon,
     Repeat: Icon,
+    Scissors: Icon,
     Trash2: Icon,
   };
 });
@@ -67,9 +68,12 @@ describe("FocusListeningPanel", () => {
         replayLeadSeconds={3}
         replayCount={1}
         canUseActions
+        canClip
         sentenceSaved={false}
+        clipSaved={false}
         onMarkUnclear={vi.fn()}
         onSaveSentence={onSaveSentence}
+        onClip={vi.fn()}
       />,
     );
 
@@ -83,9 +87,12 @@ describe("FocusListeningPanel", () => {
         replayLeadSeconds={3}
         replayCount={1}
         canUseActions
+        canClip
         sentenceSaved={false}
+        clipSaved={false}
         onMarkUnclear={vi.fn()}
         onSaveSentence={onSaveSentence}
+        onClip={vi.fn()}
       />,
     );
 
