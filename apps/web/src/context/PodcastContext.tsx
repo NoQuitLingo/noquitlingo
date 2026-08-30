@@ -586,8 +586,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     },
   } = usePodcastLiveCaptions({
     audioRef,
-    realtimeCaptionProvider: settings.realtimeCaptionProvider,
-    realtimeCaptionWsUrl: settings.realtimeCaptionWsUrl,
     addToast,
   });
   const ownedAudioObjectUrlRef = useRef<string | null>(null);

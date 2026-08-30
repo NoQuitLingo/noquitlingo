@@ -1,9 +1,7 @@
 export const VOXTRAL_DEFAULT_WS_URL = "ws://localhost:8001/v1/realtime";
-export const VOXTRAL_DEFAULT_MODEL =
-  "mistralai/Voxtral-Mini-4B-Realtime-2602";
+export const VOXTRAL_DEFAULT_MODEL = "mistralai/Voxtral-Mini-4B-Realtime-2602";
 export const VOXTRAL_TARGET_SAMPLE_RATE = 16000;
 export const VOXTRAL_WEB_AUDIO_BUFFER_SIZE = 2048;
-export const REALTIME_CAPTION_PROXY_WS_PATH = "/api/realtime-captions/ws";
 
 export interface VoxtralAppendAudioEvent {
   type: "input_audio_buffer.append";
@@ -38,8 +36,7 @@ export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
     }
     if (payload.type === "error") {
       const error = payload.error as
-        | { message?: string; code?: string }
-        | undefined;
+        { message?: string; code?: string } | undefined;
       return {
         type: "error",
         message:
@@ -56,42 +53,6 @@ export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
     };
   } catch {
     return { type: "error", message: "Received non-JSON realtime event" };
-  }
-}
-
-export function appendRealtimeCaptionProxyUpstreamUrl(
-  proxyWsUrl: string,
-  upstreamUrl: string | null | undefined,
-): string {
-  const trimmed = upstreamUrl?.trim();
-  if (!trimmed) {
-    return proxyWsUrl;
-  }
-
-  try {
-    const parsed = new URL(proxyWsUrl);
-    parsed.searchParams.set("upstream_url", trimmed);
-    return parsed.toString();
-  } catch {
-    return proxyWsUrl;
-  }
-}
-
-export function appendRealtimeCaptionProvider(
-  proxyWsUrl: string,
-  provider: string | null | undefined,
-): string {
-  const trimmed = provider?.trim();
-  if (!trimmed) {
-    return proxyWsUrl;
-  }
-
-  try {
-    const parsed = new URL(proxyWsUrl);
-    parsed.searchParams.set("provider", trimmed);
-    return parsed.toString();
-  } catch {
-    return proxyWsUrl;
   }
 }
 
@@ -136,7 +97,11 @@ export function floatTo16BitPcm(input: Float32Array): Int16Array {
 }
 
 export function int16ArrayToBase64(input: Int16Array): string {
-  const bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  const bytes = new Uint8Array(
+    input.buffer,
+    input.byteOffset,
+    input.byteLength,
+  );
   let binary = "";
   const chunkSize = 0x8000;
 
@@ -160,7 +125,9 @@ export function createAppendAudioEvent(
   };
 }
 
-export function createCommitAudioEvent(final: boolean): VoxtralCommitAudioEvent {
+export function createCommitAudioEvent(
+  final: boolean,
+): VoxtralCommitAudioEvent {
   return {
     type: "input_audio_buffer.commit",
     final,

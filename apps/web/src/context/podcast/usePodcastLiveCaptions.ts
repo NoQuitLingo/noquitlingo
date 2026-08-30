@@ -11,12 +11,6 @@ import {
   canUseRealtimeCaptionsForPodcastAudio,
   type PodcastAudioUrlSource,
 } from "../../views/player/podcastAudioSource";
-import { resolveWsUrl } from "../../utils/backendEndpoint";
-import {
-  appendRealtimeCaptionProvider,
-  appendRealtimeCaptionProxyUpstreamUrl,
-  REALTIME_CAPTION_PROXY_WS_PATH,
-} from "../../utils/voxtralRealtime";
 import { PodcastRealtimeCaptionController } from "./PodcastRealtimeCaptionController";
 import {
   createInitialLiveCaptionState,
@@ -38,8 +32,6 @@ interface PreparedCaptionSession {
 
 interface UsePodcastLiveCaptionsOptions {
   audioRef: MutableRefObject<HTMLAudioElement | null>;
-  realtimeCaptionProvider?: string | null;
-  realtimeCaptionWsUrl?: string | null;
   addToast: (
     message: string,
     type?: "success" | "error" | "warning" | "info",
@@ -49,8 +41,6 @@ interface UsePodcastLiveCaptionsOptions {
 
 export function usePodcastLiveCaptions({
   audioRef,
-  realtimeCaptionProvider,
-  realtimeCaptionWsUrl,
   addToast,
 }: UsePodcastLiveCaptionsOptions) {
   const [liveCaptions, setLiveCaptions] = useState(
@@ -378,23 +368,16 @@ export function usePodcastLiveCaptions({
 
       const controller = new PodcastRealtimeCaptionController({
         audio,
-        wsUrl: appendRealtimeCaptionProxyUpstreamUrl(
-          appendRealtimeCaptionProvider(
-            resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
-            realtimeCaptionProvider,
-          ),
-          realtimeCaptionWsUrl,
-        ),
         onStatus: (status) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
             reduceLiveCaptionState(state, { type: "status", status }),
           );
         },
-        onDelta: (delta) => {
+        onPartial: (text) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
-            reduceLiveCaptionState(state, { type: "delta", delta }),
+            reduceLiveCaptionState(state, { type: "partial", text }),
           );
         },
         onDone: (text) => {
@@ -437,13 +420,7 @@ export function usePodcastLiveCaptions({
         liveCaptionStartingRef.current = false;
       }
     }
-  }, [
-    addToast,
-    audioRef,
-    realtimeCaptionProvider,
-    realtimeCaptionWsUrl,
-    syncPreparedCaptionAtTime,
-  ]);
+  }, [addToast, audioRef, syncPreparedCaptionAtTime]);
 
   return {
     data: { liveCaptions },

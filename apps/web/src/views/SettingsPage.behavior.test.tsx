@@ -28,8 +28,6 @@ const settingsMocks = vi.hoisted(() => ({
     unclearMarkAutoReplayCount: 0,
     focusListeningTranscriptRevealOnDemand: false,
     backendOverrideEnabled: false,
-    realtimeCaptionProvider: "",
-    realtimeCaptionWsUrl: "",
     transcriptionRemoteUrl: "",
     enabledDictionarySourceIds: undefined as string[] | undefined,
     contextualLookupMaxTurns: 10,
@@ -270,8 +268,6 @@ describe("SettingsPage Storybook opener", () => {
       unclearMarkAutoReplayCount: 0,
       focusListeningTranscriptRevealOnDemand: false,
       backendOverrideEnabled: false,
-      realtimeCaptionProvider: "",
-      realtimeCaptionWsUrl: "",
       transcriptionRemoteUrl: "",
       enabledDictionarySourceIds: undefined,
       contextualLookupMaxTurns: 10,
@@ -404,9 +400,6 @@ describe("SettingsPage Storybook opener", () => {
       contentPlayback.getByText("Podcast Audio Proxy"),
     ).toBeInTheDocument();
     expect(
-      contentPlayback.getByText("Realtime Caption Provider"),
-    ).toBeInTheDocument();
-    expect(
       contentPlayback.queryByText("Focus Listening Quick Mark"),
     ).not.toBeInTheDocument();
 
@@ -414,7 +407,7 @@ describe("SettingsPage Storybook opener", () => {
     expect(system.getByText("Backend Override")).toBeInTheDocument();
     expect(system.getByText("Design System")).toBeInTheDocument();
     expect(
-      system.queryByText("Realtime Caption Provider"),
+      screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
   });
 

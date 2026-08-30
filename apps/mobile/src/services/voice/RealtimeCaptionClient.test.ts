@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { RealtimeCaptionClient } from "./RealtimeCaptionClient";
+
+class FakeWebSocket {
+  readyState = 0;
+  sent: Array<string | ArrayBuffer> = [];
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onopen: (() => void) | null = null;
+
+  close() {
+    this.readyState = 3;
+  }
+
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+
+  receive(message: Record<string, unknown>) {
+    this.onmessage?.({ data: JSON.stringify(message) } as MessageEvent);
+  }
+
+  send(data: string | ArrayBuffer) {
+    this.sent.push(data);
+  }
+}
+
+describe("mobile RealtimeCaptionClient", () => {
+  it("authenticates the canonical continuous binary PCM session", async () => {
+    let socket: FakeWebSocket | null = null;
+    const partial = vi.fn();
+    const client = new RealtimeCaptionClient(
+      { onPartial: partial },
+      {
+        createWebSocket: () => {
+          socket = new FakeWebSocket();
+          return socket as unknown as WebSocket;
+        },
+        resolveUrl: vi.fn(
+          async () => "wss://api.example/api/voice/captions/ws?token=redacted",
+        ),
+      },
+    );
+
+    const connecting = client.connect("continuous");
+    await vi.waitFor(() => expect(socket).not.toBeNull());
+    const activeSocket = socket as unknown as FakeWebSocket;
+    activeSocket.open();
+    expect(JSON.parse(String(activeSocket.sent[0]))).toEqual({
+      type: "session.start",
+      protocol_version: 1,
+      mode: "continuous",
+      language: "auto",
+    });
+    activeSocket.receive({
+      type: "session.ready",
+      protocol_version: 1,
+      session_id: "caption-session-1",
+      mode: "continuous",
+      input_audio: {
+        encoding: "pcm_s16le",
+        sample_rate_hz: 16_000,
+        channels: 1,
+      },
+      limits: { max_seconds: 14_400 },
+    });
+    await connecting;
+
+    const pcm = new Int16Array([3, -3]).buffer;
+    client.sendAudio(pcm);
+    expect(activeSocket.sent.at(-1)).toBe(pcm);
+    activeSocket.receive({
+      type: "transcript.partial",
+      segment_id: 1,
+      revision: 4,
+      text: "replacement snapshot",
+    });
+    expect(partial).toHaveBeenCalledWith({
+      type: "transcript.partial",
+      segment_id: 1,
+      revision: 4,
+      text: "replacement snapshot",
+    });
+  });
+});

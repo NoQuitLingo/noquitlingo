@@ -10,11 +10,12 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import { RefreshCw, Send } from "lucide-react-native";
+import { Mic, RefreshCw, Send, Square } from "lucide-react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { useRealtimeDictation } from "../features/contextualLookup/useRealtimeDictation";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 
 const MAX_QUESTION_CHARS = 1000;
@@ -124,6 +125,21 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.action.primaryBg,
   },
   sendDisabled: { opacity: 0.4 },
+  dictation: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colorTokens.border.subtle,
+    backgroundColor: colorTokens.surface.canvas,
+  },
+  dictationListening: {
+    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
+    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.1),
+  },
+  dictationPressed: { opacity: 0.7 },
   composerMeta: {
     minHeight: 16,
     marginTop: 4,
@@ -131,6 +147,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   metaText: { color: colorTokens.text.muted, fontSize: 10 },
+  metaError: { color: colorTokens.status.errorFg },
 });
 
 interface ConversationProps {
@@ -307,8 +324,23 @@ export const DictionaryConversationComposer = memo(
     const [question, setQuestion] = useState("");
     useEffect(() => setQuestion(""), [sessionKey]);
 
+    const dictation = useRealtimeDictation({
+      disabled: !conversation.data.canSubmit,
+      maxChars: MAX_QUESTION_CHARS,
+      onChange: setQuestion,
+      sessionKey,
+      value: question,
+    });
+
     const normalized = question.trim();
-    const canSend = conversation.data.canSubmit && Boolean(normalized);
+    const canSend =
+      conversation.data.canSubmit && Boolean(normalized) && !dictation.isActive;
+    const showComposerMeta = Boolean(
+      conversation.data.status === "streaming" ||
+      dictation.isActive ||
+      dictation.error ||
+      question.length >= COUNT_HINT_CHARS,
+    );
     const submit = () => {
       if (!canSend) return;
       Keyboard.dismiss();
@@ -327,13 +359,65 @@ export const DictionaryConversationComposer = memo(
             maxLength={MAX_QUESTION_CHARS}
             value={question}
             onChangeText={setQuestion}
+            editable={!dictation.isActive}
             style={styles.input}
           />
+          {dictation.available ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                dictation.phase === "listening"
+                  ? "Stop voice input"
+                  : dictation.phase === "connecting"
+                    ? "Cancel voice input"
+                    : dictation.phase === "finalizing"
+                      ? "Finishing voice input"
+                      : "Start voice input"
+              }
+              accessibilityState={{
+                disabled:
+                  dictation.phase === "finalizing" ||
+                  (!dictation.canStart && !dictation.isActive),
+                selected: dictation.isActive,
+              }}
+              disabled={
+                dictation.phase === "finalizing" ||
+                (!dictation.canStart && !dictation.isActive)
+              }
+              hitSlop={8}
+              onPress={() => {
+                if (dictation.isActive) void dictation.stop();
+                else void dictation.start();
+              }}
+              style={({ pressed }) => [
+                styles.dictation,
+                dictation.phase === "listening" && styles.dictationListening,
+                pressed && styles.dictationPressed,
+              ]}
+            >
+              {dictation.phase === "connecting" ||
+              dictation.phase === "finalizing" ? (
+                <ActivityIndicator
+                  size="small"
+                  color={colorTokens.text.secondary}
+                />
+              ) : dictation.phase === "listening" ? (
+                <Square
+                  size={14}
+                  fill={colorTokens.status.errorFg}
+                  color={colorTokens.status.errorFg}
+                />
+              ) : (
+                <Mic size={17} color={colorTokens.text.secondary} />
+              )}
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send follow-up question"
             accessibilityState={{ disabled: !canSend }}
             disabled={!canSend}
+            hitSlop={8}
             onPress={submit}
             style={[styles.send, !canSend && styles.sendDisabled]}
           >
@@ -347,11 +431,26 @@ export const DictionaryConversationComposer = memo(
             )}
           </Pressable>
         </View>
-        {conversation.data.status === "streaming" ||
-        question.length >= COUNT_HINT_CHARS ? (
+        {showComposerMeta ? (
           <View style={styles.composerMeta}>
-            <Text style={styles.metaText}>
-              {conversation.data.status === "streaming" ? "Answering…" : null}
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.metaText,
+                dictation.error ? styles.metaError : undefined,
+              ]}
+            >
+              {dictation.phase === "connecting"
+                ? "Connecting voice input…"
+                : dictation.phase === "listening"
+                  ? "Listening… Tap stop when finished."
+                  : dictation.phase === "finalizing"
+                    ? "Finishing transcription…"
+                    : dictation.error
+                      ? dictation.error
+                      : conversation.data.status === "streaming"
+                        ? "Answering…"
+                        : null}
             </Text>
             {question.length >= COUNT_HINT_CHARS ? (
               <Text style={styles.metaText}>

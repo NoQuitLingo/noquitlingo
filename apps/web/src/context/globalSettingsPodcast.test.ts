@@ -14,9 +14,9 @@ describe("DEFAULT_SETTINGS podcast focus listening", () => {
     expect(DEFAULT_SETTINGS.backendBaseUrl).toBe("");
   });
 
-  it("defaults AI service endpoint overrides to empty urls", () => {
-    expect(DEFAULT_SETTINGS.realtimeCaptionProvider).toBe("");
-    expect(DEFAULT_SETTINGS.realtimeCaptionWsUrl).toBe("");
+  it("keeps realtime caption routing out of client settings", () => {
+    expect(DEFAULT_SETTINGS).not.toHaveProperty("realtimeCaptionProvider");
+    expect(DEFAULT_SETTINGS).not.toHaveProperty("realtimeCaptionWsUrl");
     expect(DEFAULT_SETTINGS.transcriptionRemoteUrl).toBe("");
   });
 

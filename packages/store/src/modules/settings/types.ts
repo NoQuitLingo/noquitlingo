@@ -19,7 +19,6 @@ export interface SettingsState {
   unclearMarkAutoReplayCount: number;
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
-  realtimeCaptionProvider: string;
   enabledDictionarySourceIds: string[];
   contextualLookupMaxTurns: number;
   learningLanguage: string;
@@ -46,7 +45,6 @@ export interface SettingsState {
   setUnclearMarkAutoReplayCount: (count: number) => void;
   setBackendOverrideEnabled: (enabled: boolean) => void;
   setBackendBaseUrl: (url: string) => void;
-  setRealtimeCaptionProvider: (provider: string) => void;
   setEnabledDictionarySourceIds: (sourceIds: string[]) => void;
   setContextualLookupMaxTurns: (maxTurns: number) => void;
   setLearningLanguage: (language: string) => void;

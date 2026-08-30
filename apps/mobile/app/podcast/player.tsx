@@ -110,10 +110,8 @@ import {
 import {
   MobileLiveCaptionController,
   getMobileLiveCaptionAvailability,
-  resolveMobileRealtimeCaptionWsUrl,
 } from "../../src/features/podcast/mobileLiveCaptionController";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
-import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 import {
@@ -422,9 +420,6 @@ export default function PodcastPlayerScreen() {
   // Global State
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
-  const realtimeCaptionProvider = useSettingsStore(
-    (state) => state.realtimeCaptionProvider,
-  );
   const captionLookaheadSeconds = useSettingsStore((state) =>
     normalizeCaptionLookahead(
       state.podcastLiveCaptionLookaheadSeconds ?? CAPTION_LOOKAHEAD_DEFAULT,
@@ -798,7 +793,6 @@ export default function PodcastPlayerScreen() {
       const effectiveLookaheadSeconds = normalizeCaptionLookahead(
         lookaheadSeconds ?? captionLookaheadSeconds,
       );
-      const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
       const controllerGeneration =
         liveCaptionControllerGenerationRef.current + 1;
       liveCaptionControllerGenerationRef.current = controllerGeneration;
@@ -809,10 +803,6 @@ export default function PodcastPlayerScreen() {
         isActivePlayerRequest(id);
 
       controller = new MobileLiveCaptionController({
-        wsUrl: resolveMobileRealtimeCaptionWsUrl({
-          apiBaseUrl,
-          provider: realtimeCaptionProvider,
-        }),
         canStartLiveCaptions: () =>
           liveCaptionAvailability.canStartLiveCaptions,
         unavailableMessage: liveCaptionAvailability.unavailableMessage,
@@ -826,9 +816,9 @@ export default function PodcastPlayerScreen() {
           if (!isCurrentLiveCaptionController()) return;
           liveCaptionDispatch({ type: "status", status });
         },
-        onDelta: (delta) => {
+        onPartial: (text) => {
           if (!isCurrentLiveCaptionController()) return;
-          liveCaptionDispatch({ type: "delta", delta });
+          liveCaptionDispatch({ type: "partial", text });
         },
         onDone: (text) => {
           if (!isCurrentLiveCaptionController()) return;
@@ -876,7 +866,6 @@ export default function PodcastPlayerScreen() {
       liveCaptionAvailability.unavailableMessage,
       liveCaptionAudioUri,
       captionLookaheadSeconds,
-      realtimeCaptionProvider,
     ],
   );
 

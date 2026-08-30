@@ -36,7 +36,6 @@ PreferenceKey = Literal[
     "focusListeningTranscriptRevealOnDemand",
     "audiobookSubtitleOffsetSeconds",
     "unclearMarkAutoReplayCount",
-    "realtimeCaptionProvider",
     "enabledDictionarySourceIds",
     "contextualLookupMaxTurns",
     "learningLanguage",
@@ -56,13 +55,15 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "focusListeningTranscriptRevealOnDemand": True,
     "audiobookSubtitleOffsetSeconds": 0,
     "unclearMarkAutoReplayCount": 2,
-    "realtimeCaptionProvider": "",
     "enabledDictionarySourceIds": [],
     "contextualLookupMaxTurns": DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     "learningLanguage": DEFAULT_LEARNING_LANGUAGE,
 }
 
-DEPRECATED_SYNCED_PREFERENCE_KEYS = {"podcastSubtitleOffsetSeconds"}
+DEPRECATED_SYNCED_PREFERENCE_KEYS = {
+    "podcastSubtitleOffsetSeconds",
+    "realtimeCaptionProvider",
+}
 
 
 LOCAL_ONLY_PREFERENCE_KEYS = {
@@ -74,7 +75,6 @@ LOCAL_ONLY_PREFERENCE_KEYS = {
     "desktopContentDownloadDir",
     "dictionaryArtifactDir",
     "providerSettings",
-    "realtimeCaptionWsUrl",
     "transcriptionRemoteUrl",
     "notificationsEnabled",
     "reminderTime",
@@ -151,7 +151,7 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             normalized[key] = value
         elif key == "learningLanguage":
             normalized[key] = normalize_learning_language(value)
-        elif key in {"voiceId", "realtimeCaptionProvider"}:
+        elif key == "voiceId":
             if not isinstance(value, str):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value.strip()

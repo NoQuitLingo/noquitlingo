@@ -33,6 +33,10 @@ def new_conversation_transcript_id() -> str:
     return _opaque_id("conv_x")
 
 
+def new_caption_session_id() -> str:
+    return _opaque_id("cap_s")
+
+
 def new_trace_id() -> str:
     return secrets.token_hex(16)
 

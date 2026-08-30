@@ -134,7 +134,6 @@ const storeMockState = vi.hoisted(() => ({
     activeWordbookWords: [] as string[],
     backendOverrideEnabled: false,
     backendBaseUrl: "",
-    realtimeCaptionProvider: "backend_default",
     enabledDictionarySourceIds: [] as string[],
     contextualLookupMaxTurns: 10,
   },
@@ -657,7 +656,6 @@ vi.mock("@lumoralingo/store", async () => {
     setActiveWordbookPhrases: vi.fn(),
     setBackendOverrideEnabled: vi.fn(),
     setBackendBaseUrl: vi.fn(),
-    setRealtimeCaptionProvider: vi.fn(),
     setEnabledDictionarySourceIds: (enabledDictionarySourceIds: string[]) => {
       settingsMocks.setEnabledDictionarySourceIds(enabledDictionarySourceIds);
       storeMockState.settings.enabledDictionarySourceIds =
@@ -1732,8 +1730,7 @@ describe("SettingsScreen saved accounts", () => {
     await act(async () => {
       const onValueChange = expoUiMockState.checkboxProps.at(-1)
         ?.onValueChange as
-        | ((value: boolean) => Promise<void> | void)
-        | undefined;
+        ((value: boolean) => Promise<void> | void) | undefined;
       const togglePromise = onValueChange?.(true);
       activeWordbooks.resolve({});
       await activeWordbooks.promise;

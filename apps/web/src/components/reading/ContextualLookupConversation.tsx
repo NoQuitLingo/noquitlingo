@@ -7,9 +7,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Loader2, RefreshCw, Send } from "lucide-react";
+import { Loader2, Mic, RefreshCw, Send, Square } from "lucide-react";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
+import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 
@@ -171,10 +172,21 @@ export function ContextualLookupComposer({
   const [question, setQuestion] = useState("");
   useEffect(() => setQuestion(""), [sessionKey]);
 
+  const dictation = useRealtimeDictation({
+    disabled: !conversation.data.canSubmit,
+    maxChars: MAX_QUESTION_CHARS,
+    onChange: setQuestion,
+    sessionKey,
+    value: question,
+  });
+
   const normalizedQuestion = question.trim();
   const tooLong = question.length > MAX_QUESTION_CHARS;
   const canSend =
-    conversation.data.canSubmit && Boolean(normalizedQuestion) && !tooLong;
+    conversation.data.canSubmit &&
+    Boolean(normalizedQuestion) &&
+    !tooLong &&
+    !dictation.isActive;
 
   const submit = () => {
     if (!canSend) return;
@@ -205,8 +217,46 @@ export function ContextualLookupComposer({
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={handleKeyDown}
+          readOnly={dictation.isActive}
           className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-muted"
         />
+        {dictation.available ? (
+          <button
+            type="button"
+            aria-label={
+              dictation.phase === "listening"
+                ? "Stop voice input"
+                : dictation.phase === "connecting"
+                  ? "Cancel voice input"
+                  : dictation.phase === "finalizing"
+                    ? "Finishing voice input"
+                    : "Start voice input"
+            }
+            aria-pressed={dictation.isActive}
+            disabled={
+              dictation.phase === "finalizing" ||
+              (!dictation.canStart && !dictation.isActive)
+            }
+            onClick={() => {
+              if (dictation.isActive) void dictation.stop();
+              else void dictation.start();
+            }}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              dictation.phase === "listening"
+                ? "border-status-error-fg/40 bg-status-error-fg/10 text-status-error-fg"
+                : "border-border-subtle text-text-secondary hover:bg-surface-raised"
+            }`}
+          >
+            {dictation.phase === "connecting" ||
+            dictation.phase === "finalizing" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : dictation.phase === "listening" ? (
+              <Square className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label="Send follow-up question"
@@ -222,10 +272,22 @@ export function ContextualLookupComposer({
         </button>
       </div>
       {conversation.data.status === "streaming" ||
+      dictation.isActive ||
+      dictation.error ||
       question.length >= COUNT_HINT_CHARS ? (
         <div className="mt-1 flex min-h-4 justify-between text-[10px] text-text-muted">
-          <span>
-            {conversation.data.status === "streaming" ? "Answering…" : null}
+          <span className={dictation.error ? "text-status-error-fg" : ""}>
+            {dictation.phase === "connecting"
+              ? "Connecting voice input…"
+              : dictation.phase === "listening"
+                ? "Listening… Tap stop when finished."
+                : dictation.phase === "finalizing"
+                  ? "Finishing transcription…"
+                  : dictation.error
+                    ? dictation.error
+                    : conversation.data.status === "streaming"
+                      ? "Answering…"
+                      : null}
           </span>
           {question.length >= COUNT_HINT_CHARS ? (
             <span className={tooLong ? "text-status-error-fg" : ""}>

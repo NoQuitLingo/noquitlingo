@@ -250,13 +250,6 @@ const contextualLookupTurnOptions: ExpoSettingsPickerOption<number>[] =
     value,
   }));
 
-const realtimeCaptionProviderOptions: ExpoSettingsPickerOption<string>[] = [
-  { label: "Backend default", value: "" },
-  { label: "Voxtral", value: "voxtral" },
-  { label: "Fun-ASR", value: "fun_asr" },
-  { label: "Xfyun RTASR", value: "xfyun_rtasr" },
-];
-
 const formatCacheBytes = (bytes: number | null | undefined) => {
   const safeBytes = Math.max(0, Number(bytes) || 0);
   if (safeBytes === 0) return "0 B";
@@ -527,7 +520,6 @@ function SettingsScreen({
     focusListeningTranscriptRevealOnDemand,
     backendOverrideEnabled,
     backendBaseUrl,
-    realtimeCaptionProvider,
     enabledDictionarySourceIds,
     contextualLookupMaxTurns,
     setTtsRate,
@@ -545,7 +537,6 @@ function SettingsScreen({
     setActiveWordbookPhrases,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
-    setRealtimeCaptionProvider,
     setEnabledDictionarySourceIds,
     setContextualLookupMaxTurns,
   } = useSettingsStore();
@@ -976,14 +967,6 @@ function SettingsScreen({
 
   const normalizedPodcastKeymapMode =
     podcastKeymapMode === "vim" ? "vim" : "standard";
-  const realtimeCaptionProviderValues = realtimeCaptionProviderOptions.map(
-    (option) => option.value,
-  );
-  const normalizedRealtimeCaptionProvider =
-    realtimeCaptionProviderValues.includes(realtimeCaptionProvider || "")
-      ? realtimeCaptionProvider || ""
-      : "";
-
   const handleClearPlaybackCache = async () => {
     const confirmed = await confirmNativeDialog({
       title: "Clear Playback Cache",
@@ -1551,13 +1534,6 @@ function SettingsScreen({
           isSwitch
           switchValue={podcastProxyPlaybackEnabled}
           onSwitch={setPodcastProxyPlaybackEnabled}
-        />
-        <Item
-          icon={Cloud}
-          label="Live CC Provider"
-          pickerValue={normalizedRealtimeCaptionProvider}
-          pickerOptions={realtimeCaptionProviderOptions}
-          onPickerChange={setRealtimeCaptionProvider}
         />
         <View
           className="py-4"

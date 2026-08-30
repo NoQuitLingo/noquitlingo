@@ -64,8 +64,8 @@ def test_self_host_environment_exposes_mobile_transcription_staging_settings():
 def test_self_host_environment_exposes_realtime_caption_provider_settings():
     environment = Path("deploy/self-host/.env.example").read_text(encoding="utf-8")
 
-    assert "REALTIME_CAPTION_PROVIDER=voxtral" in environment
-    assert "REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral" in environment
+    assert "REALTIME_CAPTION_PROVIDER=disabled" in environment
+    assert "REALTIME_CAPTION_ENABLED_PROVIDERS=[]" in environment
 
 
 def test_nginx_allows_mobile_transcription_uploads():

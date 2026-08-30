@@ -1969,23 +1969,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/realtime-captions/config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Realtime Caption Config */
-        get: operations["realtime_caption_config_api_realtime_captions_config_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/content/source-summary": {
         parameters: {
             query?: never;
@@ -3768,6 +3751,23 @@ export interface paths {
         };
         /** Get Active Wordbook Entries */
         get: operations["get_active_wordbook_entries_api_settings_wordbooks_active_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/captions/capability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Realtime Caption Capability */
+        get: operations["get_realtime_caption_capability_api_voice_captions_capability_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9382,6 +9382,19 @@ export interface components {
             /** Sentence Text */
             sentence_text: string;
         };
+        /** RealtimeCaptionCapabilitySchema */
+        RealtimeCaptionCapabilitySchema: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Mode
+             * @default streaming
+             * @constant
+             */
+            mode: "streaming";
+            /** Max Seconds */
+            max_seconds: number;
+        };
         /** RecordRequest */
         RecordRequest: {
             /** Source Type */
@@ -14811,28 +14824,6 @@ export interface operations {
             };
         };
     };
-    realtime_caption_config_api_realtime_captions_config_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
     get_content_source_summary_api_content_source_summary_get: {
         parameters: {
             query?: {
@@ -18390,6 +18381,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WordbookActiveEntriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_realtime_caption_capability_api_voice_captions_capability_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealtimeCaptionCapabilitySchema"];
                 };
             };
             /** @description Validation Error */

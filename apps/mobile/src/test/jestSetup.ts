@@ -84,7 +84,16 @@ jest.mock("expo-audio", () => ({
     seekTo: jest.fn(),
     setPlaybackRate: jest.fn(),
   })),
+  requestRecordingPermissionsAsync: jest
+    .fn()
+    .mockResolvedValue({ granted: true }),
   setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+  useAudioStream: jest.fn(() => ({
+    stream: {
+      start: jest.fn().mockResolvedValue(undefined),
+      stop: jest.fn(),
+    },
+  })),
   useAudioPlayer: jest.fn(() => null),
   useAudioPlayerStatus: jest.fn(() => ({ isLoaded: false, playing: false })),
 }));

@@ -26,6 +26,9 @@ export function stripDeprecatedPodcastSubtitleOffset(
   delete supportedState.setPodcastSubtitleOffsetSeconds;
   delete supportedState.autoAddLookupToReview;
   delete supportedState.setAutoAddLookupToReview;
+  delete supportedState.realtimeCaptionProvider;
+  delete supportedState.setRealtimeCaptionProvider;
+  delete supportedState.realtimeCaptionWsUrl;
   return supportedState;
 }
 
@@ -52,7 +55,6 @@ export const useSettingsStore = create<SettingsState>()(
       unclearMarkAutoReplayCount: 2,
       backendOverrideEnabled: false,
       backendBaseUrl: "",
-      realtimeCaptionProvider: "",
       enabledDictionarySourceIds: [],
       contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
@@ -91,8 +93,6 @@ export const useSettingsStore = create<SettingsState>()(
       setBackendOverrideEnabled: (backendOverrideEnabled) =>
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
-      setRealtimeCaptionProvider: (realtimeCaptionProvider) =>
-        set({ realtimeCaptionProvider }),
       setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
         set({ enabledDictionarySourceIds }),
       setContextualLookupMaxTurns: (contextualLookupMaxTurns) =>

@@ -18,7 +18,6 @@ export type SyncedPreferenceKey =
   | "focusListeningTranscriptRevealOnDemand"
   | "audiobookSubtitleOffsetSeconds"
   | "unclearMarkAutoReplayCount"
-  | "realtimeCaptionProvider"
   | "enabledDictionarySourceIds"
   | "contextualLookupMaxTurns"
   | "learningLanguage";
@@ -42,7 +41,6 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     focusListeningTranscriptRevealOnDemand: true,
     audiobookSubtitleOffsetSeconds: 0,
     unclearMarkAutoReplayCount: 2,
-    realtimeCaptionProvider: "",
     enabledDictionarySourceIds: [],
     contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     learningLanguage: "en",
@@ -61,7 +59,6 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
   "desktopContentDownloadDir",
   "dictionaryArtifactDir",
   "providerSettings",
-  "realtimeCaptionWsUrl",
   "transcriptionRemoteUrl",
   "notificationsEnabled",
   "reminderTime",
@@ -72,6 +69,7 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
 const syncedKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
 const deprecatedSyncedPreferenceKeys = new Set<string>([
   "podcastSubtitleOffsetSeconds",
+  "realtimeCaptionProvider",
 ]);
 
 function normalizeStringList(value: unknown): string[] {

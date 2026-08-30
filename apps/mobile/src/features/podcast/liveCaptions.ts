@@ -1,10 +1,5 @@
 export type MobileLiveCaptionStatus =
-  | "idle"
-  | "connecting"
-  | "listening"
-  | "paused"
-  | "unavailable"
-  | "error";
+  "idle" | "connecting" | "listening" | "paused" | "unavailable" | "error";
 
 export interface MobileLiveCaptionState {
   status: MobileLiveCaptionStatus;
@@ -22,6 +17,7 @@ export type MobileLiveCaptionAction =
         "connecting" | "listening" | "paused" | "idle"
       >;
     }
+  | { type: "partial"; text: string }
   | { type: "delta"; delta: string }
   | { type: "done"; text: string }
   | { type: "clear-partial" }
@@ -92,7 +88,9 @@ function isLikelyCaptionRevision(previous: string, next: string): boolean {
   const commonPrefix = commonPrefixTokenCount(previousTokens, nextTokens);
   if (commonPrefix >= 3) return true;
 
-  return commonPrefix >= 2 && tokenOverlapRatio(previousTokens, nextTokens) >= 0.55;
+  return (
+    commonPrefix >= 2 && tokenOverlapRatio(previousTokens, nextTokens) >= 0.55
+  );
 }
 
 function composeCaptionText(partialText: string, delta: string): string {
@@ -110,9 +108,7 @@ function composeCaptionText(partialText: string, delta: string): string {
 }
 
 function normalizeRecentSegments(segments: string[]): string[] {
-  return segments
-    .map((segment) => segment.trim())
-    .filter(Boolean);
+  return segments.map((segment) => segment.trim()).filter(Boolean);
 }
 
 function mergeRecentSegments(existing: string[], incoming: string[]): string[] {
@@ -209,6 +205,26 @@ export function reduceMobileLiveCaptionState(
       nextCaption.completed,
     );
 
+    return {
+      ...state,
+      status,
+      stageVisible: isStageVisible(
+        status,
+        nextCaption.partialText,
+        recentSegments,
+      ),
+      partialText: nextCaption.partialText,
+      recentSegments,
+      error: undefined,
+    };
+  }
+
+  if (action.type === "partial") {
+    const nextCaption = splitCompletedCaptionSegments(
+      normalizeCaptionText(action.text),
+    );
+    const status = state.status === "paused" ? state.status : "listening";
+    const recentSegments = normalizeRecentSegments(nextCaption.completed);
     return {
       ...state,
       status,

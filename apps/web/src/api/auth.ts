@@ -27,6 +27,7 @@ import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
+import { resolveWsUrl } from "../utils/backendEndpoint";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY =
@@ -306,6 +307,29 @@ export const refreshAccessToken =
 export const logout = authService.logout.bind(authService);
 export const getCurrentUser = authService.getCurrentUser.bind(authService);
 export const changePassword = authService.changePassword.bind(authService);
+
+export async function resolveAuthenticatedWebSocketUrl(
+  path: string,
+): Promise<string> {
+  let token = await getAccessToken();
+  if (token?.trim() && (await isTokenExpired())) {
+    await refreshAccessToken();
+    token = await getAccessToken();
+  }
+  const socketUrl = new URL(resolveWsUrl(path));
+  if (token?.trim()) {
+    socketUrl.searchParams.set("token", token);
+    return socketUrl.toString();
+  }
+
+  const localHeaders = await getDesktopLocalProfileHeaders();
+  const localProfileId = localHeaders[LOCAL_PROFILE_ID_HEADER]?.trim();
+  if (localProfileId) {
+    socketUrl.searchParams.set("local_profile_id", localProfileId);
+    return socketUrl.toString();
+  }
+  throw new Error("Authentication is required.");
+}
 
 async function getDesktopLocalProfileHeaders(): Promise<
   Record<string, string>

@@ -22,6 +22,8 @@ SAFE_ERROR_MESSAGES: dict[str, str] = {
     "provider_protocol_error": "The speech provider returned an invalid response.",
     "provider_auth_failed": "The speech provider could not be authorized.",
     "provider_output_invalid": "The speech provider returned invalid audio.",
+    "audio_format_invalid": "The audio stream has an invalid format.",
+    "session_limit_reached": "The voice input reached its session limit.",
     "internal_error": "The voice operation failed.",
 }
 

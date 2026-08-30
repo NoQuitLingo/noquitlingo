@@ -1,0 +1,116 @@
+"""Typed seam for live speech recognition providers."""
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Literal, Protocol, TypeAlias
+
+from app.services.voice.shared.profiles import ProviderSessionMetadata
+
+CaptionMode = Literal["dictation", "continuous"]
+
+
+@dataclass(frozen=True)
+class VoxtralCaptionSettings:
+    upstream_url: str
+    api_key: str
+    model: str
+    proxy: str | bool | None
+
+
+@dataclass(frozen=True)
+class FunAsrCaptionSettings:
+    api_key: str
+    model: str
+    audio_format: str
+    sample_rate_hz: int
+    proxy: str | bool | None
+
+
+@dataclass(frozen=True)
+class XfyunCaptionSettings:
+    upstream_url: str
+    app_id: str
+    access_key_id: str
+    access_key_secret: str
+    audio_encoding: str
+    language: str
+    sample_rate_hz: int
+    proxy: str | bool | None
+
+
+CaptionProviderSettings: TypeAlias = (
+    VoxtralCaptionSettings | FunAsrCaptionSettings | XfyunCaptionSettings
+)
+
+
+@dataclass(frozen=True)
+class ResolvedCaptionProfile:
+    id: str
+    provider_id: str
+    secret_ref: str
+    settings: CaptionProviderSettings
+    dictation_max_seconds: int
+    continuous_max_seconds: int
+
+    def max_seconds_for(self, mode: CaptionMode) -> int:
+        return (
+            self.dictation_max_seconds
+            if mode == "dictation"
+            else self.continuous_max_seconds
+        )
+
+
+class CaptionProfileResolver(Protocol):
+    def resolve(self, user_id: str) -> ResolvedCaptionProfile: ...
+
+
+@dataclass(frozen=True)
+class CaptionTranscriptSnapshot:
+    """Complete replaceable text for the current unstable segment."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class CaptionTranscriptFinal:
+    """Stable text for the current segment."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class CaptionEndOfUtterance:
+    """A provider-confirmed speech boundary, not a provider terminal."""
+
+
+@dataclass(frozen=True)
+class CaptionProviderTerminal:
+    """The provider accepted finalization and emitted all transcript events."""
+
+
+CaptionProviderEvent: TypeAlias = (
+    CaptionTranscriptSnapshot
+    | CaptionTranscriptFinal
+    | CaptionEndOfUtterance
+    | CaptionProviderTerminal
+)
+
+
+class RealtimeCaptionProviderSession(Protocol):
+    async def send_audio(self, pcm16_16khz_mono: bytes) -> None: ...
+
+    async def finish_input(self) -> None: ...
+
+    def events(self) -> AsyncIterator[CaptionProviderEvent]: ...
+
+    async def close(self) -> None: ...
+
+
+class RealtimeCaptionAdapter(Protocol):
+    provider_id: str
+
+    async def open(
+        self,
+        settings: CaptionProviderSettings,
+        metadata: ProviderSessionMetadata,
+    ) -> RealtimeCaptionProviderSession: ...

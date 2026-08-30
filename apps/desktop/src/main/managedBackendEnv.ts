@@ -5,11 +5,7 @@ export type ManagedBackendLocalDatabaseOptions = {
 };
 
 export type DesktopProviderDomain =
-  | "ai"
-  | "voice"
-  | "ocr"
-  | "transcription"
-  | "realtime_caption";
+  "ai" | "voice" | "ocr" | "transcription" | "realtime_caption";
 
 export type DesktopProviderMode = "disabled" | "local" | "remote";
 
@@ -95,8 +91,11 @@ function applyDesktopProviderEnv(
     const endpointUrl = normalizeText(realtimeCaption?.endpointUrl);
     if (provider) {
       env.REALTIME_CAPTION_PROVIDER = provider;
+      env.REALTIME_CAPTION_ENABLED_PROVIDERS = provider;
     }
-    if (endpointUrl) {
+    if (endpointUrl && provider === "xfyun_rtasr") {
+      env.XFYUN_RTASR_WS_URL = endpointUrl;
+    } else if (endpointUrl && provider === "voxtral") {
       env.REALTIME_CAPTION_DEFAULT_WS_URL = endpointUrl;
     }
   }
@@ -174,14 +173,12 @@ export function buildManagedBackendContentEnv(
   }
 
   const normalizedBundledArchiveToolPath = bundledArchiveToolPath.trim();
-  if (
-    normalizedBundledArchiveToolPath &&
-    !env.COMIC_ARCHIVE_BUNDLED_TOOL
-  ) {
+  if (normalizedBundledArchiveToolPath && !env.COMIC_ARCHIVE_BUNDLED_TOOL) {
     env.COMIC_ARCHIVE_BUNDLED_TOOL = normalizedBundledArchiveToolPath;
   }
 
-  const localDatabasePath = localDatabaseOptions.localDatabasePath?.trim() || "";
+  const localDatabasePath =
+    localDatabaseOptions.localDatabasePath?.trim() || "";
   const isLocalOnly =
     localDatabaseOptions.desktopRuntimeMode === "local-only" &&
     Boolean(localDatabasePath);

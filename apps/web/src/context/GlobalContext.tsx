@@ -43,8 +43,6 @@ export interface GlobalSettings {
   desktopRuntimeMode: "unset" | "cloud" | "local-only" | "self-hosted";
   cloudSyncEnabled: boolean;
   localMergeRequired: boolean;
-  realtimeCaptionProvider: string;
-  realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
   enabledDictionarySourceIds: string[];
   contextualLookupMaxTurns: number;
@@ -83,8 +81,6 @@ export const DEFAULT_SETTINGS = {
   desktopRuntimeMode: "unset" as const,
   cloudSyncEnabled: false,
   localMergeRequired: false,
-  realtimeCaptionProvider: "",
-  realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
   enabledDictionarySourceIds: [] as string[],
   contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
@@ -131,6 +127,15 @@ const readCachedWordbookSnapshot = (
 const syncedPreferenceKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
 const globalSettingKeySet = new Set<string>(Object.keys(DEFAULT_SETTINGS));
 
+function stripDeprecatedCaptionClientSettings(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const settings = { ...input };
+  delete settings.realtimeCaptionProvider;
+  delete settings.realtimeCaptionWsUrl;
+  return settings;
+}
+
 function toDesktopSettingsSnapshot(settings: GlobalSettings) {
   return {
     backendOverrideEnabled: settings.backendOverrideEnabled,
@@ -138,7 +143,6 @@ function toDesktopSettingsSnapshot(settings: GlobalSettings) {
     desktopRuntimeMode: settings.desktopRuntimeMode,
     cloudSyncEnabled: settings.cloudSyncEnabled,
     localMergeRequired: settings.localMergeRequired,
-    realtimeCaptionWsUrl: settings.realtimeCaptionWsUrl,
     transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
   };
@@ -173,7 +177,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     try {
       const saved = localStorage.getItem("user_settings");
       const parsed = saved
-        ? (JSON.parse(saved) as Partial<GlobalSettings>)
+        ? (stripDeprecatedCaptionClientSettings(
+            JSON.parse(saved) as Record<string, unknown>,
+          ) as Partial<GlobalSettings>)
         : null;
       const cachedWordbookSnapshot = readCachedWordbookSnapshot();
       localStorage.removeItem("shared-wordbooks-active-v1");
@@ -247,7 +253,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         setSettings((prev) => {
           const merged = {
             ...prev,
-            ...(desktopSnapshot as DesktopSettingsSnapshot),
+            ...(stripDeprecatedCaptionClientSettings(
+              desktopSnapshot as DesktopSettingsSnapshot,
+            ) as Partial<GlobalSettings>),
           };
 
           if (merged.desktopRuntimeMode === "local-only") {

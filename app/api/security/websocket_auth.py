@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from fastapi import WebSocket
 
+from app.api.security.auth_deps import resolve_local_profile_user_id
 from app.config import settings
 from app.services.core.auth import authenticate_token
 
@@ -126,14 +127,19 @@ async def require_websocket_auth(websocket: WebSocket) -> str | None:
         _validate_origin(websocket)
 
         token = _extract_access_token(websocket)
-        if not token:
-            raise WebSocketAuthError(code=4401, reason="Missing WebSocket token")
+        if token:
+            user = await authenticate_token(token, expected_type="access")
+            if user is None:
+                raise WebSocketAuthError(code=4401, reason="Invalid WebSocket token")
+            return str(user.id)
 
-        user = await authenticate_token(token, expected_type="access")
-        if user is None:
-            raise WebSocketAuthError(code=4401, reason="Invalid WebSocket token")
+        local_user_id = resolve_local_profile_user_id(
+            websocket.query_params.get("local_profile_id")
+        )
+        if local_user_id:
+            return local_user_id
 
-        return str(user.id)
+        raise WebSocketAuthError(code=4401, reason="Missing WebSocket credentials")
     except WebSocketAuthError as exc:
         logger.warning(
             "WebSocket rejected: path=%s code=%s reason=%s origin=%s backend_origin=%s",
