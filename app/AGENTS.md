@@ -73,6 +73,7 @@ app/
 |   |   |   |   `-- voice_agent.py
 |   |   |   |-- __init__.py
 |   |   |   |-- interactive_synthesis.py
+|   |   |   |-- realtime_caption.py
 |   |   |   |-- realtime_conversation.py
 |   |   |   |-- speech_synthesis.py
 |   |   |   |-- voice_lab.py
@@ -140,6 +141,7 @@ app/
 |   |-- voice/
 |   |   |-- __init__.py
 |   |   |-- interactive_synthesis_schemas.py
+|   |   |-- realtime_caption_schemas.py
 |   |   |-- speech_synthesis_schemas.py
 |   |   `-- voice_orm.py
 |   `-- __init__.py
@@ -237,6 +239,18 @@ app/
 |   |   |   |-- profiles.py
 |   |   |   |-- runtime.py
 |   |   |   `-- telemetry.py
+|   |   |-- realtime_caption/
+|   |   |   |-- providers/
+|   |   |   |   |-- __init__.py
+|   |   |   |   |-- _events.py
+|   |   |   |   |-- fun_asr.py
+|   |   |   |   |-- voxtral.py
+|   |   |   |   `-- xfyun.py
+|   |   |   |-- __init__.py
+|   |   |   |-- configured.py
+|   |   |   |-- models.py
+|   |   |   |-- module.py
+|   |   |   `-- protocol.py
 |   |   |-- realtime_conversation/
 |   |   |   |-- __init__.py
 |   |   |   |-- configured.py
@@ -339,6 +353,7 @@ app/
 - `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
 - `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
 - `app/api/routers/voice_interfaces/interactive_synthesis.py`: 映射经过鉴权和 Origin 检查的增量文本语音合成 Profile 与 WebSocket V1 协议。
+- `app/api/routers/voice_interfaces/realtime_caption.py`: 映射经过鉴权和 Origin 检查的实时字幕能力探测与 Provider-neutral WebSocket V1 协议。
 - `app/api/routers/voice_interfaces/realtime_conversation.py`: 映射经过鉴权和 Origin 检查的 Realtime Conversation V1 WebSocket。
 - `app/api/routers/voice_interfaces/speech_synthesis.py`: 将正式语音合成能力映射为经过鉴权的流式 HTTP 接口。
 - `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
@@ -394,6 +409,7 @@ app/
 - `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/interactive_synthesis_schemas.py`: 定义不含密钥和 Provider 原始设置的交互式 TTS Profile 发现响应。
+- `app/models/voice/realtime_caption_schemas.py`: 定义不暴露 Provider 配置的实时字幕能力响应。
 - `app/models/voice/speech_synthesis_schemas.py`: 定义产品语音合成 HTTP 请求模型并转换为领域请求。
 - `app/models/voice/voice_orm.py`: 定义语音数据库实体。
 - `app/prompts.yaml`: 集中维护 LLM Prompt 模板。
@@ -476,6 +492,11 @@ app/
 - `app/services/transcription/utils.py`: 提供该子域通用工具函数。
 - `app/services/voice/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/voice/shared/*`: 提供固定 PCM、稳定错误、ID、安全 Profile、generation gate、串行 Writer 和无敏感信息 Telemetry 等小型共享内核。
+- `app/services/voice/realtime_caption/models.py`: 定义听写/连续字幕的 Provider seam、标准事件与 typed settings。
+- `app/services/voice/realtime_caption/module.py`: 编排二进制 PCM 输入、可替换 partial revision、final、时限、唯一终态与清理。
+- `app/services/voice/realtime_caption/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Caption Protocol V1。
+- `app/services/voice/realtime_caption/configured.py`: 从显式后端配置解析安全默认 Profile 并注册 Adapter。
+- `app/services/voice/realtime_caption/providers/*`: 将 Voxtral、Fun-ASR 与讯飞 RTASR 协议适配为标准字幕事件。
 - `app/services/voice/realtime_conversation/models.py`: 定义麦克风对话的 command/event Provider seam 与 Gemini typed settings。
 - `app/services/voice/realtime_conversation/module.py`: 编排 V1 Session/Turn/Response/Transcript ID、中断、terminal、Binary PCM 和清理。
 - `app/services/voice/realtime_conversation/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Conversation Protocol V1。

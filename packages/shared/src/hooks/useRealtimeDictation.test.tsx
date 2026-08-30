@@ -1,0 +1,154 @@
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { describe, expect, it, vi } from "vitest";
+
+import type {
+  CaptionCompletedEvent,
+  CaptionSessionReadyEvent,
+  RealtimeCaptionClientCallbacks,
+  RealtimeCaptionMode,
+} from "../voice/realtimeCaption";
+import {
+  useRealtimeDictationViewModel,
+  type RealtimeDictationCaptureAdapter,
+  type RealtimeDictationClient,
+  type RealtimeDictationViewModel,
+} from "./useRealtimeDictation";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+class FakeCaptionClient implements RealtimeDictationClient {
+  constructor(
+    readonly callbacks: RealtimeCaptionClientCallbacks,
+    private readonly order: string[],
+  ) {}
+
+  async connect(mode: RealtimeCaptionMode): Promise<CaptionSessionReadyEvent> {
+    return {
+      type: "session.ready",
+      protocol_version: 1,
+      session_id: "caption-session",
+      mode,
+      input_audio: {
+        encoding: "pcm_s16le",
+        sample_rate_hz: 16_000,
+        channels: 1,
+      },
+      limits: { max_seconds: 60 },
+    };
+  }
+
+  disconnect(): void {}
+
+  async finishInput(): Promise<CaptionCompletedEvent> {
+    this.order.push("input.end");
+    const completed: CaptionCompletedEvent = {
+      type: "session.completed",
+      text: "I want a pizza",
+      reason: "client_stop",
+    };
+    this.callbacks.onCompleted?.(completed);
+    return completed;
+  }
+
+  sendAudio(): void {
+    this.order.push("audio");
+  }
+}
+
+function Harness({
+  capture,
+  createClient,
+  onChange,
+  onValue,
+}: {
+  capture: RealtimeDictationCaptureAdapter;
+  createClient: (
+    callbacks: RealtimeCaptionClientCallbacks,
+  ) => RealtimeDictationClient;
+  onChange: (value: string) => void;
+  onValue: (value: RealtimeDictationViewModel) => void;
+}) {
+  onValue(
+    useRealtimeDictationViewModel({
+      capture,
+      createClient,
+      loadCapability: async () => ({
+        enabled: true,
+        mode: "streaming",
+        max_seconds: 60,
+      }),
+      maxChars: 1_000,
+      onChange,
+      sessionKey: "lookup-session",
+      value: "Please explain",
+    }),
+  );
+  return null;
+}
+
+describe("useRealtimeDictationViewModel", () => {
+  it("replaces revised hypotheses and flushes captured audio before input.end", async () => {
+    const order: string[] = [];
+    let audioSink: ((audio: ArrayBuffer) => void) | null = null;
+    let client!: FakeCaptionClient;
+    let viewModel!: RealtimeDictationViewModel;
+    const onChange = vi.fn();
+    const capture: RealtimeDictationCaptureAdapter = {
+      available: true,
+      start: vi.fn(async (sink) => {
+        audioSink = sink;
+      }),
+      stop: vi.fn(async ({ flush }) => {
+        order.push(flush ? "capture.flush" : "capture.discard");
+        if (flush) audioSink?.(new ArrayBuffer(2));
+      }),
+    };
+    const createClient = (callbacks: RealtimeCaptionClientCallbacks) => {
+      client = new FakeCaptionClient(callbacks, order);
+      return client;
+    };
+
+    await act(async () => {
+      create(
+        <Harness
+          capture={capture}
+          createClient={createClient}
+          onChange={onChange}
+          onValue={(value) => (viewModel = value)}
+        />,
+      );
+    });
+    expect(viewModel.data.available).toBe(true);
+    order.length = 0;
+
+    await act(async () => {
+      await viewModel.actions.start();
+    });
+    expect(viewModel.data.phase).toBe("listening");
+
+    act(() => {
+      client.callbacks.onPartial?.({
+        type: "transcript.partial",
+        segment_id: 1,
+        revision: 1,
+        text: "I want pizza",
+      });
+      client.callbacks.onPartial?.({
+        type: "transcript.partial",
+        segment_id: 1,
+        revision: 2,
+        text: "I want a pizza",
+      });
+    });
+    expect(onChange).toHaveBeenLastCalledWith("Please explain I want a pizza");
+
+    await act(async () => {
+      await viewModel.actions.stop();
+    });
+    expect(order.slice(0, 3)).toEqual(["capture.flush", "audio", "input.end"]);
+    expect(viewModel.data.phase).toBe("idle");
+  });
+});

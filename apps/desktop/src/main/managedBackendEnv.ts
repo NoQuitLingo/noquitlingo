@@ -108,10 +108,21 @@ function applyLocalOnlyProviderDefaults(
   // Speech synthesis no longer inherits the broad voice domain. Preserve any
   // explicit backend override; an absent value uses the backend's Edge default.
 
+  const realtimeCaptionProvider = normalizeProviderName(
+    providerSettings?.realtime_caption?.provider,
+  );
+  const realtimeCaptionUsesDashScope =
+    isProviderConfigEnabled(providerSettings?.realtime_caption) &&
+    ["fun_asr", "funasr", "dashscope", "aliyun"].includes(
+      realtimeCaptionProvider,
+    );
+
   if (!isProviderConfigEnabled(providerSettings?.ai)) {
     env.DEEPSEEK_API_KEY = "";
     env.MINIMAX_API_KEY = "";
-    env.DASHSCOPE_API_KEY = "";
+    if (!realtimeCaptionUsesDashScope) {
+      env.DASHSCOPE_API_KEY = "";
+    }
     env.ZHIPU_API_KEY = "";
     env.ENABLE_IMAGE_GENERATION = "false";
   }

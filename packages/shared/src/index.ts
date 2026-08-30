@@ -38,6 +38,8 @@ export * from "./utils/readingLookup";
 export * from "./preferences/syncedPreferences";
 export * from "./language/learningLanguage";
 export * from "./contextualLookup";
+export * from "./voice/realtimeCaption";
+export * from "./voice/realtimeCaptionTranscript";
 
 // Platform adapter
 export * from "./platform";
@@ -59,3 +61,4 @@ export * from "./hooks/useAudioPlayer";
 export * from "./hooks/useCollocationLoader";
 export * from "./hooks/useSyncedPreferences";
 export * from "./hooks/useSourceShelfSearch";
+export * from "./hooks/useRealtimeDictation";

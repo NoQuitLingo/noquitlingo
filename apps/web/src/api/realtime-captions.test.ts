@@ -155,4 +155,34 @@ describe("RealtimeCaptionClient", () => {
       code: "audio_format_invalid",
     });
   });
+
+  it("rejects a provider error received before session.ready", async () => {
+    let socket: FakeWebSocket | null = null;
+    const onError = vi.fn();
+    const client = new RealtimeCaptionClient(
+      { onError },
+      {
+        createWebSocket: (url) => {
+          socket = new FakeWebSocket(url);
+          return socket as unknown as WebSocket;
+        },
+        resolveUrl: async () => "wss://api.example/api/voice/captions/ws",
+      },
+    );
+    const connecting = client.connect("dictation");
+    await vi.waitFor(() => expect(socket).not.toBeNull());
+    const activeSocket = socket as unknown as FakeWebSocket;
+    activeSocket.open();
+    activeSocket.receive({
+      type: "error",
+      code: "provider_unavailable",
+      message: "ASR is unavailable.",
+      retryable: true,
+    });
+
+    await expect(connecting).rejects.toMatchObject({
+      code: "provider_unavailable",
+    });
+    expect(onError).toHaveBeenCalledOnce();
+  });
 });

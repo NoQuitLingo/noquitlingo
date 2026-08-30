@@ -6,7 +6,6 @@ import datetime
 import hashlib
 import hmac
 import json
-import re
 import uuid
 from contextlib import suppress
 from typing import Any
@@ -31,8 +30,6 @@ from ._events import CaptionEventStream
 FRAME_SIZE = 1280
 FRAME_INTERVAL_SECONDS = 0.04
 SESSION_ID_TIMEOUT_SECONDS = 1.0
-PREVIOUS_TEXT_KEY = "__previous_text"
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
 
 
 def _utc_time() -> str:
@@ -149,70 +146,11 @@ def extract_text(payload: dict[str, Any]) -> str:
     return "".join(words)
 
 
-def _tokenize(text: str) -> list[tuple[str, int, int]]:
-    return [
-        (match.group(0).lower(), match.start(), match.end())
-        for match in TOKEN_PATTERN.finditer(text)
-    ]
-
-
-def _find_token_tail_delta(previous_text: str, text: str) -> str | None:
-    previous_tokens = _tokenize(previous_text)
-    next_tokens = _tokenize(text)
-    if not previous_tokens or not next_tokens:
-        return None
-    max_tail_length = min(len(previous_tokens), len(next_tokens), 12)
-    min_tail_length = 1 if len(previous_tokens) <= 2 else 2
-    for tail_length in range(max_tail_length, min_tail_length - 1, -1):
-        tail = [token for token, _, _ in previous_tokens[-tail_length:]]
-        for start in range(len(next_tokens) - tail_length, -1, -1):
-            candidate = [
-                token for token, _, _ in next_tokens[start : start + tail_length]
-            ]
-            if candidate != tail:
-                continue
-            end_index = start + tail_length - 1
-            if end_index == len(next_tokens) - 1:
-                return ""
-            return text[next_tokens[end_index][2] :]
-
-    common_prefix = 0
-    limit = min(len(previous_tokens), len(next_tokens))
-    while (
-        common_prefix < limit
-        and previous_tokens[common_prefix][0] == next_tokens[common_prefix][0]
-    ):
-        common_prefix += 1
-    if common_prefix == len(previous_tokens):
-        return text[next_tokens[common_prefix - 1][2] :] if common_prefix else text
-    if common_prefix >= 3 and common_prefix / limit >= 0.5:
-        return text[next_tokens[common_prefix - 1][2] :]
-    return None
-
-
-def extract_incremental_delta(previous_text: str, text: str) -> str:
-    if not previous_text:
-        return text
-    if text.startswith(previous_text):
-        return text[len(previous_text) :]
-    tail_delta = _find_token_tail_delta(previous_text, text)
-    if tail_delta is not None:
-        return tail_delta
-    return text
-
-
-def extract_delta(
-    payload: dict[str, Any], transcript_state: dict[str, str]
-) -> tuple[str, bool]:
+def extract_snapshot(payload: dict[str, Any]) -> tuple[str, bool]:
     data = payload.get("data")
     if not isinstance(data, dict):
         return "", False
-    text = extract_text(payload)
-    previous_text = transcript_state.get(PREVIOUS_TEXT_KEY, "")
-    delta = extract_incremental_delta(previous_text, text)
-    if text:
-        transcript_state[PREVIOUS_TEXT_KEY] = text
-    return delta, data.get("ls") is True
+    return extract_text(payload), data.get("ls") is True
 
 
 def extract_error(payload: dict[str, Any]) -> bool:
@@ -308,8 +246,6 @@ class XfyunRealtimeCaptionSession:
         self._session_ready = asyncio.Event()
         self._finished = False
         self._closed = False
-        self._transcript_state: dict[str, str] = {}
-        self._aggregate_text = ""
 
     def start(self) -> None:
         self._reader_task = asyncio.create_task(
@@ -375,13 +311,12 @@ class XfyunRealtimeCaptionSession:
                     or payload.get("res_type") != "asr"
                 ):
                     continue
-                delta, done = extract_delta(payload, self._transcript_state)
-                if delta:
-                    self._aggregate_text += delta
+                snapshot, done = extract_snapshot(payload)
+                if snapshot:
                     event = (
-                        CaptionTranscriptFinal(self._aggregate_text)
+                        CaptionTranscriptFinal(snapshot)
                         if done
-                        else CaptionTranscriptSnapshot(self._aggregate_text)
+                        else CaptionTranscriptSnapshot(snapshot)
                     )
                     await self._events.emit(event)
                 if done:

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  composeDictationDraft,
-  RealtimeCaptionTranscriptAccumulator,
-} from "../dictation";
+import { RealtimeCaptionTranscriptAccumulator } from "../../voice/realtimeCaptionTranscript";
+import { composeDictationDraft } from "../dictation";
 
 describe("RealtimeCaptionTranscriptAccumulator", () => {
   it("replaces a partial hypothesis instead of appending revisions", () => {

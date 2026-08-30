@@ -147,6 +147,26 @@ assert.equal(providerEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
 assert.equal(providerEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "fun_asr");
 assert.equal(providerEnv.REALTIME_CAPTION_DEFAULT_WS_URL, undefined);
 
+const captionOnlyEnv = buildManagedBackendContentEnv(
+  { DASHSCOPE_API_KEY: "caption-only-key" },
+  root,
+  "",
+  {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath,
+    providerSettings: {
+      realtime_caption: {
+        mode: "remote",
+        provider: "fun_asr",
+        configured: true,
+      },
+    },
+  },
+);
+assert.equal(captionOnlyEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
+assert.equal(captionOnlyEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "fun_asr");
+assert.equal(captionOnlyEnv.DASHSCOPE_API_KEY, "caption-only-key");
+
 const explicitSpeechSynthesisEnv = buildManagedBackendContentEnv(
   { SPEECH_SYNTHESIS_PROVIDER: "worker" },
   root,

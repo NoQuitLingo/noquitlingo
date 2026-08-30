@@ -23,7 +23,7 @@ from app.services.voice.realtime_caption.providers.xfyun import (
     XfyunPcmFrameSender,
     build_end_message,
     build_ws_url,
-    extract_incremental_delta,
+    extract_snapshot,
 )
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
@@ -184,7 +184,7 @@ def xfyun_settings():
     )
 
 
-def test_xfyun_adapter_signs_urls_and_normalizes_cumulative_revisions():
+def test_xfyun_adapter_signs_urls_and_preserves_replacement_snapshots():
     assert build_ws_url(
         xfyun_settings(),
         uuid_value="session-1",
@@ -200,7 +200,23 @@ def test_xfyun_adapter_signs_urls_and_normalizes_cumulative_revisions():
         "&uuid=session-1"
         "&signature=b9g8uGdOolgWlmimmSERm8fKaqs%3D"
     )
-    assert extract_incremental_delta("hello", "hello world") == " world"
+    corrected_payload = {
+        "data": {
+            "ls": False,
+            "cn": {
+                "st": {
+                    "rt": [
+                        {
+                            "ws": [
+                                {"cw": [{"w": "I want a pizza"}]},
+                            ]
+                        }
+                    ]
+                }
+            },
+        }
+    }
+    assert extract_snapshot(corrected_payload) == ("I want a pizza", False)
     assert json.loads(build_end_message("sid-1")) == {
         "end": True,
         "sessionId": "sid-1",

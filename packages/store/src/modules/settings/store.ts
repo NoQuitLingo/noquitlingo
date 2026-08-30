@@ -13,7 +13,7 @@ function normalizeContextualLookupMaxTurns(value: unknown): number {
   return Math.min(10, Math.max(1, Math.floor(value)));
 }
 
-export function stripDeprecatedPodcastSubtitleOffset(
+export function stripDeprecatedSettings(
   persistedState: unknown,
 ): Record<string, unknown> {
   if (!persistedState || typeof persistedState !== "object") {
@@ -109,12 +109,9 @@ export const useSettingsStore = create<SettingsState>()(
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
       migrate: (persistedState) =>
-        stripDeprecatedPodcastSubtitleOffset(
-          persistedState,
-        ) as unknown as SettingsState,
+        stripDeprecatedSettings(persistedState) as unknown as SettingsState,
       merge: (persisted, current) => {
-        const supportedPersisted =
-          stripDeprecatedPodcastSubtitleOffset(persisted);
+        const supportedPersisted = stripDeprecatedSettings(persisted);
         return {
           ...current,
           ...supportedPersisted,
