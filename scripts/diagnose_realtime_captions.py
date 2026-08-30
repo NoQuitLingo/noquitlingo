@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import array
 import json
 import sys
 import wave
@@ -52,9 +53,34 @@ def read_canonical_pcm(path: Path) -> tuple[bytes, float]:
         sample_width = source.getsampwidth()
         sample_rate = source.getframerate()
         frame_count = source.getnframes()
-        if (channels, sample_width, sample_rate) != (1, 2, 16_000):
-            raise ValueError("Smoke fixture must be PCM16 little-endian, 16 kHz, mono")
-        return source.readframes(frame_count), frame_count / sample_rate
+        if channels != 1 or sample_width != 2 or sample_rate <= 0:
+            raise ValueError("Smoke fixture must be PCM16 little-endian mono audio")
+        raw_pcm = source.readframes(frame_count)
+
+    if not raw_pcm or len(raw_pcm) % 2:
+        raise ValueError("Smoke fixture contained invalid PCM16 audio")
+    samples = array.array("h")
+    samples.frombytes(raw_pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if sample_rate != 16_000:
+        source_samples = samples
+        target_count = max(1, round(len(source_samples) * 16_000 / sample_rate))
+        samples = array.array("h")
+        for index in range(target_count):
+            source_position = index * sample_rate / 16_000
+            left = min(int(source_position), len(source_samples) - 1)
+            right = min(left + 1, len(source_samples) - 1)
+            fraction = source_position - left
+            interpolated = round(
+                source_samples[left]
+                + (source_samples[right] - source_samples[left]) * fraction
+            )
+            samples.append(interpolated)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    pcm = samples.tobytes()
+    return pcm, len(pcm) / (16_000 * 2)
 
 
 async def run_smoke(audio_path: Path, timeout_seconds: float) -> dict[str, object]:
