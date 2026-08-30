@@ -154,6 +154,9 @@ PostgreSQL.
 When Alembic revision changes, update enters maintenance, stops writers, creates
 a verified safety backup, upgrades to the exact target revision, starts the
 application services, and exits maintenance only after health passes.
+The backup keeps the source Release and Alembic identity, while its manifest is
+validated by the target App image so a newly installed Runtime can introduce a
+backward-compatible backup-manifest schema during the same update.
 
 `install` is only for an empty host. It writes `shared/.env` once, records the
 PostgreSQL ref and image ID in `shared/runtime.env`, initializes PostgreSQL and

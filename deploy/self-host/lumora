@@ -599,6 +599,7 @@ create_backup() {
   local release=$1
   local label=$2
   local identity_release=${3:-$release}
+  local validator_release=${4:-$identity_release}
   local backup_root output filename release_version expected_revision
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
   release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
@@ -617,7 +618,7 @@ create_backup() {
   [[ -n "$filename" ]] || fail "Backup command did not report its output file."
   LAST_BACKUP="$backup_root/$filename"
   [[ -f "$LAST_BACKUP" && -f "$LAST_BACKUP.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
-  metadata_validate_backup "$identity_release" "$LAST_BACKUP"
+  metadata_validate_backup "$validator_release" "$LAST_BACKUP"
 }
 
 write_runtime_image() {
@@ -830,7 +831,7 @@ cmd_update() {
     echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
     enable_maintenance
     stop_writers "$source"
-    create_backup "$source" "pre-update-$target_version"
+    create_backup "$source" "pre-update-$target_version" "$source" "$target"
     echo "Safety backup: $LAST_BACKUP"
     select_target_release "$target"
     compose_for "$target" run --rm --no-deps app alembic upgrade "$target_revision" \
