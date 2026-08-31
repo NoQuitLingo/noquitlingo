@@ -117,6 +117,7 @@ import {
 import {
   flushPendingPodcastClipUploads,
   materializePodcastClipUploads,
+  type PodcastClipUploadProgress,
 } from "../../utils/podcastClipUploadQueue";
 
 interface AudioSegment {
@@ -414,6 +415,8 @@ export default function UnifiedPlayerView() {
   const [clipPlanEligibleEpisodeId, setClipPlanEligibleEpisodeId] = useState<
     number | null
   >(null);
+  const [podcastClipUploadProgress, setPodcastClipUploadProgress] =
+    useState<PodcastClipUploadProgress | null>(null);
   const [revealedUnclearKeys, setRevealedUnclearKeys] = useState<Set<string>>(
     new Set(),
   );
@@ -797,6 +800,9 @@ export default function UnifiedPlayerView() {
     const numericId = Number(podcastTrackingContentId);
     return Number.isInteger(numericId) && numericId > 0 ? numericId : null;
   }, [podcastTrackingContentId]);
+  useEffect(() => {
+    setPodcastClipUploadProgress(null);
+  }, [podcastReviewEpisodeId]);
   const isPodcastCompletionState =
     sourceType === "podcast" &&
     audioState.duration > 0 &&
@@ -827,18 +833,34 @@ export default function UnifiedPlayerView() {
       const sync = await materializePodcastClipUploads({
         audioUrl,
         clips: result.clips,
+        onProgress: setPodcastClipUploadProgress,
       });
-      addToast(
-        sync.pending > 0
-          ? `${sync.created} Clips created · ${sync.pending} pending sync`
-          : `${sync.uploaded} Clips ready to review`,
-        "success",
-      );
+      const readyCount =
+        result.clips.filter(
+          (clip) => clip.status === "ready_new" || clip.status === "scheduled",
+        ).length + sync.uploaded;
+      if (sync.paused) {
+        addToast(
+          `${readyCount} Clips ready · ${sync.pending} waiting to continue`,
+          "warning",
+        );
+      } else if (sync.failed > 0) {
+        addToast(
+          `${readyCount} Clips ready · ${sync.failed} failed`,
+          "warning",
+        );
+      } else {
+        addToast(`${readyCount} Clips ready to review`, "success");
+      }
     },
   });
   useEffect(() => {
     const flush = () => {
-      void flushPendingPodcastClipUploads();
+      void flushPendingPodcastClipUploads({
+        onProgress: (progress) => {
+          if (progress.total > 0) setPodcastClipUploadProgress(progress);
+        },
+      });
     };
     flush();
     window.addEventListener("online", flush);
@@ -2791,6 +2813,7 @@ export default function UnifiedPlayerView() {
             podcastReviewEpisodeId != null ? (
               <PodcastClipPlanControllerView
                 controller={podcastClipPlanController}
+                materializationProgress={podcastClipUploadProgress}
               />
             ) : undefined
           }

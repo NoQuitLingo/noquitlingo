@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "../ui";
+import type { PodcastClipUploadProgress } from "../../utils/podcastClipUploadQueue";
 import {
   PODCAST_CLIP_COVERAGE_STEPS,
   getPodcastClipPlanSnapshot,
@@ -106,6 +107,111 @@ export function PodcastClipPlanTrigger({
         </span>
       ) : null}
     </button>
+  );
+}
+
+function materializationStatusText(
+  progress: PodcastClipUploadProgress,
+): string {
+  const completed = Math.min(
+    progress.total,
+    progress.uploaded + progress.failed,
+  );
+  const current = Math.min(progress.total, completed + 1);
+  if (progress.phase === "paused") {
+    const prefix = [
+      progress.uploaded > 0 ? `${progress.uploaded} ready` : null,
+      progress.failed > 0 ? `${progress.failed} failed` : null,
+      progress.pending > 0 ? `${progress.pending} waiting` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const reason =
+      progress.pauseReason === "offline" || progress.pauseReason === "network"
+        ? "Reconnect to continue."
+        : progress.pauseReason === "authentication"
+          ? "Sign in again to continue."
+          : progress.pauseReason === "rate_limited" ||
+              progress.pauseReason === "server"
+            ? "The server is temporarily unavailable. Retry later."
+            : progress.pauseReason === "scope_changed"
+              ? "Return to the original account and backend to continue."
+              : progress.pauseReason === "encoder_init_failed"
+                ? "The built-in audio processor could not start. Retry or restart the app."
+                : progress.pauseReason === "source_unreadable"
+                  ? "Restore or reopen the downloaded Podcast on this device."
+                  : "Local Clip storage is unavailable. Free space and retry.";
+    return `${prefix ? `${prefix}. ` : ""}${reason}`;
+  }
+  if (progress.phase === "complete") {
+    return progress.failed > 0
+      ? `${progress.uploaded} ready · ${progress.failed} failed. Successful Clips can be reviewed now.`
+      : `${progress.uploaded} ${progress.uploaded === 1 ? "Clip" : "Clips"} ready to review.`;
+  }
+  if (progress.phase === "recovering") {
+    return progress.pending > 0
+      ? `Resuming ${progress.pending} saved ${progress.pending === 1 ? "Clip" : "Clips"}…`
+      : "Checking saved Clip uploads…";
+  }
+  if (progress.phase === "encoding") {
+    return `Preparing Clip ${current} of ${progress.total} on this device…`;
+  }
+  if (progress.phase === "hashing" || progress.phase === "persisting") {
+    return `Securing Clip ${current} of ${progress.total} before upload…`;
+  }
+  return `Uploading Clip ${current} of ${progress.total}…`;
+}
+
+export function PodcastClipMaterializationStatus({
+  progress,
+}: {
+  progress?: PodcastClipUploadProgress | null;
+}) {
+  if (!progress || (progress.phase === "complete" && progress.total === 0)) {
+    return null;
+  }
+  const warning = progress.phase === "paused" || progress.failed > 0;
+  const complete = progress.phase === "complete";
+  const processed = Math.min(
+    progress.total,
+    Math.max(progress.uploaded + progress.failed, progress.encoded),
+  );
+  const percent =
+    progress.total > 0 ? Math.round((processed / progress.total) * 100) : 0;
+  const Icon = warning ? AlertTriangle : complete ? Check : Loader2;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`mt-2 rounded-xl border px-3 py-2.5 text-[11px] leading-5 ${
+        warning
+          ? "border-status-warning-fg/25 bg-status-warning-fg/5 text-text-secondary"
+          : "border-border-subtle bg-surface-card/75 text-text-secondary"
+      }`}
+    >
+      <div className="flex items-start gap-2">
+        <Icon
+          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+            !warning && !complete ? "animate-spin" : ""
+          } ${warning ? "text-status-warning-fg" : "text-action-primary-bg"}`}
+        />
+        <span className="min-w-0 flex-1">
+          {materializationStatusText(progress)}
+        </span>
+      </div>
+      {progress.total > 0 && !complete ? (
+        <div
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-border-subtle"
+          aria-hidden="true"
+        >
+          <div
+            className="h-full rounded-full bg-action-primary-bg transition-[width] duration-300"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -269,8 +375,10 @@ export function PodcastClipPlanController({
 
 export function PodcastClipPlanControllerView({
   controller,
+  materializationProgress,
 }: {
   controller: UsePodcastClipPlanResult;
+  materializationProgress?: PodcastClipUploadProgress | null;
 }) {
   const { data, actions } = controller;
   const errorMessage = data.error
@@ -281,18 +389,24 @@ export function PodcastClipPlanControllerView({
 
   if (errorMessage && !data.plan) {
     return (
-      <div className="rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-3 py-2 text-[11px] leading-5 text-status-error-fg">
-        {errorMessage}
-      </div>
+      <>
+        <div className="rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-3 py-2 text-[11px] leading-5 text-status-error-fg">
+          {errorMessage}
+        </div>
+        <PodcastClipMaterializationStatus progress={materializationProgress} />
+      </>
     );
   }
 
   if (data.loading || !data.plan) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-card px-3 py-2 text-[11px] text-text-secondary">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Finding useful moments…
-      </div>
+      <>
+        <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-card px-3 py-2 text-[11px] text-text-secondary">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          Finding useful moments…
+        </div>
+        <PodcastClipMaterializationStatus progress={materializationProgress} />
+      </>
     );
   }
 
@@ -306,6 +420,7 @@ export function PodcastClipPlanControllerView({
         saveState={data.saveState}
         onSave={() => void actions.save()}
       />
+      <PodcastClipMaterializationStatus progress={materializationProgress} />
       {errorMessage ? (
         <p className="mt-2 text-[11px] leading-5 text-status-error-fg">
           {errorMessage}
@@ -321,6 +436,8 @@ export function PodcastReviewInventorySummary({
   pendingSyncCount = 0,
   uploadFailedCount = 0,
   syncDetailsVisible = false,
+  retryingSync = false,
+  syncProgress,
   onStartDue,
   onStartNew,
   onToggleSyncDetails,
@@ -331,6 +448,8 @@ export function PodcastReviewInventorySummary({
   pendingSyncCount?: number;
   uploadFailedCount?: number;
   syncDetailsVisible?: boolean;
+  retryingSync?: boolean;
+  syncProgress?: PodcastClipUploadProgress | null;
   onStartDue?: () => void;
   onStartNew?: () => void;
   onToggleSyncDetails?: () => void;
@@ -381,23 +500,41 @@ export function PodcastReviewInventorySummary({
 
       {pendingSyncCount > 0 ? (
         <div className="rounded-xl border border-border-subtle bg-surface-card/70">
-          <button
-            type="button"
-            onClick={onToggleSyncDetails}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] text-text-secondary"
-            aria-expanded={syncDetailsVisible}
-          >
-            <CloudUpload className="h-3.5 w-3.5 text-text-muted" />
-            <span className="min-w-0 flex-1">
-              {pendingSyncCount} {pendingSyncCount === 1 ? "Clip" : "Clips"}{" "}
-              waiting to sync
-            </span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-text-muted transition-transform ${
-                syncDetailsVisible ? "rotate-180" : ""
-              }`}
-            />
-          </button>
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={onToggleSyncDetails}
+              className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-[11px] text-text-secondary"
+              aria-expanded={syncDetailsVisible}
+            >
+              <CloudUpload className="h-3.5 w-3.5 text-text-muted" />
+              <span className="min-w-0 flex-1">
+                {pendingSyncCount} {pendingSyncCount === 1 ? "Clip" : "Clips"}{" "}
+                waiting to sync
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-text-muted transition-transform ${
+                  syncDetailsVisible ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {onRetrySync ? (
+              <button
+                type="button"
+                aria-label="Retry saved Clip uploads"
+                title="Retry saved Clip uploads"
+                onClick={onRetrySync}
+                disabled={retryingSync}
+                className="mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
+              >
+                {retryingSync ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" />
+                )}
+              </button>
+            ) : null}
+          </div>
           {syncDetailsVisible ? (
             <div className="border-t border-border-subtle px-3 py-2 text-[11px] leading-5 text-text-muted">
               Keep the downloaded audio on the device that created these Clips.
@@ -415,18 +552,25 @@ export function PodcastReviewInventorySummary({
               ? "Clip needs sync from its source device"
               : "Clips need sync from their source device"}
           </span>
-          <button
-            type="button"
-            aria-label="Retry Clip sync"
-            title="Retry Clip sync"
-            onClick={onRetrySync}
-            disabled={!onRetrySync}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
+          {onRetrySync && pendingSyncCount === 0 ? (
+            <button
+              type="button"
+              aria-label="Retry Clip sync"
+              title="Retry Clip sync"
+              onClick={onRetrySync}
+              disabled={retryingSync}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
+            >
+              {retryingSync ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" />
+              )}
+            </button>
+          ) : null}
         </div>
       ) : null}
+      <PodcastClipMaterializationStatus progress={syncProgress} />
     </section>
   );
 }

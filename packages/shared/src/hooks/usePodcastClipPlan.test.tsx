@@ -56,15 +56,18 @@ function plan(coverage: number, revision: number, episodeId = 7) {
 
 function Harness({
   episodeId = 7,
+  onConfirmed,
   onValue,
 }: {
   episodeId?: number;
+  onConfirmed?: UsePodcastClipPlanOptions["onConfirmed"];
   onValue: (value: UsePodcastClipPlanResult) => void;
 }) {
   onValue(
     usePodcastClipPlan({
       episodeId,
       initialCoverage: 1,
+      onConfirmed,
     }),
   );
   return null;
@@ -135,6 +138,37 @@ describe("usePodcastClipPlan", () => {
       observations: [],
     });
     expect(controller.data.coverage).toBe(1);
+  });
+
+  it("keeps a confirmed Plan saved when local materialization fails", async () => {
+    const confirmedPlan = {
+      ...plan(1, 2),
+      status: "confirmed" as const,
+      confirmed_at: "2026-08-29T00:01:00Z",
+    };
+    const result = { plan: confirmedPlan, clips: [] };
+    const materializationError = new Error("local source moved");
+    const onConfirmed = vi.fn().mockRejectedValue(materializationError);
+    apiMocks.createPlan.mockResolvedValue(plan(1, 1));
+    apiMocks.confirmPlan.mockResolvedValue(result);
+    let controller!: UsePodcastClipPlanResult;
+
+    await act(async () => {
+      create(
+        <Harness
+          onConfirmed={onConfirmed}
+          onValue={(value) => (controller = value)}
+        />,
+      );
+    });
+    await act(async () => {
+      await controller.actions.save();
+    });
+
+    expect(controller.data.saveState).toBe("saved");
+    expect(controller.data.plan).toEqual(confirmedPlan);
+    expect(controller.data.error).toBe(materializationError);
+    expect(onConfirmed).toHaveBeenCalledWith(result);
   });
 
   it("resumes local materialization for a confirmed Plan after reload", async () => {

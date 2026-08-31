@@ -11,7 +11,7 @@ def _segments(count: int = 30):
             "index": index,
             "start_time": index * 4.0,
             "end_time": index * 4.0 + 3.5,
-            "text": f"Sentence {index}",
+            "text": f"Sentence {index}.",
         }
         for index in range(count)
     ]
@@ -32,10 +32,12 @@ def test_manual_clip_uses_complete_current_sentence_and_is_always_selected():
 
     assert len(candidates) == 1
     assert candidates[0].is_manual is True
-    assert candidates[0].start_seconds == 39.75
-    assert candidates[0].end_seconds == 43.85
+    assert candidates[0].start_seconds == 39.3
+    assert candidates[0].end_seconds == 44.3
     assert candidates[0].end_seconds > 41.25
-    assert candidates[0].transcript == "Sentence 10"
+    assert candidates[0].transcript == "Sentence 10."
+    assert candidates[0].previous_context == "Sentence 9."
+    assert candidates[0].next_context == "Sentence 11."
     assert select_clip_candidates(candidates, coverage=0) == candidates
 
 
@@ -48,10 +50,11 @@ def test_manual_clip_near_episode_start_keeps_the_complete_first_sentence():
 
     assert len(candidates) == 1
     assert candidates[0].start_seconds == 0
-    assert candidates[0].end_seconds == 3.85
+    assert candidates[0].end_seconds == 5
+    assert candidates[0].transcript == "Sentence 0."
 
 
-def test_contiguous_segments_keep_adjacent_sentences_as_context_only():
+def test_normal_sentence_keeps_adjacent_sentences_as_context_only():
     candidates = build_clip_candidates(
         transcript_segments=[
             {"index": 0, "start_time": 0, "end_time": 4, "text": "Before."},
@@ -66,6 +69,68 @@ def test_contiguous_segments_keep_adjacent_sentences_as_context_only():
     assert candidates[0].transcript == "Target."
     assert candidates[0].previous_context == "Before."
     assert candidates[0].next_context == "After."
+    assert round(candidates[0].end_seconds - candidates[0].start_seconds, 3) == 5
+
+
+def test_short_answer_includes_the_preceding_question_as_audible_context():
+    candidates = build_clip_candidates(
+        transcript_segments=[
+            {
+                "index": 0,
+                "start_time": 0,
+                "end_time": 4,
+                "text": "Did you expect that result?",
+            },
+            {"index": 1, "start_time": 4.1, "end_time": 4.72, "text": "No."},
+            {
+                "index": 2,
+                "start_time": 4.8,
+                "end_time": 8.2,
+                "text": "The next topic starts here.",
+            },
+        ],
+        evidence=[{"kind": "manual_clip", "sentence_index": 1}],
+        episode_duration=8.2,
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0].transcript == "Did you expect that result? No."
+    assert candidates[0].start_seconds == 0
+    assert candidates[0].end_seconds >= 5
+    assert candidates[0].next_context == "The next topic starts here."
+
+
+def test_incomplete_fragment_expands_to_the_sentence_before_minimum_padding():
+    candidates = build_clip_candidates(
+        transcript_segments=[
+            {
+                "index": 0,
+                "start_time": 0,
+                "end_time": 2.2,
+                "text": "I learned to listen",
+            },
+            {
+                "index": 1,
+                "start_time": 2.25,
+                "end_time": 3.69,
+                "text": "at four-time speed.",
+            },
+            {
+                "index": 2,
+                "start_time": 3.8,
+                "end_time": 7.2,
+                "text": "That changed my practice.",
+            },
+        ],
+        evidence=[{"kind": "manual_clip", "sentence_index": 1}],
+        episode_duration=7.2,
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0].transcript == "I learned to listen at four-time speed."
+    assert candidates[0].start_seconds == 0
+    assert candidates[0].end_seconds == 5
+    assert candidates[0].next_context == "That changed my practice."
 
 
 def test_overlong_transcript_unit_is_split_at_semantic_punctuation():
@@ -124,6 +189,40 @@ def test_repeated_nearby_evidence_merges_and_single_weak_signal_is_excluded():
     assert len(candidates) == 1
     assert set(candidates[0].reasons) == {"lookup", "replay"}
     assert candidates[0].end_seconds - candidates[0].start_seconds <= 20
+
+
+def test_semantic_expansion_does_not_let_a_weak_leading_signal_strand_a_pair():
+    candidates = build_clip_candidates(
+        transcript_segments=[
+            {"index": 0, "start_time": 0, "end_time": 5, "text": "Earlier."},
+            {
+                "index": 1,
+                "start_time": 5.5,
+                "end_time": 24,
+                "text": "The useful explanation continues here.",
+            },
+            {
+                "index": 2,
+                "start_time": 24.5,
+                "end_time": 32,
+                "text": "The saved conclusion.",
+            },
+        ],
+        evidence=[
+            {"kind": "lookup", "sentence_index": 0},
+            {"kind": "lookup", "sentence_index": 1},
+            {"kind": "bookmark", "sentence_index": 2},
+        ],
+        episode_duration=32,
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0].start_seconds == 5.25
+    assert candidates[0].end_seconds == 32
+    assert candidates[0].transcript == (
+        "The useful explanation continues here. The saved conclusion."
+    )
+    assert set(candidates[0].reasons) == {"bookmark", "lookup"}
 
 
 def test_duplicate_projections_do_not_promote_one_weak_replay():

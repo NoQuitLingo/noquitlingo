@@ -25,6 +25,7 @@ vi.mock("@lumoralingo/api", async () => {
 
 import {
   PodcastClipButton,
+  PodcastClipMaterializationStatus,
   PodcastClipPlan,
   PodcastClipPlanControllerView,
   PodcastClipReviewCard,
@@ -237,6 +238,47 @@ describe("Podcast Review V1 surfaces", () => {
         "Keep the downloaded audio on the device that created these Clips. They enter New after audio sync finishes.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows incremental preparation and preserves partial success when paused", () => {
+    const { rerender } = render(
+      <PodcastClipMaterializationStatus
+        progress={{
+          phase: "encoding",
+          total: 4,
+          encoded: 1,
+          uploaded: 1,
+          failed: 0,
+          pending: 0,
+          currentClipId: 2,
+          pauseReason: null,
+          message: null,
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Preparing Clip 2 of 4 on this device",
+    );
+
+    rerender(
+      <PodcastClipMaterializationStatus
+        progress={{
+          phase: "paused",
+          total: 4,
+          encoded: 3,
+          uploaded: 2,
+          failed: 1,
+          pending: 1,
+          currentClipId: null,
+          pauseReason: "network",
+          message: "connection reset",
+        }}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "2 ready · 1 failed · 1 waiting. Reconnect to continue.",
+    );
   });
 
   it("shows failed sync as a recoverable icon action", () => {

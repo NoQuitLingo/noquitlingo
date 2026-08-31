@@ -1,0 +1,65 @@
+diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
+index 4be62226a7a5f46f8b5f7777fb4e545c05f32f83..74aa5284776521dae427ce46125b3723940d7a21 100644
+--- a/dist/bundles/mediabunny.cjs
++++ b/dist/bundles/mediabunny.cjs
+@@ -19633,7 +19633,7 @@ var Mediabunny = (() => {
+         return false;
+       }
+       const secondHeader = secondResult.header;
+-      if (firstHeader.channel !== secondHeader.channel || firstHeader.sampleRate !== secondHeader.sampleRate) {
++      if ((firstHeader.channel === 3) !== (secondHeader.channel === 3) || firstHeader.sampleRate !== secondHeader.sampleRate) {
+         return false;
+       }
+       return true;
+diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
+index d4d1f43139e65216ea53fc749c591e40fcbf09a8..28ac3b945b9f00ff1f7d61a32bdc9985b9709719 100644
+--- a/dist/bundles/mediabunny.mjs
++++ b/dist/bundles/mediabunny.mjs
+@@ -19476,7 +19476,7 @@ var Mp3InputFormat = class extends InputFormat {
+       return false;
+     }
+     const secondHeader = secondResult.header;
+-    if (firstHeader.channel !== secondHeader.channel || firstHeader.sampleRate !== secondHeader.sampleRate) {
++    if ((firstHeader.channel === 3) !== (secondHeader.channel === 3) || firstHeader.sampleRate !== secondHeader.sampleRate) {
+       return false;
+     }
+     return true;
+diff --git a/dist/bundles/mediabunny.node.cjs b/dist/bundles/mediabunny.node.cjs
+index 3abf569e8aa7f9e4f0b3023b4efe87520b657ea7..3bfc7147660900e2f25c5220b667cea0b822a072 100644
+--- a/dist/bundles/mediabunny.node.cjs
++++ b/dist/bundles/mediabunny.node.cjs
+@@ -19636,7 +19636,7 @@ var Mediabunny = (() => {
+         return false;
+       }
+       const secondHeader = secondResult.header;
+-      if (firstHeader.channel !== secondHeader.channel || firstHeader.sampleRate !== secondHeader.sampleRate) {
++      if ((firstHeader.channel === 3) !== (secondHeader.channel === 3) || firstHeader.sampleRate !== secondHeader.sampleRate) {
+         return false;
+       }
+       return true;
+diff --git a/dist/modules/src/input-format.js b/dist/modules/src/input-format.js
+index 16652bdbda2ae25ea7226980ca5a00a8c9717fb9..416251094493a11eb306875f8dd6a87542b46c7a 100644
+--- a/dist/modules/src/input-format.js
++++ b/dist/modules/src/input-format.js
+@@ -296,7 +296,7 @@ export class Mp3InputFormat extends InputFormat {
+         }
+         const secondHeader = secondResult.header;
+         // In a well-formed MP3 file, we'd expect these two frames to share some similarities:
+-        if (firstHeader.channel !== secondHeader.channel || firstHeader.sampleRate !== secondHeader.sampleRate) {
++        if ((firstHeader.channel === 3) !== (secondHeader.channel === 3) || firstHeader.sampleRate !== secondHeader.sampleRate) {
+             return false;
+         }
+         // We have found two matching consecutive MP3 frames, a strong indicator that this is an MP3 file
+diff --git a/src/input-format.ts b/src/input-format.ts
+index b61adeb11fd3960ae423758c2d0f778bb762ae70..fe50667cbe1f96f8f1f92088f2888d810f23d71b 100644
+--- a/src/input-format.ts
++++ b/src/input-format.ts
+@@ -344,2 +344,6 @@ export class Mp3InputFormat extends InputFormat {
+-		// In a well-formed MP3 file, we'd expect these two frames to share some similarities:
+-		if (firstHeader.channel !== secondHeader.channel || firstHeader.sampleRate !== secondHeader.sampleRate) {
++		// In a well-formed MP3 file, we'd expect these two frames to share some similarities. Stereo and joint-stereo
++		// modes may legitimately differ between the informational first frame and the following audio frame.
++		if (
++			(firstHeader.channel === 3) !== (secondHeader.channel === 3)
++			|| firstHeader.sampleRate !== secondHeader.sampleRate
++		) {

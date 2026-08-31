@@ -99,13 +99,14 @@ function startStaticServer(sourceAudioBytes, state) {
       }
       if (url.pathname === "/api/podcast-review/assets/930802") {
         state.assetPlaybackRequests += 1;
+        const assetBytes = state.uploadedAsset || sourceAudioBytes;
         res.writeHead(200, {
-          "Content-Type": "audio/webm",
-          "Content-Length": String(sourceAudioBytes.byteLength),
+          "Content-Type": state.uploadedAsset ? "audio/mp4" : "audio/webm",
+          "Content-Length": String(assetBytes.byteLength),
           "Cache-Control": "no-store",
           "Accept-Ranges": "bytes",
         });
-        res.end(sourceAudioBytes);
+        res.end(assetBytes);
         return;
       }
       const filePath = resolveStaticFilePath(root, url.pathname);
@@ -157,10 +158,10 @@ function planResponse(manual, confirmed = false) {
     selected_count: confirmed ? 1 : 0,
     manual_count: manual ? 1 : 0,
     estimated_minutes: 1,
-    algorithm_version: "podcast-clip-v1",
+    algorithm_version: "podcast-clip-plan-v3-semantic-window",
     candidates: [
       {
-        candidate_key: "segment:2",
+        candidate_key: "clip-v3:e2e-segment-2",
         start_seconds: candidateStartSeconds,
         end_seconds: candidateEndSeconds,
         transcript: "Clip verification sentence 3.",
@@ -180,7 +181,7 @@ function clipResponse(status) {
   return {
     id: clipId,
     episode_id: Number(episodeId),
-    candidate_key: "segment:2",
+    candidate_key: "clip-v3:e2e-segment-2",
     title: "Clip verification sentence 3.",
     source_title: podcastTitle,
     start_seconds: candidateStartSeconds,
@@ -435,6 +436,11 @@ function installApiRoutes(page, sourceAudioBytes, state) {
     }
     if (url.pathname === `/api/podcast-review/clips/${clipId}/asset`) {
       state.uploadedMultipart = request.postDataBuffer();
+      state.uploadContentType = request.headers()["content-type"] || "";
+      state.uploadedAsset = extractMultipartAudio(
+        state.uploadedMultipart,
+        state.uploadContentType,
+      );
       state.assetReady = true;
       await json(route, { clip: clipResponse("ready_new"), reused: false });
       return;
@@ -509,8 +515,8 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       state.assetPlaybackRequests += 1;
       await route.fulfill({
         status: 200,
-        contentType: "audio/webm",
-        body: sourceAudioBytes,
+        contentType: state.uploadedAsset ? "audio/mp4" : "audio/webm",
+        body: state.uploadedAsset || sourceAudioBytes,
       });
       return;
     }
@@ -520,8 +526,28 @@ function installApiRoutes(page, sourceAudioBytes, state) {
   });
 }
 
-function hasEbmlHeader(body) {
-  return body?.indexOf(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) >= 0;
+function extractMultipartAudio(body, contentType) {
+  if (!body) return null;
+  const boundary = /boundary="?([^";]+)"?/i.exec(contentType)?.[1];
+  if (!boundary) return null;
+  const fieldIndex = body.indexOf(Buffer.from('name="audio"'));
+  if (fieldIndex < 0) return null;
+  const dataStartMarker = Buffer.from("\r\n\r\n");
+  const headerEnd = body.indexOf(dataStartMarker, fieldIndex);
+  if (headerEnd < 0) return null;
+  const dataStart = headerEnd + dataStartMarker.byteLength;
+  const dataEnd = body.indexOf(Buffer.from(`\r\n--${boundary}`), dataStart);
+  return dataEnd > dataStart
+    ? Buffer.from(body.subarray(dataStart, dataEnd))
+    : null;
+}
+
+function isM4aAudio(body) {
+  return (
+    body?.indexOf(Buffer.from("ftyp")) === 4 &&
+    body.indexOf(Buffer.from("mp4a")) > 0 &&
+    body.indexOf(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) < 0
+  );
 }
 
 async function run() {
@@ -548,7 +574,9 @@ async function run() {
     remoteSourceRequests: 0,
     sessionStartCount: 0,
     unhandledRequests: [],
+    uploadedAsset: null,
     uploadedMultipart: null,
+    uploadContentType: "",
   };
   const { server, baseUrl } = await startStaticServer(sourceAudioBytes, state);
   const waitUrl = `${baseUrl}/__desktop_podcast_clip_wait__`;
@@ -662,6 +690,20 @@ async function run() {
     await page.getByTitle("Expand study basket").click();
     const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
     await planTrigger.waitFor({ state: "visible", timeout: 20_000 });
+    assert.equal(
+      await planTrigger.isEnabled(),
+      true,
+      "Clip Plan must be available while the downloaded Podcast is paused",
+    );
+    await planTrigger.click();
+    await page
+      .getByRole("heading", { name: "Create review clips" })
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await page
+      .getByText("0 manual clips + 1 strongest signals")
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 });
 
     await page.keyboard.press("Space");
 
@@ -764,9 +806,21 @@ async function run() {
       state.uploadedMultipart.byteLength > 4_000,
       `Desktop Clip upload was unexpectedly small: ${state.uploadedMultipart.byteLength}`,
     );
+    assert.match(state.uploadContentType, /multipart\/form-data/i);
     assert(
-      hasEbmlHeader(state.uploadedMultipart),
-      "Desktop Clip upload did not contain a Matroska/WebM EBML header",
+      state.uploadedMultipart
+        .toString("utf8")
+        .includes(`filename="podcast-clip-${clipId}.m4a"`),
+      "Desktop Clip upload did not use the canonical .m4a filename",
+    );
+    assert(state.uploadedAsset, "Desktop Clip multipart audio was not parsed");
+    assert(
+      state.uploadedAsset.byteLength > 4_000,
+      `Desktop Clip audio was unexpectedly small: ${state.uploadedAsset.byteLength}`,
+    );
+    assert(
+      isM4aAudio(state.uploadedAsset),
+      "Desktop Clip upload was not M4A/AAC audio",
     );
 
     await page.goto(`${baseUrl}/review/podcast-clips?queue=new`, {
@@ -834,7 +888,8 @@ async function run() {
           actualDurationSeconds: Number(
             state.planRequests.at(-1)?.audio_duration_seconds,
           ),
-          uploadedBytes: state.uploadedMultipart.byteLength,
+          uploadedBytes: state.uploadedAsset.byteLength,
+          uploadFormat: "M4A/AAC-LC mono 32 kHz",
           reviewCompleted: state.answered,
         },
         null,

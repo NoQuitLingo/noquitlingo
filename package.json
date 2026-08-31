@@ -27,6 +27,7 @@
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
     "test:desktop:podcast-intensive": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive",
     "test:desktop:podcast-intensive:full": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive:full",
+    "test:desktop:podcast-clip": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-clip",
     "dist:desktop": "pnpm --filter @lumoralingo/desktop dist",
     "dist:desktop:win": "pnpm --filter @lumoralingo/desktop dist:win",
     "dist:desktop:win:signed": "pnpm --filter @lumoralingo/desktop dist:win:signed",

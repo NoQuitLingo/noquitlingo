@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
@@ -30,6 +32,32 @@ CANONICAL_MIME_TYPE = "audio/mp4"
 CANONICAL_EXTENSION = ".m4a"
 CANONICAL_SAMPLE_RATE = 32_000
 CANONICAL_BIT_RATE = "64k"
+CANONICAL_MIN_BIT_RATE = 40_000
+CANONICAL_MAX_BIT_RATE = 96_000
+_ISO_BMFF_AUDIO_BRANDS = frozenset(
+    {"M4A ", "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _UploadedAudioProbe:
+    duration_seconds: float
+    format_names: frozenset[str]
+    stream_count: int
+    audio_stream_count: int
+    video_stream_count: int
+    codec_name: str | None
+    profile: str | None
+    sample_rate: int | None
+    channels: int | None
+    bit_rate: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedClipAsset:
+    path: Path
+    duration_seconds: float
+    canonical_direct: bool
 
 
 class PodcastClipAssetError(RuntimeError):
@@ -65,7 +93,14 @@ def _resolve_ffprobe_executable(ffmpeg: str) -> str | None:
     return shutil.which("ffprobe")
 
 
-def _probe_duration(path: Path, ffprobe: str) -> float:
+def _optional_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _probe_uploaded_audio(path: Path, ffprobe: str) -> _UploadedAudioProbe:
     try:
         completed = subprocess.run(
             [
@@ -73,7 +108,11 @@ def _probe_duration(path: Path, ffprobe: str) -> float:
                 "-v",
                 "error",
                 "-show_entries",
-                "format=duration",
+                (
+                    "format=format_name,duration,bit_rate:"
+                    "stream=codec_type,codec_name,profile,sample_rate,channels,"
+                    "bit_rate,duration"
+                ),
                 "-of",
                 "json",
                 str(path),
@@ -83,8 +122,30 @@ def _probe_duration(path: Path, ffprobe: str) -> float:
             timeout=30,
             text=True,
         )
+        if completed.returncode != 0:
+            raise ValueError("ffprobe rejected the upload")
         payload = json.loads(completed.stdout or "{}")
-        duration = float(payload.get("format", {}).get("duration"))
+        streams = payload.get("streams")
+        format_value = payload.get("format")
+        if not isinstance(streams, list) or not isinstance(format_value, dict):
+            raise ValueError("ffprobe returned an invalid payload")
+        audio_streams = [
+            stream
+            for stream in streams
+            if isinstance(stream, dict) and stream.get("codec_type") == "audio"
+        ]
+        if not audio_streams:
+            raise ValueError("upload has no audio stream")
+        audio = audio_streams[0]
+        duration_value = format_value.get("duration") or audio.get("duration")
+        duration = float(duration_value)
+        if duration <= 0:
+            raise ValueError("upload duration is invalid")
+        format_names = frozenset(
+            item.strip().lower()
+            for item in str(format_value.get("format_name") or "").split(",")
+            if item.strip()
+        )
     except (
         OSError,
         ValueError,
@@ -95,15 +156,94 @@ def _probe_duration(path: Path, ffprobe: str) -> float:
         raise PodcastClipAssetError(
             "upload_decode_unsupported", "Uploaded Clip audio could not be decoded"
         ) from exc
-    if completed.returncode != 0 or duration <= 0:
+
+    stream_bit_rate = _optional_int(audio.get("bit_rate"))
+    return _UploadedAudioProbe(
+        duration_seconds=duration,
+        format_names=format_names,
+        stream_count=len(streams),
+        audio_stream_count=len(audio_streams),
+        video_stream_count=sum(
+            isinstance(stream, dict) and stream.get("codec_type") == "video"
+            for stream in streams
+        ),
+        codec_name=(str(audio["codec_name"]) if audio.get("codec_name") else None),
+        profile=(str(audio["profile"]) if audio.get("profile") else None),
+        sample_rate=_optional_int(audio.get("sample_rate")),
+        channels=_optional_int(audio.get("channels")),
+        bit_rate=stream_bit_rate or _optional_int(format_value.get("bit_rate")),
+    )
+
+
+def _validate_uploaded_duration(probe: _UploadedAudioProbe) -> None:
+    if probe.duration_seconds > MAX_CLIP_DURATION_SECONDS + 0.5:
+        raise PodcastClipAssetError(
+            "upload_duration_invalid", "Uploaded Clip must be at most 30 seconds"
+        )
+
+
+def _iso_bmff_major_brand(path: Path) -> str | None:
+    try:
+        with path.open("rb") as source:
+            header = source.read(12)
+    except OSError:
+        return None
+    if len(header) < 12 or header[4:8] != b"ftyp":
+        return None
+    return header[8:12].decode("latin-1")
+
+
+def _is_canonical_upload(path: Path, probe: _UploadedAudioProbe) -> bool:
+    bit_rate = probe.bit_rate
+    return (
+        "mov" in probe.format_names
+        and _iso_bmff_major_brand(path) in _ISO_BMFF_AUDIO_BRANDS
+        and probe.stream_count == 1
+        and probe.audio_stream_count == 1
+        and probe.video_stream_count == 0
+        and (probe.codec_name or "").casefold() == "aac"
+        and (probe.profile or "").casefold() == "lc"
+        and probe.sample_rate == CANONICAL_SAMPLE_RATE
+        and probe.channels == 1
+        and bit_rate is not None
+        and CANONICAL_MIN_BIT_RATE <= bit_rate <= CANONICAL_MAX_BIT_RATE
+    )
+
+
+def _decode_canonical_upload(path: Path, ffmpeg: str) -> None:
+    try:
+        completed = subprocess.run(
+            [
+                ffmpeg,
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-xerror",
+                "-i",
+                str(path),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-f",
+                "null",
+                "-",
+            ],
+            check=False,
+            capture_output=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PodcastClipAssetError(
+            "upload_decode_unsupported", "Uploaded Clip audio could not be decoded"
+        ) from exc
+    if completed.returncode != 0:
         raise PodcastClipAssetError(
             "upload_decode_unsupported", "Uploaded Clip audio could not be decoded"
         )
-    return duration
 
 
-def _normalize_uploaded_m4a(source_path: Path, destination_path: Path) -> float:
-    """Normalize an already-cut client Clip; never seek or fetch Episode audio."""
+def _resolve_media_tools() -> tuple[str, str]:
     ffmpeg = _resolve_ffmpeg_executable()
     if not ffmpeg:
         raise PodcastClipAssetError(
@@ -114,11 +254,22 @@ def _normalize_uploaded_m4a(source_path: Path, destination_path: Path) -> float:
         raise PodcastClipAssetError(
             "ffprobe_unavailable", "Podcast Clip validation is unavailable"
         )
-    source_duration = _probe_duration(source_path, ffprobe)
-    if source_duration > MAX_CLIP_DURATION_SECONDS + 0.5:
-        raise PodcastClipAssetError(
-            "upload_duration_invalid", "Uploaded Clip must be at most 30 seconds"
-        )
+    return ffmpeg, ffprobe
+
+
+def _normalize_uploaded_m4a(
+    source_path: Path,
+    destination_path: Path,
+    *,
+    ffmpeg: str | None = None,
+    ffprobe: str | None = None,
+    source_probe: _UploadedAudioProbe | None = None,
+) -> float:
+    """Normalize an already-cut client Clip; never seek or fetch Episode audio."""
+    if ffmpeg is None or ffprobe is None:
+        ffmpeg, ffprobe = _resolve_media_tools()
+    source_probe = source_probe or _probe_uploaded_audio(source_path, ffprobe)
+    _validate_uploaded_duration(source_probe)
     command = [
         ffmpeg,
         "-hide_banner",
@@ -159,12 +310,39 @@ def _normalize_uploaded_m4a(source_path: Path, destination_path: Path) -> float:
         raise PodcastClipAssetError(
             "upload_decode_unsupported", "Uploaded Clip audio could not be decoded"
         )
-    canonical_duration = _probe_duration(destination_path, ffprobe)
-    if canonical_duration > MAX_CLIP_DURATION_SECONDS + 0.5:
-        raise PodcastClipAssetError(
-            "upload_duration_invalid", "Uploaded Clip must be at most 30 seconds"
+    canonical_probe = _probe_uploaded_audio(destination_path, ffprobe)
+    _validate_uploaded_duration(canonical_probe)
+    return canonical_probe.duration_seconds
+
+
+def _prepare_uploaded_m4a(
+    source_path: Path, destination_path: Path
+) -> _PreparedClipAsset:
+    ffmpeg, ffprobe = _resolve_media_tools()
+    source_probe = _probe_uploaded_audio(source_path, ffprobe)
+    _validate_uploaded_duration(source_probe)
+    if _is_canonical_upload(source_path, source_probe):
+        # Header/stream inspection is not enough: decode every packet before
+        # preserving client bytes as the immutable canonical asset.
+        _decode_canonical_upload(source_path, ffmpeg)
+        return _PreparedClipAsset(
+            path=source_path,
+            duration_seconds=source_probe.duration_seconds,
+            canonical_direct=True,
         )
-    return canonical_duration
+
+    duration = _normalize_uploaded_m4a(
+        source_path,
+        destination_path,
+        ffmpeg=ffmpeg,
+        ffprobe=ffprobe,
+        source_probe=source_probe,
+    )
+    return _PreparedClipAsset(
+        path=destination_path,
+        duration_seconds=duration,
+        canonical_direct=False,
+    )
 
 
 def _hash_bytes(data: bytes) -> str:
@@ -233,15 +411,19 @@ async def save_uploaded_clip_asset(
     declared_source_sha256: str,
 ) -> bool:
     """Store a client-cut Clip and report whether the upload reused an asset."""
-    if not data or len(data) > MAX_UPLOADED_CLIP_BYTES:
-        raise PodcastClipAssetError(
-            "upload_size_invalid", "Uploaded Clip is empty or too large"
-        )
-    source_sha256 = await run_in_threadpool(_hash_bytes, data)
-    if declared_source_sha256.lower() != source_sha256:
-        raise PodcastClipAssetError(
-            "upload_hash_mismatch", "Uploaded Clip hash does not match its payload"
-        )
+    try:
+        if not data or len(data) > MAX_UPLOADED_CLIP_BYTES:
+            raise PodcastClipAssetError(
+                "upload_size_invalid", "Uploaded Clip is empty or too large"
+            )
+        source_sha256 = await run_in_threadpool(_hash_bytes, data)
+        if declared_source_sha256.lower() != source_sha256:
+            raise PodcastClipAssetError(
+                "upload_hash_mismatch", "Uploaded Clip hash does not match its payload"
+            )
+    except PodcastClipAssetError as exc:
+        await _mark_upload_failed(clip_id=clip_id, user_id=user_id, code=exc.code)
+        raise
 
     async with AsyncSessionLocal() as db:
         clip = await db.scalar(
@@ -271,21 +453,26 @@ async def save_uploaded_clip_asset(
             source_path = Path(temp_dir) / "upload.audio"
             canonical_path = Path(temp_dir) / f"clip{CANONICAL_EXTENSION}"
             await run_in_threadpool(source_path.write_bytes, data)
-            duration = await run_in_threadpool(
-                _normalize_uploaded_m4a, source_path, canonical_path
+            prepared = await run_in_threadpool(
+                _prepare_uploaded_m4a, source_path, canonical_path
             )
+            duration = prepared.duration_seconds
             duration_tolerance = max(1.25, expected_duration * 0.1)
             if abs(duration - expected_duration) > duration_tolerance:
                 raise PodcastClipAssetError(
                     "upload_duration_mismatch",
                     "Uploaded Clip duration does not match the selected transcript",
                 )
-            canonical_sha256 = await run_in_threadpool(_hash_file, canonical_path)
+            canonical_sha256 = (
+                source_sha256
+                if prepared.canonical_direct
+                else await run_in_threadpool(_hash_file, prepared.path)
+            )
             owner_key = hashlib.sha256(user_id.encode()).hexdigest()[:20]
             relative_path = f"{owner_key}/{canonical_sha256}{CANONICAL_EXTENSION}"
             destination = asset_path(relative_path)
             byte_size = await run_in_threadpool(
-                _install_asset_file, canonical_path, destination
+                _install_asset_file, prepared.path, destination
             )
     except PodcastClipAssetError as exc:
         await _mark_upload_failed(clip_id=clip_id, user_id=user_id, code=exc.code)

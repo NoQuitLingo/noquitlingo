@@ -48,7 +48,7 @@ async def _episode(db_session) -> PodcastEpisode:
                 "index": index,
                 "start_time": index * 4.0,
                 "end_time": index * 4.0 + 3.5,
-                "text": f"Sentence {index}",
+                "text": f"Sentence {index}.",
             }
             for index in range(30)
         ],
@@ -503,8 +503,8 @@ async def test_listening_session_excludes_events_from_another_device(db_session)
     )
 
     assert {candidate["transcript"] for candidate in plan.candidate_snapshot} == {
-        "Sentence 5",
-        "Sentence 25",
+        "Sentence 5.",
+        "Sentence 25.",
     }
 
 

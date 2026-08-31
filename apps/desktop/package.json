@@ -41,6 +41,7 @@
     "test:e2e:context-inspector": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/context-inspector.e2e.mjs",
     "test:e2e:podcast-intensive": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/podcast-intensive-analytics.e2e.mjs",
     "test:e2e:podcast-intensive:full": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-intensive-full-player.e2e.mjs",
+    "test:e2e:podcast-clip": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-clip-v1.e2e.mjs",
     "test:runtime-settings": "pnpm build && node scripts/desktop-runtime-settings.test.mjs",
     "test:profile-store": "pnpm build && node scripts/desktop-profile-store.test.mjs",
     "test:readiness": "node scripts/desktop-readiness-probe.test.mjs",

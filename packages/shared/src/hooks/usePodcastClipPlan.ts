@@ -196,27 +196,42 @@ export function usePodcastClipPlan({
     setError(null);
     try {
       const selected = selectedCandidates(plan, snapshot.clipCount);
-      const result = await podcastReviewApi.confirmPlan(plan.id, {
-        coverage,
-        planRevision: plan.revision,
-        idempotencyKey: confirmationKey(plan),
-        selectedCandidateKeys: selected.map(
-          (candidate) => candidate.candidate_key,
-        ),
-      });
-      await onConfirmedRef.current?.(result);
+      let result: PodcastClipPlanConfirmResponse;
+      try {
+        result = await podcastReviewApi.confirmPlan(plan.id, {
+          coverage,
+          planRevision: plan.revision,
+          idempotencyKey: confirmationKey(plan),
+          selectedCandidateKeys: selected.map(
+            (candidate) => candidate.candidate_key,
+          ),
+        });
+      } catch (confirmationError) {
+        if (requestId === requestIdRef.current) {
+          setSaveState("idle");
+          setError(confirmationError);
+        }
+        return null;
+      }
+
+      // Confirmation is the durable boundary. Local media preparation may
+      // pause or fail afterward, but it must not make an already-confirmed Plan
+      // look unsaved or invite a second confirmation.
       if (requestId === requestIdRef.current) {
         setPlan(result.plan);
         setSaveState("saved");
-        onSavedRef.current?.(result.plan);
+        try {
+          onSavedRef.current?.(result.plan);
+        } catch (savedCallbackError) {
+          setError(savedCallbackError);
+        }
+      }
+      try {
+        await onConfirmedRef.current?.(result);
+      } catch (materializationError) {
+        if (requestId === requestIdRef.current) setError(materializationError);
       }
       return result.plan;
-    } catch (saveError) {
-      if (requestId === requestIdRef.current) {
-        setSaveState("idle");
-        setError(saveError);
-      }
-      return null;
     } finally {
       savingRef.current = false;
     }

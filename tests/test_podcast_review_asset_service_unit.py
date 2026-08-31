@@ -56,8 +56,57 @@ def test_uploaded_clip_is_normalized_to_mono_32khz_aac_m4a(tmp_path: Path):
     assert canonical.read_bytes()[4:8] == b"ftyp"
 
 
+@pytest.mark.skipif(
+    asset_service._resolve_ffmpeg_executable() is None,
+    reason="FFmpeg is required for canonical Podcast Clip validation",
+)
+def test_canonical_upload_is_fully_decoded_without_reencoding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    source = tmp_path / "client-cut.wav"
+    canonical = tmp_path / "client-cut.m4a"
+    unnecessary_output = tmp_path / "should-not-exist.m4a"
+    sample_rate = 44_100
+    timeline = np.arange(sample_rate * 2, dtype=np.float32) / sample_rate
+    tone = np.sin(2 * np.pi * 440 * timeline).astype(np.float32)
+    sf.write(source, np.column_stack([tone, tone]), sample_rate)
+    asset_service._normalize_uploaded_m4a(source, canonical)
+    original_bytes = canonical.read_bytes()
+
+    decoded: list[Path] = []
+    original_decode = asset_service._decode_canonical_upload
+
+    def record_decode(path: Path, ffmpeg: str) -> None:
+        decoded.append(path)
+        original_decode(path, ffmpeg)
+
+    def fail_normalize(*_args, **_kwargs):
+        raise AssertionError("canonical upload must not be re-encoded")
+
+    monkeypatch.setattr(asset_service, "_decode_canonical_upload", record_decode)
+    monkeypatch.setattr(asset_service, "_normalize_uploaded_m4a", fail_normalize)
+
+    prepared = asset_service._prepare_uploaded_m4a(canonical, unnecessary_output)
+
+    assert prepared.canonical_direct is True
+    assert prepared.path == canonical
+    assert prepared.duration_seconds == pytest.approx(2.0, abs=0.08)
+    assert decoded == [canonical]
+    assert canonical.read_bytes() == original_bytes
+    assert not unnecessary_output.exists()
+
+
 @pytest.mark.asyncio
-async def test_upload_hash_is_verified_before_database_or_media_work():
+async def test_upload_hash_failure_is_recorded_before_media_work(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    failures: list[dict[str, object]] = []
+
+    async def record_failure(**values):
+        failures.append(values)
+
+    monkeypatch.setattr(asset_service, "_mark_upload_failed", record_failure)
+
     with pytest.raises(asset_service.PodcastClipAssetError) as raised:
         await asset_service.save_uploaded_clip_asset(
             clip_id=1,
@@ -67,3 +116,4 @@ async def test_upload_hash_is_verified_before_database_or_media_work():
         )
 
     assert raised.value.code == "upload_hash_mismatch"
+    assert failures == [{"clip_id": 1, "user_id": "u1", "code": "upload_hash_mismatch"}]

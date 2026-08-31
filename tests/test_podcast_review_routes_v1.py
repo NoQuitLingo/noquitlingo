@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+import hashlib
 
 import pytest
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from app.models.learning.podcast_review_orm import (
     PodcastReviewClip,
     PodcastReviewClipAsset,
 )
+from app.services.learning import podcast_review_asset_service as asset_service
 
 
 async def _episode(db_session) -> PodcastEpisode:
@@ -48,7 +50,9 @@ async def _episode(db_session) -> PodcastEpisode:
 
 
 @pytest.mark.asyncio
-async def test_podcast_review_api_first_answer_workflow(client, db_session):
+async def test_podcast_review_api_first_answer_workflow(
+    client, db_session, monkeypatch: pytest.MonkeyPatch
+):
     episode = await _episode(db_session)
 
     evidence = await client.put(
@@ -89,13 +93,42 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     assert confirmed.json()["plan"]["status"] == "confirmed"
     assert confirmed.json()["clips"][0]["status"] == "awaiting_upload"
 
+    # Production uses short independent sessions around media work. Reuse the
+    # externally transacted fixture session so this route test sees the same DB.
+    class SessionContext:
+        async def __aenter__(self):
+            return db_session
+
+        async def __aexit__(self, _exc_type, _exc, _traceback):
+            return None
+
+    monkeypatch.setattr(asset_service, "AsyncSessionLocal", SessionContext)
+
+    def reject_media(_source_path, _destination_path):
+        raise asset_service.PodcastClipAssetError(
+            "upload_decode_unsupported", "Uploaded Clip audio could not be decoded"
+        )
+
+    monkeypatch.setattr(asset_service, "_prepare_uploaded_m4a", reject_media)
+    invalid_audio = b"not-a-real-m4a"
+    failed_upload = await client.put(
+        f"/api/podcast-review/clips/{confirmed.json()['clips'][0]['id']}/asset",
+        files={"audio": ("clip.m4a", invalid_audio, "audio/mp4")},
+        data={"source_sha256": hashlib.sha256(invalid_audio).hexdigest()},
+    )
+    assert failed_upload.status_code == 422
+
     clip = await db_session.scalar(
         select(PodcastReviewClip).where(PodcastReviewClip.user_id == "default_user")
     )
     assert clip is not None
+    assert clip.status == "upload_failed"
+    assert clip.upload_error == "upload_decode_unsupported"
+    assert clip.upload_attempts == 1
     pending_inventory = await client.get("/api/podcast-review/inventory")
     assert pending_inventory.status_code == 200
-    assert pending_inventory.json()["pending_sync_count"] == 1
+    assert pending_inventory.json()["pending_sync_count"] == 0
+    assert pending_inventory.json()["upload_failed_count"] == 1
     assert pending_inventory.json()["new_count"] == 0
 
     asset = PodcastReviewClipAsset(

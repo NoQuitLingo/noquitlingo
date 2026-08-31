@@ -32,7 +32,12 @@ import {
 } from "./reviewWorkspace/workspaceData";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { PodcastReviewInventorySummary } from "../components/podcast/PodcastReviewClipSurfaces";
-import { flushPendingPodcastClipUploads } from "../utils/podcastClipUploadQueue";
+import {
+  flushPendingPodcastClipUploads,
+  listPendingPodcastClipUploads,
+  subscribePendingPodcastClipUploads,
+  type PodcastClipUploadProgress,
+} from "../utils/podcastClipUploadQueue";
 
 interface ReviewHubProps {
   initialData?: ReviewWorkspaceInputData;
@@ -262,6 +267,33 @@ function ActiveModePanel({
   const navigate = useNavigate();
   const [syncDetailsVisible, setSyncDetailsVisible] = useState(false);
   const [retryingSync, setRetryingSync] = useState(false);
+  const [localPendingSyncCount, setLocalPendingSyncCount] = useState(0);
+  const [syncProgress, setSyncProgress] =
+    useState<PodcastClipUploadProgress | null>(null);
+  useEffect(() => {
+    if (activeMode !== "podcast") {
+      setLocalPendingSyncCount(0);
+      setSyncProgress(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      void listPendingPodcastClipUploads()
+        .then((records) => {
+          if (!cancelled) setLocalPendingSyncCount(records.length);
+        })
+        .catch((error) =>
+          console.error("Failed to inspect pending Podcast Clips:", error),
+        );
+    };
+    refresh();
+    const unsubscribe = subscribePendingPodcastClipUploads(refresh);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [activeMode]);
+
   const copy = MODE_COPY[activeMode];
   const Icon = copy.icon;
   const dueCount = data[activeMode].dueCount;
@@ -378,23 +410,32 @@ function ActiveModePanel({
             dueCount={data.podcast.dueCount}
             readyCount={data.podcast.newCount}
             pendingSyncCount={data.podcast.pendingSyncCount}
-            uploadFailedCount={
-              retryingSync ? 0 : data.podcast.uploadFailedCount
-            }
+            uploadFailedCount={data.podcast.uploadFailedCount}
             syncDetailsVisible={syncDetailsVisible}
+            retryingSync={retryingSync}
+            syncProgress={syncProgress}
             onToggleSyncDetails={() =>
               setSyncDetailsVisible((visible) => !visible)
             }
-            onRetrySync={() => {
-              if (retryingSync) return;
-              setRetryingSync(true);
-              void flushPendingPodcastClipUploads()
-                .then(() => requestReviewWorkspaceRefresh())
-                .catch((retryError) =>
-                  console.error("Failed to retry Podcast Clips:", retryError),
-                )
-                .finally(() => setRetryingSync(false));
-            }}
+            onRetrySync={
+              localPendingSyncCount > 0
+                ? () => {
+                    if (retryingSync) return;
+                    setRetryingSync(true);
+                    void flushPendingPodcastClipUploads({
+                      onProgress: setSyncProgress,
+                    })
+                      .then(() => requestReviewWorkspaceRefresh())
+                      .catch((retryError) =>
+                        console.error(
+                          "Failed to retry Podcast Clips:",
+                          retryError,
+                        ),
+                      )
+                      .finally(() => setRetryingSync(false));
+                  }
+                : undefined
+            }
             onStartDue={() => navigate("/review/podcast-clips?queue=due")}
             onStartNew={() => navigate("/review/podcast-clips?queue=new")}
           />

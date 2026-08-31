@@ -18,6 +18,7 @@ overrides:
 
 patchedDependencies:
   expo-audio@57.0.4: f68fb0fcd22e330320411531b69f65d10680e14a49817353e9a2fe5d6e8aed48
+  mediabunny@1.55.2: 42810d3d30d3cdf4e6bb4d8cad14492f5d98e8922552d42378e09598165b7126
   pdfjs-dist@6.2.108: dd4be24a14e78b785d3961a784a80ed1314ad45eea7eed27b87e7887403a350f
   react-native-audio-api@0.13.3: 295a46d12892883787163cd28276e22081ca5ebbc660a83b6d1241a48fd7495d
   react-native-css-interop@0.2.6: c5d07bc95c0c47f2b1870a8a238b3905c8b096c52ea548db5441592a506d98d9
@@ -270,6 +271,9 @@ importers:
       "@lumoralingo/ui-tokens":
         specifier: workspace:^
         version: link:../../packages/ui-tokens
+      "@mediabunny/aac-encoder":
+        specifier: 1.55.2
+        version: 1.55.2(mediabunny@1.55.2(patch_hash=42810d3d30d3cdf4e6bb4d8cad14492f5d98e8922552d42378e09598165b7126))
       chart.js:
         specifier: ^4.5.1
         version: 4.5.1
@@ -284,7 +288,7 @@ importers:
         version: 0.556.0(react@19.2.3)
       mediabunny:
         specifier: 1.55.2
-        version: 1.55.2
+        version: 1.55.2(patch_hash=42810d3d30d3cdf4e6bb4d8cad14492f5d98e8922552d42378e09598165b7126)
       pdfjs-dist:
         specifier: ^6.2.108
         version: 6.2.108(patch_hash=dd4be24a14e78b785d3961a784a80ed1314ad45eea7eed27b87e7887403a350f)
@@ -3480,6 +3484,14 @@ packages:
     peerDependencies:
       "@types/react": 19.2.3
       react: 19.2.3
+
+  "@mediabunny/aac-encoder@1.55.2":
+    resolution:
+      {
+        integrity: sha512-INsmfYO++m+gq3FoaAId2oNnNtBaY3GOaFbZorTroUppZiWNO5yEDvxSh7U646J1xlYDiGTqGvPNLaDNpWHMVA==,
+      }
+    peerDependencies:
+      mediabunny: ^1.0.0
 
   "@napi-rs/canvas-android-arm64@1.0.8":
     resolution:
@@ -16756,6 +16768,10 @@ snapshots:
       "@types/react": 19.2.3
       react: 19.2.3
 
+  "@mediabunny/aac-encoder@1.55.2(mediabunny@1.55.2(patch_hash=42810d3d30d3cdf4e6bb4d8cad14492f5d98e8922552d42378e09598165b7126))":
+    dependencies:
+      mediabunny: 1.55.2(patch_hash=42810d3d30d3cdf4e6bb4d8cad14492f5d98e8922552d42378e09598165b7126)
+
   "@napi-rs/canvas-android-arm64@1.0.8":
     optional: true
 
@@ -21531,7 +21547,7 @@ snapshots:
 
   mdn-data@2.27.1: {}
 
-  mediabunny@1.55.2:
+  mediabunny@1.55.2(patch_hash=42810d3d30d3cdf4e6bb4d8cad14492f5d98e8922552d42378e09598165b7126):
     dependencies:
       "@types/dom-mediacapture-transform": 0.1.12
       "@types/dom-webcodecs": 0.1.13

@@ -85,7 +85,7 @@ export const podcastReviewApi = {
     clipId: string | number,
     audio: Blob,
     sourceSha256: string,
-    fileName = "clip.webm",
+    fileName = "clip.m4a",
   ): Promise<PodcastReviewAssetUploadResponse> {
     const formData = new FormData();
     formData.append("audio", audio, fileName);
