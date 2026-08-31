@@ -1199,6 +1199,7 @@ export default function StudyScreen() {
         onClose={handleCloseModal}
         inspectorData={explainer.inspectorData}
         contextExplanation={explainer.contextExplanation}
+        explanationStore={explainer.explanationStore}
         isInspecting={explainer.isInspecting}
         isExplaining={explainer.isExplaining}
         selectedWord={explainer.selectedWord}

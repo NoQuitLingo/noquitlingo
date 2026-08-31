@@ -1,5 +1,5 @@
 import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   buildLookupObservationAnalyticsEvent,
   useWordExplainer as useSharedWordExplainer,
@@ -19,6 +19,10 @@ import { useSettingsStore } from "@lumoralingo/store";
 import EventSource, { type EventSourceOptions } from "react-native-sse";
 
 import { buildContextualLookupAnalyticsPayload } from "../contextualLookup/contextualLookupAnalytics";
+import {
+  createMobileExplanationStore,
+  type MobileExplanationStore,
+} from "../contextualLookup/mobileExplanationStore";
 import { mobileContextualLookupStreamClient } from "../contextualLookup/mobileContextualLookupStreamClient";
 import { createBufferedMobileChunkDispatcher } from "../contextualLookup/mobileSseChunkBuffer";
 import {
@@ -183,6 +187,42 @@ const streamMobileExplanation: WordExplanationStreamer = (
   return cleanup;
 };
 
+export const createStoreBackedExplanationStreamer =
+  (
+    streamer: WordExplanationStreamer,
+    store: MobileExplanationStore,
+  ): WordExplanationStreamer =>
+  (payload, handlers) => {
+    store.reset();
+    let fullText = "";
+    let settled = false;
+
+    const commitFullText = () => {
+      if (settled) return;
+      settled = true;
+      if (fullText && handlers.isCurrent()) {
+        handlers.onChunk(fullText);
+      }
+    };
+
+    return streamer(payload, {
+      ...handlers,
+      onChunk: (text) => {
+        if (settled || !handlers.isCurrent() || !text) return;
+        fullText += text;
+        store.append(text);
+      },
+      onDone: () => {
+        commitFullText();
+        handlers.onDone();
+      },
+      onError: (error) => {
+        commitFullText();
+        handlers.onError(error);
+      },
+    });
+  };
+
 const prefetchMobileExplanation: WordExplanationPrefetcher = async (
   payload,
 ) => {
@@ -196,6 +236,19 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const explanationStoreRef = useRef<MobileExplanationStore | null>(null);
+  if (!explanationStoreRef.current) {
+    explanationStoreRef.current = createMobileExplanationStore();
+  }
+  const explanationStore = explanationStoreRef.current;
+  const streamExplanation = useMemo(
+    () =>
+      createStoreBackedExplanationStreamer(
+        options.streamExplanation ?? streamMobileExplanation,
+        explanationStore,
+      ),
+    [explanationStore, options.streamExplanation],
+  );
   const enabledDictionarySourceIds = useSettingsStore(
     (state) => state.enabledDictionarySourceIds,
   );
@@ -224,7 +277,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
-    streamExplanation: options.streamExplanation ?? streamMobileExplanation,
+    streamExplanation,
     prefetchExplanation:
       options.prefetchExplanation ?? prefetchMobileExplanation,
     contextualLookupStreamClient:
@@ -232,7 +285,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       mobileContextualLookupStreamClient,
     onContextualLookupTelemetry,
     onLookupObservation,
-    deferDictionaryLookup: options.deferDictionaryLookup ?? true,
+    deferDictionaryLookup: options.deferDictionaryLookup ?? false,
     dictionarySourceIds:
       options.dictionarySourceIds ?? enabledDictionarySourceIds,
     contextualLookupMaxTurns:
@@ -318,7 +371,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
   useFocusedActivitySource("mobile:lookup-inspector", lookupSourceInput);
 
-  return { ...explainer, addToReview };
+  return { ...explainer, addToReview, explanationStore };
 }
 
 export default useWordExplainer;

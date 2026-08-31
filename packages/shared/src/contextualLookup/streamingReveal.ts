@@ -1,4 +1,11 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+
+export const STREAMING_REVEAL_INTERVAL_MS = 40;
+export const STREAMING_REVEAL_WORDS_PER_TICK = 3;
+export const STREAMING_FADE_DURATION_MS = 760;
+export const STREAMING_FADE_INITIAL_OPACITY = 0.06;
+export const STREAMING_TAIL_SETTLE_STEPS =
+  Math.ceil(STREAMING_FADE_DURATION_MS / STREAMING_REVEAL_INTERVAL_MS) + 1;
 
 const DEFAULT_MAX_REVEAL_STEPS = 12;
 
@@ -16,13 +23,6 @@ export interface StreamingRevealPiece {
 export interface StreamingTextReveal {
   visibleText: string;
   revealPlan: StreamingRevealRange[];
-}
-
-interface UseStreamingTextRevealOptions {
-  text: string;
-  isStreaming: boolean;
-  resetKey: string;
-  maxRevealSteps?: number;
 }
 
 function isCjkCharacter(character: string): boolean {
@@ -233,53 +233,127 @@ export function splitStreamingRevealPieces(
   return pieces;
 }
 
-/**
- * Retains previous reveal ranges when text is appended. Existing animated
- * nodes therefore finish in place instead of being replaced by static text
- * when a faster stream chunk arrives.
- */
-export function useStreamingTextReveal({
-  text,
-  isStreaming,
-  resetKey,
-  maxRevealSteps = DEFAULT_MAX_REVEAL_STEPS,
-}: UseStreamingTextRevealOptions): StreamingTextReveal {
-  const visibleText = getStreamingVisibleText(text, isStreaming);
-  const renderedRef = useRef<{
-    resetKey: string;
-    visibleText: string;
-    maxRevealSteps: number;
-    value: StreamingTextReveal;
-  } | null>(null);
+interface PacedRevealRange {
+  age: number;
+  end: number;
+  start: number;
+}
 
-  if (
-    renderedRef.current?.resetKey !== resetKey ||
-    renderedRef.current.visibleText !== visibleText ||
-    renderedRef.current.maxRevealSteps !== maxRevealSteps
-  ) {
-    const previous = renderedRef.current;
-    const isAppend =
-      previous?.resetKey === resetKey &&
-      previous.maxRevealSteps === maxRevealSteps &&
-      visibleText.startsWith(previous.visibleText);
-    const freshFrom = isAppend ? previous.visibleText.length : 0;
-    const freshPlan = createStreamingRevealPlan(
-      visibleText,
-      freshFrom,
-      maxRevealSteps,
-    );
-    renderedRef.current = {
-      resetKey,
-      visibleText,
-      maxRevealSteps,
-      value: {
-        visibleText,
-        revealPlan: isAppend
-          ? [...previous.value.revealPlan, ...freshPlan]
-          : freshPlan,
-      },
-    };
+interface PacedRevealState {
+  ranges: PacedRevealRange[];
+  visibleText: string;
+}
+
+function findNextRevealEnd(text: string, from: number): number {
+  const remainingPlan = createStreamingRevealPlan(
+    text,
+    from,
+    Math.max(1, text.length),
+  );
+  if (remainingPlan.length === 0) return text.length;
+
+  const nextRange =
+    remainingPlan[
+      Math.min(STREAMING_REVEAL_WORDS_PER_TICK, remainingPlan.length) - 1
+    ];
+  return Math.max(from, nextRange.end);
+}
+
+function createInitialRevealState(
+  targetText: string,
+  isStreaming: boolean,
+): PacedRevealState {
+  if (!isStreaming || !targetText) {
+    return { ranges: [], visibleText: targetText };
   }
 
-  return renderedRef.current.value;
+  const end = findNextRevealEnd(targetText, 0);
+  return {
+    ranges: end > 0 ? [{ age: 0, start: 0, end }] : [],
+    visibleText: targetText.slice(0, end),
+  };
+}
+
+function advanceRevealState(
+  state: PacedRevealState,
+  targetText: string,
+  isStreaming: boolean,
+): PacedRevealState {
+  if (!targetText.startsWith(state.visibleText)) {
+    return createInitialRevealState(targetText, isStreaming);
+  }
+
+  let didChange = false;
+  let ranges = state.ranges;
+  if (ranges.length > 0) {
+    ranges = ranges
+      .map((range) => ({ ...range, age: range.age + 1 }))
+      .filter((range) => range.age <= STREAMING_TAIL_SETTLE_STEPS);
+    didChange = true;
+  }
+
+  let visibleText = state.visibleText;
+  if (visibleText.length < targetText.length) {
+    const start = visibleText.length;
+    const end = findNextRevealEnd(targetText, start);
+    if (end > start) {
+      visibleText = targetText.slice(0, end);
+      ranges = [...ranges, { age: 0, start, end }];
+      didChange = true;
+    }
+  }
+
+  return didChange ? { ranges, visibleText } : state;
+}
+
+/** Decouples visual reveal timing from irregular provider/network chunks. */
+export function usePacedStreamingTextReveal({
+  text,
+  isStreaming,
+}: {
+  text: string;
+  isStreaming: boolean;
+}): StreamingTextReveal {
+  const targetText = getStreamingVisibleText(text, isStreaming);
+  const targetTextRef = useRef(targetText);
+  const isStreamingRef = useRef(isStreaming);
+  targetTextRef.current = targetText;
+  isStreamingRef.current = isStreaming;
+
+  const [revealState, setRevealState] = useState(() =>
+    createInitialRevealState(targetText, isStreaming),
+  );
+  const needsReset = !targetText.startsWith(revealState.visibleText);
+  const hasBufferedText = revealState.visibleText.length < targetText.length;
+  const shouldPace =
+    isStreaming ||
+    needsReset ||
+    hasBufferedText ||
+    revealState.ranges.length > 0;
+
+  useEffect(() => {
+    if (!shouldPace) return;
+
+    const timer = setTimeout(() => {
+      setRevealState((state) =>
+        advanceRevealState(
+          state,
+          targetTextRef.current,
+          isStreamingRef.current,
+        ),
+      );
+    }, STREAMING_REVEAL_INTERVAL_MS);
+
+    // Wait for this update to commit before scheduling another visual step.
+    return () => clearTimeout(timer);
+  }, [hasBufferedText, needsReset, revealState, shouldPace]);
+
+  return {
+    visibleText: revealState.visibleText,
+    revealPlan: revealState.ranges.map(({ age, end, start }) => ({
+      end,
+      start,
+      step: age,
+    })),
+  };
 }

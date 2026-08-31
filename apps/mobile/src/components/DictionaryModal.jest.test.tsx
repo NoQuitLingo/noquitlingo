@@ -39,6 +39,7 @@ import {
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { colorTokens } from "../styles/tokens";
 
 jest.mock("./ui/nativeDialog", () => ({
@@ -126,6 +127,43 @@ describe("DictionaryModal memo sections", () => {
     expectMemoComponent(DictionaryActionFooter);
     expectMemoComponent(DictionaryConversationSection);
     expectMemoComponent(DictionaryConversationComposer);
+  });
+});
+
+describe("DictionaryModal dictionary rendering", () => {
+  it("renders the bounded real dictionary result while AI is still streaming", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextExplanation="A partial explanation "
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "local_ldoce",
+              displayName: "Local LDOCE",
+              found: true,
+              entries: [
+                {
+                  headword: "uncached",
+                  senses: Array.from({ length: 4 }, (_, index) => ({
+                    definition: `Definition ${index + 1}`,
+                  })),
+                },
+              ],
+            },
+          ],
+        }}
+        isExplaining
+        selectedWord="uncached"
+      />,
+    );
+
+    expect(screen.getByText("Definition 1")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Show next 3 senses, 3 remaining"),
+    ).toBeTruthy();
+    expect(screen.queryByText("More dictionary details loading…")).toBeNull();
   });
 });
 
@@ -372,6 +410,34 @@ describe("DictionaryExplanationSection layout", () => {
     });
   });
 
+  it("subscribes the explanation leaf directly to live mobile chunks", () => {
+    const explanationStore = createMobileExplanationStore();
+    const view = render(
+      <DictionaryExplanationSection
+        contextExplanation=""
+        explanationStore={explanationStore}
+        isExplaining
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Analyzing...")).toBeTruthy();
+
+    act(() => explanationStore.append("Live words "));
+
+    expect(screen.queryByText("Analyzing...")).toBeNull();
+    expect(view.UNSAFE_getByType(StreamingSimpleMarkdown).props.children).toBe(
+      "Live words ",
+    );
+  });
+
   it("uses the web-aligned neutral explanation surface", () => {
     render(
       <DictionaryExplanationSection
@@ -414,7 +480,7 @@ describe("DictionaryExplanationSection layout", () => {
       />,
     );
 
-    expect(screen.getByText("A short context note.")).toBeTruthy();
+    expect(screen.getByLabelText("A short context note.")).toBeTruthy();
     expect(screen.queryByText("In This Context")).toBeNull();
     expect(screen.queryByText("Phrase Explanation")).toBeNull();
   });
@@ -812,7 +878,9 @@ describe("DictionaryModal contextual conversation", () => {
     fireEvent.press(simpler);
     fireEvent.press(deepDive);
 
-    expect(screen.getByText("Original contextual explanation.")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Original contextual explanation."),
+    ).toBeTruthy();
     expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
       1,
       "simple",
@@ -973,7 +1041,7 @@ describe("DictionaryModal contextual conversation", () => {
     });
     render(<DictionaryConversationSection conversation={conversation} />);
 
-    expect(screen.getByText("Only in")).toBeTruthy();
+    expect(screen.getByLabelText("Only in")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Retry follow-up answer"));
     expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
   });

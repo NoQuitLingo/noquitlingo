@@ -262,7 +262,7 @@ const getVisibleItemRange = ({
   };
 };
 
-export const NativePinnedReadingRenderer = forwardRef<
+const NativePinnedReadingRendererBase = forwardRef<
   NativeReadingRendererHandle,
   NativePinnedReadingRendererProps
 >(function NativePinnedReadingRenderer(
@@ -1490,6 +1490,10 @@ export const NativePinnedReadingRenderer = forwardRef<
     </GestureDetector>
   );
 });
+
+export const NativePinnedReadingRenderer = React.memo(
+  NativePinnedReadingRendererBase,
+);
 
 const styles = StyleSheet.create({
   scrollView: {

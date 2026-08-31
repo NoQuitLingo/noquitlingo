@@ -700,6 +700,7 @@ function VisualPageReaderScreen({
     isInspecting,
     isExplaining,
     contextExplanation,
+    explanationStore,
     currentSentenceContext,
     explainStyle,
     generatedImage,
@@ -2413,6 +2414,7 @@ function VisualPageReaderScreen({
         onClose={closeInspector}
         inspectorData={inspectorData}
         contextExplanation={contextExplanation}
+        explanationStore={explanationStore}
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}

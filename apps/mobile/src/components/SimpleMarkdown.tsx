@@ -1,28 +1,29 @@
-import React, { memo, useMemo } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import {
   Text,
   View,
   StyleSheet,
+  processColor,
+  type AccessibilityRole,
+  type ColorValue,
   type StyleProp,
   type TextStyle,
+  type ViewStyle,
 } from "react-native";
-import Animated, {
-  Easing,
-  FadeIn,
-  ReduceMotion,
-} from "react-native-reanimated";
 import {
+  STREAMING_FADE_DURATION_MS,
+  STREAMING_FADE_INITIAL_OPACITY,
   splitStreamingRevealPieces,
   type StreamingRevealRange,
 } from "@lumoralingo/shared";
 
-import { colorTokens, motionTokens } from "../styles/tokens";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 
 interface SimpleMarkdownProps {
   children: string;
   style?: StyleProp<TextStyle>;
   compact?: boolean;
-  revealPlan?: readonly StreamingRevealRange[];
+  streamingTailPlan?: readonly StreamingRevealRange[];
 }
 
 interface FormattedPart {
@@ -32,63 +33,163 @@ interface FormattedPart {
   italic?: boolean;
 }
 
-const StreamingRevealText = memo(function StreamingRevealText({
+interface FormattedPiece extends FormattedPart {
+  revealStep: number | null;
+}
+
+// Android renders nested Text as a Fabric virtual node, so View opacity is
+// ignored. Changing the text color alpha keeps the span inline and animatable.
+function getStreamingFadeColor(color: ColorValue, opacity: number): ColorValue {
+  const processedColor = processColor(color);
+  if (typeof processedColor !== "number") return color;
+
+  const argb = processedColor >>> 0;
+  const sourceOpacity = ((argb >>> 24) & 255) / 255;
+  const red = (argb >>> 16) & 255;
+  const green = (argb >>> 8) & 255;
+  const blue = argb & 255;
+  return rgbaToken(`${red}, ${green}, ${blue}`, sourceOpacity * opacity);
+}
+
+const StreamingFadeText = memo(function StreamingFadeText({
+  bold,
   children,
-  revealStep,
-  style,
+  color,
+  italic,
 }: {
+  bold?: boolean;
   children: string;
-  revealStep: number;
-  style: StyleProp<TextStyle>;
+  color: ColorValue;
+  italic?: boolean;
 }) {
-  const entering = useMemo(
-    () =>
-      FadeIn.duration(motionTokens.duration.standard)
-        .delay(revealStep * motionTokens.stagger.streamWord)
-        .easing(Easing.out(Easing.cubic))
-        .reduceMotion(ReduceMotion.System),
-    [revealStep],
-  );
+  const [opacity, setOpacity] = useState(STREAMING_FADE_INITIAL_OPACITY);
+  const frameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    const updateOpacity = () => {
+      const progress = Math.min(
+        1,
+        (Date.now() - startedAt) / STREAMING_FADE_DURATION_MS,
+      );
+      setOpacity(
+        STREAMING_FADE_INITIAL_OPACITY +
+          (1 - STREAMING_FADE_INITIAL_OPACITY) * progress,
+      );
+
+      if (progress < 1) {
+        frameRef.current = requestAnimationFrame(updateOpacity);
+      }
+    };
+
+    frameRef.current = requestAnimationFrame(updateOpacity);
+    return () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+      }
+    };
+  }, []);
 
   return (
-    <Animated.Text
-      entering={entering}
-      style={style}
-      testID="streaming-word-reveal"
+    <Text
+      accessible={false}
+      style={[
+        bold && styles.bold,
+        italic && styles.italic,
+        { color: getStreamingFadeColor(color, opacity) },
+      ]}
+      testID="streaming-fade-tail"
     >
       {children}
-    </Animated.Text>
+    </Text>
   );
 });
 
-function renderFormattedParts(
+function createFormattedPieces(
   parts: FormattedPart[],
-  revealPlan: readonly StreamingRevealRange[],
-) {
-  return parts.flatMap((part, partIndex) => {
-    const textStyle = [part.bold && styles.bold, part.italic && styles.italic];
+  streamingTailPlan: readonly StreamingRevealRange[],
+): FormattedPiece[] {
+  return parts.flatMap((part) => {
     const pieces = splitStreamingRevealPieces(
       part.text,
       part.sourceStart,
-      revealPlan,
+      streamingTailPlan,
     );
+    let nextPieceSourceStart = part.sourceStart;
 
-    return pieces.map((piece, pieceIndex) =>
-      piece.revealStep === null ? (
-        <Text key={`${partIndex}:${pieceIndex}`} style={textStyle}>
-          {piece.text}
-        </Text>
-      ) : (
-        <StreamingRevealText
-          key={`${partIndex}:${pieceIndex}:${piece.revealStep}`}
-          revealStep={piece.revealStep}
-          style={textStyle}
-        >
-          {piece.text}
-        </StreamingRevealText>
-      ),
+    return pieces.map((piece) => {
+      const sourceStart = nextPieceSourceStart;
+      nextPieceSourceStart += piece.text.length;
+      return {
+        bold: part.bold,
+        italic: part.italic,
+        revealStep: piece.revealStep,
+        sourceStart,
+        text: piece.text,
+      };
+    });
+  });
+}
+
+function renderFormattedPieces(
+  pieces: FormattedPiece[],
+  streamingFadeColor: ColorValue,
+) {
+  return pieces.map((piece) => {
+    const isStreamingTail = piece.revealStep !== null;
+    const textStyle = [
+      piece.bold && styles.bold,
+      piece.italic && styles.italic,
+    ];
+    const key = `${piece.sourceStart}:${isStreamingTail ? "tail" : "static"}`;
+
+    return isStreamingTail ? (
+      <StreamingFadeText
+        bold={piece.bold}
+        color={streamingFadeColor}
+        italic={piece.italic}
+        key={key}
+      >
+        {piece.text}
+      </StreamingFadeText>
+    ) : (
+      <Text accessible={false} key={key} style={textStyle}>
+        {piece.text}
+      </Text>
     );
   });
+}
+
+function FormattedTextFlow({
+  accessibilityLabel,
+  accessibilityRole,
+  layoutStyle,
+  parts,
+  streamingTailPlan,
+  textStyle,
+}: {
+  accessibilityLabel?: string;
+  accessibilityRole?: AccessibilityRole;
+  layoutStyle?: StyleProp<ViewStyle>;
+  parts: FormattedPart[];
+  streamingTailPlan: readonly StreamingRevealRange[];
+  textStyle: StyleProp<TextStyle>;
+}) {
+  const pieces = createFormattedPieces(parts, streamingTailPlan);
+  const streamingFadeColor =
+    StyleSheet.flatten(textStyle)?.color ?? colorTokens.text.primary;
+
+  return (
+    <Text
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityRole}
+      accessible={accessibilityLabel ? true : undefined}
+      style={[layoutStyle, textStyle]}
+      testID={streamingTailPlan.length ? "streaming-text-flow" : undefined}
+    >
+      {renderFormattedPieces(pieces, streamingFadeColor)}
+    </Text>
+  );
 }
 
 /**
@@ -103,7 +204,7 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   children,
   style,
   compact = false,
-  revealPlan = [],
+  streamingTailPlan = [],
 }) => {
   if (!children) return null;
 
@@ -125,19 +226,31 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
             currentLineSourceStart + line.length - content.length;
           // Parse formatting inside header too (e.g. **Bold** in header)
           const parts = parseFormatting(content, contentSourceStart);
+          const accessibleText = parts
+            .map((part) => part.text)
+            .join("")
+            .trim();
+
+          const headerTextStyle = [
+            styles.header,
+            styles[`h${level}` as keyof typeof styles],
+            style,
+          ];
+          const headerSpacingStyle = [
+            styles.headerSpacing,
+            compact && styles.compactHeaderSpacing,
+          ];
 
           return (
-            <Text
+            <FormattedTextFlow
+              accessibilityLabel={accessibleText || undefined}
+              accessibilityRole="header"
               key={index}
-              style={[
-                styles.header,
-                compact && styles.compactHeader,
-                styles[`h${level}` as keyof typeof styles],
-                style,
-              ]}
-            >
-              {renderFormattedParts(parts, revealPlan)}
-            </Text>
+              layoutStyle={headerSpacingStyle}
+              parts={parts}
+              streamingTailPlan={streamingTailPlan}
+              textStyle={headerTextStyle}
+            />
           );
         }
 
@@ -161,6 +274,10 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
 
         // Parse bold and italic
         const parts = parseFormatting(content, contentSourceStart);
+        const textStyle = [styles.text, compact && styles.compactText, style];
+        const accessibleText = `${prefix}${parts
+          .map((part) => part.text)
+          .join("")}`.trim();
 
         return (
           <View
@@ -171,10 +288,19 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
               isBullet && styles.bulletLine,
             ]}
           >
-            {isBullet && <Text style={[styles.bullet, style]}>{prefix}</Text>}
-            <Text style={[styles.text, compact && styles.compactText, style]}>
-              {renderFormattedParts(parts, revealPlan)}
-            </Text>
+            {isBullet && (
+              <Text accessible={false} style={[styles.bullet, style]}>
+                {prefix}
+              </Text>
+            )}
+            <FormattedTextFlow
+              accessibilityLabel={accessibleText || undefined}
+              accessibilityRole={accessibleText ? "text" : undefined}
+              layoutStyle={styles.staticText}
+              parts={parts}
+              streamingTailPlan={streamingTailPlan}
+              textStyle={textStyle}
+            />
           </View>
         );
       })}
@@ -224,15 +350,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     flexWrap: "wrap",
   },
-  header: {
-    fontWeight: "bold",
+  headerSpacing: {
     marginBottom: 8,
     marginTop: 12,
-    color: colorTokens.text.primary,
   },
-  compactHeader: {
+  compactHeaderSpacing: {
     marginBottom: 4,
     marginTop: 6,
+  },
+  header: {
+    fontWeight: "bold",
+    color: colorTokens.text.primary,
   },
   h1: { fontSize: 24 },
   h2: { fontSize: 20 },
@@ -250,8 +378,10 @@ const styles = StyleSheet.create({
     marginRight: 4,
     opacity: 0.7,
   },
-  text: {
+  staticText: {
     flex: 1,
+  },
+  text: {
     lineHeight: 24,
   },
   compactText: {

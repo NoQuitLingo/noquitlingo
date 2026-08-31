@@ -1085,6 +1085,14 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 
 ---
 
+## 27. Android Fabric 内联文字渐变
+
+Android Fabric 将 nested `Text` 表示为 virtual text node，View/`Animated.Text` 的 `opacity` 可能静默无效。内联淡入应保留单一父 `Text` 排版流并动画文字颜色 alpha；不要用 `View` 包裹片段，也不要用绝对定位的重复文字层，否则会破坏自然换行或造成重叠。
+
+实现参数和调度规则以 `apps/mobile/src/components/{SimpleMarkdown,StreamingSimpleMarkdown}.tsx` 为准，不在本文重复。单元测试只能验证状态与样式值；原生绘制和动画连贯性仍需 Android 真机录像验证。
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能              | Tailwind Web | NativeWind v4                                          |

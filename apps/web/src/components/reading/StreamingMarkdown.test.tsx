@@ -1,64 +1,119 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  STREAMING_FADE_DURATION_MS,
+  STREAMING_FADE_INITIAL_OPACITY,
+  STREAMING_REVEAL_INTERVAL_MS,
+  STREAMING_TAIL_SETTLE_STEPS,
+} from "@lumoralingo/shared";
 
 import { StreamingMarkdown } from "./StreamingMarkdown";
 
+function advanceRevealTicks(count = 1) {
+  for (let tick = 0; tick < count; tick += 1) {
+    act(() => {
+      vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS);
+    });
+  }
+}
+
 describe("StreamingMarkdown", () => {
-  it("reveals complete words and preserves prior nodes when text is appended", () => {
-    const { container, rerender } = render(
-      <StreamingMarkdown isStreaming revealKey="answer-1">
-        {"The word under"}
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("paces complete-word groups and preserves prior inline nodes", () => {
+    const { container } = render(
+      <StreamingMarkdown isStreaming revealKey="answer-paced">
+        {"One two three four five six seven "}
       </StreamingMarkdown>,
     );
 
-    expect(container.textContent).toBe("The word");
+    expect(container.textContent).toBe("One two three");
+    const firstTail = container.querySelector(
+      ".streaming-word-reveal",
+    ) as HTMLElement;
+    expect(firstTail.textContent).toBe("One two three");
+    expect(firstTail.style.getPropertyValue("--streaming-fade-duration")).toBe(
+      `${STREAMING_FADE_DURATION_MS}ms`,
+    );
+    expect(
+      firstTail.style.getPropertyValue("--streaming-fade-initial-opacity"),
+    ).toBe(String(STREAMING_FADE_INITIAL_OPACITY));
+
+    act(() => {
+      vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS - 1);
+    });
+    expect(container.textContent).toBe("One two three");
+
+    advanceRevealTicks();
+    expect(container.textContent).toBe("One two three four five six");
     expect(container.querySelectorAll(".streaming-word-reveal")).toHaveLength(
       2,
     );
-    const originalWords = Array.from(
-      container.querySelectorAll(".streaming-word-reveal"),
-    );
+    expect(container.querySelector(".streaming-word-reveal")).toBe(firstTail);
+  });
 
-    rerender(
-      <StreamingMarkdown isStreaming revealKey="answer-1">
-        {"The word understand "}
+  it("does not expose a newly arrived SSE burst before a visual tick", () => {
+    const { container, rerender } = render(
+      <StreamingMarkdown isStreaming revealKey="answer-burst">
+        {"First second "}
       </StreamingMarkdown>,
     );
 
-    const animated = Array.from(
-      container.querySelectorAll(".streaming-word-reveal"),
+    rerender(
+      <StreamingMarkdown isStreaming revealKey="answer-burst">
+        {"First second third fourth fifth sixth "}
+      </StreamingMarkdown>,
     );
-    expect(container.textContent).toBe("The word understand");
-    expect(animated).toHaveLength(3);
-    expect(animated[0]).toBe(originalWords[0]);
-    expect(animated[1]).toBe(originalWords[1]);
-    expect(animated[2].textContent).toBe("understand");
+
+    expect(container.textContent).toBe("First second");
+    advanceRevealTicks();
+    expect(container.textContent).toBe("First second third fourth fifth");
   });
 
-  it("releases the final word when the stream completes", () => {
+  it("releases a final partial word on the paced completion tick", () => {
     const { container, rerender } = render(
-      <StreamingMarkdown isStreaming revealKey="answer-2">
+      <StreamingMarkdown isStreaming revealKey="answer-final">
         Final
       </StreamingMarkdown>,
     );
     expect(container.textContent).toBe("");
 
     rerender(
-      <StreamingMarkdown isStreaming={false} revealKey="answer-2">
+      <StreamingMarkdown isStreaming={false} revealKey="answer-final">
         Final
       </StreamingMarkdown>,
     );
+    expect(container.textContent).toBe("");
+
+    advanceRevealTicks();
     expect(container.textContent).toBe("Final");
     expect(container.querySelector(".streaming-word-reveal")).not.toBeNull();
   });
 
-  it("preserves Markdown formatting around animated words", () => {
+  it("renders an initially completed response immediately", () => {
     const { container } = render(
-      <StreamingMarkdown isStreaming={false} revealKey="answer-3">
-        This is **clear**.
+      <StreamingMarkdown isStreaming={false} revealKey="cached-answer">
+        Already complete
+      </StreamingMarkdown>,
+    );
+
+    expect(container.textContent).toBe("Already complete");
+    expect(container.querySelector(".streaming-word-reveal")).toBeNull();
+  });
+
+  it("preserves Markdown formatting in the inline fade flow", () => {
+    const { container } = render(
+      <StreamingMarkdown isStreaming revealKey="answer-formatting">
+        {"This is **clear**. "}
       </StreamingMarkdown>,
     );
 
@@ -66,5 +121,37 @@ describe("StreamingMarkdown", () => {
     expect(
       container.querySelector("strong .streaming-word-reveal"),
     ).not.toBeNull();
+  });
+
+  it("removes settled fade wrappers without changing visible text", () => {
+    const { container } = render(
+      <StreamingMarkdown isStreaming revealKey="answer-settled">
+        {"Light words "}
+      </StreamingMarkdown>,
+    );
+
+    expect(container.querySelector(".streaming-word-reveal")).not.toBeNull();
+    advanceRevealTicks(STREAMING_TAIL_SETTLE_STEPS + 1);
+    expect(container.textContent).toBe("Light words");
+    expect(container.querySelector(".streaming-word-reveal")).toBeNull();
+  });
+
+  it("starts a fresh visual stream when the lookup key changes", () => {
+    const { container, rerender } = render(
+      <StreamingMarkdown isStreaming revealKey="lookup-1">
+        {"Original answer "}
+      </StreamingMarkdown>,
+    );
+    const originalTail = container.querySelector(".streaming-word-reveal");
+
+    rerender(
+      <StreamingMarkdown isStreaming revealKey="lookup-2">
+        {"Replacement answer "}
+      </StreamingMarkdown>,
+    );
+
+    const replacementTail = container.querySelector(".streaming-word-reveal");
+    expect(container.textContent).toBe("Replacement answer");
+    expect(replacementTail).not.toBe(originalTail);
   });
 });

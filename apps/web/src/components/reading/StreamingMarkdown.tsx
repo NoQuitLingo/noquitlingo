@@ -1,8 +1,10 @@
 import { useMemo, type ComponentProps } from "react";
 import ReactMarkdown from "react-markdown";
 import {
+  STREAMING_FADE_DURATION_MS,
+  STREAMING_FADE_INITIAL_OPACITY,
   splitStreamingRevealPieces,
-  useStreamingTextReveal,
+  usePacedStreamingTextReveal,
   type StreamingRevealRange,
 } from "@lumoralingo/shared";
 
@@ -25,6 +27,13 @@ interface StreamingMarkdownProps {
   revealKey: string;
   components?: ComponentProps<typeof ReactMarkdown>["components"];
 }
+
+type PacedStreamingMarkdownProps = Omit<StreamingMarkdownProps, "revealKey">;
+
+const streamingRevealStyle = {
+  "--streaming-fade-duration": `${STREAMING_FADE_DURATION_MS}ms`,
+  "--streaming-fade-initial-opacity": STREAMING_FADE_INITIAL_OPACITY,
+};
 
 function createStreamingRevealPlugin(revealPlan: StreamingRevealRange[]) {
   return () => (tree: HastNode) => {
@@ -60,10 +69,8 @@ function createStreamingRevealPlugin(revealPlan: StreamingRevealRange[]) {
                 type: "element",
                 tagName: "span",
                 properties: {
-                  className: [
-                    "streaming-word-reveal",
-                    `streaming-word-reveal-step-${piece.revealStep}`,
-                  ],
+                  className: ["streaming-word-reveal"],
+                  style: streamingRevealStyle,
                 },
                 children: [{ type: "text", value: piece.text }],
               },
@@ -75,17 +82,14 @@ function createStreamingRevealPlugin(revealPlan: StreamingRevealRange[]) {
   };
 }
 
-/** Renders streamed Markdown while animating only the newly committed words. */
-export function StreamingMarkdown({
+function PacedStreamingMarkdown({
   children,
   isStreaming,
-  revealKey,
   components,
-}: StreamingMarkdownProps) {
-  const { visibleText, revealPlan } = useStreamingTextReveal({
+}: PacedStreamingMarkdownProps) {
+  const { visibleText, revealPlan } = usePacedStreamingTextReveal({
     text: children,
     isStreaming,
-    resetKey: revealKey,
   });
   const rehypePlugins = useMemo(
     () => [createStreamingRevealPlugin(revealPlan)],
@@ -97,4 +101,12 @@ export function StreamingMarkdown({
       {visibleText}
     </ReactMarkdown>
   );
+}
+
+/** Web renderer for the shared paced lookup-stream presentation. */
+export function StreamingMarkdown({
+  revealKey,
+  ...props
+}: StreamingMarkdownProps) {
+  return <PacedStreamingMarkdown key={revealKey} {...props} />;
 }

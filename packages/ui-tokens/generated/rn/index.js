@@ -239,8 +239,7 @@ export const motionTokens = {
     entrance: 12
   },
   stagger: {
-    section: 40,
-    streamWord: 40
+    section: 40
   }
 };
 export const rgbaToken = (rgb, opacity) => `rgba(${rgb}, ${opacity})`;

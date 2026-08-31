@@ -250,7 +250,7 @@ const getNodeSentenceRange = (node: NativeReadingNode | undefined) => {
   };
 };
 
-export const NativeReadingRenderer = forwardRef<
+const NativeReadingRendererBase = forwardRef<
   NativeReadingRendererHandle,
   NativeReadingRendererProps
 >(function NativeReadingRenderer(
@@ -2141,6 +2141,8 @@ export const NativeReadingRenderer = forwardRef<
     </GestureDetector>
   );
 });
+
+export const NativeReadingRenderer = React.memo(NativeReadingRendererBase);
 
 const styles = StyleSheet.create({
   list: {

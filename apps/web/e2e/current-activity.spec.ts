@@ -287,6 +287,15 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/voice/captions/capability") {
+    await fulfillJson(route, {
+      enabled: false,
+      mode: "streaming",
+      max_seconds: 60,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/settings/wordbooks/active-entries") {
     await fulfillJson(route, { words: [] });
     return true;
@@ -540,6 +549,9 @@ async function mockAuthenticatedPlayerApis(
           progress_percent: 0,
           is_finished: false,
         });
+        return;
+      case `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`:
+        await fulfillJson(route, []);
         return;
       case `/api/content/audiobook/${audiobookId}/progress`:
         await fulfillJson(route, {

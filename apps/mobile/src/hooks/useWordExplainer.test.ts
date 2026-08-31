@@ -18,6 +18,7 @@ vi.mock("react", async (importOriginal) => {
     ...actual,
     useCallback: <T>(callback: T) => callback,
     useMemo: <T>(factory: () => T) => factory(),
+    useRef: <T>(initialValue: T) => ({ current: initialValue }),
   };
 });
 
@@ -89,6 +90,7 @@ vi.mock("../utils/analyticsTracker", () => analyticsMocks);
 import {
   buildExplanationSseOptions,
   createBufferedMobileChunkDispatcher,
+  createStoreBackedExplanationStreamer,
   useWordExplainer,
 } from "./useWordExplainer";
 import { lexicalMasteryApi } from "@lumoralingo/api";
@@ -97,6 +99,7 @@ import {
   buildAuthenticatedSseOptions,
   buildCachedAuthenticatedSseOptions,
 } from "../lib/authenticatedSse";
+import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -128,7 +131,7 @@ describe("mobile useWordExplainer wrapper", () => {
     expect(useSharedWordExplainer).toHaveBeenCalledWith(
       expect.objectContaining({
         logLookups: false,
-        deferDictionaryLookup: true,
+        deferDictionaryLookup: false,
         dictionarySourceIds: ["local_ldoce"],
         contextualLookupMaxTurns: 7,
       }),
@@ -440,7 +443,7 @@ describe("mobile useWordExplainer wrapper", () => {
     if (typeof cleanup === "function") cleanup();
   });
 
-  it("paces SSE chunks that all arrive before the completion event", async () => {
+  it("coalesces SSE chunks that all arrive before the completion event", async () => {
     vi.useFakeTimers();
     vi.mocked(buildCachedAuthenticatedSseOptions).mockImplementation(
       (options: any) => options,
@@ -482,16 +485,77 @@ describe("mobile useWordExplainer wrapper", () => {
 
     vi.advanceTimersByTime(30);
     expect(onChunk).toHaveBeenCalledTimes(1);
-    expect(onDone).not.toHaveBeenCalled();
+    expect(onChunk).toHaveBeenCalledWith("a".repeat(70) + "b".repeat(70));
+    expect(onDone).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(60);
-    expect(onChunk).toHaveBeenCalledTimes(3);
+    expect(onChunk).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 });
 
+describe("createStoreBackedExplanationStreamer", () => {
+  it("publishes live chunks to the leaf store and commits once upstream", () => {
+    const store = createMobileExplanationStore();
+    const snapshots: string[] = [];
+    store.subscribe(() => snapshots.push(store.getSnapshot()));
+    const onChunk = vi.fn();
+    const onDone = vi.fn();
+    const streamer = createStoreBackedExplanationStreamer(
+      (_payload, handlers) => {
+        handlers.onChunk("One ");
+        handlers.onChunk("two");
+        handlers.onDone();
+      },
+      store,
+    );
+
+    streamer(
+      { text: "term", sentence: "One sentence.", style: "default" },
+      {
+        isCurrent: () => true,
+        onChunk,
+        onDone,
+        onError: vi.fn(),
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    expect(snapshots).toEqual(["One ", "One two"]);
+    expect(onChunk).toHaveBeenCalledTimes(1);
+    expect(onChunk).toHaveBeenCalledWith("One two");
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not publish or commit stale request chunks", () => {
+    const store = createMobileExplanationStore();
+    const onChunk = vi.fn();
+    const streamer = createStoreBackedExplanationStreamer(
+      (_payload, handlers) => {
+        handlers.onChunk("stale");
+        handlers.onDone();
+      },
+      store,
+    );
+
+    streamer(
+      { text: "term", sentence: "One sentence.", style: "default" },
+      {
+        isCurrent: () => false,
+        onChunk,
+        onDone: vi.fn(),
+        onError: vi.fn(),
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    expect(store.getSnapshot()).toBe("");
+    expect(onChunk).not.toHaveBeenCalled();
+  });
+});
+
 describe("createBufferedMobileChunkDispatcher", () => {
-  it("keeps a fast completed response progressive instead of merging it into one UI update", () => {
+  it("coalesces a fast completed response instead of creating a render backlog", () => {
     vi.useFakeTimers();
     const onChunk = vi.fn();
     const onDrained = vi.fn();
@@ -513,21 +577,15 @@ describe("createBufferedMobileChunkDispatcher", () => {
 
     vi.advanceTimersByTime(30);
     expect(onChunk).toHaveBeenCalledTimes(1);
-    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(64));
-    expect(onDrained).not.toHaveBeenCalled();
+    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(70) + "b".repeat(70));
+    expect(onDrained).toHaveBeenCalledTimes(1);
 
-    vi.advanceTimersByTime(30);
-    expect(onChunk).toHaveBeenCalledTimes(2);
-    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(6) + "b".repeat(58));
-    expect(onDrained).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(30);
-    expect(onChunk).toHaveBeenCalledTimes(3);
-    expect(onChunk).toHaveBeenLastCalledWith("b".repeat(12));
+    vi.advanceTimersByTime(60);
+    expect(onChunk).toHaveBeenCalledTimes(1);
     expect(onDrained).toHaveBeenCalledTimes(1);
   });
 
-  it("drains large pending chunks over repeated UI updates", () => {
+  it("coalesces rapid chunks while preserving later live updates", () => {
     vi.useFakeTimers();
     const onChunk = vi.fn();
 
@@ -549,14 +607,15 @@ describe("createBufferedMobileChunkDispatcher", () => {
 
     vi.advanceTimersByTime(1);
     expect(onChunk).toHaveBeenCalledTimes(1);
-    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(64));
+    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(70) + "b".repeat(10));
 
+    dispatcher.push("later live chunk");
     vi.advanceTimersByTime(49);
     expect(onChunk).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1);
     expect(onChunk).toHaveBeenCalledTimes(2);
-    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(6) + "b".repeat(10));
+    expect(onChunk).toHaveBeenLastCalledWith("later live chunk");
   });
 
   it("flushes pending chunks before stream completion", () => {

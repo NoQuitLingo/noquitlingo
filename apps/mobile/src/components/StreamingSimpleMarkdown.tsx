@@ -1,5 +1,5 @@
 import type { StyleProp, TextStyle } from "react-native";
-import { useStreamingTextReveal } from "@lumoralingo/shared";
+import { usePacedStreamingTextReveal } from "@lumoralingo/shared";
 
 import { SimpleMarkdown } from "./SimpleMarkdown";
 
@@ -11,23 +11,37 @@ interface StreamingSimpleMarkdownProps {
   compact?: boolean;
 }
 
-/** Native Markdown renderer that fades in only newly committed stream words. */
-export function StreamingSimpleMarkdown({
+type PacedStreamingMarkdownProps = Omit<
+  StreamingSimpleMarkdownProps,
+  "revealKey"
+>;
+
+function PacedStreamingMarkdown({
   children,
   isStreaming,
-  revealKey,
   style,
   compact,
-}: StreamingSimpleMarkdownProps) {
-  const { visibleText, revealPlan } = useStreamingTextReveal({
+}: PacedStreamingMarkdownProps) {
+  const { visibleText, revealPlan } = usePacedStreamingTextReveal({
     text: children,
     isStreaming,
-    resetKey: revealKey,
   });
 
   return (
-    <SimpleMarkdown compact={compact} revealPlan={revealPlan} style={style}>
+    <SimpleMarkdown
+      compact={compact}
+      streamingTailPlan={revealPlan}
+      style={style}
+    >
       {visibleText}
     </SimpleMarkdown>
   );
+}
+
+/** Native renderer for the shared paced lookup-stream presentation. */
+export function StreamingSimpleMarkdown({
+  revealKey,
+  ...props
+}: StreamingSimpleMarkdownProps) {
+  return <PacedStreamingMarkdown key={revealKey} {...props} />;
 }

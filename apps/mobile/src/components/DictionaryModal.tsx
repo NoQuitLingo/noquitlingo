@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   View,
@@ -57,6 +58,7 @@ import {
   type VocabularyContextItem,
   type VocabularyUsageGroup,
 } from "./dictionaryContextItems";
+import type { MobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 
@@ -139,6 +141,7 @@ interface DictionaryModalProps {
   onClose: () => void;
   inspectorData: any;
   contextExplanation: string | null;
+  explanationStore?: MobileExplanationStore;
   isInspecting: boolean;
   isExplaining: boolean;
   selectedWord: string | null;
@@ -170,6 +173,20 @@ interface DictionaryModalProps {
   contextualLookupSessionKey?: string | null;
   conversation?: ContextualLookupConversationViewModel;
 }
+
+const subscribeToNothing = () => () => undefined;
+
+const useExplanationText = (
+  store: MobileExplanationStore | undefined,
+  fallback: string,
+) => {
+  const getFallbackSnapshot = useCallback(() => fallback, [fallback]);
+  return useSyncExternalStore(
+    store?.subscribe ?? subscribeToNothing,
+    store?.getSnapshot ?? getFallbackSnapshot,
+    store?.getSnapshot ?? getFallbackSnapshot,
+  );
+};
 
 const formatContextDate = (value: string) => {
   const date = new Date(value);
@@ -417,6 +434,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
 export const DictionaryExplanationSection = memo(
   function DictionaryExplanationSection({
     contextExplanation,
+    explanationStore,
     isExplaining,
     generatedImage,
     isGeneratingImage,
@@ -429,6 +447,7 @@ export const DictionaryExplanationSection = memo(
     revealKey,
   }: {
     contextExplanation: string | null;
+    explanationStore?: MobileExplanationStore;
     isExplaining: boolean;
     generatedImage: string | null;
     isGeneratingImage: boolean;
@@ -440,7 +459,14 @@ export const DictionaryExplanationSection = memo(
     onScrollToTop: () => void;
     revealKey?: string;
   }) {
-    if (!contextExplanation && !isExplaining) {
+    const streamedExplanation = useExplanationText(
+      explanationStore,
+      contextExplanation || "",
+    );
+    const displayedExplanation =
+      streamedExplanation || contextExplanation || "";
+
+    if (!displayedExplanation && !isExplaining) {
       return null;
     }
 
@@ -450,7 +476,7 @@ export const DictionaryExplanationSection = memo(
         className="m-4 rounded-xl border p-4"
         style={dictionaryExplanationStyles.section}
       >
-        {contextExplanation ? (
+        {displayedExplanation ? (
           <StreamingSimpleMarkdown
             compact
             isStreaming={isExplaining}
@@ -463,7 +489,7 @@ export const DictionaryExplanationSection = memo(
               fontSize: 16,
             }}
           >
-            {contextExplanation}
+            {displayedExplanation}
           </StreamingSimpleMarkdown>
         ) : (
           <Text className="text-text-primary leading-7 font-serif text-base">
@@ -900,6 +926,7 @@ export function DictionaryModal({
   onClose,
   inspectorData,
   contextExplanation,
+  explanationStore,
   isInspecting,
   isExplaining,
   selectedWord,
@@ -928,6 +955,13 @@ export function DictionaryModal({
   const latestUserRelativeYRef = useRef<number | null>(null);
   const pendingLatestUserScrollRef = useRef(false);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const onLookupTermRef = useRef(onLookupTerm);
+  onLookupTermRef.current = onLookupTerm;
+  const handleLookupTerm = useCallback(
+    (term: string, origin?: LookupOrigin) =>
+      onLookupTermRef.current?.(term, origin),
+    [],
+  );
   const latestConversationUserMessageId = conversation?.data.messages
     .slice()
     .reverse()
@@ -1264,6 +1298,7 @@ export function DictionaryModal({
           >
             <DictionaryExplanationSection
               contextExplanation={contextExplanation}
+              explanationStore={explanationStore}
               isExplaining={isExplaining}
               generatedImage={generatedImage}
               isGeneratingImage={isGeneratingImage}
@@ -1316,7 +1351,7 @@ export function DictionaryModal({
               isHistoryLoading={isHistoryLoading}
               isUsagesLoading={isUsagesLoading}
               isInspecting={isInspecting}
-              onLookupTerm={onLookupTerm}
+              onLookupTerm={handleLookupTerm}
             />
           </ScrollView>
 

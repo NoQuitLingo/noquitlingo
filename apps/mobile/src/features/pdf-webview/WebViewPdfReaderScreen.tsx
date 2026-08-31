@@ -80,6 +80,7 @@ export function WebViewPdfReaderScreen({
     isInspecting,
     isExplaining,
     contextExplanation,
+    explanationStore,
     currentSentenceContext,
     explainStyle,
     generatedImage,
@@ -513,6 +514,7 @@ export function WebViewPdfReaderScreen({
         onClose={closeInspector}
         inspectorData={inspectorData}
         contextExplanation={contextExplanation}
+        explanationStore={explanationStore}
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}

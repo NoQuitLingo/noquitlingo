@@ -1,13 +1,14 @@
 import * as React from "react";
 // @ts-expect-error react-test-renderer types are not installed in this workspace.
 import { act, create } from "react-test-renderer";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  STREAMING_REVEAL_INTERVAL_MS,
   createStreamingRevealPlan,
   getStreamingVisibleText,
   splitStreamingRevealPieces,
-  useStreamingTextReveal,
+  usePacedStreamingTextReveal,
 } from "../streamingReveal";
 
 (
@@ -61,35 +62,101 @@ describe("streamingReveal", () => {
     ]);
   });
 
-  it("keeps prior reveal ranges while adding the newly rendered suffix", () => {
-    type Props = { text: string; isStreaming: boolean; resetKey: string };
-    let props: Props = {
-      text: "First ",
-      isStreaming: true,
-      resetKey: "answer-1",
-    };
-    let value!: ReturnType<typeof useStreamingTextReveal>;
-
-    function Harness() {
-      value = useStreamingTextReveal(props);
-      return null;
-    }
-
-    let renderer: ReturnType<typeof create>;
-    act(() => {
-      renderer = create(<Harness />);
+  describe("paced presentation", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
     });
-    expect(value.revealPlan[0]?.start).toBe(0);
 
-    props = { ...props, text: "First second " };
-    act(() => renderer.update(<Harness />));
-    expect(value.revealPlan).toEqual([
-      { start: 0, end: 6, step: 0 },
-      { start: 6, end: 13, step: 0 },
-    ]);
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    props = { text: "Reset ", isStreaming: true, resetKey: "answer-2" };
-    act(() => renderer.update(<Harness />));
-    expect(value.revealPlan[0]?.start).toBe(0);
+    it("releases complete-word groups at a fixed cadence", () => {
+      type Props = { text: string; isStreaming: boolean };
+      let props: Props = {
+        text: "One two three four five six seven ",
+        isStreaming: true,
+      };
+      let value!: ReturnType<typeof usePacedStreamingTextReveal>;
+
+      function Harness() {
+        value = usePacedStreamingTextReveal(props);
+        return null;
+      }
+
+      let renderer: ReturnType<typeof create>;
+      act(() => {
+        renderer = create(<Harness />);
+      });
+
+      expect(value.visibleText).toBe("One two three ");
+      expect(value.revealPlan).toEqual([{ start: 0, end: 14, step: 0 }]);
+
+      act(() => {
+        vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS);
+      });
+
+      expect(value.visibleText).toBe("One two three four five six ");
+      expect(value.revealPlan).toEqual([
+        { start: 0, end: 14, step: 1 },
+        { start: 14, end: 28, step: 0 },
+      ]);
+
+      act(() => renderer.unmount());
+    });
+
+    it("keeps draining buffered text after transport completion", () => {
+      type Props = { text: string; isStreaming: boolean };
+      let props: Props = {
+        text: "One two three four five six ",
+        isStreaming: true,
+      };
+      let value!: ReturnType<typeof usePacedStreamingTextReveal>;
+
+      function Harness() {
+        value = usePacedStreamingTextReveal(props);
+        return null;
+      }
+
+      let renderer: ReturnType<typeof create>;
+      act(() => {
+        renderer = create(<Harness />);
+      });
+
+      props = { ...props, isStreaming: false };
+      act(() => renderer.update(<Harness />));
+      expect(value.visibleText).toBe("One two three ");
+
+      act(() => {
+        vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS);
+      });
+      expect(value.visibleText).toBe(props.text);
+
+      act(() => renderer.unmount());
+    });
+
+    it("renders an initially completed response without pacing", () => {
+      let value!: ReturnType<typeof usePacedStreamingTextReveal>;
+
+      function Harness() {
+        value = usePacedStreamingTextReveal({
+          text: "Cached response",
+          isStreaming: false,
+        });
+        return null;
+      }
+
+      let renderer: ReturnType<typeof create>;
+      act(() => {
+        renderer = create(<Harness />);
+      });
+
+      expect(value).toEqual({
+        visibleText: "Cached response",
+        revealPlan: [],
+      });
+
+      act(() => renderer.unmount());
+    });
   });
 });

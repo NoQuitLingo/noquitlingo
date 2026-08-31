@@ -73,6 +73,7 @@ export default function ReviewScreen() {
     isInspecting,
     isExplaining,
     contextExplanation,
+    explanationStore,
     currentSentenceContext,
     explainStyle,
     generatedImage,
@@ -371,6 +372,7 @@ export default function ReviewScreen() {
         onClose={closeInspector}
         inspectorData={inspectorData}
         contextExplanation={contextExplanation}
+        explanationStore={explanationStore}
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}

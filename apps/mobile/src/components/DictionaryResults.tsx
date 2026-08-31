@@ -66,6 +66,35 @@ type DictionaryCollocation = {
 };
 
 const DICTIONARY_LIST_BATCH_SIZE = 10;
+const DICTIONARY_INITIAL_SENSE_COUNT = 1;
+const DICTIONARY_SENSE_BATCH_SIZE = 3;
+const DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT = 2;
+const DICTIONARY_HEAVY_ENTRY_ITEM_LIMIT = 60;
+
+const itemCount = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+
+const getDictionaryEntryItemCount = (entry: any) =>
+  itemCount(entry.assets) +
+  itemCount(entry.collocations) +
+  itemCount(entry.extra_examples) +
+  itemCount(entry.idioms) +
+  itemCount(entry.links) +
+  itemCount(entry.phrasal_verbs) +
+  itemCount(entry.phrases) +
+  itemCount(entry.related_terms) +
+  itemCount(entry.senses) +
+  (Array.isArray(entry.senses)
+    ? entry.senses.reduce(
+        (total: number, sense: any) =>
+          total +
+          itemCount(sense.collocations) +
+          itemCount(sense.examples) +
+          itemCount(sense.note_examples) +
+          itemCount(sense.related_terms) +
+          itemCount(sense.synonyms),
+        0,
+      )
+    : 0);
 
 const labelText = (value?: string) => (value || "").replace(/_/g, " ");
 
@@ -988,6 +1017,11 @@ const SenseItem = memo(function SenseItem({
   onLookupTerm?: LookupTermHandler;
 }) {
   const senseLabel = sense.part_of_speech || sense.grammar;
+  const examples = Array.isArray(sense.examples) ? sense.examples : [];
+  const [showAllExamples, setShowAllExamples] = useState(false);
+  const visibleExamples = showAllExamples
+    ? examples
+    : examples.slice(0, DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT);
 
   return (
     <View className="space-y-2">
@@ -1050,9 +1084,9 @@ const SenseItem = memo(function SenseItem({
           />
         </View>
       </View>
-      {sense.examples && sense.examples.length > 0 && (
+      {examples.length > 0 && (
         <View className="ml-8 space-y-2">
-          {sense.examples.map((ex: any, exIdx: number) => (
+          {visibleExamples.map((ex: any, exIdx: number) => (
             <View
               key={exIdx}
               className="pl-3 border-l-2 border-border"
@@ -1061,6 +1095,19 @@ const SenseItem = memo(function SenseItem({
               <ExampleLine example={ex} />
             </View>
           ))}
+          {examples.length > DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`${showAllExamples ? "Show fewer" : `Show ${examples.length - DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT} more`} examples for sense ${index}`}
+              onPress={() => setShowAllExamples((current) => !current)}
+            >
+              <Text className="text-xs font-medium text-action-primary-bg">
+                {showAllExamples
+                  ? "Show fewer examples"
+                  : `Show ${examples.length - DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT} more examples`}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
       {sense.note && (
@@ -1176,9 +1223,11 @@ const IncrementalListControl = memo(function IncrementalListControl({
   itemLabel,
   totalCount,
   visibleCount,
+  batchSize = DICTIONARY_LIST_BATCH_SIZE,
   onShowMore,
   testID,
 }: {
+  batchSize?: number;
   itemLabel: string;
   totalCount: number;
   visibleCount: number;
@@ -1188,7 +1237,7 @@ const IncrementalListControl = memo(function IncrementalListControl({
   const remainingCount = Math.max(0, totalCount - visibleCount);
   if (remainingCount === 0) return null;
 
-  const nextBatchSize = Math.min(DICTIONARY_LIST_BATCH_SIZE, remainingCount);
+  const nextBatchSize = Math.min(batchSize, remainingCount);
 
   return (
     <TouchableOpacity
@@ -1659,6 +1708,70 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
   );
 });
 
+const DictionaryEntryDetails = memo(function DictionaryEntryDetails({
+  entry,
+  onLookupTerm,
+  sourceTerm,
+}: {
+  entry: any;
+  onLookupTerm?: LookupTermHandler;
+  sourceTerm: string;
+}) {
+  return (
+    <>
+      <MediaSection assets={entry.assets || []} />
+
+      {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
+        <PhrasalVerbs
+          phrasalVerbs={entry.phrasal_verbs}
+          sourceTerm={sourceTerm}
+          onLookupTerm={onLookupTerm}
+        />
+      )}
+
+      <PhraseList title="Phrases" phrases={entry.phrases || []} />
+      <PhraseList title="Idioms" phrases={entry.idioms || []} />
+
+      {entry.related_terms && entry.related_terms.length > 0 && (
+        <View
+          className="mt-4 pt-4 border-t border-border"
+          style={nativeWindFallbacks.borderTopDefault}
+        >
+          <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+            Related Terms
+          </Text>
+          <RelatedTerms
+            terms={entry.related_terms}
+            sourceTerm={sourceTerm}
+            onLookupTerm={onLookupTerm}
+          />
+        </View>
+      )}
+
+      <LinksSection
+        links={entry.links || []}
+        sourceTerm={sourceTerm}
+        onLookupTerm={onLookupTerm}
+      />
+
+      <EtymologySection etymology={entry.etymology} />
+
+      {entry.collocations && entry.collocations.length > 0 && (
+        <Collocations
+          key={`${sourceTerm}-${entry.collocations.length}`}
+          collocations={entry.collocations || []}
+        />
+      )}
+      <VerbTable verbTable={entry.verb_table} />
+      <ThesaurusSection thesaurus={entry.thesaurus} />
+      <ExtraExamplesSection
+        key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
+        examples={entry.extra_examples || []}
+      />
+    </>
+  );
+});
+
 const DictionaryResults = memo(function DictionaryResults({
   word,
   entries = [],
@@ -1669,6 +1782,13 @@ const DictionaryResults = memo(function DictionaryResults({
   entries: any[];
   onLookupTerm?: LookupTermHandler;
 }) {
+  const [visibleSenseCounts, setVisibleSenseCounts] = useState<
+    Record<string, number>
+  >({});
+  const [expandedDetailEntries, setExpandedDetailEntries] = useState<
+    Record<string, boolean>
+  >({});
+
   if (!entries || entries.length === 0) {
     return (
       <View
@@ -1687,6 +1807,16 @@ const DictionaryResults = memo(function DictionaryResults({
     <View className="space-y-4">
       {entries.map((entry, idx) => {
         const sourceTerm = word || entry.headword || "";
+        const senses = Array.isArray(entry.senses) ? entry.senses : [];
+        const senseWindowKey = `${sourceTerm}:${idx}`;
+        const visibleSenseCount =
+          visibleSenseCounts[senseWindowKey] ?? DICTIONARY_INITIAL_SENSE_COUNT;
+        const detailEntryKey = `${sourceTerm}:${idx}`;
+        const isHeavyEntry =
+          getDictionaryEntryItemCount(entry) >
+          DICTIONARY_HEAVY_ENTRY_ITEM_LIMIT;
+        const areDetailsVisible =
+          !isHeavyEntry || Boolean(expandedDetailEntries[detailEntryKey]);
         return (
           <View
             key={idx}
@@ -1696,66 +1826,60 @@ const DictionaryResults = memo(function DictionaryResults({
             <EntryHeader entry={entry} />
 
             <View className="p-4 space-y-4">
-              <MediaSection assets={entry.assets || []} />
-
-              {entry.senses &&
-                entry.senses.map((sense: any, sIdx: number) => (
+              {senses
+                .slice(0, visibleSenseCount)
+                .map((sense: any, sIdx: number) => (
                   <SenseItem
-                    key={sIdx}
+                    key={`${sourceTerm}:${sIdx}`}
                     sense={sense}
                     index={sIdx + 1}
                     sourceTerm={sourceTerm}
                     onLookupTerm={onLookupTerm}
                   />
                 ))}
+              <IncrementalListControl
+                batchSize={DICTIONARY_SENSE_BATCH_SIZE}
+                itemLabel="senses"
+                totalCount={senses.length}
+                visibleCount={visibleSenseCount}
+                testID={`dictionary-sense-show-more-${idx}`}
+                onShowMore={() =>
+                  setVisibleSenseCounts((current) => ({
+                    ...current,
+                    [senseWindowKey]: Math.min(
+                      visibleSenseCount + DICTIONARY_SENSE_BATCH_SIZE,
+                      senses.length,
+                    ),
+                  }))
+                }
+              />
 
-              {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
-                <PhrasalVerbs
-                  phrasalVerbs={entry.phrasal_verbs}
+              {isHeavyEntry && !areDetailsVisible ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show more dictionary details for ${sourceTerm}`}
+                  onPress={() =>
+                    setExpandedDetailEntries((current) => ({
+                      ...current,
+                      [detailEntryKey]: true,
+                    }))
+                  }
+                  style={styles.detailDisclosure}
+                  testID={`dictionary-details-show-more-${idx}`}
+                >
+                  <Text className="text-sm font-medium text-action-primary-bg">
+                    Show more dictionary details
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {areDetailsVisible ? (
+                <DictionaryEntryDetails
+                  entry={entry}
                   sourceTerm={sourceTerm}
                   onLookupTerm={onLookupTerm}
                 />
-              )}
-
-              <PhraseList title="Phrases" phrases={entry.phrases || []} />
-              <PhraseList title="Idioms" phrases={entry.idioms || []} />
-
-              {entry.related_terms && entry.related_terms.length > 0 && (
-                <View
-                  className="mt-4 pt-4 border-t border-border"
-                  style={nativeWindFallbacks.borderTopDefault}
-                >
-                  <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-                    Related Terms
-                  </Text>
-                  <RelatedTerms
-                    terms={entry.related_terms}
-                    sourceTerm={sourceTerm}
-                    onLookupTerm={onLookupTerm}
-                  />
-                </View>
-              )}
-
-              <LinksSection
-                links={entry.links || []}
-                sourceTerm={sourceTerm}
-                onLookupTerm={onLookupTerm}
-              />
-
-              <EtymologySection etymology={entry.etymology} />
-
-              {entry.collocations && entry.collocations.length > 0 && (
-                <Collocations
-                  key={`${sourceTerm}-${entry.collocations.length}`}
-                  collocations={entry.collocations || []}
-                />
-              )}
-              <VerbTable verbTable={entry.verb_table} />
-              <ThesaurusSection thesaurus={entry.thesaurus} />
-              <ExtraExamplesSection
-                key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
-                examples={entry.extra_examples || []}
-              />
+              ) : null}
             </View>
           </View>
         );
@@ -1839,6 +1963,14 @@ const styles = StyleSheet.create({
   },
   incrementalListRemaining: {
     marginLeft: 6,
+  },
+  detailDisclosure: {
+    alignItems: "center",
+    borderColor: colorTokens.border.subtle,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,

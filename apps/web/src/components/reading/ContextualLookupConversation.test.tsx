@@ -42,7 +42,7 @@ describe("ContextualLookupConversation", () => {
 
     expect(container.textContent).toContain("A fresh answer");
     expect(container.querySelectorAll(".streaming-word-reveal")).toHaveLength(
-      3,
+      1,
     );
   });
 });

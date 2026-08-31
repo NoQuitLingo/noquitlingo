@@ -406,6 +406,7 @@ export default function UnifiedPlayerRoute() {
     isInspecting,
     isExplaining,
     contextExplanation,
+    explanationStore,
     currentSentenceContext,
     explainStyle,
     generatedImage,
@@ -3121,6 +3122,7 @@ export default function UnifiedPlayerRoute() {
         onClose={closeInspector}
         inspectorData={inspectorData}
         contextExplanation={contextExplanation}
+        explanationStore={explanationStore}
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}

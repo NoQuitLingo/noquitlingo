@@ -13,6 +13,7 @@ import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 const flatListHarness = vi.hoisted(() => {
   let latestProps: any;
+  let renderCount = 0;
   const positionAtIndex = vi.fn((index: number) => index * 240);
   const api = {
     scrollToIndex: vi.fn(),
@@ -26,6 +27,13 @@ const flatListHarness = vi.hoisted(() => {
     api,
     positionAtIndex,
     getLatestProps: () => latestProps,
+    getRenderCount: () => renderCount,
+    recordRender: () => {
+      renderCount += 1;
+    },
+    resetRenderCount: () => {
+      renderCount = 0;
+    },
     setLatestProps: (props: any) => {
       latestProps = props;
     },
@@ -48,6 +56,7 @@ vi.mock("react-native", async () => {
   const React = await import("react");
 
   const FlatList = React.forwardRef<any, any>((props, ref) => {
+    flatListHarness.recordRender();
     flatListHarness.setLatestProps(props);
     React.useImperativeHandle(ref, () => legendListApi);
 
@@ -84,6 +93,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  flatListHarness.resetRenderCount();
   positionAtIndex.mockReset();
   positionAtIndex.mockImplementation((index: number) => index * 240);
 });
@@ -127,6 +137,30 @@ const nodes: NativeReadingNode[] = [
 ];
 
 describe("NativeReadingRenderer", () => {
+  it("skips article rerenders when parent state changes with stable props", () => {
+    const sentenceToNodeIndex = { 0: 1, 1: 1 };
+    const getCollocations = () => [];
+    const nextSection = { title: "Next section", sourceId: "next" };
+    const Harness = ({ tick }: { tick: number }) => (
+      <>
+        <Text>{tick}</Text>
+        <NativeReadingRenderer
+          nodes={nodes}
+          sentenceToNodeIndex={sentenceToNodeIndex}
+          getCollocations={getCollocations}
+          nextSection={nextSection}
+        />
+      </>
+    );
+
+    const view = renderTree(<Harness tick={0} />);
+    const initialRenderCount = flatListHarness.getRenderCount();
+
+    view.rerender(<Harness tick={1} />);
+
+    expect(flatListHarness.getRenderCount()).toBe(initialRenderCount);
+  });
+
   it("derives a bounded retained item range behind the current scroll direction", () => {
     expect(
       getBoundedReadingRetentionRange({

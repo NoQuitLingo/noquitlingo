@@ -2407,13 +2407,20 @@ function ReadingScreen() {
   const previousPageSection = adjacentTocSections.previous;
   const nextPageSection = adjacentTocSections.next;
 
-  const proseNextSection =
-    !isContentReviewMode && nextPageSection
-      ? {
-          title: nextPageSection.item.title,
-          sourceId: nextPageSection.sourceId,
-        }
-      : null;
+  const proseNextSection = useMemo(
+    () =>
+      !isContentReviewMode && nextPageSection
+        ? {
+            title: nextPageSection.item.title,
+            sourceId: nextPageSection.sourceId,
+          }
+        : null,
+    [
+      isContentReviewMode,
+      nextPageSection?.item.title,
+      nextPageSection?.sourceId,
+    ],
+  );
 
   const filterCollocationsForLevel = useMemo(
     () => createCollocationLevelFilter<Collocation>(collocationDisplayLevel),
@@ -3657,6 +3664,7 @@ function ReadingScreen() {
         onClose={handleCloseModal}
         inspectorData={explainer.inspectorData}
         contextExplanation={explainer.contextExplanation}
+        explanationStore={explainer.explanationStore}
         isInspecting={explainer.isInspecting}
         isExplaining={explainer.isExplaining}
         selectedWord={explainer.selectedWord}

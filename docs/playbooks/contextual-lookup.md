@@ -85,6 +85,12 @@ The contextual composer may expose a microphone immediately before the rightmost
 
 The caption transport is separate from the contextual follow-up SSE protocol below. Dictation produces input text; only the ordinary explicit Submit action creates a contextual lookup turn.
 
+## Streaming Presentation
+
+Treat received text, visually revealed text, and transport completion as separate state. Do not use provider or network chunks as visual rendering units. A live response may finish draining buffered complete-word content after transport completion; an initially cached or completed response renders immediately. Changing the lookup or session key discards pending presentation from the previous response.
+
+Dictionary results and AI output remain independent: neither may gate the other's loading, partial, or final state. Exact pacing, fade mechanics, and motion values belong to the platform implementation or their shared token/utility source, not this playbook.
+
 ## Streaming Protocol
 
 `POST /api/contextual-lookup/follow-up` is authenticated and returns SSE. The only stream events are:
