@@ -23,13 +23,11 @@ import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 export function PodcastClipPlanCard({
   episodeId,
-  sessionKey,
   audioDurationSeconds,
   onConfirmed,
   onSaved,
 }: {
   episodeId: number;
-  sessionKey: string;
   audioDurationSeconds?: number;
   onConfirmed?: (
     result: PodcastClipPlanConfirmResponse,
@@ -38,7 +36,6 @@ export function PodcastClipPlanCard({
 }) {
   const controller = usePodcastClipPlan({
     episodeId,
-    sessionKey,
     audioDurationSeconds,
     onConfirmed,
     onSaved,

@@ -6,6 +6,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  getPodcastClipPlanScopeKey,
   getPodcastClipPlanSnapshot,
   type PodcastClipCoverage,
 } from "../utils/podcastClipPlan";
@@ -14,7 +15,6 @@ export type PodcastClipPlanSaveState = "idle" | "saving" | "saved";
 
 export interface UsePodcastClipPlanOptions {
   episodeId?: string | number | null;
-  sessionKey?: string | null;
   audioDurationSeconds?: number | null;
   enabled?: boolean;
   initialCoverage?: PodcastClipCoverage;
@@ -42,17 +42,17 @@ function confirmationKey(plan: PodcastClipPlanResponse) {
 
 export function usePodcastClipPlan({
   episodeId,
-  sessionKey,
   audioDurationSeconds,
   enabled = true,
   initialCoverage = 1,
   onSaved,
   onConfirmed,
 }: UsePodcastClipPlanOptions) {
+  const sessionKey = getPodcastClipPlanScopeKey(episodeId);
   const [coverage, setCoverage] =
     useState<PodcastClipCoverage>(initialCoverage);
   const [plan, setPlan] = useState<PodcastClipPlanResponse | null>(null);
-  const [loading, setLoading] = useState(enabled && episodeId != null);
+  const [loading, setLoading] = useState(enabled && sessionKey != null);
   const [saveState, setSaveState] = useState<PodcastClipPlanSaveState>("idle");
   const [error, setError] = useState<unknown>(null);
   const requestIdRef = useRef(0);
@@ -74,7 +74,7 @@ export function usePodcastClipPlan({
       !enabled ||
       episodeId == null ||
       episodeId === "" ||
-      !sessionKey?.trim()
+      sessionKey == null
     ) {
       identityRef.current = null;
       coverageRef.current = initialCoverage;

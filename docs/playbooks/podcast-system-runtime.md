@@ -284,6 +284,7 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
 - Web intensive bundle loads must pass an `AbortSignal` so route disposal and development StrictMode remounts do not leave duplicate transcript responses running.
 - `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
+- Podcast Clip Plans use the stable `podcast-episode:{episode_id}` scope, independent of analytics listening-session IDs. This keeps unmaterialized Study Basket and structured behavior signals eligible across visits, while existing Clip windows prevent duplicate materialization. When local Clip-capable audio is available, the Study Basket Clip affordance must not require playback to start first.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
 - Study Basket item navigation uses `Shift+ArrowUp` / `Shift+ArrowDown`, with `Shift+K` / `Shift+J` aliases outside Quick Jump; activating an item must match its pointer-click behavior.
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).

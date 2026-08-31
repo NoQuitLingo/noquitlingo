@@ -40,6 +40,7 @@ from app.services.learning.review_scheduling_service import (
 
 
 RATING_MAPPER_VERSION = "podcast-comprehension-v1"
+PODCAST_EPISODE_SCOPE_KEY_PREFIX = "podcast-episode:"
 PODCAST_SESSION_KEY_PREFIX = "podcast-session:"
 
 
@@ -362,7 +363,19 @@ async def build_plan(
         ).all()
     )
     listening_session: PodcastListeningSession | None = None
-    if session_key.startswith(PODCAST_SESSION_KEY_PREFIX):
+    if session_key.startswith(PODCAST_EPISODE_SCOPE_KEY_PREFIX):
+        raw_episode_id = session_key.removeprefix(PODCAST_EPISODE_SCOPE_KEY_PREFIX)
+        try:
+            scoped_episode_id = int(raw_episode_id)
+        except ValueError as exc:
+            raise PodcastReviewConflictError(
+                "Podcast Clip episode scope key is invalid"
+            ) from exc
+        if scoped_episode_id != episode_id:
+            raise PodcastReviewConflictError(
+                "Podcast Clip episode scope belongs to another episode"
+            )
+    elif session_key.startswith(PODCAST_SESSION_KEY_PREFIX):
         raw_session_id = session_key.removeprefix(PODCAST_SESSION_KEY_PREFIX)
         try:
             listening_session_id = int(raw_session_id)
@@ -397,10 +410,10 @@ async def build_plan(
         }
         for item in persisted
     ]
-    # The Study Basket is durable across visits, so it is not safe to treat its
-    # entire current contents as evidence for a real listening session. Older
-    # synthetic callers retain the legacy fallback while production Clip plans
-    # use the session-bounded event stream below.
+    # Episode-scoped Plans deliberately retain useful, unmaterialized learning
+    # signals across listening visits. Real listening-session keys remain
+    # bounded to that session, while legacy synthetic callers keep the same
+    # episode-wide fallback for compatibility.
     if listening_session is None:
         basket = await db.scalar(
             select(StudyBasketState).where(

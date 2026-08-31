@@ -35,6 +35,7 @@ import {
   type CollocationStore,
   filterCollocationsByLevel,
   buildEffectiveHighlightSets,
+  getPodcastClipPlanScopeKey,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   WordbookMatcher,
@@ -602,7 +603,7 @@ export default function UnifiedPlayerRoute() {
     fallbackDurationSeconds: transcriptDurationSeconds,
     onResetReplay: resetReplay,
   });
-  const { recordPodcastInteraction, sessionKey: podcastClipSessionKey } =
+  const { recordPodcastInteraction, sessionKey: podcastTrackingSessionKey } =
     usePodcastIntensiveSessionTracking({
       sourceType: normalizedSourceType,
       contentId,
@@ -612,11 +613,12 @@ export default function UnifiedPlayerRoute() {
       audioPositionSecondsRef,
       isAudioPlayingRef,
     });
-  const podcastAnalyticsSessionId = podcastClipSessionKey?.startsWith(
+  const podcastAnalyticsSessionId = podcastTrackingSessionKey?.startsWith(
     "podcast-session:",
   )
-    ? podcastClipSessionKey.slice("podcast-session:".length)
+    ? podcastTrackingSessionKey.slice("podcast-session:".length)
     : undefined;
+  const podcastClipScopeKey = getPodcastClipPlanScopeKey(podcastEpisodeId);
   const podcastClipAvailable =
     Platform.OS === "android" &&
     normalizedSourceType === "podcast" &&
@@ -624,7 +626,7 @@ export default function UnifiedPlayerRoute() {
     podcastEpisodeId > 0 &&
     Boolean(downloadedPodcastAudioPath) &&
     Boolean(podcastAccountScopeKey) &&
-    Boolean(podcastClipSessionKey);
+    podcastClipScopeKey != null;
 
   useEffect(() => {
     if (!podcastAccountScopeKey) return;
@@ -634,7 +636,7 @@ export default function UnifiedPlayerRoute() {
   useEffect(() => {
     if (
       !podcastClipAvailable ||
-      !podcastClipSessionKey ||
+      !podcastClipScopeKey ||
       !Number.isInteger(podcastEpisodeId) ||
       podcastEpisodeId <= 0
     ) {
@@ -643,7 +645,7 @@ export default function UnifiedPlayerRoute() {
     }
     let cancelled = false;
     void podcastReviewApi
-      .getEvidence(podcastEpisodeId, podcastClipSessionKey)
+      .getEvidence(podcastEpisodeId, podcastClipScopeKey)
       .then((evidence) => {
         if (cancelled) return;
         setManualClipEvidenceBySegment(
@@ -671,7 +673,7 @@ export default function UnifiedPlayerRoute() {
     return () => {
       cancelled = true;
     };
-  }, [podcastClipAvailable, podcastClipSessionKey, podcastEpisodeId]);
+  }, [podcastClipAvailable, podcastClipScopeKey, podcastEpisodeId]);
 
   const openPodcastClipPlan = useCallback(() => {
     if (!podcastClipAvailable || !contentId) return;
@@ -1922,7 +1924,7 @@ export default function UnifiedPlayerRoute() {
       const targetSegment = directSegment ?? lastFocusActionSegmentRef.current;
       if (
         !podcastClipAvailable ||
-        !podcastClipSessionKey ||
+        !podcastClipScopeKey ||
         !targetSegment ||
         !Number.isInteger(podcastEpisodeId) ||
         podcastEpisodeId <= 0
@@ -1933,7 +1935,7 @@ export default function UnifiedPlayerRoute() {
       const existing = manualClipEvidenceBySegment.get(segmentIndex);
       const evidenceKey =
         existing?.evidenceKey ??
-        `manual:${podcastClipSessionKey}:segment:${segmentIndex}`;
+        `manual:${podcastClipScopeKey}:segment:${segmentIndex}`;
       const positionSeconds = Math.max(0, currentAudioSeconds || 0);
       setManualClipEvidenceBySegment((current) => {
         const next = new Map(current);
@@ -1944,11 +1946,11 @@ export default function UnifiedPlayerRoute() {
       const request = existing
         ? podcastReviewApi.removeEvidence(
             podcastEpisodeId,
-            podcastClipSessionKey,
+            podcastClipScopeKey,
             evidenceKey,
           )
         : podcastReviewApi.putEvidence(podcastEpisodeId, {
-            session_key: podcastClipSessionKey,
+            session_key: podcastClipScopeKey,
             evidence_key: evidenceKey,
             kind: "manual_clip",
             observed_at: new Date().toISOString(),
@@ -1986,7 +1988,7 @@ export default function UnifiedPlayerRoute() {
       currentAudioSeconds,
       manualClipEvidenceBySegment,
       podcastClipAvailable,
-      podcastClipSessionKey,
+      podcastClipScopeKey,
       podcastEpisodeId,
     ],
   );
@@ -3083,7 +3085,6 @@ export default function UnifiedPlayerRoute() {
             {podcastClipPlanVisible ? (
               <PodcastClipPlanCard
                 episodeId={podcastEpisodeId}
-                sessionKey={podcastClipSessionKey!}
                 audioDurationSeconds={totalAudioSeconds}
                 onConfirmed={async (result) => {
                   if (!downloadedPodcastAudioPath || !podcastAccountScopeKey) {

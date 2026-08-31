@@ -7,6 +7,16 @@ export const PODCAST_CLIP_COVERAGE_STEPS = [
   { label: "All", ratio: 1 },
 ] as const;
 
+export function getPodcastClipPlanScopeKey(
+  episodeId: string | number | null | undefined,
+): string | null {
+  const numericEpisodeId = Number(episodeId);
+  if (!Number.isSafeInteger(numericEpisodeId) || numericEpisodeId <= 0) {
+    return null;
+  }
+  return `podcast-episode:${numericEpisodeId}`;
+}
+
 export interface PodcastClipPlanSnapshot {
   coverage: PodcastClipCoverage;
   coverageLabel: string;

@@ -35,7 +35,7 @@ import {
 const planFixture = {
   id: 17,
   episode_id: 42,
-  session_key: "podcast-session:123",
+  session_key: "podcast-episode:42",
   batch_number: 1,
   revision: 1,
   status: "draft" as const,
@@ -62,10 +62,7 @@ const planFixture = {
 };
 
 function SharedControllerSurfaces() {
-  const controller = usePodcastClipPlan({
-    episodeId: 42,
-    sessionKey: "podcast-session:123",
-  });
+  const controller = usePodcastClipPlan({ episodeId: 42 });
   return (
     <>
       <PodcastClipPlanControllerView controller={controller} />
@@ -117,7 +114,7 @@ describe("Podcast Review V1 surfaces", () => {
     );
     expect(planApiMocks.createPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.createPlan).toHaveBeenCalledWith(42, {
-      session_key: "podcast-session:123",
+      session_key: "podcast-episode:42",
       coverage: 1,
       observations: [],
     });
@@ -167,7 +164,7 @@ describe("Podcast Review V1 surfaces", () => {
     expect(planApiMocks.confirmPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.confirmPlan).toHaveBeenCalledWith(17, {
       coverage: 1,
-      idempotencyKey: "podcast-clip:podcast-session:123:1",
+      idempotencyKey: "podcast-clip:podcast-episode:42:1",
       planRevision: 1,
       selectedCandidateKeys: planFixture.candidates
         .slice(0, 18)

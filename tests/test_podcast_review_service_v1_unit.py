@@ -14,7 +14,7 @@ from app.models.learning.podcast_review_orm import (
     PodcastReviewClipAsset,
     PodcastReviewItem,
 )
-from app.models.learning.learning_orm import UserActionEvent
+from app.models.learning.learning_orm import StudyBasketState, UserActionEvent
 from app.models.learning.review_scheduling_orm import ReviewSchedule, ReviewTransition
 from app.services.learning.podcast_review_service import (
     answer_session_item,
@@ -387,6 +387,44 @@ async def test_web_podcast_module_actions_feed_the_clip_plan(db_session):
         user_id="u4",
         episode_id=episode.id,
         session_key="session:u4",
+        coverage=1,
+    )
+
+    assert len(plan.candidate_snapshot) == 1
+    assert plan.candidate_snapshot[0]["reasons"] == ["unclear"]
+
+
+@pytest.mark.asyncio
+async def test_episode_scoped_plan_uses_prior_study_basket_signals(
+    db_session,
+):
+    episode = await _episode(db_session)
+    db_session.add(
+        StudyBasketState(
+            user_id="u-prior-basket",
+            source_type="podcast",
+            content_id=str(episode.id),
+            lookup_items=[],
+            bookmarked_sentences=[],
+            unclear_marks=[
+                {
+                    "key": "prior-unclear",
+                    "sentence_index": 8,
+                    "sentence": "Sentence 8",
+                    "marked_at_time": 32,
+                    "mark_count": 2,
+                    "jump_count": 1,
+                }
+            ],
+        )
+    )
+    await db_session.flush()
+
+    plan = await build_plan(
+        db_session,
+        user_id="u-prior-basket",
+        episode_id=episode.id,
+        session_key=f"podcast-episode:{episode.id}",
         coverage=1,
     )
 

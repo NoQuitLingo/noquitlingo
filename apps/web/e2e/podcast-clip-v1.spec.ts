@@ -12,6 +12,7 @@ import {
 } from "./helpers/apiMock";
 
 const episodeId = "9308";
+const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
 const clipId = 930801;
 const sourceDurationSeconds = 4.108;
@@ -74,7 +75,7 @@ function planResponse(manual: boolean, confirmed = false) {
   return {
     id: 93081,
     episode_id: Number(episodeId),
-    session_key: `podcast-session:${sessionId}`,
+    session_key: clipPlanScopeKey,
     batch_number: 1,
     revision: 1,
     status: confirmed ? "confirmed" : "draft",
@@ -368,6 +369,10 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   ).toBeVisible();
   await expect(page.getByText("0:04", { exact: true }).first()).toBeVisible();
 
+  await page.getByTitle("Expand study basket").click();
+  const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
+  await expect(planTrigger).toBeVisible();
+
   await page.keyboard.press("Space");
   const clipButton = page.getByRole("button", {
     name: "Clip this moment (C)",
@@ -379,7 +384,6 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   const planTitle = page
     .getByRole("heading", { name: "Create review clips" })
     .first();
-  const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
   if ((await planTrigger.getAttribute("aria-pressed")) !== "true") {
     await planTrigger.click();
   }
@@ -394,6 +398,9 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
     page.getByText("1 Clips ready to review", { exact: true }),
   ).toBeVisible({ timeout: 45_000 });
   expect(planRequests.length).toBeGreaterThan(0);
+  expect(
+    planRequests.every((request) => request.session_key === clipPlanScopeKey),
+  ).toBe(true);
   expect(
     planRequests.some(
       (request) =>

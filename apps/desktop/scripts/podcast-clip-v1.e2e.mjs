@@ -17,6 +17,7 @@ import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 const episodeId = "9308";
+const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
 const clipId = 930801;
 const sourceDurationSeconds = 4.108;
@@ -146,7 +147,7 @@ function planResponse(manual, confirmed = false) {
   return {
     id: 93081,
     episode_id: Number(episodeId),
-    session_key: `podcast-session:${sessionId}`,
+    session_key: clipPlanScopeKey,
     batch_number: 1,
     revision: 1,
     status: confirmed ? "confirmed" : "draft",
@@ -658,6 +659,10 @@ async function run() {
       state: "visible",
       timeout: 20_000,
     });
+    await page.getByTitle("Expand study basket").click();
+    const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
+    await planTrigger.waitFor({ state: "visible", timeout: 20_000 });
+
     await page.keyboard.press("Space");
 
     const clipButton = page.getByRole("button", {
@@ -723,7 +728,6 @@ async function run() {
       "Desktop Clip must not fetch the remote episode audio when a local download exists",
     );
 
-    const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
     if ((await planTrigger.getAttribute("aria-pressed")) !== "true") {
       await planTrigger.click();
     }
@@ -737,6 +741,12 @@ async function run() {
       timeout: 45_000,
     });
 
+    assert(
+      state.planRequests.every(
+        (request) => request.session_key === clipPlanScopeKey,
+      ),
+      `Expected stable episode Clip scope: ${JSON.stringify(state.planRequests)}`,
+    );
     assert(
       state.planRequests.some(
         (request) =>

@@ -21,11 +21,11 @@ import {
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-function plan(coverage: number, revision: number) {
+function plan(coverage: number, revision: number, episodeId = 7) {
   return {
     id: 11,
-    episode_id: 7,
-    session_key: "podcast-session:5",
+    episode_id: episodeId,
+    session_key: `podcast-episode:${episodeId}`,
     batch_number: 1,
     revision,
     status: "draft" as const,
@@ -64,7 +64,6 @@ function Harness({
   onValue(
     usePodcastClipPlan({
       episodeId,
-      sessionKey: "podcast-session:5",
       initialCoverage: 1,
     }),
   );
@@ -78,7 +77,6 @@ function RecoveryHarness({
 }) {
   usePodcastClipPlan({
     episodeId: 7,
-    sessionKey: "podcast-session:5",
     onConfirmed,
   });
   return null;
@@ -105,7 +103,7 @@ describe("usePodcastClipPlan", () => {
     });
 
     expect(apiMocks.createPlan).toHaveBeenNthCalledWith(2, 7, {
-      session_key: "podcast-session:5",
+      session_key: "podcast-episode:7",
       coverage: 3,
       observations: [],
     });
@@ -115,7 +113,7 @@ describe("usePodcastClipPlan", () => {
   it("resets coverage when the Episode identity changes", async () => {
     apiMocks.createPlan
       .mockResolvedValueOnce(plan(1, 1))
-      .mockResolvedValueOnce({ ...plan(1, 1), episode_id: 8 });
+      .mockResolvedValueOnce(plan(1, 1, 8));
     let controller!: UsePodcastClipPlanResult;
     let renderer!: ReturnType<typeof create>;
 
@@ -132,7 +130,7 @@ describe("usePodcastClipPlan", () => {
     });
 
     expect(apiMocks.createPlan).toHaveBeenNthCalledWith(2, 8, {
-      session_key: "podcast-session:5",
+      session_key: "podcast-episode:8",
       coverage: 1,
       observations: [],
     });
@@ -182,7 +180,7 @@ describe("usePodcastClipPlan", () => {
     expect(apiMocks.confirmPlan).toHaveBeenCalledWith(11, {
       coverage: 1,
       planRevision: 3,
-      idempotencyKey: "podcast-clip:podcast-session:5:1",
+      idempotencyKey: "podcast-clip:podcast-episode:7:1",
       selectedCandidateKeys: ["candidate:1"],
     });
     expect(onConfirmed).toHaveBeenCalledWith(result);

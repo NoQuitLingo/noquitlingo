@@ -258,14 +258,12 @@ export function PodcastClipPlan({
 
 export function PodcastClipPlanController({
   episodeId,
-  sessionKey,
   onSaved,
 }: {
   episodeId: string | number;
-  sessionKey: string;
   onSaved?: (plan: PodcastClipPlanResponse) => void;
 }) {
-  const controller = usePodcastClipPlan({ episodeId, sessionKey, onSaved });
+  const controller = usePodcastClipPlan({ episodeId, onSaved });
   return <PodcastClipPlanControllerView controller={controller} />;
 }
 

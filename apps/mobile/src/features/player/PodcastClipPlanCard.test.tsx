@@ -32,7 +32,7 @@ import { PodcastClipPlanCard } from "./PodcastClipPlanCard";
 const PLAN = {
   id: 17,
   episode_id: 42,
-  session_key: "podcast-session:123",
+  session_key: "podcast-episode:42",
   batch_number: 1,
   revision: 1,
   status: "draft",
@@ -90,9 +90,7 @@ describe("PodcastClipPlanCard", () => {
   });
 
   it("builds a dynamic plan and confirms the selected coverage", async () => {
-    render(
-      <PodcastClipPlanCard episodeId={42} sessionKey="podcast-session:123" />,
-    );
+    render(<PodcastClipPlanCard episodeId={42} />);
 
     await waitFor(() => {
       expect(
@@ -101,7 +99,7 @@ describe("PodcastClipPlanCard", () => {
     });
     expect(screen.getByText("Save 2 Clips")).toBeTruthy();
     expect(planMocks.createPlan).toHaveBeenCalledWith(42, {
-      session_key: "podcast-session:123",
+      session_key: "podcast-episode:42",
       coverage: 1,
       observations: [],
     });
@@ -116,7 +114,7 @@ describe("PodcastClipPlanCard", () => {
       expect(planMocks.confirmPlan).toHaveBeenCalledWith(17, {
         coverage: 2,
         planRevision: 1,
-        idempotencyKey: "podcast-clip:podcast-session:123:1",
+        idempotencyKey: "podcast-clip:podcast-episode:42:1",
         selectedCandidateKeys: ["manual-one", "auto-0", "auto-1"],
       });
       expect(screen.getByText("3 Clips saved")).toBeTruthy();

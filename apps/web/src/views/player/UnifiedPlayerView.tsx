@@ -27,6 +27,7 @@ import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
+  getPodcastClipPlanScopeKey,
   useAudioPlayer,
   useCollocationLoader,
   usePodcastClipPlan,
@@ -413,9 +414,6 @@ export default function UnifiedPlayerView() {
   const [clipPlanEligibleEpisodeId, setClipPlanEligibleEpisodeId] = useState<
     number | null
   >(null);
-  const [podcastClipSessionId, setPodcastClipSessionId] = useState<
-    number | null
-  >(null);
   const [revealedUnclearKeys, setRevealedUnclearKeys] = useState<Set<string>>(
     new Set(),
   );
@@ -627,7 +625,6 @@ export default function UnifiedPlayerView() {
     setRevealedUnclearKeys(new Set());
     setManualClipEvidenceBySegment(new Map());
     setClipPlanEligibleEpisodeId(null);
-    setPodcastClipSessionId(null);
     clipPlanPresentedEpisodeIdRef.current = null;
   }, [sourceType, contentId, cancelFocusReplayFlow]);
 
@@ -765,9 +762,6 @@ export default function UnifiedPlayerView() {
       audioActions,
       desktopLocal: localOnlyMode,
     });
-  useEffect(() => {
-    if (podcastSessionId != null) setPodcastClipSessionId(podcastSessionId);
-  }, [podcastSessionId]);
   const audioActionsRef = useRef(audioActions);
   const audioSnapshotRef = useRef({
     currentTime: 0,
@@ -807,13 +801,11 @@ export default function UnifiedPlayerView() {
     sourceType === "podcast" &&
     audioState.duration > 0 &&
     audioState.currentTime >= Math.max(audioState.duration - 1, 0);
-  const podcastClipSessionKey =
-    podcastClipSessionId != null
-      ? `podcast-session:${podcastClipSessionId}`
-      : null;
+  const podcastClipScopeKey = getPodcastClipPlanScopeKey(
+    podcastReviewEpisodeId,
+  );
   const podcastClipAvailable =
-    podcastReviewEpisodeId != null &&
-    podcastClipSessionKey != null &&
+    podcastClipScopeKey != null &&
     (podcastAudioSource === "cache" || podcastAudioSource === "desktop-file");
   useEffect(() => {
     if (
@@ -829,7 +821,6 @@ export default function UnifiedPlayerView() {
     clipPlanEligibleEpisodeId === podcastReviewEpisodeId;
   const podcastClipPlanController = usePodcastClipPlan({
     episodeId: podcastReviewEpisodeId,
-    sessionKey: podcastClipSessionKey,
     audioDurationSeconds: audioState.duration,
     enabled: podcastClipAvailable,
     onConfirmed: async (result) => {
@@ -872,12 +863,12 @@ export default function UnifiedPlayerView() {
     if (
       sourceType !== "podcast" ||
       podcastReviewEpisodeId == null ||
-      podcastClipSessionKey == null
+      podcastClipScopeKey == null
     )
       return;
     let cancelled = false;
     void podcastReviewApi
-      .getEvidence(podcastReviewEpisodeId, podcastClipSessionKey)
+      .getEvidence(podcastReviewEpisodeId, podcastClipScopeKey)
       .then((evidence) => {
         if (cancelled) return;
         setManualClipEvidenceBySegment(
@@ -886,7 +877,7 @@ export default function UnifiedPlayerView() {
               .filter(
                 (item) =>
                   item.kind === "manual_clip" &&
-                  item.session_key === podcastClipSessionKey &&
+                  item.session_key === podcastClipScopeKey &&
                   item.sentence_index != null,
               )
               .map((item) => [
@@ -907,7 +898,7 @@ export default function UnifiedPlayerView() {
     return () => {
       cancelled = true;
     };
-  }, [podcastClipSessionKey, podcastReviewEpisodeId, sourceType]);
+  }, [podcastClipScopeKey, podcastReviewEpisodeId, sourceType]);
   const clippedSegmentIndexes = useMemo(
     () => new Set(manualClipEvidenceBySegment.keys()),
     [manualClipEvidenceBySegment],
@@ -921,7 +912,7 @@ export default function UnifiedPlayerView() {
     if (
       sourceType !== "podcast" ||
       !podcastClipAvailable ||
-      podcastClipSessionKey == null ||
+      podcastClipScopeKey == null ||
       podcastReviewEpisodeId == null ||
       segmentIndex < 0 ||
       positionSeconds <= 0
@@ -931,7 +922,7 @@ export default function UnifiedPlayerView() {
     const existing = manualClipEvidenceBySegment.get(segmentIndex);
     const evidenceKey =
       existing?.evidenceKey ??
-      `manual:${podcastClipSessionKey}:segment:${segmentIndex}`;
+      `manual:${podcastClipScopeKey}:segment:${segmentIndex}`;
     setManualClipEvidenceBySegment((current) => {
       const next = new Map(current);
       if (existing) next.delete(segmentIndex);
@@ -941,11 +932,11 @@ export default function UnifiedPlayerView() {
     const request = existing
       ? podcastReviewApi.removeEvidence(
           podcastReviewEpisodeId,
-          podcastClipSessionKey,
+          podcastClipScopeKey,
           evidenceKey,
         )
       : podcastReviewApi.putEvidence(podcastReviewEpisodeId, {
-          session_key: podcastClipSessionKey,
+          session_key: podcastClipScopeKey,
           evidence_key: evidenceKey,
           kind: "manual_clip",
           observed_at: new Date().toISOString(),
@@ -979,7 +970,7 @@ export default function UnifiedPlayerView() {
     audioState.currentTime,
     manualClipEvidenceBySegment,
     podcastClipAvailable,
-    podcastClipSessionKey,
+    podcastClipScopeKey,
     podcastClipPlanController.actions,
     podcastReviewEpisodeId,
     sourceType,

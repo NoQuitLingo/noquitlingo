@@ -50,7 +50,7 @@ function result(): PodcastClipPlanConfirmResponse {
     plan: {
       id: 1,
       episode_id: 7,
-      session_key: "podcast-session:5",
+      session_key: "podcast-episode:7",
       batch_number: 1,
       revision: 1,
       status: "confirmed",
