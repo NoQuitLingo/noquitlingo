@@ -54,6 +54,7 @@ import {
 } from "../../../src/utils/analyticsTracker";
 import {
   ArrowLeft,
+  ArrowRight,
   Bookmark,
   ChevronLeft,
   CircleAlert,
@@ -144,6 +145,33 @@ import {
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
+
+const playerRouteStyles = StyleSheet.create({
+  studyBasketClipBadge: {
+    backgroundColor: colorTokens.action.primaryBg,
+    position: "absolute",
+    right: -6,
+    top: -6,
+  },
+  studyBasketHeader: {
+    backgroundColor: colorTokens.surface.card,
+  },
+  studyBasketHeaderButton: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderWidth: 1,
+  },
+  studyBasketHeaderButtonActive: {
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
+  },
+  studyBasketScroll: {
+    backgroundColor: colorTokens.surface.card,
+  },
+  studyBasketSurface: {
+    backgroundColor: colorTokens.surface.card,
+  },
+});
 
 function InteractiveSegmentText({
   segment,
@@ -377,6 +405,7 @@ export default function UnifiedPlayerRoute() {
   const audiobookSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.audiobookSubtitleOffsetSeconds,
   );
+  const podcastSpeed = useSettingsStore((state) => state.podcastSpeed);
   const unclearMarkAutoReplayCount = useSettingsStore(
     (state) => state.unclearMarkAutoReplayCount,
   );
@@ -386,6 +415,7 @@ export default function UnifiedPlayerRoute() {
   const revealContextOnFinalReplay = useSettingsStore(
     (state) => state.unclearMarkRevealContextOnFinalReplay,
   );
+  const setPodcastSpeed = useSettingsStore((state) => state.setPodcastSpeed);
   const setUnclearMarkAutoReplayCount = useSettingsStore(
     (state) => state.setUnclearMarkAutoReplayCount,
   );
@@ -623,6 +653,7 @@ export default function UnifiedPlayerRoute() {
     pauseAudio,
     resumeAudio,
     seekAudio,
+    setAudioPlaybackRate,
     toggleAudioPlay,
   } = useInlineExpoAudioPlayer({
     sourceType: normalizedSourceType,
@@ -631,6 +662,11 @@ export default function UnifiedPlayerRoute() {
     fallbackDurationSeconds: transcriptDurationSeconds,
     onResetReplay: resetReplay,
   });
+  useEffect(() => {
+    if (normalizedSourceType !== "podcast" || !isAudioReady) return;
+    setAudioPlaybackRate(podcastSpeed);
+  }, [isAudioReady, normalizedSourceType, podcastSpeed, setAudioPlaybackRate]);
+
   const { recordPodcastInteraction, sessionKey: podcastTrackingSessionKey } =
     usePodcastIntensiveSessionTracking({
       sourceType: normalizedSourceType,
@@ -3123,21 +3159,24 @@ export default function UnifiedPlayerRoute() {
         visible={showStudyBasketDrawer}
         onDismiss={() => setShowStudyBasketDrawer(false)}
         snapPoints={["65%", "100%"]}
+        backgroundColor={colorTokens.surface.card}
         backdropTestID="study-basket-backdrop"
         testID="study-basket-sheet"
       >
         <View
-          className="flex-1 bg-surface-canvas overflow-hidden"
-          style={{ backgroundColor: colorTokens.surface.canvas }}
+          className="flex-1 bg-surface-card overflow-hidden"
+          style={playerRouteStyles.studyBasketSurface}
         >
           <View
             className="flex-row items-center justify-between px-3 py-3 border-b border-border-default"
-            style={nativeWindFallbacks.borderBottomDefault}
+            style={[
+              nativeWindFallbacks.borderBottomDefault,
+              playerRouteStyles.studyBasketHeader,
+            ]}
           >
             <View className="flex-1 pr-3">
-              <Text className="text-text-primary font-bold">Study Basket</Text>
-              <Text className="text-text-muted text-xs" numberOfLines={1}>
-                Lookups, saved lines, and unclear marks
+              <Text className="text-text-muted text-xs uppercase tracking-widest font-mono">
+                Study Basket
               </Text>
             </View>
             <View className="flex-row items-center gap-1">
@@ -3145,14 +3184,29 @@ export default function UnifiedPlayerRoute() {
                 <TouchableOpacity
                   accessibilityLabel="Open Clip Plan"
                   accessibilityRole="button"
+                  accessibilityState={{ selected: podcastClipPlanVisible }}
                   onPress={openPodcastClipPlan}
-                  className="relative h-9 w-9 rounded-full items-center justify-center"
+                  className="relative h-7 w-7 rounded border border-border-default bg-surface-card items-center justify-center"
+                  style={[
+                    playerRouteStyles.studyBasketHeaderButton,
+                    podcastClipPlanVisible
+                      ? playerRouteStyles.studyBasketHeaderButtonActive
+                      : null,
+                  ]}
                 >
-                  <Scissors size={16} color={colorTokens.text.secondary} />
+                  <Scissors
+                    size={14}
+                    color={
+                      podcastClipPlanVisible
+                        ? colorTokens.action.primaryBg
+                        : colorTokens.text.muted
+                    }
+                  />
                   {manualClipEvidenceBySegment.size > 0 ? (
                     <View
                       pointerEvents="none"
-                      className="absolute right-0 top-0 min-w-4 h-4 rounded-full bg-action-primary-bg items-center justify-center px-1"
+                      className="min-w-4 h-4 rounded-full items-center justify-center px-1"
+                      style={playerRouteStyles.studyBasketClipBadge}
                     >
                       <Text className="text-[9px] font-bold text-text-inverse">
                         {manualClipEvidenceBySegment.size}
@@ -3162,18 +3216,19 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
-                accessibilityLabel="Close study basket"
+                accessibilityLabel="Collapse study basket"
                 accessibilityRole="button"
                 onPress={() => setShowStudyBasketDrawer(false)}
-                className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
-                style={nativeWindFallbacks.borderDefault}
+                className="h-7 w-7 rounded border border-border-default bg-surface-card items-center justify-center"
+                style={playerRouteStyles.studyBasketHeaderButton}
               >
-                <ArrowLeft size={16} color={colorTokens.text.secondary} />
+                <ArrowRight size={14} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
           </View>
 
           <ScrollView
+            style={playerRouteStyles.studyBasketScroll}
             contentContainerStyle={{
               paddingHorizontal: 12,
               paddingTop: 12,
@@ -3181,6 +3236,7 @@ export default function UnifiedPlayerRoute() {
             }}
           >
             <StudyBasketDrawerContent
+              transcriptVisibility={transcriptVisibility}
               lookupItems={lookupItems}
               bookmarkedSentences={bookmarkedSentences}
               unclearMarks={unclearMarks}
@@ -3214,7 +3270,7 @@ export default function UnifiedPlayerRoute() {
                   prev.filter((entry) => entry.id !== id),
                 )
               }
-              onPlayUnclearMark={(mark) => {
+              onPlayUnclearMark={(mark, playbackRate = 1) => {
                 const target = findSegmentForMark(mark);
                 if (!target) {
                   showNativeNotice({
@@ -3223,6 +3279,17 @@ export default function UnifiedPlayerRoute() {
                   });
                   return;
                 }
+                setAudioPlaybackRate(playbackRate);
+                if (normalizedSourceType === "podcast") {
+                  setPodcastSpeed(playbackRate);
+                }
+                setUnclearMarks((previous) =>
+                  previous.map((entry) =>
+                    entry.id === mark.id
+                      ? { ...entry, jumpCount: (entry.jumpCount ?? 0) + 1 }
+                      : entry,
+                  ),
+                );
                 void startSegmentReplay(
                   target,
                   target.id,

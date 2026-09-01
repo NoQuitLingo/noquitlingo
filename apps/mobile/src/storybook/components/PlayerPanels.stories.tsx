@@ -58,6 +58,9 @@ const unclearMarks: UnclearMark[] = [
     id: "unclear-1",
     text: "The speaker reduces the vowel before the stressed word.",
     markTime: 64,
+    sentenceIndex: 6,
+    markCount: 2,
+    jumpCount: 3,
   },
 ];
 
@@ -77,6 +80,7 @@ export const StudyBasketDrawerStates = {
           Populated drawer
         </Text>
         <StudyBasketDrawerContent
+          transcriptVisibility="mask"
           lookupItems={lookups}
           bookmarkedSentences={saved}
           unclearMarks={unclearMarks}
