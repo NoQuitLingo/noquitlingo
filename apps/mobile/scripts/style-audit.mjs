@@ -55,7 +55,7 @@ const STRICT_NO_ALPHA = [
   /src\/components\/podcast\/PodcastDetailView\.tsx$/,
 ];
 
-const HIGH_RISK_ALPHA_WARNING = [
+const HIGH_RISK_ALPHA = [
   /app\/audiobook\/.*\.tsx$/,
   /app\/player\/.*\.tsx$/,
   /app\/reading\/.*\.tsx$/,
@@ -103,8 +103,8 @@ function isStrictNoAlpha(relPath) {
   return STRICT_NO_ALPHA.some((re) => re.test(relPath));
 }
 
-function isHighRiskAlphaWarning(relPath) {
-  return HIGH_RISK_ALPHA_WARNING.some((re) => re.test(relPath));
+function isHighRiskAlpha(relPath) {
+  return HIGH_RISK_ALPHA.some((re) => re.test(relPath));
 }
 
 function isTestFile(relPath) {
@@ -116,16 +116,21 @@ function isApprovedGeneratedTokenConsumer(relPath) {
 }
 
 function isApprovedDirectTokenConsumer(relPath) {
-  return isTestFile(relPath) || APPROVED_DIRECT_TOKEN_CONSUMERS.some((re) => re.test(relPath));
+  return (
+    isTestFile(relPath) ||
+    APPROVED_DIRECT_TOKEN_CONSUMERS.some((re) => re.test(relPath))
+  );
 }
 
 function top(items, n = 10) {
   return [...items].sort((a, b) => b.count - a.count).slice(0, n);
 }
 
-export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {}) {
+export function auditStyles({
+  root = process.cwd(),
+  scanDirs = SCAN_DIRS,
+} = {}) {
   const files = [];
-  const allowlist = readMigrationAllowlist(root);
   for (const rel of scanDirs) {
     const abs = path.join(root, rel);
     if (fs.existsSync(abs)) {
@@ -136,8 +141,8 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
   const borderAlphaReport = [];
   const bgAlphaReport = [];
   const hardColorReport = [];
+  const testHardColorReport = [];
   const namedPaletteColorReport = [];
-  const warnings = [];
   const errors = [];
 
   for (const absPath of files) {
@@ -148,9 +153,18 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     const bgAlphaCount = countMatches(text, BG_ALPHA_CLASS_RE);
     const alphaCount = countMatches(text, ALPHA_CLASS_RE);
     const hardColorCount = countMatches(text, HARD_COLOR_RE);
-    const generatedTokenImportCount = countMatches(text, GENERATED_TOKEN_IMPORT_RE);
-    const directPrimitiveTokenCount = countMatches(text, DIRECT_PRIMITIVE_TOKEN_RE);
-    const directEngineeringTokenCount = countMatches(text, DIRECT_ENGINEERING_TOKEN_RE);
+    const generatedTokenImportCount = countMatches(
+      text,
+      GENERATED_TOKEN_IMPORT_RE,
+    );
+    const directPrimitiveTokenCount = countMatches(
+      text,
+      DIRECT_PRIMITIVE_TOKEN_RE,
+    );
+    const directEngineeringTokenCount = countMatches(
+      text,
+      DIRECT_ENGINEERING_TOKEN_RE,
+    );
     const namedPaletteColorCount = isTestFile(relPath)
       ? 0
       : countMatches(text, NAMED_PALETTE_COLOR_CLASS_RE);
@@ -162,7 +176,10 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
       bgAlphaReport.push({ file: relPath, count: bgAlphaCount });
     }
     if (hardColorCount > 0) {
-      hardColorReport.push({ file: relPath, count: hardColorCount });
+      const report = isTestFile(relPath)
+        ? testHardColorReport
+        : hardColorReport;
+      report.push({ file: relPath, count: hardColorCount });
     }
     if (namedPaletteColorCount > 0) {
       namedPaletteColorReport.push({
@@ -171,19 +188,28 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
       });
     }
 
-    if (generatedTokenImportCount > 0 && !isApprovedGeneratedTokenConsumer(relPath)) {
+    if (
+      generatedTokenImportCount > 0 &&
+      !isApprovedGeneratedTokenConsumer(relPath)
+    ) {
       errors.push(
         `${relPath}: found ${generatedTokenImportCount} direct generated token import(s); use approved style wrappers instead`,
       );
     }
 
-    if (directPrimitiveTokenCount > 0 && !isApprovedDirectTokenConsumer(relPath)) {
+    if (
+      directPrimitiveTokenCount > 0 &&
+      !isApprovedDirectTokenConsumer(relPath)
+    ) {
       errors.push(
         `${relPath}: found ${directPrimitiveTokenCount} direct primitive token reference(s); product UI must use semantic/component tokens`,
       );
     }
 
-    if (directEngineeringTokenCount > 0 && !isApprovedDirectTokenConsumer(relPath)) {
+    if (
+      directEngineeringTokenCount > 0 &&
+      !isApprovedDirectTokenConsumer(relPath)
+    ) {
       errors.push(
         `${relPath}: found ${directEngineeringTokenCount} direct engineering token reference(s); use approved wrappers instead`,
       );
@@ -201,33 +227,16 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
       );
     }
 
-    if (alphaCount > 0 && isHighRiskAlphaWarning(relPath)) {
-      if (isAllowlisted(allowlist, relPath, "alpha-utility")) {
-        warnings.push(
-          `${relPath}: found ${alphaCount} allowlisted bg/border alpha utility classes in high-risk surface`,
-        );
-      } else {
-        errors.push(
-          `${relPath}: found ${alphaCount} bg/border alpha utility classes in high-risk surface; add nativeWindFallbacks or allowlist existing debt`,
-        );
-      }
+    if (alphaCount > 0 && isHighRiskAlpha(relPath)) {
+      errors.push(
+        `${relPath}: found ${alphaCount} bg/border alpha utility classes in high-risk surface; use an explicit RN StyleSheet or nativeWindFallbacks`,
+      );
     }
 
-    if (hardColorCount > 0) {
-      const allowedCount = getAllowlistedCount(
-        allowlist,
-        relPath,
-        "hardcoded-color",
+    if (hardColorCount > 0 && !isTestFile(relPath)) {
+      errors.push(
+        `${relPath}: found ${hardColorCount} hardcoded color literal(s); use generated semantic/component ui-tokens or approved style wrappers`,
       );
-      if (allowedCount === null) {
-        errors.push(
-          `${relPath}: found ${hardColorCount} hardcoded color literal(s); use generated ui-tokens or add time-boxed migration allowlist`,
-        );
-      } else if (hardColorCount > allowedCount) {
-        errors.push(
-          `${relPath}: found ${hardColorCount} hardcoded color literal(s), allowlist permits ${allowedCount}; migrate new literals to generated ui-tokens`,
-        );
-      }
     }
 
     if (namedPaletteColorCount > 0) {
@@ -242,47 +251,10 @@ export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {})
     borderAlphaReport,
     bgAlphaReport,
     hardColorReport,
+    testHardColorReport,
     namedPaletteColorReport,
-    warnings,
     errors,
   };
-}
-
-function readMigrationAllowlist(root) {
-  const candidates = [
-    path.join(root, "token-migration-allowlist.json"),
-    path.resolve(root, "../../packages/ui-tokens/token-migration-allowlist.json"),
-  ];
-  const allowlistPath = candidates.find((candidate) => fs.existsSync(candidate));
-  if (!allowlistPath) return { entries: [] };
-  return JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
-}
-
-function isAllowlisted(allowlist, relPath, pattern) {
-  return (allowlist.entries ?? []).some(
-    (entry) =>
-      entry.pattern === pattern && pathMatches(entry.path, relPath),
-  );
-}
-
-function getAllowlistedCount(allowlist, relPath, pattern) {
-  const entry = (allowlist.entries ?? []).find(
-    (candidate) =>
-      candidate.pattern === pattern && pathMatches(candidate.path, relPath),
-  );
-  if (!entry || !Number.isInteger(entry.allowedCount)) return null;
-  return entry.allowedCount;
-}
-
-function pathMatches(pattern, relPath) {
-  if (pattern === relPath) return true;
-  const regex = new RegExp(
-    `^${pattern
-      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-      .replace(/\\\*\\\*/g, ".*")
-      .replace(/\\\*/g, "[^/]*")}$`,
-  );
-  return regex.test(relPath);
 }
 
 function runCli() {
@@ -299,7 +271,10 @@ function runCli() {
     `[style-audit] files with bg alpha classes: ${result.bgAlphaReport.length}`,
   );
   console.log(
-    `[style-audit] files with hardcoded color literals: ${result.hardColorReport.length}`,
+    `[style-audit] production files with hardcoded color literals: ${result.hardColorReport.length}`,
+  );
+  console.log(
+    `[style-audit] test files with literal color expectations: ${result.testHardColorReport.length}`,
   );
   console.log(
     `[style-audit] files with named palette color utilities: ${result.namedPaletteColorReport.length}`,
@@ -315,8 +290,16 @@ function runCli() {
 
   const topHardColors = top(result.hardColorReport, 8);
   if (topHardColors.length > 0) {
-    console.log("[style-audit] top hardcoded color hotspots:");
+    console.log("[style-audit] top production hardcoded color hotspots:");
     for (const item of topHardColors) {
+      console.log(`  - ${item.file} (${item.count})`);
+    }
+  }
+
+  const topTestHardColors = top(result.testHardColorReport, 8);
+  if (topTestHardColors.length > 0) {
+    console.log("[style-audit] test-only literal color expectations:");
+    for (const item of topTestHardColors) {
       console.log(`  - ${item.file} (${item.count})`);
     }
   }
@@ -326,13 +309,6 @@ function runCli() {
     console.log("[style-audit] top named palette color hotspots:");
     for (const item of topNamedPaletteColors) {
       console.log(`  - ${item.file} (${item.count})`);
-    }
-  }
-
-  if (result.warnings.length > 0) {
-    console.warn("[style-audit] warnings:");
-    for (const warning of result.warnings) {
-      console.warn(`  - ${warning}`);
     }
   }
 

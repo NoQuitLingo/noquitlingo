@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
-import { StudyBasketDrawerContent } from "./UnifiedPlayerPanels";
+import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
+import { colorTokens } from "../../styles/tokens";
+import {
+  StudyBasketDrawerContent,
+  StudyBasketPanel,
+} from "./UnifiedPlayerPanels";
 
 jest.mock("lucide-react-native", () => ({
   Bookmark: () => null,
@@ -77,5 +83,70 @@ describe("StudyBasketDrawerContent", () => {
 
       expect(screen.getByText(section.content)).toBeTruthy();
     }
+  });
+
+  it("keeps basket action colors in explicit React Native styles", () => {
+    const props = {
+      studyBasket: [
+        {
+          id: "basket-1",
+          text: "Listeners infer meaning from context.",
+          startTime: 4,
+          endTime: 8,
+          segmentIndex: 1,
+        },
+      ],
+      bookmarkedSentencesCount: 1,
+      activeWordbookSet: new Set(["context"]),
+      addToReviewPending: false,
+      addCollectedToReviewPending: false,
+      onAddSelectionToBasket: jest.fn(),
+      onToggleSelectedBookmark: jest.fn(),
+      onAddCollectedToReview: jest.fn(),
+      onAddItemToReview: jest.fn(),
+      onFocusItem: jest.fn(),
+      onClearStudyBasket: jest.fn(),
+      onRemoveStudyBasketItem: jest.fn(),
+    };
+    const { rerender } = render(
+      <StudyBasketPanel {...props} selectedSegmentBookmarked />,
+    );
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("player-add-selection").props.style,
+      ),
+    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.primarySoft));
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("player-add-item-to-review-basket-1").props.style,
+      ),
+    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.infoSoft));
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("player-focus-item-basket-1").props.style,
+      ),
+    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.primarySoft));
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("player-add-all-to-review").props.style,
+      ),
+    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.infoSoft));
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("player-toggle-bookmark").props.style,
+      ),
+    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.infoSoft));
+
+    rerender(<StudyBasketPanel {...props} selectedSegmentBookmarked={false} />);
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("player-toggle-bookmark").props.style,
+      ),
+    ).toMatchObject({
+      backgroundColor: colorTokens.surface.raised,
+      borderColor: colorTokens.border.default,
+    });
   });
 });

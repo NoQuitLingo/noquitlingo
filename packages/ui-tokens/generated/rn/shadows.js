@@ -49,6 +49,16 @@ export const shadowTokens = {
       height: 18
     },
     elevation: 4
+  },
+  mediaOverlay: {
+    shadowColor: "#000000",
+    shadowOpacity: 0.24,
+    shadowRadius: 24,
+    shadowOffset: {
+      width: 0,
+      height: 12
+    },
+    elevation: 3
   }
 };
 export default shadowTokens;

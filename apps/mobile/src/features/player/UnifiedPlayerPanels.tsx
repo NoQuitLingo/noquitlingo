@@ -52,6 +52,12 @@ const transcriptRowStyles = StyleSheet.create({
   },
 });
 
+const playerControlStyles = StyleSheet.create({
+  raised: {
+    backgroundColor: colorTokens.surface.raised,
+  },
+});
+
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
     return "0:00";
@@ -318,10 +324,11 @@ function CollectedSentenceCard({
       </Text>
       <View className="flex-row flex-wrap gap-2">
         <TouchableOpacity
-          className="px-2.5 py-1.5 rounded bg-action-info-bg/10 border border-action-info-bg/30"
+          className="px-2.5 py-1.5 rounded border"
           style={nativeWindFallbacks.infoSoft}
           disabled={addToReviewPending}
           onPress={onAddToReview}
+          testID={`player-add-item-to-review-${item.id}`}
         >
           <Text className="text-action-info-bg text-[10px] font-bold uppercase">
             Add to Review
@@ -329,9 +336,10 @@ function CollectedSentenceCard({
         </TouchableOpacity>
         {onFocus ? (
           <TouchableOpacity
-            className="px-2.5 py-1.5 rounded bg-action-primary-bg/10 border border-action-primary-bg/30"
+            className="px-2.5 py-1.5 rounded border"
             style={nativeWindFallbacks.primarySoft}
             onPress={onFocus}
+            testID={`player-focus-item-${item.id}`}
           >
             <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
               Focus
@@ -397,9 +405,10 @@ export function StudyBasketPanel({
       </View>
       <View className="flex-row flex-wrap gap-2 mb-3">
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/30"
+          className="px-3 py-2 rounded-lg border"
           style={nativeWindFallbacks.primarySoft}
           onPress={onAddSelectionToBasket}
+          testID="player-add-selection"
         >
           <View className="flex-row items-center">
             <Plus size={12} color={colorTokens.text.primary} />
@@ -409,17 +418,14 @@ export function StudyBasketPanel({
           </View>
         </TouchableOpacity>
         <TouchableOpacity
-          className={`px-3 py-2 rounded-lg border ${
-            selectedSegmentBookmarked
-              ? "bg-action-info-bg/10 border-action-info-bg/30"
-              : "bg-surface-raised border-border-default"
-          }`}
+          className="px-3 py-2 rounded-lg border bg-surface-raised border-border-default"
           style={
             selectedSegmentBookmarked
               ? nativeWindFallbacks.infoSoft
-              : nativeWindFallbacks.borderDefault
+              : [playerControlStyles.raised, nativeWindFallbacks.borderDefault]
           }
           onPress={onToggleSelectedBookmark}
+          testID="player-toggle-bookmark"
         >
           <View className="flex-row items-center">
             <Bookmark
@@ -443,10 +449,11 @@ export function StudyBasketPanel({
         </TouchableOpacity>
         {studyBasket.length > 0 || bookmarkedSentencesCount > 0 ? (
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-action-info-bg/10 border border-action-info-bg/30"
+            className="px-3 py-2 rounded-lg border"
             style={nativeWindFallbacks.infoSoft}
             disabled={addCollectedToReviewPending}
             onPress={onAddCollectedToReview}
+            testID="player-add-all-to-review"
           >
             <Text className="text-action-info-bg text-xs font-bold uppercase">
               Add All To Review

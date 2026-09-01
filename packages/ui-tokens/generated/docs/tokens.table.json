@@ -6100,6 +6100,31 @@
     "source": "tokens/primitive/color.json"
   },
   {
+    "name": "color-neutral-1000",
+    "path": "color.neutral.1000",
+    "tokenPath": "color.neutral.1000",
+    "layer": "primitive",
+    "type": "color",
+    "canonicalValue": "#050505",
+    "value": "#050505",
+    "resolvedValue": "#050505",
+    "webValue": "#050505",
+    "rnValue": "#050505",
+    "webCssVar": "--color-neutral-1000",
+    "webRgbVar": "--color-neutral-1000-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/primitive/color.json"
+  },
+  {
     "name": "color-brand-primary-50",
     "path": "color.brand.primary.50",
     "tokenPath": "color.brand.primary.50",
@@ -10325,6 +10350,71 @@
     "source": "tokens/primitive/effect.json"
   },
   {
+    "name": "effect-shadow-mediaOverlay",
+    "path": "effect.shadow.mediaOverlay",
+    "tokenPath": "effect.shadow.mediaOverlay",
+    "layer": "primitive",
+    "type": "shadow",
+    "canonicalValue": {
+      "color": "{color.core.black}",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "value": {
+      "color": "{color.core.black}",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "resolvedValue": {
+      "color": "#000000",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "webValue": {
+      "color": "#000000",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "rnValue": {
+      "color": "#000000",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "webCssVar": "--effect-shadow-mediaOverlay",
+    "webRgbVar": null,
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn/shadows"
+    ],
+    "status": "active",
+    "source": "tokens/primitive/effect.json"
+  },
+  {
     "name": "effect-background-image-grid",
     "path": "effect.background.image.grid",
     "tokenPath": "effect.background.image.grid",
@@ -10868,6 +10958,31 @@
     "rnValue": "#111827",
     "webCssVar": "--color-surface-inverse",
     "webRgbVar": "--color-surface-inverse-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
+    "name": "color-surface-mediaCanvas",
+    "path": "color.surface.mediaCanvas",
+    "tokenPath": "color.surface.mediaCanvas",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.neutral.1000}",
+    "value": "{color.neutral.1000}",
+    "resolvedValue": "#050505",
+    "webValue": "#050505",
+    "rnValue": "#050505",
+    "webCssVar": "--color-surface-mediaCanvas",
+    "webRgbVar": "--color-surface-mediaCanvas-rgb",
     "description": "",
     "extensions": {},
     "generatedOutputs": [
@@ -14887,6 +15002,55 @@
       "elevation": 4
     },
     "webCssVar": "--shadow-float",
+    "webRgbVar": null,
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn/shadows"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/effect.json"
+  },
+  {
+    "name": "shadow-mediaOverlay",
+    "path": "shadow.mediaOverlay",
+    "tokenPath": "shadow.mediaOverlay",
+    "layer": "semantic",
+    "type": "shadow",
+    "canonicalValue": "{effect.shadow.mediaOverlay}",
+    "value": "{effect.shadow.mediaOverlay}",
+    "resolvedValue": {
+      "color": "#000000",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "webValue": {
+      "color": "#000000",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "rnValue": {
+      "color": "#000000",
+      "x": "0px",
+      "y": "12px",
+      "blur": "24px",
+      "spread": "0px",
+      "opacity": 0.24,
+      "elevation": 3
+    },
+    "webCssVar": "--shadow-mediaOverlay",
     "webRgbVar": null,
     "description": "",
     "extensions": {},

@@ -209,6 +209,7 @@
   --color-neutral-800: #303741;
   --color-neutral-900: #1b1f24;
   --color-neutral-950: #111827;
+  --color-neutral-1000: #050505;
   --color-brand-primary-50: #f7f7f8;
   --color-brand-primary-100: #efeff1;
   --color-brand-primary-200: #dedee2;
@@ -370,6 +371,7 @@
   --effect-shadow-glow: 0px 0px 36px 0px rgba(28, 28, 30, 0.08);
   --effect-shadow-card: 0px 12px 36px 0px rgba(28, 28, 30, 0.12);
   --effect-shadow-float: 0px 18px 48px 0px rgba(28, 28, 30, 0.16);
+  --effect-shadow-mediaOverlay: 0px 12px 24px 0px rgba(0, 0, 0, 0.24);
   --effect-background-image-grid: linear-gradient(rgba(28, 28, 30, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(28, 28, 30, 0.03) 1px, transparent 1px);
   --effect-background-size-grid: 60px 60px;
   --duration-fast: 40ms;
@@ -388,6 +390,7 @@
   --color-surface-glass: rgba(255, 255, 255, 0.8);
   --color-surface-glassHover: #ffffff;
   --color-surface-inverse: #111827;
+  --color-surface-mediaCanvas: #050505;
   --color-surface-gradient-start: #f9fafb;
   --color-surface-gradient-end: #eef1f5;
   --color-text-primary: #1b1f24;
@@ -544,6 +547,7 @@
   --shadow-glow: 0px 0px 36px 0px rgba(28, 28, 30, 0.08);
   --shadow-card: 0px 12px 36px 0px rgba(28, 28, 30, 0.12);
   --shadow-float: 0px 18px 48px 0px rgba(28, 28, 30, 0.16);
+  --shadow-mediaOverlay: 0px 12px 24px 0px rgba(0, 0, 0, 0.24);
   --background-image-grid: linear-gradient(rgba(28, 28, 30, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(28, 28, 30, 0.03) 1px, transparent 1px);
   --background-size-grid: 60px 60px;
   --motion-duration-standard: 220ms;
