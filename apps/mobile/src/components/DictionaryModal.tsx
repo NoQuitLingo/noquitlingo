@@ -25,8 +25,9 @@ import {
   Volume2,
   X,
   Bookmark,
+  FileText,
+  Image as ImageIcon,
   Loader2,
-  Sparkles,
   BookOpen,
   Languages,
   Mic,
@@ -199,7 +200,7 @@ export const getSourceIcon = (sourceType: string) => {
   if (normalizedSourceType.includes("epub")) return BookOpen;
   if (normalizedSourceType.includes("podcast")) return Mic;
   if (normalizedSourceType.includes("browser_extension")) return Puzzle;
-  return Sparkles;
+  return FileText;
 };
 
 function VocabularyContextCard({
@@ -503,7 +504,7 @@ export const DictionaryExplanationSection = memo(
             style={nativeWindFallbacks.primaryTopBorder20}
           >
             <View className="flex-row items-center gap-2 mb-2">
-              <Sparkles size={12} color={colorTokens.status.warning} />
+              <ImageIcon size={12} color={colorTokens.status.warning} />
               <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
                 AI Visualization
               </Text>
@@ -538,7 +539,7 @@ export const DictionaryExplanationSection = memo(
                 className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Sparkles size={12} color={colorTokens.status.warning} />
+                <ImageIcon size={12} color={colorTokens.status.warning} />
                 <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
                   Generate Visualization
                 </Text>

@@ -5,14 +5,7 @@ import type {
   LibraryCollectionAIPreviewResponse,
 } from "../../api/libraryCollectionAI";
 import { pendingItemIdsFromPreview } from "@lumoralingo/shared";
-import {
-  Check,
-  ChevronDown,
-  Info,
-  Loader2,
-  Settings,
-  WandSparkles,
-} from "lucide-react";
+import { Bot, Check, ChevronDown, Info, Loader2, Settings } from "lucide-react";
 
 import { Dialog, DialogButton } from "../../components/ui";
 
@@ -469,8 +462,8 @@ export function LibraryCollectionOrganizerSurface({
         className="inline-flex items-center justify-center p-1.5 text-text-secondary transition-colors hover:text-action-primary-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25 disabled:cursor-not-allowed disabled:opacity-55"
       >
         <span className="relative inline-flex h-4 w-4" aria-hidden="true">
-          <WandSparkles className="absolute inset-0 h-4 w-4" />
-          <WandSparkles className="animate-ai-icon-sheen absolute inset-0 h-4 w-4 brightness-200" />
+          <Bot className="absolute inset-0 h-4 w-4" />
+          <Bot className="animate-ai-icon-sheen absolute inset-0 h-4 w-4 brightness-200" />
         </span>
       </button>
 

@@ -34,7 +34,7 @@ describe("ContextualLookupConversation", () => {
       },
     };
 
-    const { container } = render(
+    const { container, unmount } = render(
       <ToastProvider>
         <ContextualLookupConversation conversation={conversation} />
       </ToastProvider>,
@@ -44,5 +44,9 @@ describe("ContextualLookupConversation", () => {
     expect(container.querySelectorAll(".streaming-word-reveal")).toHaveLength(
       1,
     );
+
+    // A streaming answer intentionally keeps scheduling reveal ticks. Unmount it
+    // before jsdom teardown so the pending tick cannot outlive this test.
+    unmount();
   });
 });

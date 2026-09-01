@@ -19,7 +19,6 @@ import {
   Play,
   RotateCcw,
   Scissors,
-  Sparkles,
 } from "lucide-react";
 
 import { Button } from "../ui";
@@ -249,7 +248,7 @@ export function PodcastClipPlan({
     >
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-action-primary-bg/10 text-action-primary-bg">
-          <Sparkles className="h-4 w-4" />
+          <ListMusic className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
           <h3

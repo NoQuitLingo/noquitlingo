@@ -109,10 +109,7 @@ vi.mock("@legendapp/list/react-native", async () => {
   const React = await import("react");
   const renderOptionalComponent = (
     component:
-      | React.ComponentType<unknown>
-      | React.ReactElement
-      | null
-      | undefined,
+      React.ComponentType<unknown> | React.ReactElement | null | undefined,
   ) => {
     if (!component) return null;
     return typeof component === "function"
@@ -230,6 +227,7 @@ vi.mock("lucide-react-native", () => {
     React.createElement("Icon", props);
   return {
     BookOpen: Icon,
+    Bot: Icon,
     Check: Icon,
     ChevronDown: Icon,
     ChevronLeft: Icon,
@@ -243,7 +241,6 @@ vi.mock("lucide-react-native", () => {
     Send: Icon,
     Settings: Icon,
     Target: Icon,
-    WandSparkles: Icon,
     X: Icon,
   };
 });

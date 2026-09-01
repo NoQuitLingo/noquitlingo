@@ -145,6 +145,19 @@ describe("style-audit", () => {
     expect(result.errors).toEqual([]);
   });
 
+  it("rejects decorative sparkle icons in favor of semantic icons", () => {
+    const root = createFixture({
+      "src/components/Action.tsx":
+        'import { Sparkles, WandSparkles } from "lucide-react-native";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/components/Action.tsx: found 2 prohibited sparkle icon reference(s); choose a semantic icon for the action or content",
+    );
+  });
+
   it("rejects direct generated token imports outside style wrappers", () => {
     const root = createFixture({
       "src/components/Card.tsx":

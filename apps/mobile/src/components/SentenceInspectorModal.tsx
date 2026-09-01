@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSentenceExplainer } from "@lumoralingo/shared";
-import { X, HelpCircle, ChevronRight, Sparkles } from "lucide-react-native";
+import { BookOpenText, ChevronRight, HelpCircle, X } from "lucide-react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens } from "../styles/tokens";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
@@ -18,9 +18,7 @@ import {
 } from "./sentenceInspectorConfig";
 
 type SentenceAssistanceTrigger =
-  | "inspector_opened"
-  | "stage_selected"
-  | "go_deeper";
+  "inspector_opened" | "stage_selected" | "go_deeper";
 
 interface SentenceInspectorModalProps {
   visible: boolean;
@@ -133,7 +131,7 @@ export const SentenceInspectorModalContent = ({
         {/* Content */}
         <View className="flex-1 p-4">
           <View className="flex-row items-center mb-4">
-            <Sparkles size={14} color={colorTokens.text.primary} />
+            <BookOpenText size={14} color={colorTokens.text.primary} />
             <Text className="text-action-primary-bg text-xs font-bold uppercase ml-2">
               {SENTENCE_INSPECTOR_STAGE_LABELS[currentStage]}
             </Text>

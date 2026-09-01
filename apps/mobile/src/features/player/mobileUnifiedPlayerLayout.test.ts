@@ -102,6 +102,44 @@ describe("mobile unified player layout", () => {
     expect(sheetSource).not.toContain("colorTokens.surface.canvas");
   });
 
+  it("matches the Web Clip Plan toggle and places the plan before basket items", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+    const sheetSource = source.match(
+      /<NativeBottomSheet\s+visible=\{showStudyBasketDrawer\}[\s\S]*?<\/NativeBottomSheet>/,
+    )?.[0];
+
+    expect(source).toContain(
+      "setClipPlanOpenContentKey(nextOpen ? key : null)",
+    );
+    expect(source).toContain("if (nextOpen) void loadPodcastClipPlan()");
+    expect(sheetSource).toContain("onPress={togglePodcastClipPlan}");
+    expect(sheetSource?.indexOf("<PodcastClipPlanCardView")).toBeLessThan(
+      sheetSource?.indexOf("<StudyBasketDrawerContent") ?? -1,
+    );
+  });
+
+  it("keeps Study Basket closed on entry and clears transient panels on blur", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+
+    expect(source).toContain("useFocusEffect(");
+    expect(source.match(/setShowStudyBasketDrawer\(true\)/g)).toHaveLength(1);
+    expect(source).not.toContain("podcastClipPlanReady");
+    expect(source).not.toContain("openPodcastClipPlan");
+    expect(source).not.toContain("clipPlanPresentedContentKeyRef");
+  });
+
   it("treats replay count as total plays instead of extra repeats", () => {
     expect(getMobileReplayTotalPlays(2)).toBe(2);
     expect(getMobileReplayTotalPlays(5)).toBe(5);

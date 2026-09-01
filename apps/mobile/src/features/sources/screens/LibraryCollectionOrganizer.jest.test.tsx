@@ -61,13 +61,13 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
 });
 
 jest.mock("lucide-react-native", () => ({
+  Bot: () => null,
   Check: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
   Info: () => null,
   Send: () => null,
   Settings: () => null,
-  WandSparkles: () => null,
   X: () => null,
 }));
 

@@ -4,8 +4,9 @@ import {
   Volume2,
   X,
   Bookmark,
+  FileText,
+  Image as ImageIcon,
   Loader2,
-  Sparkles,
   AlertTriangle,
   Check,
   BookOpen,
@@ -110,7 +111,7 @@ const getHistorySourceIcon = (sourceType: string) => {
   if (normalizedSourceType.includes("epub")) return BookOpen;
   if (normalizedSourceType.includes("podcast")) return Mic;
   if (normalizedSourceType.includes("browser_extension")) return Puzzle;
-  return Sparkles;
+  return FileText;
 };
 
 interface WordInspectorProps {
@@ -697,7 +698,7 @@ const WordInspector = ({
               {(isGeneratingImage || generatedImage || canGenerateImage) && (
                 <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
                   <div className="flex items-center gap-2 mb-2">
-                    <Sparkles className="w-3 h-3 text-status-warning-fg" />
+                    <ImageIcon className="w-3 h-3 text-status-warning-fg" />
                     <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
                       AI Visualization
                     </span>
@@ -723,7 +724,7 @@ const WordInspector = ({
                       onClick={onGenerateImage}
                       className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
                     >
-                      <Sparkles className="w-3 h-3" />
+                      <ImageIcon className="w-3 h-3" />
                       Generate Visualization
                     </button>
                   )}

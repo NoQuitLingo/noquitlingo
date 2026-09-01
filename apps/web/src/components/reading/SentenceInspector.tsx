@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { X, Loader2, Sparkles, ChevronRight, AlertCircle } from "lucide-react";
+import {
+  AlertCircle,
+  BookOpenText,
+  ChevronRight,
+  Loader2,
+  X,
+} from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
@@ -15,9 +21,7 @@ interface UnclearInfo {
 }
 
 type SentenceAssistanceTrigger =
-  | "inspector_opened"
-  | "stage_selected"
-  | "go_deeper";
+  "inspector_opened" | "stage_selected" | "go_deeper";
 
 interface SentenceInspectorProps {
   sentence: string | null;
@@ -307,7 +311,7 @@ const SentenceInspector = ({
         <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
           {/* Stage Label */}
           <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="w-4 h-4 text-action-primary-bg" />
+            <BookOpenText className="w-4 h-4 text-action-primary-bg" />
             <span className="text-xs text-action-primary-bg uppercase tracking-wider font-mono">
               {stageLabels[currentStage]}
             </span>

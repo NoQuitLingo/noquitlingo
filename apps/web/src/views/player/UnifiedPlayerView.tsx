@@ -428,7 +428,7 @@ export default function UnifiedPlayerView() {
     useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
       new Map(),
     );
-  const [clipPlanEligibleEpisodeId, setClipPlanEligibleEpisodeId] = useState<
+  const [clipPlanOpenEpisodeId, setClipPlanOpenEpisodeId] = useState<
     number | null
   >(null);
   const [podcastClipUploadProgress, setPodcastClipUploadProgress] =
@@ -452,7 +452,6 @@ export default function UnifiedPlayerView() {
   const lastSentenceNavAtRef = useRef(0);
   const focusReplayGuardUntilMsRef = useRef(0);
   const focusReplayPrevPlayingRef = useRef(false);
-  const clipPlanPresentedEpisodeIdRef = useRef<number | null>(null);
 
   const audiobookTrackIndex = useMemo(() => {
     if (sourceType !== "audiobook") return 0;
@@ -661,8 +660,7 @@ export default function UnifiedPlayerView() {
     setFocusReplayNotice(null);
     setRevealedUnclearKeys(new Set());
     setManualClipEvidenceBySegment(new Map());
-    setClipPlanEligibleEpisodeId(null);
-    clipPlanPresentedEpisodeIdRef.current = null;
+    setClipPlanOpenEpisodeId(null);
   }, [sourceType, contentId, cancelFocusReplayFlow]);
 
   useEffect(() => {
@@ -837,28 +835,15 @@ export default function UnifiedPlayerView() {
   useEffect(() => {
     setPodcastClipUploadProgress(null);
   }, [podcastReviewEpisodeId]);
-  const isPodcastCompletionState =
-    sourceType === "podcast" &&
-    audioState.duration > 0 &&
-    audioState.currentTime >= Math.max(audioState.duration - 1, 0);
   const podcastClipScopeKey = getPodcastClipPlanScopeKey(
     podcastReviewEpisodeId,
   );
   const podcastClipAvailable =
     podcastClipScopeKey != null &&
     (podcastAudioSource === "cache" || podcastAudioSource === "desktop-file");
-  useEffect(() => {
-    if (
-      isPodcastCompletionState &&
-      podcastReviewEpisodeId != null &&
-      podcastClipAvailable
-    ) {
-      setClipPlanEligibleEpisodeId(podcastReviewEpisodeId);
-    }
-  }, [isPodcastCompletionState, podcastClipAvailable, podcastReviewEpisodeId]);
   const podcastClipPlanEnabled =
     podcastReviewEpisodeId != null &&
-    clipPlanEligibleEpisodeId === podcastReviewEpisodeId;
+    clipPlanOpenEpisodeId === podcastReviewEpisodeId;
   const podcastClipPlanController = usePodcastClipPlan({
     episodeId: podcastReviewEpisodeId,
     audioDurationSeconds: audioState.duration,
@@ -900,21 +885,6 @@ export default function UnifiedPlayerView() {
     window.addEventListener("online", flush);
     return () => window.removeEventListener("online", flush);
   }, []);
-  useEffect(() => {
-    if (
-      !podcastClipPlanEnabled ||
-      podcastReviewEpisodeId == null ||
-      clipPlanPresentedEpisodeIdRef.current === podcastReviewEpisodeId
-    ) {
-      return;
-    }
-    clipPlanPresentedEpisodeIdRef.current = podcastReviewEpisodeId;
-    const desktopViewport =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(min-width: 1024px)").matches;
-    if (desktopViewport) setShowStudySidebarDesktop(true);
-    else setShowStudySidebarMobile(true);
-  }, [podcastClipPlanEnabled, podcastReviewEpisodeId]);
   useEffect(() => {
     if (
       sourceType !== "podcast" ||
@@ -2975,7 +2945,7 @@ export default function UnifiedPlayerView() {
                 }
                 onClick={() => {
                   const nextOpen = !podcastClipPlanEnabled;
-                  setClipPlanEligibleEpisodeId(
+                  setClipPlanOpenEpisodeId(
                     nextOpen ? podcastReviewEpisodeId : null,
                   );
                   if (nextOpen) void podcastClipPlanController.actions.load();

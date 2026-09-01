@@ -25,6 +25,7 @@ const DIRECT_PRIMITIVE_TOKEN_RE =
   /\bprimitiveColorTokens\b|--color-(?:core|neutral|brand|hue|alpha|palette)-/g;
 const DIRECT_ENGINEERING_TOKEN_RE =
   /\bengineering\.[A-Za-z0-9_.-]+|--engineering-[A-Za-z0-9_-]+/g;
+const PROHIBITED_DECORATIVE_ICON_RE = /\b(?:Sparkles|WandSparkles)\b/g;
 const TEST_FILE_RE = /\.(?:test|spec)\.[tj]sx?$/;
 
 const APPROVED_GENERATED_TOKEN_CONSUMERS = [
@@ -165,6 +166,10 @@ export function auditStyles({
       text,
       DIRECT_ENGINEERING_TOKEN_RE,
     );
+    const prohibitedDecorativeIconCount = countMatches(
+      text,
+      PROHIBITED_DECORATIVE_ICON_RE,
+    );
     const namedPaletteColorCount = isTestFile(relPath)
       ? 0
       : countMatches(text, NAMED_PALETTE_COLOR_CLASS_RE);
@@ -212,6 +217,12 @@ export function auditStyles({
     ) {
       errors.push(
         `${relPath}: found ${directEngineeringTokenCount} direct engineering token reference(s); use approved wrappers instead`,
+      );
+    }
+
+    if (prohibitedDecorativeIconCount > 0) {
+      errors.push(
+        `${relPath}: found ${prohibitedDecorativeIconCount} prohibited sparkle icon reference(s); choose a semantic icon for the action or content`,
       );
     }
 
