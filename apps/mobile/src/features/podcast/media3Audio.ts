@@ -304,7 +304,7 @@ export async function startMedia3Audio(
       error,
       "Failed to start Android Media3 playback.",
     );
-    console.error("[Media3Audio] Native start failed", {
+    console.info("[Media3Audio] Native start failed", {
       episodeId: options.queue?.[0]?.episodeId,
       message,
       queueLength: options.queue?.length ?? 0,
@@ -365,7 +365,7 @@ export async function startMedia3Audio(
           await nativeModule.updateCurrentMetadata(metadata),
         );
       } catch (error) {
-        console.warn("[Media3Audio] Native metadata update failed", {
+        console.info("[Media3Audio] Native metadata update failed", {
           episodeId: metadata.episodeId,
           message: errorMessage(error, "Unknown metadata update error."),
         });

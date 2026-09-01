@@ -56,6 +56,8 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
@@ -65,6 +67,7 @@ import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens, rgbaToken, shadowTokens } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import {
   appendComicAssetRetryParam,
   buildComicImageSource,
@@ -1405,7 +1408,11 @@ function VisualPageReaderScreen({
       await ttsSessionRef.current!.play(text);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
-      console.error("Failed to play comic OCR dictionary audio", e);
+      showNativeNotice({
+        message: "Pronunciation audio could not be played.",
+        tone: "warning",
+        dedupeKey: "comic-dictionary-audio-failed",
+      });
     }
   }, []);
 
@@ -1432,7 +1439,12 @@ function VisualPageReaderScreen({
         });
         closeInspector();
       } catch (error) {
-        console.error("Failed to mark comic OCR term as known", error);
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Word update failed",
+            message: "Failed to mark this word as known.",
+          }),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],

@@ -5,6 +5,7 @@ import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
 import type { NativeDialogRequest } from "../../components/ui/nativeDialog";
 import { SurfaceCard } from "../../components/ui";
 import { getPodcastTranscriptionFailureFeedback } from "../../features/podcast/podcastTranscriptionFeedback";
+import { getAudiobookTranscriptionFailureFeedback } from "../../features/transcription/transcriptionFailureFeedback";
 
 const meta = {
   title: "Components/Mobile/Native Dialog",
@@ -20,15 +21,19 @@ const makeRequest = (id: number, failure: unknown): NativeDialogRequest => ({
   role: "default",
 });
 
-function DialogReviewSurface({ request }: { request: NativeDialogRequest }) {
+function DialogReviewSurface({
+  request,
+  title = "Podcast transcription feedback",
+}: {
+  request: NativeDialogRequest;
+  title?: string;
+}) {
   const [visible, setVisible] = useState(true);
 
   return (
     <View className="min-h-[420px] justify-center gap-4">
       <SurfaceCard variant="subtle" className="gap-2">
-        <Text className="text-text-primary text-base font-bold">
-          Podcast transcription feedback
-        </Text>
+        <Text className="text-text-primary text-base font-bold">{title}</Text>
         <Text className="text-text-secondary text-sm leading-5">
           The platform-native alert is rendered over this review surface.
         </Text>
@@ -67,6 +72,28 @@ export const PodcastTranscriptionFailureDetail = {
         status: 400,
         message: "The uploaded file is not a supported audio format.",
       })}
+    />
+  ),
+};
+
+export const AudiobookTranscriptionUnavailable = {
+  render: () => (
+    <DialogReviewSurface
+      title="Audiobook transcription feedback"
+      request={{
+        id: 3,
+        kind: "alert",
+        ...getAudiobookTranscriptionFailureFeedback({
+          status: 503,
+          details: {
+            code: "transcription_runtime_unavailable",
+            message:
+              "Audiobook transcription is not configured on this server.",
+          },
+        }),
+        confirmLabel: "OK",
+        role: "default",
+      }}
     />
   ),
 };

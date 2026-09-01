@@ -74,6 +74,7 @@ import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
+import { getMobileActionFailureFeedback } from "../../../src/utils/mobileActionFailure";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
@@ -694,7 +695,7 @@ export default function UnifiedPlayerRoute() {
       })
       .catch((clipError: unknown) => {
         if (!cancelled) {
-          console.warn("Could not restore Podcast Clip markers:", clipError);
+          console.info("Could not restore Podcast Clip markers:", clipError);
         }
       });
     return () => {
@@ -1439,13 +1440,12 @@ export default function UnifiedPlayerRoute() {
       });
     },
     onError: (mutationError) => {
-      void showNativeAlert({
-        title: "Review update failed",
-        message:
-          mutationError instanceof Error
-            ? mutationError.message
-            : "Failed to add to review queue.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(mutationError, {
+          title: "Review update failed",
+          message: "Failed to add to review queue.",
+        }),
+      );
     },
   });
 
@@ -1497,13 +1497,12 @@ export default function UnifiedPlayerRoute() {
         });
         return;
       }
-      void showNativeAlert({
-        title: "Review update failed",
-        message:
-          mutationError instanceof Error
-            ? mutationError.message
-            : "Failed to add collected items to review.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(mutationError, {
+          title: "Review update failed",
+          message: "Failed to add collected items to review.",
+        }),
+      );
     },
   });
 
@@ -2051,7 +2050,7 @@ export default function UnifiedPlayerRoute() {
             else next.delete(segmentIndex);
             return next;
           });
-          console.warn("Could not update Podcast Clip:", clipError);
+          console.info("Could not update Podcast Clip:", clipError);
           showNativeNotice({
             message: "Could not mark Clip.",
             tone: "warning",
@@ -2312,7 +2311,12 @@ export default function UnifiedPlayerRoute() {
           Failed to load player
         </Text>
         <Text className="text-text-muted text-center">
-          {error instanceof Error ? error.message : "Please retry."}
+          {
+            getMobileActionFailureFeedback(error, {
+              title: "Player unavailable",
+              message: "The player could not be loaded. Please retry.",
+            }).message
+          }
         </Text>
       </SafeAreaView>
     );

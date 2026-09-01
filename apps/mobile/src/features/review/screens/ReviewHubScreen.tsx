@@ -40,6 +40,7 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
 import { flushPendingPodcastClipUploads } from "../../podcast/podcastClipUploadQueue";
@@ -285,7 +286,7 @@ export default function ReviewHubScreen() {
         throw failedResults[0]?.reason;
       }
       if (failedResults.length > 0) {
-        console.warn(
+        console.info(
           "Some mobile review queues could not be refreshed",
           failedResults[0]?.reason,
         );
@@ -329,8 +330,12 @@ export default function ReviewHubScreen() {
         };
       });
     } catch (err) {
-      console.error("Failed to load mobile review hub", err);
-      setError("Review queues could not be loaded.");
+      setError(
+        getMobileActionFailureFeedback(err, {
+          title: "Review unavailable",
+          message: "Review queues could not be loaded.",
+        }).message,
+      );
     } finally {
       if (!silent) setLoading(false);
     }

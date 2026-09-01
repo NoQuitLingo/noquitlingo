@@ -10,6 +10,7 @@ import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   filterCollocationsByLevel,
   useCollocationLoader,
@@ -205,7 +206,13 @@ export default function ReviewScreen() {
         recordAudioPlayed(target, trigger);
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
-        console.error("Failed to play audio", e);
+        if (trigger === "explicit") {
+          showNativeNotice({
+            message: "Audio could not be played. Please try again.",
+            tone: "warning",
+            dedupeKey: "sentence-review-audio-failed",
+          });
+        }
       }
     },
     [recordAudioPlayed],

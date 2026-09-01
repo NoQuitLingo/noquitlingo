@@ -153,7 +153,13 @@ class DownloadService {
     );
 
     if (!activeDownload?.episode) {
-      console.error("Cannot retry: no episode data for", episodeId);
+      showNativeNotice({
+        title: "Download unavailable",
+        message:
+          "Episode details are missing. Refresh Downloads and try again.",
+        tone: "warning",
+        dedupeKey: `podcast-download-retry-missing:${episodeId}`,
+      });
       return;
     }
 

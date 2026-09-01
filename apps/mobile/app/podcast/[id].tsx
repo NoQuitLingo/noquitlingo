@@ -35,6 +35,7 @@ import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -137,11 +138,13 @@ export default function PodcastDetailScreen() {
     setRefreshBusy(true);
     try {
       await podcastApi.refreshFeed(feedId);
-    } catch {
-      void showNativeAlert({
-        title: "Refresh failed",
-        message: "Could not refresh this podcast feed.",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Refresh failed",
+          message: "Could not refresh this podcast feed.",
+        }),
+      );
     } finally {
       try {
         await refetch();
@@ -327,9 +330,13 @@ export default function PodcastDetailScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (e) {
-      console.error(e);
       setPlaylistFeedbackTone("error");
-      setPlaylistFeedback("Could not add this episode. Try again.");
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(e, {
+          title: "Playlist update failed",
+          message: "Could not add this episode. Try again.",
+        }).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -344,9 +351,13 @@ export default function PodcastDetailScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (e) {
-      console.error(e);
       setPlaylistFeedbackTone("error");
-      setPlaylistFeedback("Could not create the playlist. Try again.");
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(e, {
+          title: "Playlist creation failed",
+          message: "Could not create the playlist. Try again.",
+        }).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -370,7 +381,14 @@ export default function PodcastDetailScreen() {
         await removeFavorite(episodeId, activityTarget);
       }
     } catch (e) {
-      console.error(e);
+      void showNativeAlert(
+        getMobileActionFailureFeedback(e, {
+          title: "Favorite update failed",
+          message: nextFavorite
+            ? "Could not add this episode to favorites."
+            : "Could not remove this episode from favorites.",
+        }),
+      );
     } finally {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
     }

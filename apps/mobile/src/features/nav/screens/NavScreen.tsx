@@ -26,6 +26,7 @@ import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { mobileRoutes } from "../../../navigation/routes";
 import {
   mobileNavQueryKeys,
@@ -1292,7 +1293,12 @@ export default function NavScreen() {
                 Dashboard unavailable
               </Text>
               <Text className="text-text-muted text-xs mt-1 leading-5">
-                {error instanceof Error ? error.message : "Please retry."}
+                {
+                  getMobileActionFailureFeedback(error, {
+                    title: "Dashboard unavailable",
+                    message: "The dashboard could not be loaded. Please retry.",
+                  }).message
+                }
               </Text>
               <TouchableOpacity
                 className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1390,9 +1396,12 @@ export default function NavScreen() {
                       Sources unavailable
                     </Text>
                     <Text className="text-text-muted text-xs mt-1 leading-5">
-                      {homeSourcesError instanceof Error
-                        ? homeSourcesError.message
-                        : "Please retry."}
+                      {
+                        getMobileActionFailureFeedback(homeSourcesError, {
+                          title: "Sources unavailable",
+                          message: "Sources could not be loaded. Please retry.",
+                        }).message
+                      }
                     </Text>
                     <TouchableOpacity
                       className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1534,9 +1543,12 @@ export default function NavScreen() {
                     Sources unavailable
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {collectionSourcesError instanceof Error
-                      ? collectionSourcesError.message
-                      : "Please retry."}
+                    {
+                      getMobileActionFailureFeedback(collectionSourcesError, {
+                        title: "Sources unavailable",
+                        message: "Sources could not be loaded. Please retry.",
+                      }).message
+                    }
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1668,9 +1680,12 @@ export default function NavScreen() {
                     Sources unavailable
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {collectionSourcesError instanceof Error
-                      ? collectionSourcesError.message
-                      : "Please retry."}
+                    {
+                      getMobileActionFailureFeedback(collectionSourcesError, {
+                        title: "Sources unavailable",
+                        message: "Sources could not be loaded. Please retry.",
+                      }).message
+                    }
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"

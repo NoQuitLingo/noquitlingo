@@ -28,6 +28,7 @@ import { getApiBaseUrl } from "../lib/platform-init";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 import { resolveAssetUrl } from "../utils/navHelpers";
+import { showNativeNotice } from "./ui/nativeNotice";
 
 type DictionaryPhrasalVerb =
   | string
@@ -764,8 +765,12 @@ const AudioIconBadge = memo(function AudioIconBadge({
       accessibilityRole="button"
       accessibilityLabel={`Play ${label}`}
       onPress={() => {
-        void playDictionaryAudio(audio).catch((error) => {
-          console.warn("Failed to play dictionary audio", error);
+        void playDictionaryAudio(audio).catch(() => {
+          showNativeNotice({
+            message: "Pronunciation audio could not be played.",
+            tone: "warning",
+            dedupeKey: "dictionary-audio-failed",
+          });
         });
       }}
       className="h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10"

@@ -5,6 +5,7 @@ import {
   type AudioStatus,
 } from "expo-audio";
 
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { trackEvent } from "../../utils/analyticsTracker";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
@@ -114,7 +115,7 @@ export function useInlineExpoAudioPlayer({
     try {
       await Promise.resolve(soundRef.current.pause());
       return true;
-    } catch (pauseError) {
+    } catch {
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
@@ -122,7 +123,11 @@ export function useInlineExpoAudioPlayer({
         ...committedAudioStatusRef.current,
         isPlaying: previousPlaying,
       };
-      console.warn("[UnifiedPlayer] Failed to pause audio:", pauseError);
+      showNativeNotice({
+        message: "Audio could not be paused. Please try again.",
+        tone: "warning",
+        dedupeKey: "unified-player-pause-failed",
+      });
       return false;
     }
   }, []);
@@ -145,7 +150,7 @@ export function useInlineExpoAudioPlayer({
     try {
       await Promise.resolve(soundRef.current.play());
       return true;
-    } catch (playError) {
+    } catch {
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
@@ -153,7 +158,11 @@ export function useInlineExpoAudioPlayer({
         ...committedAudioStatusRef.current,
         isPlaying: previousPlaying,
       };
-      console.warn("[UnifiedPlayer] Failed to play audio:", playError);
+      showNativeNotice({
+        message: "Audio could not be played. Please try again.",
+        tone: "warning",
+        dedupeKey: "unified-player-play-failed",
+      });
       return false;
     }
   }, []);
@@ -186,12 +195,18 @@ export function useInlineExpoAudioPlayer({
 
       try {
         await soundRef.current.seekTo(nextMillis / 1000);
-      } catch (seekError) {
+      } catch {
         optimisticSeekRef.current = null;
         setAudioPositionMillis(previousPositionMillis);
         audioPositionSecondsRef.current = previousPositionMillis / 1000;
         committedAudioStatusRef.current = previousCommittedStatus;
-        console.warn("[UnifiedPlayer] Failed to seek audio:", seekError);
+        if (reason === "manual") {
+          showNativeNotice({
+            message: "Could not move to that position. Please try again.",
+            tone: "warning",
+            dedupeKey: "unified-player-seek-failed",
+          });
+        }
         return false;
       }
       if (reason === "manual") {

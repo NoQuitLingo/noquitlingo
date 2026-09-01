@@ -1,16 +1,8 @@
 import { contentReviewApi } from "@lumoralingo/api";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import {
-  AlertTriangle,
-  ArrowLeft,
-} from "lucide-react-native";
+import { AlertTriangle, ArrowLeft } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
@@ -20,6 +12,7 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { PodcastReviewBody } from "../components/PodcastReviewParts";
 
 type PodcastReviewItem = {
@@ -110,7 +103,9 @@ const resolveResumeState = ({
   const completedSignalKeys = normalizeSignalKeys(
     progressState?.completed_signal_keys,
   );
-  const revealedSignalKeys = normalizeSignalKeys(progressState?.revealed_signal_keys);
+  const revealedSignalKeys = normalizeSignalKeys(
+    progressState?.revealed_signal_keys,
+  );
   const contextVisibleSignalKeys = normalizeSignalKeys(
     progressState?.context_visible_signal_keys,
   );
@@ -159,9 +154,13 @@ export default function PodcastReviewScreen() {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [completedSignalKeys, setCompletedSignalKeys] = useState<string[]>([]);
-  const [sessionFailCounts, setSessionFailCounts] = useState<Record<string, number>>({});
+  const [sessionFailCounts, setSessionFailCounts] = useState<
+    Record<string, number>
+  >({});
   const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
-  const [contextVisibleKeys, setContextVisibleKeys] = useState<Set<string>>(new Set());
+  const [contextVisibleKeys, setContextVisibleKeys] = useState<Set<string>>(
+    new Set(),
+  );
   const [reviewComplete, setReviewComplete] = useState(false);
   const [loading, setLoading] = useState(true);
   const [progressReady, setProgressReady] = useState(false);
@@ -170,22 +169,26 @@ export default function PodcastReviewScreen() {
 
   const activeSignal = signals[currentIndex] || null;
   const activeSignalKey = activeSignal ? getSignalKey(activeSignal) : null;
-  const activeRevealed = activeSignalKey ? revealedKeys.has(activeSignalKey) : false;
+  const activeRevealed = activeSignalKey
+    ? revealedKeys.has(activeSignalKey)
+    : false;
   const activeContextVisible = activeSignalKey
     ? contextVisibleKeys.has(activeSignalKey)
     : false;
 
   const highDifficultyCount = useMemo(
     () =>
-      signals.filter((signal) => (sessionFailCounts[getSignalKey(signal)] || 0) >= 2)
-        .length,
+      signals.filter(
+        (signal) => (sessionFailCounts[getSignalKey(signal)] || 0) >= 2,
+      ).length,
     [sessionFailCounts, signals],
   );
 
   const progressState = useMemo<PodcastReviewProgressState>(
     () => ({
       review_type: "podcast_episode",
-      active_signal_key: !reviewComplete && activeSignal ? getSignalKey(activeSignal) : null,
+      active_signal_key:
+        !reviewComplete && activeSignal ? getSignalKey(activeSignal) : null,
       completed_signal_keys: normalizeSignalKeys(completedSignalKeys),
       session_fail_counts: normalizeSessionFailCounts(sessionFailCounts),
       revealed_signal_keys: normalizeSignalKeys(revealedKeys),
@@ -230,8 +233,14 @@ export default function PodcastReviewScreen() {
         setSignals(nextSignals || []);
       })
       .catch((loadError) => {
-        console.error("Failed to load mobile podcast review", loadError);
-        if (!cancelled) setError("Podcast review could not be loaded.");
+        if (!cancelled) {
+          setError(
+            getMobileActionFailureFeedback(loadError, {
+              title: "Podcast review unavailable",
+              message: "Podcast review could not be loaded.",
+            }).message,
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -271,8 +280,14 @@ export default function PodcastReviewScreen() {
         setProgressReady(true);
       })
       .catch((startError) => {
-        console.error("Failed to start mobile podcast review session", startError);
-        if (!cancelled) setError("Podcast review session could not be started.");
+        if (!cancelled) {
+          setError(
+            getMobileActionFailureFeedback(startError, {
+              title: "Podcast review unavailable",
+              message: "Podcast review session could not be started.",
+            }).message,
+          );
+        }
       });
 
     return () => {
@@ -281,7 +296,13 @@ export default function PodcastReviewScreen() {
   }, [itemId, loading, sessionId, signals]);
 
   useEffect(() => {
-    if (!itemId || sessionId == null || !progressReady || loading || signals.length === 0) {
+    if (
+      !itemId ||
+      sessionId == null ||
+      !progressReady ||
+      loading ||
+      signals.length === 0
+    ) {
       return;
     }
 
@@ -291,12 +312,22 @@ export default function PodcastReviewScreen() {
           progress_state: progressState,
         })
         .catch((saveError) => {
-          console.warn("Failed to save mobile podcast review progress", saveError);
+          console.info(
+            "Failed to save mobile podcast review progress",
+            saveError,
+          );
         });
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [itemId, loading, progressReady, progressState, sessionId, signals.length]);
+  }, [
+    itemId,
+    loading,
+    progressReady,
+    progressState,
+    sessionId,
+    signals.length,
+  ]);
 
   const revealCurrent = () => {
     if (!activeSignalKey) return;
@@ -368,11 +399,12 @@ export default function PodcastReviewScreen() {
       });
       backToPodcastReview();
     } catch (completeError) {
-      console.error("Failed to complete mobile podcast review", completeError);
-      void showNativeAlert({
-        title: "Review failed",
-        message: "Could not complete podcast review.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(completeError, {
+          title: "Review failed",
+          message: "Could not complete podcast review.",
+        }),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -393,11 +425,12 @@ export default function PodcastReviewScreen() {
       });
       backToPodcastReview();
     } catch (abandonError) {
-      console.error("Failed to abandon mobile podcast review", abandonError);
-      void showNativeAlert({
-        title: "Review failed",
-        message: "Could not abandon podcast review.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(abandonError, {
+          title: "Review failed",
+          message: "Could not abandon podcast review.",
+        }),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -417,9 +450,14 @@ export default function PodcastReviewScreen() {
   if (error || !item || signals.length === 0) {
     return (
       <SafeScreen className="p-5">
-        <TouchableOpacity className="flex-row items-center gap-2 py-3" onPress={backToPodcastReview}>
+        <TouchableOpacity
+          className="flex-row items-center gap-2 py-3"
+          onPress={backToPodcastReview}
+        >
           <ArrowLeft size={16} color={colorTokens.text.muted} />
-          <Text className="text-text-muted text-xs uppercase tracking-widest">Back</Text>
+          <Text className="text-text-muted text-xs uppercase tracking-widest">
+            Back
+          </Text>
         </TouchableOpacity>
         <SurfaceCard variant="glass" className="rounded-3xl p-5 mt-6">
           <AlertTriangle size={24} color={colorTokens.status.warning} />
@@ -452,7 +490,10 @@ export default function PodcastReviewScreen() {
             <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
               Podcast Review
             </Text>
-            <Text className="text-xl font-serif font-bold text-text-primary" numberOfLines={1}>
+            <Text
+              className="text-xl font-serif font-bold text-text-primary"
+              numberOfLines={1}
+            >
               {item.title}
             </Text>
             {item.subtitle ? (

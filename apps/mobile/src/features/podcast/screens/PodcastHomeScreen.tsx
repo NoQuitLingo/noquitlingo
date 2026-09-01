@@ -108,6 +108,7 @@ import {
   showNativeAlert,
 } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import {
   getPodcastFeedAccessCounts,
   sortPodcastFeedsByAccessCount,
@@ -522,7 +523,7 @@ export function PodcastHomeScreen() {
       const data = await getPlaylists();
       setPlaylists(data);
     } catch (error) {
-      console.warn("Failed to load playlists:", error);
+      console.info("Failed to load playlists:", error);
     }
   }, []);
 
@@ -658,7 +659,7 @@ export function PodcastHomeScreen() {
         );
       }
     } catch (error) {
-      console.warn(
+      console.info(
         "[PodcastHome] Failed to refresh downloaded episode metadata",
         error,
       );
@@ -932,6 +933,15 @@ export function PodcastHomeScreen() {
       } else {
         await removeFavorite(episodeId);
       }
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Favorite update failed",
+          message: nextFavorite
+            ? "Could not add this episode to favorites."
+            : "Could not remove this episode from favorites.",
+        }),
+      );
     } finally {
       setRemovingFavorite((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -951,8 +961,13 @@ export function PodcastHomeScreen() {
       await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
-    } catch {
-      setPlaylistFeedback("Could not add this episode. Try again.");
+    } catch (error) {
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(error, {
+          title: "Playlist update failed",
+          message: "Could not add this episode. Try again.",
+        }).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -965,8 +980,13 @@ export function PodcastHomeScreen() {
       await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
-    } catch {
-      setPlaylistFeedback("Could not create the playlist. Try again.");
+    } catch (error) {
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(error, {
+          title: "Playlist creation failed",
+          message: "Could not create the playlist. Try again.",
+        }).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -990,14 +1010,12 @@ export function PodcastHomeScreen() {
           current.filter((item) => item.id !== playlist.id),
         );
       } catch (error) {
-        void showNativeAlert({
-          title: "Delete failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not delete this playlist.",
-        });
-        throw error;
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Delete failed",
+            message: "Could not delete this playlist.",
+          }),
+        );
       }
     },
     [],
@@ -1025,11 +1043,13 @@ export function PodcastHomeScreen() {
           durationMs: 6000,
         });
       }
-    } catch (e: any) {
-      void showNativeAlert({
-        title: "Export failed",
-        message: e?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Export failed",
+          message: "Could not export podcast subscriptions.",
+        }),
+      );
     } finally {
       setExporting(false);
     }
@@ -1070,11 +1090,13 @@ export function PodcastHomeScreen() {
       setImportStatusText("Import complete");
       await refetch();
       await loadPlaylists();
-    } catch (e: any) {
-      void showNativeAlert({
-        title: "Import failed",
-        message: e?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Import failed",
+          message: "Could not import podcast subscriptions.",
+        }),
+      );
     } finally {
       setImporting(false);
       setImportStatusText("");

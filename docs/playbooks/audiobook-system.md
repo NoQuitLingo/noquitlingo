@@ -20,6 +20,13 @@ Hybrid device-local and remote audiobook playback with synchronized subtitle hig
 - `GET /api/content/audiobook/{book_id}/cover` - serve local audiobook cover image when available
 - `GET /api/content/audiobook/{book_id}/progress`
 - `PUT /api/content/audiobook/{book_id}/progress`
+- `POST /api/content/audiobook/{book_id}/transcribe` - queue subtitle generation after a synchronous transcription-runtime preflight
+
+### Transcription Contract
+
+- The route must resolve the configured local or remote transcription engine and call `is_available()` before returning `pending`; an unsupported runtime returns HTTP 503 with `code=transcription_runtime_unavailable`.
+- Never report “started” when local ASR dependencies or the configured engine are unavailable. Mobile maps the stable 503/code to actionable administrator-facing copy.
+- The accepted engine instance is passed into the background task so preflight and execution use the same adapter. Runtime failures after a successful preflight remain backend errors and must never expose provider credentials or raw configuration to clients.
 
 ## Progress Contract
 

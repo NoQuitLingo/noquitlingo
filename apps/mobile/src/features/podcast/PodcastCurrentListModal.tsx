@@ -26,6 +26,7 @@ import {
 import { STYLE_BORDER_DEFAULT } from "../../components/podcast/podcastStyles";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
 
 const STYLE_PLAYING_INDICATOR: ViewStyle = {
@@ -220,9 +221,10 @@ export function PodcastCurrentListModal({
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Failed to load current list",
+            getMobileActionFailureFeedback(loadError, {
+              title: "Current list unavailable",
+              message: "Failed to load the current podcast list.",
+            }).message,
           );
         }
       })

@@ -14,6 +14,7 @@ import { ListMusic } from "lucide-react-native";
 import { audioService } from "../../services/AudioService";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { colorTokens } from "../../styles/tokens";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastPlaylistRailRow } from "./PodcastPlaylistRailRow";
@@ -212,13 +213,12 @@ export function PodcastPlaylistList({
           params: { episodeId: firstItem.episode.id.toString() },
         });
       } catch (error) {
-        void showNativeAlert({
-          title: "Playback failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not play this playlist.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Playback failed",
+            message: "Could not play this playlist.",
+          }),
+        );
       } finally {
         setPlayingPlaylistId(null);
       }

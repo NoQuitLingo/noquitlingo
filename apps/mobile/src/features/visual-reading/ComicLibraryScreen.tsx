@@ -21,6 +21,7 @@ import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { getComicSourceId } from "./comicReaderState";
 import {
   fetchComicCatalogWithProgress,
@@ -266,9 +267,13 @@ export default function ComicLibraryScreen() {
               Visual Reading unavailable
             </Text>
             <Text className="text-text-muted mt-2 text-xs leading-5">
-              {comicsQuery.error instanceof Error
-                ? comicsQuery.error.message
-                : "Please retry."}
+              {
+                getMobileActionFailureFeedback(comicsQuery.error, {
+                  title: "Visual Reading unavailable",
+                  message:
+                    "The comic library could not be loaded. Please retry.",
+                }).message
+              }
             </Text>
             <TouchableOpacity
               className="mt-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-raised px-3 py-2"

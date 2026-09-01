@@ -423,8 +423,8 @@ describe("UnifiedArticleListMobile loading transitions", () => {
   });
 
   it("shows a helpful message when local book conversion fails", async () => {
-    const consoleError = jest
-      .spyOn(console, "error")
+    const consoleInfo = jest
+      .spyOn(console, "info")
       .mockImplementation(() => {});
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "local-book-drm", title: "DRM Book", article_count: 0 }],
@@ -448,11 +448,11 @@ describe("UnifiedArticleListMobile loading transitions", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText(/DRM-protected AZW3\/MOBI files/)).toBeTruthy();
-    expect(consoleError).toHaveBeenCalledWith(
+    expect(consoleInfo).toHaveBeenCalledWith(
       "Failed to load articles:",
       expect.objectContaining({ status: 422 }),
     );
-    consoleError.mockRestore();
+    consoleInfo.mockRestore();
   });
 
   it("does not request chapters for books already marked as failed in the catalog", async () => {
