@@ -1,5 +1,4 @@
 import { memo, type ReactNode, useState } from "react";
-import { Image } from "expo-image";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import {
   Bookmark,
@@ -7,7 +6,6 @@ import {
   ChevronRight,
   Flag,
   Plus,
-  Repeat,
   Scissors,
   Trash2,
 } from "lucide-react-native";
@@ -15,32 +13,15 @@ import {
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
-import { getMobileUnifiedFocusPanelPresentation } from "./mobileUnifiedPlayerLayout";
+import type { MobileTranscriptVisibility } from "./mobileUnifiedPlayerLayout";
 import {
   type BookmarkedSentence,
   type LookupItem,
   type SegmentItem,
   type StudyBasketItem,
-  type UnifiedSourceType,
   type UnclearMark,
 } from "./unifiedPlayerTypes";
-import {
-  clamp,
-  DEFAULT_UNCLEAR_REWIND_SECONDS,
-  renderHighlightedText,
-} from "./unifiedPlayerUtils";
-
-type SegmentReplayHandler = (
-  segment: SegmentItem,
-  targetId: string,
-  offsetStart?: boolean,
-) => Promise<void>;
-
-type FocusSaveSentenceButtonProps = {
-  canUseActions: boolean;
-  sentenceSaved: boolean;
-  onSaveSentence: () => void;
-};
+import { renderHighlightedText } from "./unifiedPlayerUtils";
 
 const transcriptRowStyles = StyleSheet.create({
   base: {
@@ -60,29 +41,14 @@ const transcriptRowStyles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
   },
-});
-
-const focusPanelPresentation = getMobileUnifiedFocusPanelPresentation();
-
-const focusPanelStyles = StyleSheet.create({
-  artwork: {
-    width: focusPanelPresentation.artworkSize,
-    height: focusPanelPresentation.artworkSize,
-    borderRadius: 24,
-    backgroundColor: colorTokens.surface.raised,
+  maskedText: {
+    gap: 7,
+    paddingVertical: 7,
   },
-  content: {
-    alignSelf: "center",
-    maxWidth: 360,
-    width: "100%",
-  },
-  statSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.42),
-    borderColor: colorTokens.border.subtle,
-  },
-  actionSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.24),
-    borderColor: colorTokens.border.subtle,
+  maskedLine: {
+    height: 11,
+    borderRadius: 999,
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
   },
 });
 
@@ -99,175 +65,6 @@ function formatStudyBasketTime(seconds: number | undefined): string {
 
 function EmptyBasketSection({ children }: { children: string }) {
   return <Text className="text-text-muted text-xs">{children}</Text>;
-}
-
-export function FocusListeningPanel({
-  artworkUrl,
-  currentTimeLabel,
-  activeSentenceLabel,
-  unclearCount,
-  replayLeadSeconds,
-  replayCount,
-  canUseActions,
-  canClip,
-  sentenceSaved,
-  clipSaved,
-  onMarkUnclear,
-  onSaveSentence,
-  onClip,
-}: {
-  artworkUrl?: string | null;
-  currentTimeLabel: string;
-  activeSentenceLabel: string;
-  unclearCount: number;
-  replayLeadSeconds: number;
-  replayCount: number;
-  canUseActions: boolean;
-  canClip: boolean;
-  sentenceSaved: boolean;
-  clipSaved: boolean;
-  onMarkUnclear: () => void;
-  onSaveSentence: () => void;
-  onClip: () => void;
-}) {
-  return (
-    <View className="flex-1 px-5 py-2 justify-center">
-      <View className="items-center" style={focusPanelStyles.content}>
-        {artworkUrl ? (
-          <Image
-            source={{ uri: artworkUrl }}
-            style={focusPanelStyles.artwork}
-            contentFit="cover"
-          />
-        ) : (
-          <View
-            className="items-center justify-center border border-border-default"
-            style={[
-              focusPanelStyles.artwork,
-              nativeWindFallbacks.borderDefault,
-            ]}
-          >
-            <Text className="text-text-muted text-[10px] uppercase font-bold">
-              Podcast
-            </Text>
-          </View>
-        )}
-
-        <Text className="mt-4 text-action-primary-bg text-[10px] uppercase font-bold tracking-widest text-center">
-          Focus Listening
-        </Text>
-        <Text className="mt-2 text-text-primary text-2xl font-bold text-center">
-          Listen first, read later
-        </Text>
-        <Text className="mt-2 text-text-muted text-sm leading-5 text-center">
-          Transcript is intentionally hidden to keep your ear in charge.
-        </Text>
-
-        <View className="mt-5 flex-row gap-2 self-stretch">
-          <FocusStat label="Time" value={currentTimeLabel} />
-          <FocusStat label="Sentence" value={activeSentenceLabel} />
-          <FocusStat label="Unclear" value={String(unclearCount)} />
-        </View>
-
-        <Text className="mt-5 self-start text-text-muted text-[10px] uppercase font-bold tracking-wider">
-          Quick Action
-        </Text>
-        <View className="mt-3 flex-row gap-2 self-stretch">
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Mark current sentence unclear"
-            disabled={!canUseActions}
-            onPress={onMarkUnclear}
-            className="flex-1 h-11 rounded-full border items-center justify-center"
-            style={[
-              focusPanelStyles.actionSurface,
-              !canUseActions ? { opacity: 0.45 } : null,
-            ]}
-          >
-            <Flag size={18} color={colorTokens.text.secondary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            testID="focus-clip-button"
-            accessibilityRole="button"
-            accessibilityLabel={
-              clipSaved ? "Remove current Clip" : "Clip current moment"
-            }
-            accessibilityState={{ selected: clipSaved }}
-            disabled={!canClip}
-            onPress={onClip}
-            className="flex-1 h-11 rounded-full border items-center justify-center"
-            style={[
-              focusPanelStyles.actionSurface,
-              clipSaved ? nativeWindFallbacks.primarySoft : null,
-              !canClip ? { opacity: 0.45 } : null,
-            ]}
-          >
-            <Scissors
-              size={18}
-              color={
-                clipSaved
-                  ? colorTokens.action.primaryBg
-                  : colorTokens.text.secondary
-              }
-            />
-          </TouchableOpacity>
-          <FocusSaveSentenceButton
-            canUseActions={canUseActions}
-            sentenceSaved={sentenceSaved}
-            onSaveSentence={onSaveSentence}
-          />
-        </View>
-        <Text className="mt-3 text-text-muted text-[11px] leading-4 text-center">
-          Flag replays x{Math.max(1, replayCount)} from {replayLeadSeconds}s
-          earlier. Scissors saves a Clip. Bookmark keeps the sentence.
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-export const FocusSaveSentenceButton = memo(function FocusSaveSentenceButton({
-  canUseActions,
-  sentenceSaved,
-  onSaveSentence,
-}: FocusSaveSentenceButtonProps) {
-  return (
-    <TouchableOpacity
-      testID="focus-save-sentence-button"
-      accessibilityRole="button"
-      accessibilityLabel={
-        sentenceSaved ? "Remove sentence bookmark" : "Bookmark current sentence"
-      }
-      accessibilityState={{ selected: sentenceSaved }}
-      disabled={!canUseActions}
-      onPress={onSaveSentence}
-      className="flex-1 h-11 rounded-full border items-center justify-center"
-      style={[
-        focusPanelStyles.actionSurface,
-        !canUseActions ? { opacity: 0.45 } : null,
-      ]}
-    >
-      <Bookmark
-        size={18}
-        color={colorTokens.text.secondary}
-        fill={sentenceSaved ? colorTokens.text.secondary : "none"}
-      />
-    </TouchableOpacity>
-  );
-});
-
-function FocusStat({ label, value }: { label: string; value: string }) {
-  return (
-    <View
-      className="flex-1 rounded-lg border px-3 py-2"
-      style={focusPanelStyles.statSurface}
-    >
-      <Text className="text-text-muted text-[9px] uppercase font-bold">
-        {label}
-      </Text>
-      <Text className="mt-1 text-text-primary text-sm font-mono">{value}</Text>
-    </View>
-  );
 }
 
 export function StudyBasketDrawerContent({
@@ -486,207 +283,6 @@ export function StudyBasketDrawerContent({
           </View>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-export function FocusUnclearPanel({
-  unclearMarkAutoReplayCount,
-  focusListeningQuickMarkEnabled,
-  normalizedSourceType,
-  unclearMarks,
-  enqueuePodcastReviewPending,
-  onEnqueuePodcastReview,
-  onMarkUnclear,
-  onFocusReplay,
-  onReplayNextUnclear,
-  onSetUnclearMarkAutoReplayCount,
-  onClearUnclearMarks,
-  findSegmentForMark,
-  onMissingSegment,
-  startSegmentReplay,
-  removeUnclearMark,
-}: {
-  unclearMarkAutoReplayCount: number;
-  focusListeningQuickMarkEnabled: boolean;
-  normalizedSourceType: UnifiedSourceType;
-  unclearMarks: UnclearMark[];
-  enqueuePodcastReviewPending: boolean;
-  onEnqueuePodcastReview: () => void;
-  onMarkUnclear: () => void;
-  onFocusReplay: () => Promise<void>;
-  onReplayNextUnclear: () => Promise<void>;
-  onSetUnclearMarkAutoReplayCount: (value: number) => void;
-  onClearUnclearMarks: () => void;
-  findSegmentForMark: (mark: UnclearMark) => SegmentItem | null;
-  onMissingSegment?: (startAt?: number) => void;
-  startSegmentReplay: SegmentReplayHandler;
-  removeUnclearMark: (markId: string) => void;
-}) {
-  return (
-    <View
-      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">Focus + Unclear</Text>
-        <View className="items-end">
-          <Text className="text-text-muted text-xs">
-            Replay x{Math.max(0, unclearMarkAutoReplayCount)}
-          </Text>
-          <Text className="text-text-muted text-[10px] uppercase">
-            Quick mark {focusListeningQuickMarkEnabled ? "on" : "off"}
-          </Text>
-        </View>
-      </View>
-      <View className="flex-row flex-wrap gap-2 mb-3">
-        {focusListeningQuickMarkEnabled ? (
-          <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-status-warning-fg/10 border border-status-warning-fg/30"
-            style={nativeWindFallbacks.warningSoft}
-            onPress={onMarkUnclear}
-          >
-            <Text className="text-status-warning-fg text-xs font-bold uppercase">
-              Mark Unclear
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-action-info-bg/10 border border-action-info-bg/30"
-          style={nativeWindFallbacks.infoSoft}
-          onPress={() => void onFocusReplay()}
-        >
-          <View className="flex-row items-center">
-            <Repeat size={12} color={colorTokens.status.info} />
-            <Text className="text-action-info-bg text-xs font-bold uppercase ml-1">
-              Focus Replay
-            </Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() => void onReplayNextUnclear()}
-        >
-          <Text className="text-text-secondary text-xs font-bold uppercase">
-            Replay Next
-          </Text>
-        </TouchableOpacity>
-        {normalizedSourceType === "podcast" && unclearMarks.length > 0 ? (
-          <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/30"
-            style={nativeWindFallbacks.primarySoft}
-            disabled={enqueuePodcastReviewPending}
-            onPress={onEnqueuePodcastReview}
-          >
-            <Text className="text-action-primary-bg text-xs font-bold uppercase">
-              Add To Podcast Review
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-      {!focusListeningQuickMarkEnabled ? (
-        <Text className="text-text-muted text-xs mb-3">
-          Quick mark is disabled in Settings. Replay controls remain available.
-        </Text>
-      ) : null}
-
-      <View className="flex-row items-center gap-2">
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() =>
-            onSetUnclearMarkAutoReplayCount(
-              clamp(unclearMarkAutoReplayCount - 1, 0, 5),
-            )
-          }
-        >
-          <Text className="text-text-secondary text-xs font-bold uppercase">
-            Replay -1
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() =>
-            onSetUnclearMarkAutoReplayCount(
-              clamp(unclearMarkAutoReplayCount + 1, 0, 5),
-            )
-          }
-        >
-          <Text className="text-text-secondary text-xs font-bold uppercase">
-            Replay +1
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {unclearMarks.length > 0 ? (
-        <View
-          className="mt-3 border-t border-border-default pt-3"
-          style={nativeWindFallbacks.borderTopDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-muted text-[10px] uppercase font-bold">
-              Queue persists for this content
-            </Text>
-            <TouchableOpacity
-              className="px-2 py-1 rounded border border-border-default bg-surface-raised"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={onClearUnclearMarks}
-            >
-              <Text className="text-text-secondary text-[10px] uppercase font-bold">
-                Clear
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {unclearMarks.map((mark) => (
-            <View
-              key={mark.id}
-              className="mb-2 bg-surface-raised border border-border-default rounded-lg p-2.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted text-[10px] mb-0.5">
-                {Math.floor(mark.markTime)}s
-              </Text>
-              <Text className="text-text-secondary text-xs" numberOfLines={2}>
-                {mark.text}
-              </Text>
-              <View className="flex-row flex-wrap gap-2 mt-2">
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-action-info-bg/10 border border-action-info-bg/30"
-                  style={nativeWindFallbacks.infoSoft}
-                  onPress={async () => {
-                    const target = findSegmentForMark(mark);
-                    if (!target) {
-                      onMissingSegment?.(
-                        Math.max(
-                          0,
-                          mark.markTime - DEFAULT_UNCLEAR_REWIND_SECONDS,
-                        ),
-                      );
-                      return;
-                    }
-                    await startSegmentReplay(target, target.id);
-                  }}
-                >
-                  <Text className="text-action-info-bg text-[10px] font-bold uppercase">
-                    Replay
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-surface-canvas border border-border-default"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => removeUnclearMark(mark.id)}
-                >
-                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                    Remove
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -933,20 +529,7 @@ export function SavedSentencesPanel({
   );
 }
 
-export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
-  segment,
-  selected,
-  playbackActive,
-  collocationPreviewActive,
-  isBookmarked,
-  isClipped,
-  wordbookHighlights,
-  focusListeningTranscriptRevealOnDemand,
-  onPress,
-  onToggleBookmark,
-  onToggleClip,
-  renderText,
-}: {
+type UnifiedPlayerSegmentRowProps = {
   segment: SegmentItem;
   selected: boolean;
   playbackActive?: boolean;
@@ -954,7 +537,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   isBookmarked?: boolean;
   isClipped?: boolean;
   wordbookHighlights: Set<string>;
-  focusListeningTranscriptRevealOnDemand: boolean;
+  transcriptVisibility: MobileTranscriptVisibility;
+  transcriptRevealed?: boolean;
   onPress: (segment: SegmentItem) => void;
   onToggleBookmark?: (segment: SegmentItem) => void;
   onToggleClip?: (segment: SegmentItem) => void;
@@ -964,9 +548,47 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
     index: number,
     state: { playbackActive: boolean; collocationPreviewActive: boolean },
   ) => ReactNode;
-}) {
+};
+
+export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
+  segment,
+  selected,
+  playbackActive,
+  collocationPreviewActive,
+  isBookmarked,
+  isClipped,
+  wordbookHighlights,
+  transcriptVisibility,
+  transcriptRevealed = false,
+  onPress,
+  onToggleBookmark,
+  onToggleClip,
+  renderText,
+}: UnifiedPlayerSegmentRowProps) {
+  const transcriptMasked = transcriptVisibility === "mask";
+  const transcriptVisible = !transcriptMasked || transcriptRevealed;
+  const primaryMaskWidth = `${Math.min(
+    92,
+    Math.max(52, segment.text.length),
+  )}%` as `${number}%`;
+  const secondaryMaskWidth = `${Math.min(
+    68,
+    34 + (segment.text.length % 28),
+  )}%` as `${number}%`;
+  const showSecondaryMaskLine = segment.text.length > 56;
+
   return (
     <TouchableOpacity
+      accessibilityLabel={
+        transcriptMasked && !transcriptVisible
+          ? "Masked transcript sentence"
+          : undefined
+      }
+      accessibilityHint={
+        transcriptMasked && !transcriptVisible
+          ? "Temporarily reveals this sentence"
+          : undefined
+      }
       className="mb-1.5 px-3 py-2.5 rounded-lg"
       style={[
         transcriptRowStyles.base,
@@ -975,88 +597,89 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       onPress={() => onPress(segment)}
       activeOpacity={0.82}
     >
-      <View className="flex-row items-center justify-between gap-2 mb-0.5">
-        <View className="flex-row items-center gap-2">
-          <Text
-            className={`text-xs font-mono ${
-              selected ? "text-action-primary-bg font-bold" : "text-text-muted"
-            }`}
-          >
-            {Math.floor(segment.startTime)}s
-          </Text>
-          {selected ? (
-            <View className="h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
-          ) : null}
-        </View>
-        <View className="flex-row items-center gap-2">
-          {selected ? (
-            <Text className="text-text-muted text-[10px] font-mono">
-              {Math.floor(segment.endTime)}s
+      {!transcriptMasked ? (
+        <View className="flex-row items-center justify-between gap-2 mb-0.5">
+          <View className="flex-row items-center gap-2">
+            <Text
+              className={`text-xs font-mono ${
+                selected
+                  ? "text-action-primary-bg font-bold"
+                  : "text-text-muted"
+              }`}
+            >
+              {Math.floor(segment.startTime)}s
             </Text>
-          ) : null}
-          {selected && onToggleClip ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={
-                isClipped ? "Remove Clip" : "Clip current moment"
-              }
-              accessibilityState={{ selected: isClipped }}
-              className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
-              style={
-                isClipped
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault
-              }
-              onPress={(event) => {
-                event.stopPropagation();
-                onToggleClip(segment);
-              }}
-            >
-              <Scissors
-                size={13}
-                color={
+            {selected ? (
+              <View className="h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
+            ) : null}
+          </View>
+          <View className="flex-row items-center gap-2">
+            {selected ? (
+              <Text className="text-text-muted text-[10px] font-mono">
+                {Math.floor(segment.endTime)}s
+              </Text>
+            ) : null}
+            {selected && onToggleClip ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isClipped ? "Remove Clip" : "Clip current moment"
+                }
+                accessibilityState={{ selected: isClipped }}
+                className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
+                style={
                   isClipped
-                    ? colorTokens.action.primaryBg
-                    : colorTokens.text.muted
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderDefault
                 }
-              />
-            </TouchableOpacity>
-          ) : null}
-          {onToggleBookmark ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={
-                isBookmarked ? "Remove saved sentence" : "Save sentence"
-              }
-              className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
-              style={
-                isBookmarked
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault
-              }
-              onPress={(event) => {
-                event.stopPropagation();
-                onToggleBookmark(segment);
-              }}
-            >
-              <Bookmark
-                size={13}
-                color={
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onToggleClip(segment);
+                }}
+              >
+                <Scissors
+                  size={13}
+                  color={
+                    isClipped
+                      ? colorTokens.action.primaryBg
+                      : colorTokens.text.muted
+                  }
+                />
+              </TouchableOpacity>
+            ) : null}
+            {onToggleBookmark ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isBookmarked ? "Remove saved sentence" : "Save sentence"
+                }
+                className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
+                style={
                   isBookmarked
-                    ? colorTokens.text.primary
-                    : colorTokens.text.muted
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderDefault
                 }
-                fill={isBookmarked ? colorTokens.text.primary : "none"}
-              />
-            </TouchableOpacity>
-          ) : null}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onToggleBookmark(segment);
+                }}
+              >
+                <Bookmark
+                  size={13}
+                  color={
+                    isBookmarked
+                      ? colorTokens.text.primary
+                      : colorTokens.text.muted
+                  }
+                  fill={isBookmarked ? colorTokens.text.primary : "none"}
+                />
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
-      </View>
-      {focusListeningTranscriptRevealOnDemand && !selected ? (
-        <Text className="text-text-muted text-sm italic">
-          Hidden until selected
-        </Text>
-      ) : (
+      ) : null}
+
+      {transcriptVisible ? (
         <View style={transcriptRowStyles.textWrap}>
           {renderText ? (
             renderText(segment, selected, segment.segmentIndex, {
@@ -1073,50 +696,36 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             </Text>
           )}
         </View>
+      ) : (
+        <View
+          testID="masked-transcript-placeholder"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={transcriptRowStyles.maskedText}
+        >
+          <View
+            style={[
+              transcriptRowStyles.maskedLine,
+              { width: primaryMaskWidth },
+            ]}
+          />
+          {showSecondaryMaskLine ? (
+            <View
+              style={[
+                transcriptRowStyles.maskedLine,
+                { width: secondaryMaskWidth },
+              ]}
+            />
+          ) : null}
+        </View>
       )}
     </TouchableOpacity>
   );
 }, areUnifiedPlayerSegmentRowPropsEqual);
 
 function areUnifiedPlayerSegmentRowPropsEqual(
-  prev: {
-    segment: SegmentItem;
-    selected: boolean;
-    playbackActive?: boolean;
-    collocationPreviewActive?: boolean;
-    isBookmarked?: boolean;
-    isClipped?: boolean;
-    wordbookHighlights: Set<string>;
-    focusListeningTranscriptRevealOnDemand: boolean;
-    onPress: (segment: SegmentItem) => void;
-    onToggleBookmark?: (segment: SegmentItem) => void;
-    onToggleClip?: (segment: SegmentItem) => void;
-    renderText?: (
-      segment: SegmentItem,
-      selected: boolean,
-      index: number,
-      state: { playbackActive: boolean; collocationPreviewActive: boolean },
-    ) => ReactNode;
-  },
-  next: {
-    segment: SegmentItem;
-    selected: boolean;
-    playbackActive?: boolean;
-    collocationPreviewActive?: boolean;
-    isBookmarked?: boolean;
-    isClipped?: boolean;
-    wordbookHighlights: Set<string>;
-    focusListeningTranscriptRevealOnDemand: boolean;
-    onPress: (segment: SegmentItem) => void;
-    onToggleBookmark?: (segment: SegmentItem) => void;
-    onToggleClip?: (segment: SegmentItem) => void;
-    renderText?: (
-      segment: SegmentItem,
-      selected: boolean,
-      index: number,
-      state: { playbackActive: boolean; collocationPreviewActive: boolean },
-    ) => ReactNode;
-  },
+  prev: UnifiedPlayerSegmentRowProps,
+  next: UnifiedPlayerSegmentRowProps,
 ) {
   return (
     prev.segment === next.segment &&
@@ -1126,8 +735,8 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     prev.isBookmarked === next.isBookmarked &&
     prev.isClipped === next.isClipped &&
     prev.wordbookHighlights === next.wordbookHighlights &&
-    prev.focusListeningTranscriptRevealOnDemand ===
-      next.focusListeningTranscriptRevealOnDemand &&
+    prev.transcriptVisibility === next.transcriptVisibility &&
+    prev.transcriptRevealed === next.transcriptRevealed &&
     prev.onPress === next.onPress &&
     prev.onToggleBookmark === next.onToggleBookmark &&
     prev.onToggleClip === next.onToggleClip &&

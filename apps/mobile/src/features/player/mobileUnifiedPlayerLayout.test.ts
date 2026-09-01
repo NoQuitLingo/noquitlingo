@@ -8,20 +8,19 @@ import {
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
-  getMobileUnifiedModeSwitchPresentation,
+  getMobileReplayTotalPlays,
+  getMobileReplayWindowSegmentIds,
+  getMobileUnifiedInitialTranscriptVisibility,
   getMobileUnifiedPlayerLayout,
-  getMobileUnifiedFocusPanelPresentation,
   getMobileUnifiedReplayTransitionCompletion,
   getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptVisualActiveIndex,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
-  shouldShowMobileUnifiedFocusPanel,
   shouldSelectMobileUnifiedSegmentForLookup,
   shouldAutoScrollMobileUnifiedTranscript,
   shouldEnableMobileUnifiedTranscriptLookup,
-  shouldHideMobileUnifiedPlayerTranscript,
 } from "./mobileUnifiedPlayerLayout";
 
 describe("mobile unified player layout", () => {
@@ -55,126 +54,52 @@ describe("mobile unified player layout", () => {
     expect(layout.modalToolSections).toEqual([]);
   });
 
-  it("does not hide intensive listening transcripts just because reveal-on-demand is enabled", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: false,
-        focusListeningTranscriptRevealOnDemand: true,
-      }),
-    ).toBe(false);
+  it("defaults Podcast to Mask and keeps Audiobook visible", () => {
+    expect(getMobileUnifiedInitialTranscriptVisibility("podcast")).toBe("mask");
+    expect(getMobileUnifiedInitialTranscriptVisibility("audiobook")).toBe(
+      "show",
+    );
   });
 
-  it("hides transcripts only while focus listening is active and reveal-on-demand is enabled", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: true,
-        focusListeningTranscriptRevealOnDemand: true,
-        hasSelectedSegment: false,
-      }),
-    ).toBe(true);
+  it("merges Podcast visibility and Session Tools into the compact header", () => {
+    const layout = getMobileUnifiedPlayerLayout({ sourceType: "podcast" });
+
+    expect(layout.headerControlRows).toEqual([
+      "transcriptVisibility",
+      "sessionControls",
+    ]);
+    expect(layout.headerControlRows).not.toContain("modeSwitch");
+    expect(layout.footerStatusKind).toBe("playbackOnly");
+    expect(layout.footerControlRows).toEqual(["loopControls"]);
   });
 
-  it("does not hide transcript text for regular playback selection", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: true,
-        focusListeningTranscriptRevealOnDemand: true,
-        hasSelectedSegment: true,
-        revealSelectionActive: false,
-      }),
-    ).toBe(false);
-  });
-
-  it("hides non-selected transcript text only during an explicit focus reveal selection", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: true,
-        focusListeningTranscriptRevealOnDemand: true,
-        hasSelectedSegment: true,
-        revealSelectionActive: true,
-      }),
-    ).toBe(true);
-  });
-
-  it("matches web toolbar controls in podcast intensive mode", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-      focusListeningActive: false,
-    });
-
-    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
-  });
-
-  it("uses only session controls for audiobook compact headers", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "audiobook",
-      focusListeningActive: false,
-    });
+  it("uses only Session Tools for audiobook compact headers", () => {
+    const layout = getMobileUnifiedPlayerLayout({ sourceType: "audiobook" });
 
     expect(layout.headerControlRows).toEqual(["sessionControls"]);
-  });
-
-  it("uses a compact focus header and playback-only footer in podcast focus mode", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-      focusListeningActive: true,
-    });
-
-    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
-    expect(layout.footerStatusKind).toBe("playbackOnly");
-    expect(layout.modalToolSections).toEqual([]);
-    expect(layout.showsHeaderModeBadge).toBe(false);
-  });
-
-  it("uses an unframed focus presentation with a large podcast cover", () => {
-    expect(getMobileUnifiedFocusPanelPresentation()).toEqual({
-      actionSurface: "quiet",
-      artworkSize: 184,
-      modeSwitchSelectedSurface: "primarySoft",
-      statSurface: "subtle",
-      usesOuterFrame: false,
-    });
-  });
-
-  it("uses the same selected surface for focus and intensive modes", () => {
-    expect(getMobileUnifiedModeSwitchPresentation()).toEqual({
-      containerSurface: "canvas",
-      focusSelectedSurface: "primarySoft",
-      intensiveSelectedSurface: "primarySoft",
-    });
-  });
-
-  it("keeps local session tools in podcast intensive mode", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-      focusListeningActive: false,
-    });
-
-    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
     expect(layout.footerStatusKind).toBe("statusAndPlayback");
-    expect(layout.footerControlRows).toEqual(["loopControls"]);
-    expect(layout.modalToolSections).toEqual([]);
   });
 
-  it("shows the listen-first focus panel only for podcast focus mode", () => {
+  it("treats replay count as total plays instead of extra repeats", () => {
+    expect(getMobileReplayTotalPlays(2)).toBe(2);
+    expect(getMobileReplayTotalPlays(5)).toBe(5);
+    expect(getMobileReplayTotalPlays(0)).toBe(1);
+  });
+
+  it("reveals only transcript rows that overlap the latest replay window", () => {
+    const segments = [
+      { id: "before", startTime: 0, endTime: 3 },
+      { id: "first", startTime: 3, endTime: 7 },
+      { id: "second", startTime: 6.5, endTime: 10 },
+      { id: "after", startTime: 10, endTime: 13 },
+    ];
+
     expect(
-      shouldShowMobileUnifiedFocusPanel({
-        sourceType: "podcast",
-        focusListeningActive: true,
+      getMobileReplayWindowSegmentIds(segments, {
+        startSeconds: 3,
+        endSeconds: 10,
       }),
-    ).toBe(true);
-    expect(
-      shouldShowMobileUnifiedFocusPanel({
-        sourceType: "podcast",
-        focusListeningActive: false,
-      }),
-    ).toBe(false);
-    expect(
-      shouldShowMobileUnifiedFocusPanel({
-        sourceType: "audiobook",
-        focusListeningActive: true,
-      }),
-    ).toBe(false);
+    ).toEqual(["first", "second"]);
   });
 
   it("allows starting audio while the inline player is created but not loaded yet", () => {

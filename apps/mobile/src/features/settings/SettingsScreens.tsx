@@ -250,6 +250,14 @@ const contextualLookupTurnOptions: ExpoSettingsPickerOption<number>[] =
     value,
   }));
 
+const unclearReplayCountOptions: ExpoSettingsPickerOption<number>[] = [
+  { label: "Off", value: 0 },
+  ...Array.from({ length: 5 }, (_, index) => index + 1).map((value) => ({
+    label: `${value} total ${value === 1 ? "play" : "plays"}`,
+    value,
+  })),
+];
+
 const formatCacheBytes = (bytes: number | null | undefined) => {
   const safeBytes = Math.max(0, Number(bytes) || 0);
   if (safeBytes === 0) return "0 B";
@@ -516,8 +524,8 @@ function SettingsScreen({
     autoPronounce,
     markerModePrefetchExplanation,
     collocationDisplayLevel,
-    focusListeningQuickMarkEnabled,
-    focusListeningTranscriptRevealOnDemand,
+    unclearMarkAutoReplayCount,
+    unclearMarkRevealContextOnFinalReplay,
     backendOverrideEnabled,
     backendBaseUrl,
     enabledDictionarySourceIds,
@@ -531,8 +539,8 @@ function SettingsScreen({
     setAutoPronounce,
     setMarkerModePrefetchExplanation,
     setCollocationDisplayLevel,
-    setFocusListeningQuickMarkEnabled,
-    setFocusListeningTranscriptRevealOnDemand,
+    setUnclearMarkAutoReplayCount,
+    setUnclearMarkRevealContextOnFinalReplay,
     setActiveWordbookWords,
     setActiveWordbookPhrases,
     setBackendOverrideEnabled,
@@ -1205,7 +1213,7 @@ function SettingsScreen({
           <CategoryRow
             icon={ListChecks}
             label="Learning & Intensive Player"
-            summary="Collocations, review capture, focus listening"
+            summary="Collocations, review capture, replay behavior"
             onPress={() => router.push("/settings/learning" as never)}
           />
           <CategoryRow
@@ -1391,17 +1399,17 @@ function SettingsScreen({
         />
         <Item
           icon={Gauge}
-          label="Focus Listening Quick Mark"
-          isSwitch
-          switchValue={focusListeningQuickMarkEnabled}
-          onSwitch={setFocusListeningQuickMarkEnabled}
+          label="Replay After Mark"
+          pickerValue={unclearMarkAutoReplayCount}
+          pickerOptions={unclearReplayCountOptions}
+          onPickerChange={setUnclearMarkAutoReplayCount}
         />
         <Item
           icon={Gauge}
-          label="Transcript On-Demand In Review"
+          label="Reveal Context On Final Replay"
           isSwitch
-          switchValue={focusListeningTranscriptRevealOnDemand}
-          onSwitch={setFocusListeningTranscriptRevealOnDemand}
+          switchValue={unclearMarkRevealContextOnFinalReplay}
+          onSwitch={setUnclearMarkRevealContextOnFinalReplay}
         />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
           Basic shows difficult collocations only, Core adds medium phrases, and

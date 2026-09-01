@@ -53,6 +53,7 @@ export const useSettingsStore = create<SettingsState>()(
       activeWordbookPhrases: [],
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
+      unclearMarkRevealContextOnFinalReplay: true,
       backendOverrideEnabled: false,
       backendBaseUrl: "",
       enabledDictionarySourceIds: [],
@@ -90,6 +91,9 @@ export const useSettingsStore = create<SettingsState>()(
         set({ audiobookSubtitleOffsetSeconds }),
       setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount) =>
         set({ unclearMarkAutoReplayCount }),
+      setUnclearMarkRevealContextOnFinalReplay: (
+        unclearMarkRevealContextOnFinalReplay,
+      ) => set({ unclearMarkRevealContextOnFinalReplay }),
       setBackendOverrideEnabled: (backendOverrideEnabled) =>
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),

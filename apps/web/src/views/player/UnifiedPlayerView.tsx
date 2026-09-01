@@ -24,6 +24,7 @@ import {
   saveAudiobookProgress,
 } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
@@ -49,6 +50,11 @@ import type { Collocation, ContentBlock } from "../../components/content/types";
 
 // Import the component directly (not the class)
 import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";
+import {
+  PodcastIntensiveHeader,
+  type PodcastReplayStatus,
+  type PodcastTranscriptVisibility,
+} from "../../components/podcast/PodcastIntensiveControls";
 import WordInspector from "../../components/reading/WordInspector";
 import { useToast } from "../../components/ui/Toast";
 import { useStudyBasket } from "./useStudyBasket";
@@ -73,6 +79,7 @@ import {
 } from "./focusReplayLeadIn";
 import {
   DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+  getReplayWindowSegmentIndexes,
   resolveUnclearMarkReplaySelection,
 } from "./focusMarking";
 import { applyTemporaryPageIcons } from "../../utils/pageIcon";
@@ -150,18 +157,18 @@ export function getDeferredCollocationLoadDelayMs(
 
 export function getPlayerCollocationDemandRanges({
   activeSegmentIndex,
-  focusListening,
+  transcriptMasked,
   segmentsLength,
   sourceType,
   transcriptVisibleRange,
 }: {
   activeSegmentIndex: number;
-  focusListening: boolean;
+  transcriptMasked: boolean;
   segmentsLength: number;
   sourceType?: string;
   transcriptVisibleRange?: SegmentRange | null;
 }): SegmentRange[] {
-  const isPlaybackDrivenPodcast = sourceType === "podcast" && focusListening;
+  const isPlaybackDrivenPodcast = sourceType === "podcast" && transcriptMasked;
   return getCollocationVisibilitySegmentRanges({
     activeSegmentIndex,
     segmentsLength,
@@ -399,12 +406,21 @@ export default function UnifiedPlayerView() {
   } | null>(null);
   const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
   const [showSessionSettings, setShowSessionSettings] = useState(false);
-  const [focusListening, setFocusListening] = useState(
-    sourceType === "podcast",
+  const [transcriptVisibility, setTranscriptVisibility] =
+    useState<PodcastTranscriptVisibility>(
+      sourceType === "podcast" ? "mask" : "show",
+    );
+  const transcriptVisibilityRef = useRef<PodcastTranscriptVisibility>(
+    sourceType === "podcast" ? "mask" : "show",
   );
+  const [replayRevealedSegmentIndexes, setReplayRevealedSegmentIndexes] =
+    useState<Set<number>>(new Set());
   const [focusReplayTask, setFocusReplayTask] = useState<ReplayTask | null>(
     null,
   );
+  const [focusReplayTotalLoops, setFocusReplayTotalLoops] = useState<
+    number | null
+  >(null);
   const [focusReplayNotice, setFocusReplayNotice] = useState<string | null>(
     null,
   );
@@ -449,11 +465,15 @@ export default function UnifiedPlayerView() {
     resume: searchParams.get("resume"),
   });
 
-  const focusQuickMarkEnabled = settings.focusListeningQuickMarkEnabled ?? true;
   const focusTranscriptRevealOnDemand =
     settings.focusListeningTranscriptRevealOnDemand ?? true;
+  const revealContextOnFinalReplay =
+    settings.unclearMarkRevealContextOnFinalReplay ?? true;
   const unclearAutoReplayCount = clampReplayCount(
     Number(settings.unclearMarkAutoReplayCount ?? 2),
+  );
+  const [lastEnabledReplayCount, setLastEnabledReplayCount] = useState(
+    unclearAutoReplayCount > 0 ? unclearAutoReplayCount : 2,
   );
 
   const {
@@ -536,6 +556,7 @@ export default function UnifiedPlayerView() {
   const cancelFocusReplayFlow = useCallback(() => {
     clearPendingFocusReplayStart();
     setFocusReplayTask(null);
+    setFocusReplayTotalLoops(null);
   }, [clearPendingFocusReplayStart]);
 
   const playFocusReplayCue = useCallback(async () => {
@@ -617,12 +638,25 @@ export default function UnifiedPlayerView() {
     };
   }, []);
 
+  const handleTranscriptVisibilityChange = useCallback(
+    (next: PodcastTranscriptVisibility) => {
+      if (transcriptVisibilityRef.current === next) return;
+      transcriptVisibilityRef.current = next;
+      setTranscriptVisibility(next);
+      setReplayRevealedSegmentIndexes(new Set());
+    },
+    [],
+  );
+
   useEffect(() => {
     setShowStudySidebarMobile(false);
     setShowSessionSettings(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
-    setFocusListening(sourceType === "podcast");
+    const nextVisibility = sourceType === "podcast" ? "mask" : "show";
+    transcriptVisibilityRef.current = nextVisibility;
+    setTranscriptVisibility(nextVisibility);
+    setReplayRevealedSegmentIndexes(new Set());
     cancelFocusReplayFlow();
     setFocusReplayNotice(null);
     setRevealedUnclearKeys(new Set());
@@ -2165,10 +2199,30 @@ export default function UnifiedPlayerView() {
     ],
   );
 
+  const revealReplayWindow = useCallback(
+    (startTime: number, endTime: number) => {
+      if (
+        !revealContextOnFinalReplay ||
+        transcriptVisibilityRef.current !== "mask"
+      ) {
+        return;
+      }
+      const indexes = getReplayWindowSegmentIndexes(subtitleSyncedSegments, {
+        startTime,
+        endTime,
+      });
+      setReplayRevealedSegmentIndexes((current) => {
+        const next = new Set(current);
+        indexes.forEach((index) => next.add(index));
+        return next;
+      });
+    },
+    [revealContextOnFinalReplay, subtitleSyncedSegments],
+  );
+
   const handleMarkUnclearAtCurrentSentence = useCallback(
     (trigger?: PodcastBehaviorTrigger) => {
       if (sourceType !== "podcast") return;
-      if (!focusListening || !focusQuickMarkEnabled) return;
 
       cancelFocusReplayFlow();
 
@@ -2252,6 +2306,7 @@ export default function UnifiedPlayerView() {
         return;
       }
 
+      setFocusReplayTotalLoops(unclearAutoReplayCount);
       audioActions.pause();
       clearPendingFocusReplayStart();
       const replayToken = focusReplayStartTokenRef.current + 1;
@@ -2274,6 +2329,9 @@ export default function UnifiedPlayerView() {
         focusReplayStartTimerRef.current = window.setTimeout(() => {
           focusReplayStartTimerRef.current = null;
           if (focusReplayStartTokenRef.current !== replayToken) return;
+          if (nextTask.remainingLoops === 1) {
+            revealReplayWindow(nextTask.startTime, nextTask.endTime);
+          }
           setFocusReplayTask(nextTask);
           focusReplayGuardUntilMsRef.current = Date.now() + 150;
           void audioActions.play();
@@ -2281,13 +2339,13 @@ export default function UnifiedPlayerView() {
       });
 
       setFocusReplayNotice(
-        `Marked at -${DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s, cue + replay x${unclearAutoReplayCount}`,
+        `Marked · ${unclearAutoReplayCount} total ${
+          unclearAutoReplayCount === 1 ? "play" : "plays"
+        }`,
       );
     },
     [
       sourceType,
-      focusListening,
-      focusQuickMarkEnabled,
       subtitleSyncedSegments,
       audioState.currentTime,
       addToast,
@@ -2303,6 +2361,7 @@ export default function UnifiedPlayerView() {
       clearPendingFocusReplayStart,
       playFocusReplayCue,
       emitMediaSegmentReplay,
+      revealReplayWindow,
       trackPodcastControlNow,
       settings.podcastKeymapMode,
     ],
@@ -2344,6 +2403,9 @@ export default function UnifiedPlayerView() {
     if (result.seekTo != null) {
       void playFocusReplayCue();
       audioActions.seekTo(result.seekTo);
+      if (result.task?.remainingLoops === 1) {
+        revealReplayWindow(focusReplayTask.startTime, focusReplayTask.endTime);
+      }
       emitMediaSegmentReplay(
         Math.max(0, focusReplayTask.sentenceIndex),
         "loop",
@@ -2356,6 +2418,15 @@ export default function UnifiedPlayerView() {
 
     if (result.task !== focusReplayTask) {
       setFocusReplayTask(result.task);
+      if (!result.task) {
+        setFocusReplayTotalLoops(null);
+        setFocusReplayNotice(
+          revealContextOnFinalReplay &&
+            transcriptVisibilityRef.current === "mask"
+            ? "Replay complete · context stays open"
+            : "Replay complete",
+        );
+      }
     }
   }, [
     sourceType,
@@ -2366,6 +2437,8 @@ export default function UnifiedPlayerView() {
     cancelFocusReplayFlow,
     playFocusReplayCue,
     emitMediaSegmentReplay,
+    revealContextOnFinalReplay,
+    revealReplayWindow,
   ]);
 
   useEffect(() => {
@@ -2416,7 +2489,11 @@ export default function UnifiedPlayerView() {
   }, [bundle?.id]);
 
   useEffect(() => {
-    if (sourceType !== "podcast" || !focusListening || !audioState.isPlaying) {
+    if (
+      sourceType !== "podcast" ||
+      transcriptVisibility !== "mask" ||
+      !audioState.isPlaying
+    ) {
       return;
     }
     if (!segments.length || audioState.activeSegmentIndex < 0) return;
@@ -2436,7 +2513,7 @@ export default function UnifiedPlayerView() {
     prefetchCollocations(sentences);
   }, [
     sourceType,
-    focusListening,
+    transcriptVisibility,
     audioState.isPlaying,
     audioState.activeSegmentIndex,
     segments,
@@ -2471,15 +2548,16 @@ export default function UnifiedPlayerView() {
     if (!segments.length) return;
 
     const activeIndex = Math.max(0, audioState.activeSegmentIndex);
-    const isPlaybackDrivenPodcast = sourceType === "podcast" && focusListening;
+    const transcriptMasked =
+      sourceType === "podcast" && transcriptVisibility === "mask";
     const ranges = getPlayerCollocationDemandRanges({
       activeSegmentIndex: activeIndex,
-      focusListening,
+      transcriptMasked,
       segmentsLength: segments.length,
       sourceType,
       transcriptVisibleRange,
     });
-    const nextRangeKey = `${isPlaybackDrivenPodcast ? "playback" : "viewport"}:${ranges
+    const nextRangeKey = `${transcriptMasked ? "playback" : "viewport"}:${ranges
       .map((range) => `${range.start}:${range.end}`)
       .join("|")}`;
 
@@ -2502,7 +2580,7 @@ export default function UnifiedPlayerView() {
         deferredCollocationLoadUntilMsRef.current,
         Date.now(),
       ),
-      isPlaybackDrivenPodcast ? FOCUS_COLLOCATION_STABILIZE_MS : 0,
+      transcriptMasked ? FOCUS_COLLOCATION_STABILIZE_MS : 0,
     );
 
     // A study-basket jump already forces transcript/window updates.
@@ -2521,7 +2599,7 @@ export default function UnifiedPlayerView() {
   }, [
     segments,
     sourceType,
-    focusListening,
+    transcriptVisibility,
     audioState.activeSegmentIndex,
     transcriptVisibleRange,
     clearDeferredCollocationLoad,
@@ -2575,11 +2653,11 @@ export default function UnifiedPlayerView() {
     [bookmarkedSentences],
   );
 
-  const handleRendererFocusMark = useCallback(() => {
+  const handleRendererPodcastMark = useCallback(() => {
     markPodcastInteraction();
     handleMarkUnclearAtCurrentSentence({
       inputMethod: "button",
-      trigger: "focus_mark_button",
+      trigger: "mark_button",
     });
   }, [handleMarkUnclearAtCurrentSentence, markPodcastInteraction]);
 
@@ -2598,8 +2676,7 @@ export default function UnifiedPlayerView() {
     runQuickJumpLookup,
     exitQuickJump,
     enterQuickJump,
-    focusListening,
-    focusQuickMarkEnabled,
+    keymapMode: settings.podcastKeymapMode || "vim",
     handleMarkUnclearAtCurrentSentence,
     handleSaveCurrentSentence,
     handleClipCurrentMoment,
@@ -2686,60 +2763,132 @@ export default function UnifiedPlayerView() {
     typeof bundle?.metadata?.feed_title === "string"
       ? bundle.metadata.feed_title
       : null;
+  const podcastArtworkEpisodeId = Number(
+    bundle?.metadata?.episode_id || contentId || bundle?.id || 0,
+  );
+  const podcastArtworkUrl =
+    sourceType === "podcast"
+      ? resolveLargeCoverImageUrl({
+          image_url:
+            Number.isFinite(podcastArtworkEpisodeId) &&
+            podcastArtworkEpisodeId > 0
+              ? `/api/podcast/episode/${podcastArtworkEpisodeId}/artwork?variant=thumb`
+              : typeof bundle?.metadata?.image_url === "string"
+                ? bundle.metadata.image_url
+                : undefined,
+          artwork_url:
+            typeof bundle?.metadata?.artwork_url === "string"
+              ? bundle.metadata.artwork_url
+              : undefined,
+          cover_url:
+            typeof bundle?.metadata?.cover_url === "string"
+              ? bundle.metadata.cover_url
+              : undefined,
+          thumbnail_url: bundle?.thumbnail_url,
+        })
+      : undefined;
+  const replayContextVisible = focusReplayTask
+    ? replayRevealedSegmentIndexes.has(focusReplayTask.sentenceIndex)
+    : false;
+  const podcastReplayStatus: PodcastReplayStatus | null =
+    focusReplayTask && focusReplayTotalLoops
+      ? {
+          round: focusReplayTotalLoops - focusReplayTask.remainingLoops + 1,
+          total: focusReplayTotalLoops,
+          startTime: focusReplayTask.startTime,
+          endTime: focusReplayTask.endTime,
+          contextRevealed:
+            focusReplayTask.remainingLoops === 1 &&
+            revealContextOnFinalReplay &&
+            transcriptVisibility === "mask" &&
+            replayContextVisible,
+        }
+      : null;
+
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
-      {/* Header */}
-      <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 pt-px backdrop-blur-xl">
-        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
-          <div className="flex items-center gap-2.5 sm:gap-4">
-            <button
-              onClick={() => navigate(-1)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group"
-            >
-              <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
-            </button>
+      {sourceType === "podcast" ? (
+        <PodcastIntensiveHeader
+          title={bundle?.title || "Audio Player"}
+          feedTitle={feedTitle || "Podcast"}
+          artworkUrl={podcastArtworkUrl}
+          menuOpen={showSessionSettings}
+          transcriptVisibility={transcriptVisibility}
+          onBack={() => navigate(-1)}
+          onToggleMenu={() => setShowSessionSettings((prev) => !prev)}
+          onTranscriptVisibilityChange={handleTranscriptVisibilityChange}
+          replayEnabled={unclearAutoReplayCount > 0}
+          replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
+          revealContextOnFinalReplay={revealContextOnFinalReplay}
+          subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
+          keymapMode={settings.podcastKeymapMode || "vim"}
+          onSetReplayEnabled={(enabled) => {
+            cancelFocusReplayFlow();
+            if (!enabled && unclearAutoReplayCount > 0) {
+              setLastEnabledReplayCount(unclearAutoReplayCount);
+            }
+            updateSetting(
+              "unclearMarkAutoReplayCount",
+              enabled ? lastEnabledReplayCount : 0,
+            );
+          }}
+          onSetReplayCount={(count) => {
+            cancelFocusReplayFlow();
+            setLastEnabledReplayCount(count);
+            updateSetting("unclearMarkAutoReplayCount", count);
+          }}
+          onSetRevealContextOnFinalReplay={(enabled) =>
+            updateSetting("unclearMarkRevealContextOnFinalReplay", enabled)
+          }
+          onAdjustSubtitleOffset={adjustSubtitleOffset}
+          onResetSubtitleOffset={resetSubtitleOffset}
+          onSetKeymapMode={(mode) => updateSetting("podcastKeymapMode", mode)}
+        />
+      ) : (
+        <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 pt-px backdrop-blur-xl">
+          <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
+            <div className="flex items-center gap-2.5 sm:gap-4">
+              <button
+                onClick={() => navigate(-1)}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group"
+              >
+                <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
+              </button>
 
-            <div className="flex-1 min-w-0">
-              <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
-                {bundle?.title || "Audio Player"}
-              </h1>
-              {feedTitle && (
-                <p className="text-[11px] sm:text-xs text-text-muted truncate">
-                  {feedTitle}
-                </p>
-              )}
-            </div>
+              <div className="flex-1 min-w-0">
+                <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
+                  {bundle?.title || "Audio Player"}
+                </h1>
+              </div>
 
-            <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
-              {sourceType === "podcast"
-                ? focusListening
-                  ? "Focused Listening"
-                  : "Intensive Listening"
-                : "Audiobook"}
+              <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
+                Audiobook
+              </div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
-      <PlayerToolbar
-        sourceType={sourceType}
-        focusListening={focusListening}
-        onSetFocusListening={(next) => {
-          cancelFocusReplayFlow();
-          setFocusListening(next);
-        }}
-        subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
-        subtitleOffsetStepSeconds={SUBTITLE_OFFSET_STEP_SECONDS}
-        onAdjustSubtitleOffset={adjustSubtitleOffset}
-        onResetSubtitleOffset={resetSubtitleOffset}
-        showSessionSettings={showSessionSettings}
-        onToggleSessionSettings={() => setShowSessionSettings((prev) => !prev)}
-        showHotkeyHelp={showHotkeyHelp}
-        onToggleHotkeyHelp={() => setShowHotkeyHelp((prev) => !prev)}
-        keymapMode={(settings.podcastKeymapMode || "vim") as "vim" | "standard"}
-        onSetKeymapMode={(mode) => updateSetting("podcastKeymapMode", mode)}
-        focusReplayNotice={focusReplayNotice}
-      />
+      {sourceType !== "podcast" ? (
+        <PlayerToolbar
+          sourceType={sourceType}
+          focusListening={false}
+          onSetFocusListening={() => undefined}
+          subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
+          subtitleOffsetStepSeconds={SUBTITLE_OFFSET_STEP_SECONDS}
+          onAdjustSubtitleOffset={adjustSubtitleOffset}
+          onResetSubtitleOffset={resetSubtitleOffset}
+          showSessionSettings={showSessionSettings}
+          onToggleSessionSettings={() =>
+            setShowSessionSettings((prev) => !prev)
+          }
+          showHotkeyHelp={showHotkeyHelp}
+          onToggleHotkeyHelp={() => setShowHotkeyHelp((prev) => !prev)}
+          keymapMode={settings.podcastKeymapMode || "vim"}
+          onSetKeymapMode={(mode) => updateSetting("podcastKeymapMode", mode)}
+          focusReplayNotice={focusReplayNotice}
+        />
+      ) : null}
 
       {/* Content with optional sidebar */}
       <div ref={playerShellRef} className="flex-1 flex min-h-0 relative">
@@ -2756,24 +2905,24 @@ export default function UnifiedPlayerView() {
               showHighlights
               getCollocations={getFilteredCollocations}
               onWordClick={handleWordClick}
-              hideTranscript={sourceType === "podcast" && focusListening}
+              transcriptVisibility={
+                sourceType === "podcast" ? transcriptVisibility : "show"
+              }
+              replayRevealedSegmentIndexes={replayRevealedSegmentIndexes}
+              podcastReplayStatus={podcastReplayStatus}
+              podcastReplayNotice={focusReplayNotice}
+              showPodcastIntensiveControls={sourceType === "podcast"}
+              podcastUnclearCount={sortedUnclearMarks.length}
+              onPodcastMark={
+                sourceType === "podcast" ? handleRendererPodcastMark : undefined
+              }
               onVisibleSegmentRangeChange={handleVisibleSegmentRangeChange}
-              focusReplayCount={unclearAutoReplayCount}
-              focusMarkLeadSeconds={DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}
-              focusUnclearCount={sortedUnclearMarks.length}
               segments={subtitleSyncedSegments}
               bookmarkedSentenceKeys={bookmarkedSentenceKeys}
               getSentenceKey={getSentenceKey}
               onToggleSentenceBookmark={handleToggleSentenceBookmark}
               state={audioState}
               actions={rendererAudioActions}
-              onFocusMark={
-                sourceType === "podcast" &&
-                focusListening &&
-                focusQuickMarkEnabled
-                  ? handleRendererFocusMark
-                  : undefined
-              }
               isCurrentMomentClipped={isCurrentMomentClipped}
               clippedSegmentIndexes={clippedSegmentIndexes}
               onClipCurrentMoment={

@@ -235,7 +235,8 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 ## Podcast Live CC
 
-- Product naming stays aligned with web: use `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`; do not introduce separate mobile-only names such as `Study`, `Listen`, or `Prepared Transcript` in user-facing UI.
+- Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask`, allow only `Show`/`Mask`, and keep those controls in the same header row as episode identity and Session Tools.
+- In `Mask`, both sentence text and sentence timestamps stay hidden. `Mark` may replay the current sentence using the persisted total-play count, and the optional final-play reveal is bounded to the overlapping replay window.
 - Live CC belongs to normal podcast playback, not to Intensive Listening.
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
 - Live CC enabled lifecycle is distinct from its playback-coupled runtime status. Publish activation once when the current enabled session first reaches `listening` or `synced`, and publish deactivation once after an explicit shutdown. Playback pause/resume or seek may move status between `paused` and `listening`/`synced` in Ongoing Activity, but must not create default Recent Actions that repeatedly announce Live CC pause or activation.

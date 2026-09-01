@@ -13,6 +13,7 @@ import {
   Flag,
   Repeat,
   Scissors,
+  Eye,
   X,
 } from "lucide-react";
 import {
@@ -36,6 +37,12 @@ import {
 } from "../shared/collocationWindow";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 import { getSegmentSentences } from "../../../views/player/segmentText";
+import {
+  PodcastReplayNotice,
+  PodcastTranscriptActionDock,
+  type PodcastReplayStatus,
+  type PodcastTranscriptVisibility,
+} from "../../podcast/PodcastIntensiveControls";
 import {
   formatTime,
   getSegmentBookmarkButtonClass,
@@ -80,6 +87,10 @@ interface AudioContextCallbacks {
 interface AudioSegmentBlockProps {
   segment: AudioSegment;
   isActive: boolean;
+  transcriptVisibility: PodcastTranscriptVisibility;
+  replayContextRevealed: boolean;
+  manuallyRevealed: boolean;
+  onMaskedPeek: (index: number) => void;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -104,6 +115,10 @@ interface AudioSegmentBlockProps {
 const AudioSegmentBlock = memo(function AudioSegmentBlock({
   segment,
   isActive,
+  transcriptVisibility,
+  replayContextRevealed,
+  manuallyRevealed,
+  onMaskedPeek,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -120,23 +135,31 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   onToggleClip,
 }: AudioSegmentBlockProps) {
   const bookmarked = Boolean(isBookmarked);
+  const transcriptMasked = transcriptVisibility === "mask";
+  const transcriptVisible =
+    !transcriptMasked || replayContextRevealed || manuallyRevealed;
+  const maskedPeekAvailable = transcriptMasked && !replayContextRevealed;
+  const segmentSentences = getSegmentSentences(segment);
   const bookmarkActionLabel = bookmarked
     ? "Remove bookmark"
     : "Bookmark sentence";
   const bookmarkTooltipLabel = bookmarked ? "Remove" : "Save";
 
-  // Handle word click with event delegation
   const handleClick = useCallback(
-    (e: React.MouseEvent) => {
-      const target = e.target as HTMLElement;
+    (event: React.MouseEvent) => {
+      if (transcriptMasked) {
+        event.preventDefault();
+        if (maskedPeekAvailable) onMaskedPeek(segment.index);
+        return;
+      }
+
+      const target = event.target as HTMLElement;
       const word = target.dataset?.word;
       const sentence = target.dataset?.sentence;
       const keyWord = target.dataset?.keyWord;
 
-      // Only allow word/collocation lookup on the currently active subtitle.
-      // For non-active lines, any click should jump playback to that line.
       if (isActive && word && onWordClick) {
-        e.stopPropagation();
+        event.stopPropagation();
         onWordClick(
           word.toLowerCase(),
           sentence || "",
@@ -144,115 +167,177 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
           segment.index,
         );
       } else {
-        // Click on segment itself to seek
         onSelectSegment?.(segment.index);
       }
     },
-    [isActive, onSelectSegment, onWordClick, segment.index],
+    [
+      isActive,
+      onMaskedPeek,
+      onSelectSegment,
+      onWordClick,
+      segment.index,
+      transcriptMasked,
+      maskedPeekAvailable,
+    ],
+  );
+
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (
+        !maskedPeekAvailable ||
+        (event.key !== "Enter" && event.key !== " ")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      onMaskedPeek(segment.index);
+    },
+    [maskedPeekAvailable, onMaskedPeek, segment.index],
   );
 
   return (
     <div
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      role={maskedPeekAvailable ? "button" : undefined}
+      tabIndex={maskedPeekAvailable ? 0 : undefined}
+      aria-label={
+        maskedPeekAvailable
+          ? transcriptVisible
+            ? "Temporarily revealed transcript"
+            : "Temporarily reveal transcript"
+          : undefined
+      }
       data-audio-segment-index={segment.index}
       data-audio-segment-active={isActive ? "true" : undefined}
+      data-audio-segment-visible={transcriptVisible ? "true" : "false"}
+      data-audio-segment-replay-context={
+        replayContextRevealed ? "true" : undefined
+      }
       className={`
         px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-all duration-300 group
         ${
           isActive
             ? "bg-surface-card border-l-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
-            : "hover:bg-surface-raised border-l-4 border-transparent opacity-70 hover:opacity-100"
+            : replayContextRevealed
+              ? "bg-surface-card/75 border-l-4 border-transparent opacity-100"
+              : "hover:bg-surface-raised border-l-4 border-transparent opacity-70 hover:opacity-100"
         }
       `}
     >
-      {/* Time indicator */}
-      <div className="flex items-center justify-between gap-2 mb-0.5">
-        <div className="flex items-center gap-2">
-          <span
-            className={`text-xs font-mono tracking-wide ${isActive ? "text-action-primary-bg font-bold" : "text-text-muted group-hover:text-text-secondary"}`}
-          >
-            {formatTime(segment.startTime)}
-          </span>
-          {isActive && (
-            <span className="flex h-1.5 w-1.5 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-action-primary-bg opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-action-primary-bg"></span>
+      {!transcriptMasked ? (
+        <div className="mb-0.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"}`}
+            >
+              {formatTime(segment.startTime)}
             </span>
-          )}
+            {isActive ? (
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-action-primary-bg opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1">
+            {onToggleBookmark ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleBookmark(segment);
+                }}
+                className={getSegmentBookmarkButtonClass(bookmarked)}
+                aria-label={
+                  bookmarkShortcut
+                    ? `${bookmarkActionLabel} (${bookmarkShortcut})`
+                    : bookmarkActionLabel
+                }
+                aria-pressed={bookmarked}
+                title={
+                  bookmarkShortcut
+                    ? `${bookmarkTooltipLabel} (${bookmarkShortcut})`
+                    : bookmarkTooltipLabel
+                }
+              >
+                <Bookmark
+                  aria-hidden="true"
+                  className={getSegmentBookmarkIconClass(bookmarked)}
+                />
+              </button>
+            ) : null}
+            {onToggleClip ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleClip(segment);
+                }}
+                aria-label={
+                  isClipped ? "Remove Clip (C)" : "Clip this moment (C)"
+                }
+                aria-pressed={isClipped}
+                title={isClipped ? "Remove Clip (C)" : "Clip this moment (C)"}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                  isClipped
+                    ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
+                    : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                }`}
+              >
+                <Scissors aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
         </div>
-        <div className="flex items-center gap-1">
-          {onToggleBookmark && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleBookmark(segment);
-              }}
-              className={getSegmentBookmarkButtonClass(bookmarked)}
-              aria-label={
-                bookmarkShortcut
-                  ? `${bookmarkActionLabel} (${bookmarkShortcut})`
-                  : bookmarkActionLabel
-              }
-              aria-pressed={bookmarked}
-              title={
-                bookmarkShortcut
-                  ? `${bookmarkTooltipLabel} (${bookmarkShortcut})`
-                  : bookmarkTooltipLabel
-              }
-            >
-              <Bookmark
-                aria-hidden="true"
-                className={getSegmentBookmarkIconClass(bookmarked)}
-              />
-            </button>
-          )}
-          {onToggleClip ? (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleClip(segment);
-              }}
-              aria-label={
-                isClipped ? "Remove Clip (C)" : "Clip this moment (C)"
-              }
-              aria-pressed={isClipped}
-              title={isClipped ? "Remove Clip (C)" : "Clip this moment (C)"}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-                isClipped
-                  ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
-              }`}
-            >
-              <Scissors aria-hidden="true" className="h-3.5 w-3.5" />
-            </button>
-          ) : null}
+      ) : replayContextRevealed && isActive ? (
+        <div className="mb-1 flex justify-end">
+          <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-text-muted">
+            <Eye className="h-3 w-3" />
+            Replay context
+          </span>
         </div>
-      </div>
+      ) : null}
 
-      {/* Sentences */}
       <div
         data-audio-segment-text="true"
-        className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
+        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : "text-text-secondary"}`}
       >
-        {getSegmentSentences(segment).map((sentence: string, idx: number) => {
-          const collocations = getCollocations?.(sentence) || [];
-          return (
-            <SentenceBlock
-              key={idx}
-              text={sentence}
-              highlightSet={highlightSet}
-              studyWordSet={studyWordSet}
-              studyPhraseSet={studyPhraseSet}
-              wordbookPhraseSet={wordbookPhraseSet}
-              knownWords={knownWords}
-              showHighlights={showHighlights}
-              collocations={collocations}
-              interactiveWords={isActive}
-            />
-          );
-        })}
+        {!transcriptMasked
+          ? segmentSentences.map((sentence: string, index: number) => {
+              const collocations = getCollocations?.(sentence) || [];
+              return (
+                <SentenceBlock
+                  key={index}
+                  text={sentence}
+                  highlightSet={highlightSet}
+                  studyWordSet={studyWordSet}
+                  studyPhraseSet={studyPhraseSet}
+                  wordbookPhraseSet={wordbookPhraseSet}
+                  knownWords={knownWords}
+                  showHighlights={showHighlights}
+                  collocations={collocations}
+                  interactiveWords={isActive}
+                />
+              );
+            })
+          : transcriptVisible
+            ? segmentSentences.map((sentence: string, index: number) => (
+                <span key={index} className="block">
+                  {sentence}
+                </span>
+              ))
+            : segmentSentences.map((sentence: string, index: number) => (
+                <span key={index} className="block">
+                  <span
+                    aria-hidden="true"
+                    className="block select-none opacity-80 blur-[3px]"
+                  >
+                    {sentence}
+                  </span>
+                  <span className="sr-only">Transcript masked</span>
+                </span>
+              ))}
       </div>
     </div>
   );
@@ -266,6 +351,10 @@ interface TranscriptViewportProps {
   visibleRange: SegmentRange | null;
   onVisibleRangeChange: (range: ListRange) => void;
   onSelectSegment: (index: number) => void;
+  transcriptVisibility: PodcastTranscriptVisibility;
+  replayRevealedSegmentIndexes: ReadonlySet<number>;
+  manualPeekSegmentIndex: number | null;
+  onMaskedPeek: (index: number) => void;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -295,6 +384,10 @@ const TranscriptViewport = memo(function TranscriptViewport({
   visibleRange,
   onVisibleRangeChange,
   onSelectSegment,
+  transcriptVisibility,
+  replayRevealedSegmentIndexes,
+  manualPeekSegmentIndex,
+  onMaskedPeek,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -344,6 +437,12 @@ const TranscriptViewport = memo(function TranscriptViewport({
             <AudioSegmentBlock
               segment={segment}
               isActive={segment.index === activeSegmentIndex}
+              transcriptVisibility={transcriptVisibility}
+              replayContextRevealed={replayRevealedSegmentIndexes.has(
+                segment.index,
+              )}
+              manuallyRevealed={manualPeekSegmentIndex === segment.index}
+              onMaskedPeek={onMaskedPeek}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
@@ -698,15 +797,19 @@ function PlayerControls({
 // Audio Player UI Component (Presentational)
 // ============================================================
 
+const EMPTY_SEGMENT_INDEX_SET: ReadonlySet<number> = new Set<number>();
+
 interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
-  hideTranscript?: boolean;
-  focusReplayCount?: number;
-  focusMarkLeadSeconds?: number;
-  focusUnclearCount?: number;
-  onFocusMark?: () => void;
+  transcriptVisibility?: PodcastTranscriptVisibility;
+  replayRevealedSegmentIndexes?: ReadonlySet<number>;
+  podcastReplayStatus?: PodcastReplayStatus | null;
+  podcastReplayNotice?: string | null;
+  showPodcastIntensiveControls?: boolean;
+  podcastUnclearCount?: number;
+  onPodcastMark?: () => void;
   onTranscribe?: () => Promise<void>;
   isTranscribing?: boolean;
   bookmarkedSentenceKeys?: Set<string>;
@@ -724,11 +827,13 @@ export function AudioPlayerUI({
   segments,
   state,
   actions,
-  hideTranscript = false,
-  focusReplayCount = 2,
-  focusMarkLeadSeconds = 4,
-  focusUnclearCount = 0,
-  onFocusMark,
+  transcriptVisibility = "show",
+  replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
+  podcastReplayStatus = null,
+  podcastReplayNotice = null,
+  showPodcastIntensiveControls = false,
+  podcastUnclearCount = 0,
+  onPodcastMark,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -760,12 +865,52 @@ export function AudioPlayerUI({
   const transcriptScrollerRef = useRef<HTMLElement | null>(null);
   const previousActiveSegmentIndexRef = useRef(state.activeSegmentIndex);
   const cancelActiveSegmentStabilizerRef = useRef<(() => void) | null>(null);
+  const manualPeekTimerRef = useRef<number | null>(null);
+  const [manualPeekSegmentIndex, setManualPeekSegmentIndex] = React.useState<
+    number | null
+  >(null);
   const [visibleRange, setVisibleRange] = React.useState<SegmentRange | null>(
     initialVisibleRange,
   );
 
+  const cancelManualPeekTimer = useCallback(() => {
+    if (manualPeekTimerRef.current != null) {
+      window.clearTimeout(manualPeekTimerRef.current);
+      manualPeekTimerRef.current = null;
+    }
+  }, []);
+
+  const clearManualPeek = useCallback(() => {
+    cancelManualPeekTimer();
+    setManualPeekSegmentIndex(null);
+  }, [cancelManualPeekTimer]);
+
+  const handleMaskedPeek = useCallback(
+    (index: number) => {
+      if (replayRevealedSegmentIndexes.has(index)) return;
+      clearManualPeek();
+      setManualPeekSegmentIndex(index);
+      manualPeekTimerRef.current = window.setTimeout(() => {
+        manualPeekTimerRef.current = null;
+        setManualPeekSegmentIndex(null);
+      }, 3200);
+    },
+    [clearManualPeek, replayRevealedSegmentIndexes],
+  );
+
+  useEffect(() => () => cancelManualPeekTimer(), [cancelManualPeekTimer]);
+
   useEffect(() => {
-    if (hideTranscript || segments.length <= 0) {
+    clearManualPeek();
+  }, [
+    bundle?.id,
+    clearManualPeek,
+    state.activeSegmentIndex,
+    transcriptVisibility,
+  ]);
+
+  useEffect(() => {
+    if (segments.length <= 0) {
       setVisibleRange(null);
       return;
     }
@@ -782,7 +927,6 @@ export function AudioPlayerUI({
     });
   }, [
     bundle?.id,
-    hideTranscript,
     initialVisibleRange,
     segments.length,
     state.activeSegmentIndex,
@@ -792,7 +936,6 @@ export function AudioPlayerUI({
     cancelActiveSegmentStabilizerRef.current?.();
     cancelActiveSegmentStabilizerRef.current = null;
 
-    if (hideTranscript) return;
     if (
       state.activeSegmentIndex < 0 ||
       state.activeSegmentIndex >= segments.length
@@ -833,19 +976,11 @@ export function AudioPlayerUI({
       cancelActiveSegmentStabilizerRef.current?.();
       cancelActiveSegmentStabilizerRef.current = null;
     };
-  }, [hideTranscript, segments.length, state.activeSegmentIndex]);
+  }, [segments.length, state.activeSegmentIndex]);
 
   useEffect(() => {
-    if (!hideTranscript) {
-      return;
-    }
-
-    previousActiveSegmentIndexRef.current = state.activeSegmentIndex;
-  }, [hideTranscript, state.activeSegmentIndex]);
-
-  useEffect(() => {
-    onVisibleSegmentRangeChange?.(hideTranscript ? null : visibleRange);
-  }, [hideTranscript, onVisibleSegmentRangeChange, visibleRange]);
+    onVisibleSegmentRangeChange?.(visibleRange);
+  }, [onVisibleSegmentRangeChange, visibleRange]);
 
   const activeSegment = useMemo(() => {
     if (!segments.length) return null;
@@ -1037,147 +1172,67 @@ export function AudioPlayerUI({
     <div className="flex flex-col h-full">
       {/* Subtitle Area */}
       <div className="flex-1 min-h-0">
-        {hideTranscript ? (
-          <div className="h-full overflow-y-auto overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
-            <div className="py-6 sm:py-10">
-              <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface-card px-5 py-8 sm:px-8 sm:py-10 text-center shadow-soft">
-                <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-action-primary-bg">
-                  Focus Listening Mode
-                </p>
-                <h2 className="mt-3 text-xl sm:text-2xl font-semibold text-text-primary">
-                  Listen first, read later
-                </h2>
-                <p className="mt-2 text-sm text-text-muted">
-                  Transcript is intentionally hidden to keep your ear in charge.
-                </p>
-
-                <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
-                  <div className="rounded-lg border border-border bg-surface-canvas px-3 py-2">
-                    <div className="text-[10px] uppercase tracking-wider text-text-muted">
-                      Current Time
-                    </div>
-                    <div className="mt-1 text-sm font-mono text-text-primary">
-                      {formatTime(state.currentTime)}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-surface-canvas px-3 py-2">
-                    <div className="text-[10px] uppercase tracking-wider text-text-muted">
-                      Active Sentence
-                    </div>
-                    <div className="mt-1 text-sm font-mono text-text-primary">
-                      {activeSegment ? `#${activeSegment.index}` : "--"}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-surface-canvas px-3 py-2">
-                    <div className="text-[10px] uppercase tracking-wider text-text-muted">
-                      Unclear Marks
-                    </div>
-                    <div className="mt-1 text-sm font-mono text-text-primary">
-                      {focusUnclearCount}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mx-auto mt-3 max-w-2xl rounded-2xl border border-border bg-surface-card px-4 py-4 shadow-soft">
-                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-text-muted">
-                  Quick Action
-                </div>
-                <div className="mt-2 flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => onFocusMark?.()}
-                      disabled={!onFocusMark}
-                      aria-label="Mark unclear (M)"
-                      title="Mark unclear (M)"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-action-primary-bg/35 bg-action-primary-bg/10 text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      <Flag aria-hidden="true" className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() =>
-                        activeSegment &&
-                        onToggleSentenceBookmark?.(activeSegment)
-                      }
-                      disabled={!activeSegment || !onToggleSentenceBookmark}
-                      aria-label={
-                        isActiveSegmentBookmarked
-                          ? "Remove saved sentence (B)"
-                          : "Save sentence (B)"
-                      }
-                      aria-pressed={isActiveSegmentBookmarked}
-                      title={
-                        isActiveSegmentBookmarked
-                          ? "Remove saved sentence (B)"
-                          : "Save sentence (B)"
-                      }
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-action-primary-bg/35 bg-action-primary-bg/10 text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      <Bookmark
-                        aria-hidden="true"
-                        className={`h-4 w-4 ${isActiveSegmentBookmarked ? "fill-current" : ""}`}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onClipCurrentMoment}
-                      disabled={!activeSegment || !onClipCurrentMoment}
-                      aria-label={
-                        isCurrentMomentClipped
-                          ? "Remove Clip (C)"
-                          : "Clip this moment (C)"
-                      }
-                      aria-pressed={isCurrentMomentClipped}
-                      title={
-                        isCurrentMomentClipped
-                          ? "Remove Clip (C)"
-                          : "Clip this moment (C)"
-                      }
-                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                        isCurrentMomentClipped
-                          ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
-                          : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
-                      }`}
-                    >
-                      <Scissors aria-hidden="true" className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-text-muted sm:text-right">
-                    M rewinds {focusMarkLeadSeconds}s and replays x
-                    {focusReplayCount}. B saves. C creates a Clip.
-                  </p>
-                </div>
-              </div>
+        {segments.length > 0 ? (
+          <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-canvas">
+            <div className="min-h-0 flex-1">
+              <TranscriptViewport
+                virtuosoRef={virtuosoRef}
+                transcriptScrollerRef={transcriptScrollerRef}
+                segments={segments}
+                activeSegmentIndex={state.activeSegmentIndex}
+                visibleRange={visibleRange}
+                onVisibleRangeChange={handleVirtuosoRangeChange}
+                onSelectSegment={handleSegmentClick}
+                transcriptVisibility={transcriptVisibility}
+                replayRevealedSegmentIndexes={replayRevealedSegmentIndexes}
+                manualPeekSegmentIndex={manualPeekSegmentIndex}
+                onMaskedPeek={handleMaskedPeek}
+                highlightSet={highlightSet}
+                studyWordSet={studyWordSet}
+                studyPhraseSet={studyPhraseSet}
+                wordbookPhraseSet={wordbookPhraseSet}
+                knownWords={knownWords}
+                showHighlights={showHighlights}
+                getCollocations={getCollocations}
+                onWordClick={onWordClick}
+                bookmarkedSentenceKeys={bookmarkedSentenceKeys}
+                getSentenceKey={getSentenceKey}
+                onToggleSentenceBookmark={
+                  showPodcastIntensiveControls
+                    ? undefined
+                    : onToggleSentenceBookmark
+                }
+                bookmarkShortcut={
+                  bundle.source_type === "podcast" ? "B" : undefined
+                }
+                clippedSegmentIndexes={clippedSegmentIndexes}
+                onClipSegment={
+                  !showPodcastIntensiveControls && onClipCurrentMoment
+                    ? () => onClipCurrentMoment()
+                    : undefined
+                }
+              />
             </div>
+            {showPodcastIntensiveControls &&
+            onPodcastMark &&
+            activeSegment &&
+            onToggleSentenceBookmark ? (
+              <PodcastTranscriptActionDock
+                unclearCount={podcastUnclearCount}
+                bookmarked={isActiveSegmentBookmarked}
+                clipped={isCurrentMomentClipped}
+                onMark={onPodcastMark}
+                onToggleBookmark={() => onToggleSentenceBookmark(activeSegment)}
+                onToggleClip={onClipCurrentMoment}
+              />
+            ) : null}
+            {showPodcastIntensiveControls ? (
+              <PodcastReplayNotice
+                notice={podcastReplayNotice}
+                replayStatus={podcastReplayStatus}
+              />
+            ) : null}
           </div>
-        ) : segments.length > 0 ? (
-          <TranscriptViewport
-            virtuosoRef={virtuosoRef}
-            transcriptScrollerRef={transcriptScrollerRef}
-            segments={segments}
-            activeSegmentIndex={state.activeSegmentIndex}
-            visibleRange={visibleRange}
-            onVisibleRangeChange={handleVirtuosoRangeChange}
-            onSelectSegment={handleSegmentClick}
-            highlightSet={highlightSet}
-            studyWordSet={studyWordSet}
-            studyPhraseSet={studyPhraseSet}
-            wordbookPhraseSet={wordbookPhraseSet}
-            knownWords={knownWords}
-            showHighlights={showHighlights}
-            getCollocations={getCollocations}
-            onWordClick={onWordClick}
-            bookmarkedSentenceKeys={bookmarkedSentenceKeys}
-            getSentenceKey={getSentenceKey}
-            onToggleSentenceBookmark={onToggleSentenceBookmark}
-            bookmarkShortcut={
-              bundle.source_type === "podcast" ? "B" : undefined
-            }
-            clippedSegmentIndexes={clippedSegmentIndexes}
-            onClipSegment={
-              onClipCurrentMoment ? () => onClipCurrentMoment() : undefined
-            }
-          />
         ) : (
           <div className="text-center text-text-muted py-12 space-y-4">
             <div>

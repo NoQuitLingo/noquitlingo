@@ -1,38 +1,7 @@
-import type { ReactNode } from "react";
 import { render } from "@testing-library/react-native/pure";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-const touchableRenderCounts = vi.hoisted(() => ({
-  saveSentence: 0,
-}));
-
-vi.mock("react-native", async () => {
-  const React = await import("react");
-  const actual = await import("../../test/reactNativeModuleMock");
-
-  const TouchableOpacity = ({
-    children,
-    ...props
-  }: {
-    children?: ReactNode;
-    testID?: string;
-  }) => {
-    if (props.testID === "focus-save-sentence-button") {
-      touchableRenderCounts.saveSentence += 1;
-    }
-
-    return React.createElement("TouchableOpacity", props, children);
-  };
-
-  return {
-    ...actual,
-    TouchableOpacity,
-    default: {
-      ...actual.default,
-      TouchableOpacity,
-    },
-  };
-});
+vi.mock("react-native", () => import("../../test/reactNativeModuleMock"));
 
 vi.mock("lucide-react-native", async () => {
   const React = await import("react");
@@ -50,52 +19,48 @@ vi.mock("lucide-react-native", async () => {
   };
 });
 
-import { FocusListeningPanel } from "./UnifiedPlayerPanels";
+import { UnifiedPlayerSegmentRow } from "./UnifiedPlayerPanels";
 
-describe("FocusListeningPanel", () => {
-  beforeEach(() => {
-    touchableRenderCounts.saveSentence = 0;
+describe("UnifiedPlayerSegmentRow", () => {
+  const segment = {
+    id: "segment-1",
+    text: "The sentence should stay hidden while the listener is in Mask.",
+    startTime: 12,
+    endTime: 18,
+    segmentIndex: 1,
+  };
+
+  it("hides both sentence text and timestamps in Mask", () => {
+    const view = render(
+      <UnifiedPlayerSegmentRow
+        segment={segment}
+        selected
+        wordbookHighlights={new Set()}
+        transcriptVisibility="mask"
+        onPress={vi.fn()}
+      />,
+    );
+
+    expect(view.getByLabelText("Masked transcript sentence")).toBeTruthy();
+    expect(view.queryByText(segment.text)).toBeNull();
+    expect(view.queryByText("12s")).toBeNull();
+    expect(view.queryByText("18s")).toBeNull();
   });
 
-  it("does not rerender the save button when only the active sentence label changes", () => {
-    const onSaveSentence = vi.fn();
-
+  it("keeps timestamps hidden when a Mask row is temporarily revealed", () => {
     const view = render(
-      <FocusListeningPanel
-        currentTimeLabel="0:01"
-        activeSentenceLabel="#1"
-        unclearCount={0}
-        replayLeadSeconds={3}
-        replayCount={1}
-        canUseActions
-        canClip
-        sentenceSaved={false}
-        clipSaved={false}
-        onMarkUnclear={vi.fn()}
-        onSaveSentence={onSaveSentence}
-        onClip={vi.fn()}
+      <UnifiedPlayerSegmentRow
+        segment={segment}
+        selected
+        wordbookHighlights={new Set()}
+        transcriptVisibility="mask"
+        transcriptRevealed
+        onPress={vi.fn()}
       />,
     );
 
-    expect(touchableRenderCounts.saveSentence).toBe(1);
-
-    view.rerender(
-      <FocusListeningPanel
-        currentTimeLabel="0:02"
-        activeSentenceLabel="#2"
-        unclearCount={0}
-        replayLeadSeconds={3}
-        replayCount={1}
-        canUseActions
-        canClip
-        sentenceSaved={false}
-        clipSaved={false}
-        onMarkUnclear={vi.fn()}
-        onSaveSentence={onSaveSentence}
-        onClip={vi.fn()}
-      />,
-    );
-
-    expect(touchableRenderCounts.saveSentence).toBe(1);
+    expect(view.getByText(segment.text)).toBeTruthy();
+    expect(view.queryByText("12s")).toBeNull();
+    expect(view.queryByText("18s")).toBeNull();
   });
 });

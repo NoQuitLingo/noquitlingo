@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
   MIN_FOCUS_REPLAY_WINDOW_SECONDS,
+  getReplayWindowSegmentIndexes,
   pickSegmentForUnclearMark,
   resolveUnclearMarkReplaySelection,
   resolveReplayWindowForSegment,
@@ -68,6 +69,26 @@ describe("resolveReplayWindowForSegment", () => {
     );
     expect(window.startTime).toBe(0);
     expect(window.endTime).toBe(3.1);
+  });
+});
+
+describe("getReplayWindowSegmentIndexes", () => {
+  it("returns only segments overlapping the exact replay window", () => {
+    expect(
+      getReplayWindowSegmentIndexes(segments, {
+        startTime: 3.05,
+        endTime: 9.05,
+      }),
+    ).toEqual([1, 2]);
+  });
+
+  it("does not reveal segments that only touch a replay boundary", () => {
+    expect(
+      getReplayWindowSegmentIndexes(segments, {
+        startTime: 2.5,
+        endTime: 7,
+      }),
+    ).toEqual([1]);
   });
 });
 

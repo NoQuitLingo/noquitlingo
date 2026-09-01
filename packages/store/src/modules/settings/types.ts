@@ -17,6 +17,7 @@ export interface SettingsState {
   activeWordbookPhrases: string[];
   audiobookSubtitleOffsetSeconds: number;
   unclearMarkAutoReplayCount: number;
+  unclearMarkRevealContextOnFinalReplay: boolean;
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
   enabledDictionarySourceIds: string[];
@@ -43,6 +44,7 @@ export interface SettingsState {
   setActiveWordbookPhrases: (phrases: string[]) => void;
   setAudiobookSubtitleOffsetSeconds: (seconds: number) => void;
   setUnclearMarkAutoReplayCount: (count: number) => void;
+  setUnclearMarkRevealContextOnFinalReplay: (enabled: boolean) => void;
   setBackendOverrideEnabled: (enabled: boolean) => void;
   setBackendBaseUrl: (url: string) => void;
   setEnabledDictionarySourceIds: (sourceIds: string[]) => void;

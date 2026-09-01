@@ -4,6 +4,14 @@ type TranscriptTextSegment = {
   text?: string | null;
 };
 
+type TimedTranscriptSegment = {
+  id: string;
+  startTime: number;
+  endTime: number;
+};
+
+export type MobileTranscriptVisibility = "show" | "mask";
+
 const transcriptListPerformanceProps = {
   initialNumToRender: 8,
   maxToRenderPerBatch: 6,
@@ -24,10 +32,8 @@ export type MobileUnifiedPlayerToolSection = "loopControls" | "focusUnclear";
 
 export function getMobileUnifiedPlayerLayout({
   sourceType,
-  focusListeningActive = false,
 }: {
   sourceType: UnifiedSourceType;
-  focusListeningActive?: boolean;
 }): {
   primaryHeaderSections: MobileUnifiedPlayerPrimarySection[];
   headerControlRows: string[];
@@ -37,68 +43,50 @@ export function getMobileUnifiedPlayerLayout({
   footerStatusKind: "statusAndPlayback" | "playbackOnly";
   showsHeaderModeBadge: boolean;
 } {
-  const showFocusLayout = sourceType === "podcast" && focusListeningActive;
-
   return {
     primaryHeaderSections: ["playback"],
-    headerControlRows: showFocusLayout
-      ? ["modeSwitch", "sessionControls"]
-      : sourceType === "podcast"
-        ? ["modeSwitch", "sessionControls"]
+    headerControlRows:
+      sourceType === "podcast"
+        ? ["transcriptVisibility", "sessionControls"]
         : ["sessionControls"],
-    footerControlRows:
-      sourceType === "podcast" && !showFocusLayout ? ["loopControls"] : [],
+    footerControlRows: sourceType === "podcast" ? ["loopControls"] : [],
     inlineToolSections: [],
     modalToolSections: [],
-    footerStatusKind: showFocusLayout ? "playbackOnly" : "statusAndPlayback",
+    footerStatusKind:
+      sourceType === "podcast" ? "playbackOnly" : "statusAndPlayback",
     showsHeaderModeBadge: false,
   };
 }
 
-export function shouldHideMobileUnifiedPlayerTranscript({
-  focusListeningActive,
-  focusListeningTranscriptRevealOnDemand,
-  hasSelectedSegment = true,
-  revealSelectionActive = true,
-}: {
-  focusListeningActive: boolean;
-  focusListeningTranscriptRevealOnDemand: boolean;
-  hasSelectedSegment?: boolean;
-  revealSelectionActive?: boolean;
-}) {
-  return (
-    focusListeningActive &&
-    focusListeningTranscriptRevealOnDemand &&
-    (!hasSelectedSegment || revealSelectionActive)
-  );
+export function getMobileUnifiedInitialTranscriptVisibility(
+  sourceType: UnifiedSourceType,
+): MobileTranscriptVisibility {
+  return sourceType === "podcast" ? "mask" : "show";
 }
 
-export function shouldShowMobileUnifiedFocusPanel({
-  sourceType,
-  focusListeningActive,
-}: {
-  sourceType: UnifiedSourceType;
-  focusListeningActive: boolean;
-}) {
-  return sourceType === "podcast" && focusListeningActive;
+export function getMobileReplayTotalPlays(configuredCount: number): number {
+  if (!Number.isFinite(configuredCount)) return 1;
+  return Math.max(1, Math.min(5, Math.floor(configuredCount)));
 }
 
-export function getMobileUnifiedFocusPanelPresentation() {
-  return {
-    actionSurface: "quiet" as const,
-    artworkSize: 184,
-    modeSwitchSelectedSurface: "primarySoft" as const,
-    statSurface: "subtle" as const,
-    usesOuterFrame: false,
-  };
-}
+export function getMobileReplayWindowSegmentIds(
+  segments: readonly TimedTranscriptSegment[],
+  {
+    startSeconds,
+    endSeconds,
+  }: {
+    startSeconds: number;
+    endSeconds: number;
+  },
+): string[] {
+  const safeStart = Math.max(0, Math.min(startSeconds, endSeconds));
+  const safeEnd = Math.max(safeStart, Math.max(startSeconds, endSeconds));
 
-export function getMobileUnifiedModeSwitchPresentation() {
-  return {
-    containerSurface: "canvas" as const,
-    focusSelectedSurface: "primarySoft" as const,
-    intensiveSelectedSurface: "primarySoft" as const,
-  };
+  return segments
+    .filter(
+      (segment) => segment.endTime > safeStart && segment.startTime < safeEnd,
+    )
+    .map((segment) => segment.id);
 }
 
 export function getMobileUnifiedAudioControlsState({

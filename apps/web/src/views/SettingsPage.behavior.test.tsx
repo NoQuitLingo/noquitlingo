@@ -26,6 +26,7 @@ const settingsMocks = vi.hoisted(() => ({
     podcastKeymapMode: "standard",
     focusListeningQuickMarkEnabled: false,
     unclearMarkAutoReplayCount: 0,
+    unclearMarkRevealContextOnFinalReplay: false,
     focusListeningTranscriptRevealOnDemand: false,
     backendOverrideEnabled: false,
     transcriptionRemoteUrl: "",
@@ -266,6 +267,7 @@ describe("SettingsPage Storybook opener", () => {
       podcastKeymapMode: "standard",
       focusListeningQuickMarkEnabled: false,
       unclearMarkAutoReplayCount: 0,
+      unclearMarkRevealContextOnFinalReplay: false,
       focusListeningTranscriptRevealOnDemand: false,
       backendOverrideEnabled: false,
       transcriptionRemoteUrl: "",
@@ -388,9 +390,13 @@ describe("SettingsPage Storybook opener", () => {
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
     expect(learning.getByText("Active Dictionaries")).toBeInTheDocument();
+    expect(learning.getByText("Replay After Mark")).toBeInTheDocument();
     expect(
-      learning.getByText("Focus Listening Quick Mark"),
+      learning.getByText("Reveal Context On Final Replay"),
     ).toBeInTheDocument();
+    expect(
+      learning.queryByText("Focus Listening Quick Mark"),
+    ).not.toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
     expect(
@@ -1323,11 +1329,11 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(
-      await screen.findByRole("button", { name: /0 \(mark only\)/i }),
-    );
+    await user.click(await screen.findByRole("button", { name: /off/i }));
 
-    const option = await screen.findByRole("button", { name: /1 loop/i });
+    const option = await screen.findByRole("button", {
+      name: /1 total play/i,
+    });
     const menu = option.closest(".fixed") as HTMLElement | null;
 
     expect(menu).not.toBeNull();

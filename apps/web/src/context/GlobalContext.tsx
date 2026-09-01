@@ -36,6 +36,7 @@ export interface GlobalSettings {
   podcastKeymapMode: "standard" | "vim";
   focusListeningQuickMarkEnabled: boolean;
   unclearMarkAutoReplayCount: number;
+  unclearMarkRevealContextOnFinalReplay: boolean;
   focusListeningTranscriptRevealOnDemand: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   backendOverrideEnabled: boolean;
@@ -74,6 +75,7 @@ export const DEFAULT_SETTINGS = {
   podcastKeymapMode: "vim" as const,
   focusListeningQuickMarkEnabled: true,
   unclearMarkAutoReplayCount: 2,
+  unclearMarkRevealContextOnFinalReplay: true,
   focusListeningTranscriptRevealOnDemand: true,
   collocationDisplayLevel: "core" as const,
   backendOverrideEnabled: false,

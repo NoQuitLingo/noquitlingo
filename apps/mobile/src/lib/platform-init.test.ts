@@ -45,6 +45,7 @@ describe("platform init", () => {
       backendBaseUrl: "http://local-device:8000",
       enabledDictionarySourceIds: [],
       contextualLookupMaxTurns: 10,
+      unclearMarkRevealContextOnFinalReplay: true,
     });
 
     applySyncedPreferencesToSettingsStore({
@@ -56,6 +57,7 @@ describe("platform init", () => {
         "free_ecdict",
       ],
       contextualLookupMaxTurns: 4,
+      unclearMarkRevealContextOnFinalReplay: false,
     });
 
     expect(useSettingsStore.getState().autoPronounce).toBe(false);
@@ -64,6 +66,9 @@ describe("platform init", () => {
       "free_ecdict",
     ]);
     expect(useSettingsStore.getState().contextualLookupMaxTurns).toBe(4);
+    expect(
+      useSettingsStore.getState().unclearMarkRevealContextOnFinalReplay,
+    ).toBe(false);
     expect(useSettingsStore.getState().backendBaseUrl).toBe(
       "http://local-device:8000",
     );

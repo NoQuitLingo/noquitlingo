@@ -17,32 +17,32 @@ afterEach(() => {
 });
 
 describe("getPlayerSKeyAction", () => {
-  it("uses save in Focus Listening mode", () => {
+  it("uses bare S for Quick Jump in the Vim keymap", () => {
     expect(
       getPlayerSKeyAction({
         key: "s",
         ctrlKey: false,
-        focusListening: true,
-      }),
-    ).toBe("save-current-sentence");
-  });
-
-  it("keeps quick jump for intensive mode", () => {
-    expect(
-      getPlayerSKeyAction({
-        key: "s",
-        ctrlKey: false,
-        focusListening: false,
+        keymapMode: "vim",
       }),
     ).toBe("quick-jump");
   });
 
-  it("keeps Ctrl+Enter as quick jump even in Focus Listening", () => {
+  it("leaves bare S available in the standard keymap", () => {
+    expect(
+      getPlayerSKeyAction({
+        key: "s",
+        ctrlKey: false,
+        keymapMode: "standard",
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps Ctrl+Enter as Quick Jump in either keymap", () => {
     expect(
       getPlayerSKeyAction({
         key: "Enter",
         ctrlKey: true,
-        focusListening: true,
+        keymapMode: "standard",
       }),
     ).toBe("quick-jump");
   });
@@ -137,8 +137,7 @@ describe("usePlayerHotkeys", () => {
       runQuickJumpLookup: vi.fn(),
       exitQuickJump: vi.fn(),
       enterQuickJump: vi.fn(),
-      focusListening: true,
-      focusQuickMarkEnabled: true,
+      keymapMode: "vim",
       handleMarkUnclearAtCurrentSentence: vi.fn(),
       handleSaveCurrentSentence: vi.fn(),
       handleClipCurrentMoment: vi.fn(),
@@ -402,7 +401,7 @@ describe("usePlayerHotkeys", () => {
 
     const enterQuickJump = vi.fn();
     renderHotkeys({
-      focusListening: false,
+      keymapMode: "vim",
       enterQuickJump,
     });
 
@@ -418,12 +417,47 @@ describe("usePlayerHotkeys", () => {
     );
   });
 
-  it.each([true, false])(
-    "uses B to toggle the active sentence in both focusListening=%s modes",
-    (focusListening) => {
+  it.each(["vim", "standard"] as const)(
+    "uses M to mark the current sentence in the %s keymap",
+    (keymapMode) => {
+      const handleMarkUnclearAtCurrentSentence = vi.fn();
+      renderHotkeys({
+        keymapMode,
+        handleMarkUnclearAtCurrentSentence,
+      });
+
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "m", bubbles: true }),
+      );
+
+      expect(handleMarkUnclearAtCurrentSentence).toHaveBeenCalledWith({
+        inputMethod: "keyboard",
+        key: "m",
+      });
+    },
+  );
+
+  it("leaves modified M available to the browser", () => {
+    const handleMarkUnclearAtCurrentSentence = vi.fn();
+    renderHotkeys({ handleMarkUnclearAtCurrentSentence });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "m",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(handleMarkUnclearAtCurrentSentence).not.toHaveBeenCalled();
+  });
+
+  it.each(["vim", "standard"] as const)(
+    "uses B to toggle the active sentence in the %s keymap",
+    (keymapMode) => {
       const handleSaveCurrentSentence = vi.fn();
       const params = renderHotkeys({
-        focusListening,
+        keymapMode,
         handleSaveCurrentSentence,
       });
 

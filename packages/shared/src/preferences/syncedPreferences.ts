@@ -18,6 +18,7 @@ export type SyncedPreferenceKey =
   | "focusListeningTranscriptRevealOnDemand"
   | "audiobookSubtitleOffsetSeconds"
   | "unclearMarkAutoReplayCount"
+  | "unclearMarkRevealContextOnFinalReplay"
   | "enabledDictionarySourceIds"
   | "contextualLookupMaxTurns"
   | "learningLanguage";
@@ -41,6 +42,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     focusListeningTranscriptRevealOnDemand: true,
     audiobookSubtitleOffsetSeconds: 0,
     unclearMarkAutoReplayCount: 2,
+    unclearMarkRevealContextOnFinalReplay: true,
     enabledDictionarySourceIds: [],
     contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     learningLanguage: "en",

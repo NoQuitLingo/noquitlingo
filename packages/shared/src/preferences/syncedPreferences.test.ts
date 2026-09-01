@@ -37,13 +37,28 @@ describe("synced preference primitives", () => {
       podcastSubtitleOffsetSeconds: 1.2,
       enabledDictionarySourceIds: ["b", "a", "b"],
       contextualLookupMaxTurns: 8,
+      unclearMarkRevealContextOnFinalReplay: false,
     });
 
     expect(extracted).toEqual({
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
       contextualLookupMaxTurns: 8,
+      unclearMarkRevealContextOnFinalReplay: false,
     });
+  });
+
+  it("validates the final replay context preference as a boolean", () => {
+    expect(
+      normalizeSyncedPreferencePatch({
+        unclearMarkRevealContextOnFinalReplay: true,
+      }),
+    ).toEqual({ unclearMarkRevealContextOnFinalReplay: true });
+    expect(() =>
+      normalizeSyncedPreferencePatch({
+        unclearMarkRevealContextOnFinalReplay: "yes",
+      }),
+    ).toThrow("Invalid unclearMarkRevealContextOnFinalReplay");
   });
 
   it("ignores the retired Podcast offset in an older pending patch", () => {

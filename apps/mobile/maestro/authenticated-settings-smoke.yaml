@@ -68,7 +68,9 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Podcast Shortcut Mode"
 - assertVisible:
-    text: "Focus Listening Quick Mark"
+    text: "Replay After Mark"
+- assertVisible:
+    text: "Reveal Context On Final Replay"
 
 - scrollUntilVisible:
     element:

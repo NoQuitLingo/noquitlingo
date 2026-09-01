@@ -10,11 +10,11 @@ import {
 } from "./UnifiedPlayerView";
 
 describe("getPlayerCollocationDemandRanges", () => {
-  it("ignores manual transcript scrolling during Podcast Intensive playback", () => {
+  it("ignores manual transcript scrolling while the Podcast transcript is masked", () => {
     expect(
       getPlayerCollocationDemandRanges({
         activeSegmentIndex: 50,
-        focusListening: true,
+        transcriptMasked: true,
         segmentsLength: 100,
         sourceType: "podcast",
         transcriptVisibleRange: { start: 0, end: 10 },
@@ -26,7 +26,7 @@ describe("getPlayerCollocationDemandRanges", () => {
     expect(
       getPlayerCollocationDemandRanges({
         activeSegmentIndex: 50,
-        focusListening: false,
+        transcriptMasked: false,
         segmentsLength: 100,
         sourceType: "audiobook",
         transcriptVisibleRange: { start: 0, end: 10 },

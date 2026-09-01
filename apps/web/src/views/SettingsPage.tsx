@@ -253,6 +253,7 @@ interface WebSettings {
   podcastKeymapMode?: "standard" | "vim";
   focusListeningQuickMarkEnabled?: boolean;
   unclearMarkAutoReplayCount?: number;
+  unclearMarkRevealContextOnFinalReplay?: boolean;
   focusListeningTranscriptRevealOnDemand?: boolean;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
@@ -761,9 +762,9 @@ const SettingsPage = () => {
     const count =
       typeof value === "number" ? value : Number.parseInt(String(value), 10);
     if (!Number.isFinite(count) || count <= 0) {
-      return "0 (mark only)";
+      return "Off";
     }
-    return `${count} ${count === 1 ? "loop" : "loops"}`;
+    return `${count} total ${count === 1 ? "play" : "plays"}`;
   };
   const {
     data: {
@@ -2104,21 +2105,8 @@ const SettingsPage = () => {
                     </SettingsRow>
 
                     <SettingsRow
-                      title="Focus Listening Quick Mark"
-                      description="Enable M shortcut to mark unclear sentences and trigger auto replay in Focus Listening mode."
-                      layout="inline"
-                    >
-                      <Toggle
-                        value={settings.focusListeningQuickMarkEnabled ?? true}
-                        onChange={(val) =>
-                          updateSetting("focusListeningQuickMarkEnabled", val)
-                        }
-                      />
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title="Unclear Auto Replay Count"
-                      description="How many loops to replay the unclear sentence after pressing M. 0 means mark only."
+                      title="Replay After Mark"
+                      description="Choose the total number of plays after pressing M or Mark. Off records the unclear moment without replaying it."
                     >
                       <Select
                         options={REPLAY_COUNT_OPTIONS}
@@ -2129,6 +2117,24 @@ const SettingsPage = () => {
                           updateSetting(
                             "unclearMarkAutoReplayCount",
                             typeof val === "number" ? val : 2,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title="Reveal Context On Final Replay"
+                      description="During Mask, reveal only subtitles overlapping the replay window on the final play. Revealed context resets when a new masked session begins."
+                      layout="inline"
+                    >
+                      <Toggle
+                        value={
+                          settings.unclearMarkRevealContextOnFinalReplay ?? true
+                        }
+                        onChange={(val) =>
+                          updateSetting(
+                            "unclearMarkRevealContextOnFinalReplay",
+                            val,
                           )
                         }
                       />

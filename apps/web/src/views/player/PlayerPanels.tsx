@@ -826,8 +826,8 @@ const StudyBasketContent = memo(function StudyBasketContent({
             })}
             {sortedUnclearMarks.length === 0 && (
               <div className="text-xs text-text-muted">
-                In Focus mode, press M (desktop) or tap Mark (mobile) to mark
-                unclear moments (rewinds {defaultUnclearMarkRewindSeconds}s).
+                Press M (desktop) or tap Mark to flag unclear moments (rewinds{" "}
+                {defaultUnclearMarkRewindSeconds}s).
               </div>
             )}
           </div>
@@ -1311,7 +1311,7 @@ export function HotkeyHelpModal({
             <div className="font-mono">Enter / Shift+K</div>
             <div className="text-text-muted">Jump cycle</div>
             <div className="font-mono">; / ,</div>
-            <div className="text-text-muted">Mark unclear (Focus)</div>
+            <div className="text-text-muted">Mark unclear</div>
             <div className="font-mono">M</div>
             <div className="text-text-muted">Close panel</div>
             <div className="font-mono">Esc</div>
