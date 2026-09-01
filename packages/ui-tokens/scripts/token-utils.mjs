@@ -19,6 +19,8 @@ const ALIAS_RE = /^\{([^}]+)\}$/;
 export const hexToRgbTriplet = transformHexToRgbTriplet;
 
 export async function validateTokenRoot(root = PACKAGE_ROOT) {
+  assertMigrationAllowlistRetired(root);
+
   const tokensRoot = join(root, "tokens");
   if (existsSync(join(tokensRoot, "platform"))) {
     throw new Error(
@@ -40,7 +42,6 @@ export async function validateTokenRoot(root = PACKAGE_ROOT) {
   }
 
   const model = await loadTokenModel(root);
-  await validateMigrationAllowlist(root);
   for (const token of model.tokens) {
     const aliasPath = getAliasPath(token.value);
     if (isSemanticToken(token) && !isPrimitiveAlias(aliasPath, model.byName)) {
@@ -221,6 +222,7 @@ function buildTailwindPresetObject(model, target) {
             glass: rgb("color.surface.glass"),
             glassHover: rgb("color.surface.glassHover"),
             inverse: rgb("color.surface.inverse"),
+            mediaCanvas: rgb("color.surface.mediaCanvas"),
             gradient: {
               start: raw("color.surface.gradient.start"),
               end: raw("color.surface.gradient.end"),
@@ -658,6 +660,7 @@ function buildRnTokenObject(model) {
         glassHover: get("color.surface.glassHover"),
         inverse: get("color.surface.inverse"),
         inverseRgb: rgbComma("color.surface.inverse"),
+        mediaCanvas: get("color.surface.mediaCanvas"),
       },
       border: {
         default: get("color.border.default"),
@@ -1100,60 +1103,12 @@ function isSemanticAlias(aliasPath, byName) {
   return Boolean(target?.source?.startsWith("tokens/semantic/"));
 }
 
-async function validateMigrationAllowlist(root) {
+function assertMigrationAllowlistRetired(root) {
   const allowlistPath = join(root, "token-migration-allowlist.json");
   if (!existsSync(allowlistPath)) return;
-  const allowlist = JSON.parse(await readFile(allowlistPath, "utf8"));
-  if (allowlist.version !== 1) {
-    throw new Error("token migration allowlist version must be 1");
-  }
-  if (!Array.isArray(allowlist.entries)) {
-    throw new Error("token migration allowlist entries must be an array");
-  }
-  for (const [index, entry] of allowlist.entries.entries()) {
-    validateMigrationAllowlistEntry(entry, index);
-  }
-  const dates = [
-    allowlist.expiresAfter,
-    ...(allowlist.entries ?? []).map((entry) => entry.removeBy),
-  ];
-  const now = new Date();
-  for (const date of dates) {
-    if (!date) continue;
-    const expiresAt = new Date(`${date}T23:59:59.999Z`);
-    if (Number.isNaN(expiresAt.getTime()) || expiresAt < now) {
-      throw new Error(`token migration allowlist expired: ${date}`);
-    }
-  }
-}
-
-function validateMigrationAllowlistEntry(entry, index) {
-  for (const field of ["path", "pattern", "reason", "owner", "removeBy"]) {
-    if (
-      typeof entry?.[field] !== "string" ||
-      entry[field].trim().length === 0
-    ) {
-      throw new Error(
-        `token migration allowlist entry missing ${field}: entries[${index}]`,
-      );
-    }
-  }
-  if (
-    Object.hasOwn(entry, "allowedCount") &&
-    (!Number.isInteger(entry.allowedCount) || entry.allowedCount < 0)
-  ) {
-    throw new Error(
-      `token migration allowlist entry allowedCount must be a non-negative integer: entries[${index}]`,
-    );
-  }
-  if (
-    entry.pattern === "hardcoded-color" &&
-    !Number.isInteger(entry.allowedCount)
-  ) {
-    throw new Error(
-      `token migration allowlist entry missing allowedCount for hardcoded-color: entries[${index}]`,
-    );
-  }
+  throw new Error(
+    "token migration allowlists are retired; migrate style debt instead of recreating token-migration-allowlist.json",
+  );
 }
 
 async function validateTokenDirectories(tokensRoot) {

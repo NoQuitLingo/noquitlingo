@@ -195,6 +195,7 @@
   --color-neutral-800-rgb: 48 55 65;
   --color-neutral-900-rgb: 27 31 36;
   --color-neutral-950-rgb: 17 24 39;
+  --color-neutral-1000-rgb: 5 5 5;
   --color-brand-primary-50-rgb: 247 247 248;
   --color-brand-primary-100-rgb: 239 239 241;
   --color-brand-primary-200-rgb: 222 222 226;
@@ -337,6 +338,7 @@
   --color-surface-raisedHover-rgb: 249 250 251;
   --color-surface-glassHover-rgb: 255 255 255;
   --color-surface-inverse-rgb: 17 24 39;
+  --color-surface-mediaCanvas-rgb: 5 5 5;
   --color-surface-gradient-start-rgb: 249 250 251;
   --color-surface-gradient-end-rgb: 238 241 245;
   --color-text-primary-rgb: 27 31 36;

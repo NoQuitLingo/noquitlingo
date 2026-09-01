@@ -60,6 +60,18 @@
           "elevation": 4
         },
         "$type": "shadow"
+      },
+      "mediaOverlay": {
+        "$value": {
+          "color": "{color.core.black}",
+          "x": "0px",
+          "y": "12px",
+          "blur": "24px",
+          "spread": "0px",
+          "opacity": 0.24,
+          "elevation": 3
+        },
+        "$type": "shadow"
       }
     },
     "background": {

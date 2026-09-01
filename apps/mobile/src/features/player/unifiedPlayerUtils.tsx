@@ -1,6 +1,7 @@
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import { getApiBaseUrl } from "../../lib/platform-init";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 export {
   parseSegmentIndexFromId,
   parseStoredBookmarks,
@@ -27,6 +28,13 @@ export const formatSeconds = (seconds: number) => {
 const normalizeWordToken = (token: string) =>
   token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
 
+const highlightedTextStyles = StyleSheet.create({
+  word: {
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    color: colorTokens.text.primary,
+  },
+});
+
 export const renderHighlightedText = (
   text: string,
   highlights: Set<string>,
@@ -42,10 +50,7 @@ export const renderHighlightedText = (
     }
 
     return (
-      <Text
-        key={`${normalized}-${index}`}
-        className="bg-action-primary-bg/10 text-text-primary"
-      >
+      <Text key={`${normalized}-${index}`} style={highlightedTextStyles.word}>
         {part}
       </Text>
     );

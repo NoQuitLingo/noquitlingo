@@ -23,7 +23,8 @@ export const colorTokens = {
     glass: "rgba(255, 255, 255, 0.8)",
     glassHover: "#ffffff",
     inverse: "#111827",
-    inverseRgb: "17, 24, 39"
+    inverseRgb: "17, 24, 39",
+    mediaCanvas: "#050505"
   },
   border: {
     default: "#dde1e7",
