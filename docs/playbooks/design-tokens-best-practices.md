@@ -145,9 +145,9 @@ apps/mobile/src/styles/nativeWindFallbacks.ts
 
 Critical shell visuals should keep RN `StyleSheet` fallback styles when NativeWind behavior is unreliable. Use generated `colorTokens`, `rgbaToken`, `surfaceStyles`, `statusStyles`, and `nativeWindFallbacks` instead of hardcoded values.
 
-Do not add new NativeWind alpha slash classes such as `bg-.../10` or `border-.../30` in high-risk surfaces. Existing debt is counted in the migration allowlist and must trend down.
+Do not use NativeWind alpha slash classes such as `bg-.../10` or `border-.../30` in high-risk surfaces. Use a module-level RN `StyleSheet` or generated `nativeWindFallbacks`; there is no migration bypass.
 
-Do not add new hardcoded color literals. Existing hardcoded color debt is protected by counted allowlist entries; increasing a file beyond its allowed count fails `lint:styles`.
+Do not add hardcoded color literals to Mobile product or Storybook files. `*.test.*` and `*.spec.*` may keep independent literal expectations when importing the implementation token would make a regression test tautological. `lint:styles` reports those test-only literals separately from production debt.
 
 Do not import generated token packages directly in Mobile product UI. Use the approved thin wrappers in `apps/mobile/src/styles/`; Storybook/docs and wrapper files are the only direct generated-output consumers.
 
@@ -182,32 +182,14 @@ Important checks include:
 - Reject default outputs containing legacy Cyber-Noir tokens.
 - Reject Web hardcoded color literals and legacy classes.
 - Reject Web direct primitive-token and engineering-token consumption outside approved docs/config exceptions.
-- Reject Mobile new hardcoded colors beyond counted allowlist debt.
-- Reject Mobile high-risk NativeWind alpha utilities unless time-boxed in the allowlist.
+- Reject Mobile product and Storybook hardcoded colors.
+- Reject Mobile high-risk NativeWind alpha utilities without a bypass.
 - Reject Mobile direct generated-token imports outside approved low-level wrappers and Storybook/docs.
 - Reject Mobile direct primitive-token and engineering-token consumption in product UI.
 
-## Migration Allowlist
+## Retired Migration Bypass
 
-The allowlist lives at:
-
-```txt
-packages/ui-tokens/token-migration-allowlist.json
-```
-
-Every entry must include:
-
-```txt
-path
-pattern
-reason
-owner
-removeBy
-```
-
-`hardcoded-color` entries must also include `allowedCount`.
-
-Allowlist entries are temporary migration debt, not permission for new code. Do not increase `allowedCount` unless the user explicitly accepts the debt. When migrating a file to generated tokens, reduce or remove its allowlist entry.
+The former `packages/ui-tokens/token-migration-allowlist.json` mechanism is retired. Token validation rejects that file if it is recreated. Migrate the style to canonical tokens or explicit RN fallbacks instead of adding dates, counts, owners, environment switches, or another allowlist.
 
 ## Common Workflows
 
@@ -224,7 +206,7 @@ Allowlist entries are temporary migration debt, not permission for new code. Do 
 1. Search existing semantic/component tokens first.
 2. If the token is missing, add it to the proper source layer.
 3. Consume generated Web, RN, or NativeWind output.
-4. Do not introduce local Tailwind scales, local color registries, hardcoded colors, or new allowlist entries.
+4. Do not introduce local Tailwind scales, local color registries, hardcoded production colors, or migration bypasses.
 
 ### Fix Generated Drift
 
@@ -239,10 +221,10 @@ If freshness still fails, inspect the generator or token source. Do not manually
 
 ### Retire Mobile Style Debt
 
-1. Replace hardcoded colors with generated token values.
-2. Replace high-risk alpha utilities with generated `nativeWindFallbacks` or RN styles.
-3. Lower or remove the matching `allowedCount` / allowlist entry.
-4. Run `pnpm --filter @lumoralingo/mobile run lint:styles`.
+1. Replace hardcoded production colors with generated token values.
+2. Replace high-risk alpha utilities with module-level RN styles or generated `nativeWindFallbacks`.
+3. Preserve independent literal test expectations when they guard exact visual behavior.
+4. Run `pnpm --filter @lumoralingo/mobile run lint:styles` and require zero production hardcoded-color failures.
 
 ## Commands
 
@@ -265,4 +247,4 @@ pnpm test:ci
 - Do not reintroduce app-local design-token registries in Web or Mobile.
 - Do not replace `nativewind/preset` with a Web Tailwind preset.
 - Do not use token work to restructure unrelated renderers or layout algorithms.
-- Do not add allowlist entries as a shortcut around a normal token migration.
+- Do not recreate the retired token migration allowlist or add another bypass.

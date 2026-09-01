@@ -19,7 +19,8 @@
       "700": { "$value": "#4b5563", "$type": "color" },
       "800": { "$value": "#303741", "$type": "color" },
       "900": { "$value": "#1b1f24", "$type": "color" },
-      "950": { "$value": "#111827", "$type": "color" }
+      "950": { "$value": "#111827", "$type": "color" },
+      "1000": { "$value": "#050505", "$type": "color" }
     },
     "brand": {
       "primary": {

@@ -4,7 +4,11 @@
     "accent": { "$value": "{effect.shadow.accent}", "$type": "shadow" },
     "glow": { "$value": "{effect.shadow.glow}", "$type": "shadow" },
     "card": { "$value": "{effect.shadow.card}", "$type": "shadow" },
-    "float": { "$value": "{effect.shadow.float}", "$type": "shadow" }
+    "float": { "$value": "{effect.shadow.float}", "$type": "shadow" },
+    "mediaOverlay": {
+      "$value": "{effect.shadow.mediaOverlay}",
+      "$type": "shadow"
+    }
   },
   "background": {
     "image": {

@@ -447,40 +447,16 @@ test("token validation rejects CSS string shadow tokens", async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-test("token validation rejects expired migration allowlist entries", async () => {
+test("token validation rejects a reintroduced migration allowlist", async () => {
   const root = await createFixtureTokenRoot();
   await writeJson(join(root, "token-migration-allowlist.json"), {
     version: 1,
-    expiresAfter: "2020-01-01",
     entries: [],
   });
 
   await assert.rejects(
     () => validateTokenRoot(root),
-    /token migration allowlist expired/,
-  );
-
-  await rm(root, { recursive: true, force: true });
-});
-
-test("token validation rejects malformed migration allowlist entries", async () => {
-  const root = await createFixtureTokenRoot();
-  await writeJson(join(root, "token-migration-allowlist.json"), {
-    version: 1,
-    expiresAfter: "2099-01-01",
-    entries: [
-      {
-        path: "src/features/player/Panel.tsx",
-        pattern: "alpha-utility",
-        reason: "existing fixture debt",
-        removeBy: "2099-01-01",
-      },
-    ],
-  });
-
-  await assert.rejects(
-    () => validateTokenRoot(root),
-    /token migration allowlist entry missing owner/,
+    /token migration allowlists are retired/,
   );
 
   await rm(root, { recursive: true, force: true });
@@ -526,6 +502,17 @@ test("semantic neutral-facing colors alias the single neutral ramp", async () =>
   assert.equal(
     model.byName.get("color.surface.inverse")?.value,
     "{color.neutral.950}",
+  );
+  assert.equal(model.byName.get("color.neutral.1000")?.value, "#050505");
+  assert.equal(
+    model.byName.get("color.surface.mediaCanvas")?.value,
+    "{color.neutral.1000}",
+  );
+  assert.equal(
+    model.tokens.find(
+      (token) => token.path.join(".") === "color.surface.mediaCanvas",
+    )?.resolvedValue,
+    "#050505",
   );
   assert.equal(
     model.byName.get("color.text.primary")?.value,
@@ -587,6 +574,7 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
     "color.surface.raised",
     "color.surface.glass",
     "color.surface.glassHover",
+    "color.surface.mediaCanvas",
     "color.action.primary.bg",
     "color.action.destructive.bg",
     "color.status.info.fg",
@@ -704,6 +692,18 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     (token) => token.path.join(".") === "shadow.card",
   );
   assert.equal(typeof shadowToken.resolvedValue, "object");
+  const mediaOverlayShadowToken = model.tokens.find(
+    (token) => token.path.join(".") === "shadow.mediaOverlay",
+  );
+  assert.deepEqual(mediaOverlayShadowToken?.resolvedValue, {
+    color: "#000000",
+    x: "0px",
+    y: "12px",
+    blur: "24px",
+    spread: "0px",
+    opacity: 0.24,
+    elevation: 3,
+  });
   const requiredSurfacePaths = [
     "engineering.rn.surfaceStyles.appRoot.background",
     "engineering.rn.surfaceStyles.page.background",
@@ -744,6 +744,10 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
+    /--color-surface-mediaCanvas: #050505;/,
+  );
+  assert.match(
+    generatedFiles.get("css/variables.css"),
     /--color-neutral-50: #f9fafb;/,
   );
   assert.doesNotMatch(generatedFiles.get("css/variables.css"), /--glass-/);
@@ -769,6 +773,10 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("tailwind/preset.cjs"),
+    /rgb\(var\(--color-surface-mediaCanvas-rgb\) \/ <alpha-value>\)/,
+  );
+  assert.match(
+    generatedFiles.get("tailwind/preset.cjs"),
     /rgb\(var\(--color-focus-ring-rgb\) \/ <alpha-value>\)/,
   );
   assert.match(generatedFiles.get("tailwind/preset.mjs"), /export default/);
@@ -791,6 +799,11 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /wordHighlightBg/);
   assert.match(generatedFiles.get("rn/index.js"), /infoContainer/);
   assert.match(generatedFiles.get("rn/index.js"), /surface/);
+  assert.match(generatedFiles.get("rn/index.js"), /mediaCanvas: "#050505"/);
+  assert.match(
+    generatedFiles.get("rn/shadows.js"),
+    /mediaOverlay:\s*\{\s*shadowColor: "#000000",\s*shadowOpacity: 0\.24,\s*shadowRadius: 24,\s*shadowOffset:\s*\{\s*width: 0,\s*height: 12\s*\},\s*elevation: 3\s*\}/,
+  );
   assert.match(generatedFiles.get("rn/index.js"), /action/);
   assert.match(generatedFiles.get("rn/index.js"), /status/);
   assert.match(generatedFiles.get("rn/index.js"), /learning/);
