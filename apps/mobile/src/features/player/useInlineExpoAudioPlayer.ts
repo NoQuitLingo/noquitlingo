@@ -97,6 +97,25 @@ export function useInlineExpoAudioPlayer({
 
   const hasAudioPlayer = useCallback(() => Boolean(soundRef.current), []);
 
+  const setAudioPlaybackRate = useCallback((rate: number) => {
+    const player = soundRef.current;
+    if (!player) return false;
+
+    const safeRate = clamp(Number.isFinite(rate) ? rate : 1, 0.25, 2);
+    try {
+      player.shouldCorrectPitch = true;
+      player.setPlaybackRate(safeRate);
+      return true;
+    } catch {
+      showNativeNotice({
+        message: "Playback speed could not be changed. Please try again.",
+        tone: "warning",
+        dedupeKey: "unified-player-rate-failed",
+      });
+      return false;
+    }
+  }, []);
+
   const pauseAudio = useCallback(async () => {
     if (!soundRef.current) return false;
     const previousPlaying = isAudioPlayingRef.current;
@@ -475,6 +494,7 @@ export function useInlineExpoAudioPlayer({
     pauseAudio,
     resumeAudio,
     seekAudio,
+    setAudioPlaybackRate,
     toggleAudioPlay,
   };
 }

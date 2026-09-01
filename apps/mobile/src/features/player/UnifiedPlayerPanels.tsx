@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useEffect, useState } from "react";
 import {
   Platform,
   StyleSheet,
@@ -80,6 +80,23 @@ const playerControlStyles = StyleSheet.create({
   },
 });
 
+const studyBasketDrawerStyles = StyleSheet.create({
+  actionButton: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderWidth: 1,
+  },
+  itemCard: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderWidth: 1,
+  },
+  itemCardSelected: {
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.6),
+  },
+});
+
 const supportsNativeTranscriptBlur =
   Platform.OS !== "android" || Number(Platform.Version) >= 31;
 
@@ -99,6 +116,7 @@ function EmptyBasketSection({ children }: { children: string }) {
 }
 
 export function StudyBasketDrawerContent({
+  transcriptVisibility = "show",
   lookupItems,
   bookmarkedSentences,
   unclearMarks,
@@ -109,6 +127,7 @@ export function StudyBasketDrawerContent({
   onPlayUnclearMark,
   onRemoveUnclearMark,
 }: {
+  transcriptVisibility?: MobileTranscriptVisibility;
   lookupItems: LookupItem[];
   bookmarkedSentences: BookmarkedSentence[];
   unclearMarks: UnclearMark[];
@@ -116,15 +135,37 @@ export function StudyBasketDrawerContent({
   onRemoveLookup: (key: string) => void;
   onFocusBookmark: (item: BookmarkedSentence) => void;
   onRemoveBookmark: (id: string) => void;
-  onPlayUnclearMark: (mark: UnclearMark) => void;
+  onPlayUnclearMark: (mark: UnclearMark, playbackRate?: number) => void;
   onRemoveUnclearMark: (id: string) => void;
 }) {
   const [lookupsExpanded, setLookupsExpanded] = useState(true);
   const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
   const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
+  const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
+  const [revealedUnclearMarkIds, setRevealedUnclearMarkIds] = useState(
+    () => new Set<string>(),
+  );
+
+  useEffect(() => {
+    if (transcriptVisibility === "mask") {
+      setRevealedUnclearMarkIds(new Set());
+    }
+  }, [transcriptVisibility]);
+
+  const toggleUnclearTranscript = (id: string) => {
+    setRevealedUnclearMarkIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
 
   return (
-    <View className="gap-4">
+    <View className="gap-3">
       <Text className="text-text-muted text-xs leading-5">
         Collect lookup history, saved lines, and unclear marks while you study.
       </Text>
@@ -153,47 +194,59 @@ export function StudyBasketDrawerContent({
                 Click words/collocations in active subtitle lines.
               </EmptyBasketSection>
             ) : null}
-            {lookupItems.map((item) => (
-              <View
-                key={item.key}
-                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-1 min-w-0">
-                    <Text
-                      className="text-text-primary text-sm font-medium"
-                      numberOfLines={1}
-                    >
-                      {item.text}
-                      {item.count > 1 ? ` x${item.count}` : ""}
-                    </Text>
-                    <Text
-                      className="text-text-muted text-[10px] mt-1"
-                      numberOfLines={2}
-                    >
-                      {item.sentence || "(No context sentence)"}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() => onRemoveLookup(item.key)}
-                  >
-                    <Trash2 size={12} color={colorTokens.text.muted} />
-                  </TouchableOpacity>
-                </View>
+            {lookupItems.map((item) => {
+              const selectionKey = `lookup:${item.key}`;
+              const selected = selectedItemKey === selectionKey;
+              return (
                 <TouchableOpacity
-                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => onFocusLookup(item)}
+                  key={item.key}
+                  accessibilityLabel={`Open lookup ${item.text}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  activeOpacity={0.82}
+                  className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                  style={[
+                    studyBasketDrawerStyles.itemCard,
+                    selected ? studyBasketDrawerStyles.itemCardSelected : null,
+                  ]}
+                  testID={`study-basket-lookup-${item.key}`}
+                  onPress={() => {
+                    setSelectedItemKey(selectionKey);
+                    onFocusLookup(item);
+                  }}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Focus
-                  </Text>
+                  <View className="flex-row items-start justify-between gap-2">
+                    <View className="flex-1 min-w-0">
+                      <Text
+                        className="text-text-primary text-sm font-medium"
+                        numberOfLines={1}
+                      >
+                        {item.text}
+                      </Text>
+                      <Text
+                        className="text-text-muted text-[10px] mt-1"
+                        numberOfLines={2}
+                      >
+                        {item.sentence || "(No context sentence)"}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      accessibilityLabel={`Remove lookup ${item.text}`}
+                      accessibilityRole="button"
+                      className="h-8 w-8 items-center justify-center"
+                      hitSlop={6}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        if (selected) setSelectedItemKey(null);
+                        onRemoveLookup(item.key);
+                      }}
+                    >
+                      <Trash2 size={14} color={colorTokens.text.muted} />
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
       </View>
@@ -222,35 +275,48 @@ export function StudyBasketDrawerContent({
                 Bookmark useful subtitle sentences first.
               </EmptyBasketSection>
             ) : null}
-            {bookmarkedSentences.map((item) => (
-              <View
-                key={item.id}
-                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-start justify-between gap-2">
-                  <Text className="flex-1 text-text-secondary text-sm leading-5">
-                    {item.text}
-                  </Text>
-                  <TouchableOpacity
-                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() => onRemoveBookmark(item.id)}
-                  >
-                    <Trash2 size={12} color={colorTokens.text.muted} />
-                  </TouchableOpacity>
-                </View>
+            {bookmarkedSentences.map((item) => {
+              const selectionKey = `sentence:${item.id}`;
+              const selected = selectedItemKey === selectionKey;
+              return (
                 <TouchableOpacity
-                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => onFocusBookmark(item)}
+                  key={item.id}
+                  accessibilityLabel={`Open saved sentence ${item.text}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  activeOpacity={0.82}
+                  className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                  style={[
+                    studyBasketDrawerStyles.itemCard,
+                    selected ? studyBasketDrawerStyles.itemCardSelected : null,
+                  ]}
+                  testID={`study-basket-saved-${item.id}`}
+                  onPress={() => {
+                    setSelectedItemKey(selectionKey);
+                    onFocusBookmark(item);
+                  }}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Focus
-                  </Text>
+                  <View className="flex-row items-start justify-between gap-2">
+                    <Text className="flex-1 text-text-secondary text-sm leading-5">
+                      {item.text}
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityLabel={`Remove saved sentence ${item.text}`}
+                      accessibilityRole="button"
+                      className="h-8 w-8 items-center justify-center"
+                      hitSlop={6}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        if (selected) setSelectedItemKey(null);
+                        onRemoveBookmark(item.id);
+                      }}
+                    >
+                      <Trash2 size={14} color={colorTokens.text.muted} />
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
       </View>
@@ -276,41 +342,122 @@ export function StudyBasketDrawerContent({
           <View>
             {unclearMarks.length === 0 ? (
               <EmptyBasketSection>
-                Mark unclear moments in Focus mode first.
+                Mark unclear moments while listening.
               </EmptyBasketSection>
             ) : null}
-            {unclearMarks.map((mark) => (
-              <View
-                key={mark.id}
-                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-center justify-between gap-2">
-                  <Text className="text-text-muted text-[11px] font-mono">
-                    {formatStudyBasketTime(mark.markTime)}
-                  </Text>
-                  <TouchableOpacity
-                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() => onRemoveUnclearMark(mark.id)}
-                  >
-                    <Trash2 size={12} color={colorTokens.text.muted} />
-                  </TouchableOpacity>
-                </View>
-                <Text className="mt-1 text-text-secondary text-sm leading-5">
-                  {mark.text || "(No transcript text)"}
-                </Text>
+            {unclearMarks.map((mark) => {
+              const selectionKey = `unclear:${mark.id}`;
+              const selected = selectedItemKey === selectionKey;
+              const showTranscript =
+                transcriptVisibility === "show" ||
+                revealedUnclearMarkIds.has(mark.id);
+              const timeLabel = formatStudyBasketTime(mark.markTime);
+              const play = (playbackRate = 1) => {
+                setSelectedItemKey(selectionKey);
+                onPlayUnclearMark(mark, playbackRate);
+              };
+
+              return (
                 <TouchableOpacity
-                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => onPlayUnclearMark(mark)}
+                  key={mark.id}
+                  accessibilityLabel={`Play unclear mark at ${timeLabel}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  activeOpacity={0.9}
+                  className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                  style={[
+                    studyBasketDrawerStyles.itemCard,
+                    selected ? studyBasketDrawerStyles.itemCardSelected : null,
+                  ]}
+                  testID={`study-basket-unclear-${mark.id}`}
+                  onPress={() => play()}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Play
-                  </Text>
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text
+                      className="flex-1 text-text-muted text-[11px] font-mono"
+                      numberOfLines={1}
+                    >
+                      #{mark.sentenceIndex ?? "—"} · {timeLabel} · mark x
+                      {mark.markCount ?? 1} · jump x{mark.jumpCount ?? 0}
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityLabel={`Remove unclear mark at ${timeLabel}`}
+                      accessibilityRole="button"
+                      className="h-8 w-8 items-center justify-center"
+                      hitSlop={6}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        if (selected) setSelectedItemKey(null);
+                        onRemoveUnclearMark(mark.id);
+                      }}
+                    >
+                      <Trash2 size={14} color={colorTokens.text.muted} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {showTranscript ? (
+                    <Text className="mt-1 text-text-secondary text-sm leading-5">
+                      {mark.text || "(No transcript text)"}
+                    </Text>
+                  ) : (
+                    <Text className="mt-1 text-text-muted text-xs">
+                      Show Transcript when needed.
+                    </Text>
+                  )}
+
+                  <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
+                    <TouchableOpacity
+                      accessibilityLabel={`Replay unclear mark at ${timeLabel}`}
+                      accessibilityRole="button"
+                      className="rounded border border-border-default px-2 py-1"
+                      style={studyBasketDrawerStyles.actionButton}
+                      testID={`study-basket-unclear-play-${mark.id}`}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        play();
+                      }}
+                    >
+                      <Text className="text-text-secondary text-[11px]">
+                        Play
+                      </Text>
+                    </TouchableOpacity>
+                    {[0.8, 0.6].map((playbackRate) => (
+                      <TouchableOpacity
+                        key={playbackRate}
+                        accessibilityLabel={`Replay unclear mark at ${timeLabel} at ${playbackRate}x`}
+                        accessibilityRole="button"
+                        className="rounded border border-border-default px-2 py-1"
+                        style={studyBasketDrawerStyles.actionButton}
+                        onPress={(event) => {
+                          event?.stopPropagation();
+                          play(playbackRate);
+                        }}
+                      >
+                        <Text className="text-text-secondary text-[11px]">
+                          {playbackRate}x
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                    {transcriptVisibility === "mask" ? (
+                      <TouchableOpacity
+                        accessibilityLabel={`${showTranscript ? "Hide" : "Show"} unclear transcript`}
+                        accessibilityRole="button"
+                        className="rounded border border-border-default px-2 py-1"
+                        style={studyBasketDrawerStyles.actionButton}
+                        onPress={(event) => {
+                          event?.stopPropagation();
+                          toggleUnclearTranscript(mark.id);
+                        }}
+                      >
+                        <Text className="text-text-secondary text-[11px]">
+                          {showTranscript ? "Hide" : "Show"} Transcript
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                 </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
       </View>

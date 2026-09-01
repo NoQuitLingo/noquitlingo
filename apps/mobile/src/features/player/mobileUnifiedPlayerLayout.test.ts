@@ -80,6 +80,28 @@ describe("mobile unified player layout", () => {
     expect(layout.footerStatusKind).toBe("statusAndPlayback");
   });
 
+  it("keeps the Study Basket sheet header and body on the Web card surface", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+    const sheetSource = source.match(
+      /<NativeBottomSheet\s+visible=\{showStudyBasketDrawer\}[\s\S]*?<\/NativeBottomSheet>/,
+    )?.[0];
+
+    expect(sheetSource).toBeDefined();
+    expect(sheetSource).toContain("backgroundColor={colorTokens.surface.card}");
+    expect(sheetSource).toContain('accessibilityLabel="Collapse study basket"');
+    expect(sheetSource).toContain("<ArrowRight");
+    expect(sheetSource).not.toContain("<ArrowLeft");
+    expect(sheetSource?.match(/(?:relative )?h-7 w-7/g)).toHaveLength(2);
+    expect(sheetSource).not.toContain("bg-surface-canvas");
+    expect(sheetSource).not.toContain("colorTokens.surface.canvas");
+  });
+
   it("treats replay count as total plays instead of extra repeats", () => {
     expect(getMobileReplayTotalPlays(2)).toBe(2);
     expect(getMobileReplayTotalPlays(5)).toBe(5);
