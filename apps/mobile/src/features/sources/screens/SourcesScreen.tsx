@@ -41,6 +41,7 @@ import {
 } from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
@@ -753,7 +754,10 @@ export function SourcesScreen({
       } catch (error) {
         if (isCurrentRequest()) {
           setMessage(
-            error instanceof Error ? error.message : "Failed to load sources.",
+            getMobileActionFailureFeedback(error, {
+              title: "Sources unavailable",
+              message: "Failed to load sources.",
+            }).message,
           );
         }
       } finally {
@@ -824,9 +828,10 @@ export function SourcesScreen({
       } catch (error) {
         if (isCurrentRequest()) {
           setMessage(
-            error instanceof Error
-              ? error.message
-              : "Failed to load shelf items.",
+            getMobileActionFailureFeedback(error, {
+              title: "Shelf unavailable",
+              message: "Failed to load shelf items.",
+            }).message,
           );
         }
       } finally {
@@ -1022,7 +1027,12 @@ export function SourcesScreen({
 
   useEffect(() => {
     if (shelfSearch.data.error) {
-      setMessage(shelfSearch.data.error.message);
+      setMessage(
+        getMobileActionFailureFeedback(shelfSearch.data.error, {
+          title: "Search unavailable",
+          message: "Could not search this source.",
+        }).message,
+      );
     }
   }, [shelfSearch.data.error]);
 
@@ -1263,7 +1273,10 @@ export function SourcesScreen({
       await loadData("refresh");
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Failed to refresh shelf.",
+        getMobileActionFailureFeedback(error, {
+          title: "Refresh failed",
+          message: "Failed to refresh shelf.",
+        }).message,
       );
     } finally {
       setRefreshing(false);
@@ -1380,7 +1393,10 @@ export function SourcesScreen({
           success: false,
         });
         setMessage(
-          error instanceof Error ? error.message : "Failed to open content.",
+          getMobileActionFailureFeedback(error, {
+            title: "Content unavailable",
+            message: "Failed to open content.",
+          }).message,
         );
       }
     },

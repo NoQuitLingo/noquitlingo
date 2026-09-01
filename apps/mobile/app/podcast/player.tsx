@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -826,11 +827,15 @@ export default function PodcastPlayerScreen() {
         },
         onError: (message) => {
           if (!isCurrentLiveCaptionController()) return;
-          liveCaptionDispatch({ type: "error", message });
+          const feedback = getMobileActionFailureFeedback(new Error(message), {
+            title: "Live CC unavailable",
+            message: "Live captions stopped unexpectedly. Please try again.",
+          });
+          liveCaptionDispatch({ type: "error", message: feedback.message });
           liveCaptionControllerGenerationRef.current += 1;
           liveCaptionControllerRef.current = null;
           void controller.dispose();
-          void showNativeAlert({ title: "Live CC", message });
+          void showNativeAlert(feedback);
         },
         onUnavailable: (message) => {
           if (!isCurrentLiveCaptionController()) return;
@@ -850,12 +855,12 @@ export default function PodcastPlayerScreen() {
           liveCaptionControllerGenerationRef.current += 1;
           liveCaptionControllerRef.current = null;
           setActiveAdjustment(null);
-          const message =
-            error instanceof Error && error.message
-              ? error.message
-              : "Live captions unavailable. Try again later.";
-          liveCaptionDispatch({ type: "error", message });
-          void showNativeAlert({ title: "Live CC", message });
+          const feedback = getMobileActionFailureFeedback(error, {
+            title: "Live CC unavailable",
+            message: "Live captions could not start. Please try again later.",
+          });
+          liveCaptionDispatch({ type: "error", message: feedback.message });
+          void showNativeAlert(feedback);
         }
       }
     },
@@ -1093,9 +1098,13 @@ export default function PodcastPlayerScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (error) {
-      console.error(error);
       setPlaylistFeedbackTone("error");
-      setPlaylistFeedback("Could not add this episode. Try again.");
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(error, {
+          title: "Playlist update failed",
+          message: "Could not add this episode. Try again.",
+        }).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -1110,9 +1119,13 @@ export default function PodcastPlayerScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (error) {
-      console.error(error);
       setPlaylistFeedbackTone("error");
-      setPlaylistFeedback("Could not create the playlist. Try again.");
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(error, {
+          title: "Playlist creation failed",
+          message: "Could not create the playlist. Try again.",
+        }).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -1138,7 +1151,14 @@ export default function PodcastPlayerScreen() {
       }
     } catch (error) {
       setFavoriteOverride(!nextFavorite);
-      console.error(error);
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Favorite update failed",
+          message: nextFavorite
+            ? "Could not add this episode to favorites."
+            : "Could not remove this episode from favorites.",
+        }),
+      );
     } finally {
       setFavoriteLoading(false);
     }

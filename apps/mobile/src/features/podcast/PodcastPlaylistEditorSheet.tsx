@@ -4,6 +4,7 @@ import { X } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { colorTokens } from "../../styles/tokens";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
 
 interface PodcastPlaylistEditorSheetProps {
@@ -11,6 +12,20 @@ interface PodcastPlaylistEditorSheetProps {
   onClose: () => void;
   onCreate: (name: string) => Promise<void> | void;
 }
+
+const getPlaylistCreationErrorMessage = (error: unknown) => {
+  if (
+    error instanceof Error &&
+    /\bname already exists\b/i.test(error.message)
+  ) {
+    return "A playlist with this name already exists.";
+  }
+
+  return getMobileActionFailureFeedback(error, {
+    title: "Playlist creation failed",
+    message: "Could not create the playlist.",
+  }).message;
+};
 
 export function PodcastPlaylistEditorSheet({
   visible,
@@ -37,11 +52,7 @@ export function PodcastPlaylistEditorSheet({
       setName("");
       onClose();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not create the playlist.",
-      );
+      setErrorMessage(getPlaylistCreationErrorMessage(error));
     } finally {
       setIsSaving(false);
     }

@@ -11,10 +11,13 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { colorTokens } from "../../styles/tokens";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadFreshPdfAccessToken } from "./pdfAuth";
 import {
   buildNativePdfReaderScript,
@@ -311,7 +314,11 @@ export function WebViewPdfReaderScreen({
       if (audioError instanceof Error && audioError.name === "AbortError") {
         return;
       }
-      console.error("Failed to play PDF dictionary audio", audioError);
+      showNativeNotice({
+        message: "Pronunciation audio could not be played.",
+        tone: "warning",
+        dedupeKey: "pdf-dictionary-audio-failed",
+      });
     }
   }, []);
 
@@ -325,7 +332,12 @@ export function WebViewPdfReaderScreen({
         });
         closeInspector();
       } catch (masteryError) {
-        console.error("Failed to mark PDF term as known", masteryError);
+        void showNativeAlert(
+          getMobileActionFailureFeedback(masteryError, {
+            title: "Word update failed",
+            message: "Failed to mark this word as known.",
+          }),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],

@@ -31,6 +31,8 @@ import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
+import { showNativeNotice } from "./ui/nativeNotice";
+import { getMobileActionFailureFeedback } from "../utils/mobileActionFailure";
 
 type ArticleStatus = "completed" | "in_progress" | "not_started";
 
@@ -553,7 +555,7 @@ export default function UnifiedArticleListMobile({
           );
         });
       } catch (error) {
-        console.error("Failed to load books:", error);
+        console.info("Failed to load books:", error);
       } finally {
         setIsLoadingBooks(false);
       }
@@ -594,7 +596,7 @@ export default function UnifiedArticleListMobile({
             const count = resolveArticleCountFromResponse(data);
             return count === null ? null : { book, count };
           } catch (error) {
-            console.error("Failed to load book article count:", error);
+            console.info("Failed to load book article count:", error);
             return null;
           }
         }),
@@ -808,7 +810,7 @@ export default function UnifiedArticleListMobile({
         setArticleLoadError(null);
       } catch (error) {
         if (!isCurrentRequest()) return;
-        console.error("Failed to load articles:", error);
+        console.info("Failed to load articles:", error);
         if (!append && showLoading) {
           setArticles([]);
           setLoadedArticlesBookId(requestBookId);
@@ -1012,7 +1014,15 @@ export default function UnifiedArticleListMobile({
           origin: "mobile",
         });
       } catch (error) {
-        console.error("Failed to mark chapter as read:", error);
+        const feedback = getMobileActionFailureFeedback(error, {
+          title: "Progress update failed",
+          message: "Could not mark this chapter as read. Please try again.",
+        });
+        showNativeNotice({
+          ...feedback,
+          tone: "warning",
+          dedupeKey: `reading-mark-read-failed:${sourceId}`,
+        });
       } finally {
         setMarkingReadSourceIds((prev) => {
           const next = new Set(prev);

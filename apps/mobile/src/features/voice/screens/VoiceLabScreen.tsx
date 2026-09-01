@@ -9,6 +9,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { File } from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,12 +18,7 @@ import {
   type AudioPlayer,
   type AudioRecorder,
 } from "expo-audio";
-import {
-  authFetch,
-  authService,
-  apiGet,
-  type ApiError,
-} from "@lumoralingo/api";
+import { authFetch, authService, apiGet } from "@lumoralingo/api";
 import { createBackendResolver } from "@lumoralingo/shared";
 import {
   ChevronLeft,
@@ -47,6 +43,8 @@ import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { getTranscriptionFailureFeedback } from "../../transcription/transcriptionFailureFeedback";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { playAuthenticatedTts, stopTtsPlayback } from "../../../utils/ttsAudio";
 import MobileInteractiveTTSPanel from "../components/MobileInteractiveTTSPanel";
 import MobileRealtimeConversationPanel from "../components/MobileRealtimeConversationPanel";
@@ -63,6 +61,42 @@ interface VoiceLabProviderConfig {
 type VoiceLabConfig = Partial<Record<Provider, VoiceLabProviderConfig>>;
 type VoiceLabTab = "loop" | Provider;
 type DeepgramSubTab = "live" | "agent" | "tools";
+
+type VoiceLabHttpFailure = Error & {
+  status: number;
+  details?: unknown;
+};
+
+const createVoiceLabHttpFailure = async (
+  response: Response,
+  fallbackMessage: string,
+): Promise<VoiceLabHttpFailure> => {
+  let details: unknown;
+  let message = fallbackMessage;
+  try {
+    const payload = (await response.json()) as {
+      detail?: string | { message?: string; code?: string };
+    };
+    details = payload.detail;
+    if (typeof payload.detail === "string" && payload.detail.trim()) {
+      message = payload.detail.trim();
+    } else if (
+      payload.detail &&
+      typeof payload.detail === "object" &&
+      typeof payload.detail.message === "string" &&
+      payload.detail.message.trim()
+    ) {
+      message = payload.detail.message.trim();
+    }
+  } catch {
+    // Keep the stable fallback message.
+  }
+
+  const failure = new Error(message) as VoiceLabHttpFailure;
+  failure.status = response.status;
+  failure.details = details;
+  return failure;
+};
 type ConversationLoopStatus =
   | "idle"
   | "recording"
@@ -234,26 +268,6 @@ export default function VoiceLabScreen() {
     };
   }, [cleanupPlayback, cleanupRecording, disconnectLiveProbe]);
 
-  const getErrorMessage = async (error: unknown): Promise<string> => {
-    if (error instanceof Error && error.message) {
-      return error.message;
-    }
-
-    const apiError = error as ApiError | undefined;
-    if (apiError?.response) {
-      try {
-        const payload = await apiError.response.json();
-        if (payload?.detail) {
-          return payload.detail;
-        }
-      } catch {
-        // Ignore parse failures and fall back to generic copy.
-      }
-    }
-
-    return "Request failed.";
-  };
-
   const handleTtsTest = async () => {
     if (!ttsText.trim()) {
       setTtsValidationMessage("Enter some text for the TTS check.");
@@ -286,10 +300,12 @@ export default function VoiceLabScreen() {
       playbackSoundRef.current = sound;
     } catch (error) {
       if (controller.signal.aborted) return;
-      void showNativeAlert({
-        title: "TTS failed",
-        message: await getErrorMessage(error),
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "TTS failed",
+          message: "Speech audio could not be generated. Please try again.",
+        }),
+      );
     } finally {
       if (ttsRequestRef.current === controller) ttsRequestRef.current = null;
       if (ttsGenerationRef.current === generation) setLoadingTts(false);
@@ -321,10 +337,13 @@ export default function VoiceLabScreen() {
       setRecordingMimeType(null);
       return true;
     } catch (error) {
-      void showNativeAlert({
-        title: "Recording failed",
-        message: await getErrorMessage(error),
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Recording failed",
+          message:
+            "The microphone could not start. Check permission and try again.",
+        }),
+      );
       return false;
     }
   };
@@ -350,10 +369,12 @@ export default function VoiceLabScreen() {
     } catch (error) {
       recordingRef.current = null;
       setRecordingState("idle");
-      void showNativeAlert({
-        title: "Recording failed",
-        message: await getErrorMessage(error),
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Recording failed",
+          message: "The recording could not be completed. Please try again.",
+        }),
+      );
       return false;
     }
   };
@@ -371,11 +392,7 @@ export default function VoiceLabScreen() {
     try {
       const formData = new FormData();
       formData.append("provider", provider);
-      formData.append("file", {
-        uri: recordingUri,
-        name: recordingUri.endsWith(".wav") ? "voice-lab.wav" : "voice-lab.m4a",
-        type: recordingMimeType,
-      } as never);
+      formData.append("file", new File(recordingUri));
 
       const response = await authFetch("/api/voice-lab/stt", {
         method: "POST",
@@ -384,7 +401,10 @@ export default function VoiceLabScreen() {
       });
 
       if (!response.ok) {
-        throw new Error(`STT failed (${response.status})`);
+        throw await createVoiceLabHttpFailure(
+          response,
+          `Request failed with status ${response.status}`,
+        );
       }
 
       const result = (await response.json()) as { text?: string };
@@ -393,10 +413,7 @@ export default function VoiceLabScreen() {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        void showNativeAlert({
-          title: "Transcription failed",
-          message: await getErrorMessage(error),
-        });
+        void showNativeAlert(getTranscriptionFailureFeedback(error, "voice"));
       }
     } finally {
       if (sttRequestRef.current === controller) {
@@ -453,20 +470,17 @@ export default function VoiceLabScreen() {
       appendLoopLog(`Transcribing with ${sttProvider}.`);
       const sttForm = new FormData();
       sttForm.append("provider", sttProvider);
-      sttForm.append("file", {
-        uri: recordingUri,
-        name: recordingUri.endsWith(".wav")
-          ? "voice-lab-loop.wav"
-          : "voice-lab-loop.m4a",
-        type: recordingMimeType,
-      } as never);
+      sttForm.append("file", new File(recordingUri));
       const sttResponse = await authFetch("/api/voice-lab/stt", {
         method: "POST",
         body: sttForm,
         signal: controller.signal,
       });
       if (!sttResponse.ok) {
-        throw new Error(`STT failed (${sttResponse.status})`);
+        throw await createVoiceLabHttpFailure(
+          sttResponse,
+          `STT failed (${sttResponse.status})`,
+        );
       }
       const sttResult = (await sttResponse.json()) as { text?: string };
       if (!isCurrent()) return;
@@ -487,7 +501,10 @@ export default function VoiceLabScreen() {
         signal: controller.signal,
       });
       if (!llmResponse.ok) {
-        throw new Error(`LLM failed (${llmResponse.status})`);
+        throw await createVoiceLabHttpFailure(
+          llmResponse,
+          `LLM failed (${llmResponse.status})`,
+        );
       }
       const llmResult = (await llmResponse.json()) as { text?: string };
       if (!isCurrent()) return;
@@ -520,7 +537,10 @@ export default function VoiceLabScreen() {
       appendLoopLog("Playing the synthesized response.");
     } catch (error) {
       if (controller.signal.aborted || !isCurrent()) return;
-      const message = await getErrorMessage(error);
+      const message = getMobileActionFailureFeedback(error, {
+        title: "Voice loop failed",
+        message: "The voice loop could not continue. Please try again.",
+      }).message;
       if (!isCurrent()) return;
       setLoopStatus("error");
       appendLoopLog(message);
@@ -589,7 +609,12 @@ export default function VoiceLabScreen() {
       };
     } catch (error) {
       setLiveStatus("error");
-      appendLiveLog(`Probe setup failed: ${await getErrorMessage(error)}`);
+      appendLiveLog(
+        getMobileActionFailureFeedback(error, {
+          title: "Live probe failed",
+          message: "The live voice probe could not connect.",
+        }).message,
+      );
     }
   };
 

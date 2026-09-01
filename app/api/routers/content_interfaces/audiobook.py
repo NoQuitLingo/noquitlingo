@@ -26,7 +26,11 @@ from app.services.learning.progress_activity import progress_activity_at
 from app.services.content.core.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.models.content.content_schemas import SourceType
-from app.services.transcription import AudioInput, get_default_engine
+from app.services.transcription import (
+    AudioInput,
+    BaseTranscriptionEngine,
+    get_default_engine,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,10 @@ class TranscribeRequest(BaseModel):
     force: bool = False
     remote_url: Optional[str] = None
     api_key: Optional[str] = None
+
+
+class AudiobookTranscriptionRuntimeUnavailable(RuntimeError):
+    """Raised when no configured transcription engine can accept the job."""
 
 
 class AudiobookProgressUpsertRequest(BaseModel):
@@ -287,6 +295,20 @@ def _segments_to_srt(segments: list) -> str:
     return "\n".join(srt_parts)
 
 
+def _resolve_audiobook_transcription_engine(
+    remote_url: Optional[str],
+    api_key: Optional[str],
+) -> BaseTranscriptionEngine:
+    """Resolve and validate the engine before accepting a background job."""
+    try:
+        engine = get_default_engine(remote_url=remote_url, api_key=api_key)
+        if not engine.is_available():
+            raise RuntimeError("Transcription engine is unavailable")
+        return engine
+    except Exception as exc:
+        raise AudiobookTranscriptionRuntimeUnavailable from exc
+
+
 async def _run_audiobook_transcription(
     book_id: str,
     track_index: int,
@@ -294,6 +316,7 @@ async def _run_audiobook_transcription(
     subtitle_path: Path,
     remote_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    engine: Optional[BaseTranscriptionEngine] = None,
 ):
     """Background task to run transcription for an audiobook track."""
     logger.info(f"Starting audiobook transcription for {book_id} track {track_index}")
@@ -301,14 +324,16 @@ async def _run_audiobook_transcription(
     try:
         # Run transcription in thread pool (CPU/GPU bound)
         def do_transcription():
-            # Get engine (Local or Remote)
-            engine = get_default_engine(remote_url=remote_url, api_key=api_key)
+            resolved_engine = engine or _resolve_audiobook_transcription_engine(
+                remote_url,
+                api_key,
+            )
 
             # Load audio
             audio_input = AudioInput.from_file(audio_path)
 
             # Transcribe
-            result = engine.transcribe(audio_input)
+            result = resolved_engine.transcribe(audio_input)
             return result
 
         result = await run_in_threadpool(do_transcription)
@@ -373,6 +398,19 @@ async def transcribe_audiobook(
     remote_url = req.remote_url if req else None
     api_key = req.api_key if req else None
 
+    try:
+        engine = await run_in_threadpool(
+            lambda: _resolve_audiobook_transcription_engine(remote_url, api_key)
+        )
+    except AudiobookTranscriptionRuntimeUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "transcription_runtime_unavailable",
+                "message": "Audiobook transcription is not configured on this server.",
+            },
+        ) from None
+
     # Start background task
     background_tasks.add_task(
         _run_audiobook_transcription,
@@ -382,6 +420,7 @@ async def transcribe_audiobook(
         subtitle_path,
         remote_url,
         api_key,
+        engine,
     )
 
     return {

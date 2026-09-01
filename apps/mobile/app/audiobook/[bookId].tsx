@@ -42,6 +42,8 @@ import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot"
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
+import { getAudiobookTranscriptionFailureFeedback } from "../../src/features/transcription/transcriptionFailureFeedback";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
@@ -499,7 +501,16 @@ export default function AudiobookPlayerScreen() {
       publishPlaybackPosition(setupSeekSeconds, true);
     };
 
-    setup().catch((e) => console.error("Failed to setup audiobook audio", e));
+    setup().catch((error) => {
+      void showNativeAlert({
+        ...getMobileActionFailureFeedback(error, {
+          title: "Playback unavailable",
+          message:
+            "The audiobook audio could not be prepared. Please try again.",
+        }),
+        dedupeKey: `audiobook-playback-setup-failed:${bookId}:${track}`,
+      });
+    });
 
     return () => {
       if (soundRef.current) {
@@ -560,9 +571,11 @@ export default function AudiobookPlayerScreen() {
 
   useEffect(() => {
     return () => {
-      void persistProgressAt(latestPositionSecondsRef.current).catch((e) => {
-        console.warn("Failed to persist audiobook progress", e);
-      });
+      void persistProgressAt(latestPositionSecondsRef.current).catch(
+        (error) => {
+          console.info("Failed to persist audiobook progress", error);
+        },
+      );
     };
   }, [persistProgressAt]);
 
@@ -571,8 +584,8 @@ export default function AudiobookPlayerScreen() {
     const actionPositionSeconds = latestPositionSecondsRef.current;
     if (isPlaying) {
       soundRef.current.pause();
-      void persistProgressAt(actionPositionSeconds).catch((e) => {
-        console.warn("Failed to persist audiobook progress", e);
+      void persistProgressAt(actionPositionSeconds).catch((error) => {
+        console.info("Failed to persist audiobook progress", error);
       });
       trackEvent({
         event_name: "audiobook_pause",
@@ -616,7 +629,7 @@ export default function AudiobookPlayerScreen() {
       await queryClient.invalidateQueries({
         queryKey: ["audiobook", "detail", bookId, track],
       });
-    } catch (e: any) {
+    } catch (error) {
       trackEvent({
         event_name: "audiobook_transcribe_failed",
         module: "audiobook",
@@ -625,10 +638,7 @@ export default function AudiobookPlayerScreen() {
         content_id: `${bookId}:${track}`,
         success: false,
       });
-      void showNativeAlert({
-        title: "Transcription failed",
-        message: e?.message || "Please try again.",
-      });
+      void showNativeAlert(getAudiobookTranscriptionFailureFeedback(error));
     } finally {
       setIsTranscribing(false);
     }
@@ -662,8 +672,8 @@ export default function AudiobookPlayerScreen() {
           triggerDetail,
         });
       }
-      void persistProgressAt(nextSeconds).catch((e) => {
-        console.warn("Failed to persist audiobook progress", e);
+      void persistProgressAt(nextSeconds).catch((error) => {
+        console.info("Failed to persist audiobook progress", error);
       });
       trackEvent({
         event_name: "audiobook_seek",
@@ -717,11 +727,13 @@ export default function AudiobookPlayerScreen() {
           new Set(previous).add(mastery.canonical_text),
         );
         closeInspector();
-      } catch {
-        void showNativeAlert({
-          title: "Word update failed",
-          message: "Failed to mark word as known.",
-        });
+      } catch (error) {
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Word update failed",
+            message: "Failed to mark word as known.",
+          }),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -733,11 +745,13 @@ export default function AudiobookPlayerScreen() {
         await lexicalMasteryApi.set({ text: word, mastered: false });
         recordLookupInteraction({ type: "vocabulary_review_enrolled" });
         closeInspector();
-      } catch {
-        void showNativeAlert({
-          title: "Review update failed",
-          message: "Failed to add word to review.",
-        });
+      } catch (error) {
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Review update failed",
+            message: "Failed to add word to review.",
+          }),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],

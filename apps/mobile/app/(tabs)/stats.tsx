@@ -35,6 +35,7 @@ import * as Sharing from "expo-sharing";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
@@ -175,7 +176,7 @@ export default function StatsScreen() {
             : [],
         });
       } catch (error) {
-        console.error("Failed to load study-time details:", error);
+        console.info("Failed to load study-time details:", error);
         setGranularStudyTimeDetail({
           granularity: selectedGranularity,
           data: { daily: [], podcast_channels: [] },
@@ -248,11 +249,13 @@ export default function StatsScreen() {
         tone: "success",
         durationMs: 6000,
       });
-    } catch (error: any) {
-      void showNativeAlert({
-        title: "Export failed",
-        message: error?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Export failed",
+          message: "Could not export learning trends.",
+        }),
+      );
     } finally {
       setExportingTrends(false);
     }

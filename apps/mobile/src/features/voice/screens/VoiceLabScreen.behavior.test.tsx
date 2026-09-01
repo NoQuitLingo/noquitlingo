@@ -13,6 +13,7 @@ const harness = vi.hoisted(() => ({
   back: vi.fn(),
   interactiveProps: null as Record<string, any> | null,
   conversationProps: null as Record<string, any> | null,
+  fileUris: [] as string[],
   recorder: {
     uri: "file:///voice-lab.m4a",
     prepareToRecordAsync: vi.fn(async () => undefined),
@@ -41,6 +42,25 @@ vi.mock("lucide-react-native", () => {
 
 vi.mock("expo-router", () => ({
   useRouter: () => ({ back: harness.back }),
+}));
+
+vi.mock("expo-file-system", () => ({
+  File: class ExpoFileMock {
+    readonly exists = true;
+    readonly name: string;
+    readonly type = "audio/mp4";
+    readonly uri: string;
+
+    constructor(uri: string) {
+      this.uri = uri;
+      this.name = uri.split("/").pop() || "voice-lab.m4a";
+      harness.fileUris.push(uri);
+    }
+
+    async bytes() {
+      return new Uint8Array([0, 1, 2]);
+    }
+  },
 }));
 
 vi.mock("expo-audio", () => ({
@@ -144,6 +164,7 @@ describe("VoiceLabScreen Web-aligned hierarchy", () => {
     vi.mocked(authFetch).mockReset();
     harness.interactiveProps = null;
     harness.conversationProps = null;
+    harness.fileUris.length = 0;
   });
 
   it("uses the same primary vendor tabs and section ordering as Web", () => {
@@ -236,6 +257,7 @@ describe("VoiceLabScreen Web-aligned hierarchy", () => {
       "/api/voice-lab/stt",
       expect.objectContaining({ method: "POST" }),
     );
+    expect(harness.fileUris).toEqual(["file:///voice-lab.m4a"]);
     expect(authFetch).toHaveBeenNthCalledWith(
       2,
       "/api/voice-lab/llm",

@@ -1166,7 +1166,7 @@ export function DictionaryModal({
           }
         })
         .catch((error) => {
-          console.error("Failed to load mobile lookup history", error);
+          console.info("Failed to load mobile lookup history", error);
         })
         .finally(() => {
           if (!cancelled) setIsHistoryLoading(false);
@@ -1224,7 +1224,7 @@ export function DictionaryModal({
         }
       })
       .catch((error) => {
-        console.error("Failed to load mobile word usages", error);
+        console.info("Failed to load mobile word usages", error);
       })
       .finally(() => {
         if (!cancelled) setIsUsagesLoading(false);

@@ -26,6 +26,7 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 
 const ICON_INFO = colorTokens.status.info;
 const ICON_MUTED = colorTokens.text.muted;
@@ -44,11 +45,13 @@ export default function PodcastOpmlScreen() {
     try {
       const xml = await podcastApi.exportOPMLText();
       setExportText(xml);
-    } catch (e: any) {
-      void showNativeAlert({
-        title: "Export failed",
-        message: e?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Export failed",
+          message: "Could not export podcast subscriptions.",
+        }),
+      );
     } finally {
       setExporting(false);
     }
@@ -84,11 +87,13 @@ export default function PodcastOpmlScreen() {
       setImportMessage(
         `Imported ${result?.imported ?? 0}, skipped ${result?.skipped ?? 0}, failed ${result?.failed ?? 0}.`,
       );
-    } catch (e: any) {
-      void showNativeAlert({
-        title: "Import failed",
-        message: e?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Import failed",
+          message: "Could not import podcast subscriptions.",
+        }),
+      );
     } finally {
       setImporting(false);
     }

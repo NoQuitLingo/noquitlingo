@@ -38,6 +38,7 @@ import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot"
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import EventSource from "react-native-sse";
@@ -49,6 +50,7 @@ import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 
 const createSentenceStudySessionId = () => {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -492,13 +494,25 @@ function useStreamingSimplify() {
             onUpdate(simplifiedTextRef.current || "", finalStage, true);
           }
         } catch (e) {
-          console.error("[streaming-simplify] Parse error:", e);
+          console.info("[streaming-simplify] Parse error:", e);
+          showNativeNotice({
+            message:
+              "Sentence help returned an invalid response. Please try again.",
+            tone: "warning",
+            dedupeKey: "sentence-study-simplify-failed",
+          });
         }
       });
 
       es.addEventListener("error", (event: any) => {
-        console.error("[streaming-simplify] Error:", event.message);
+        console.info("[streaming-simplify] Error:", event.message);
         setIsSimplifying(false);
+        showNativeNotice({
+          message:
+            "Sentence help could not be loaded. Check your connection and try again.",
+          tone: "warning",
+          dedupeKey: "sentence-study-simplify-failed",
+        });
       });
 
       es.addEventListener("close" as any, () => {
@@ -789,14 +803,12 @@ export default function StudyScreen() {
             difficulty_type: "vocabulary",
           });
         } catch (error) {
-          console.error(
-            "[StudyScreen] Failed to persist lookup review evidence:",
-            error,
+          await showNativeAlert(
+            getMobileActionFailureFeedback(error, {
+              title: "Review save failed",
+              message: "Could not save this review item. Please try again.",
+            }),
           );
-          await showNativeAlert({
-            title: "Review save failed",
-            message: "Could not save this review item. Please try again.",
-          });
           return;
         }
       }
@@ -886,11 +898,12 @@ export default function StudyScreen() {
         );
         handleCloseModal();
       } catch (e) {
-        console.error("Failed to mark as known", e);
-        void showNativeAlert({
-          title: "Word update failed",
-          message: "Failed to mark word as known.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(e, {
+            title: "Word update failed",
+            message: "Failed to mark word as known.",
+          }),
+        );
       }
     },
     [explainer.recordLookupInteraction],
@@ -917,11 +930,12 @@ export default function StudyScreen() {
         );
         handleCloseModal();
       } catch (e) {
-        console.error("Failed to add word to review", e);
-        void showNativeAlert({
-          title: "Review update failed",
-          message: "Failed to add word to review.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(e, {
+            title: "Review update failed",
+            message: "Failed to add word to review.",
+          }),
+        );
       }
     },
     [explainer.recordLookupInteraction],
@@ -942,14 +956,12 @@ export default function StudyScreen() {
           difficulty_type: "meaning",
         });
       } catch (error) {
-        console.error(
-          "[StudyScreen] Failed to persist unclear review evidence:",
-          error,
+        await showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Review save failed",
+            message: "Could not save this review item. Please try again.",
+          }),
         );
-        await showNativeAlert({
-          title: "Review save failed",
-          message: "Could not save this review item. Please try again.",
-        });
         return;
       }
     }
@@ -1028,7 +1040,12 @@ export default function StudyScreen() {
         content_id: sourceId,
       });
     } catch (e) {
-      console.error("[StudyScreen] handleClearWithReset failed:", e);
+      void showNativeAlert(
+        getMobileActionFailureFeedback(e, {
+          title: "Study progress not saved",
+          message: "Could not save this response. Please try again.",
+        }),
+      );
     }
   }, [
     currentIndex,
@@ -1080,7 +1097,12 @@ export default function StudyScreen() {
           await handleUnclear();
         }
       } catch (error) {
-        console.error("[StudyScreen] assisted response failed:", error);
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Study progress not saved",
+            message: "Could not save this response. Please try again.",
+          }),
+        );
       }
     },
     [

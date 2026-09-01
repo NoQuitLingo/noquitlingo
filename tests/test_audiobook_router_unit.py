@@ -237,6 +237,9 @@ async def test_run_audiobook_transcription_success_and_failure(tmp_path, monkeyp
             return "audio-input"
 
     class _Engine:
+        def is_available(self):
+            return True
+
         def transcribe(self, _audio_input):
             return SimpleNamespace(
                 segments=[
@@ -277,6 +280,17 @@ async def test_transcribe_audiobook_paths(tmp_path, monkeypatch):
     provider = _Provider()
     _install_provider(monkeypatch, provider)
 
+    class _AvailableEngine:
+        def is_available(self):
+            return True
+
+    available_engine = _AvailableEngine()
+    monkeypatch.setattr(
+        router,
+        "get_default_engine",
+        lambda **_kwargs: available_engine,
+    )
+
     bg = BackgroundTasks()
     res = await router.transcribe_audiobook(
         "book-1",
@@ -291,6 +305,7 @@ async def test_transcribe_audiobook_paths(tmp_path, monkeypatch):
     assert task.func is router._run_audiobook_transcription
     assert task.args[0] == "book-1"
     assert task.args[4] == "https://r"
+    assert task.args[6] is available_engine
 
     subtitle_path = audio_path.with_suffix(".srt")
     subtitle_path.write_text("exists", encoding="utf-8")
@@ -317,3 +332,41 @@ async def test_transcribe_audiobook_paths(tmp_path, monkeypatch):
             "book-1", BackgroundTasks(), track=0, req=None, user_id="u1"
         )
     assert exc2.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audiobook_rejects_unavailable_runtime(tmp_path, monkeypatch):
+    audio_path = tmp_path / "chapter1.mp3"
+    audio_path.write_bytes(b"audio")
+
+    class _Provider:
+        def get_audio_file(self, _book_id, _track):
+            return audio_path, "audio/mpeg"
+
+    class _UnavailableEngine:
+        def is_available(self):
+            return False
+
+    _install_provider(monkeypatch, _Provider())
+    monkeypatch.setattr(
+        router,
+        "get_default_engine",
+        lambda **_kwargs: _UnavailableEngine(),
+    )
+
+    background_tasks = BackgroundTasks()
+    with pytest.raises(HTTPException) as exc:
+        await router.transcribe_audiobook(
+            "book-1",
+            background_tasks,
+            track=0,
+            req=router.TranscribeRequest(force=True),
+            user_id="u1",
+        )
+
+    assert exc.value.status_code == 503
+    assert exc.value.detail == {
+        "code": "transcription_runtime_unavailable",
+        "message": "Audiobook transcription is not configured on this server.",
+    }
+    assert background_tasks.tasks == []

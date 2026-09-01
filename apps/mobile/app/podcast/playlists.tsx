@@ -22,6 +22,7 @@ import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcas
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -52,14 +53,12 @@ export default function PodcastPlaylistsScreen() {
         current.filter((item) => item.id !== playlist.id),
       );
     } catch (error) {
-      void showNativeAlert({
-        title: "Delete failed",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Could not delete this playlist.",
-      });
-      throw error;
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Delete failed",
+          message: "Could not delete this playlist.",
+        }),
+      );
     }
   }, []);
 

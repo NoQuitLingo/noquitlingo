@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
+import { getAudiobookTranscriptionFailureFeedback } from "../transcription/transcriptionFailureFeedback";
 
 describe("getPodcastTranscriptionFailureFeedback", () => {
   it("explains when the server has no transcription provider", () => {
@@ -78,6 +79,23 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
     ).toEqual({
       title: "Transcription failed",
       message: "The uploaded file is not a supported audio format.",
+    });
+  });
+
+  it("maps the audiobook runtime preflight error to actionable copy", () => {
+    expect(
+      getAudiobookTranscriptionFailureFeedback({
+        status: 503,
+        message: "Audiobook transcription is not configured on this server.",
+        details: {
+          code: "transcription_runtime_unavailable",
+          message: "Audiobook transcription is not configured on this server.",
+        },
+      }),
+    ).toEqual({
+      title: "Transcription unavailable",
+      message:
+        "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
     });
   });
 });

@@ -98,6 +98,7 @@ import {
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { useRefreshDashboardOnFocus } from "../nav/useRefreshDashboardOnFocus";
 
 const styles = StyleSheet.create({
@@ -710,10 +711,12 @@ function SettingsScreen({
       await authService.uploadAvatar(formData);
       await refreshUser();
     } catch (error) {
-      void showNativeAlert({
-        title: "Avatar update failed",
-        message: error instanceof Error ? error.message : "Please try again.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Avatar update failed",
+          message: "Could not update your avatar. Please try again.",
+        }),
+      );
     } finally {
       setAvatarBusy(false);
     }
@@ -748,7 +751,7 @@ function SettingsScreen({
       setDictionarySources(items);
       setDictionaryRuntimeState(runtimeState);
     } catch (error) {
-      console.error("Failed to load dictionary sources", error);
+      console.info("Failed to load dictionary sources", error);
       cachedDictionaryRuntimeState = "unavailable";
       setDictionaryRuntimeState("unavailable");
       setDictionaryMessage("");
@@ -763,8 +766,13 @@ function SettingsScreen({
     try {
       await refreshWordbooks();
     } catch (error) {
-      console.error("Failed to refresh wordbooks", error);
-      setWordbookMessage("Failed to refresh wordbooks.");
+      console.info("Failed to refresh wordbooks", error);
+      setWordbookMessage(
+        getMobileActionFailureFeedback(error, {
+          title: "Wordbooks unavailable",
+          message: "Failed to refresh wordbooks.",
+        }).message,
+      );
     }
   }, [refreshWordbooks]);
 
@@ -785,10 +793,10 @@ function SettingsScreen({
         setPlaybackCacheMessage(info.error);
       }
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to read playback cache info.";
+      const message = getMobileActionFailureFeedback(error, {
+        title: "Playback cache unavailable",
+        message: "Failed to read playback cache info.",
+      }).message;
       setPlaybackCacheInfo({
         available: false,
         error: message,
@@ -808,20 +816,20 @@ function SettingsScreen({
 
     void refreshAccounts().catch((error) => {
       if (!cancelled) {
-        console.error("Failed to load saved accounts", error);
+        console.info("Failed to load saved accounts", error);
       }
     });
 
     void refreshWordbooks().catch((error) => {
       if (!cancelled) {
-        console.error("Failed to load wordbooks", error);
+        console.info("Failed to load wordbooks", error);
         setWordbookMessage("Failed to load wordbooks.");
       }
     });
 
     void syncActiveWordbookWords().catch((error) => {
       if (!cancelled) {
-        console.error("Failed to load active wordbook words", error);
+        console.info("Failed to load active wordbook words", error);
         setWordbookMessage("Failed to load wordbooks.");
       }
     });
@@ -868,18 +876,20 @@ function SettingsScreen({
       try {
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to refresh wordbooks.";
-        setWordbookMessage(message);
+        setWordbookMessage(
+          getMobileActionFailureFeedback(error, {
+            title: "Wordbooks unavailable",
+            message: "Failed to refresh wordbooks.",
+          }).message,
+        );
       }
     } catch (error) {
-      void showNativeAlert({
-        title: "Switch failed",
-        message:
-          error instanceof Error ? error.message : "Failed to switch account.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Switch failed",
+          message: "Failed to switch account.",
+        }),
+      );
     } finally {
       setSwitchingAccountId(null);
     }
@@ -909,11 +919,12 @@ function SettingsScreen({
         router.replace("/auth/login");
       }
     } catch (error) {
-      void showNativeAlert({
-        title: "Remove failed",
-        message:
-          error instanceof Error ? error.message : "Failed to remove account.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Remove failed",
+          message: "Failed to remove account.",
+        }),
+      );
     } finally {
       setRemovingAccountId(null);
     }
@@ -996,11 +1007,12 @@ function SettingsScreen({
           : info.error || "Playback cache could not be cleared.",
       );
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to clear playback cache.";
-      setPlaybackCacheMessage(message);
+      setPlaybackCacheMessage(
+        getMobileActionFailureFeedback(error, {
+          title: "Cache cleanup failed",
+          message: "Failed to clear playback cache.",
+        }).message,
+      );
     } finally {
       setPlaybackCacheBusy(false);
     }
@@ -1013,7 +1025,10 @@ function SettingsScreen({
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to refresh wordbooks.",
+        getMobileActionFailureFeedback(error, {
+          title: "Wordbooks unavailable",
+          message: "Failed to refresh wordbooks.",
+        }).message,
       );
     } finally {
       setWordbookBusy(false);
@@ -1047,9 +1062,11 @@ function SettingsScreen({
         `Added ${importResult.imported_count} entries to \"${importResult.item.name}\". ${importResult.duplicate_count} duplicates and ${importResult.skipped_count} invalid rows skipped.`,
       );
     } catch (error) {
-      console.error("Failed to import wordbook", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to import wordbook.",
+        getMobileActionFailureFeedback(error, {
+          title: "Wordbook import failed",
+          message: "Failed to import wordbook.",
+        }).message,
       );
     } finally {
       setWordbookBusy(false);
@@ -1075,9 +1092,11 @@ function SettingsScreen({
       await syncActiveWordbookWords();
     } catch (error) {
       setWordbooks(previousWordbooks);
-      console.error("Failed to update wordbooks", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to update wordbooks.",
+        getMobileActionFailureFeedback(error, {
+          title: "Wordbook update failed",
+          message: "Failed to update wordbooks.",
+        }).message,
       );
     } finally {
       updatingWordbookIdsRef.current.delete(bookId);
@@ -1099,9 +1118,11 @@ function SettingsScreen({
       await userSettingsApi.deleteWordbook(book.id);
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
-      console.error("Failed to delete wordbook", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to delete wordbook.",
+        getMobileActionFailureFeedback(error, {
+          title: "Wordbook deletion failed",
+          message: "Failed to delete wordbook.",
+        }).message,
       );
     } finally {
       setWordbookBusy(false);

@@ -20,6 +20,7 @@ import {
 
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 
 export function PodcastClipPlanCard({
   episodeId,
@@ -43,9 +44,10 @@ export function PodcastClipPlanCard({
   const { data, actions } = controller;
   const [detailsVisible, setDetailsVisible] = useState(false);
   const errorMessage = data.error
-    ? data.error instanceof Error
-      ? data.error.message
-      : "Could not build the Clip Plan."
+    ? getMobileActionFailureFeedback(data.error, {
+        title: "Clip Plan unavailable",
+        message: "Could not build the Clip Plan.",
+      }).message
     : null;
 
   if (errorMessage && !data.plan) {

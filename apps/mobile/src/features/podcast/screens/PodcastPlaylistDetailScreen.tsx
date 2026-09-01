@@ -52,6 +52,7 @@ import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
@@ -184,13 +185,12 @@ export default function PodcastPlaylistDetailScreen() {
         }
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error) {
-        void showNativeAlert({
-          title: "Unable to load playlist",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not load playlist episodes.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Unable to load playlist",
+            message: "Could not load playlist episodes.",
+          }),
+        );
       } finally {
         setItemsLoading(false);
       }
@@ -215,13 +215,12 @@ export default function PodcastPlaylistDetailScreen() {
           current.filter((item) => item.episode.id !== episodeId),
         );
       } catch (error) {
-        void showNativeAlert({
-          title: "Remove failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not remove this episode.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Remove failed",
+            message: "Could not remove this episode.",
+          }),
+        );
       }
     },
     [playlist],
@@ -244,13 +243,12 @@ export default function PodcastPlaylistDetailScreen() {
       setRenameValue(renamedPlaylist.name);
       setIsEditingName(false);
     } catch (error) {
-      void showNativeAlert({
-        title: "Rename failed",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Could not rename this playlist.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          title: "Rename failed",
+          message: "Could not rename this playlist.",
+        }),
+      );
     } finally {
       setIsRenaming(false);
     }
@@ -316,13 +314,12 @@ export default function PodcastPlaylistDetailScreen() {
           getEpisodeMembershipKey(restoredEpisodeIds);
         setPlaylist(restoredPlaylist);
         setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
-        void showNativeAlert({
-          title: "Reorder failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not reorder this episode.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(error, {
+            title: "Reorder failed",
+            message: "Could not reorder this episode.",
+          }),
+        );
       } finally {
         reorderInFlightRef.current = false;
         setIsReordering(false);
@@ -636,9 +633,7 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
       style={[styles.episodeRow, isCurrent ? styles.episodeRowCurrent : null]}
       testID={`playlist-episode-row-${item.episode.id}`}
     >
-      <Sortable.Handle
-        mode={hasReorderTarget ? "draggable" : "non-draggable"}
-      >
+      <Sortable.Handle mode={hasReorderTarget ? "draggable" : "non-draggable"}>
         <Pressable
           accessibilityActions={[
             { label: "Move up", name: "decrement" },

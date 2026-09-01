@@ -39,6 +39,7 @@ import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 
 const absoluteAssetUrl = (assetUrl: string) => {
   if (/^https?:\/\//i.test(assetUrl)) return assetUrl;
@@ -208,9 +209,12 @@ export default function PodcastClipReviewScreen() {
               Podcast Review could not be loaded
             </Text>
             <Text className="mt-2 text-sm leading-5 text-text-secondary">
-              {data.error instanceof Error
-                ? data.error.message
-                : "Please return to Review and try again."}
+              {
+                getMobileActionFailureFeedback(data.error, {
+                  title: "Podcast Review unavailable",
+                  message: "Please return to Review and try again.",
+                }).message
+              }
             </Text>
           </View>
         ) : data.completed || !current || !clip ? (

@@ -249,7 +249,7 @@ class AudioService {
         shouldRouteThroughEarpiece: false,
       });
     } catch (e) {
-      console.error("AudioService init failed:", e);
+      console.info("AudioService init failed:", e);
     }
 
     if (!this.appStateSubscription) {
@@ -723,7 +723,7 @@ class AudioService {
 
     // Guard against null/undefined URI
     if (!uri) {
-      console.error("No playback URI available for episode:", episode.id);
+      console.info("No playback URI available for episode:", episode.id);
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       store.setBuffering(false);
@@ -888,7 +888,7 @@ class AudioService {
         resolvedStartPosition,
       });
     } catch (error) {
-      console.error("Failed to load sound", error);
+      console.info("Failed to load sound", error);
       if (playbackGeneration !== this.playerGeneration) return;
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
@@ -1263,7 +1263,7 @@ class AudioService {
         });
       }
     } catch (e) {
-      console.error("[AudioService] Failed to start v2 session:", e);
+      console.info("[AudioService] Failed to start v2 session:", e);
     }
   }
 
@@ -4192,7 +4192,7 @@ class AudioService {
         this.sessionSeq = 0;
       }
     } catch (e) {
-      console.error("[AudioService] End session failed:", e);
+      console.info("[AudioService] End session failed:", e);
     }
   }
 }
