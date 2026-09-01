@@ -205,10 +205,12 @@ async def start_mobile_transcription_job(
             user_id=user_id,
             episode_id=episode_id,
         )
-        existing_job = await podcast_transcription_service.get_current_transcription_job(
-            db=db,
-            user_id=user_id,
-            episode_id=episode_id,
+        existing_job = (
+            await podcast_transcription_service.get_current_transcription_job(
+                db=db,
+                user_id=user_id,
+                episode_id=episode_id,
+            )
         )
         if existing_job is not None and not force:
             return TranscribeResponse(
@@ -225,6 +227,11 @@ async def start_mobile_transcription_job(
                 max_bytes=settings.TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES,
             )
         )
+        transcription_input = (
+            {"audio_url_override": artifact.audio_url}
+            if _uses_remote_transcription_executor()
+            else {"local_file_path": str(artifact.file_path)}
+        )
         status = await podcast_transcription_service.queue_episode_transcription(
             db=db,
             episode_id=episode_id,
@@ -233,11 +240,11 @@ async def start_mobile_transcription_job(
             api_key=_setting_or_none(settings.TRANSCRIPTION_REMOTE_API_KEY),
             remote_provider=_setting_or_none(settings.TRANSCRIPTION_REMOTE_PROVIDER),
             remote_model=_setting_or_none(settings.TRANSCRIPTION_REMOTE_MODEL),
-            audio_url_override=artifact.audio_url,
             cleanup_file_path=artifact.file_path,
             user_id=user_id,
             trigger="mobile_upload",
             provider=_transcription_provider_name(),
+            **transcription_input,
         )
         job = await podcast_transcription_service.get_current_transcription_job(
             db=db,
@@ -396,7 +403,9 @@ async def get_transcription_job(
         podcast_transcription_service.EpisodeAccessDeniedError,
         podcast_transcription_service.EpisodeNotFoundError,
     ) as exc:
-        raise HTTPException(status_code=404, detail="Transcription job not found") from exc
+        raise HTTPException(
+            status_code=404, detail="Transcription job not found"
+        ) from exc
     return _job_response(job)
 
 
@@ -485,7 +494,9 @@ async def save_transcription_job_result(
         podcast_transcription_service.EpisodeAccessDeniedError,
         podcast_transcription_service.EpisodeNotFoundError,
     ) as exc:
-        raise HTTPException(status_code=404, detail="Transcription job not found") from exc
+        raise HTTPException(
+            status_code=404, detail="Transcription job not found"
+        ) from exc
 
     return TranscribeResponse(
         status="completed",

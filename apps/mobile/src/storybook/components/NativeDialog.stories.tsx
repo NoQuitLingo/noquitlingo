@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+
+import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
+import type { NativeDialogRequest } from "../../components/ui/nativeDialog";
+import { SurfaceCard } from "../../components/ui";
+import { getPodcastTranscriptionFailureFeedback } from "../../features/podcast/podcastTranscriptionFeedback";
+
+const meta = {
+  title: "Components/Mobile/Native Dialog",
+};
+
+export default meta;
+
+const makeRequest = (id: number, failure: unknown): NativeDialogRequest => ({
+  id,
+  kind: "alert",
+  ...getPodcastTranscriptionFailureFeedback(failure),
+  confirmLabel: "OK",
+  role: "default",
+});
+
+function DialogReviewSurface({ request }: { request: NativeDialogRequest }) {
+  const [visible, setVisible] = useState(true);
+
+  return (
+    <View className="min-h-[420px] justify-center gap-4">
+      <SurfaceCard variant="subtle" className="gap-2">
+        <Text className="text-text-primary text-base font-bold">
+          Podcast transcription feedback
+        </Text>
+        <Text className="text-text-secondary text-sm leading-5">
+          The platform-native alert is rendered over this review surface.
+        </Text>
+      </SurfaceCard>
+      <Pressable
+        accessibilityRole="button"
+        className="items-center rounded-xl bg-action-primary-bg px-4 py-3"
+        onPress={() => setVisible(true)}
+      >
+        <Text className="text-text-inverse text-sm font-bold">Show dialog</Text>
+      </Pressable>
+      <NativeDialogRenderer
+        request={request}
+        visible={visible}
+        onResolve={() => setVisible(false)}
+      />
+    </View>
+  );
+}
+
+export const PodcastTranscriptionUnavailable = {
+  render: () => (
+    <DialogReviewSurface
+      request={makeRequest(1, {
+        status: 503,
+        message: "Transcription provider is disabled.",
+      })}
+    />
+  ),
+};
+
+export const PodcastTranscriptionFailureDetail = {
+  render: () => (
+    <DialogReviewSurface
+      request={makeRequest(2, {
+        status: 400,
+        message: "The uploaded file is not a supported audio format.",
+      })}
+    />
+  ),
+};
