@@ -1,5 +1,11 @@
 import { memo, type ReactNode, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import {
   Bookmark,
   ChevronDown,
@@ -41,14 +47,30 @@ const transcriptRowStyles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
   },
-  maskedText: {
-    gap: 7,
-    paddingVertical: 7,
+  maskedTextFrame: {
+    position: "relative",
   },
-  maskedLine: {
-    height: 11,
-    borderRadius: 999,
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+  maskedContent: {
+    opacity: 0.78,
+  },
+  maskedContentBlurred: {
+    filter: [{ blur: 4 }],
+  },
+  maskedContentFallback: {
+    opacity: 0,
+  },
+  maskedVeil: {
+    bottom: 0,
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 0,
+  },
+  maskedVeilActive: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.16),
+  },
+  maskedVeilInactive: {
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.16),
   },
 });
 
@@ -57,6 +79,9 @@ const playerControlStyles = StyleSheet.create({
     backgroundColor: colorTokens.surface.raised,
   },
 });
+
+const supportsNativeTranscriptBlur =
+  Platform.OS !== "android" || Number(Platform.Version) >= 31;
 
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
@@ -574,15 +599,23 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
 }: UnifiedPlayerSegmentRowProps) {
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible = !transcriptMasked || transcriptRevealed;
-  const primaryMaskWidth = `${Math.min(
-    92,
-    Math.max(52, segment.text.length),
-  )}%` as `${number}%`;
-  const secondaryMaskWidth = `${Math.min(
-    68,
-    34 + (segment.text.length % 28),
-  )}%` as `${number}%`;
-  const showSecondaryMaskLine = segment.text.length > 56;
+  const renderedTranscriptText = renderText ? (
+    renderText(segment, selected, segment.segmentIndex, {
+      playbackActive: Boolean(playbackActive),
+      collocationPreviewActive: Boolean(collocationPreviewActive),
+    })
+  ) : (
+    <Text
+      testID={transcriptVisible ? undefined : "masked-transcript-text"}
+      accessible={transcriptVisible ? undefined : false}
+      selectable={transcriptVisible}
+      className={`text-base leading-6 ${
+        selected ? "text-text-primary" : "text-text-secondary"
+      }`}
+    >
+      {renderHighlightedText(segment.text, wordbookHighlights)}
+    </Text>
+  );
 
   return (
     <TouchableOpacity
@@ -688,42 +721,38 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
 
       {transcriptVisible ? (
         <View style={transcriptRowStyles.textWrap}>
-          {renderText ? (
-            renderText(segment, selected, segment.segmentIndex, {
-              playbackActive: Boolean(playbackActive),
-              collocationPreviewActive: Boolean(collocationPreviewActive),
-            })
-          ) : (
-            <Text
-              className={`text-base leading-6 ${
-                selected ? "text-text-primary" : "text-text-secondary"
-              }`}
-            >
-              {renderHighlightedText(segment.text, wordbookHighlights)}
-            </Text>
-          )}
+          {renderedTranscriptText}
         </View>
       ) : (
         <View
           testID="masked-transcript-placeholder"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={transcriptRowStyles.maskedText}
+          style={transcriptRowStyles.maskedTextFrame}
         >
           <View
+            testID="masked-transcript-content"
+            pointerEvents="none"
             style={[
-              transcriptRowStyles.maskedLine,
-              { width: primaryMaskWidth },
+              transcriptRowStyles.textWrap,
+              transcriptRowStyles.maskedContent,
+              supportsNativeTranscriptBlur
+                ? transcriptRowStyles.maskedContentBlurred
+                : transcriptRowStyles.maskedContentFallback,
+            ]}
+          >
+            {renderedTranscriptText}
+          </View>
+          <View
+            testID="masked-transcript-veil"
+            pointerEvents="none"
+            style={[
+              transcriptRowStyles.maskedVeil,
+              selected
+                ? transcriptRowStyles.maskedVeilActive
+                : transcriptRowStyles.maskedVeilInactive,
             ]}
           />
-          {showSecondaryMaskLine ? (
-            <View
-              style={[
-                transcriptRowStyles.maskedLine,
-                { width: secondaryMaskWidth },
-              ]}
-            />
-          ) : null}
         </View>
       )}
     </TouchableOpacity>
