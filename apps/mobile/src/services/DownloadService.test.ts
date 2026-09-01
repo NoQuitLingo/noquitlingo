@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => {
     createDownloadResumable: vi.fn(),
     getActiveMobilePersistenceScope: vi.fn(),
     buildPodcastBackendProxyPlaybackUri: vi.fn(),
+    showNativeNotice: vi.fn(),
   };
 });
 
@@ -69,7 +70,12 @@ vi.mock("../lib/persistenceScope", () => ({
 }));
 
 vi.mock("../utils/podcastProxyUrl", () => ({
-  buildPodcastBackendProxyPlaybackUri: mocks.buildPodcastBackendProxyPlaybackUri,
+  buildPodcastBackendProxyPlaybackUri:
+    mocks.buildPodcastBackendProxyPlaybackUri,
+}));
+
+vi.mock("../components/ui/nativeNotice", () => ({
+  showNativeNotice: mocks.showNativeNotice,
 }));
 
 import { downloadService } from "./DownloadService";
@@ -87,14 +93,19 @@ function deferred<T>() {
 async function waitForDownloadResumable(expectedCallCount = 1) {
   for (
     let i = 0;
-    i < 10 && mocks.createDownloadResumable.mock.calls.length < expectedCallCount;
+    i < 10 &&
+    mocks.createDownloadResumable.mock.calls.length < expectedCallCount;
     i += 1
   ) {
     await Promise.resolve();
   }
 
-  expect(mocks.createDownloadResumable).toHaveBeenCalledTimes(expectedCallCount);
-  return mocks.createDownloadResumable.mock.calls[expectedCallCount - 1][3] as TestDownloadProgressCallback;
+  expect(mocks.createDownloadResumable).toHaveBeenCalledTimes(
+    expectedCallCount,
+  );
+  return mocks.createDownloadResumable.mock.calls[
+    expectedCallCount - 1
+  ][3] as TestDownloadProgressCallback;
 }
 
 function progressUpdates() {
@@ -125,7 +136,9 @@ describe("DownloadService", () => {
         scopeId?: string,
       ) => {
         const nextScopeId = update.scopeId ?? scopeId;
-        const key = nextScopeId ? `${nextScopeId}:${episodeId}` : String(episodeId);
+        const key = nextScopeId
+          ? `${nextScopeId}:${episodeId}`
+          : String(episodeId);
         const previous = mocks.storeState.activeDownloads[key];
         mocks.storeState.activeDownloads = {
           ...mocks.storeState.activeDownloads,
@@ -151,7 +164,9 @@ describe("DownloadService", () => {
         );
       },
     );
-    mocks.getActiveMobilePersistenceScope.mockResolvedValue({ scopeId: "scope-a" });
+    mocks.getActiveMobilePersistenceScope.mockResolvedValue({
+      scopeId: "scope-a",
+    });
     mocks.buildPodcastBackendProxyPlaybackUri.mockResolvedValue(
       "https://proxy.example/audio.mp3",
     );
@@ -256,15 +271,18 @@ describe("DownloadService", () => {
       "scope-a",
     );
 
-    const finalProgressCallIndex = mocks.storeState.updateActiveDownload.mock.calls
-      .map(([, update]) => update.progress)
-      .lastIndexOf(1);
+    const finalProgressCallIndex =
+      mocks.storeState.updateActiveDownload.mock.calls
+        .map(([, update]) => update.progress)
+        .lastIndexOf(1);
     expect(finalProgressCallIndex).toBeGreaterThanOrEqual(0);
     expect(
       mocks.storeState.updateActiveDownload.mock.invocationCallOrder[
         finalProgressCallIndex
       ],
-    ).toBeLessThan(mocks.storeState.removeActiveDownload.mock.invocationCallOrder[0]);
+    ).toBeLessThan(
+      mocks.storeState.removeActiveDownload.mock.invocationCallOrder[0],
+    );
   });
 
   it("forces a progress update after max silence even when progress delta is small", async () => {
@@ -440,7 +458,9 @@ describe("DownloadService", () => {
   it("does not create a native download after canceling during proxy URL build", async () => {
     const proxyUri = deferred<string>();
     mocks.settingsState.podcastProxyPlaybackEnabled = true;
-    mocks.buildPodcastBackendProxyPlaybackUri.mockReturnValueOnce(proxyUri.promise);
+    mocks.buildPodcastBackendProxyPlaybackUri.mockReturnValueOnce(
+      proxyUri.promise,
+    );
 
     const episode = {
       id: 42,
@@ -451,7 +471,8 @@ describe("DownloadService", () => {
     const downloadPromise = downloadService.downloadEpisode(episode);
     for (
       let i = 0;
-      i < 10 && mocks.buildPodcastBackendProxyPlaybackUri.mock.calls.length === 0;
+      i < 10 &&
+      mocks.buildPodcastBackendProxyPlaybackUri.mock.calls.length === 0;
       i += 1
     ) {
       await Promise.resolve();
@@ -512,7 +533,8 @@ describe("DownloadService", () => {
     });
     await downloadPromise;
 
-    const lateUpdateCalls = mocks.storeState.updateActiveDownload.mock.calls.slice();
+    const lateUpdateCalls =
+      mocks.storeState.updateActiveDownload.mock.calls.slice();
     const lateAddCalls = mocks.storeState.addDownload.mock.calls.slice();
 
     pauseResult.resolve();
@@ -741,7 +763,11 @@ describe("DownloadService", () => {
     await waitForDownloadResumable(1);
 
     const cancelPromise = downloadService.cancelDownload(episode.id);
-    for (let i = 0; i < 10 && mocks.deleteAsync.mock.calls.length === 0; i += 1) {
+    for (
+      let i = 0;
+      i < 10 && mocks.deleteAsync.mock.calls.length === 0;
+      i += 1
+    ) {
       await Promise.resolve();
     }
     expect(mocks.deleteAsync).toHaveBeenCalledWith(
@@ -775,9 +801,9 @@ describe("DownloadService", () => {
     });
     await retryPromise;
 
-    expect(
-      mocks.deleteAsync.mock.invocationCallOrder[0],
-    ).toBeLessThan(mocks.createDownloadResumable.mock.invocationCallOrder[1]);
+    expect(mocks.deleteAsync.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.createDownloadResumable.mock.invocationCallOrder[1],
+    );
     expect(mocks.storeState.addDownload).toHaveBeenCalledWith(
       episode,
       "file:///documents/podcasts/scope-a/42.mp3",
@@ -786,8 +812,39 @@ describe("DownloadService", () => {
     );
   });
 
+  it("reports a failed download without opening the development LogBox", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const episode = {
+      id: 42,
+      title: "Failed download feedback",
+      audio_url: "https://example.com/audio.mp3",
+    } as PodcastEpisode;
+
+    try {
+      mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
+
+      const downloadPromise = downloadService.downloadEpisode(episode);
+      await waitForDownloadResumable();
+      await downloadPromise;
+
+      expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+        title: "Download failed",
+        message: "Check your connection and try again.",
+        tone: "warning",
+        dedupeKey: `podcast-download-failed:${episode.id}`,
+      });
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("cleans up the partial file when canceling a failed active download", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     const episode = {
       id: 42,
       title: "Failed download cleanup",
@@ -841,7 +898,11 @@ describe("DownloadService", () => {
     await waitForDownloadResumable(1);
 
     const firstCancelPromise = downloadService.cancelDownload(episode.id);
-    for (let i = 0; i < 10 && mocks.deleteAsync.mock.calls.length === 0; i += 1) {
+    for (
+      let i = 0;
+      i < 10 && mocks.deleteAsync.mock.calls.length === 0;
+      i += 1
+    ) {
       await Promise.resolve();
     }
     expect(mocks.deleteAsync).toHaveBeenCalledTimes(1);

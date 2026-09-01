@@ -15,7 +15,35 @@ import {
   dismissNativeNotice,
   getActiveNativeNotice,
   subscribeToNativeNotices,
+  type NativeNoticeRequest,
 } from "./nativeNotice";
+
+export function NativeNoticeCard({
+  notice,
+  onPress,
+}: {
+  notice: NativeNoticeRequest;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      onPress={onPress}
+      style={styles.notice}
+      testID="native-notice"
+    >
+      <View
+        style={[styles.indicator, indicatorStyles[notice.tone]]}
+        testID="native-notice-indicator"
+      />
+      <View style={styles.copy}>
+        {notice.title ? <Text style={styles.title}>{notice.title}</Text> : null}
+        <Text style={styles.message}>{notice.message}</Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export function NativeNoticeHost() {
   const insets = useSafeAreaInsets();
@@ -51,24 +79,10 @@ export function NativeNoticeHost() {
       style={[styles.root, { top: Math.max(insets.top + 12, 20) }]}
       testID="native-notice-root"
     >
-      <Pressable
-        accessibilityLiveRegion="polite"
-        accessibilityRole="alert"
+      <NativeNoticeCard
+        notice={notice}
         onPress={() => dismissNativeNotice(notice.id)}
-        style={styles.notice}
-        testID="native-notice"
-      >
-        <View
-          style={[styles.indicator, indicatorStyles[notice.tone]]}
-          testID="native-notice-indicator"
-        />
-        <View style={styles.copy}>
-          {notice.title ? (
-            <Text style={styles.title}>{notice.title}</Text>
-          ) : null}
-          <Text style={styles.message}>{notice.message}</Text>
-        </View>
-      </Pressable>
+      />
     </View>
   );
 }

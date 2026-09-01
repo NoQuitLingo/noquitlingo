@@ -14,6 +14,7 @@ import {
   podcastTaskActivity,
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
+import { showNativeNotice } from "../components/ui/nativeNotice";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
   getScopedPodcastActiveDownload,
@@ -336,7 +337,7 @@ class DownloadService {
       }
     } catch (e) {
       if (isDownloadStillActive()) {
-        console.error("Download failed", e);
+        console.info("[DownloadService] Download failed", e);
         store.updateActiveDownload(
           episode.id,
           {
@@ -349,6 +350,12 @@ class DownloadService {
         podcastTaskActivity.downloadFailed({
           ...activityRef,
           errorCode: "download_failed",
+        });
+        showNativeNotice({
+          title: "Download failed",
+          message: "Check your connection and try again.",
+          tone: "warning",
+          dedupeKey: `podcast-download-failed:${episode.id}`,
         });
         delete this.downloadActivityRefs[downloadKey];
       }
