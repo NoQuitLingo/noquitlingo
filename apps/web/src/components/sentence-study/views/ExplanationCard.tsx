@@ -1,7 +1,7 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import {
-  Sparkles,
+  Search,
   CheckCircle,
   HelpCircle,
   BookOpen,
@@ -72,7 +72,7 @@ const STAGE_CONFIG: Record<number, StageConfig> = {
     color: "text-status-success-fg",
     borderColor: "border-status-success-fg",
     bgColor: "bg-status-success-fg",
-    icon: Sparkles,
+    icon: Search,
     label: "词汇速查",
     gradient: "from-status-success-fg/10 to-transparent",
   },

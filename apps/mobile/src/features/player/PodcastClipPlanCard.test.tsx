@@ -24,7 +24,7 @@ vi.mock("lucide-react-native", async () => {
   const { View } = await import("react-native");
   const Icon = (props: Record<string, unknown>) =>
     ReactModule.createElement(View, props);
-  return { Check: Icon, Info: Icon, Scissors: Icon, Sparkles: Icon };
+  return { Check: Icon, Info: Icon, ListMusic: Icon, Scissors: Icon };
 });
 
 import { PodcastClipPlanCard } from "./PodcastClipPlanCard";
@@ -97,7 +97,7 @@ describe("PodcastClipPlanCard", () => {
         screen.getByText("4 useful moments · repeats merged"),
       ).toBeTruthy();
     });
-    expect(screen.getByText("Save 2 Clips")).toBeTruthy();
+    expect(screen.getByText("Save 2 clips")).toBeTruthy();
     expect(planMocks.createPlan).toHaveBeenCalledWith(42, {
       session_key: "podcast-episode:42",
       coverage: 1,
@@ -108,7 +108,7 @@ describe("PodcastClipPlanCard", () => {
       nativeEvent: { actionName: "increment" },
     });
     expect(screen.getAllByText("Deep").length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByText("Save 3 Clips"));
+    fireEvent.press(screen.getByText("Save 3 clips"));
 
     await waitFor(() => {
       expect(planMocks.confirmPlan).toHaveBeenCalledWith(17, {
@@ -117,7 +117,7 @@ describe("PodcastClipPlanCard", () => {
         idempotencyKey: "podcast-clip:podcast-episode:42:1",
         selectedCandidateKeys: ["manual-one", "auto-0", "auto-1"],
       });
-      expect(screen.getByText("3 Clips saved")).toBeTruthy();
+      expect(screen.getByText("3 clips saved")).toBeTruthy();
       expect(
         screen.getByLabelText("Clip coverage").props.accessibilityState,
       ).toEqual({ disabled: true });

@@ -6,8 +6,9 @@ import {
   PODCAST_CLIP_COVERAGE_STEPS,
   usePodcastClipPlan,
   type PodcastClipCoverage,
+  type UsePodcastClipPlanResult,
 } from "@lumoralingo/shared";
-import { Check, Info, Scissors, Sparkles } from "lucide-react-native";
+import { Check, Info, ListMusic, Scissors } from "lucide-react-native";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -41,6 +42,14 @@ export function PodcastClipPlanCard({
     onConfirmed,
     onSaved,
   });
+  return <PodcastClipPlanCardView controller={controller} />;
+}
+
+export function PodcastClipPlanCardView({
+  controller,
+}: {
+  controller: UsePodcastClipPlanResult;
+}) {
   const { data, actions } = controller;
   const [detailsVisible, setDetailsVisible] = useState(false);
   const errorMessage = data.error
@@ -52,10 +61,7 @@ export function PodcastClipPlanCard({
 
   if (errorMessage && !data.plan) {
     return (
-      <View
-        className="mt-3 rounded-2xl border border-border-default bg-surface-card p-4"
-        style={nativeWindFallbacks.borderDefault}
-      >
+      <View className="mb-3 rounded-2xl border p-3" style={styles.errorSurface}>
         <Text className="font-bold text-status-error-fg">
           Clip Plan unavailable
         </Text>
@@ -69,8 +75,8 @@ export function PodcastClipPlanCard({
   if (data.loading || !data.plan || !data.snapshot) {
     return (
       <View
-        className="mt-3 flex-row items-center rounded-2xl border border-border-default bg-surface-card p-4"
-        style={nativeWindFallbacks.borderDefault}
+        className="mb-3 flex-row items-center rounded-xl border border-border-subtle p-3"
+        style={styles.loadingSurface}
       >
         <ActivityIndicator color={colorTokens.text.muted} />
         <Text className="ml-3 text-sm text-text-muted">
@@ -85,19 +91,19 @@ export function PodcastClipPlanCard({
 
   return (
     <View
-      className="mt-3 rounded-2xl border border-border-default bg-surface-card p-4"
-      style={nativeWindFallbacks.borderDefault}
+      className="mb-3 rounded-2xl border border-border-default p-3"
+      style={styles.planSurface}
     >
       <View className="flex-row items-start gap-3">
         <View
           className="h-9 w-9 items-center justify-center rounded-xl"
           style={styles.iconSurface}
         >
-          <Sparkles size={17} color={colorTokens.action.primaryBg} />
+          <ListMusic size={17} color={colorTokens.action.primaryBg} />
         </View>
         <View className="min-w-0 flex-1">
-          <Text className="font-bold text-text-primary">
-            Create review Clips
+          <Text className="font-semibold text-text-primary">
+            Create review clips
           </Text>
           <Text className="mt-0.5 text-xs text-text-muted">
             {data.plan.candidate_count} useful moments · repeats merged
@@ -115,9 +121,12 @@ export function PodcastClipPlanCard({
       </View>
 
       {detailsVisible ? (
-        <Text className="mt-3 rounded-xl bg-surface-raised p-3 text-xs leading-5 text-text-secondary">
-          Strong moments combine replays, slower playback, lookups, bookmarks,
-          and unclear marks. Manual Clips are always kept.
+        <Text
+          className="mt-3 rounded-xl border border-border-subtle bg-surface-card p-3 text-xs leading-5 text-text-secondary"
+          style={nativeWindFallbacks.borderSubtle}
+        >
+          Strong moments combine replay, slower playback, lookups, saves, and
+          unclear marks. Moments added with Clip are always kept.
         </Text>
       ) : null}
 
@@ -136,17 +145,23 @@ export function PodcastClipPlanCard({
       />
 
       <View className="mt-4 flex-row gap-2">
-        <View className="flex-1 rounded-xl bg-surface-raised p-3">
+        <View
+          className="flex-1 rounded-xl border border-border-subtle bg-surface-card p-3"
+          style={nativeWindFallbacks.borderSubtle}
+        >
           <Text className="text-[10px] uppercase text-text-muted">Save</Text>
-          <Text className="mt-1 text-lg font-bold text-text-primary">
-            {count} Clips
+          <Text className="mt-1 text-lg font-semibold text-text-primary">
+            {count} clips
           </Text>
         </View>
-        <View className="flex-1 rounded-xl bg-surface-raised p-3">
+        <View
+          className="flex-1 rounded-xl border border-border-subtle bg-surface-card p-3"
+          style={nativeWindFallbacks.borderSubtle}
+        >
           <Text className="text-[10px] uppercase text-text-muted">
             First pass
           </Text>
-          <Text className="mt-1 text-lg font-bold text-text-primary">
+          <Text className="mt-1 text-lg font-semibold text-text-primary">
             ~{data.snapshot.estimatedMinutes} min
           </Text>
         </View>
@@ -155,15 +170,18 @@ export function PodcastClipPlanCard({
       <View className="mt-3 flex-row items-center">
         <Scissors size={14} color={colorTokens.action.primaryBg} />
         <Text className="ml-2 text-xs text-text-secondary">
-          {data.plan.manual_count} manual + {automaticCount} strongest signals
+          {data.plan.manual_count} manual clips + {automaticCount} strongest
+          signals
         </Text>
       </View>
 
       <Pressable
         accessibilityRole="button"
         disabled={data.saveState !== "idle" || count === 0}
-        className="mt-4 flex-row items-center justify-center rounded-full bg-text-primary px-4 py-3"
-        style={count === 0 ? styles.disabled : undefined}
+        className="mt-4 flex-row items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
+        style={
+          data.saveState !== "idle" || count === 0 ? styles.disabled : undefined
+        }
         onPress={() => {
           void actions.save();
         }}
@@ -172,13 +190,13 @@ export function PodcastClipPlanCard({
           <ActivityIndicator color={colorTokens.text.inverse} />
         ) : data.saveState === "saved" ? (
           <Check size={17} color={colorTokens.text.inverse} />
-        ) : (
-          <Scissors size={17} color={colorTokens.text.inverse} />
-        )}
-        <Text className="ml-2 font-bold text-text-inverse">
+        ) : null}
+        <Text
+          className={`${data.saveState === "saved" ? "ml-2 " : ""}font-bold text-text-inverse`}
+        >
           {data.saveState === "saved"
-            ? `${count} Clips saved`
-            : `Save ${count} Clips`}
+            ? `${count} clips saved`
+            : `Save ${count} clips`}
         </Text>
       </Pressable>
       {errorMessage ? (
@@ -187,7 +205,7 @@ export function PodcastClipPlanCard({
         </Text>
       ) : null}
       <Text className="mt-2 text-center text-[10px] leading-4 text-text-muted">
-        They appear as New Clips. Scheduling starts after the first answer.
+        Saved as new. Scheduling starts after the first answer.
       </Text>
     </View>
   );
@@ -272,7 +290,19 @@ function CoverageSlider({
 
 const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
+  errorSurface: {
+    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.05),
+    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.25),
+  },
   iconSurface: {
     backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+  },
+  loadingSurface: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.subtle,
+  },
+  planSurface: {
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.7),
+    borderColor: colorTokens.border.default,
   },
 });

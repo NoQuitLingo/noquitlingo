@@ -23,7 +23,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   lexicalMasteryApi,
@@ -39,6 +39,7 @@ import {
   getPodcastClipPlanScopeKey,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
+  usePodcastClipPlan,
   WordbookMatcher,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -136,7 +137,7 @@ import {
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
-import { PodcastClipPlanCard } from "../../../src/features/player/PodcastClipPlanCard";
+import { PodcastClipPlanCardView } from "../../../src/features/player/PodcastClipPlanCard";
 import {
   flushPendingPodcastClipUploads,
   materializePodcastClipUploads,
@@ -157,7 +158,7 @@ const playerRouteStyles = StyleSheet.create({
     backgroundColor: colorTokens.surface.card,
   },
   studyBasketHeaderButton: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: "transparent",
     borderColor: colorTokens.border.default,
     borderWidth: 1,
   },
@@ -344,7 +345,7 @@ export default function UnifiedPlayerRoute() {
     useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
       new Map(),
     );
-  const [clipPlanReadyContentKey, setClipPlanReadyContentKey] = useState<
+  const [clipPlanOpenContentKey, setClipPlanOpenContentKey] = useState<
     string | null
   >(null);
 
@@ -623,8 +624,22 @@ export default function UnifiedPlayerRoute() {
     previousActiveSegmentIndexRef.current = null;
     stickyTranscriptActiveSegmentIndexRef.current = null;
     stickyTranscriptContentKeyRef.current = null;
-    setClipPlanReadyContentKey(null);
+    setClipPlanOpenContentKey(null);
   }, [contentId, normalizedSourceType, setLookupItems]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setShowSessionTools(false);
+      setShowStudyBasketDrawer(false);
+      setClipPlanOpenContentKey(null);
+
+      return () => {
+        setShowSessionTools(false);
+        setShowStudyBasketDrawer(false);
+        setClipPlanOpenContentKey(null);
+      };
+    }, []),
+  );
 
   useEffect(() => {
     if (normalizedSourceType !== "podcast") return;
@@ -739,31 +754,47 @@ export default function UnifiedPlayerRoute() {
     };
   }, [podcastClipAvailable, podcastClipScopeKey, podcastEpisodeId]);
 
-  const openPodcastClipPlan = useCallback(() => {
+  const podcastClipPlanController = usePodcastClipPlan({
+    episodeId: podcastEpisodeId,
+    audioDurationSeconds: totalAudioSeconds,
+    enabled: podcastClipAvailable,
+    onConfirmed: async (result) => {
+      if (!downloadedPodcastAudioPath || !podcastAccountScopeKey) {
+        throw new Error("Downloaded Podcast audio is unavailable.");
+      }
+      const sync = await materializePodcastClipUploads({
+        result,
+        scopeKey: podcastAccountScopeKey,
+        sourceUri: downloadedPodcastAudioPath,
+      });
+      showNativeNotice({
+        message:
+          sync.pending > 0
+            ? `${sync.created} Clips created · ${sync.pending} pending sync`
+            : `${sync.uploaded} Clips ready to review`,
+        tone: "success",
+      });
+    },
+  });
+  const loadPodcastClipPlan = podcastClipPlanController.actions.load;
+  const togglePodcastClipPlan = useCallback(() => {
     if (!podcastClipAvailable || !contentId) return;
-    setClipPlanReadyContentKey(`podcast:${contentId}`);
-    setShowStudyBasketDrawer(true);
-  }, [contentId, podcastClipAvailable]);
-  const podcastClipPlanReady =
-    podcastClipAvailable &&
-    totalAudioSeconds > 0 &&
-    currentAudioSeconds >= Math.max(totalAudioSeconds - 1, 0);
-
-  useEffect(() => {
-    if (!podcastClipPlanReady || !contentId) return;
     const key = `podcast:${contentId}`;
-    if (clipPlanReadyContentKey === key) return;
-    openPodcastClipPlan();
+    const nextOpen = clipPlanOpenContentKey !== key;
+    setClipPlanOpenContentKey(nextOpen ? key : null);
+    if (nextOpen) void loadPodcastClipPlan();
   }, [
-    clipPlanReadyContentKey,
+    clipPlanOpenContentKey,
     contentId,
-    openPodcastClipPlan,
-    podcastClipPlanReady,
+    loadPodcastClipPlan,
+    podcastClipAvailable,
   ]);
   const podcastClipPlanVisible =
     podcastClipAvailable &&
     Boolean(contentId) &&
-    clipPlanReadyContentKey === `podcast:${contentId}`;
+    clipPlanOpenContentKey === `podcast:${contentId}`;
+  const podcastClipCandidateCount =
+    podcastClipPlanController.data.plan?.candidate_count ?? 0;
 
   const selectedSegment = useMemo(
     () =>
@@ -2658,21 +2689,6 @@ export default function UnifiedPlayerRoute() {
                 </Pressable>
               </View>
             </View>
-
-            {podcastClipAvailable ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open Clip Plan"
-                onPress={openPodcastClipPlan}
-                className="mt-3 h-9 rounded-lg border border-border-default flex-row items-center justify-center gap-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <Scissors size={14} color={colorTokens.text.secondary} />
-                <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                  Clip Plan · {manualClipEvidenceBySegment.size}
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
         ) : null}
       </View>
@@ -3182,11 +3198,18 @@ export default function UnifiedPlayerRoute() {
             <View className="flex-row items-center gap-1">
               {podcastClipAvailable ? (
                 <TouchableOpacity
-                  accessibilityLabel="Open Clip Plan"
+                  accessibilityLabel={
+                    podcastClipPlanVisible
+                      ? "Close Clip Plan"
+                      : "Open Clip Plan"
+                  }
                   accessibilityRole="button"
-                  accessibilityState={{ selected: podcastClipPlanVisible }}
-                  onPress={openPodcastClipPlan}
-                  className="relative h-7 w-7 rounded border border-border-default bg-surface-card items-center justify-center"
+                  accessibilityState={{
+                    expanded: podcastClipPlanVisible,
+                    selected: podcastClipPlanVisible,
+                  }}
+                  onPress={togglePodcastClipPlan}
+                  className="relative h-7 w-7 rounded border border-border-default items-center justify-center"
                   style={[
                     playerRouteStyles.studyBasketHeaderButton,
                     podcastClipPlanVisible
@@ -3202,14 +3225,16 @@ export default function UnifiedPlayerRoute() {
                         : colorTokens.text.muted
                     }
                   />
-                  {manualClipEvidenceBySegment.size > 0 ? (
+                  {podcastClipCandidateCount > 0 ? (
                     <View
                       pointerEvents="none"
                       className="min-w-4 h-4 rounded-full items-center justify-center px-1"
                       style={playerRouteStyles.studyBasketClipBadge}
                     >
                       <Text className="text-[9px] font-bold text-text-inverse">
-                        {manualClipEvidenceBySegment.size}
+                        {podcastClipCandidateCount > 99
+                          ? "99+"
+                          : podcastClipCandidateCount}
                       </Text>
                     </View>
                   ) : null}
@@ -3219,7 +3244,7 @@ export default function UnifiedPlayerRoute() {
                 accessibilityLabel="Collapse study basket"
                 accessibilityRole="button"
                 onPress={() => setShowStudyBasketDrawer(false)}
-                className="h-7 w-7 rounded border border-border-default bg-surface-card items-center justify-center"
+                className="h-7 w-7 rounded border border-border-default items-center justify-center"
                 style={playerRouteStyles.studyBasketHeaderButton}
               >
                 <ArrowRight size={14} color={colorTokens.text.muted} />
@@ -3235,6 +3260,9 @@ export default function UnifiedPlayerRoute() {
               paddingBottom: 20,
             }}
           >
+            {podcastClipPlanVisible ? (
+              <PodcastClipPlanCardView controller={podcastClipPlanController} />
+            ) : null}
             <StudyBasketDrawerContent
               transcriptVisibility={transcriptVisibility}
               lookupItems={lookupItems}
@@ -3299,36 +3327,6 @@ export default function UnifiedPlayerRoute() {
               }}
               onRemoveUnclearMark={removeUnclearMark}
             />
-            {podcastClipPlanVisible ? (
-              <PodcastClipPlanCard
-                episodeId={podcastEpisodeId}
-                audioDurationSeconds={totalAudioSeconds}
-                onConfirmed={async (result) => {
-                  if (!downloadedPodcastAudioPath || !podcastAccountScopeKey) {
-                    throw new Error("Downloaded Podcast audio is unavailable.");
-                  }
-                  const sync = await materializePodcastClipUploads({
-                    result,
-                    scopeKey: podcastAccountScopeKey,
-                    sourceUri: downloadedPodcastAudioPath,
-                  });
-                  showNativeNotice({
-                    message:
-                      sync.pending > 0
-                        ? `${sync.created} Clips created · ${sync.pending} pending sync`
-                        : `${sync.uploaded} Clips ready to review`,
-                    tone: "success",
-                  });
-                }}
-                onSaved={(confirmed) =>
-                  setClipPlanReadyContentKey(
-                    confirmed.status === "confirmed"
-                      ? `podcast:${contentId}`
-                      : null,
-                  )
-                }
-              />
-            ) : null}
           </ScrollView>
         </View>
       </NativeBottomSheet>

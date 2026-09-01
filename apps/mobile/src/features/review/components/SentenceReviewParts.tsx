@@ -1,9 +1,10 @@
 import {
+  BookOpen,
   CheckCircle,
   RefreshCw,
   RotateCcw,
   SkipForward,
-  Sparkles,
+  TextQuote,
   Volume2,
   Zap,
 } from "lucide-react-native";
@@ -284,7 +285,7 @@ export function SentenceReviewCard({
                   color={colorTokens.status.info}
                 />
               ) : (
-                <Sparkles
+                <TextQuote
                   size={13}
                   color={
                     showContext
@@ -316,7 +317,7 @@ export function SentenceReviewCard({
                 className="px-3 py-1 rounded-full border flex-row items-center gap-1.5"
                 style={nativeWindFallbacks.primarySubtle}
               >
-                <Sparkles size={12} color={colorTokens.text.primary} />
+                <BookOpen size={12} color={colorTokens.text.primary} />
                 <Text className="text-action-primary-bg text-[10px] font-mono uppercase tracking-widest">
                   Tap highlights for definition
                 </Text>

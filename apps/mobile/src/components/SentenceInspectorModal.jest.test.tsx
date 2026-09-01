@@ -24,10 +24,10 @@ jest.mock("./ui/NativeBottomSheet", () => {
 });
 
 jest.mock("lucide-react-native", () => ({
-  X: () => null,
-  HelpCircle: () => null,
+  BookOpenText: () => null,
   ChevronRight: () => null,
-  Sparkles: () => null,
+  HelpCircle: () => null,
+  X: () => null,
 }));
 
 import {

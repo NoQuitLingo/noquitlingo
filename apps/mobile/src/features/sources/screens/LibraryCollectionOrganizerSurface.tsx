@@ -20,12 +20,12 @@ import type {
 } from "@lumoralingo/api";
 import { pendingItemIdsFromPreview } from "@lumoralingo/shared";
 import {
+  Bot,
   ChevronDown,
   ChevronUp,
   Info,
   Send,
   Settings,
-  WandSparkles,
   X,
 } from "lucide-react-native";
 
@@ -137,7 +137,7 @@ const fallbackQuality = (): LibraryCollectionAIPreviewQuality => ({
   warnings: ["No independent quality result was returned."],
 });
 
-function GlossyWandIcon() {
+function GlossyBotIcon() {
   const sheenX = useRef(new Animated.Value(AI_ICON_SHEEN_START_X)).current;
   const counterSheenX = useMemo(
     () =>
@@ -185,13 +185,13 @@ function GlossyWandIcon() {
 
   return (
     <View style={styles.iconFrame}>
-      <WandSparkles color={colorTokens.text.secondary} size={20} />
+      <Bot color={colorTokens.text.secondary} size={20} />
       <Animated.View
         pointerEvents="none"
         style={[styles.iconSheenClip, { transform: [{ translateX: sheenX }] }]}
       >
         <Animated.View style={{ transform: [{ translateX: counterSheenX }] }}>
-          <WandSparkles color={colorTokens.overlay.white} size={20} />
+          <Bot color={colorTokens.overlay.white} size={20} />
         </Animated.View>
       </Animated.View>
     </View>
@@ -601,7 +601,7 @@ export function LibraryCollectionOrganizerSurface({
           pressed ? styles.triggerPressed : null,
         ]}
       >
-        <GlossyWandIcon />
+        <GlossyBotIcon />
       </Pressable>
 
       <NativeBottomSheet
