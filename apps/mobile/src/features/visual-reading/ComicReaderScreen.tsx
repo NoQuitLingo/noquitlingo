@@ -62,7 +62,7 @@ import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
@@ -189,16 +189,16 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   fullscreenCanvas: {
-    backgroundColor: "#050505",
+    backgroundColor: colorTokens.surface.mediaCanvas,
     borderColor: "transparent",
     elevation: 0,
     shadowOpacity: 0,
   },
   fullscreenRoot: {
-    backgroundColor: "#050505",
+    backgroundColor: colorTokens.surface.mediaCanvas,
   },
   pagedLoadingCanvas: {
-    backgroundColor: "#050505",
+    backgroundColor: colorTokens.surface.mediaCanvas,
   },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
@@ -208,16 +208,12 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.raised,
   },
   pageLoadingBackdrop: {
-    backgroundColor: "#050505",
+    backgroundColor: colorTokens.surface.mediaCanvas,
   },
   pageLoadingCard: {
+    ...shadowTokens.mediaOverlay,
     backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.72),
     borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.18),
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.24,
-    shadowRadius: 24,
-    elevation: 3,
   },
   pageLoadingTitle: {
     color: colorTokens.text.inverse,
@@ -2009,10 +2005,12 @@ function VisualPageReaderScreen({
           pointerEvents="none"
           className="absolute inset-0 items-center justify-center px-6"
           style={styles.pageLoadingBackdrop}
+          testID="visual-page-loading-backdrop"
         >
           <View
             className="items-center rounded-3xl border border-border-default px-6 py-5"
             style={[nativeWindFallbacks.borderDefault, styles.pageLoadingCard]}
+            testID="visual-page-loading-card"
           >
             <ActivityIndicator size="small" color={colorTokens.text.inverse} />
             <Text
@@ -2051,6 +2049,7 @@ function VisualPageReaderScreen({
               <Image
                 key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
                 source={currentImageSource}
+                testID="visual-page-image"
                 style={[
                   StyleSheet.absoluteFill,
                   { opacity: currentPageImageReady ? 1 : 0 },
@@ -2090,6 +2089,7 @@ function VisualPageReaderScreen({
         <Image
           key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
           source={currentImageSource}
+          testID="visual-page-image"
           style={[
             StyleSheet.absoluteFill,
             { opacity: currentPageImageReady ? 1 : 0 },
@@ -2121,6 +2121,7 @@ function VisualPageReaderScreen({
     <View
       className="flex-1"
       style={[surfaceStyles.page, styles.fullscreenRoot]}
+      testID="visual-page-reader-root"
     >
       {controlsVisible ? (
         <View
@@ -2177,6 +2178,7 @@ function VisualPageReaderScreen({
             { alignSelf: "center", width: canvasWidth },
           ]}
           onLayout={(event) => setCanvasHeight(event.nativeEvent.layout.height)}
+          testID="visual-page-reader-canvas"
         >
           {loading ? (
             <View className="flex-1 items-center justify-center p-6">

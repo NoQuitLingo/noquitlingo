@@ -9,7 +9,8 @@ export {
   spacingTokens,
 } from "@lumoralingo/ui-tokens/generated/rn";
 
-type ShadowTokenName = "soft" | "accent" | "glow" | "card" | "float";
+type ShadowTokenName =
+  "soft" | "accent" | "glow" | "card" | "float" | "mediaOverlay";
 type ShadowToken = Pick<
   ViewStyle,
   | "shadowColor"

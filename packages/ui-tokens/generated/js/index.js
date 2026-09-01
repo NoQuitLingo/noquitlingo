@@ -3746,6 +3746,19 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-neutral-1000",
+    path: [
+      "color",
+      "neutral",
+      "1000"
+    ],
+    type: "color",
+    value: "#050505",
+    resolvedValue: "#050505",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "color-brand-primary-50",
     path: [
       "color",
@@ -6047,6 +6060,35 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "effect-shadow-mediaOverlay",
+    path: [
+      "effect",
+      "shadow",
+      "mediaOverlay"
+    ],
+    type: "shadow",
+    value: {
+      color: "{color.core.black}",
+      x: "0px",
+      y: "12px",
+      blur: "24px",
+      spread: "0px",
+      opacity: 0.24,
+      elevation: 3
+    },
+    resolvedValue: {
+      color: "#000000",
+      x: "0px",
+      y: "12px",
+      blur: "24px",
+      spread: "0px",
+      opacity: 0.24,
+      elevation: 3
+    },
+    description: "",
+    extensions: {}
+  },
+  {
     name: "effect-background-image-grid",
     path: [
       "effect",
@@ -6350,6 +6392,19 @@ export const tokens = [
     type: "color",
     value: "{color.neutral.950}",
     resolvedValue: "#111827",
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-surface-mediaCanvas",
+    path: [
+      "color",
+      "surface",
+      "mediaCanvas"
+    ],
+    type: "color",
+    value: "{color.neutral.1000}",
+    resolvedValue: "#050505",
     description: "",
     extensions: {}
   },
@@ -8540,6 +8595,26 @@ export const tokens = [
       spread: "0px",
       opacity: 0.16,
       elevation: 4
+    },
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "shadow-mediaOverlay",
+    path: [
+      "shadow",
+      "mediaOverlay"
+    ],
+    type: "shadow",
+    value: "{effect.shadow.mediaOverlay}",
+    resolvedValue: {
+      color: "#000000",
+      x: "0px",
+      y: "12px",
+      blur: "24px",
+      spread: "0px",
+      opacity: 0.24,
+      elevation: 3
     },
     description: "",
     extensions: {}

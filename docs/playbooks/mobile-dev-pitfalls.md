@@ -354,23 +354,32 @@ NativeWind v4 **不支持** Tailwind 的 alpha slash 语法（如 `bg-black/50`�
 
 ### Fix
 
-使用内联样式替代：
+用生成的语义 token 在模块级 `StyleSheet` 中提供显式 RN 样式，不要在生产代码里新增原始颜色字面量：
 
-```jsx
-// 生效
-<View style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}>
+```tsx
+import { StyleSheet } from "react-native";
+
+import { colorTokens, rgbaToken } from "../styles/tokens";
+
+const styles = StyleSheet.create({
+  scrim: {
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.5),
+  },
+});
+
+<View style={styles.scrim}>
   <Text>Content</Text>
-</View>
+</View>;
 ```
 
 ### Affected Code
 
-```jsx
+```tsx
 // BEFORE (broken)
 <View className="bg-black/50" />
 
-// AFTER (works)
-<View style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }} />
+// AFTER (works and follows the current token contract)
+<View style={styles.scrim} />
 ```
 
 ---
@@ -638,10 +647,10 @@ React Native 没有原生的 CSS `backdrop-filter: blur(...)` 支持。低透明
 
 ### Fix
 
-1. 把**关键卡片壳层样式**迁移到 `StyleSheet` / inline style：
-   - `backgroundColor: "rgba(...)"`
+1. 把**关键卡片壳层样式**迁移到模块级 `StyleSheet`：
+   - 用 `rgbaToken(colorTokens.*Rgb, alpha)` 生成透明背景
    - 明确 `borderRadius`, `borderWidth`, `borderColor`
-   - 需要时补 `shadow*/elevation`
+   - 需要时复用生成的 `shadowTokens` / `elevation`
 2. Tailwind class 仅保留布局语义（间距、flex、文字层级），不要承载关键视觉变量。
 3. 每次涉及 token/class 变更后，强制清理缓存验证：
 
@@ -656,23 +665,25 @@ npx expo start --clear
 
 ### Fix
 
-**Option A**: 使用实色背景（推荐，性能最好）
+**Option A**: 使用生成的实色 surface（推荐，性能最好）
 
 ```tsx
-// BEFORE (透明看不清)
-<View className="bg-bg-elevated ...">
+import { surfaceStyles } from "../styles/surfaces";
 
-// AFTER (实色深灰/黑)
-<View className="bg-zinc-900 ...">
+<View className="rounded-xl" style={surfaceStyles.elevatedCard} />;
 ```
 
-**Option B**: 使用 `expo-blur` 包裹
+**Option B**: 使用 `expo-blur` 包裹，但内层仍使用生成的 RN fallback
 
 ```tsx
 import { BlurView } from "expo-blur";
 
+import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+
 <BlurView intensity={20} tint="dark" className="overflow-hidden rounded-xl">
-  <View className="bg-white/10 p-4">{/* Content */}</View>
+  <View className="p-4" style={nativeWindFallbacks.whiteOverlay}>
+    {/* Content */}
+  </View>
 </BlurView>;
 ```
 
@@ -704,15 +715,12 @@ NativeWind 在 React Native 运行时对 `border-*` token、`border-*/xx` alpha 
 
 // AFTER (稳定)
 <View
-  className="rounded-2xl border bg-zinc-950/80"
-  style={{ borderColor: "rgba(255, 255, 255, 0.1)" }}
+  className="rounded-2xl border"
+  style={nativeWindFallbacks.whiteBorder10}
 />
 
 // 分方向边框也要指定对应方向的颜色
-<View
-  className="border-b"
-  style={{ borderBottomColor: "rgba(255, 255, 255, 0.08)" }}
-/>
+<View className="border-b" style={nativeWindFallbacks.borderBottomSubtle} />
 ```
 
 项目内优先复用 `apps/mobile/src/styles/nativeWindFallbacks.ts`，避免每个页面手写一套颜色：
@@ -1095,24 +1103,24 @@ Android Fabric 将 nested `Text` 表示为 virtual text node，View/`Animated.Te
 
 ## Quick Reference: NativeWind vs Tailwind Web
 
-| 功能              | Tailwind Web | NativeWind v4                                          |
-| ----------------- | ------------ | ------------------------------------------------------ |
-| `bg-black/50`     | ✅           | ❌ 用 `style={{ backgroundColor: "rgba(0,0,0,0.5)" }}` |
-| `bg-opacity-50`   | ✅           | ❌ 用 `style={{ opacity: 0.5 }}`                       |
-| `bg-inherit`      | ✅           | ❌ 用具体颜色                                          |
-| `bg-current`      | ✅           | ❌ 用具体颜色                                          |
-| 条件 className    | ✅           | ⚠️ 警告，用显式样式                                    |
-| 模板动态类名      | ✅           | ❌ 用内联样式                                          |
-| `border-white/10` | ✅           | ⚠️ 需显式 `style={{ borderColor: "rgba(...)" }}`       |
-| flex-direction    | row (默认)   | column (默认)                                          |
-| 低透明度背景      | ✅ (有 blur) | ❌ (无 blur，需用实色或 Expo Blur)                     |
+| 功能              | Tailwind Web | NativeWind v4                                     |
+| ----------------- | ------------ | ------------------------------------------------- |
+| `bg-black/50`     | ✅           | ❌ 用 `StyleSheet` + `rgbaToken(...)`             |
+| `bg-opacity-50`   | ✅           | ❌ 用显式 RN `opacity`                            |
+| `bg-inherit`      | ✅           | ❌ 用生成的具体语义颜色                           |
+| `bg-current`      | ✅           | ❌ 用生成的具体语义颜色                           |
+| 条件 className    | ✅           | ⚠️ 警告，用显式样式                               |
+| 模板动态类名      | ✅           | ❌ 用模块级 `StyleSheet`                          |
+| `border-white/10` | ✅           | ⚠️ 用 `nativeWindFallbacks` 或显式 token 边框颜色 |
+| flex-direction    | row (默认)   | column (默认)                                     |
+| 低透明度背景      | ✅ (有 blur) | ❌ 用 token 化实色或 Expo Blur                    |
 
 ---
 
 ## Best Practices for NativeWind
 
 1. **优先使用 Tailwind 类**：简单、静态的样式（如 `p-4`、`rounded-xl`）
-2. **透明度用内联**：`style={{ opacity: 0.2 }}` 或 `backgroundColor: "rgba(...)"`
+2. **透明度用显式 RN 样式**：纯透明度可用 `opacity`；颜色透明度使用模块级 `StyleSheet` + `rgbaToken(colorTokens.*Rgb, alpha)`
 3. **避免条件 className**：使用 `style` 或分状态渲染组件
 4. **RGB 颜色变量**：`"111 227 177"` 格式，配合 `rgb(var(--...))`
 5. **显式 flex 方向**：始终添加 `flex-row` 或 `flex-col`
