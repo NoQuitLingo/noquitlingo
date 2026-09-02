@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
 import type { NativeDialogRequest } from "../../components/ui/nativeDialog";
 import { SurfaceCard } from "../../components/ui";
+import { getPodcastPlaybackErrorMessage } from "../../features/podcast/playerControls";
 import { getPodcastTranscriptionFailureFeedback } from "../../features/podcast/podcastTranscriptionFeedback";
 import { getAudiobookTranscriptionFailureFeedback } from "../../features/transcription/transcriptionFailureFeedback";
 
@@ -91,6 +92,39 @@ export const AudiobookTranscriptionUnavailable = {
               "Audiobook transcription is not configured on this server.",
           },
         }),
+        confirmLabel: "OK",
+        role: "default",
+      }}
+    />
+  ),
+};
+
+export const PodcastPlaybackInterrupted = {
+  render: () => (
+    <DialogReviewSurface
+      title="Recoverable podcast playback feedback"
+      request={{
+        id: 4,
+        kind: "confirm",
+        title: "Playback interrupted",
+        message: getPodcastPlaybackErrorMessage("network_timeout"),
+        confirmLabel: "Retry",
+        cancelLabel: "Not now",
+        role: "default",
+      }}
+    />
+  ),
+};
+
+export const PodcastAudioUnavailable = {
+  render: () => (
+    <DialogReviewSurface
+      title="Unavailable podcast audio feedback"
+      request={{
+        id: 5,
+        kind: "alert",
+        title: "Audio unavailable",
+        message: getPodcastPlaybackErrorMessage("source"),
         confirmLabel: "OK",
         role: "default",
       }}

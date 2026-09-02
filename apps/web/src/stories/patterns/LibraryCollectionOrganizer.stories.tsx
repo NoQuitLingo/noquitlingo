@@ -341,7 +341,7 @@ export const ProviderUnavailable: Story = {
         instruction: "Group by topic",
         error: {
           message:
-            "The configured AI is unavailable. Check the AI provider in Settings, then try again.",
+            "AI organization isn't available right now. Check the AI service settings, then try again.",
           openSettings: true,
         },
         previewDisabled: false,

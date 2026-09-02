@@ -31,7 +31,10 @@ import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
-import { normalizePodcastSubscriptionImportReport } from "../../src/features/podcast/podcastSubscriptionImportFlow";
+import {
+  normalizePodcastSubscriptionImportReport,
+  PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
+} from "../../src/features/podcast/podcastSubscriptionImportFlow";
 
 const ICON_INFO = colorTokens.status.info;
 const ICON_MUTED = colorTokens.text.muted;
@@ -114,11 +117,7 @@ export default function PodcastOpmlScreen() {
       void showNativeAlert(
         getMobileActionFailureFeedback(
           error,
-          {
-            title: "Subscriptions not imported",
-            message:
-              "We couldn't import your subscriptions. Your existing library was not changed.",
-          },
+          PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
           { operation: "podcast.subscriptions.import_text" },
         ),
       );

@@ -21,13 +21,13 @@ Current Web coverage includes:
 
 - Foundations: generated token matrix and typography.
 - Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, Podcast Player playing/recovering/failed states, and AUI learning cards.
-- Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery/opening states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards and AI organizer states, podcast grouped favorites and list shells, and Voice Lab TTS/conversation pipeline states.
+- Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery/opening states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards and AI organizer states, podcast grouped favorites and list shells, application/device-only/audio recovery, Weak Points initial/load-more failures, actionable notifications, destructive confirmation states, and Voice Lab TTS/conversation pipeline states with milestone-only logs.
 
 Current Mobile coverage includes:
 
 - Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
 - Components: mobile surfaces/controls, native notice and dialog feedback states, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
-- Patterns: learning cards, source subscription/discovery/shelf and AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, login and saved-account states including expanded scrolling layouts, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
+- Patterns: learning cards, source subscription/discovery/shelf and AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, login and saved-account states including expanded scrolling layouts, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, podcast subscription import partial/fatal/refresh outcomes, podcast playback recovery dialogs, audiobook library states, visual reading library cards, and nav home loading skeletons.
 
 Known intentional gaps:
 
@@ -36,6 +36,21 @@ Known intentional gaps:
 - Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards/panels are covered first; Login, AI organizer, and Reading Review presentation surfaces are covered without mounting their routes.
 - Mobile comic reader zoom and pan gestures need device or emulator verification because React Native Storybook is not a reliable surface for full-screen native gesture arbitration.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
+
+## Coverage Evidence Matrix
+
+Do not require one Storybook entry for every route or implementation file. Match each changed behavior to the smallest review surface that can prove it without duplicating production UI:
+
+| Changed behavior                                        | Required evidence                                                                                   |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Reusable presentational state                           | Storybook story using the real component or an extracted production surface                         |
+| Keyboard, focus, accessibility, or interaction contract | Web behavior test or Mobile RNTL test; add a story when the resulting visual state is also distinct |
+| Route, store, API, or optimistic-state orchestration    | Behavior or integration test, with an extracted child story only when the presentation is reusable  |
+| Critical user journey                                   | Playwright, Maestro, or the matching deterministic E2E layer                                        |
+| Native service or Desktop recovery                      | Platform harness/smoke/E2E rather than a fabricated Storybook implementation                        |
+| Sanitization, diagnostics, or non-disclosure boundary   | Logic/contract test with intentionally sensitive fixture input                                      |
+
+A UI release is Storybook-complete when every reusable, visually distinct loading, empty, failure, retained-work, retry, busy, cancellation, and partial-success state is either represented by a real story or explicitly classified into a more appropriate row above. Import reachability alone is not state coverage. Keep route-only and native-service gaps listed under **Known intentional gaps** instead of copying their markup into story-only components.
 
 ## Root Commands
 

@@ -2,7 +2,7 @@ import type { DictionarySourceSummary } from "@lumoralingo/api";
 
 import {
   SettingsAccountsSurface,
-  SettingsBackendSurface,
+  SettingsServerConnectionSurface,
   SettingsGeneralSurface,
   SettingsPlaybackCacheSurface,
   SettingsWordbooksSurface,
@@ -83,9 +83,9 @@ export const AccountList = {
   ),
 };
 
-export const BackendOverridePanel = {
+export const ServerConnectionPanel = {
   render: () => (
-    <SettingsBackendSurface
+    <SettingsServerConnectionSurface
       enabled
       backendBaseUrl="https://mobile-lab.lumoralingo.local"
     />
