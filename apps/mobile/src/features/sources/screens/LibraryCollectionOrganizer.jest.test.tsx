@@ -14,7 +14,7 @@ import {
   type LocalSourceLibrarySource,
 } from "@lumoralingo/api";
 
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 
 const mockPush = jest.fn();
@@ -238,7 +238,7 @@ describe("LibraryCollectionOrganizer", () => {
     ).toBe(true);
     expect(sendButton.props.accessibilityState).toEqual({ disabled: true });
     expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
-      backgroundColor: colorTokens.action.secondaryBg,
+      backgroundColor: colorTokensByTheme.light.action.secondaryBg,
       borderRadius: 10,
       height: 34,
       width: 34,
@@ -294,7 +294,7 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(sendButton.props.accessibilityState).toEqual({ disabled: false });
     expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
-      backgroundColor: colorTokens.action.primaryBg,
+      backgroundColor: colorTokensByTheme.light.action.primaryBg,
       borderRadius: 10,
       height: 34,
       width: 34,
@@ -323,7 +323,7 @@ describe("LibraryCollectionOrganizer", () => {
         screen.getByTestId("library-collection-organizer-footer").props.style,
       ),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.card,
+      backgroundColor: colorTokensByTheme.light.surface.card,
     });
     expect(
       screen.getByText(/1 collection.*2 categorized.*1 unclassified/),
@@ -400,7 +400,7 @@ describe("LibraryCollectionOrganizer", () => {
         ).props.style,
       ),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.canvas,
+      backgroundColor: colorTokensByTheme.light.surface.canvas,
       borderTopWidth: StyleSheet.hairlineWidth,
     });
 
@@ -415,8 +415,8 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(typeof confirmButton.props.style).not.toBe("function");
     expect(StyleSheet.flatten(confirmButton.props.style)).toMatchObject({
-      backgroundColor: colorTokens.action.primaryBg,
-      borderColor: colorTokens.action.primaryBg,
+      backgroundColor: colorTokensByTheme.light.action.primaryBg,
+      borderColor: colorTokensByTheme.light.action.primaryBg,
       borderWidth: 1,
       flexDirection: "row",
       flexGrow: 1,

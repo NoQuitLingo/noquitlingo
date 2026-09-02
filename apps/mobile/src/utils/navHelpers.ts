@@ -1,35 +1,32 @@
 import { getApiBaseUrl } from "../lib/platform-init";
 import { mobileRoutes } from "../navigation/routes";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken, type ColorTokens } from "../styles/tokens";
 
 export type NavCollectionId =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading";
+  "reading" | "podcast" | "audiobook" | "visual-reading";
 
 export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
 
-export const COLOR_TONES = [
+const getColorTones = (colors: ColorTokens) => [
   {
-    base: rgbaToken(colorTokens.surface.subtleRgb, 0.16),
-    orb: rgbaToken(colorTokens.surface.subtleRgb, 0.24),
+    base: rgbaToken(colors.surface.subtleRgb, 0.16),
+    orb: rgbaToken(colors.surface.subtleRgb, 0.24),
   },
   {
-    base: rgbaToken(colorTokens.status.infoRgb, 0.14),
-    orb: rgbaToken(colorTokens.status.infoRgb, 0.22),
+    base: rgbaToken(colors.status.infoRgb, 0.14),
+    orb: rgbaToken(colors.status.infoRgb, 0.22),
   },
   {
-    base: rgbaToken(colorTokens.status.successRgb, 0.13),
-    orb: rgbaToken(colorTokens.status.successRgb, 0.2),
+    base: rgbaToken(colors.status.successRgb, 0.13),
+    orb: rgbaToken(colors.status.successRgb, 0.2),
   },
   {
-    base: rgbaToken(colorTokens.status.warningRgb, 0.14),
-    orb: rgbaToken(colorTokens.status.warningRgb, 0.22),
+    base: rgbaToken(colors.status.warningRgb, 0.14),
+    orb: rgbaToken(colors.status.warningRgb, 0.22),
   },
   {
-    base: rgbaToken(colorTokens.action.secondaryBgRgb, 0.15),
-    orb: rgbaToken(colorTokens.action.secondaryBgRgb, 0.23),
+    base: rgbaToken(colors.action.secondaryBgRgb, 0.15),
+    orb: rgbaToken(colors.action.secondaryBgRgb, 0.23),
   },
 ];
 
@@ -77,8 +74,10 @@ export const titleGlyph = (value?: string) => {
   return `${parts[0][0] || "E"}${parts[1][0] || "N"}`.toUpperCase();
 };
 
-export const withTone = (index: number) =>
-  COLOR_TONES[index % COLOR_TONES.length];
+export const withTone = (index: number, colors: ColorTokens) => {
+  const tones = getColorTones(colors);
+  return tones[index % tones.length];
+};
 
 export const isBuiltinLocalSource = (sourceId: string) =>
   sourceId.startsWith("builtin:") && sourceId.endsWith(":local");

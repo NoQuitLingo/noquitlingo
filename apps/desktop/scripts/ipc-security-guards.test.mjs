@@ -11,6 +11,8 @@ function readSource(relativePath) {
 const indexSource = readSource("src/main/index.ts");
 const pathSecuritySource = readSource("src/main/pathSecurity.ts");
 const fileSystemIpcSource = readSource("src/main/fileSystemIpc.ts");
+const mainIpcChannelsSource = readSource("src/shared/mainIpcChannels.ts");
+const preloadSource = readSource("src/preload/index.ts");
 
 assert.match(
   indexSource,
@@ -48,6 +50,27 @@ assert.match(
   fileSystemIpcSource,
   /isDesktopReadableFileAllowed/,
   "readTextFile/readBinaryFile should share the size and allowlist guard",
+);
+
+assert.match(
+  mainIpcChannelsSource,
+  /setNativeTheme: "desktop:set-native-theme"/,
+  "native theme updates should use the shared IPC registry",
+);
+assert.match(
+  indexSource,
+  /rawTheme !== "light" && rawTheme !== "dark"/,
+  "native theme IPC should reject unknown renderer values",
+);
+assert.match(
+  indexSource,
+  /assertTrustedIpcSender\(event, IPC_CHANNELS\.setNativeTheme\)/,
+  "native theme IPC should enforce the app-origin sender boundary",
+);
+assert.match(
+  preloadSource,
+  /ipcRenderer\.invoke\(IPC_CHANNELS\.setNativeTheme, theme\)/,
+  "the preload should expose native theme updates without raw IPC access",
 );
 
 process.stdout.write("Desktop IPC security guardrails passed.\n");

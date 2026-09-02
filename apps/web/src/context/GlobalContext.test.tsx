@@ -17,6 +17,7 @@ const contextMocks = vi.hoisted(() => ({
   },
   syncedData: {
     preferences: {
+      theme: "dark",
       autoPronounce: false,
       contextualLookupMaxTurns: 4,
     },
@@ -84,6 +85,7 @@ describe("GlobalContext synced preferences", () => {
     localStorage.clear();
     vi.clearAllMocks();
     contextMocks.syncedData.preferences = {
+      theme: "dark",
       autoPronounce: false,
       contextualLookupMaxTurns: 4,
     };
@@ -106,9 +108,25 @@ describe("GlobalContext synced preferences", () => {
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
     await waitFor(() => {
+      expect(result.current.state.settings.theme).toBe("dark");
       expect(result.current.state.settings.autoPronounce).toBe(false);
       expect(result.current.state.settings.contextualLookupMaxTurns).toBe(4);
+      expect(document.documentElement.dataset.theme).toBe("dark");
     });
+  });
+
+  it("routes theme updates to synced preferences and the document root", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    await act(async () => {
+      result.current.actions.updateSetting("theme", "light");
+    });
+
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "theme",
+      "light",
+    );
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("routes syncable setting updates to synced preferences", async () => {
@@ -153,6 +171,15 @@ describe("GlobalContext synced preferences", () => {
     expect(
       contextMocks.syncedActions.updatePreference,
     ).not.toHaveBeenCalledWith("backendBaseUrl", expect.anything());
+  });
+
+  it("uses the default theme for unsupported locally persisted values", () => {
+    contextMocks.syncedData.hydrated = false;
+    localStorage.setItem("user_settings", JSON.stringify({ theme: "system" }));
+
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    expect(result.current.state.settings.theme).toBe("light");
   });
 
   it("repairs unsupported locally persisted learning languages", () => {

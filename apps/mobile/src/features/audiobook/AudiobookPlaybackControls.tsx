@@ -4,9 +4,8 @@ import type { SharedValue } from "react-native-reanimated";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react-native";
 
 import { PlaybackSeekBar } from "../player/PlaybackSeekBar";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
 
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 type AudiobookPlaybackControlsProps = {
   durationMillis: number;
   isBuffering: boolean;
@@ -33,6 +32,7 @@ export const AudiobookPlaybackControls = memo(
     onTranscribe,
     positionMillis,
   }: AudiobookPlaybackControlsProps) {
+    const { nativeWindFallbacks, colors } = useMobileTheme();
     const currentSeconds = Math.floor(Math.max(0, positionMillis) / 1000);
     const durationSeconds = Math.floor(Math.max(0, durationMillis) / 1000);
 
@@ -76,7 +76,7 @@ export const AudiobookPlaybackControls = memo(
             onPress={() => onSkipBy(-10)}
             className="p-2"
           >
-            <SkipBack size={24} color={colorTokens.text.secondary} />
+            <SkipBack size={24} color={colors.text.secondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -88,14 +88,11 @@ export const AudiobookPlaybackControls = memo(
             disabled={isBuffering}
           >
             {isBuffering ? (
-              <ActivityIndicator
-                size="small"
-                color={colorTokens.text.inverse}
-              />
+              <ActivityIndicator size="small" color={colors.text.inverse} />
             ) : isPlaying ? (
-              <Pause size={28} color={colorTokens.text.inverse} />
+              <Pause size={28} color={colors.text.inverse} />
             ) : (
-              <Play size={28} color={colorTokens.text.inverse} />
+              <Play size={28} color={colors.text.inverse} />
             )}
           </TouchableOpacity>
 
@@ -104,7 +101,7 @@ export const AudiobookPlaybackControls = memo(
             onPress={() => onSkipBy(15)}
             className="p-2"
           >
-            <SkipForward size={24} color={colorTokens.text.secondary} />
+            <SkipForward size={24} color={colors.text.secondary} />
           </TouchableOpacity>
         </View>
       </View>

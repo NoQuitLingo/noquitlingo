@@ -13,7 +13,7 @@ import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
-import { colorTokens, rgbaToken } from "../../../styles";
+import { rgbaToken } from "../../../styles";
 import { LegendList, type LegendListRef } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { ReadingContinuationFooter } from "./ReadingContinuation";
@@ -22,6 +22,8 @@ import type {
   NativeImageNode,
   NativeReadingNode,
 } from "./types";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type EmptyPageNode = {
   kind: "empty";
@@ -231,6 +233,7 @@ export const NativePageReadingRenderer = forwardRef<
   },
   ref,
 ) {
+  const themedStyles = useThemedStyles(styles);
   const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
   const currentPageKeyRef = useRef<string | null>(null);
@@ -790,14 +793,14 @@ export const NativePageReadingRenderer = forwardRef<
     ({ item, index }: { item: NativePageReadingItem; index: number }) => {
       if (item.kind === "article-header") {
         return (
-          <View style={styles.header}>
-            <View style={styles.headerMetaRow}>
-              <Text style={styles.modeBadge}>Image pages</Text>
-              <View style={styles.headerRule} />
+          <View style={themedStyles.header}>
+            <View style={themedStyles.headerMetaRow}>
+              <Text style={themedStyles.modeBadge}>Image pages</Text>
+              <View style={themedStyles.headerRule} />
             </View>
-            <Text style={styles.title}>{item.title}</Text>
+            <Text style={themedStyles.title}>{item.title}</Text>
             {item.metaLine ? (
-              <Text style={styles.metaLine}>{item.metaLine}</Text>
+              <Text style={themedStyles.metaLine}>{item.metaLine}</Text>
             ) : null}
           </View>
         );
@@ -805,8 +808,10 @@ export const NativePageReadingRenderer = forwardRef<
 
       if (item.kind === "empty") {
         return (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>No image pages available.</Text>
+          <View style={themedStyles.emptyState}>
+            <Text style={themedStyles.emptyText}>
+              No image pages available.
+            </Text>
           </View>
         );
       }
@@ -814,7 +819,7 @@ export const NativePageReadingRenderer = forwardRef<
       if (item.kind === "continuation") {
         return (
           <View
-            style={styles.continuation}
+            style={themedStyles.continuation}
             testID="page-reading-continuation-group"
           >
             {previousSection ? (
@@ -824,17 +829,19 @@ export const NativePageReadingRenderer = forwardRef<
                 onPress={() => {
                   void onNavigateToSection?.(previousSection.sourceId);
                 }}
-                style={styles.continuationButton}
+                style={themedStyles.continuationButton}
               >
-                <Text style={styles.continuationEyebrow}>Previous section</Text>
-                <Text style={styles.continuationTitle}>
+                <Text style={themedStyles.continuationEyebrow}>
+                  Previous section
+                </Text>
+                <Text style={themedStyles.continuationTitle}>
                   {previousSection.title}
                 </Text>
               </Pressable>
             ) : null}
             {nextSection ? (
               <ReadingContinuationFooter
-                containerStyle={styles.nextContinuation}
+                containerStyle={themedStyles.nextContinuation}
                 nextSection={nextSection}
                 pullProgress={pullProgress}
                 requestNextSection={requestNextSection}
@@ -877,6 +884,7 @@ export const NativePageReadingRenderer = forwardRef<
       pullProgress,
       requestNextSection,
       sourceId,
+      themedStyles,
     ],
   );
 
@@ -919,7 +927,7 @@ export const NativePageReadingRenderer = forwardRef<
   );
 
   return (
-    <View style={styles.container}>
+    <View style={themedStyles.container}>
       <GestureDetector gesture={continuationGesture}>
         <LegendList
           ref={listRef}
@@ -953,14 +961,14 @@ export const NativePageReadingRenderer = forwardRef<
             }
             publishCurrentPage();
           }}
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={themedStyles.contentContainer}
         />
       </GestureDetector>
     </View>
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     flex: 1,
   },
@@ -973,8 +981,8 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   continuationButton: {
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.9),
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.14),
+    backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.9),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.14),
     borderCurve: "continuous",
     borderRadius: 18,
     borderWidth: 1,
@@ -982,14 +990,14 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   continuationEyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.4,
     textTransform: "uppercase",
   },
   continuationTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
@@ -1001,7 +1009,7 @@ const styles = StyleSheet.create({
   },
   emptyState: {
     alignItems: "center",
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderStyle: "dashed",
     borderWidth: 1,
@@ -1011,7 +1019,7 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -1027,14 +1035,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerRule: {
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.25),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.25),
     flex: 1,
     height: 1,
   },
   metaLine: {
-    borderTopColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
+    borderTopColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
     borderTopWidth: 1,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "monospace",
     fontSize: 11,
     letterSpacing: 0.8,
@@ -1044,11 +1052,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   modeBadge: {
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.12),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.28),
     borderRadius: 4,
     borderWidth: 1,
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,
@@ -1057,11 +1065,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Merriweather",
     fontSize: 24,
     fontWeight: "700",
     letterSpacing: -0.35,
     lineHeight: 30,
   },
-});
+}));

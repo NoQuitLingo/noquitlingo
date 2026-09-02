@@ -19,8 +19,9 @@ import {
 } from "@expo-google-fonts/jetbrains-mono";
 import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
-import { View, ActivityIndicator, AppState } from "react-native";
+import { View, ActivityIndicator, AppState, Appearance } from "react-native";
 import {
   useAuthStore,
   useCurrentUser,
@@ -43,8 +44,8 @@ import {
   getMobileAuthGuardRedirectRequestKey,
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
-import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens, motionTokens } from "../src/styles/tokens";
+import { motionTokens } from "../src/styles/tokens";
+import { MobileThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
@@ -79,6 +80,7 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
 
 function RootContent() {
   useSemanticBackgroundActivitySources("mobile", "mobile");
+  const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();
@@ -235,17 +237,17 @@ function RootContent() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator size="large" color={colorTokens.text.primary} />
+        <ActivityIndicator size="large" color={colors.text.primary} />
       </View>
     );
   }
 
   return (
-    <View style={surfaceStyles.appRoot}>
+    <View style={surfaces.appRoot}>
       <Stack
-        screenOptions={{ headerShown: false, contentStyle: surfaceStyles.page }}
+        screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
       >
         <Stack.Screen name="nav" />
         <Stack.Screen name="(tabs)" dangerouslySingular />
@@ -280,12 +282,33 @@ function RootContent() {
   );
 }
 
+function MobileThemeStatusBar() {
+  const { colorScheme } = useMobileTheme();
+
+  useEffect(() => {
+    Appearance.setColorScheme(colorScheme);
+  }, [colorScheme]);
+
+  return <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />;
+}
+
+function ThemedRootContent() {
+  const theme = useSettingsStore((state) => state.theme);
+
+  return (
+    <MobileThemeScope theme={theme} style={{ flex: 1 }}>
+      <MobileThemeStatusBar />
+      <RootContent />
+    </MobileThemeScope>
+  );
+}
+
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={surfaceStyles.appRoot}>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
-          <RootContent />
+          <ThemedRootContent />
         </SafeAreaProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

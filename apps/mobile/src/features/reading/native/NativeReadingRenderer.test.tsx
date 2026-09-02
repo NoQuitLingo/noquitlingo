@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react-native/pure";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 
 const flatListHarness = vi.hoisted(() => {
   let latestProps: any;
@@ -505,7 +505,10 @@ describe("NativeReadingRenderer", () => {
     expect(getFocusTextStyles().length).toBeGreaterThan(0);
 
     try {
-      const focusUnderlineColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.7);
+      const focusUnderlineColor = rgbaToken(
+        colorTokensByTheme.light.overlay.scrimRgb,
+        0.7,
+      );
 
       act(() => {
         latestFlatListProps().onScrollBeginDrag?.();
@@ -575,7 +578,10 @@ describe("NativeReadingRenderer", () => {
         )
         .map((instance) => JSON.stringify(instance.props.style))
         .join("|");
-    const focusUnderlineColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.7);
+    const focusUnderlineColor = rgbaToken(
+      colorTokensByTheme.light.overlay.scrimRgb,
+      0.7,
+    );
 
     act(() => {
       published = true;

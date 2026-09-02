@@ -5,11 +5,11 @@ import {
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
 } from "./tabBarStyle";
-import { colorTokens } from "../styles/tokens";
+import { colorTokensByTheme } from "../styles/tokens";
 
 describe("createFloatingTabBarOptions", () => {
   it("keeps the mobile tab bar full-width and attached to the bottom", () => {
-    const options = createFloatingTabBarOptions(34);
+    const options = createFloatingTabBarOptions(34, colorTokensByTheme.light);
 
     expect(options.tabBarStyle).toMatchObject({
       position: "absolute",
@@ -20,7 +20,7 @@ describe("createFloatingTabBarOptions", () => {
       height: 60,
       paddingBottom: 6,
       borderTopWidth: 1,
-      backgroundColor: colorTokens.surface.canvas,
+      backgroundColor: colorTokensByTheme.light.surface.canvas,
       alignItems: "center",
     });
     expect(options.tabBarStyle).not.toHaveProperty("borderRadius");
@@ -37,7 +37,7 @@ describe("createFloatingTabBarOptions", () => {
   });
 
   it("uses the compact Web mobile nav rhythm for labels and icons", () => {
-    const options = createFloatingTabBarOptions(0);
+    const options = createFloatingTabBarOptions(0, colorTokensByTheme.light);
 
     expect(options.tabBarStyle).toMatchObject({
       bottom: 0,
@@ -58,10 +58,14 @@ describe("createFloatingTabBarOptions", () => {
       marginBottom: -1,
     });
     expect(options.tabBarActiveBackgroundColor).toBe(
-      colorTokens.action.primaryBg,
+      colorTokensByTheme.light.action.primaryBg,
     );
-    expect(options.tabBarActiveTintColor).toBe(colorTokens.text.inverse);
-    expect(options.tabBarInactiveTintColor).toBe(colorTokens.text.muted);
+    expect(options.tabBarActiveTintColor).toBe(
+      colorTokensByTheme.light.text.inverse,
+    );
+    expect(options.tabBarInactiveTintColor).toBe(
+      colorTokensByTheme.light.text.muted,
+    );
     expect(FLOATING_TAB_BAR_HEIGHT).toBe(60);
     expect(FLOATING_TAB_ICON_SIZE).toBe(14);
   });

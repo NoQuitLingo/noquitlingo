@@ -1,18 +1,11 @@
 import type { ViewStyle } from "react-native";
-import {
-  surfaceStyles as generatedSurfaceStyles,
-  surfaceStylesByTheme as generatedSurfaceStylesByTheme,
-} from "@lumoralingo/ui-tokens/generated/rn/surfaces";
-import {
-  DEFAULT_THEME_ID,
-  THEME_IDS,
-  type ThemeId,
-} from "@lumoralingo/shared/theme";
+import { surfaceStylesByTheme as generatedSurfaceStylesByTheme } from "@lumoralingo/ui-tokens/generated/rn/surfaces";
+import { THEME_IDS, type ThemeId } from "@lumoralingo/shared/theme";
 
 import { colorTokensByTheme, rgbaToken } from "./tokens";
 
 export type SurfaceStyles = Record<
-  keyof typeof generatedSurfaceStyles,
+  keyof (typeof generatedSurfaceStylesByTheme)[ThemeId],
   ViewStyle
 >;
 
@@ -20,8 +13,6 @@ export const surfaceStylesByTheme =
   generatedSurfaceStylesByTheme as unknown as Readonly<
     Record<ThemeId, SurfaceStyles>
   >;
-export const surfaceStyles = surfaceStylesByTheme[DEFAULT_THEME_ID];
-
 function createFloatingGlassSurfaceStyle(themeId: ThemeId): ViewStyle {
   const colors = colorTokensByTheme[themeId];
   return {
@@ -41,6 +32,3 @@ export const floatingGlassSurfaceStylesByTheme = Object.fromEntries(
     createFloatingGlassSurfaceStyle(themeId),
   ]),
 ) as Readonly<Record<ThemeId, ViewStyle>>;
-
-export const floatingGlassSurfaceStyle =
-  floatingGlassSurfaceStylesByTheme[DEFAULT_THEME_ID];

@@ -1,4 +1,4 @@
-import { DEFAULT_THEME_ID } from "@lumoralingo/shared/theme";
+import { DEFAULT_THEME_ID, resolveThemeId } from "@lumoralingo/shared/theme";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -120,6 +120,7 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
+          theme: resolveThemeId(supportedPersisted.theme),
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,
@@ -131,3 +132,28 @@ export const useSettingsStore = create<SettingsState>()(
     },
   ),
 );
+
+export function waitForSettingsStoreHydration(): Promise<void> {
+  if (useSettingsStore.persist.hasHydrated()) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsubscribe: (() => void) | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      unsubscribe?.();
+      resolve();
+    };
+
+    unsubscribe = useSettingsStore.persist.onFinishHydration(finish);
+    if (useSettingsStore.persist.hasHydrated()) {
+      finish();
+    }
+    if (settled) {
+      unsubscribe();
+    }
+  });
+}

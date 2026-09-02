@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import type {
   LibraryCollectionAIBook,
   LibraryCollectionAIPendingPreviewResponse,
@@ -11,7 +11,8 @@ import {
   type LibraryCollectionOrganizerSurfaceState,
   type LibraryCollectionOrganizerTrigger,
 } from "../../features/sources/screens/LibraryCollectionOrganizerSurface";
-import { colorTokens } from "../../styles/tokens";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Patterns/Mobile/Library Collection Organizer",
@@ -190,6 +191,7 @@ function OrganizerFixture({
   state: LibraryCollectionOrganizerSurfaceState;
   trigger?: LibraryCollectionOrganizerTrigger;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const [state, setState] = useState(initialState);
   const fallbackOpenState: LibraryCollectionOrganizerSurfaceState =
     initialState.phase === "closed"
@@ -216,7 +218,7 @@ function OrganizerFixture({
   return (
     <View
       testID="library-collection-organizer-story-frame"
-      style={styles.frame}
+      style={themedStyles.frame}
     >
       <LibraryCollectionOrganizerSurface
         trigger={trigger}
@@ -429,14 +431,14 @@ export const ShelfOverPreviewLimit = {
   ),
 };
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   frame: {
     alignItems: "flex-end",
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     flex: 1,
     minHeight: 700,
     paddingBottom: 20,
     paddingHorizontal: 20,
     paddingTop: 72,
   },
-});
+}));

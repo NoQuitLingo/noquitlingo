@@ -27,15 +27,14 @@ import {
   subscribeContentProgressChanged,
   type EpubTocItem,
 } from "@lumoralingo/shared";
-import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../styles/surfaces";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import { showNativeNotice } from "./ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../utils/mobileActionFailure";
+import { useMobileTheme } from "../theme/mobileThemeContext";
 
 type ArticleStatus = "completed" | "in_progress" | "not_started";
 
@@ -475,6 +474,7 @@ export default function UnifiedArticleListMobile({
   onSettingsPress,
   onArticlePress,
 }: UnifiedArticleListMobileProps) {
+  const { colors, nativeWindFallbacks, surfaces } = useMobileTheme();
   const [books, setBooks] = useState<BookItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
@@ -1115,7 +1115,7 @@ export default function UnifiedArticleListMobile({
           >
             <View className="flex-row items-center">
               {row.isCompleted ? (
-                <CheckCircle size={14} color={colorTokens.text.primary} />
+                <CheckCircle size={14} color={colors.text.primary} />
               ) : null}
               <Text className="text-sm font-bold font-mono uppercase tracking-wider ml-2 text-text-muted">
                 {row.title}
@@ -1165,7 +1165,7 @@ export default function UnifiedArticleListMobile({
                   </Text>
                   {statusLabel === "COMPLETED" && (
                     <View style={mobileArticleRowStyles.status}>
-                      <CheckCircle size={12} color={colorTokens.text.primary} />
+                      <CheckCircle size={12} color={colors.text.primary} />
                       <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
                         {statusLabel}
                       </Text>
@@ -1204,14 +1204,11 @@ export default function UnifiedArticleListMobile({
                   >
                     {isMarkingRead ? (
                       <ActivityIndicator
-                        color={colorTokens.action.primaryBg}
+                        color={colors.action.primaryBg}
                         size="small"
                       />
                     ) : (
-                      <CheckCircle
-                        size={13}
-                        color={colorTokens.action.primaryBg}
-                      />
+                      <CheckCircle size={13} color={colors.action.primaryBg} />
                     )}
                     <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
                       {isCompleted
@@ -1248,8 +1245,8 @@ export default function UnifiedArticleListMobile({
               style={{
                 backgroundColor:
                   (item.difficulty || 0) > 3
-                    ? colorTokens.status.error
-                    : colorTokens.action.primaryBg,
+                    ? colors.status.error
+                    : colors.action.primaryBg,
                 opacity: 0.2,
               }}
             />
@@ -1258,10 +1255,12 @@ export default function UnifiedArticleListMobile({
       );
     },
     [
-      handleMarkArticleRead,
+      colors,
       currentBook?.title,
+      handleMarkArticleRead,
       markingReadSourceIds,
       metricType,
+      nativeWindFallbacks,
       onArticlePress,
       shouldGroupArticlesByToc,
       showMarkRead,
@@ -1274,7 +1273,7 @@ export default function UnifiedArticleListMobile({
 
   const articleListFooter = isLoadingMoreArticles ? (
     <View className="items-center py-4">
-      <ActivityIndicator color={colorTokens.text.primary} size="small" />
+      <ActivityIndicator color={colors.text.primary} size="small" />
       <Text className="mt-2 text-xs text-text-muted">
         Loading more chapters...
       </Text>
@@ -1285,9 +1284,9 @@ export default function UnifiedArticleListMobile({
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator color={colorTokens.text.primary} size="large" />
+        <ActivityIndicator color={colors.text.primary} size="large" />
       </View>
     );
   }
@@ -1296,9 +1295,9 @@ export default function UnifiedArticleListMobile({
     return (
       <SafeAreaView
         className="flex-1 items-center justify-center bg-surface-canvas px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <BookOpen size={48} color={colorTokens.text.secondary} />
+        <BookOpen size={48} color={colors.text.secondary} />
         <Text className="mt-4 text-center text-lg font-semibold text-text-primary">
           Books unavailable
         </Text>
@@ -1337,10 +1336,7 @@ export default function UnifiedArticleListMobile({
   }
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View className="flex-1 px-4 pt-4">
         <View className="flex-row items-center justify-between mb-6">
           {onBackPress ? (
@@ -1349,7 +1345,7 @@ export default function UnifiedArticleListMobile({
               style={nativeWindFallbacks.borderDefault}
               onPress={onBackPress}
             >
-              <ChevronLeft color={colorTokens.text.secondary} size={16} />
+              <ChevronLeft color={colors.text.secondary} size={16} />
               <Text className="ml-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
                 Back
               </Text>
@@ -1374,7 +1370,7 @@ export default function UnifiedArticleListMobile({
               </Text>
               <ChevronDown
                 size={16}
-                color={colorTokens.text.muted}
+                color={colors.text.muted}
                 style={mobileBookDropdownStyles.icon}
               />
             </TouchableOpacity>
@@ -1387,14 +1383,14 @@ export default function UnifiedArticleListMobile({
               style={nativeWindFallbacks.borderDefault}
               onPress={onSettingsPress}
             >
-              <Settings size={20} color={colorTokens.text.secondary} />
+              <Settings size={20} color={colors.text.secondary} />
             </TouchableOpacity>
           )}
         </View>
 
         {articleLoadError ? (
           <View className="items-center py-20 px-6">
-            <BookOpen size={48} color={colorTokens.text.secondary} />
+            <BookOpen size={48} color={colors.text.secondary} />
             <Text className="text-text-primary mt-4 text-center text-lg font-semibold">
               Unable to open this book
             </Text>
@@ -1418,7 +1414,7 @@ export default function UnifiedArticleListMobile({
           </View>
         ) : articles.length === 0 ? (
           <View className="items-center py-20">
-            <BookOpen size={48} color={colorTokens.text.secondary} />
+            <BookOpen size={48} color={colors.text.secondary} />
             <Text className="text-text-muted mt-4">{emptyText}</Text>
           </View>
         ) : (
@@ -1447,7 +1443,7 @@ export default function UnifiedArticleListMobile({
         <View
           style={{
             flex: 1,
-            backgroundColor: colorTokens.surface.raised,
+            backgroundColor: colors.surface.raised,
             padding: 24,
           }}
         >
@@ -1461,7 +1457,7 @@ export default function UnifiedArticleListMobile({
           >
             <Text
               style={{
-                color: colorTokens.text.primary,
+                color: colors.text.primary,
                 fontSize: 20,
                 fontWeight: "bold",
                 fontFamily: "sans-serif",
@@ -1474,7 +1470,7 @@ export default function UnifiedArticleListMobile({
               accessibilityRole="button"
               onPress={() => setIsBookModalVisible(false)}
             >
-              <X size={24} color={colorTokens.text.muted} />
+              <X size={24} color={colors.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -1497,12 +1493,12 @@ export default function UnifiedArticleListMobile({
                     marginBottom: 8,
                     borderWidth: 1,
                     borderColor: isSelected
-                      ? colorTokens.action.primaryBg
-                      : colorTokens.border.subtle,
+                      ? colors.action.primaryBg
+                      : colors.border.subtle,
                     backgroundColor: isSelected
-                      ? rgbaToken(colorTokens.action.primaryBgRgb, 0.1)
+                      ? rgbaToken(colors.action.primaryBgRgb, 0.1)
                       : isUnavailable
-                        ? rgbaToken(colorTokens.action.primaryBgRgb, 0.03)
+                        ? rgbaToken(colors.action.primaryBgRgb, 0.03)
                         : "transparent",
                     opacity: isUnavailable ? 0.65 : 1,
                   }}
@@ -1518,17 +1514,17 @@ export default function UnifiedArticleListMobile({
                       fontFamily: "serif",
                       fontWeight: "bold",
                       color: isUnavailable
-                        ? colorTokens.text.muted
+                        ? colors.text.muted
                         : isSelected
-                          ? colorTokens.action.primaryBg
-                          : colorTokens.text.primary,
+                          ? colors.action.primaryBg
+                          : colors.text.primary,
                     }}
                   >
                     {item.title}
                   </Text>
                   <Text
                     style={{
-                      color: colorTokens.text.muted,
+                      color: colors.text.muted,
                       fontSize: 12,
                       marginTop: 4,
                     }}

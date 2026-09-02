@@ -27,8 +27,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import {
   areDictionarySourceSelectionsEqual,
@@ -36,12 +34,17 @@ import {
   resolveDictionarySourceSelection,
   toggleDictionarySourceSelection,
 } from "./dictionarySourceSelection";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 const DICTIONARY_SOURCE_SAVE_DELAY_MS = 800;
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   checkboxBox: {
     alignItems: "center",
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
     borderRadius: 6,
     borderWidth: 1,
     height: 24,
@@ -49,8 +52,8 @@ const styles = StyleSheet.create({
     width: 24,
   },
   checkboxBoxChecked: {
-    backgroundColor: colorTokens.text.primary,
-    borderColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
+    borderColor: colors.text.primary,
   },
   checkboxBoxDisabled: {
     opacity: 0.45,
@@ -68,7 +71,7 @@ const styles = StyleSheet.create({
   dragHandleDisabled: {
     opacity: 0.35,
   },
-});
+}));
 
 type DictionarySourceSettingsSectionProps = {
   dictionaryMessage: string;
@@ -104,6 +107,8 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   renderDragHandle,
   source,
 }: DictionarySourceRowProps) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const rowInteractionDisabled =
     !queryable || (enabled && activeSourceCount <= 1);
   const rowVisuallyDisabled = !queryable;
@@ -114,8 +119,8 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
     activeSourceIndex < activeSourceCount - 1;
   const canReorder = canMoveUp || canMoveDown;
   const dragHandleColor = canReorder
-    ? colorTokens.text.secondary
-    : colorTokens.text.muted;
+    ? colors.text.secondary
+    : colors.text.muted;
   const handleAccessibilityAction = useCallback(
     (event: { nativeEvent: { actionName: string } }) => {
       if (event.nativeEvent.actionName === "decrement" && canMoveUp) {
@@ -141,8 +146,8 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
       onAccessibilityAction={handleAccessibilityAction}
       delayLongPress={120}
       style={[
-        styles.dragHandle,
-        !canReorder ? styles.dragHandleDisabled : null,
+        themedStyles.dragHandle,
+        !canReorder ? themedStyles.dragHandleDisabled : null,
       ]}
     >
       <GripVertical size={18} color={dragHandleColor} />
@@ -154,7 +159,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
       className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
       style={[
         !isLast ? nativeWindFallbacks.borderBottomSubtle : null,
-        rowVisuallyDisabled ? styles.rowDisabled : null,
+        rowVisuallyDisabled ? themedStyles.rowDisabled : null,
       ]}
     >
       <View className="flex-row items-start gap-3">
@@ -178,9 +183,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
               <View className="flex-row items-center">
                 <BookOpen
                   size={14}
-                  color={
-                    enabled ? colorTokens.text.primary : colorTokens.text.muted
-                  }
+                  color={enabled ? colors.text.primary : colors.text.muted}
                 />
                 <Text className="ml-2 text-text-primary font-medium">
                   {source.display_name}
@@ -195,13 +198,13 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
             </View>
             <View
               style={[
-                styles.checkboxBox,
-                enabled ? styles.checkboxBoxChecked : null,
-                rowVisuallyDisabled ? styles.checkboxBoxDisabled : null,
+                themedStyles.checkboxBox,
+                enabled ? themedStyles.checkboxBoxChecked : null,
+                rowVisuallyDisabled ? themedStyles.checkboxBoxDisabled : null,
               ]}
             >
               {enabled ? (
-                <Check size={14} color={colorTokens.surface.canvas} />
+                <Check size={14} color={colors.surface.canvas} />
               ) : null}
             </View>
           </View>
@@ -219,6 +222,7 @@ export function DictionarySourceSettingsSection({
   onDragActiveChange,
   onSetEnabledDictionarySourceIds,
 }: DictionarySourceSettingsSectionProps) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
     string[]
   >([]);

@@ -1,4 +1,5 @@
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
+import type { ThemeId } from "@lumoralingo/shared/theme";
 
 type DialogFilter = {
   name: string;
@@ -206,6 +207,7 @@ export type DesktopApi = {
     title: string;
     body: string;
   }) => Promise<boolean>;
+  setNativeTheme?: (theme: ThemeId) => Promise<boolean>;
   openLogDir?: () => Promise<string>;
   openDirectoryDialog?: (request?: {
     title?: string;

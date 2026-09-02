@@ -12,7 +12,7 @@ import { useAuthStore } from "@lumoralingo/store";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import {
   resetSourcesScreenShelfSession,
@@ -480,7 +480,7 @@ describe("SourcesScreen local library", () => {
     expect(
       flattenStyle(screen.getByTestId("mobile-nav-backdrop").props.style),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.canvas,
+      backgroundColor: colorTokensByTheme.light.surface.canvas,
     });
   });
 
@@ -1048,7 +1048,7 @@ describe("SourcesScreen local library", () => {
 
     const shelfCoverImage = screen.getAllByTestId("source-cover-image")[0];
     expect(getNearestAncestorBackgroundColor(shelfCoverImage)).toBe(
-      colorTokens.surface.subtle,
+      colorTokensByTheme.light.surface.subtle,
     );
 
     fireEvent.press(screen.getByLabelText("Open Book One details"));
@@ -1056,7 +1056,7 @@ describe("SourcesScreen local library", () => {
     const coverImages = screen.getAllByTestId("source-cover-image");
     const detailCoverImage = coverImages[coverImages.length - 1];
     expect(getNearestAncestorBackgroundColor(detailCoverImage)).toBe(
-      colorTokens.surface.subtle,
+      colorTokensByTheme.light.surface.subtle,
     );
   });
 

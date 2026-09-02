@@ -3,9 +3,9 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { X } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
-import { colorTokens } from "../../styles/tokens";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface PodcastPlaylistEditorSheetProps {
   visible: boolean;
@@ -36,6 +36,7 @@ export function PodcastPlaylistEditorSheet({
   onClose,
   onCreate,
 }: PodcastPlaylistEditorSheetProps) {
+  const { colors } = useMobileTheme();
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -88,7 +89,7 @@ export function PodcastPlaylistEditorSheet({
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             onPress={onClose}
           >
-            <X size={18} color={colorTokens.text.muted} />
+            <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
         <PodcastPlaylistCreateForm

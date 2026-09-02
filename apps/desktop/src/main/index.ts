@@ -5,6 +5,7 @@ import {
   BrowserWindow,
   ipcMain,
   nativeImage,
+  nativeTheme,
   shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -1770,6 +1771,15 @@ ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
     return false;
   }
   targetWindow.close();
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.setNativeTheme, (event, rawTheme: unknown) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.setNativeTheme);
+  if (rawTheme !== "light" && rawTheme !== "dark") {
+    return false;
+  }
+  nativeTheme.themeSource = rawTheme;
   return true;
 });
 

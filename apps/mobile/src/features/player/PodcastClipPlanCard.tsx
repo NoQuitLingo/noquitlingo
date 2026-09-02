@@ -19,9 +19,13 @@ import {
   View,
 } from "react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 export function PodcastClipPlanCard({
   episodeId,
@@ -50,6 +54,8 @@ export function PodcastClipPlanCardView({
 }: {
   controller: UsePodcastClipPlanResult;
 }) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const { data, actions } = controller;
   const [detailsVisible, setDetailsVisible] = useState(false);
   const errorMessage = data.error
@@ -61,7 +67,10 @@ export function PodcastClipPlanCardView({
 
   if (errorMessage && !data.plan) {
     return (
-      <View className="mb-3 rounded-2xl border p-3" style={styles.errorSurface}>
+      <View
+        className="mb-3 rounded-2xl border p-3"
+        style={themedStyles.errorSurface}
+      >
         <Text className="font-bold text-status-error-fg">
           Clip Plan unavailable
         </Text>
@@ -76,9 +85,9 @@ export function PodcastClipPlanCardView({
     return (
       <View
         className="mb-3 flex-row items-center rounded-xl border border-border-subtle p-3"
-        style={styles.loadingSurface}
+        style={themedStyles.loadingSurface}
       >
-        <ActivityIndicator color={colorTokens.text.muted} />
+        <ActivityIndicator color={colors.text.muted} />
         <Text className="ml-3 text-sm text-text-muted">
           Finding useful moments…
         </Text>
@@ -92,14 +101,14 @@ export function PodcastClipPlanCardView({
   return (
     <View
       className="mb-3 rounded-2xl border border-border-default p-3"
-      style={styles.planSurface}
+      style={themedStyles.planSurface}
     >
       <View className="flex-row items-start gap-3">
         <View
           className="h-9 w-9 items-center justify-center rounded-xl"
-          style={styles.iconSurface}
+          style={themedStyles.iconSurface}
         >
-          <ListMusic size={17} color={colorTokens.action.primaryBg} />
+          <ListMusic size={17} color={colors.action.primaryBg} />
         </View>
         <View className="min-w-0 flex-1">
           <Text className="font-semibold text-text-primary">
@@ -116,7 +125,7 @@ export function PodcastClipPlanCardView({
           className="h-8 w-8 items-center justify-center rounded-full"
           onPress={() => setDetailsVisible((value) => !value)}
         >
-          <Info size={17} color={colorTokens.text.muted} />
+          <Info size={17} color={colors.text.muted} />
         </Pressable>
       </View>
 
@@ -168,7 +177,7 @@ export function PodcastClipPlanCardView({
       </View>
 
       <View className="mt-3 flex-row items-center">
-        <Scissors size={14} color={colorTokens.action.primaryBg} />
+        <Scissors size={14} color={colors.action.primaryBg} />
         <Text className="ml-2 text-xs text-text-secondary">
           {data.plan.manual_count} manual clips + {automaticCount} strongest
           signals
@@ -180,16 +189,18 @@ export function PodcastClipPlanCardView({
         disabled={data.saveState !== "idle" || count === 0}
         className="mt-4 flex-row items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
         style={
-          data.saveState !== "idle" || count === 0 ? styles.disabled : undefined
+          data.saveState !== "idle" || count === 0
+            ? themedStyles.disabled
+            : undefined
         }
         onPress={() => {
           void actions.save();
         }}
       >
         {data.saveState === "saving" ? (
-          <ActivityIndicator color={colorTokens.text.inverse} />
+          <ActivityIndicator color={colors.text.inverse} />
         ) : data.saveState === "saved" ? (
-          <Check size={17} color={colorTokens.text.inverse} />
+          <Check size={17} color={colors.text.inverse} />
         ) : null}
         <Text
           className={`${data.saveState === "saved" ? "ml-2 " : ""}font-bold text-text-inverse`}
@@ -220,6 +231,7 @@ function CoverageSlider({
   disabled?: boolean;
   onChange: (value: PodcastClipCoverage) => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const [width, setWidth] = useState(0);
   const widthRef = useRef(0);
   const update = (locationX: number) => {
@@ -249,7 +261,7 @@ function CoverageSlider({
         }}
         accessibilityState={{ disabled }}
         className="h-8 justify-center"
-        style={disabled ? styles.disabled : undefined}
+        style={disabled ? themedStyles.disabled : undefined}
         onLayout={onLayout}
         onStartShouldSetResponder={() => !disabled}
         onMoveShouldSetResponder={() => !disabled}
@@ -288,21 +300,21 @@ function CoverageSlider({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   disabled: { opacity: 0.45 },
   errorSurface: {
-    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.05),
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.25),
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.05),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.25),
   },
   iconSurface: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
   loadingSurface: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.subtle,
   },
   planSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.7),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.7),
+    borderColor: colors.border.default,
   },
-});
+}));

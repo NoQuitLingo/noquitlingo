@@ -19,10 +19,18 @@ import {
 } from "@lumoralingo/shared";
 
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
-import { STYLE_PODCAST_EPISODE_LIST_ROW } from "../../../components/podcast/podcastStyles";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
+import { podcastStylesByTheme } from "../../../components/podcast/podcastStyles";
+import { rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
+import {
+  useMobileTheme,
+  useThemedStyles,
+  useThemedValue,
+} from "../../../theme/mobileThemeContext";
+import {
+  createThemedStyles,
+  createThemedValues,
+} from "../../../theme/mobileTheme";
 
 export interface CurvePoint {
   day: number;
@@ -78,158 +86,143 @@ interface ActivityCell {
   level: LearningActivityLevel;
 }
 
-export const CHART_COLORS = {
-  reading: colorTokens.data.studyTimeReading,
-  review: colorTokens.data.studyTimeReview,
-  sentence: colorTokens.data.studyTimeSentence,
-  youtube: colorTokens.data.studyTimeYoutube,
-  voice: colorTokens.data.studyTimeVoice,
-  podcast: colorTokens.data.studyTimePodcast,
-  podcastIntensive: colorTokens.data.studyTimePodcastIntensive,
-  visual: colorTokens.data.studyTimeVisual,
-};
-
-const CONTRIBUTION_COLORS = [
-  colorTokens.surface.subtle,
-  rgbaToken(colorTokens.status.successRgb, 0.24),
-  rgbaToken(colorTokens.status.successRgb, 0.46),
-  rgbaToken(colorTokens.status.successRgb, 0.68),
-  colorTokens.status.success,
-];
-
 const DAILY_TREND_SIDE_PADDING_PX = 8;
 const DAILY_TREND_END_PADDING_PX = 2;
 const HEATMAP_END_PADDING_PX = 20;
 
-const styles = StyleSheet.create({
-  sectionSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
-    borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    ...shadowTokens.soft,
-  },
-  sectionIconChip: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
-    borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.status.infoRgb, 0.2),
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  heatmapMonthLabel: {
-    minWidth: 28,
-  },
-  heatmapCell: {
-    borderCurve: "continuous",
-    borderRadius: 2,
-  },
-  heatmapCellSelected: {
-    borderColor: colorTokens.text.primary,
-    borderWidth: 1,
-  },
-  heatmapSelectionSummary: {
-    alignItems: "center",
-    borderColor: colorTokens.border.subtle,
-    borderCurve: "continuous",
-    borderRadius: 10,
-    borderWidth: 1,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  heatmapLegend: {
-    alignItems: "flex-end",
-    gap: 6,
-    marginTop: 12,
-  },
-  heatmapLegendItems: {
-    alignItems: "center",
-    alignSelf: "flex-end",
-    flexDirection: "row",
-    flexWrap: "nowrap",
-    gap: 4,
-    justifyContent: "flex-end",
-  },
-  heatmapLegendSwatch: {
-    borderColor: colorTokens.border.subtle,
-    borderCurve: "continuous",
-    borderRadius: 2,
-    borderWidth: 1,
-    height: 12,
-    width: 12,
-  },
-  podcastRankingSummary: {
-    alignItems: "center",
-    borderBottomColor: colorTokens.border.subtle,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingBottom: 9,
-    paddingHorizontal: 6,
-  },
-  podcastRankingRow: {
-    ...STYLE_PODCAST_EPISODE_LIST_ROW,
-    alignItems: "flex-start",
-    flexDirection: "row",
-    minHeight: 96,
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-  },
-  podcastRankingArtworkShell: {
-    backgroundColor: colorTokens.surface.raised,
-    borderRadius: 10,
-    height: 80,
-    overflow: "hidden",
-    position: "relative",
-    width: 80,
-  },
-  podcastRankingArtwork: {
-    height: 80,
-    width: 80,
-  },
-  podcastRankingBadge: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.72),
-    borderRadius: 999,
-    bottom: 5,
-    height: 24,
-    justifyContent: "center",
-    position: "absolute",
-    right: 5,
-    width: 24,
-  },
-  podcastRankingBody: {
-    flex: 1,
-    justifyContent: "space-between",
-    marginLeft: 10,
-    minHeight: 80,
-    minWidth: 0,
-  },
-  podcastRankingTitle: {
-    color: colorTokens.text.primary,
-    fontSize: 14,
-    fontWeight: "600",
-    lineHeight: 18,
-  },
-  podcastRankingMetrics: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  podcastRankingProgressTrack: {
-    backgroundColor: colorTokens.surface.raised,
-    borderRadius: 999,
-    height: 4,
-    marginTop: 6,
-    overflow: "hidden",
-  },
-  podcastRankingProgressFill: {
-    backgroundColor: CHART_COLORS.podcast,
-    borderRadius: 999,
-    height: "100%",
-  },
+const styles = createThemedStyles(({ colors, shadows, themeId }) => {
+  const { STYLE_PODCAST_EPISODE_LIST_ROW } = podcastStylesByTheme[themeId];
+
+  return {
+    sectionSurface: {
+      backgroundColor: rgbaToken(colors.surface.cardRgb, 0.95),
+      borderWidth: 1,
+      borderColor: colors.border.subtle,
+      ...shadows.soft,
+    },
+    sectionIconChip: {
+      backgroundColor: rgbaToken(colors.status.infoRgb, 0.1),
+      borderWidth: 1,
+      borderColor: rgbaToken(colors.status.infoRgb, 0.2),
+      borderRadius: 10,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+    },
+    heatmapMonthLabel: {
+      minWidth: 28,
+    },
+    heatmapCell: {
+      borderCurve: "continuous",
+      borderRadius: 2,
+    },
+    heatmapCellSelected: {
+      borderColor: colors.text.primary,
+      borderWidth: 1,
+    },
+    heatmapSelectionSummary: {
+      alignItems: "center",
+      borderColor: colors.border.subtle,
+      borderCurve: "continuous",
+      borderRadius: 10,
+      borderWidth: 1,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    heatmapLegend: {
+      alignItems: "flex-end",
+      gap: 6,
+      marginTop: 12,
+    },
+    heatmapLegendItems: {
+      alignItems: "center",
+      alignSelf: "flex-end",
+      flexDirection: "row",
+      flexWrap: "nowrap",
+      gap: 4,
+      justifyContent: "flex-end",
+    },
+    heatmapLegendSwatch: {
+      borderColor: colors.border.subtle,
+      borderCurve: "continuous",
+      borderRadius: 2,
+      borderWidth: 1,
+      height: 12,
+      width: 12,
+    },
+    podcastRankingSummary: {
+      alignItems: "center",
+      borderBottomColor: colors.border.subtle,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      paddingBottom: 9,
+      paddingHorizontal: 6,
+    },
+    podcastRankingRow: {
+      ...STYLE_PODCAST_EPISODE_LIST_ROW,
+      alignItems: "flex-start",
+      flexDirection: "row",
+      minHeight: 96,
+      paddingHorizontal: 6,
+      paddingVertical: 8,
+    },
+    podcastRankingArtworkShell: {
+      backgroundColor: colors.surface.raised,
+      borderRadius: 10,
+      height: 80,
+      overflow: "hidden",
+      position: "relative",
+      width: 80,
+    },
+    podcastRankingArtwork: {
+      height: 80,
+      width: 80,
+    },
+    podcastRankingBadge: {
+      alignItems: "center",
+      backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.72),
+      borderRadius: 999,
+      bottom: 5,
+      height: 24,
+      justifyContent: "center",
+      position: "absolute",
+      right: 5,
+      width: 24,
+    },
+    podcastRankingBody: {
+      flex: 1,
+      justifyContent: "space-between",
+      marginLeft: 10,
+      minHeight: 80,
+      minWidth: 0,
+    },
+    podcastRankingTitle: {
+      color: colors.text.primary,
+      fontSize: 14,
+      fontWeight: "600",
+      lineHeight: 18,
+    },
+    podcastRankingMetrics: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    podcastRankingProgressTrack: {
+      backgroundColor: colors.surface.raised,
+      borderRadius: 999,
+      height: 4,
+      marginTop: 6,
+      overflow: "hidden",
+    },
+    podcastRankingProgressFill: {
+      backgroundColor: colors.data.studyTimePodcast,
+      borderRadius: 999,
+      height: "100%",
+    },
+  };
 });
 
 const toDateKey = (date: Date): string => {
@@ -261,61 +254,88 @@ const getPodcastNormalSeconds = (day: DailyStudyEntry) =>
 const getPodcastIntensiveSeconds = (day: DailyStudyEntry) =>
   day.podcast_intensive ?? 0;
 
-const STUDY_TIME_SERIES: Array<{
-  key: StudyTimeSeriesKey;
-  label: string;
-  color: string;
-  getSeconds: (day: DailyStudyEntry) => number;
-}> = [
-  {
-    key: "reading",
-    label: "Reading",
-    color: CHART_COLORS.reading,
-    getSeconds: (day) => day.reading,
+export const performanceThemeValuesByTheme = createThemedValues(
+  ({ colors }) => {
+    const chartColors = {
+      reading: colors.data.studyTimeReading,
+      review: colors.data.studyTimeReview,
+      sentence: colors.data.studyTimeSentence,
+      youtube: colors.data.studyTimeYoutube,
+      voice: colors.data.studyTimeVoice,
+      podcast: colors.data.studyTimePodcast,
+      podcastIntensive: colors.data.studyTimePodcastIntensive,
+      visual: colors.data.studyTimeVisual,
+    };
+    const contributionColors = [
+      colors.surface.subtle,
+      rgbaToken(colors.status.successRgb, 0.24),
+      rgbaToken(colors.status.successRgb, 0.46),
+      rgbaToken(colors.status.successRgb, 0.68),
+      colors.status.success,
+    ];
+    const studyTimeSeries: Array<{
+      key: StudyTimeSeriesKey;
+      label: string;
+      color: string;
+      getSeconds: (day: DailyStudyEntry) => number;
+    }> = [
+      {
+        key: "reading",
+        label: "Reading",
+        color: chartColors.reading,
+        getSeconds: (day) => day.reading,
+      },
+      {
+        key: "sentence",
+        label: "Sentence",
+        color: chartColors.sentence,
+        getSeconds: (day) => day.sentence_study,
+      },
+      {
+        key: "visual",
+        label: "Visual",
+        color: chartColors.visual,
+        getSeconds: (day) => day.visual_reading || 0,
+      },
+      {
+        key: "youtube",
+        label: "YouTube",
+        color: chartColors.youtube,
+        getSeconds: (day) => day.youtube ?? 0,
+      },
+      {
+        key: "voice",
+        label: "Voice",
+        color: chartColors.voice,
+        getSeconds: (day) => day.voice,
+      },
+      {
+        key: "review",
+        label: "Review",
+        color: chartColors.review,
+        getSeconds: (day) => day.review || 0,
+      },
+      {
+        key: "podcastNormal",
+        label: "Podcast Normal",
+        color: chartColors.podcast,
+        getSeconds: getPodcastNormalSeconds,
+      },
+      {
+        key: "podcastIntensive",
+        label: "Podcast Intensive",
+        color: chartColors.podcastIntensive,
+        getSeconds: getPodcastIntensiveSeconds,
+      },
+    ];
+
+    return { chartColors, contributionColors, studyTimeSeries };
   },
-  {
-    key: "sentence",
-    label: "Sentence",
-    color: CHART_COLORS.sentence,
-    getSeconds: (day) => day.sentence_study,
-  },
-  {
-    key: "visual",
-    label: "Visual",
-    color: CHART_COLORS.visual,
-    getSeconds: (day) => day.visual_reading || 0,
-  },
-  {
-    key: "youtube",
-    label: "YouTube",
-    color: CHART_COLORS.youtube,
-    getSeconds: (day) => day.youtube ?? 0,
-  },
-  {
-    key: "voice",
-    label: "Voice",
-    color: CHART_COLORS.voice,
-    getSeconds: (day) => day.voice,
-  },
-  {
-    key: "review",
-    label: "Review",
-    color: CHART_COLORS.review,
-    getSeconds: (day) => day.review || 0,
-  },
-  {
-    key: "podcastNormal",
-    label: "Podcast Normal",
-    color: CHART_COLORS.podcast,
-    getSeconds: getPodcastNormalSeconds,
-  },
-  {
-    key: "podcastIntensive",
-    label: "Podcast Intensive",
-    color: CHART_COLORS.podcastIntensive,
-    getSeconds: getPodcastIntensiveSeconds,
-  },
-];
+);
+
+export function usePerformanceThemeValues() {
+  return useThemedValue(performanceThemeValuesByTheme);
+}
 
 export const SectionCard = ({
   title,
@@ -327,34 +347,41 @@ export const SectionCard = ({
   icon?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
-}) => (
-  <View
-    className="relative overflow-hidden rounded-2xl mb-6"
-    style={styles.sectionSurface}
-  >
-    <View className="p-4">
-      <View className="flex-row items-center justify-between gap-3 mb-4">
-        <View className="flex-row items-center flex-1 min-w-0 gap-3">
-          {icon ? <View style={styles.sectionIconChip}>{icon}</View> : null}
-          <Text
-            numberOfLines={1}
-            className="text-text-primary text-lg font-serif font-bold tracking-tight"
-          >
-            {title}
-          </Text>
+}) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View
+      className="relative overflow-hidden rounded-2xl mb-6"
+      style={themedStyles.sectionSurface}
+    >
+      <View className="p-4">
+        <View className="flex-row items-center justify-between gap-3 mb-4">
+          <View className="flex-row items-center flex-1 min-w-0 gap-3">
+            {icon ? (
+              <View style={themedStyles.sectionIconChip}>{icon}</View>
+            ) : null}
+            <Text
+              numberOfLines={1}
+              className="text-text-primary text-lg font-serif font-bold tracking-tight"
+            >
+              {title}
+            </Text>
+          </View>
+          {action ? <View>{action}</View> : null}
         </View>
-        {action ? <View>{action}</View> : null}
+        {children}
       </View>
-      {children}
     </View>
-  </View>
-);
+  );
+};
 
 export const DailyTrendChart = ({
   dailyData,
 }: {
   dailyData: DailyStudyEntry[];
 }) => {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { studyTimeSeries } = usePerformanceThemeValues();
   const scrollRef = useRef<ScrollView | null>(null);
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -484,12 +511,10 @@ export const DailyTrendChart = ({
                       height: `${barHeight}%`,
                       justifyContent: "flex-end",
                       borderWidth: 1,
-                      borderColor: active
-                        ? colorTokens.status.info
-                        : "transparent",
+                      borderColor: active ? colors.status.info : "transparent",
                     }}
                   >
-                    {STUDY_TIME_SERIES.map((series) => (
+                    {studyTimeSeries.map((series) => (
                       <View
                         key={series.key}
                         testID={`daily-trend-segment-${series.key}`}
@@ -523,27 +548,27 @@ export const DailyTrendChart = ({
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
-            {STUDY_TIME_SERIES.filter(
-              (series) => !hiddenSeries.has(series.key),
-            ).map((series) => (
-              <View
-                key={series.key}
-                className="w-[48%] flex-row items-center justify-between mb-1"
-              >
-                <Text className="text-[11px]" style={{ color: series.color }}>
-                  {series.label}
-                </Text>
-                <Text className="text-[11px]" style={{ color: series.color }}>
-                  {formatSeconds(series.getSeconds(activeDay))}
-                </Text>
-              </View>
-            ))}
+            {studyTimeSeries
+              .filter((series) => !hiddenSeries.has(series.key))
+              .map((series) => (
+                <View
+                  key={series.key}
+                  className="w-[48%] flex-row items-center justify-between mb-1"
+                >
+                  <Text className="text-[11px]" style={{ color: series.color }}>
+                    {series.label}
+                  </Text>
+                  <Text className="text-[11px]" style={{ color: series.color }}>
+                    {formatSeconds(series.getSeconds(activeDay))}
+                  </Text>
+                </View>
+              ))}
           </View>
         </View>
       ) : null}
 
       <View className="mt-3 flex-row flex-wrap gap-3">
-        {STUDY_TIME_SERIES.map((legend) => {
+        {studyTimeSeries.map((legend) => {
           const hidden = hiddenSeries.has(legend.key);
           return (
             <TouchableOpacity
@@ -576,6 +601,8 @@ export const LearningActivityHeatmap = ({
 }: {
   dailyData: DailyStudyEntry[];
 }) => {
+  const { contributionColors } = usePerformanceThemeValues();
+  const themedStyles = useThemedStyles(styles);
   const heatmapRef = useRef<ScrollView | null>(null);
   const [selectedActivityDate, setSelectedActivityDate] = useState<
     string | null
@@ -699,7 +726,7 @@ export const LearningActivityHeatmap = ({
                 <Text
                   className="text-[9px] text-text-muted"
                   numberOfLines={1}
-                  style={styles.heatmapMonthLabel}
+                  style={themedStyles.heatmapMonthLabel}
                 >
                   {label}
                 </Text>
@@ -731,7 +758,7 @@ export const LearningActivityHeatmap = ({
                   {Array.from({ length: 7 }).map((_, rowIndex) => {
                     const cell = column[rowIndex] ?? null;
                     const bgColor = cell
-                      ? CONTRIBUTION_COLORS[cell.level]
+                      ? contributionColors[cell.level]
                       : "transparent";
                     const isSelected = cell?.date === selectedActivityDate;
 
@@ -744,21 +771,21 @@ export const LearningActivityHeatmap = ({
                         hitSlop={2}
                         onPress={() => setSelectedActivityDate(cell.date)}
                         style={[
-                          styles.heatmapCell,
+                          themedStyles.heatmapCell,
                           {
                             width: blockSize,
                             height: blockSize,
                             marginBottom: rowIndex < 6 ? blockGap : 0,
                             backgroundColor: bgColor,
                           },
-                          isSelected ? styles.heatmapCellSelected : null,
+                          isSelected ? themedStyles.heatmapCellSelected : null,
                         ]}
                       />
                     ) : (
                       <View
                         key={`${columnIndex}-${rowIndex}-empty`}
                         style={[
-                          styles.heatmapCell,
+                          themedStyles.heatmapCell,
                           {
                             width: blockSize,
                             height: blockSize,
@@ -778,7 +805,7 @@ export const LearningActivityHeatmap = ({
       {selectedActivity ? (
         <View
           accessibilityLiveRegion="polite"
-          style={styles.heatmapSelectionSummary}
+          style={themedStyles.heatmapSelectionSummary}
         >
           <Text className="text-xs font-mono font-bold text-text-primary">
             {selectedActivity.date}
@@ -789,19 +816,22 @@ export const LearningActivityHeatmap = ({
         </View>
       ) : null}
 
-      <View style={styles.heatmapLegend}>
+      <View style={themedStyles.heatmapLegend}>
         <Text className="text-[10px] font-mono text-text-muted">
           Compared with your active days
         </Text>
         <View
           testID="learning-activity-legend-items"
-          style={styles.heatmapLegendItems}
+          style={themedStyles.heatmapLegendItems}
         >
           <Text className="text-[10px] font-mono text-text-muted">Less</Text>
-          {CONTRIBUTION_COLORS.map((color, level) => (
+          {contributionColors.map((color, level) => (
             <View
               key={`legend-${level}`}
-              style={[styles.heatmapLegendSwatch, { backgroundColor: color }]}
+              style={[
+                themedStyles.heatmapLegendSwatch,
+                { backgroundColor: color },
+              ]}
             />
           ))}
           <Text className="text-[10px] font-mono text-text-muted">More</Text>
@@ -816,6 +846,8 @@ export const PodcastRanking = ({
 }: {
   channels: PodcastChannelEntry[];
 }) => {
+  const { chartColors } = usePerformanceThemeValues();
+  const themedStyles = useThemedStyles(styles);
   const sorted = [...channels].sort(
     (a, b) => b.total_seconds - a.total_seconds,
   );
@@ -836,13 +868,13 @@ export const PodcastRanking = ({
 
   return (
     <View>
-      <View style={styles.podcastRankingSummary}>
+      <View style={themedStyles.podcastRankingSummary}>
         <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
           Top Channels
         </Text>
         <Text
           className="text-xs font-mono font-bold"
-          style={{ color: CHART_COLORS.podcast }}
+          style={{ color: chartColors.podcast }}
         >
           {formatSeconds(totalSeconds)} total
         </Text>
@@ -864,20 +896,20 @@ export const PodcastRanking = ({
         return (
           <View
             key={`${channel.feed_id}-${index}`}
-            style={styles.podcastRankingRow}
+            style={themedStyles.podcastRankingRow}
             testID={`podcast-ranking-row-${channel.feed_id}`}
           >
             <View
-              style={styles.podcastRankingArtworkShell}
+              style={themedStyles.podcastRankingArtworkShell}
               testID={`podcast-ranking-artwork-${channel.feed_id}`}
             >
               <PodcastArtworkImage
                 uri={artworkUri}
                 fallbackIconSize={22}
-                style={styles.podcastRankingArtwork}
+                style={themedStyles.podcastRankingArtwork}
               />
               <View
-                style={styles.podcastRankingBadge}
+                style={themedStyles.podcastRankingBadge}
                 testID={`podcast-ranking-badge-${channel.feed_id}`}
               >
                 <Text className="text-[10px] font-mono font-bold text-text-inverse">
@@ -886,16 +918,16 @@ export const PodcastRanking = ({
               </View>
             </View>
 
-            <View style={styles.podcastRankingBody}>
-              <Text numberOfLines={2} style={styles.podcastRankingTitle}>
+            <View style={themedStyles.podcastRankingBody}>
+              <Text numberOfLines={2} style={themedStyles.podcastRankingTitle}>
                 {channel.title}
               </Text>
 
               <View>
-                <View style={styles.podcastRankingMetrics}>
+                <View style={themedStyles.podcastRankingMetrics}>
                   <Text
                     className="text-xs font-mono font-bold"
-                    style={{ color: CHART_COLORS.podcast }}
+                    style={{ color: chartColors.podcast }}
                   >
                     {formatSeconds(channelSeconds)}
                   </Text>
@@ -904,10 +936,10 @@ export const PodcastRanking = ({
                   </Text>
                 </View>
 
-                <View style={styles.podcastRankingProgressTrack}>
+                <View style={themedStyles.podcastRankingProgressTrack}>
                   <View
                     style={[
-                      styles.podcastRankingProgressFill,
+                      themedStyles.podcastRankingProgressFill,
                       { width: `${width}%` },
                     ]}
                   />
@@ -926,6 +958,8 @@ export const MemoryCurveChart = ({
 }: {
   data: MemoryCurveData | undefined;
 }) => {
+  const { colors } = useMobileTheme();
+  const { chartColors } = usePerformanceThemeValues();
   const actual = data?.actual || [];
   const theoretical = data?.ebbinghaus || [];
 
@@ -999,10 +1033,10 @@ export const MemoryCurveChart = ({
         : "on track";
   const statusColor =
     avgDiff > 3
-      ? colorTokens.status.success
+      ? colors.status.success
       : avgDiff < -3
-        ? colorTokens.status.warning
-        : colorTokens.text.muted;
+        ? colors.status.warning
+        : colors.text.muted;
 
   return (
     <View>
@@ -1013,7 +1047,7 @@ export const MemoryCurveChart = ({
           </Text>
           <Text
             className="text-2xl font-bold font-mono"
-            style={{ color: CHART_COLORS.reading }}
+            style={{ color: chartColors.reading }}
           >
             {Math.round(avgRetention * 100)}%
           </Text>
@@ -1032,14 +1066,14 @@ export const MemoryCurveChart = ({
         <Svg width={width + 36} height={height}>
           <Path
             d={theoreticalPath}
-            stroke={CHART_COLORS.podcast}
+            stroke={chartColors.podcast}
             strokeWidth="1.8"
             strokeDasharray="6,4"
             fill="none"
           />
           <Path
             d={actualPath}
-            stroke={CHART_COLORS.reading}
+            stroke={chartColors.reading}
             strokeWidth="2.6"
             fill="none"
           />
@@ -1049,8 +1083,8 @@ export const MemoryCurveChart = ({
               cx={getX(point.day)}
               cy={getY(point.retention)}
               r="3"
-              fill={CHART_COLORS.reading}
-              stroke={colorTokens.text.inverse}
+              fill={chartColors.reading}
+              stroke={colors.text.inverse}
               strokeWidth="1"
             />
           ))}
@@ -1068,7 +1102,7 @@ export const MemoryCurveChart = ({
           <View className="flex-row items-center gap-1.5">
             <View
               className="w-4 h-0.5 rounded-full"
-              style={{ backgroundColor: CHART_COLORS.reading }}
+              style={{ backgroundColor: chartColors.reading }}
             />
             <Text className="text-[10px] font-mono text-text-muted">
               Actual
@@ -1077,7 +1111,7 @@ export const MemoryCurveChart = ({
           <View className="flex-row items-center gap-1.5">
             <View
               className="w-4 h-0.5 rounded-full"
-              style={{ backgroundColor: CHART_COLORS.podcast }}
+              style={{ backgroundColor: chartColors.podcast }}
             />
             <Text className="text-[10px] font-mono text-text-muted">
               Theoretical

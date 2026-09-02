@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
@@ -83,7 +83,7 @@ describe("PerformanceWidgets", () => {
     expect(
       screen.getByTestId("daily-trend-segment-youtube").props.style,
     ).toMatchObject({
-      backgroundColor: colorTokens.data.studyTimeYoutube,
+      backgroundColor: colorTokensByTheme.light.data.studyTimeYoutube,
       height: "6.25%",
     });
     expect(screen.queryByText("Podcast")).toBeNull();
@@ -450,8 +450,11 @@ describe("PerformanceWidgets", () => {
 
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
       alignItems: "flex-start",
-      backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
-      borderBottomColor: colorTokens.border.subtle,
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.surface.canvasRgb,
+        0.4,
+      ),
+      borderBottomColor: colorTokensByTheme.light.border.subtle,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
       minHeight: 96,

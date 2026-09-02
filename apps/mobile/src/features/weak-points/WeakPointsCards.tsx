@@ -1,7 +1,18 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { BookOpen, Brain, ChevronDown, Clock3, Link2 } from "lucide-react-native";
+import {
+  BookOpen,
+  Brain,
+  ChevronDown,
+  Clock3,
+  Link2,
+} from "lucide-react-native";
 
-import { colorTokens, radiusTokens, rgbaToken } from "../../styles/tokens";
+import { radiusTokens, rgbaToken } from "../../styles/tokens";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 export type WeakPointItemType = "word" | "phrase";
 
@@ -44,19 +55,6 @@ const formatDate = (value?: string | null) => {
   return date.toLocaleDateString();
 };
 
-const getTypeStyles = (itemType: WeakPointItemType) => {
-  if (itemType === "phrase") {
-    return {
-      badge: styles.infoBadge,
-      text: styles.infoBadgeText,
-    };
-  }
-  return {
-    badge: styles.primaryBadge,
-    text: styles.primaryBadgeText,
-  };
-};
-
 export function WeakPointItemCard({
   item,
   expanded,
@@ -64,26 +62,46 @@ export function WeakPointItemCard({
   onToggleExpanded,
   onToggleContextExpanded,
 }: WeakPointItemCardProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const itemKey = getWeakPointItemKey(item);
-  const typeStyles = getTypeStyles(item.item_type);
+  const typeStyles =
+    item.item_type === "phrase"
+      ? {
+          badge: themedStyles.infoBadge,
+          text: themedStyles.infoBadgeText,
+        }
+      : {
+          badge: themedStyles.primaryBadge,
+          text: themedStyles.primaryBadgeText,
+        };
 
   return (
     <TouchableOpacity
       activeOpacity={0.9}
       onPress={() => onToggleExpanded(itemKey)}
       className="mb-3 rounded-xl border bg-surface-card p-4"
-      style={styles.card}
+      style={themedStyles.card}
     >
       <View className="mb-2 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2">
           <View className="rounded px-2 py-0.5" style={typeStyles.badge}>
-            <Text className="text-[10px] font-bold uppercase" style={typeStyles.text}>
+            <Text
+              className="text-[10px] font-bold uppercase"
+              style={typeStyles.text}
+            >
               {item.item_type}
             </Text>
           </View>
           {item.in_review_queue ? (
-            <View className="rounded px-2 py-0.5" style={styles.warningBadge}>
-              <Text className="text-[10px] font-bold uppercase" style={styles.warningBadgeText}>
+            <View
+              className="rounded px-2 py-0.5"
+              style={themedStyles.warningBadge}
+            >
+              <Text
+                className="text-[10px] font-bold uppercase"
+                style={themedStyles.warningBadgeText}
+              >
                 In queue
               </Text>
             </View>
@@ -91,28 +109,35 @@ export function WeakPointItemCard({
         </View>
 
         <View className="items-end">
-          <Text className="font-mono text-[11px]" style={styles.mutedText}>
+          <Text
+            className="font-mono text-[11px]"
+            style={themedStyles.mutedText}
+          >
             {item.encounter_count}x
           </Text>
           <View className="mt-1 flex-row items-center">
-            <Text className="mr-1 text-[10px]" style={styles.mutedText}>
+            <Text className="mr-1 text-[10px]" style={themedStyles.mutedText}>
               Details
             </Text>
             <ChevronDown
               size={12}
-              color={colorTokens.text.muted}
-              style={expanded ? styles.chevronExpanded : styles.chevronCollapsed}
+              color={colors.text.muted}
+              style={
+                expanded
+                  ? themedStyles.chevronExpanded
+                  : themedStyles.chevronCollapsed
+              }
             />
           </View>
         </View>
       </View>
 
-      <Text className="mb-1 font-serif text-lg" style={styles.titleText}>
+      <Text className="mb-1 font-serif text-lg" style={themedStyles.titleText}>
         {item.text}
       </Text>
 
       <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Text className="text-xs" style={styles.mutedText}>
+        <Text className="text-xs" style={themedStyles.mutedText}>
           {formatDate(item.last_seen_at)}
         </Text>
       </View>
@@ -140,12 +165,21 @@ function WeakPointExpandedDetails({
   expandedContextKeys: ReadonlySet<string>;
   onToggleContextExpanded?: (key: string) => void;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
-    <View className="mt-3 border-t pt-3" style={styles.detailsSection}>
+    <View className="mt-3 border-t pt-3" style={themedStyles.detailsSection}>
       <View className="mb-3 flex-row flex-wrap gap-2">
         {item.source_types.map((source) => (
-          <View key={`${itemKey}:${source}`} className="rounded-full border bg-surface-canvas px-2 py-1" style={styles.sourcePill}>
-            <Text className="text-[10px] font-bold uppercase" style={styles.secondaryText}>
+          <View
+            key={`${itemKey}:${source}`}
+            className="rounded-full border bg-surface-canvas px-2 py-1"
+            style={themedStyles.sourcePill}
+          >
+            <Text
+              className="text-[10px] font-bold uppercase"
+              style={themedStyles.secondaryText}
+            >
               {source}
             </Text>
           </View>
@@ -154,15 +188,15 @@ function WeakPointExpandedDetails({
 
       <View className="mb-3 flex-row flex-wrap gap-3">
         <View className="flex-row items-center">
-          <Brain size={12} color={colorTokens.text.muted} />
-          <Text className="ml-1 text-xs" style={styles.mutedText}>
+          <Brain size={12} color={colors.text.muted} />
+          <Text className="ml-1 text-xs" style={themedStyles.mutedText}>
             Reviews {item.review_count}
           </Text>
         </View>
         {item.next_due_at ? (
           <View className="flex-row items-center">
-            <Clock3 size={12} color={colorTokens.text.muted} />
-            <Text className="ml-1 text-xs" style={styles.mutedText}>
+            <Clock3 size={12} color={colors.text.muted} />
+            <Text className="ml-1 text-xs" style={themedStyles.mutedText}>
               Next {formatDate(item.next_due_at)}
             </Text>
           </View>
@@ -189,7 +223,7 @@ function WeakPointExpandedDetails({
           })}
         </View>
       ) : (
-        <Text className="text-xs" style={styles.mutedText}>
+        <Text className="text-xs" style={themedStyles.mutedText}>
           No sample contexts available yet.
         </Text>
       )}
@@ -206,36 +240,56 @@ function WeakPointContextCard({
   expanded: boolean;
   onToggleExpanded?: () => void;
 }) {
-  const needsTruncation = context.context_sentence.length > CONTEXT_PREVIEW_LIMIT;
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const needsTruncation =
+    context.context_sentence.length > CONTEXT_PREVIEW_LIMIT;
   const sentence =
     !expanded && needsTruncation
       ? `${context.context_sentence.slice(0, CONTEXT_PREVIEW_LIMIT)}...`
       : context.context_sentence;
 
   return (
-    <View className="mb-2 rounded-lg border bg-surface-canvas p-3" style={styles.contextCard}>
+    <View
+      className="mb-2 rounded-lg border bg-surface-canvas p-3"
+      style={themedStyles.contextCard}
+    >
       <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-[10px] font-bold uppercase" style={styles.mutedText}>
+        <Text
+          className="text-[10px] font-bold uppercase"
+          style={themedStyles.mutedText}
+        >
           {context.source_type}
         </Text>
-        <Text className="text-[10px]" style={styles.mutedText}>
+        <Text className="text-[10px]" style={themedStyles.mutedText}>
           {formatDate(context.seen_at)}
         </Text>
       </View>
       {context.source_id ? (
         <View className="mb-2 flex-row items-center">
-          <Link2 size={12} color={colorTokens.text.muted} />
-          <Text className="ml-1 flex-1 text-[11px]" numberOfLines={1} style={styles.mutedText}>
+          <Link2 size={12} color={colors.text.muted} />
+          <Text
+            className="ml-1 flex-1 text-[11px]"
+            numberOfLines={1}
+            style={themedStyles.mutedText}
+          >
             {context.source_id}
           </Text>
         </View>
       ) : null}
-      <Text className="text-sm leading-6" style={styles.secondaryText}>
+      <Text className="text-sm leading-6" style={themedStyles.secondaryText}>
         {sentence}
       </Text>
       {needsTruncation ? (
-        <TouchableOpacity className="mt-2 self-start" onPress={onToggleExpanded} disabled={!onToggleExpanded}>
-          <Text className="text-xs font-semibold" style={styles.primaryText}>
+        <TouchableOpacity
+          className="mt-2 self-start"
+          onPress={onToggleExpanded}
+          disabled={!onToggleExpanded}
+        >
+          <Text
+            className="text-xs font-semibold"
+            style={themedStyles.primaryText}
+          >
             {expanded ? "Show less" : "Show more"}
           </Text>
         </TouchableOpacity>
@@ -245,20 +299,22 @@ function WeakPointContextCard({
 }
 
 export function WeakPointsEmptyState() {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <View className="items-center py-20">
-      <BookOpen size={44} color={colorTokens.text.muted} />
-      <Text className="mt-4" style={styles.mutedText}>
+      <BookOpen size={44} color={colors.text.muted} />
+      <Text className="mt-4" style={themedStyles.mutedText}>
         No weak points found
       </Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   card: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: radiusTokens.lg,
   },
   chevronCollapsed: {
@@ -268,52 +324,52 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "180deg" }],
   },
   contextCard: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: radiusTokens.md,
   },
   detailsSection: {
-    borderTopColor: colorTokens.border.default,
+    borderTopColor: colors.border.default,
   },
   infoBadge: {
-    backgroundColor: rgbaToken(colorTokens.action.infoBgRgb, 0.12),
+    backgroundColor: rgbaToken(colors.action.infoBgRgb, 0.12),
     borderRadius: radiusTokens.sm,
   },
   infoBadgeText: {
-    color: colorTokens.action.infoBg,
+    color: colors.action.infoBg,
   },
   infoText: {
-    color: colorTokens.status.info,
+    color: colors.status.info,
   },
   mutedText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
   },
   primaryBadge: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
     borderRadius: radiusTokens.sm,
   },
   primaryBadgeText: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
   },
   primaryText: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
   },
   secondaryText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
   },
   sourcePill: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: radiusTokens.xl,
   },
   titleText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
   },
   warningBadge: {
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.14),
     borderRadius: radiusTokens.sm,
   },
   warningBadgeText: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
   },
-});
+}));

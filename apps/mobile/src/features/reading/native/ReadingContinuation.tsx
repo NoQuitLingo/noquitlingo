@@ -24,7 +24,11 @@ import Reanimated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
-import { colorTokens } from "../../../styles";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 export type ReadingContinuationLink = {
   sourceId: string;
@@ -288,6 +292,8 @@ export function ReadingContinuationFooter({
   status: ContinuationStatus;
   testIDPrefix?: string;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const isLoading = status === "loading";
   const didFail = status === "error";
   const idlePromptAnimatedStyle = useAnimatedStyle(() => ({
@@ -304,7 +310,7 @@ export function ReadingContinuationFooter({
 
   return (
     <View
-      style={[styles.container, containerStyle]}
+      style={[themedStyles.container, containerStyle]}
       testID={`${testIDPrefix}-continuation`}
     >
       <Pressable
@@ -314,11 +320,11 @@ export function ReadingContinuationFooter({
         accessibilityState={{ busy: isLoading, disabled: isLoading }}
         disabled={isLoading}
         onPress={() => void requestNextSection()}
-        style={styles.pressable}
+        style={themedStyles.pressable}
         testID={`${testIDPrefix}-next-section-trigger`}
       >
         <View
-          style={styles.trigger}
+          style={themedStyles.trigger}
           testID={`${testIDPrefix}-next-section-card`}
         >
           <PullProgressAffordance
@@ -331,28 +337,25 @@ export function ReadingContinuationFooter({
             translateDistance={12}
           >
             {isLoading ? (
-              <ActivityIndicator
-                color={colorTokens.text.inverse}
-                size="small"
-              />
+              <ActivityIndicator color={colors.text.inverse} size="small" />
             ) : didFail ? (
-              <Text style={styles.errorIcon}>!</Text>
+              <Text style={themedStyles.errorIcon}>!</Text>
             ) : (
-              <Text style={styles.pullIconText}>↑</Text>
+              <Text style={themedStyles.pullIconText}>↑</Text>
             )}
           </PullProgressAffordance>
-          <View style={styles.promptSlot}>
+          <View style={themedStyles.promptSlot}>
             {isLoading ? (
               <Text
                 accessibilityLiveRegion="polite"
-                style={[styles.eyebrow, styles.eyebrowPrimary]}
+                style={[themedStyles.eyebrow, themedStyles.eyebrowPrimary]}
               >
                 Opening next section…
               </Text>
             ) : didFail ? (
               <Text
                 accessibilityLiveRegion="polite"
-                style={[styles.eyebrow, styles.eyebrowError]}
+                style={[themedStyles.eyebrow, themedStyles.eyebrowError]}
               >
                 Couldn’t open next section
               </Text>
@@ -360,8 +363,8 @@ export function ReadingContinuationFooter({
               <>
                 <Reanimated.Text
                   style={[
-                    styles.eyebrow,
-                    styles.eyebrowPrimary,
+                    themedStyles.eyebrow,
+                    themedStyles.eyebrowPrimary,
                     idlePromptAnimatedStyle,
                   ]}
                 >
@@ -369,9 +372,9 @@ export function ReadingContinuationFooter({
                 </Reanimated.Text>
                 <Reanimated.Text
                   style={[
-                    styles.eyebrow,
-                    styles.eyebrowPrimary,
-                    styles.readyPrompt,
+                    themedStyles.eyebrow,
+                    themedStyles.eyebrowPrimary,
+                    themedStyles.readyPrompt,
                     readyPromptAnimatedStyle,
                   ]}
                 >
@@ -380,9 +383,9 @@ export function ReadingContinuationFooter({
               </>
             )}
           </View>
-          <View style={styles.sectionCopy}>
-            <Text style={styles.sectionLabel}>Next section</Text>
-            <Text style={styles.title}>{nextSection.title}</Text>
+          <View style={themedStyles.sectionCopy}>
+            <Text style={themedStyles.sectionLabel}>Next section</Text>
+            <Text style={themedStyles.title}>{nextSection.title}</Text>
           </View>
         </View>
       </Pressable>
@@ -390,7 +393,7 @@ export function ReadingContinuationFooter({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 18,
     paddingTop: 12,
@@ -408,17 +411,17 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.4,
     textAlign: "center",
     textTransform: "uppercase",
   },
-  eyebrowPrimary: { color: colorTokens.action.primaryBg },
-  eyebrowError: { color: colorTokens.status.error },
+  eyebrowPrimary: { color: colors.action.primaryBg },
+  eyebrowError: { color: colors.status.error },
   errorIcon: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 18,
     fontWeight: "800",
     lineHeight: 22,
@@ -426,7 +429,7 @@ const styles = StyleSheet.create({
     width: 22,
   },
   pullIconText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 20,
     fontWeight: "800",
     lineHeight: 22,
@@ -444,7 +447,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   sectionLabel: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.4,
@@ -455,10 +458,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
     textAlign: "center",
   },
-});
+}));

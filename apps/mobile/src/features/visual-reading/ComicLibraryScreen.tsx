@@ -17,9 +17,6 @@ import { ArrowLeft, AlertTriangle, RefreshCw } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { mobileRoutes } from "../../navigation/routes";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { getComicSourceId } from "./comicReaderState";
@@ -34,8 +31,7 @@ import {
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { isActiveOcrJob } from "./comicOcrJobState";
 import { ComicLibraryCard } from "./ComicLibraryParts";
-
-const ICON_COLOR = colorTokens.text.secondary;
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
@@ -48,6 +44,7 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
 };
 
 export default function ComicLibraryScreen() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const router = useRouter();
   const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
     useComicImageAuthToken();
@@ -203,7 +200,7 @@ export default function ComicLibraryScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <MobileNavBackdrop />
       <View className="flex-1 px-5 pt-4">
@@ -212,7 +209,7 @@ export default function ComicLibraryScreen() {
           style={nativeWindFallbacks.borderDefault}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={14} color={ICON_COLOR} />
+          <ArrowLeft size={14} color={colors.text.secondary} />
           <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
             Back
           </Text>
@@ -233,7 +230,7 @@ export default function ComicLibraryScreen() {
               style={nativeWindFallbacks.borderDefault}
               onPress={retryCatalogLoad}
             >
-              <RefreshCw size={13} color={ICON_COLOR} />
+              <RefreshCw size={13} color={colors.text.secondary} />
               <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
                 Refresh
               </Text>
@@ -253,7 +250,7 @@ export default function ComicLibraryScreen() {
             className="rounded-2xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
           >
-            <ActivityIndicator size="small" color={colorTokens.text.primary} />
+            <ActivityIndicator size="small" color={colors.text.primary} />
             <Text className="text-text-muted mt-3 text-center text-xs">
               Loading local comics...
             </Text>
@@ -280,7 +277,7 @@ export default function ComicLibraryScreen() {
               style={nativeWindFallbacks.borderDefault}
               onPress={retryCatalogLoad}
             >
-              <RefreshCw size={13} color={ICON_COLOR} />
+              <RefreshCw size={13} color={colors.text.secondary} />
               <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
                 Retry
               </Text>
@@ -334,7 +331,7 @@ export default function ComicLibraryScreen() {
                   className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-surface-raised p-3"
                   style={nativeWindFallbacks.borderDefault}
                 >
-                  <AlertTriangle size={15} color={ICON_COLOR} />
+                  <AlertTriangle size={15} color={colors.text.secondary} />
                   <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">
                     Problem cards stay visible so archive issues are easy to
                     find.

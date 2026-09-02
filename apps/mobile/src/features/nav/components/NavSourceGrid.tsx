@@ -14,9 +14,14 @@ import {
 } from "react-native";
 
 import { CoverCard } from "../../../components/nav/NavCards";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import type { MobileSourceCardRenderer } from "../collectionRenderers";
 import type { SourceCard } from "../navTypes";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const INITIAL_RENDER_COUNT = 8;
 const MAX_RENDER_PER_BATCH = 6;
@@ -53,7 +58,7 @@ type SourceGridCardProps = {
   sourceCardWidth: number;
 };
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   cell: {
     marginBottom: 8,
   },
@@ -78,8 +83,8 @@ const styles = StyleSheet.create({
   },
   coverProblemBadge: {
     alignItems: "center",
-    backgroundColor: colorTokens.status.warning,
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.65),
+    backgroundColor: colors.status.warning,
+    borderColor: rgbaToken(colors.status.warningRgb, 0.65),
     borderRadius: 999,
     borderWidth: 1,
     elevation: 6,
@@ -90,13 +95,13 @@ const styles = StyleSheet.create({
     zIndex: 3,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    shadowColor: colorTokens.text.primary,
+    shadowColor: colors.text.primary,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.18,
     shadowRadius: 6,
   },
   coverProblemBadgeText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 0.7,
@@ -109,7 +114,7 @@ const styles = StyleSheet.create({
   },
   problemTooltip: {
     backgroundColor: rgbaToken("255, 255, 255", 0.96),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.35),
     borderRadius: 12,
     borderWidth: 1,
     left: 8,
@@ -121,19 +126,19 @@ const styles = StyleSheet.create({
     zIndex: 4,
   },
   problemTooltipTitle: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
   problemTooltipText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 3,
   },
-});
+}));
 
 const problemBadgeTestId = (sourceId: string) =>
   `source-problem-badge-${sourceId.replace(/[^a-zA-Z0-9]+/g, "-")}`;
@@ -149,6 +154,7 @@ export const SourceGridCard = memo(function SourceGridCard({
   source,
   sourceCardWidth,
 }: SourceGridCardProps) {
+  const themedStyles = useThemedStyles(styles);
   const [showProblemReason, setShowProblemReason] = useState(false);
   const handlePress = useCallback(() => {
     onOpenSource(source);
@@ -175,7 +181,7 @@ export const SourceGridCard = memo(function SourceGridCard({
 
   return (
     <View className="mb-2" style={cellStyle}>
-      <View style={styles.coverContainer}>
+      <View style={themedStyles.coverContainer}>
         <TouchableOpacity onPress={handlePress}>
           <CoverCard
             title={source.title}
@@ -194,7 +200,7 @@ export const SourceGridCard = memo(function SourceGridCard({
           />
         </TouchableOpacity>
         {coverActions ? (
-          <View style={styles.coverActionSlot}>{coverActions}</View>
+          <View style={themedStyles.coverActionSlot}>{coverActions}</View>
         ) : null}
         {coverStatus}
         {source.isProblem ? (
@@ -203,18 +209,18 @@ export const SourceGridCard = memo(function SourceGridCard({
             accessibilityRole="button"
             activeOpacity={0.85}
             onPress={toggleProblemReason}
-            style={styles.coverProblemBadge}
+            style={themedStyles.coverProblemBadge}
             testID={problemBadgeTestId(source.id)}
           >
-            <Text style={styles.coverProblemBadgeText}>FAILED</Text>
+            <Text style={themedStyles.coverProblemBadgeText}>FAILED</Text>
           </TouchableOpacity>
         ) : null}
         {source.isProblem && showProblemReason ? (
-          <View style={styles.problemTooltip}>
-            <Text style={styles.problemTooltipTitle}>
+          <View style={themedStyles.problemTooltip}>
+            <Text style={themedStyles.problemTooltipTitle}>
               {source.problemTitle || "Source failed"}
             </Text>
-            <Text style={styles.problemTooltipText}>
+            <Text style={themedStyles.problemTooltipText}>
               {source.problemText || source.summary}
             </Text>
           </View>
@@ -257,9 +263,11 @@ export function NavSourceGrid({
   sources,
   style,
 }: NavSourceGridProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const cellStyle = useMemo<StyleProp<ViewStyle>>(
-    () => [styles.cell, { width: sourceCardWidth }],
-    [sourceCardWidth],
+    () => [themedStyles.cell, { width: sourceCardWidth }],
+    [sourceCardWidth, themedStyles.cell],
   );
 
   const renderItem = useCallback(
@@ -307,7 +315,7 @@ export function NavSourceGrid({
       keyExtractor={keyExtractor}
       renderItem={renderItem}
       numColumns={2}
-      columnWrapperStyle={styles.columnWrapper}
+      columnWrapperStyle={themedStyles.columnWrapper}
       initialNumToRender={INITIAL_RENDER_COUNT}
       maxToRenderPerBatch={MAX_RENDER_PER_BATCH}
       windowSize={WINDOW_SIZE}
@@ -324,14 +332,14 @@ export function NavSourceGrid({
           <View
             accessibilityLabel="Loading more reading sources"
             accessibilityRole="progressbar"
-            style={styles.loadingMore}
+            style={themedStyles.loadingMore}
           >
-            <ActivityIndicator size="small" color={colorTokens.text.muted} />
+            <ActivityIndicator size="small" color={colors.text.muted} />
           </View>
         ) : null
       }
-      contentContainerStyle={[styles.content, contentContainerStyle]}
-      style={[styles.list, style]}
+      contentContainerStyle={[themedStyles.content, contentContainerStyle]}
+      style={[themedStyles.list, style]}
     />
   );
 }

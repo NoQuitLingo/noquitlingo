@@ -9,8 +9,7 @@ import {
   SearchInput,
   SurfaceCard,
 } from "../../components/ui";
-import { colorTokens } from "../../styles/tokens";
-import { surfaceStyles } from "../../styles/surfaces";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Components/Mobile/Controls",
@@ -32,8 +31,10 @@ function SearchInputFixture() {
   );
 }
 
-export const ControlsGallery = {
-  render: () => (
+function ControlsGalleryStory() {
+  const { colors, surfaces } = useMobileTheme();
+
+  return (
     <View className="gap-4">
       <SurfaceCard variant="elevated" className="gap-4">
         <MobileTopHeader
@@ -42,7 +43,7 @@ export const ControlsGallery = {
           rightSlot={
             <IconButton
               accessibilityLabel="Open settings"
-              icon={<Settings size={16} color={colorTokens.text.primary} />}
+              icon={<Settings size={16} color={colors.text.primary} />}
               onPress={noop}
             />
           }
@@ -51,17 +52,17 @@ export const ControlsGallery = {
         <View className="flex-row gap-2">
           <IconButton
             accessibilityLabel="Play pronunciation"
-            icon={<Volume2 size={16} color={colorTokens.text.primary} />}
+            icon={<Volume2 size={16} color={colors.text.primary} />}
             onPress={noop}
           />
           <IconButton
             accessibilityLabel="Save bookmark"
-            icon={<Bookmark size={16} color={colorTokens.text.primary} />}
+            icon={<Bookmark size={16} color={colors.text.primary} />}
             onPress={noop}
           />
           <IconButton
             accessibilityLabel="Mark complete"
-            icon={<Check size={16} color={colorTokens.text.primary} />}
+            icon={<Check size={16} color={colors.text.primary} />}
             onPress={noop}
             disabled
           />
@@ -69,7 +70,7 @@ export const ControlsGallery = {
       </SurfaceCard>
       <View
         className="relative h-56 overflow-hidden rounded-2xl"
-        style={surfaceStyles.card}
+        style={surfaces.card}
       >
         <View className="p-4">
           <Text className="text-text-primary text-lg font-bold">
@@ -83,17 +84,21 @@ export const ControlsGallery = {
           <View className="flex-row justify-end gap-2">
             <IconButton
               accessibilityLabel="Save bookmark"
-              icon={<Bookmark size={16} color={colorTokens.text.primary} />}
+              icon={<Bookmark size={16} color={colors.text.primary} />}
               onPress={noop}
             />
             <IconButton
               accessibilityLabel="Mark complete"
-              icon={<Check size={16} color={colorTokens.text.primary} />}
+              icon={<Check size={16} color={colors.text.primary} />}
               onPress={noop}
             />
           </View>
         </BottomSafeActionBar>
       </View>
     </View>
-  ),
+  );
+}
+
+export const ControlsGallery = {
+  render: () => <ControlsGalleryStory />,
 };

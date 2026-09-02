@@ -11,8 +11,7 @@ import {
   type PodcastHomeContinueItem,
 } from "../../features/podcast/PodcastHomeSurfaces";
 import { SurfaceCard } from "../../components/ui";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Patterns/Mobile/Podcast Home Surfaces",
@@ -30,7 +29,10 @@ const favoriteGroups = [
     title: "Clear Speech Lab",
     count: 4,
     collapsed: false,
-    episodes: ["Weak forms inside everyday questions", "Shadowing consonant linking"],
+    episodes: [
+      "Weak forms inside everyday questions",
+      "Shadowing consonant linking",
+    ],
   },
   {
     id: 2,
@@ -80,7 +82,9 @@ export const ActiveDownloadRows = {
   render: () => (
     <View className="gap-3">
       <SurfaceCard variant="default" className="gap-2 p-4">
-        <Text className="text-text-primary text-base font-bold">Active downloads</Text>
+        <Text className="text-text-primary text-base font-bold">
+          Active downloads
+        </Text>
         <PodcastHomeActiveDownloadRow
           title="Downloading: Connected Speech Practice"
           progress={0.64}
@@ -98,7 +102,9 @@ export const ActiveDownloadRows = {
       </SurfaceCard>
 
       <SurfaceCard variant="subtle" className="gap-2 p-4">
-        <Text className="text-text-primary text-base font-bold">Downloaded episode row</Text>
+        <Text className="text-text-primary text-base font-bold">
+          Downloaded episode row
+        </Text>
         <PodcastHomeDownloadedEpisodeRow
           title="Completed Offline Listening Drill"
           metadata="24 MB • 12m"
@@ -119,7 +125,9 @@ export const ActiveDownloadRows = {
 export const FavoriteEpisodeRows = {
   render: () => (
     <View className="bg-surface-canvas p-4">
-      <Text className="mb-2 text-text-primary text-base font-bold">Favorites</Text>
+      <Text className="mb-2 text-text-primary text-base font-bold">
+        Favorites
+      </Text>
       <PodcastHomeFavoriteEpisodeRow
         title="Favorite Episode Available Online"
         feedTitle="English Field Notes"
@@ -147,10 +155,14 @@ export const FavoriteEpisodeRows = {
   ),
 };
 
-export const FavoriteChannelGroups = {
-  render: () => (
+function FavoriteChannelGroupsStory() {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+
+  return (
     <SurfaceCard variant="default" className="gap-3 p-4">
-      <Text className="text-text-primary text-base font-bold">Grouped favorites</Text>
+      <Text className="text-text-primary text-base font-bold">
+        Grouped favorites
+      </Text>
       {favoriteGroups.map((group) => (
         <View key={group.id} className="gap-2">
           <TouchableOpacity
@@ -161,15 +173,20 @@ export const FavoriteChannelGroups = {
           >
             <View className="min-w-0 flex-1 flex-row items-center gap-2">
               {group.collapsed ? (
-                <ChevronRight size={16} color={colorTokens.text.secondary} />
+                <ChevronRight size={16} color={colors.text.secondary} />
               ) : (
-                <ChevronDown size={16} color={colorTokens.text.secondary} />
+                <ChevronDown size={16} color={colors.text.secondary} />
               )}
-              <Text className="text-text-primary flex-shrink text-sm font-bold" numberOfLines={1}>
+              <Text
+                className="text-text-primary flex-shrink text-sm font-bold"
+                numberOfLines={1}
+              >
                 {group.title}
               </Text>
             </View>
-            <Text className="text-text-muted text-xs">{group.count} favorites</Text>
+            <Text className="text-text-muted text-xs">
+              {group.count} favorites
+            </Text>
           </TouchableOpacity>
           {!group.collapsed
             ? group.episodes.map((title) => (
@@ -178,7 +195,10 @@ export const FavoriteChannelGroups = {
                   className="rounded-xl border border-border-default bg-surface-raised px-4 py-3"
                   style={nativeWindFallbacks.borderDefault}
                 >
-                  <Text className="text-text-secondary text-sm" numberOfLines={1}>
+                  <Text
+                    className="text-text-secondary text-sm"
+                    numberOfLines={1}
+                  >
                     {title}
                   </Text>
                 </View>
@@ -187,7 +207,11 @@ export const FavoriteChannelGroups = {
         </View>
       ))}
     </SurfaceCard>
-  ),
+  );
+}
+
+export const FavoriteChannelGroups = {
+  render: () => <FavoriteChannelGroupsStory />,
 };
 
 export const PlaylistRow = {

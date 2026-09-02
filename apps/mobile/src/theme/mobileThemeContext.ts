@@ -10,9 +10,11 @@ export function useMobileTheme(): MobileTheme {
   return useContext(MobileThemeContext);
 }
 
-export function useThemedStyles<T>(
-  stylesByTheme: Readonly<Record<ThemeId, T>>,
+export function useThemedValue<T>(
+  valuesByTheme: Readonly<Record<ThemeId, T>>,
 ): T {
   const { themeId } = useMobileTheme();
-  return stylesByTheme[themeId];
+  return valuesByTheme[themeId];
 }
+
+export const useThemedStyles = useThemedValue;

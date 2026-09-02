@@ -7,7 +7,9 @@ import Reanimated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 const PULL_RING_SIZE = 46;
 const PULL_RING_RADIUS = 19;
@@ -40,8 +42,10 @@ export function PullProgressAffordance({
   translateDistance = 10,
   triggerValue = 1,
 }: PullProgressAffordanceProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const accentColor =
-    tone === "error" ? colorTokens.status.error : colorTokens.action.primaryBg;
+    tone === "error" ? colors.status.error : colors.action.primaryBg;
   const animatedStyle = useAnimatedStyle<ViewStyle>(() => {
     const rawValue = Math.max(0, pullValue.value);
     const pullRatio = rawValue / Math.max(triggerValue, 0.001);
@@ -76,13 +80,13 @@ export function PullProgressAffordance({
 
   return (
     <Reanimated.View
-      style={[styles.container, style, animatedStyle]}
+      style={[themedStyles.container, style, animatedStyle]}
       testID={testID}
     >
       <Svg
         height={PULL_RING_SIZE}
         pointerEvents="none"
-        style={styles.progressRing}
+        style={themedStyles.progressRing}
         viewBox={`0 0 ${PULL_RING_SIZE} ${PULL_RING_SIZE}`}
         width={PULL_RING_SIZE}
       >
@@ -91,7 +95,7 @@ export function PullProgressAffordance({
           cy={PULL_RING_SIZE / 2}
           fill="none"
           r={PULL_RING_RADIUS}
-          stroke={rgbaToken(colorTokens.overlay.scrimRgb, 0.28)}
+          stroke={rgbaToken(colors.overlay.scrimRgb, 0.28)}
           strokeWidth={3}
         />
         <AnimatedCircle
@@ -110,8 +114,10 @@ export function PullProgressAffordance({
       </Svg>
       <View
         style={[
-          styles.button,
-          tone === "error" ? styles.errorButton : styles.primaryButton,
+          themedStyles.button,
+          tone === "error"
+            ? themedStyles.errorButton
+            : themedStyles.primaryButton,
         ]}
       >
         {children}
@@ -120,10 +126,10 @@ export function PullProgressAffordance({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   button: {
     alignItems: "center",
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderCurve: "continuous",
     borderRadius: 999,
     borderWidth: 1,
@@ -138,14 +144,14 @@ const styles = StyleSheet.create({
     width: PULL_RING_SIZE,
   },
   errorButton: {
-    backgroundColor: colorTokens.status.error,
+    backgroundColor: colors.status.error,
   },
   primaryButton: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   progressRing: {
     height: PULL_RING_SIZE,
     position: "absolute",
     width: PULL_RING_SIZE,
   },
-});
+}));

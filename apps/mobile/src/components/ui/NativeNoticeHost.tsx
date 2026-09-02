@@ -9,14 +9,15 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { floatingGlassSurfaceStyle } from "../../styles/surfaces";
-import { colorTokens, radiusTokens } from "../../styles/tokens";
+import { radiusTokens } from "../../styles/tokens";
 import {
   dismissNativeNotice,
   getActiveNativeNotice,
   subscribeToNativeNotices,
   type NativeNoticeRequest,
 } from "./nativeNotice";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 export function NativeNoticeCard({
   notice,
@@ -25,27 +26,32 @@ export function NativeNoticeCard({
   notice: NativeNoticeRequest;
   onPress?: () => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
+  const themedIndicatorStyles = useThemedStyles(indicatorStyles);
   return (
     <Pressable
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
       onPress={onPress}
-      style={styles.notice}
+      style={themedStyles.notice}
       testID="native-notice"
     >
       <View
-        style={[styles.indicator, indicatorStyles[notice.tone]]}
+        style={[themedStyles.indicator, themedIndicatorStyles[notice.tone]]}
         testID="native-notice-indicator"
       />
-      <View style={styles.copy}>
-        {notice.title ? <Text style={styles.title}>{notice.title}</Text> : null}
-        <Text style={styles.message}>{notice.message}</Text>
+      <View style={themedStyles.copy}>
+        {notice.title ? (
+          <Text style={themedStyles.title}>{notice.title}</Text>
+        ) : null}
+        <Text style={themedStyles.message}>{notice.message}</Text>
       </View>
     </Pressable>
   );
 }
 
 export function NativeNoticeHost() {
+  const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const notice = useSyncExternalStore(
     subscribeToNativeNotices,
@@ -76,7 +82,7 @@ export function NativeNoticeHost() {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.root, { top: Math.max(insets.top + 12, 20) }]}
+      style={[themedStyles.root, { top: Math.max(insets.top + 12, 20) }]}
       testID="native-notice-root"
     >
       <NativeNoticeCard
@@ -87,7 +93,7 @@ export function NativeNoticeHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, floatingGlassSurface }) => ({
   root: {
     alignItems: "center",
     left: 16,
@@ -96,7 +102,7 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   notice: {
-    ...floatingGlassSurfaceStyle,
+    ...floatingGlassSurface,
     alignItems: "center",
     borderCurve: "continuous",
     borderRadius: radiusTokens.lg,
@@ -118,25 +124,25 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
   },
   message: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 13,
     lineHeight: 18,
   },
-});
+}));
 
-const indicatorStyles = StyleSheet.create({
+const indicatorStyles = createThemedStyles(({ colors }) => ({
   info: {
-    backgroundColor: colorTokens.status.info,
+    backgroundColor: colors.status.info,
   },
   success: {
-    backgroundColor: colorTokens.status.success,
+    backgroundColor: colors.status.success,
   },
   warning: {
-    backgroundColor: colorTokens.action.secondaryBg,
+    backgroundColor: colors.action.secondaryBg,
   },
-});
+}));

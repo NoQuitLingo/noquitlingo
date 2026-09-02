@@ -13,7 +13,6 @@ import { ListMusic } from "lucide-react-native";
 
 import { audioService } from "../../services/AudioService";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
-import { colorTokens } from "../../styles/tokens";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
@@ -24,6 +23,11 @@ import {
   getPodcastPlaylistCoverEpisodeIds,
   type PodcastPlaylistCoverBatchItem,
 } from "./podcastPlaylistCovers";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
@@ -50,8 +54,14 @@ interface PodcastPlaylistListSurfaceProps extends PodcastPlaylistListProps {
 const DEFAULT_CONTENT_CONTAINER_STYLE: ViewStyle = { paddingBottom: 24 };
 
 const getPlaylistKey = (item: PodcastPlaylist) => item.id;
-const PlaylistSeparator = () => <View style={styles.separator} />;
-const PlaylistBoundary = () => <View style={styles.boundary} />;
+const PlaylistSeparator = () => {
+  const themedStyles = useThemedStyles(styles);
+  return <View style={themedStyles.separator} />;
+};
+const PlaylistBoundary = () => {
+  const themedStyles = useThemedStyles(styles);
+  return <View style={themedStyles.boundary} />;
+};
 
 export function PodcastPlaylistListSurface({
   playlists,
@@ -62,6 +72,7 @@ export function PodcastPlaylistListSurface({
   onOpenPlaylist,
   onPlayFromTop,
 }: PodcastPlaylistListSurfaceProps) {
+  const { colors } = useMobileTheme();
   const renderItem = useCallback(
     ({ item }: { item: PodcastPlaylist }) => (
       <PodcastPlaylistRailRow
@@ -93,7 +104,7 @@ export function PodcastPlaylistListSurface({
       ListFooterComponent={playlists.length > 0 ? PlaylistBoundary : null}
       ListEmptyComponent={
         <View className="items-center py-14">
-          <ListMusic size={34} color={colorTokens.text.muted} />
+          <ListMusic size={34} color={colors.text.muted} />
           <Text className="mt-3 text-text-muted text-sm">No playlists yet</Text>
           <Text className="mt-2 text-center text-text-muted text-xs">
             Create a playlist and add episodes from feed pages.
@@ -243,13 +254,13 @@ export function PodcastPlaylistList({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   boundary: {
-    backgroundColor: colorTokens.border.default,
+    backgroundColor: colors.border.default,
     height: StyleSheet.hairlineWidth,
   },
   separator: {
-    backgroundColor: colorTokens.border.subtle,
+    backgroundColor: colors.border.subtle,
     height: StyleSheet.hairlineWidth,
   },
-});
+}));

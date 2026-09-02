@@ -2,7 +2,7 @@ import { render } from "@testing-library/react-native/pure";
 import { StyleSheet, Text } from "react-native";
 import { describe, expect, it, vi } from "vitest";
 
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 vi.mock("react-native", () => import("../../test/reactNativeModuleMock"));
 
@@ -74,7 +74,9 @@ describe("UnifiedPlayerSegmentRow", () => {
     const maskedText = view.getByTestId("masked-transcript-text", {
       includeHiddenElements: true,
     });
-    expect(maskedText.props.children).toBe(segment.text);
+    expect(
+      view.getByText(segment.text, { includeHiddenElements: true }),
+    ).toBeTruthy();
 
     const maskedContent = view.getByTestId("masked-transcript-content", {
       includeHiddenElements: true,
@@ -90,7 +92,10 @@ describe("UnifiedPlayerSegmentRow", () => {
     });
     expect(veil.props.pointerEvents).toBe("none");
     expect(StyleSheet.flatten(veil.props.style)).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.16),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.surface.cardRgb,
+        0.16,
+      ),
       bottom: 0,
       left: 0,
       position: "absolute",

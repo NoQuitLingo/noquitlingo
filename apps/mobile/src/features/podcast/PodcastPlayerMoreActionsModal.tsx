@@ -1,22 +1,10 @@
 import React from "react";
-import {
-  Modal,
-  Text,
-  TouchableOpacity,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { Modal, Text, TouchableOpacity, View } from "react-native";
 import { Download, ListPlus, MoreHorizontal, X } from "lucide-react-native";
 
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_FLOATING_SURFACE,
-} from "../../components/podcast/podcastStyles";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
-
-const STYLE_MODAL_BACKDROP: ViewStyle = {
-  backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.55),
-};
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { rgbaToken } from "../../styles/tokens";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface PodcastPlayerMoreActionsModalProps {
   visible: boolean;
@@ -33,6 +21,9 @@ export function PodcastPlayerMoreActionsModal({
   onDownload,
   onAddToPlaylist,
 }: PodcastPlayerMoreActionsModalProps) {
+  const { STYLE_PLAYER_FLOATING_SURFACE, STYLE_BORDER_DEFAULT } =
+    usePodcastStyles();
+  const { colors } = useMobileTheme();
   const handleDownload = () => {
     onClose();
     onDownload();
@@ -53,7 +44,9 @@ export function PodcastPlayerMoreActionsModal({
       <View
         accessibilityViewIsModal
         className="flex-1 justify-end px-4 pb-6"
-        style={STYLE_MODAL_BACKDROP}
+        style={{
+          backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.55),
+        }}
       >
         <View
           className="rounded-3xl border bg-surface-card p-4"
@@ -77,7 +70,7 @@ export function PodcastPlayerMoreActionsModal({
               onPress={onClose}
               className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             >
-              <X size={18} color={colorTokens.text.muted} />
+              <X size={18} color={colors.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -88,7 +81,7 @@ export function PodcastPlayerMoreActionsModal({
               className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
               style={STYLE_BORDER_DEFAULT}
             >
-              <Download size={18} color={colorTokens.text.primary} />
+              <Download size={18} color={colors.text.primary} />
               <View className="ml-3 flex-1">
                 <Text className="text-text-primary text-sm font-semibold">
                   {downloadLabel}
@@ -105,7 +98,7 @@ export function PodcastPlayerMoreActionsModal({
               className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
               style={STYLE_BORDER_DEFAULT}
             >
-              <ListPlus size={18} color={colorTokens.text.primary} />
+              <ListPlus size={18} color={colors.text.primary} />
               <View className="ml-3 flex-1">
                 <Text className="text-text-primary text-sm font-semibold">
                   Add to playlist

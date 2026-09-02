@@ -3,17 +3,17 @@ import { ScrollView, View } from "react-native";
 import { BarChart2, Brain } from "lucide-react-native";
 
 import {
-  CHART_COLORS,
   DailyTrendChart,
   LearningActivityHeatmap,
   MemoryCurveChart,
   PodcastRanking,
   SectionCard,
+  usePerformanceThemeValues,
   type DailyStudyEntry,
   type MemoryCurveData,
   type PodcastChannelEntry,
 } from "../../features/performance/components/PerformanceWidgets";
-import { surfaceStyles } from "../../styles/surfaces";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Patterns/Performance/Widgets",
@@ -150,18 +150,32 @@ const weakMemoryCurve: MemoryCurveData = {
   ],
 };
 
-const StoryScroll = ({ children }: { children: React.ReactNode }) => (
-  <ScrollView className="flex-1 bg-surface-canvas p-4" style={surfaceStyles.page}>
-    <View className="pb-8">{children}</View>
-  </ScrollView>
-);
+const StoryScroll = ({ children }: { children: React.ReactNode }) => {
+  const { surfaces } = useMobileTheme();
+  return (
+    <ScrollView className="flex-1 bg-surface-canvas p-4" style={surfaces.page}>
+      <View className="pb-8">{children}</View>
+    </ScrollView>
+  );
+};
+
+function StoryIcon({
+  Icon,
+  tone = "reading",
+}: {
+  Icon: typeof BarChart2;
+  tone?: "reading" | "review";
+}) {
+  const { chartColors } = usePerformanceThemeValues();
+  return <Icon size={16} color={chartColors[tone]} />;
+}
 
 export const DailyTrendPopulated = {
   render: () => (
     <StoryScroll>
       <SectionCard
         title="Learning Trends"
-        icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={BarChart2} />}
       >
         <DailyTrendChart dailyData={dailyTrendData} />
       </SectionCard>
@@ -174,7 +188,7 @@ export const DailyTrendLegendToggles = {
     <StoryScroll>
       <SectionCard
         title="Learning Trends"
-        icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={BarChart2} />}
       >
         <DailyTrendChart dailyData={dailyTrendData} />
       </SectionCard>
@@ -187,7 +201,7 @@ export const DailyTrendEmpty = {
     <StoryScroll>
       <SectionCard
         title="Learning Trends"
-        icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={BarChart2} />}
       >
         <DailyTrendChart dailyData={[]} />
       </SectionCard>
@@ -200,7 +214,7 @@ export const HeatmapMixed = {
     <StoryScroll>
       <SectionCard
         title="Learning Activity"
-        icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={BarChart2} />}
       >
         <LearningActivityHeatmap dailyData={heatmapData} />
       </SectionCard>
@@ -214,7 +228,7 @@ export const PodcastRankingStory = {
     <StoryScroll>
       <SectionCard
         title="Podcast Listening Ranking"
-        icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={BarChart2} />}
       >
         <PodcastRanking channels={podcastChannels} />
       </SectionCard>
@@ -227,19 +241,19 @@ export const MemoryCurveStates = {
     <StoryScroll>
       <SectionCard
         title="Memory Curve: Ahead"
-        icon={<Brain size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={Brain} />}
       >
         <MemoryCurveChart data={strongMemoryCurve} />
       </SectionCard>
       <SectionCard
         title="Memory Curve: Needs Review"
-        icon={<Brain size={16} color={CHART_COLORS.review} />}
+        icon={<StoryIcon Icon={Brain} tone="review" />}
       >
         <MemoryCurveChart data={weakMemoryCurve} />
       </SectionCard>
       <SectionCard
         title="Memory Curve: Empty"
-        icon={<Brain size={16} color={CHART_COLORS.reading} />}
+        icon={<StoryIcon Icon={Brain} />}
       >
         <MemoryCurveChart data={undefined} />
       </SectionCard>

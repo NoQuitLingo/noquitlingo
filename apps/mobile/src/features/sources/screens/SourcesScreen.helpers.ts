@@ -5,7 +5,7 @@ import type {
   SourceShelfItem,
 } from "@lumoralingo/api";
 
-import { colorTokens } from "../../../styles/tokens";
+import type { ColorTokens } from "../../../styles/tokens";
 
 export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
   "builtin:reading:local",
@@ -199,33 +199,33 @@ export const libraryCollectionMatchesItem = (
   );
 };
 
-export const getBookTone = (seed: string) => {
+export const getBookTone = (seed: string, colors: ColorTokens) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const tones = [
     {
-      cover: colorTokens.status.warning,
-      spine: colorTokens.text.primary,
-      text: colorTokens.text.inverse,
+      cover: colors.status.warning,
+      spine: colors.text.primary,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.status.info,
-      spine: colorTokens.action.infoBg,
-      text: colorTokens.text.inverse,
+      cover: colors.status.info,
+      spine: colors.action.infoBg,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.status.success,
-      spine: colorTokens.text.primary,
-      text: colorTokens.text.inverse,
+      cover: colors.status.success,
+      spine: colors.text.primary,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.action.infoBg,
-      spine: colorTokens.action.primaryBg,
-      text: colorTokens.text.inverse,
+      cover: colors.action.infoBg,
+      spine: colors.action.primaryBg,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.text.secondary,
-      spine: colorTokens.text.primary,
-      text: colorTokens.text.inverse,
+      cover: colors.text.secondary,
+      spine: colors.text.primary,
+      text: colors.text.inverse,
     },
   ];
   return tones[n % tones.length];

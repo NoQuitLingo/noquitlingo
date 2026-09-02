@@ -40,7 +40,7 @@ import { SimpleMarkdown } from "./SimpleMarkdown";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
-import { colorTokens } from "../styles/tokens";
+import { colorTokensByTheme } from "../styles/tokens";
 
 jest.mock("./ui/nativeDialog", () => ({
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
@@ -460,8 +460,8 @@ describe("DictionaryExplanationSection layout", () => {
     );
 
     expect(sectionStyle).toMatchObject({
-      backgroundColor: colorTokens.surface.card,
-      borderColor: colorTokens.border.default,
+      backgroundColor: colorTokensByTheme.light.surface.card,
+      borderColor: colorTokensByTheme.light.border.default,
     });
   });
 

@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { nativeWindFallbacksByTheme } from "../../styles/nativeWindFallbacks";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 import {
   StudyBasketDrawerContent,
   StudyBasketPanel,
@@ -132,8 +132,11 @@ describe("StudyBasketDrawerContent", () => {
         screen.getByTestId("study-basket-lookup-lookup-1").props.style,
       ),
     ).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-      borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.6),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.1,
+      ),
+      borderColor: rgbaToken(colorTokensByTheme.light.action.primaryBgRgb, 0.6),
     });
 
     fireEvent.press(
@@ -211,8 +214,8 @@ describe("StudyBasketDrawerContent", () => {
         screen.getByTestId("study-basket-unclear-play-unclear-1").props.style,
       ),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.card,
-      borderColor: colorTokens.border.default,
+      backgroundColor: colorTokensByTheme.light.surface.card,
+      borderColor: colorTokensByTheme.light.border.default,
     });
   });
 
@@ -247,27 +250,37 @@ describe("StudyBasketDrawerContent", () => {
       StyleSheet.flatten(
         screen.getByTestId("player-add-selection").props.style,
       ),
-    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.primarySoft));
+    ).toMatchObject(
+      StyleSheet.flatten(nativeWindFallbacksByTheme.light.primarySoft),
+    );
     expect(
       StyleSheet.flatten(
         screen.getByTestId("player-add-item-to-review-basket-1").props.style,
       ),
-    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.infoSoft));
+    ).toMatchObject(
+      StyleSheet.flatten(nativeWindFallbacksByTheme.light.infoSoft),
+    );
     expect(
       StyleSheet.flatten(
         screen.getByTestId("player-focus-item-basket-1").props.style,
       ),
-    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.primarySoft));
+    ).toMatchObject(
+      StyleSheet.flatten(nativeWindFallbacksByTheme.light.primarySoft),
+    );
     expect(
       StyleSheet.flatten(
         screen.getByTestId("player-add-all-to-review").props.style,
       ),
-    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.infoSoft));
+    ).toMatchObject(
+      StyleSheet.flatten(nativeWindFallbacksByTheme.light.infoSoft),
+    );
     expect(
       StyleSheet.flatten(
         screen.getByTestId("player-toggle-bookmark").props.style,
       ),
-    ).toMatchObject(StyleSheet.flatten(nativeWindFallbacks.infoSoft));
+    ).toMatchObject(
+      StyleSheet.flatten(nativeWindFallbacksByTheme.light.infoSoft),
+    );
 
     rerender(<StudyBasketPanel {...props} selectedSegmentBookmarked={false} />);
 
@@ -276,8 +289,8 @@ describe("StudyBasketDrawerContent", () => {
         screen.getByTestId("player-toggle-bookmark").props.style,
       ),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.raised,
-      borderColor: colorTokens.border.default,
+      backgroundColor: colorTokensByTheme.light.surface.raised,
+      borderColor: colorTokensByTheme.light.border.default,
     });
   });
 });

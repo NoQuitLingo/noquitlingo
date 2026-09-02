@@ -7,9 +7,9 @@ import {
   List,
   Zap,
 } from "lucide-react-native";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 type MobileReadingToolbarProps = {
   effectiveMarkerModeEnabled: boolean;
@@ -40,6 +40,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   onToggleHighlights,
   onToggleMarkerMode,
 }: MobileReadingToolbarProps) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <>
       <View
@@ -51,7 +52,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-1.5"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ChevronLeft color={colorTokens.text.secondary} size={16} />
+          <ChevronLeft color={colors.text.secondary} size={16} />
           <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
             Back
           </Text>
@@ -99,7 +100,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                   showHighlights
                     ? {
                         backgroundColor: rgbaToken(
-                          colorTokens.status.warningRgb,
+                          colors.status.warningRgb,
                           0.14,
                         ),
                       }
@@ -109,9 +110,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               >
                 <Zap
                   color={
-                    showHighlights
-                      ? colorTokens.status.warning
-                      : colorTokens.text.muted
+                    showHighlights ? colors.status.warning : colors.text.muted
                   }
                   size={15}
                 />
@@ -130,7 +129,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                   effectiveMarkerModeEnabled
                     ? {
                         backgroundColor: rgbaToken(
-                          colorTokens.status.warningRgb,
+                          colors.status.warningRgb,
                           0.12,
                         ),
                       }
@@ -141,8 +140,8 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 <Highlighter
                   color={
                     effectiveMarkerModeEnabled
-                      ? colorTokens.status.warning
-                      : colorTokens.text.muted
+                      ? colors.status.warning
+                      : colors.text.muted
                   }
                   size={15}
                 />
@@ -156,7 +155,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               style={nativeWindFallbacks.borderDefault}
               onPress={onOpenToc}
             >
-              <List color={colorTokens.text.secondary} size={15} />
+              <List color={colors.text.secondary} size={15} />
               <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
                 {tocNavigableCount || "TOC"}
               </Text>
@@ -170,7 +169,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               className="flex-row items-center rounded-lg bg-action-primary-bg px-2.5 py-2"
               onPress={onOpenSentenceStudy}
             >
-              <GraduationCap color={colorTokens.text.inverse} size={15} />
+              <GraduationCap color={colors.text.inverse} size={15} />
               <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
                 Study
               </Text>

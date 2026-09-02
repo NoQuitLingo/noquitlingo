@@ -9,15 +9,9 @@ import {
 } from "react-native";
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 
-import {
-  STYLE_PLAYER_COVER_FALLBACK,
-  STYLE_PLAYER_PRIMARY_BUTTON,
-} from "./podcast/podcastStyles";
-import { floatingGlassSurfaceStyle } from "../styles/surfaces";
-import { colorTokens } from "../styles/tokens";
+import { usePodcastStyles } from "./podcast/podcastStyles";
+import { useMobileTheme } from "../theme/mobileThemeContext";
 
-const PLAYER_ICON_COLOR = colorTokens.text.inverse;
-const PLAYER_SECONDARY_ICON_COLOR = colorTokens.text.muted;
 export type PlayerBarViewProps = {
   title: string;
   artworkSource?: ImageSourcePropType;
@@ -51,6 +45,9 @@ export function PlayerBarView({
   onOpenCurrentList,
   onClose,
 }: PlayerBarViewProps) {
+  const { colors, floatingGlassSurface } = useMobileTheme();
+  const { STYLE_PLAYER_COVER_FALLBACK, STYLE_PLAYER_PRIMARY_BUTTON } =
+    usePodcastStyles();
   const playbackLabel = hasPlaybackError
     ? canRetryPlaybackError
       ? "Playback interrupted"
@@ -71,7 +68,7 @@ export function PlayerBarView({
     >
       <View
         className="border rounded-2xl p-2 flex-row items-center"
-        style={floatingGlassSurfaceStyle}
+        style={floatingGlassSurface}
       >
         <Pressable
           onPress={onPress}
@@ -90,7 +87,7 @@ export function PlayerBarView({
               className="w-10 h-10 rounded-md mr-3 items-center justify-center"
               style={STYLE_PLAYER_COVER_FALLBACK}
             >
-              <Music size={16} color={PLAYER_SECONDARY_ICON_COLOR} />
+              <Music size={16} color={colors.text.muted} />
             </View>
           )}
 
@@ -126,18 +123,18 @@ export function PlayerBarView({
             style={STYLE_PLAYER_PRIMARY_BUTTON}
           >
             {isLoading ? (
-              <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
+              <ActivityIndicator size="small" color={colors.text.inverse} />
             ) : isPlaying ? (
               <Pause
                 size={16}
-                color={PLAYER_ICON_COLOR}
-                fill={PLAYER_ICON_COLOR}
+                color={colors.text.inverse}
+                fill={colors.text.inverse}
               />
             ) : (
               <Play
                 size={16}
-                color={PLAYER_ICON_COLOR}
-                fill={PLAYER_ICON_COLOR}
+                color={colors.text.inverse}
+                fill={colors.text.inverse}
                 className="ml-0.5"
               />
             )}
@@ -151,7 +148,7 @@ export function PlayerBarView({
           hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
           className="w-8 h-8 rounded-full items-center justify-center mr-2 bg-surface-canvas"
         >
-          <ListMusic size={16} color={PLAYER_SECONDARY_ICON_COLOR} />
+          <ListMusic size={16} color={colors.text.muted} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -161,7 +158,7 @@ export function PlayerBarView({
           hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
           className="p-1"
         >
-          <X size={16} color={PLAYER_SECONDARY_ICON_COLOR} />
+          <X size={16} color={colors.text.muted} />
         </TouchableOpacity>
       </View>
     </View>

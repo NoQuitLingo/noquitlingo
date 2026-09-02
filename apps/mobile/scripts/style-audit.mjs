@@ -21,6 +21,8 @@ const NAMED_PALETTE_COLOR_CLASS_RE =
   /\b(?:bg|text|border)-(?:black|white|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d+)?\b/g;
 const GENERATED_TOKEN_IMPORT_RE =
   /@lumoralingo\/ui-tokens\/generated\/(?:rn|nativewind|docs|js|ts)(?:[\/'"]|\b)/g;
+const STATIC_THEME_ALIAS_IMPORT_RE =
+  /(?:import|export)\s*\{[^}]*\b(?:colorTokens|shadowTokens|surfaceStyles|floatingGlassSurfaceStyle|nativeWindFallbacks|statusStyles)\b[^}]*\}\s*from\s*["'][^"']*styles(?:\/(?:tokens|surfaces|status|nativeWindFallbacks))?["']/gs;
 const DIRECT_PRIMITIVE_TOKEN_RE =
   /\bprimitiveColorTokens\b|--color-(?:core|neutral|brand|hue|alpha|palette)-/g;
 const DIRECT_ENGINEERING_TOKEN_RE =
@@ -158,6 +160,10 @@ export function auditStyles({
       text,
       GENERATED_TOKEN_IMPORT_RE,
     );
+    const staticThemeAliasImportCount = countMatches(
+      text,
+      STATIC_THEME_ALIAS_IMPORT_RE,
+    );
     const directPrimitiveTokenCount = countMatches(
       text,
       DIRECT_PRIMITIVE_TOKEN_RE,
@@ -199,6 +205,12 @@ export function auditStyles({
     ) {
       errors.push(
         `${relPath}: found ${generatedTokenImportCount} direct generated token import(s); use approved style wrappers instead`,
+      );
+    }
+
+    if (staticThemeAliasImportCount > 0) {
+      errors.push(
+        `${relPath}: found ${staticThemeAliasImportCount} default-theme style alias import(s); use useMobileTheme, useThemedStyles, or an explicit *ByTheme map`,
       );
     }
 

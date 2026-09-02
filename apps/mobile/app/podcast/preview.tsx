@@ -6,16 +6,13 @@ import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
 import { useEffect, useMemo, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
-import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import {
   addEpisodeToPlaylist,
   createPlaylistWithEpisode,
   getPlaylists,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
@@ -25,10 +22,11 @@ import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
-
-const ICON_PRIMARY = colorTokens.text.primary;
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastPreviewScreen() {
+  const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
+  const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
   const router = useRouter();
   const [progressFilter, setProgressFilter] =
@@ -63,7 +61,7 @@ export default function PodcastPreviewScreen() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <Text
           accessibilityRole="header"
@@ -101,14 +99,14 @@ export default function PodcastPreviewScreen() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <View
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel="Opening podcast"
         >
-          <ActivityIndicator color={ICON_PRIMARY} size="large" />
+          <ActivityIndicator color={colors.text.primary} size="large" />
         </View>
       </View>
     );
@@ -198,10 +196,7 @@ export default function PodcastPreviewScreen() {
   };
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
@@ -215,7 +210,7 @@ export default function PodcastPreviewScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2"
         >
-          <ChevronLeft color={ICON_PRIMARY} size={24} />
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 text-sm"

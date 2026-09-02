@@ -1,11 +1,8 @@
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
 
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_TINT_PRIMARY,
-} from "../../components/podcast/podcastStyles";
-import { colorTokens } from "../../styles/tokens";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 interface PodcastPlaylistCreateFormProps {
   name: string;
   onNameChange: (name: string) => void;
@@ -29,6 +26,8 @@ export function PodcastPlaylistCreateForm({
   inputTestID = "playlist-name-input",
   buttonTestID = "playlist-create-button",
 }: PodcastPlaylistCreateFormProps) {
+  const { STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY } = usePodcastStyles();
+  const { colors } = useMobileTheme();
   const trimmedName = name.trim();
   const handleSubmit = () => {
     if (!trimmedName || isSaving) return;
@@ -48,7 +47,7 @@ export function PodcastPlaylistCreateForm({
         className="rounded-2xl border bg-surface-canvas px-4 py-3 text-text-primary"
         style={STYLE_BORDER_DEFAULT}
         placeholder="Playlist name"
-        placeholderTextColor={colorTokens.text.muted}
+        placeholderTextColor={colors.text.muted}
         returnKeyType="done"
         onSubmitEditing={handleSubmit}
       />

@@ -6,9 +6,6 @@ import { ArrowLeft, Brain } from "lucide-react-native";
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
@@ -26,8 +23,14 @@ import {
   SentenceReviewEmptyState,
   sentenceReviewStyles,
 } from "../components/SentenceReviewParts";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
 
 export default function ReviewScreen() {
+  const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
+  const themedSentenceReviewStyles = useThemedStyles(sentenceReviewStyles);
   const router = useRouter();
   const [isScreenFocused, setIsScreenFocused] = useState(false);
   useFocusEffect(
@@ -263,9 +266,9 @@ export default function ReviewScreen() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator color={colorTokens.text.primary} size="large" />
+        <ActivityIndicator color={colors.text.primary} size="large" />
         <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
           Loading Queue...
         </Text>
@@ -278,7 +281,7 @@ export default function ReviewScreen() {
       <SafeAreaView
         edges={["top", "left", "right"]}
         className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <SentenceReviewEmptyState
           onBack={backToReviewHub}
@@ -295,13 +298,13 @@ export default function ReviewScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
       onTouchStart={recordReviewInteraction}
     >
       {/* Header */}
       <View
         className="flex-row justify-between items-center px-5 py-3 bg-surface-card"
-        style={sentenceReviewStyles.surfaceStrong}
+        style={themedSentenceReviewStyles.surfaceStrong}
       >
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
@@ -311,10 +314,10 @@ export default function ReviewScreen() {
             accessibilityRole="button"
             accessibilityLabel="Back to review hub"
           >
-            <ArrowLeft size={16} color={colorTokens.text.secondary} />
+            <ArrowLeft size={16} color={colors.text.secondary} />
           </TouchableOpacity>
           <View className="flex-row items-center gap-2">
-            <Brain size={14} color={colorTokens.text.primary} />
+            <Brain size={14} color={colors.text.primary} />
             <View>
               <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">
                 Review Queue

@@ -31,11 +31,16 @@ import {
   calculatePcm16Level,
   normalizePcm16Mono,
 } from "../../../services/voice/pcmAudio";
-import { colorTokens, rgbaToken } from "../../../styles";
+import { rgbaToken } from "../../../styles";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const DEFAULT_INSTRUCTION =
   "You are a concise English conversation coach. Respond naturally, then give one brief correction when useful.";
@@ -79,6 +84,8 @@ export default function MobileRealtimeConversationPanel({
   startLabel = "Start session",
   title = "Live Conversation",
 }: MobileRealtimeConversationPanelProps = {}) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [connectionState, setConnectionState] =
     useState<RealtimeConversationConnectionState>("disconnected");
   const [phase, setPhase] = useState<ConversationPhase>("idle");
@@ -480,15 +487,17 @@ export default function MobileRealtimeConversationPanel({
   const responseActive = clientRef.current?.responseId != null;
 
   return (
-    <View style={styles.card} testID="mobile-realtime-conversation-panel">
-      <View style={styles.headingRow}>
-        <AudioLines size={18} color={colorTokens.status.success} />
-        <View style={styles.headingCopy}>
-          <Text style={styles.heading}>{title}</Text>
-          <Text style={styles.caption}>{caption}</Text>
+    <View style={themedStyles.card} testID="mobile-realtime-conversation-panel">
+      <View style={themedStyles.headingRow}>
+        <AudioLines size={18} color={colors.status.success} />
+        <View style={themedStyles.headingCopy}>
+          <Text style={themedStyles.heading}>{title}</Text>
+          <Text style={themedStyles.caption}>{caption}</Text>
         </View>
-        <View style={[styles.badge, connected && styles.badgeReady]}>
-          <Text style={styles.badgeText}>
+        <View
+          style={[themedStyles.badge, connected && themedStyles.badgeReady]}
+        >
+          <Text style={themedStyles.badgeText}>
             {phase === "idle"
               ? "Ready"
               : phase === "responding"
@@ -506,8 +515,8 @@ export default function MobileRealtimeConversationPanel({
 
       {showAudioEngineSelector ? (
         <>
-          <Text style={styles.label}>Audio mode</Text>
-          <View style={styles.engineRow}>
+          <Text style={themedStyles.label}>Audio mode</Text>
+          <View style={themedStyles.engineRow}>
             {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
               const selected = engine.id === audioEngine;
               return (
@@ -522,20 +531,20 @@ export default function MobileRealtimeConversationPanel({
                   key={engine.id}
                   onPress={() => setAudioEngine(engine.id)}
                   style={[
-                    styles.engineChoice,
-                    selected && styles.engineChoiceSelected,
+                    themedStyles.engineChoice,
+                    selected && themedStyles.engineChoiceSelected,
                   ]}
                   testID={`conversation-engine-${engine.id}`}
                 >
                   <Text
                     style={[
-                      styles.engineName,
-                      selected && styles.engineNameSelected,
+                      themedStyles.engineName,
+                      selected && themedStyles.engineNameSelected,
                     ]}
                   >
                     {engine.label}
                   </Text>
-                  <Text style={styles.engineDetail}>{engine.detail}</Text>
+                  <Text style={themedStyles.engineDetail}>{engine.detail}</Text>
                 </Pressable>
               );
             })}
@@ -545,19 +554,19 @@ export default function MobileRealtimeConversationPanel({
 
       {showInstruction ? (
         <>
-          <Text style={styles.label}>Conversation instructions</Text>
+          <Text style={themedStyles.label}>Conversation instructions</Text>
           <TextInput
             accessibilityLabel="Conversation instructions"
             editable={!connected && connectionState !== "connecting"}
             multiline
             onChangeText={setInstruction}
-            style={styles.textInput}
+            style={themedStyles.textInput}
             value={instruction}
           />
         </>
       ) : null}
 
-      <View style={styles.meterRow}>
+      <View style={themedStyles.meterRow}>
         <View
           accessible
           accessibilityRole="progressbar"
@@ -567,34 +576,31 @@ export default function MobileRealtimeConversationPanel({
             max: 100,
             now: Math.round(microphoneLevel * 100),
           }}
-          style={styles.meterTrack}
+          style={themedStyles.meterTrack}
         >
           <View
             style={[
-              styles.meterFill,
+              themedStyles.meterFill,
               { width: `${Math.max(2, microphoneLevel * 100)}%` },
             ]}
           />
         </View>
-        <Text style={styles.metric}>
+        <Text style={themedStyles.metric}>
           Microphone {Math.round(microphoneLevel * 100)}%
           {outputBytes > 0 ? " · response received" : ""}
           {playing ? " · playing" : ""}
         </Text>
       </View>
 
-      <View style={styles.buttonRow}>
+      <View style={themedStyles.buttonRow}>
         {!connected ? (
           <ActionButton
             disabled={disabled || connectionState !== "disconnected"}
             icon={
               connectionState === "connecting" ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.inverse}
-                />
+                <ActivityIndicator size="small" color={colors.text.inverse} />
               ) : (
-                <Mic size={16} color={colorTokens.text.inverse} />
+                <Mic size={16} color={colors.text.inverse} />
               )
             }
             label={startLabel}
@@ -604,7 +610,7 @@ export default function MobileRealtimeConversationPanel({
           />
         ) : (
           <ActionButton
-            icon={<MicOff size={16} color={colorTokens.text.primary} />}
+            icon={<MicOff size={16} color={colors.text.primary} />}
             label="Stop session"
             onPress={() => void stopSession()}
             testID="conversation-stop"
@@ -613,14 +619,14 @@ export default function MobileRealtimeConversationPanel({
         <ActionButton
           destructive
           disabled={disabled || !connected || !responseActive}
-          icon={<Pause size={16} color={colorTokens.status.error} />}
+          icon={<Pause size={16} color={colors.status.error} />}
           label="Interrupt response"
           onPress={interrupt}
           testID="conversation-interrupt"
         />
       </View>
 
-      <Text accessibilityLiveRegion="polite" style={styles.status}>
+      <Text accessibilityLiveRegion="polite" style={themedStyles.status}>
         {status}
       </Text>
       {error ? (
@@ -628,7 +634,7 @@ export default function MobileRealtimeConversationPanel({
           <Text
             accessibilityLiveRegion="assertive"
             accessibilityRole="alert"
-            style={styles.error}
+            style={themedStyles.error}
           >
             {error}
           </Text>
@@ -637,35 +643,37 @@ export default function MobileRealtimeConversationPanel({
               accessibilityLabel="Open settings"
               accessibilityRole="button"
               onPress={() => void openMicrophoneSettings()}
-              style={styles.settingsButton}
+              style={themedStyles.settingsButton}
             >
-              <Text style={styles.settingsButtonText}>Open settings</Text>
+              <Text style={themedStyles.settingsButtonText}>Open settings</Text>
             </Pressable>
           ) : null}
         </>
       ) : null}
 
-      <View style={styles.transcriptArea}>
-        <View style={styles.transcriptHeadingRow}>
-          <Radio size={13} color={colorTokens.text.muted} />
-          <Text style={styles.transcriptHeading}>Live transcripts</Text>
+      <View style={themedStyles.transcriptArea}>
+        <View style={themedStyles.transcriptHeadingRow}>
+          <Radio size={13} color={colors.text.muted} />
+          <Text style={themedStyles.transcriptHeading}>Live transcripts</Text>
         </View>
         {transcripts.length ? (
           transcripts.map((row) => (
             <View
               key={row.id}
               style={[
-                styles.transcriptRow,
-                row.role === "assistant" && styles.assistantTranscript,
+                themedStyles.transcriptRow,
+                row.role === "assistant" && themedStyles.assistantTranscript,
               ]}
             >
-              <Text style={styles.transcriptRole}>{row.role}</Text>
-              <Text style={styles.transcriptText}>{row.text || "…"}</Text>
-              {!row.final ? <Text style={styles.partial}>live</Text> : null}
+              <Text style={themedStyles.transcriptRole}>{row.role}</Text>
+              <Text style={themedStyles.transcriptText}>{row.text || "…"}</Text>
+              {!row.final ? (
+                <Text style={themedStyles.partial}>live</Text>
+              ) : null}
             </View>
           ))
         ) : (
-          <Text style={styles.emptyTranscript}>
+          <Text style={themedStyles.emptyTranscript}>
             Your conversation transcript will appear here.
           </Text>
         )}
@@ -702,6 +710,7 @@ function ActionButton({
   primary?: boolean;
   testID?: string;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -709,19 +718,19 @@ function ActionButton({
       disabled={disabled}
       onPress={onPress}
       style={[
-        styles.button,
-        primary && styles.buttonPrimary,
-        destructive && styles.buttonDestructive,
-        disabled && styles.buttonDisabled,
+        themedStyles.button,
+        primary && themedStyles.buttonPrimary,
+        destructive && themedStyles.buttonDestructive,
+        disabled && themedStyles.buttonDisabled,
       ]}
       testID={testID}
     >
       {icon}
       <Text
         style={[
-          styles.buttonText,
-          primary && styles.buttonTextPrimary,
-          destructive && styles.buttonTextDestructive,
+          themedStyles.buttonText,
+          primary && themedStyles.buttonTextPrimary,
+          destructive && themedStyles.buttonTextDestructive,
         ]}
       >
         {label}
@@ -751,10 +760,10 @@ export function updateTranscripts(
   return current.map((row, index) => (index === existingIndex ? nextRow : row));
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   card: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     marginBottom: 16,
@@ -762,10 +771,10 @@ const styles = StyleSheet.create({
   },
   headingRow: { alignItems: "center", flexDirection: "row", marginBottom: 16 },
   headingCopy: { flex: 1, marginLeft: 10 },
-  heading: { color: colorTokens.text.primary, fontSize: 16, fontWeight: "700" },
-  caption: { color: colorTokens.text.muted, fontSize: 11, marginTop: 2 },
+  heading: { color: colors.text.primary, fontSize: 16, fontWeight: "700" },
+  caption: { color: colors.text.muted, fontSize: 11, marginTop: 2 },
   label: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -774,8 +783,8 @@ const styles = StyleSheet.create({
   },
   engineRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   engineChoice: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     flex: 1,
@@ -783,22 +792,22 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   engineChoiceSelected: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.12),
+    borderColor: colors.status.info,
   },
   engineName: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-  engineNameSelected: { color: colorTokens.status.info },
-  engineDetail: { color: colorTokens.text.muted, fontSize: 9, marginTop: 3 },
+  engineNameSelected: { color: colors.status.info },
+  engineDetail: { color: colors.text.muted, fontSize: 9, marginTop: 3 },
   textInput: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     minHeight: 80,
     padding: 11,
@@ -806,22 +815,22 @@ const styles = StyleSheet.create({
   },
   meterRow: { marginTop: 13 },
   meterTrack: {
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     borderRadius: 999,
     height: 6,
     overflow: "hidden",
   },
   meterFill: {
-    backgroundColor: colorTokens.status.success,
+    backgroundColor: colors.status.success,
     borderRadius: 999,
     height: 6,
   },
-  metric: { color: colorTokens.text.muted, fontSize: 10, marginTop: 6 },
+  metric: { color: colors.text.muted, fontSize: 10, marginTop: 6 },
   buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
   button: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 9,
     borderWidth: 1,
     flexDirection: "row",
@@ -830,31 +839,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   buttonPrimary: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
   },
   buttonDestructive: {
-    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.08),
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.08),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.45),
   },
   buttonDisabled: { opacity: 0.42 },
   buttonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     fontWeight: "700",
   },
-  buttonTextPrimary: { color: colorTokens.text.inverse },
-  buttonTextDestructive: { color: colorTokens.status.error },
+  buttonTextPrimary: { color: colors.text.inverse },
+  buttonTextDestructive: { color: colors.status.error },
   status: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 11,
   },
-  error: { color: colorTokens.status.error, fontSize: 11, marginTop: 7 },
+  error: { color: colors.status.error, fontSize: 11, marginTop: 7 },
   settingsButton: {
     alignSelf: "flex-start",
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     marginTop: 10,
@@ -862,31 +871,31 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   settingsButtonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     fontWeight: "600",
   },
   badge: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   badgeReady: {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.12),
-    borderColor: rgbaToken(colorTokens.status.successRgb, 0.5),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.12),
+    borderColor: rgbaToken(colors.status.successRgb, 0.5),
   },
   badgeText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   transcriptArea: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     gap: 7,
@@ -895,35 +904,35 @@ const styles = StyleSheet.create({
   },
   transcriptHeadingRow: { alignItems: "center", flexDirection: "row", gap: 6 },
   transcriptHeading: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   transcriptRow: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.07),
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.07),
     borderRadius: 8,
     padding: 9,
   },
   assistantTranscript: {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.07),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.07),
   },
   transcriptRole: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   transcriptText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 2,
   },
-  partial: { color: colorTokens.status.info, fontSize: 9, marginTop: 3 },
+  partial: { color: colors.status.info, fontSize: 9, marginTop: 3 },
   emptyTranscript: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 11,
     lineHeight: 16,
   },
-});
+}));

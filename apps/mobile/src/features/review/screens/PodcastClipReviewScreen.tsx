@@ -37,9 +37,13 @@ import {
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { mobileRoutes } from "../../../navigation/routes";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const absoluteAssetUrl = (assetUrl: string) => {
   if (/^https?:\/\//i.test(assetUrl)) return assetUrl;
@@ -50,6 +54,8 @@ const absoluteAssetUrl = (assetUrl: string) => {
 };
 
 export default function PodcastClipReviewScreen() {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const { queue } = useLocalSearchParams<{ queue?: string }>();
   const queueKind = queue === "new" ? "new" : "due";
@@ -176,7 +182,7 @@ export default function PodcastClipReviewScreen() {
           style={nativeWindFallbacks.borderDefault}
           onPress={goBack}
         >
-          <ChevronLeft size={20} color={colorTokens.text.secondary} />
+          <ChevronLeft size={20} color={colors.text.secondary} />
         </TouchableOpacity>
         <View className="ml-3 flex-1">
           <Text className="font-bold text-text-primary">Podcast Review</Text>
@@ -192,12 +198,12 @@ export default function PodcastClipReviewScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={themedStyles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         {data.loading ? (
           <View className="items-center py-20">
-            <ActivityIndicator color={colorTokens.text.primary} />
+            <ActivityIndicator color={colors.text.primary} />
             <Text className="mt-3 text-xs text-text-muted">Loading Clips…</Text>
           </View>
         ) : data.error ? (
@@ -222,7 +228,7 @@ export default function PodcastClipReviewScreen() {
             className="items-center rounded-[28px] border border-border-default bg-surface-card p-8"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Check size={28} color={colorTokens.status.success} />
+            <Check size={28} color={colors.status.success} />
             <Text className="mt-4 text-xl font-bold text-text-primary">
               Review complete
             </Text>
@@ -248,7 +254,7 @@ export default function PodcastClipReviewScreen() {
                 </Text>
               </View>
               <View className="h-10 w-10 items-center justify-center rounded-full bg-surface-raised">
-                <Scissors size={18} color={colorTokens.text.secondary} />
+                <Scissors size={18} color={colors.text.secondary} />
               </View>
             </View>
 
@@ -256,7 +262,7 @@ export default function PodcastClipReviewScreen() {
               <RoundAction
                 label="Replay Clip"
                 onPress={replay}
-                icon={<Repeat2 size={18} color={colorTokens.text.secondary} />}
+                icon={<Repeat2 size={18} color={colors.text.secondary} />}
               />
               <RoundAction
                 label={playing ? "Pause Clip" : "Play Clip"}
@@ -265,9 +271,9 @@ export default function PodcastClipReviewScreen() {
                 onPress={togglePlay}
                 icon={
                   playing ? (
-                    <Pause size={20} color={colorTokens.action.primaryBg} />
+                    <Pause size={20} color={colors.action.primaryBg} />
                   ) : (
-                    <Play size={20} color={colorTokens.text.secondary} />
+                    <Play size={20} color={colors.text.secondary} />
                   )
                 }
               />
@@ -280,8 +286,8 @@ export default function PodcastClipReviewScreen() {
                     size={19}
                     color={
                       playbackRate < 1
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                 }
@@ -304,8 +310,8 @@ export default function PodcastClipReviewScreen() {
                     size={17}
                     color={
                       transcriptVisible
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                 }
@@ -320,8 +326,8 @@ export default function PodcastClipReviewScreen() {
                     size={17}
                     color={
                       contextVisible
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                 }
@@ -359,7 +365,7 @@ export default function PodcastClipReviewScreen() {
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => answer("still_unclear")}
               >
-                <X size={16} color={colorTokens.text.secondary} />
+                <X size={16} color={colors.text.secondary} />
                 <Text className="ml-2 font-bold text-text-secondary">
                   Still unclear
                 </Text>
@@ -370,7 +376,7 @@ export default function PodcastClipReviewScreen() {
                 className="flex-1 flex-row items-center justify-center rounded-full bg-text-primary px-3 py-3"
                 onPress={() => answer("understood")}
               >
-                <Check size={16} color={colorTokens.text.inverse} />
+                <Check size={16} color={colors.text.inverse} />
                 <Text className="ml-2 font-bold text-text-inverse">
                   Understood
                 </Text>
@@ -398,6 +404,8 @@ function RoundAction({
   compact?: boolean;
   onPress: () => void;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -406,8 +414,10 @@ function RoundAction({
       disabled={disabled}
       className={`${compact ? "flex-1" : "h-12 w-12"} items-center justify-center rounded-full border border-border-default bg-surface-raised`}
       style={[
-        selected ? styles.selectedAction : nativeWindFallbacks.borderDefault,
-        disabled ? styles.disabledAction : null,
+        selected
+          ? themedStyles.selectedAction
+          : nativeWindFallbacks.borderDefault,
+        disabled ? themedStyles.disabledAction : null,
       ]}
       onPress={onPress}
     >
@@ -416,11 +426,11 @@ function RoundAction({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   disabledAction: { opacity: 0.45 },
   scrollContent: { padding: 16, paddingBottom: 40 },
   selectedAction: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
   },
-});
+}));

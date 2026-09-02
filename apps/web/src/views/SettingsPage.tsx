@@ -21,7 +21,6 @@ import {
   ChevronLeft,
   ChevronRight,
   BookOpen,
-  Volume2,
   Gauge,
   Cloud,
   Database,
@@ -33,6 +32,7 @@ import {
   User,
   ListChecks,
   Copy,
+  Palette,
 } from "lucide-react";
 import type {
   LocalDictionaryImportCapabilitiesResponse,
@@ -46,9 +46,11 @@ import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
   getServerHostLabel,
+  isThemeId,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
   type CollocationDisplayLevel,
+  type ThemeId,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
 import { getAuthBaseUrl } from "../api/auth";
@@ -245,6 +247,11 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
   );
 };
 
+const THEME_OPTIONS: ThemeId[] = ["light", "dark"];
+
+const getThemeLabel = (value: number | string) =>
+  value === "dark" ? "Dark" : "Light";
+
 const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
   "basic",
   "core",
@@ -258,6 +265,7 @@ const getCollocationDisplayLevelLabel = (value: number | string) => {
 };
 
 interface WebSettings {
+  theme: ThemeId;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
@@ -1834,9 +1842,9 @@ const SettingsPage = () => {
             App & UI
           </div>
           <MobileCategoryRow
-            icon={Volume2}
+            icon={Palette}
             title="Preferences"
-            summary="Pronunciation, speech, and reminders"
+            summary="Theme, pronunciation, speech, and reminders"
             onClick={() => setMobileSettingsGroup("preferences")}
           />
         </div>
@@ -1946,8 +1954,23 @@ const SettingsPage = () => {
             {showSettingsGroup("preferences") ? (
               <SettingsSection
                 title={isDesktopSettingsLayout ? "App & UI" : "Preferences"}
-                icon={Volume2}
+                icon={Palette}
               >
+                <SettingsRow
+                  title="Appearance"
+                  description="Choose the app theme used across Web, Desktop, and Mobile."
+                >
+                  <Select
+                    options={THEME_OPTIONS}
+                    value={settings.theme}
+                    getOptionLabel={getThemeLabel}
+                    onChange={(value) => {
+                      if (isThemeId(value)) {
+                        updateSetting("theme", value);
+                      }
+                    }}
+                  />
+                </SettingsRow>
                 <SettingsRow
                   title="Auto-Pronunciation"
                   description="Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."

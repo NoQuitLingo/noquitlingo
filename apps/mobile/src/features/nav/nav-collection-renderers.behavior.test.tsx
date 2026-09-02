@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 import NavScreen from "./screens/NavScreen";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -774,7 +774,9 @@ describe("mobile nav collection renderers", () => {
     const progressRing = screen.getByTestId(
       "mobile-home-collection-pull-progress-ring-reading",
     );
-    expect(progressRing.props.stroke).toBe(colorTokens.action.primaryBg);
+    expect(progressRing.props.stroke).toBe(
+      colorTokensByTheme.light.action.primaryBg,
+    );
     const affordance = screen.getByTestId(
       "mobile-home-collection-pull-affordance-reading",
     );
@@ -890,15 +892,21 @@ describe("mobile nav collection renderers", () => {
     });
     const ocrButton = screen.getByLabelText("Start OCR for Book One");
     expect(ocrButton.props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.66,
+      ),
+      borderColor: rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.32),
       borderRadius: 999,
       borderWidth: 1,
       height: 34,
       width: 34,
     });
     expect(
-      ocrButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+      ocrButton.findByProps({
+        color: colorTokensByTheme.light.text.inverse,
+        size: 16,
+      }),
     ).toBeTruthy();
     fireEvent.press(ocrButton);
 

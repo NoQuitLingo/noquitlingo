@@ -6,7 +6,9 @@ import type {
   CollocationLoaderDiagnostics,
 } from "@lumoralingo/shared";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type DiagnosticRow = { label: string; value: string };
 
@@ -78,6 +80,7 @@ export function ReadingCollocationDiagnostics({
   request?: ArticleReaderDiagnostics;
   loader: CollocationLoaderDiagnostics;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const [expanded, setExpanded] = useState(false);
   if (!visible) return null;
 
@@ -95,9 +98,9 @@ export function ReadingCollocationDiagnostics({
         accessibilityLabel="Open reading collocation diagnostics"
         testID="reading-collocation-diagnostics-open"
         onPress={() => setExpanded(true)}
-        style={styles.badge}
+        style={themedStyles.badge}
       >
-        <Text style={styles.badgeText}>
+        <Text style={themedStyles.badgeText}>
           🔍 Colloc {bootstrapEnabled ? "ON" : "OFF"}{" "}
           {snapshot?.cache_hit_count || 0}/
           {snapshot?.requested_sentence_count || 0}
@@ -107,32 +110,32 @@ export function ReadingCollocationDiagnostics({
   }
 
   return (
-    <View testID="reading-collocation-diagnostics" style={styles.panel}>
-      <View style={styles.header}>
-        <Text style={styles.title}>🔍 Collocation Bootstrap</Text>
+    <View testID="reading-collocation-diagnostics" style={themedStyles.panel}>
+      <View style={themedStyles.header}>
+        <Text style={themedStyles.title}>🔍 Collocation Bootstrap</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close reading collocation diagnostics"
           onPress={() => setExpanded(false)}
           hitSlop={8}
         >
-          <Text style={styles.close}>×</Text>
+          <Text style={themedStyles.close}>×</Text>
         </Pressable>
       </View>
-      <Text numberOfLines={1} style={styles.source}>
+      <Text numberOfLines={1} style={themedStyles.source}>
         {sourceId}
       </Text>
       {rows.map((row) => (
-        <View key={row.label} style={styles.row}>
-          <Text style={styles.label}>{row.label}</Text>
-          <Text style={styles.value}>{row.value}</Text>
+        <View key={row.label} style={themedStyles.row}>
+          <Text style={themedStyles.label}>{row.label}</Text>
+          <Text style={themedStyles.value}>{row.value}</Text>
         </View>
       ))}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   badge: {
     position: "absolute",
     right: 8,
@@ -142,10 +145,10 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     paddingHorizontal: 9,
     paddingVertical: 6,
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.9),
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.9),
   },
   badgeText: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.96),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.96),
     fontSize: 11,
     fontWeight: "700",
   },
@@ -156,11 +159,11 @@ const styles = StyleSheet.create({
     zIndex: 100,
     width: 248,
     borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.35),
+    borderColor: rgbaToken(colors.overlay.whiteRgb, 0.35),
     borderRadius: 12,
     borderCurve: "continuous",
     padding: 10,
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.96),
   },
   header: {
     flexDirection: "row",
@@ -169,18 +172,18 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   title: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.98),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.98),
     fontSize: 12,
     fontWeight: "800",
   },
   close: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.82),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.82),
     fontSize: 20,
     lineHeight: 20,
   },
   source: {
     marginBottom: 6,
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.82),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.82),
     fontSize: 9,
   },
   row: {
@@ -190,12 +193,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   label: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.68),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.68),
     fontSize: 10,
   },
   value: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.96),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.96),
     fontSize: 10,
     fontWeight: "700",
   },
-});
+}));

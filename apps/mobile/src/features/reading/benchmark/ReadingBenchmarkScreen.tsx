@@ -20,8 +20,6 @@ import type {
   NormalizedArticleNodes,
   ReadingScrollDirection,
 } from "../native/types";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../styles/surfaces";
 import {
   markMobilePerformance,
   measureMobilePerformance,
@@ -55,6 +53,7 @@ import {
   type ReadingBenchmarkRenderMode,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 type ReadingBenchmarkTapEvent = Extract<
   NativeReadingBenchmarkEvent,
@@ -344,6 +343,7 @@ const shouldLogBenchmarkEvent = (
 };
 
 function MetricPill({ label, value }: { label: string; value: string }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="rounded-xl border border-border-default bg-surface-raised px-3 py-2"
@@ -358,6 +358,7 @@ function MetricPill({ label, value }: { label: string; value: string }) {
 }
 
 export default function ReadingBenchmarkScreen() {
+  const { surfaces, nativeWindFallbacks } = useMobileTheme();
   const router = useRouter();
   const [benchmarkRepeatCount, setBenchmarkRepeatCount] = useState(1);
   const [stressMode, setStressMode] = useState<BenchmarkStressMode>("static");
@@ -412,13 +413,23 @@ export default function ReadingBenchmarkScreen() {
   const latestVisibleSentenceRef = useRef<number | null>(null);
   const latestItemRangeRef = useRef<ReadingBenchmarkItemRange>(emptyItemRange);
   const statsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const profileLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollRunFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const restoreProbeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const profileLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const scrollRunFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const restoreProbeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const replayTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
   const backgroundLoadTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const stressSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stressHeartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stressSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const stressHeartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
   const stressEventsRef = useRef<NativeReadingBenchmarkEvent[]>([]);
   const stressActiveRef = useRef(false);
   const lastHeartbeatAtRef = useRef(0);
@@ -433,10 +444,7 @@ export default function ReadingBenchmarkScreen() {
       nodeCount: normalized.nodes.length,
       renderMode,
     });
-    console.info(
-      "[ReadingBenchmark] data",
-      JSON.stringify(dataReport),
-    );
+    console.info("[ReadingBenchmark] data", JSON.stringify(dataReport));
     console.info(
       "[ReadingBenchmark] health",
       JSON.stringify(buildReadingBenchmarkHealthReport({ dataReport })),
@@ -993,7 +1001,10 @@ export default function ReadingBenchmarkScreen() {
       });
 
       if (mode === "scroll-down-loading") {
-        rendererRef.current?.jumpToSentence(0, { animated: false, align: "center" });
+        rendererRef.current?.jumpToSentence(0, {
+          animated: false,
+          align: "center",
+        });
         const timer = setTimeout(() => {
           rendererRef.current?.jumpToSentence(
             Math.max(0, Math.floor(sentences.length * 0.82)),
@@ -1027,9 +1038,10 @@ export default function ReadingBenchmarkScreen() {
       batches.forEach((batch, index) => {
         const delayMs = stressBatchDelayMs * (index + 1);
         const timer = setTimeout(() => {
-          backgroundLoadTimerRefs.current = backgroundLoadTimerRefs.current.filter(
-            (currentTimer) => currentTimer !== timer,
-          );
+          backgroundLoadTimerRefs.current =
+            backgroundLoadTimerRefs.current.filter(
+              (currentTimer) => currentTimer !== timer,
+            );
           const report = asyncCollocationStore.publishBatch(batch, {
             batchId: index + 1,
             delayMs,
@@ -1154,7 +1166,7 @@ export default function ReadingBenchmarkScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <View
         className="border-b border-border-default bg-surface-card px-4 pb-3 pt-3"
@@ -1195,7 +1207,10 @@ export default function ReadingBenchmarkScreen() {
           contentContainerStyle={{ gap: 8, paddingRight: 12 }}
         >
           <MetricPill label="corpus" value={data.corpusVariant} />
-          <MetricPill label="sentences" value={String(data.allSentences.length)} />
+          <MetricPill
+            label="sentences"
+            value={String(data.allSentences.length)}
+          />
           <MetricPill label="nodes" value={String(normalized.nodes.length)} />
           <MetricPill label="lookups" value={String(data.lookupItems.length)} />
           <MetricPill
@@ -1370,7 +1385,7 @@ export default function ReadingBenchmarkScreen() {
         </View>
       </View>
 
-      <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
         {stressMode === "real-resume" ? (
           <ReadingBenchmarkResumeHarness
             captureId={captureId}

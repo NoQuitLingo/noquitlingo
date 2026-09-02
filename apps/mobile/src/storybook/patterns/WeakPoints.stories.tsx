@@ -6,8 +6,8 @@ import {
   getWeakPointItemKey,
   type WeakPointItem,
 } from "../../features/weak-points/WeakPointsCards";
-import { surfaceStyles } from "../../styles/surfaces";
 import { spacingTokens } from "../../styles/tokens";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Patterns/Mobile/Weak Points",
@@ -100,30 +100,58 @@ const highEncounterItem: WeakPointItem = {
   ],
 };
 
-const expandedContextKeys = new Set([`${getWeakPointItemKey(expandedItem)}:ctx:0`]);
+const expandedContextKeys = new Set([
+  `${getWeakPointItemKey(expandedItem)}:ctx:0`,
+]);
+
+function StoryFrame({ children }: { children: React.ReactNode }) {
+  const { surfaces } = useMobileTheme();
+  return (
+    <View style={surfaces.page} className="p-4">
+      {children}
+    </View>
+  );
+}
+
+function StoryScroll({ children }: { children: React.ReactNode }) {
+  const { surfaces } = useMobileTheme();
+  return (
+    <ScrollView
+      style={surfaces.page}
+      contentContainerStyle={{ padding: spacingTokens.lg }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
 
 export const WordItem = {
   render: () => (
-    <View style={surfaceStyles.page} className="p-4">
-      <WeakPointItemCard item={wordItem} expanded={false} onToggleExpanded={noop} />
-    </View>
+    <StoryFrame>
+      <WeakPointItemCard
+        item={wordItem}
+        expanded={false}
+        onToggleExpanded={noop}
+      />
+    </StoryFrame>
   ),
 };
 
 export const PhraseItem = {
   render: () => (
-    <View style={surfaceStyles.page} className="p-4">
-      <WeakPointItemCard item={phraseItem} expanded={false} onToggleExpanded={noop} />
-    </View>
+    <StoryFrame>
+      <WeakPointItemCard
+        item={phraseItem}
+        expanded={false}
+        onToggleExpanded={noop}
+      />
+    </StoryFrame>
   ),
 };
 
 export const ExpandedContexts = {
   render: () => (
-    <ScrollView
-      style={surfaceStyles.page}
-      contentContainerStyle={{ padding: spacingTokens.lg }}
-    >
+    <StoryScroll>
       <WeakPointItemCard
         item={expandedItem}
         expanded
@@ -131,27 +159,27 @@ export const ExpandedContexts = {
         onToggleExpanded={noop}
         onToggleContextExpanded={noop}
       />
-    </ScrollView>
+    </StoryScroll>
   ),
 };
 
 export const ManyEncounters = {
   render: () => (
-    <View style={surfaceStyles.page} className="p-4">
+    <StoryFrame>
       <WeakPointItemCard
         item={highEncounterItem}
         expanded
         onToggleExpanded={noop}
         onToggleContextExpanded={noop}
       />
-    </View>
+    </StoryFrame>
   ),
 };
 
 export const EmptyState = {
   render: () => (
-    <View style={surfaceStyles.page} className="p-4">
+    <StoryFrame>
       <WeakPointsEmptyState />
-    </View>
+    </StoryFrame>
   ),
 };

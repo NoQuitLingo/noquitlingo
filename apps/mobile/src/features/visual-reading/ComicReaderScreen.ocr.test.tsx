@@ -10,7 +10,11 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import { colorTokens, rgbaToken, shadowTokens } from "../../styles/tokens";
+import {
+  colorTokensByTheme,
+  rgbaToken,
+  shadowTokensByTheme,
+} from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
@@ -355,10 +359,18 @@ describe("ComicReaderScreen OCR", () => {
       screen.getByTestId("visual-page-loading-card").props.style,
     ) as Record<string, unknown>;
 
-    expect(rootStyle.backgroundColor).toBe(colorTokens.surface.mediaCanvas);
-    expect(canvasStyle.backgroundColor).toBe(colorTokens.surface.mediaCanvas);
-    expect(backdropStyle.backgroundColor).toBe(colorTokens.surface.mediaCanvas);
-    expect(loadingCardStyle).toMatchObject(shadowTokens.mediaOverlay);
+    expect(rootStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(canvasStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(backdropStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(loadingCardStyle).toMatchObject(
+      shadowTokensByTheme.light.mediaOverlay,
+    );
 
     await act(async () => {
       screen.getByTestId("visual-page-image").props.onLoad({
@@ -616,7 +628,7 @@ describe("ComicReaderScreen OCR", () => {
         screen.getByText("Hello").props.style,
       ) as Record<string, unknown> | undefined;
       expect(tokenStyle?.borderBottomColor).toBe(
-        colorTokens.learning.wordHighlightBorder,
+        colorTokensByTheme.light.learning.wordHighlightBorder,
       );
       expect(tokenStyle?.borderBottomWidth).toBe(1.5);
       expect(tokenStyle?.textDecorationLine).not.toBe("underline");
@@ -759,7 +771,7 @@ describe("ComicReaderScreen OCR", () => {
 
     expect(controlsSurface.backgroundColor).toBeUndefined();
     expect(progressPill.backgroundColor).toBe(
-      rgbaToken(colorTokens.surface.cardRgb, 0.94),
+      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
     );
   });
 

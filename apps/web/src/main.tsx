@@ -14,11 +14,15 @@ import {
 } from "./api/auth";
 import { installCurrentActivityProbeForE2E } from "./test/installCurrentActivityProbe";
 import { initializeDesktopActivityPublisher } from "./currentActivity/desktopActivityPublisher";
+import { initializeWebThemeFromStorage } from "./theme";
 
 // Initialize logging bridge for development
 if (import.meta.env.DEV) {
   initLogBridge();
 }
+
+// Apply the persisted theme before React paints. Desktop uses the same renderer.
+initializeWebThemeFromStorage();
 
 // Initialize content renderers
 initializeRenderers();

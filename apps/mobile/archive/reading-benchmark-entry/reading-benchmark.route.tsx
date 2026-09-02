@@ -1,19 +1,20 @@
 import React, { Suspense } from "react";
 import { ActivityIndicator, View } from "react-native";
 
-import { surfaceStyles } from "../../src/styles/surfaces";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 const ReadingBenchmarkScreen = React.lazy(
   () => import("../../src/features/reading/benchmark/ReadingBenchmarkScreen"),
 );
 
 export default function ArchivedReadingBenchmarkRoute() {
+  const { surfaces } = useMobileTheme();
   return (
     <Suspense
       fallback={
         <View
           className="flex-1 items-center justify-center bg-surface-canvas"
-          style={surfaceStyles.page}
+          style={surfaces.page}
         >
           <ActivityIndicator />
         </View>

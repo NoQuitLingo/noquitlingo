@@ -60,21 +60,22 @@ import {
   type VocabularyUsageGroup,
 } from "./dictionaryContextItems";
 import type { MobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
-import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 type ActiveTab = string;
 
 const SECONDARY_LOOKUP_DELAY_MS = 450;
 const SOURCE_TAB_SCROLL_STEP = 120;
 
-const dictionaryExplanationStyles = StyleSheet.create({
+const dictionaryExplanationStyles = createThemedStyles(({ colors }) => ({
   section: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
   },
-});
+}));
 
 const dictionaryHeaderStyles = StyleSheet.create({
   titleContainer: {
@@ -86,14 +87,14 @@ const dictionaryHeaderStyles = StyleSheet.create({
   },
 });
 
-const vocabularyContextStyles = StyleSheet.create({
+const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
   sentence: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "Merriweather",
     fontSize: 14,
     lineHeight: 24,
   },
-});
+}));
 
 const dictionaryTabStyles = StyleSheet.create({
   tabRow: {
@@ -213,6 +214,10 @@ function VocabularyContextCard({
   selectedWord: string | null;
   contextCount?: number;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedVocabularyContextStyles = useThemedStyles(
+    vocabularyContextStyles,
+  );
   const SourceIcon = getSourceIcon(item.source_type || "");
   const { primaryTitle, secondaryTitle } = getVocabularySourceDisplay(item);
 
@@ -224,14 +229,14 @@ function VocabularyContextCard({
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1 mr-3">
           <View className="rounded bg-surface-card p-1 mr-2">
-            <SourceIcon size={12} color={colorTokens.text.muted} />
+            <SourceIcon size={12} color={colors.text.muted} />
           </View>
           <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
             {(item.source_type || "source").replace(/_/g, " ")}
           </Text>
         </View>
         <View className="flex-row items-center">
-          <Calendar size={11} color={colorTokens.text.muted} />
+          <Calendar size={11} color={colors.text.muted} />
           <Text className="text-[10px] text-text-muted font-mono ml-1">
             {formatContextDate(item.created_at)}
           </Text>
@@ -258,7 +263,7 @@ function VocabularyContextCard({
         ) : null}
       </View>
 
-      <SimpleMarkdown compact style={vocabularyContextStyles.sentence}>
+      <SimpleMarkdown compact style={themedVocabularyContextStyles.sentence}>
         {emphasizeVocabularyTermInMarkdown(item.context_sentence, selectedWord)}
       </SimpleMarkdown>
     </View>
@@ -280,6 +285,7 @@ function VocabularyContextSection({
   isHistoryLoading: boolean;
   isUsagesLoading: boolean;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   const isUsages = activeTab === "USAGES";
   const isLoading = isUsages ? isUsagesLoading : isHistoryLoading;
   const contextCount = isUsages
@@ -306,7 +312,7 @@ function VocabularyContextSection({
           className="rounded-xl border border-border bg-surface-raised p-4 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ActivityIndicator size="small" color={colorTokens.text.muted} />
+          <ActivityIndicator size="small" color={colors.text.muted} />
           <Text className="text-text-muted text-xs ml-2 font-mono">
             {isUsages ? "Loading other usages..." : "Loading lookup history..."}
           </Text>
@@ -376,6 +382,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   onPlayAudio: (text: string) => void;
   onPronunciationRequested?: () => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
@@ -416,9 +423,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
           >
             <Volume2
               size={18}
-              color={
-                isPlaying ? colorTokens.text.primary : colorTokens.text.muted
-              }
+              color={isPlaying ? colors.text.primary : colors.text.muted}
             />
           </TouchableOpacity>
         )}
@@ -433,7 +438,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
           dictionaryHeaderStyles.fixedAction,
         ]}
       >
-        <X size={20} color={colorTokens.text.muted} />
+        <X size={20} color={colors.text.muted} />
       </TouchableOpacity>
     </View>
   );
@@ -467,6 +472,10 @@ export const DictionaryExplanationSection = memo(
     onScrollToTop: () => void;
     revealKey?: string;
   }) {
+    const { colors, nativeWindFallbacks } = useMobileTheme();
+    const themedDictionaryExplanationStyles = useThemedStyles(
+      dictionaryExplanationStyles,
+    );
     const streamedExplanation = useExplanationText(
       explanationStore,
       contextExplanation || "",
@@ -482,7 +491,7 @@ export const DictionaryExplanationSection = memo(
       <View
         testID="dictionary-explanation-section"
         className="m-4 rounded-xl border p-4"
-        style={dictionaryExplanationStyles.section}
+        style={themedDictionaryExplanationStyles.section}
       >
         {displayedExplanation ? (
           <StreamingSimpleMarkdown
@@ -492,7 +501,7 @@ export const DictionaryExplanationSection = memo(
               revealKey || `${selectedWord || "lookup"}:${explainStyle}`
             }
             style={{
-              color: colorTokens.text.primary,
+              color: colors.text.primary,
               lineHeight: 22,
               fontSize: 16,
             }}
@@ -511,7 +520,7 @@ export const DictionaryExplanationSection = memo(
             style={nativeWindFallbacks.primaryTopBorder20}
           >
             <View className="flex-row items-center gap-2 mb-2">
-              <ImageIcon size={12} color={colorTokens.status.warning} />
+              <ImageIcon size={12} color={colors.status.warning} />
               <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
                 AI Visualization
               </Text>
@@ -523,7 +532,7 @@ export const DictionaryExplanationSection = memo(
               >
                 <Loader2
                   size={20}
-                  color={colorTokens.status.warning}
+                  color={colors.status.warning}
                   className="animate-spin"
                 />
                 <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
@@ -546,7 +555,7 @@ export const DictionaryExplanationSection = memo(
                 className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <ImageIcon size={12} color={colorTokens.status.warning} />
+                <ImageIcon size={12} color={colors.status.warning} />
                 <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
                   Generate Visualization
                 </Text>
@@ -569,7 +578,7 @@ export const DictionaryExplanationSection = memo(
                 className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.primarySoft}
               >
-                <BookOpen size={12} color={colorTokens.action.primaryBg} />
+                <BookOpen size={12} color={colors.action.primaryBg} />
                 <Text className="text-action-primary-bg text-xs font-mono uppercase">
                   Simpler
                 </Text>
@@ -584,7 +593,7 @@ export const DictionaryExplanationSection = memo(
                 className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Languages size={12} color={colorTokens.status.warning} />
+                <Languages size={12} color={colors.status.warning} />
                 <Text className="text-status-warning-fg text-xs font-mono uppercase">
                   Deep Dive (CN)
                 </Text>
@@ -602,6 +611,7 @@ const DictionaryLoadingState = memo(function DictionaryLoadingState({
 }: {
   isVisible: boolean;
 }) {
+  const { colors } = useMobileTheme();
   if (!isVisible) return null;
 
   return (
@@ -612,7 +622,7 @@ const DictionaryLoadingState = memo(function DictionaryLoadingState({
       accessibilityRole="progressbar"
       className="flex-row items-center justify-center py-8 space-x-2"
     >
-      <ActivityIndicator size="large" color={colorTokens.text.primary} />
+      <ActivityIndicator size="large" color={colors.text.primary} />
       <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
         Looking up definition…
       </Text>
@@ -635,6 +645,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   historyCount: number;
   onTabChange: (tab: ActiveTab) => void;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const sourceTabsRef = useRef<ScrollView>(null);
   const loopedDictionaryTabs = useMemo(
     () => getLoopedDictionaryTabs(dictionaryTabs),
@@ -815,6 +826,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   isInspecting: boolean;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
 }) {
+  const { colors } = useMobileTheme();
   const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
   const dictionaryUnavailable = Boolean(
     dictionaryState && dictionaryState !== "ready",
@@ -865,7 +877,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
           <View className="mx-4 mt-4 items-center py-8">
-            <BookOpen size={32} color={colorTokens.text.muted} />
+            <BookOpen size={32} color={colors.text.muted} />
             <Text className="mt-4 text-lg font-serif text-text-secondary">
               {DICTIONARY_UNAVAILABLE_TITLE}
             </Text>
@@ -918,6 +930,7 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
   onAddToReview?: (word: string) => void;
   bottomInset?: number;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="flex-row gap-2 p-4 border-t border-border bg-surface-raised"
@@ -941,7 +954,7 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
         className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
         style={!onAddToReview ? { opacity: 0.4 } : undefined}
       >
-        <Bookmark size={16} color={colorTokens.text.inverse} />
+        <Bookmark size={16} color={colors.text.inverse} />
         <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
           Add to Review
         </Text>
@@ -977,6 +990,7 @@ export function DictionaryModal({
   contextualLookupSessionKey = null,
   conversation,
 }: DictionaryModalProps) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -1304,7 +1318,7 @@ export function DictionaryModal({
           onPress={onClose}
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7) },
+            { backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.7) },
           ]}
         />
         <View

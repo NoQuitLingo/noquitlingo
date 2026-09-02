@@ -6,7 +6,7 @@ import {
   PodcastEpisodeRow,
   PodcastSubscriptionAction,
 } from "./PodcastDetailView";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -124,8 +124,11 @@ describe("PodcastDetailView compact episode row", () => {
 
     expect(row.props.accessibilityState.selected).toBe(true);
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-      borderBottomColor: colorTokens.border.subtle,
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.1,
+      ),
+      borderBottomColor: colorTokensByTheme.light.border.subtle,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
       marginHorizontal: 16,

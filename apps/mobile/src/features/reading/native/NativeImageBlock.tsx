@@ -1,8 +1,9 @@
 import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { NativeImageNode } from "./types";
-import { colorTokens } from "../../../styles/tokens";
 
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 const DEFAULT_IMAGE_ASPECT_RATIO = 1.6;
 
 type ImageDimensions = {
@@ -51,6 +52,7 @@ export function NativeImageBlock({
   presentation = "prose",
   onPressImage,
 }: NativeImageBlockProps) {
+  const themedStyles = useThemedStyles(styles);
   const metadataDimensions = React.useMemo(
     () => toValidDimensions(node.imageWidth, node.imageHeight),
     [node.imageHeight, node.imageWidth],
@@ -95,7 +97,7 @@ export function NativeImageBlock({
     presentation === "prose" && dimensions !== null;
 
   return (
-    <View style={styles.container}>
+    <View style={themedStyles.container}>
       <Pressable
         testID={`image-${node.blockIndex}`}
         onPress={
@@ -104,24 +106,26 @@ export function NativeImageBlock({
             : undefined
         }
         style={[
-          preserveIntrinsicWidth ? styles.proseFrame : styles.fullWidthFrame,
+          preserveIntrinsicWidth
+            ? themedStyles.proseFrame
+            : themedStyles.fullWidthFrame,
           preserveIntrinsicWidth ? { width: dimensions.width } : null,
         ]}
       >
         <Image
           source={{ uri: imageUrl }}
           accessibilityLabel={node.alt}
-          style={[styles.image, { aspectRatio }]}
+          style={[themedStyles.image, { aspectRatio }]}
         />
         {node.caption ? (
-          <Text style={styles.caption}>{node.caption}</Text>
+          <Text style={themedStyles.caption}>{node.caption}</Text>
         ) : null}
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 20,
     paddingVertical: 14,
@@ -135,21 +139,21 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.raised,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.raised,
   },
   image: {
     width: "100%",
-    backgroundColor: colorTokens.border.subtle,
+    backgroundColor: colors.border.subtle,
   },
   caption: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 12,
     lineHeight: 18,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontStyle: "italic",
   },
-});
+}));
 
 export type { NativeImageBlockProps };

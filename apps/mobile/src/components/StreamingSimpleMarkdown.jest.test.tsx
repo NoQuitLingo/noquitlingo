@@ -8,7 +8,7 @@ import {
   STREAMING_TAIL_SETTLE_STEPS,
 } from "@lumoralingo/shared";
 
-import { colorTokens } from "../styles/tokens";
+import { colorTokensByTheme } from "../styles/tokens";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 
 const getTailColor = (index = -1) => {
@@ -131,7 +131,7 @@ describe("StreamingSimpleMarkdown", () => {
     expect(firstTail.type).toBe("Text");
     expect(screen.queryByTestId("streaming-word-reveal")).toBeNull();
     expect(getColorChannels(getTailColor())).toEqual(
-      getColorChannels(colorTokens.text.primary),
+      getColorChannels(colorTokensByTheme.light.text.primary),
     );
     expect(getTailAlpha()).toBeCloseTo(STREAMING_FADE_INITIAL_OPACITY);
     expect(
@@ -237,14 +237,14 @@ describe("StreamingSimpleMarkdown", () => {
       <StreamingSimpleMarkdown
         isStreaming
         revealKey="answer-secondary-color"
-        style={{ color: colorTokens.text.secondary }}
+        style={{ color: colorTokensByTheme.light.text.secondary }}
       >
         {"Secondary answer "}
       </StreamingSimpleMarkdown>,
     );
 
     expect(getColorChannels(getTailColor())).toEqual(
-      getColorChannels(colorTokens.text.secondary),
+      getColorChannels(colorTokensByTheme.light.text.secondary),
     );
     expect(getTailAlpha()).toBeCloseTo(STREAMING_FADE_INITIAL_OPACITY);
   });

@@ -42,7 +42,6 @@ import {
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
-  CHART_COLORS,
   DailyTrendChart,
   LearningActivityHeatmap,
   PodcastRanking,
@@ -52,9 +51,12 @@ import {
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
 import { useLargestMeasuredHeight } from "../../src/features/performance/useLargestMeasuredHeight";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
+import { rgbaToken } from "../../src/styles/tokens";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../src/theme/mobileThemeContext";
+import { createThemedStyles } from "../../src/theme/mobileTheme";
 
 interface StudyTimeDetailData {
   daily: DailyStudyEntry[];
@@ -66,32 +68,32 @@ interface GranularStudyTimeDetail {
   data: StudyTimeDetailData;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   surfaceStrong: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
   },
   controlSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    ...shadowTokens.soft,
+    borderColor: colors.border.subtle,
+    ...shadows.soft,
   },
   trendLoadingContainer: {
     minHeight: 244,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 12,
-    backgroundColor: rgbaToken(colorTokens.surface.subtleRgb, 0.5),
+    backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.5),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
   },
   kpiCard: {
     flexBasis: "48%",
     flexGrow: 1,
   },
-});
+}));
 
 const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
   const headers = [
@@ -123,6 +125,8 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
 };
 
 export default function StatsScreen() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
@@ -220,7 +224,7 @@ export default function StatsScreen() {
       <SafeAreaView
         edges={["top", "left", "right"]}
         className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <StatsLoadingSkeleton />
       </SafeAreaView>
@@ -284,7 +288,7 @@ export default function StatsScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <ScrollView
         className="flex-1 px-4 pt-4"
@@ -294,7 +298,7 @@ export default function StatsScreen() {
           <View className="flex-row items-center justify-between">
             <View
               className="flex-row rounded-xl bg-surface-raised p-1"
-              style={styles.controlSurface}
+              style={themedStyles.controlSurface}
             >
               {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                 <TouchableOpacity
@@ -321,7 +325,7 @@ export default function StatsScreen() {
                 ]);
               }}
             >
-              <RefreshCw size={15} color={colorTokens.text.muted} />
+              <RefreshCw size={15} color={colors.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -387,11 +391,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <Clock
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-70"
             />
             <View className="min-w-0 flex-1">
@@ -413,11 +417,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <BookOpen
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -439,11 +443,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <FileText
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -465,11 +469,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <Target
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -500,7 +504,7 @@ export default function StatsScreen() {
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel="Export Learning Trends"
             >
-              <Download size={14} color={colorTokens.text.muted} />
+              <Download size={14} color={colors.text.muted} />
             </TouchableOpacity>
           }
         >
@@ -508,13 +512,16 @@ export default function StatsScreen() {
             <View
               testID="stats-learning-trends-loading"
               style={[
-                styles.trendLoadingContainer,
+                themedStyles.trendLoadingContainer,
                 trendContentHeight === null
                   ? null
                   : { minHeight: trendContentHeight },
               ]}
             >
-              <ActivityIndicator size="small" color={CHART_COLORS.reading} />
+              <ActivityIndicator
+                size="small"
+                color={colors.data.studyTimeReading}
+              />
               <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
                 Loading Trends
               </Text>

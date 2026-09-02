@@ -24,7 +24,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import type { ReadingLookupItem } from "../lookupItems";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 const DRAG_CLOSE_THRESHOLD = 96;
 const LIST_BOTTOM_PADDING = 28;
@@ -54,6 +55,7 @@ export function ReadingLookupSheet({
   onJumpToSentence,
   onDeleteItem,
 }: ReadingLookupSheetProps) {
+  const { colors } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const sheetMaxHeight = useMemo(
     () => Math.round(Dimensions.get("window").height * 0.72),
@@ -161,7 +163,7 @@ export function ReadingLookupSheet({
               bottom: 0,
               left: 0,
               backgroundColor: backdropVisible
-                ? rgbaToken(colorTokens.overlay.scrimRgb, 0.28)
+                ? rgbaToken(colors.overlay.scrimRgb, 0.28)
                 : "transparent",
             }}
           />
@@ -173,8 +175,8 @@ export function ReadingLookupSheet({
                 overflow: "hidden",
                 borderTopLeftRadius: 28,
                 borderTopRightRadius: 28,
-                backgroundColor: colorTokens.surface.raised,
-                shadowColor: colorTokens.overlay.scrim,
+                backgroundColor: colors.surface.raised,
+                shadowColor: colors.overlay.scrim,
                 shadowOpacity: 0.12,
                 shadowRadius: 18,
                 shadowOffset: { width: 0, height: -4 },
@@ -200,7 +202,7 @@ export function ReadingLookupSheet({
                     width: 42,
                     height: 4,
                     borderRadius: 999,
-                    backgroundColor: colorTokens.action.secondaryBg,
+                    backgroundColor: colors.action.secondaryBg,
                   }}
                 />
               </View>
@@ -219,7 +221,7 @@ export function ReadingLookupSheet({
                   <Text
                     accessibilityRole="header"
                     style={{
-                      color: colorTokens.text.primary,
+                      color: colors.text.primary,
                       fontSize: 22,
                       lineHeight: 28,
                       fontWeight: "700",
@@ -230,7 +232,7 @@ export function ReadingLookupSheet({
                   <Text
                     style={{
                       marginTop: 6,
-                      color: colorTokens.text.muted,
+                      color: colors.text.muted,
                       fontSize: 12,
                       lineHeight: 18,
                     }}
@@ -245,7 +247,7 @@ export function ReadingLookupSheet({
                   hitSlop={10}
                   style={{ padding: 4 }}
                 >
-                  <X size={20} color={colorTokens.text.muted} />
+                  <X size={20} color={colors.text.muted} />
                 </Pressable>
               </View>
 
@@ -263,8 +265,8 @@ export function ReadingLookupSheet({
                       alignItems: "flex-start",
                       borderRadius: 18,
                       borderWidth: 1,
-                      borderColor: colorTokens.border.default,
-                      backgroundColor: colorTokens.surface.card,
+                      borderColor: colors.border.default,
+                      backgroundColor: colors.surface.card,
                       paddingHorizontal: 14,
                       paddingVertical: 12,
                     }}
@@ -287,7 +289,7 @@ export function ReadingLookupSheet({
                       >
                         <Text
                           style={{
-                            color: colorTokens.text.primary,
+                            color: colors.text.primary,
                             fontSize: 14,
                             fontWeight: "700",
                           }}
@@ -297,7 +299,7 @@ export function ReadingLookupSheet({
                         {item.count > 1 ? (
                           <Text
                             style={{
-                              color: colorTokens.text.muted,
+                              color: colors.text.muted,
                               fontSize: 11,
                               lineHeight: 16,
                               fontWeight: "700",
@@ -310,7 +312,7 @@ export function ReadingLookupSheet({
                       <Text
                         style={{
                           marginTop: 8,
-                          color: colorTokens.text.secondary,
+                          color: colors.text.secondary,
                           fontSize: 12,
                           lineHeight: 18,
                         }}
@@ -332,7 +334,7 @@ export function ReadingLookupSheet({
                         paddingVertical: 4,
                       }}
                     >
-                      <X size={16} color={colorTokens.text.muted} />
+                      <X size={16} color={colors.text.muted} />
                     </Pressable>
                   </View>
                 ))}
@@ -345,7 +347,7 @@ export function ReadingLookupSheet({
                     accessibilityRole="progressbar"
                     style={{ alignItems: "center", paddingVertical: 24 }}
                   >
-                    <ActivityIndicator color={colorTokens.action.primaryBg} />
+                    <ActivityIndicator color={colors.action.primaryBg} />
                   </View>
                 ) : null}
 
@@ -355,15 +357,15 @@ export function ReadingLookupSheet({
                     style={{
                       borderRadius: 18,
                       borderWidth: 1,
-                      borderColor: colorTokens.border.default,
-                      backgroundColor: colorTokens.surface.card,
+                      borderColor: colors.border.default,
+                      backgroundColor: colors.surface.card,
                       paddingHorizontal: 16,
                       paddingVertical: 18,
                     }}
                   >
                     <Text
                       style={{
-                        color: colorTokens.text.secondary,
+                        color: colors.text.secondary,
                         fontSize: 14,
                         lineHeight: 20,
                         textAlign: "center",
@@ -383,14 +385,14 @@ export function ReadingLookupSheet({
                           marginTop: 12,
                           borderRadius: 14,
                           borderWidth: 1,
-                          borderColor: colorTokens.border.default,
+                          borderColor: colors.border.default,
                           paddingHorizontal: 16,
                           paddingVertical: 10,
                         }}
                       >
                         <Text
                           style={{
-                            color: colorTokens.text.secondary,
+                            color: colors.text.secondary,
                             fontSize: 12,
                             fontWeight: "700",
                           }}
@@ -412,7 +414,7 @@ export function ReadingLookupSheet({
                       alignItems: "center",
                       borderRadius: 16,
                       borderWidth: 1,
-                      borderColor: colorTokens.border.default,
+                      borderColor: colors.border.default,
                       paddingHorizontal: 16,
                       paddingVertical: 12,
                       opacity: isLoading ? 0.6 : 1,
@@ -421,12 +423,12 @@ export function ReadingLookupSheet({
                     {isLoading ? (
                       <ActivityIndicator
                         size="small"
-                        color={colorTokens.action.primaryBg}
+                        color={colors.action.primaryBg}
                       />
                     ) : (
                       <Text
                         style={{
-                          color: colorTokens.text.secondary,
+                          color: colors.text.secondary,
                           fontSize: 12,
                           fontWeight: "700",
                         }}
