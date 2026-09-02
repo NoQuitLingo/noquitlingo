@@ -634,7 +634,9 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "status_code": exc.status_code,
                 },
             )
-            response_message = "The service could not complete the request."
+            response_message = (
+                "The service could not complete this request. Try again later."
+            )
             response_detail = None
         else:
             log_event(
@@ -740,7 +742,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             headers={"X-Request-ID": request_id},
             content=ErrorResponse(
                 error="InternalError",
-                message="An internal error occurred. Please check server logs.",
+                message="The service could not complete this request. Try again later.",
                 detail={"request_id": request_id}
                 if not _is_debug_enabled()
                 else str(exc),

@@ -35,20 +35,9 @@ export const sentenceStudyApi = {
 
   // Get study progress
   async getProgress(sourceId: string) {
-    console.log("[sentenceStudyApi.getProgress] Requesting:", sourceId);
-    try {
-      const data = await apiGet(
-        `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
-      );
-      console.log(
-        "[sentenceStudyApi.getProgress] Response preview:",
-        JSON.stringify(data).substring(0, 200),
-      );
-      return data;
-    } catch (error) {
-      console.log("[sentenceStudyApi.getProgress] Error:", error);
-      throw error;
-    }
+    return apiGet(
+      `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
+    );
   },
 
   // Record learning result

@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import { apiGet, apiPost } from "@lumoralingo/api";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 export interface VoicePracticeState {
   sessionId: string;
@@ -7,6 +8,7 @@ export interface VoicePracticeState {
   isTextVisible: boolean;
   step: "original" | "explain_en" | "explain_cn" | "simplified";
   isLoading: boolean;
+  errorMessage: string | null;
   scaffoldUsed: boolean;
   // Scaffolds
   sourceWord: string;
@@ -38,6 +40,7 @@ export function useVoicePracticeSession(
     isTextVisible: false,
     step: "original",
     isLoading: false,
+    errorMessage: null,
     scaffoldUsed: false,
     sourceWord: "",
     definition: "",
@@ -63,6 +66,7 @@ export function useVoicePracticeSession(
         setState((prev) => ({
           ...prev,
           currentText: data.text,
+          errorMessage: null,
           sourceWord: data.source_word || "",
           definition: data.definition || "",
           translation: data.translation || "",
@@ -80,8 +84,14 @@ export function useVoicePracticeSession(
         if (data.source_word && data.definition) {
           fetchContext(data.source_word, data.definition, data.text);
         }
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "voice_practice.content.load",
+        });
+        setState((prev) => ({
+          ...prev,
+          errorMessage: "We couldn't load another practice example. Try again.",
+        }));
       }
     },
     [playAudio],
@@ -95,13 +105,16 @@ export function useVoicePracticeSession(
         target_sentence: sentence,
       });
       setState((prev) => ({ ...prev, contextScenario: data.scenario }));
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      reportSharedActionFailure(error, {
+        operation: "voice_practice.context.load",
+        severity: "warning",
+      });
     }
   };
 
   const interact = async (intention: "huh" | "got_it" | "continue") => {
-    setState((prev) => ({ ...prev, isLoading: true }));
+    setState((prev) => ({ ...prev, isLoading: true, errorMessage: null }));
     try {
       const body: any = {
         session_id: state.sessionId,
@@ -152,14 +165,20 @@ export function useVoicePracticeSession(
         stepHistory.current = [];
         fetchNextContent();
       }
-    } catch (e) {
-      console.error(e);
-      setState((prev) => ({ ...prev, isLoading: false }));
+    } catch (error) {
+      reportSharedActionFailure(error, {
+        operation: "voice_practice.interaction.run",
+      });
+      setState((prev) => ({
+        ...prev,
+        isLoading: false,
+        errorMessage: "We couldn't continue this practice session. Try again.",
+      }));
     }
   };
 
   const start = async () => {
-    setState((prev) => ({ ...prev, isLoading: true }));
+    setState((prev) => ({ ...prev, isLoading: true, errorMessage: null }));
     await fetchNextContent();
     setState((prev) => ({ ...prev, isLoading: false }));
   };

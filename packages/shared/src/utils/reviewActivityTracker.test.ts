@@ -118,8 +118,11 @@ describe("buildReviewObservationAnalyticsEvent", () => {
       outcomeAuthority: "schedule_transition",
       result: {
         item_id: 101,
+        action: "forgot",
         rating: "Again",
         transition_id: 9,
+        answered_at: "2026-08-23T00:00:05.000Z",
+        next_due_at: "2026-08-24T00:00:05.000Z",
       },
     } satisfies ReviewQueueObservation;
 
@@ -362,7 +365,7 @@ describe("ReviewActivityTracker", () => {
 
   it("retries the same sequence after failure without duplicating pending time", async () => {
     const attempts: ReviewActiveDelta[] = [];
-    let releaseFirstAttempt: (() => void) | null = null;
+    let releaseFirstAttempt!: () => void;
     const firstAttempt = new Promise<void>((_resolve, reject) => {
       releaseFirstAttempt = () => reject(new Error("offline"));
     });
@@ -383,7 +386,7 @@ describe("ReviewActivityTracker", () => {
     harness.setNow(2_000);
     harness.tracker.recordInteraction();
     const concurrentFlush = harness.tracker.flush("manual");
-    releaseFirstAttempt?.();
+    releaseFirstAttempt();
 
     await expect(firstFlush).rejects.toThrow("offline");
     await expect(concurrentFlush).rejects.toThrow("offline");

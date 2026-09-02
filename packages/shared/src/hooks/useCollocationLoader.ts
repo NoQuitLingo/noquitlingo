@@ -4,6 +4,7 @@ import {
   type CollocationBatchFailure,
   type CollocationBatchResponse,
 } from "@lumoralingo/api";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
@@ -663,16 +664,21 @@ export function useCollocationLoader(
             const failedSentenceCount =
               legacySplitState.failedSentenceCount - failuresBefore;
             if (failedSentenceCount > 0) {
-              console.error(
-                `[useCollocationLoader] Collocation provider failed for ${failedSentenceCount} isolated sentence(s) status=503`,
+              reportSharedActionFailure(
+                { status: 503, code: "collocation_provider_failed" },
+                {
+                  operation: "sentence_study.collocations.load",
+                  severity: "warning",
+                },
               );
             }
           }
         } catch (error) {
           if (!isAbortError(error) && !controller.signal.aborted) {
-            console.error(
-              `[useCollocationLoader] Batch load failed status=${getErrorStatus(error) ?? "unknown"}`,
-            );
+            reportSharedActionFailure(error, {
+              operation: "sentence_study.collocations.load",
+              severity: "warning",
+            });
           }
         } finally {
           const current = foregroundRequestRef.current;
@@ -806,9 +812,10 @@ export function useCollocationLoader(
             releasePrefetched();
             clearActivePrefetch();
             if (!controller.signal.aborted && !isAbortError(error)) {
-              console.error(
-                `[useCollocationLoader] Prefetch failed status=${getErrorStatus(error) ?? "unknown"}`,
-              );
+              reportSharedActionFailure(error, {
+                operation: "sentence_study.collocations.prefetch",
+                severity: "warning",
+              });
             }
           };
 
@@ -831,9 +838,10 @@ export function useCollocationLoader(
           releasePrefetched();
           clearActivePrefetch();
           if (!controller.signal.aborted && !isAbortError(error)) {
-            console.error(
-              `[useCollocationLoader] Prefetch failed status=${getErrorStatus(error) ?? "unknown"}`,
-            );
+            reportSharedActionFailure(error, {
+              operation: "sentence_study.collocations.prefetch",
+              severity: "warning",
+            });
           }
         }
       }, PREFETCH_DEBOUNCE_MS);

@@ -92,6 +92,21 @@ interface ActiveTurn {
   cleanup: (() => void) | null;
 }
 
+export function getContextualLookupErrorMessage(
+  code: ContextualLookupErrorCode,
+): string {
+  if (code === "network_error" || code === "provider_timeout") {
+    return "The connection was interrupted. Try again.";
+  }
+  if (code === "provider_unavailable" || code === "feature_unavailable") {
+    return "Follow-up explanations aren't available right now.";
+  }
+  if (code === "invalid_request") {
+    return "This question couldn't be sent. Rephrase it and try again.";
+  }
+  return "We couldn't generate this answer. Try again.";
+}
+
 function normalizeQuestion(value: string): string {
   return value.trim();
 }
@@ -305,7 +320,10 @@ export function useContextualLookupConversation({
         apply({
           type: "fail",
           assistantMessageId,
-          error,
+          error: {
+            ...error,
+            message: getContextualLookupErrorMessage(error.code),
+          },
         });
         finishTelemetry(active, {
           type: "failed",

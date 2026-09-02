@@ -11,6 +11,7 @@ import {
 } from "../utils/sentenceStudyCapabilities";
 import { useWordExplainer } from "./useWordExplainer";
 import { getPlatformAdapter } from "../platform/adapter";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 export interface StudyProgress {
   studied_count: number;
@@ -132,26 +133,17 @@ export function useSentenceStudy(sourceId: string) {
   const init = useCallback(async () => {
     updateView("LOADING");
     try {
-      console.log(
-        "[useSentenceStudy] Fetching article and progress for:",
-        sourceId,
-      );
-
       let art, prog, contentProgress;
 
-      try {
-        art = await readingApi.getArticleDetail(sourceId);
-        console.log("[useSentenceStudy] Article loaded:", art?.id);
-      } catch (e) {
-        console.error("[useSentenceStudy] getArticleDetail failed:", e);
-        throw e;
-      }
+      art = await readingApi.getArticleDetail(sourceId);
 
       try {
         prog = await sentenceStudyApi.getProgress(sourceId);
-        console.log("[useSentenceStudy] Progress loaded:", prog);
-      } catch (e) {
-        console.error("[useSentenceStudy] getProgress failed:", e);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.progress.load",
+          severity: "warning",
+        });
         // If progress fails, use default
         prog = {
           studied_count: 0,
@@ -166,12 +158,11 @@ export function useSentenceStudy(sourceId: string) {
           "epub",
           sourceId,
         );
-        console.log(
-          "[useSentenceStudy] Content progress loaded:",
-          contentProgress,
-        );
-      } catch (e) {
-        console.error("[useSentenceStudy] getContentProgress failed:", e);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.content_progress.load",
+          severity: "warning",
+        });
         contentProgress = null;
       }
 
@@ -214,9 +205,13 @@ export function useSentenceStudy(sourceId: string) {
       setCurrentIndex(resumeIndex);
       resetStudyStartTime();
       updateView("STUDYING");
-    } catch (e) {
-      console.error("[useSentenceStudy] Full error:", e);
-      setErrorMessage("Failed to load this Sentence Study session.");
+    } catch (error) {
+      reportSharedActionFailure(error, {
+        operation: "sentence_study.session.load",
+      });
+      setErrorMessage(
+        "We couldn't load this Sentence Study session. Try again.",
+      );
       updateView("ERROR");
     }
   }, [resetStudyStartTime, sourceId, updateView]);
@@ -237,7 +232,10 @@ export function useSentenceStudy(sourceId: string) {
           anchor: { kind: "sentence", index: boundedIndex },
         })
         .catch((error) => {
-          console.error("[useSentenceStudy] putContentProgress failed:", error);
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.progress.save",
+            severity: "warning",
+          });
         });
     },
     [flatSentences.length, sourceId],
@@ -268,7 +266,10 @@ export function useSentenceStudy(sourceId: string) {
           active_seconds_delta: seconds,
         })
         .catch((error) => {
-          console.error("[useSentenceStudy] postActivity failed:", error);
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.activity.save",
+            severity: "warning",
+          });
         });
     },
     [sourceId],
@@ -324,10 +325,9 @@ export function useSentenceStudy(sourceId: string) {
             difficulty_type: "vocabulary",
           });
         } catch (error) {
-          console.error(
-            "[useSentenceStudy] Failed to persist lookup review evidence:",
-            error,
-          );
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.lookup_evidence.save",
+          });
           return false;
         }
       }
@@ -427,13 +427,10 @@ export function useSentenceStudy(sourceId: string) {
             difficulty_type: type,
           });
         } catch (error) {
-          console.error(
-            "[useSentenceStudy] Failed to persist unclear review evidence:",
-            error,
-          );
-          setSimplifiedText(
-            "Could not save this review item. Please try again.",
-          );
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.review_evidence.save",
+          });
+          setSimplifiedText("We couldn't save this review item. Try again.");
           return;
         }
       }
@@ -461,9 +458,11 @@ export function useSentenceStudy(sourceId: string) {
           onChunk: (c) => setSimplifiedText((p) => (p || "") + c),
           onDone: (d) => setSimplifyStage(d.stage),
         });
-      } catch (e) {
-        console.error(e);
-        setSimplifiedText("Failed to simplify.");
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.explanation.load",
+        });
+        setSimplifiedText("We couldn't load this explanation. Try again.");
       } finally {
         setIsSimplifying(false);
       }
@@ -580,8 +579,13 @@ export function useSentenceStudy(sourceId: string) {
             collocations: data.collocations || [],
           });
         }
-      } catch (e) {
-        console.error("Failed to fetch collocations:", e);
+      } catch (error) {
+        if (!cancelled) {
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.collocations.load",
+            severity: "warning",
+          });
+        }
       }
     };
 

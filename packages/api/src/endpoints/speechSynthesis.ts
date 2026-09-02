@@ -35,6 +35,35 @@ export type SpeechSynthesisErrorPayload = {
   };
 };
 
+const SPEECH_SYNTHESIS_ERROR_MESSAGES = {
+  invalid_request: "Check the text and voice settings, then try again.",
+  unsupported_capability:
+    "This speech option isn't available. Choose another voice or format.",
+  synthesis_disabled:
+    "Speech isn't available with the current service settings.",
+  provider_not_configured:
+    "Speech isn't available with the current service settings.",
+  protocol_mismatch:
+    "Speech isn't available with the current service settings.",
+  capacity_exhausted:
+    "The speech service is busy. Wait a moment and try again.",
+  provider_unavailable:
+    "The speech service is temporarily unavailable. Try again.",
+  provider_timeout: "The speech service took too long to respond. Try again.",
+  synthesis_failed: "The speech service couldn't generate audio. Try again.",
+} as const;
+
+type SpeechSynthesisErrorCode = keyof typeof SPEECH_SYNTHESIS_ERROR_MESSAGES;
+
+function getSafeSpeechSynthesisErrorCode(
+  value: unknown,
+): SpeechSynthesisErrorCode {
+  return typeof value === "string" &&
+    Object.hasOwn(SPEECH_SYNTHESIS_ERROR_MESSAGES, value)
+    ? (value as SpeechSynthesisErrorCode)
+    : "synthesis_failed";
+}
+
 export class SpeechSynthesisApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -62,14 +91,11 @@ function optionalPositiveInteger(value: string | null): number | null {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
-function requiredPositiveInteger(
-  headers: HeadersReader,
-  name: string,
-): number {
+function requiredPositiveInteger(headers: HeadersReader, name: string): number {
   const value = headers.get(name);
   const parsed = Number(value);
   if (!value || !Number.isInteger(parsed) || parsed <= 0) {
-    throw new Error(`Invalid or missing ${name} response header`);
+    throw new Error("The speech service returned invalid audio metadata.");
   }
   return parsed;
 }
@@ -96,14 +122,11 @@ export function resolveSpeechSynthesisPlaybackFormat(
           headers,
           "x-lumora-audio-sample-rate-hz",
         ),
-        channels: requiredPositiveInteger(
-          headers,
-          "x-lumora-audio-channels",
-        ),
+        channels: requiredPositiveInteger(headers, "x-lumora-audio-channels"),
       },
     };
   }
-  throw new Error(`Unsupported TTS audio type: ${mediaType || "unknown"}`);
+  throw new Error("The speech service returned an unsupported audio format.");
 }
 
 function writeAscii(target: Uint8Array, offset: number, value: string): void {
@@ -130,7 +153,7 @@ export function createPcmS16leWavHeader(
     blockAlign > 0xffff ||
     sampleRateHz * blockAlign > 0xffffffff
   ) {
-    throw new Error("Invalid PCM metadata for WAV playback");
+    throw new Error("The speech service returned invalid audio metadata.");
   }
 
   const header = new Uint8Array(44);
@@ -156,28 +179,19 @@ export async function requireSpeechSynthesisSuccess(
 ): Promise<Response> {
   if (response.ok) return response;
 
-  let code = "synthesis_failed";
-  let message = `Speech synthesis request failed (${response.status})`;
+  let code: SpeechSynthesisErrorCode = "synthesis_failed";
   try {
     const payload =
       (await response.json()) as Partial<SpeechSynthesisErrorPayload>;
-    if (typeof payload.error?.code === "string" && payload.error.code.trim()) {
-      code = payload.error.code;
-    }
-    if (
-      typeof payload.error?.message === "string" &&
-      payload.error.message.trim()
-    ) {
-      message = payload.error.message;
-    }
+    code = getSafeSpeechSynthesisErrorCode(payload.error?.code);
   } catch {
-    // Preserve the stable local fallback for malformed proxy/provider errors.
+    // Preserve the stable local fallback for malformed service responses.
   }
 
   throw new SpeechSynthesisApiError(
     response,
     code,
-    message,
+    SPEECH_SYNTHESIS_ERROR_MESSAGES[code],
     optionalPositiveInteger(response.headers.get("retry-after")),
   );
 }

@@ -8,6 +8,7 @@ import {
   type SentenceReviewAction,
 } from "@lumoralingo/api";
 import { parseJSONSSEStream } from "../utils/sseParser";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 export type ReviewItem = ReviewQueueItem;
 export type { ReviewStats, SentenceReviewAction };
@@ -15,10 +16,7 @@ export type { ReviewStats, SentenceReviewAction };
 export type ReviewMode = "due" | "random";
 export type ReviewAnswerTrigger = "explicit" | "lookup" | "help";
 export type ReviewAdvanceReason =
-  | "next_after_answer"
-  | "help_got_it"
-  | "help_skipped"
-  | "help_max_stage";
+  "next_after_answer" | "help_got_it" | "help_skipped" | "help_max_stage";
 
 export interface ReviewObservationItem {
   id: string;
@@ -146,8 +144,7 @@ export interface ContextData {
 
 const createDefaultReviewSessionId = (): string => {
   const cryptoRef = globalThis.crypto as
-    | { randomUUID?: () => string }
-    | undefined;
+    { randomUUID?: () => string } | undefined;
   if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 };
@@ -212,10 +209,10 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       try {
         options.onObservation?.(event);
       } catch (observationError) {
-        console.error(
-          "Failed to record Sentence Review observation:",
-          observationError,
-        );
+        reportSharedActionFailure(observationError, {
+          operation: "sentence_review.observation.record",
+          severity: "warning",
+        });
       }
     },
     [options.onObservation],
@@ -300,7 +297,9 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         return items;
       } catch (error) {
         if (requestId === queueRequestIdRef.current) {
-          console.error("Failed to load review queue:", error);
+          reportSharedActionFailure(error, {
+            operation: "sentence_review.queue.load",
+          });
         }
         return null;
       } finally {
@@ -402,14 +401,16 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
             result,
           });
         } catch (telemetryError) {
-          console.error(
-            "Failed to record accepted Sentence Review action:",
-            telemetryError,
-          );
+          reportSharedActionFailure(telemetryError, {
+            operation: "sentence_review.answer.telemetry",
+            severity: "warning",
+          });
         }
         return true;
       } catch (error) {
-        console.error("Failed to submit Sentence Review action:", error);
+        reportSharedActionFailure(error, {
+          operation: "sentence_review.answer.submit",
+        });
         setSubmissionError(error);
         return false;
       } finally {
@@ -540,7 +541,10 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setShowContext(true);
       notifyVisibilityChanged(true);
     } catch (error) {
-      console.error("Failed to load Sentence Review context:", error);
+      reportSharedActionFailure(error, {
+        operation: "sentence_review.context.load",
+        severity: "warning",
+      });
     } finally {
       if (contextRequestIdRef.current === requestId) {
         setLoadingContext(false);
@@ -558,6 +562,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setHelpStage(stage);
       const request = buildExplanationRequest(currentItem, stage);
       let isCustomStreamer = false;
+      let hasReportedStreamFailure = false;
 
       try {
         const isCurrent = () =>
@@ -570,9 +575,13 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           if (isCurrent()) setIsLoadingHelp(false);
         };
         const onError = (error: unknown) => {
-          console.error(error);
+          hasReportedStreamFailure = true;
+          reportSharedActionFailure(error, {
+            operation: "sentence_review.help.stream",
+            severity: "warning",
+          });
           if (isCurrent()) {
-            setHelpContent("Loading failed. Please try again.");
+            setHelpContent("We couldn't load this help. Try again.");
             setIsLoadingHelp(false);
           }
         };
@@ -602,9 +611,14 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         if (!response.ok) throw new Error("Failed to fetch explanation");
         await parseJSONSSEStream(response, { onChunk, onError });
       } catch (error) {
-        console.error("Failed to stream Sentence Review help:", error);
+        if (!hasReportedStreamFailure) {
+          reportSharedActionFailure(error, {
+            operation: "sentence_review.help.stream",
+            severity: "warning",
+          });
+        }
         if (helpRequestIdRef.current === currentRequestId) {
-          setHelpContent("Loading failed. Please try again.");
+          setHelpContent("We couldn't load this help. Try again.");
         }
       } finally {
         if (

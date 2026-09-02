@@ -1,5 +1,5 @@
 export const PODCAST_FEED_URL_INVALID_MESSAGE =
-  "Enter a valid HTTP or HTTPS RSS feed URL.";
+  "Enter a complete podcast feed link that starts with http:// or https://.";
 
 export type PodcastSearchInput =
   | { kind: "empty" }

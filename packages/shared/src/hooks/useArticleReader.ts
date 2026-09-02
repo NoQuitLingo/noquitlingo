@@ -13,6 +13,7 @@ import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
 import type { Collocation } from "./useCollocationLoader";
+import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 
 // Types (Mirrored from Mobile/Web)
 export interface ContentInlineSpan {
@@ -104,10 +105,10 @@ export function getArticleReaderErrorMessage(error: unknown): string {
   if (status === 404) {
     return "This book is not available in the current library.";
   }
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim();
-  }
-  return "This book could not be loaded. Please try again.";
+  return getActionFailureFeedback(error, {
+    title: "Book unavailable",
+    message: "We couldn't load this book. Try again.",
+  }).message;
 }
 
 export interface ArticleDetail {

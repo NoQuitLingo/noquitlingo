@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildVisualReadingActivityRequest,
   deriveVisualReadingCardState,
+  getVisualReadingProblemText,
   getVisualReadingProgressInfo,
   normalizeVisualPages,
   sortVisualReadingItems,
@@ -139,6 +140,19 @@ describe("visualReadingState", () => {
         },
       }),
     ).toBe("completed");
+  });
+
+  it("does not expose archive or provider details in problem copy", () => {
+    expect(
+      getVisualReadingProblemText({
+        id: "bad",
+        page_count: 0,
+        metadata: {
+          problem_label: "C:\\private\\book.cbr: provider failed",
+          error: "secret implementation detail",
+        },
+      }),
+    ).toBe("This file couldn't be read.");
   });
 
   it("sorts resume-first, then new, completed, and problem items", () => {

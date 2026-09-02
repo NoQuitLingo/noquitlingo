@@ -1,5 +1,4 @@
 import * as React from "react";
-// @ts-expect-error react-test-renderer types are not installed in this workspace.
 import { act, create } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
@@ -234,21 +233,22 @@ describe("useContextualLookupConversation", () => {
     for (let index = 1; index <= 9; index += 1) {
       act(() => harness.hook.actions.submit(`Question ${index}`));
       act(() => {
-        turns[index - 1].handlers.onEvent({
+        turns[index - 1]!.handlers.onEvent({
           type: "chunk",
           content: `Answer ${index}`,
         });
-        turns[index - 1].handlers.onEvent({ type: "done" });
+        turns[index - 1]!.handlers.onEvent({ type: "done" });
       });
     }
     act(() => harness.hook.actions.submit("Question 10"));
 
-    expect(turns[9].request.history).toHaveLength(18);
-    expect(turns[9].request.history[0]).toEqual({
+    const history = turns[9]!.request.history ?? [];
+    expect(history).toHaveLength(18);
+    expect(history[0]).toEqual({
       role: "user",
       content: "Question 1",
     });
-    expect(turns[9].request.history.at(-1)).toEqual({
+    expect(history.at(-1)).toEqual({
       role: "assistant",
       content: "Answer 9",
     });
@@ -349,7 +349,14 @@ describe("useContextualLookupConversation", () => {
 
     expect(harness.hook.data.canSubmit).toBe(false);
     expect(harness.hook.data.status).toBe("error");
-    expect(harness.hook.data.messages[1].status).toBe("error");
+    expect(harness.hook.data.messages[1]).toMatchObject({
+      status: "error",
+      error: {
+        code: "provider_unavailable",
+        message: "Follow-up explanations aren't available right now.",
+        retryable: false,
+      },
+    });
   });
 
   it("emits content-free submit, complete, and failure telemetry", () => {

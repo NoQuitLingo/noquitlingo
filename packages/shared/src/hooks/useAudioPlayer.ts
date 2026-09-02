@@ -11,7 +11,7 @@
  * const { state, actions, audioRef } = useAudioPlayer({
  *   audioUrl: '/api/content/audiobook/book1/audio',
  *   segments: [{ index: 0, text: 'Hello', sentences: ['Hello'], startTime: 0, endTime: 2 }],
- *   onSegmentChange: (index) => console.log('Active segment:', index),
+ *   onSegmentChange: handleSegmentChange,
  * });
  * ```
  */
@@ -28,6 +28,14 @@ export interface AudioSegment {
   sentences: string[];
   startTime: number; // seconds
   endTime: number; // seconds
+}
+
+export type AudioPlayerErrorCode =
+  "source_unavailable" | "play_blocked" | "playback_failed";
+
+export interface AudioPlayerFailure {
+  code: AudioPlayerErrorCode;
+  cause?: unknown;
 }
 
 export interface UseAudioPlayerOptions {
@@ -54,6 +62,9 @@ export interface UseAudioPlayerOptions {
 
   /** Called when segment or A-B playback automatically jumps back. */
   onLoopReplay?: (event: AudioLoopReplayEvent) => void;
+
+  /** Called with a bounded failure code and an optional diagnostic cause. */
+  onError?: (failure: AudioPlayerFailure) => void;
 }
 
 export interface AudioLoopReplayEvent {
@@ -93,6 +104,9 @@ export interface AudioPlayerState {
 
   /** A-B loop end in seconds */
   loopEnd: number | null;
+
+  /** Stable failure code for recovery UI; never contains transport details. */
+  error: AudioPlayerErrorCode | null;
 }
 
 export interface AudioPlayerActions {
@@ -131,6 +145,9 @@ export interface AudioPlayerActions {
 
   /** Toggle A-B loop (requires both A and B markers) */
   toggleABLoop: () => void;
+
+  /** Retry loading or playback after the latest failure. */
+  retry: () => void;
 }
 
 export interface UseAudioPlayerReturn {
@@ -146,6 +163,12 @@ export interface UseAudioPlayerReturn {
 const DEFAULT_PLAYBACK_RATE = 1.0;
 const PLAYBACK_RATES = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const SEGMENT_SYNC_TOLERANCE_SECONDS = 0.35;
+
+export function getAudioPlayerErrorCode(error: unknown): AudioPlayerErrorCode {
+  return error instanceof Error && error.name === "NotAllowedError"
+    ? "play_blocked"
+    : "playback_failed";
+}
 
 export function shouldResumeAfterSourceSwap(
   wasPlayingBeforeSwap: boolean,
@@ -437,6 +460,7 @@ export function useAudioPlayer(
     sourcePending = false,
     onBeforePlay,
     onLoopReplay,
+    onError,
   } = options;
 
   // Refs
@@ -453,8 +477,17 @@ export function useAudioPlayer(
   const [loopMode, setLoopMode] = useState<"off" | "segment" | "ab">("off");
   const [loopStart, setLoopStart] = useState<number | null>(null);
   const [loopEnd, setLoopEnd] = useState<number | null>(null);
+  const [error, setError] = useState<AudioPlayerErrorCode | null>(null);
   const [loopSegmentIndex, setLoopSegmentIndex] = useState<number | null>(null);
   const lastLoopJumpRef = useRef(0);
+
+  const reportFailure = useCallback(
+    (code: AudioPlayerErrorCode, cause?: unknown) => {
+      setError(code);
+      onError?.({ code, cause });
+    },
+    [onError],
+  );
 
   const activeSegmentLookup = useMemo(() => {
     return buildActiveSegmentLookup(segments);
@@ -499,6 +532,7 @@ export function useAudioPlayer(
       resumePlaybackAfterSourceSwapRef.current = false;
       setIsPlaying(false);
       setIsLoading(true);
+      setError(null);
       setCurrentTime(0);
       setDuration(0);
       return;
@@ -509,6 +543,7 @@ export function useAudioPlayer(
       resumePlaybackAfterSourceSwapRef.current = false;
       setIsPlaying(false);
       setIsLoading(false);
+      setError(null);
       setCurrentTime(0);
       setDuration(0);
       return;
@@ -522,6 +557,7 @@ export function useAudioPlayer(
       );
       audio.src = audioUrl;
       audio.playbackRate = playbackRate;
+      setError(null);
       setIsLoading(true);
     } else {
       setIsLoading(audio.readyState < 1);
@@ -533,6 +569,7 @@ export function useAudioPlayer(
     // Event handlers
     const handleLoadedMetadata = () => {
       setDuration(audio.duration);
+      setError(null);
       setIsLoading(false);
     };
 
@@ -549,6 +586,7 @@ export function useAudioPlayer(
     };
 
     const handleCanPlay = () => {
+      setError(null);
       setIsLoading(false);
       if (!resumePlaybackAfterSourceSwapRef.current) {
         return;
@@ -556,16 +594,17 @@ export function useAudioPlayer(
       resumePlaybackAfterSourceSwapRef.current = false;
       try {
         onBeforePlay?.();
-      } catch (error) {
-        console.error("[useAudioPlayer] Play handoff failed:", error);
+      } catch (playError) {
+        reportFailure(getAudioPlayerErrorCode(playError), playError);
         return;
       }
-      audio.play().catch((error) => {
-        console.error("[useAudioPlayer] Play on source swap failed:", error);
+      audio.play().catch((playError) => {
+        reportFailure(getAudioPlayerErrorCode(playError), playError);
       });
     };
 
     const handlePlay = () => {
+      setError(null);
       setIsPlaying(true);
     };
 
@@ -573,8 +612,8 @@ export function useAudioPlayer(
       setIsPlaying(false);
     };
 
-    const handleError = (e: Event) => {
-      console.error("[useAudioPlayer] Audio error:", e);
+    const handleError = (mediaError: Event) => {
+      reportFailure("source_unavailable", mediaError);
       setIsLoading(false);
       setIsPlaying(false);
     };
@@ -600,7 +639,14 @@ export function useAudioPlayer(
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("error", handleError);
     };
-  }, [audioUrl, autoPlay, onBeforePlay, sourcePending]);
+  }, [
+    audioUrl,
+    autoPlay,
+    onBeforePlay,
+    playbackRate,
+    reportFailure,
+    sourcePending,
+  ]);
 
   useEffect(() => {
     if (!audioRef.current) return;
@@ -621,13 +667,27 @@ export function useAudioPlayer(
   const play = useCallback(async () => {
     if (sourcePending || !audioUrl || !audioRef.current) return;
     try {
+      setError(null);
       onBeforePlay?.();
       if (!audioRef.current) return;
       await audioRef.current.play();
-    } catch (error) {
-      console.error("[useAudioPlayer] Play failed:", error);
+    } catch (playError) {
+      reportFailure(getAudioPlayerErrorCode(playError), playError);
     }
-  }, [audioUrl, onBeforePlay, sourcePending]);
+  }, [audioUrl, onBeforePlay, reportFailure, sourcePending]);
+
+  const retry = useCallback(() => {
+    const audio = audioRef.current;
+    if (sourcePending || !audioUrl || !audio) return;
+
+    setError(null);
+    if (audio.error) {
+      setIsLoading(true);
+      audio.load();
+      return;
+    }
+    void play();
+  }, [audioUrl, play, sourcePending]);
 
   const pause = useCallback(() => {
     if (!audioRef.current) return;
@@ -789,6 +849,7 @@ export function useAudioPlayer(
     loopMode,
     loopStart,
     loopEnd,
+    error,
   };
 
   const actions: AudioPlayerActions = {
@@ -804,6 +865,7 @@ export function useAudioPlayer(
     setABEnd,
     clearABLoop,
     toggleABLoop,
+    retry,
   };
 
   return { state, actions, audioRef };
