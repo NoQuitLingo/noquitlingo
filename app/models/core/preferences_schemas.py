@@ -43,7 +43,7 @@ PreferenceKey = Literal[
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
-    "theme": "dark",
+    "theme": "light",
     "ttsRate": 1.0,
     "podcastSpeed": 1.0,
     "podcastLiveCaptionLookaheadSeconds": 4,

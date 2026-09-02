@@ -1,8 +1,7 @@
 import { Text, TouchableOpacity, View } from "react-native";
 import type { ReactNode } from "react";
 import { ChevronLeft } from "lucide-react-native";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface MobileTopHeaderProps {
   title: string;
@@ -15,14 +14,16 @@ export function MobileTopHeader({
   onBack,
   rightSlot,
 }: MobileTopHeaderProps) {
+  const { colors, surfaces } = useMobileTheme();
+
   return (
     <View
       className="h-14 flex-row items-center px-4 border-b bg-surface-card"
-      style={surfaceStyles.headerBorder}
+      style={surfaces.headerBorder}
     >
       {onBack ? (
         <TouchableOpacity onPress={onBack} className="p-2 -ml-2">
-          <ChevronLeft color={colorTokens.text.primary} size={24} />
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : (
         <View className="w-8" />

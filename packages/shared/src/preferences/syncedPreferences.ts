@@ -3,6 +3,7 @@ import {
   CONTEXTUAL_LOOKUP_MIN_TURNS,
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
 } from "../contextualLookup/limits";
+import { DEFAULT_THEME_ID, isThemeId } from "../theme";
 
 export type SyncedPreferenceKey =
   | "theme"
@@ -29,7 +30,7 @@ export type SyncedPreferencePatch = Partial<
 
 export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
   {
-    theme: "dark",
+    theme: DEFAULT_THEME_ID,
     ttsRate: 1.0,
     podcastSpeed: 1.0,
     podcastLiveCaptionLookaheadSeconds: 4,
@@ -140,7 +141,7 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
       }
       result[key] = value;
     } else if (key === "theme") {
-      if (!["dark", "light"].includes(String(value))) {
+      if (!isThemeId(value)) {
         throw new Error("Invalid theme");
       }
       result[key] = value;

@@ -13,6 +13,10 @@
     "./current-activity": {
       "types": "./src/currentActivity/index.ts",
       "default": "./src/currentActivity/index.ts"
+    },
+    "./theme": {
+      "types": "./src/theme/index.ts",
+      "default": "./src/theme/index.ts"
     }
   },
   "scripts": {

@@ -13,19 +13,28 @@ For cross-platform batch visual acceptance, use the [Visual Automation Verificat
 | Web Storybook    | `apps/web/.storybook`, `apps/web/src/stories`           | Independent Storybook web server on port `6006`                                       |
 | Mobile Storybook | `apps/mobile/.rnstorybook`, `apps/mobile/src/storybook` | React Native Storybook inside the Expo dev client, without on-device controls/actions |
 
+## Theme Review Contract
+
+Theme stories must use the production theme scopes and generated theme outputs. Do not create Storybook-only colors.
+
+- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures.
+- Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs.
+- A scoped theme changes semantic CSS/NativeWind variables and the corresponding generated RN token/style map together.
+- Storybook proves palette, contrast, and reusable component presentation. Persistence, startup paint, system chrome, Electron `nativeTheme`, and native splash behavior require platform tests.
+
 ## Current Coverage
 
 Storybook is intentionally biased toward standalone, presentational, and fixture-friendly components. Full route views that require Auth, live API calls, router loaders, media stores, or native playback services should be represented through extracted child surfaces first.
 
 Current Web coverage includes:
 
-- Foundations: generated token matrix and typography.
+- Foundations: generated Light/Dark theme matrix, token matrix, and typography.
 - Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, Podcast Player playing/recovering/failed states, and AUI learning cards.
 - Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery/opening states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards and AI organizer states, podcast grouped favorites and list shells, application/device-only/audio recovery, Weak Points initial/load-more failures, actionable notifications, destructive confirmation states, and Voice Lab TTS/conversation pipeline states with milestone-only logs.
 
 Current Mobile coverage includes:
 
-- Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
+- Foundations: generated Light/Dark theme matrix plus RN colors, spacing, radius, surfaces, status, and shadows.
 - Components: mobile surfaces/controls, native notice and dialog feedback states, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
 - Patterns: learning cards, source subscription/discovery/shelf and AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, login and saved-account states including expanded scrolling layouts, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, podcast subscription import partial/fatal/refresh outcomes, podcast playback recovery dialogs, audiobook library states, visual reading library cards, and nav home loading skeletons.
 

@@ -1,210 +1,1210 @@
 {
   "color": {
     "surface": {
-      "canvas": { "$value": "{color.neutral.100}", "$type": "color" },
-      "subtle": { "$value": "{color.neutral.150}", "$type": "color" },
-      "page": { "$value": "{color.neutral.100}", "$type": "color" },
-      "card": { "$value": "{color.neutral.50}", "$type": "color" },
-      "cardHover": { "$value": "{color.core.white}", "$type": "color" },
-      "raised": { "$value": "{color.core.white}", "$type": "color" },
-      "raisedHover": { "$value": "{color.neutral.50}", "$type": "color" },
-      "glass": { "$value": "{color.alpha.white.80}", "$type": "color" },
-      "glassHover": { "$value": "{color.core.white}", "$type": "color" },
-      "inverse": { "$value": "{color.neutral.950}", "$type": "color" },
-      "mediaCanvas": { "$value": "{color.neutral.1000}", "$type": "color" },
+      "canvas": {
+        "$value": "{color.neutral.100}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.950}"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$value": "{color.neutral.150}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.900}"
+            }
+          }
+        }
+      },
+      "page": {
+        "$value": "{color.neutral.100}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.950}"
+            }
+          }
+        }
+      },
+      "card": {
+        "$value": "{color.neutral.50}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.900}"
+            }
+          }
+        }
+      },
+      "cardHover": {
+        "$value": "{color.core.white}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.800}"
+            }
+          }
+        }
+      },
+      "raised": {
+        "$value": "{color.core.white}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.800}"
+            }
+          }
+        }
+      },
+      "raisedHover": {
+        "$value": "{color.neutral.50}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.700}"
+            }
+          }
+        }
+      },
+      "glass": {
+        "$value": "{color.alpha.white.80}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.alpha.black.40}"
+            }
+          }
+        }
+      },
+      "glassHover": {
+        "$value": "{color.core.white}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.800}"
+            }
+          }
+        }
+      },
+      "inverse": {
+        "$value": "{color.neutral.950}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.50}"
+            }
+          }
+        }
+      },
+      "mediaCanvas": {
+        "$value": "{color.neutral.1000}",
+        "$type": "color"
+      },
       "gradient": {
-        "start": { "$value": "{color.neutral.50}", "$type": "color" },
-        "end": { "$value": "{color.neutral.150}", "$type": "color" }
+        "start": {
+          "$value": "{color.neutral.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.950}"
+              }
+            }
+          }
+        },
+        "end": {
+          "$value": "{color.neutral.150}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.900}"
+              }
+            }
+          }
+        }
       }
     },
     "text": {
-      "primary": { "$value": "{color.neutral.900}", "$type": "color" },
-      "secondary": { "$value": "{color.neutral.700}", "$type": "color" },
-      "muted": { "$value": "{color.neutral.600}", "$type": "color" },
-      "disabled": { "$value": "{color.neutral.500}", "$type": "color" },
-      "inverse": { "$value": "{color.core.white}", "$type": "color" },
-      "link": { "$value": "{color.hue.blue.600}", "$type": "color" },
-      "linkHover": { "$value": "{color.hue.blue.700}", "$type": "color" }
+      "primary": {
+        "$value": "{color.neutral.900}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.50}"
+            }
+          }
+        }
+      },
+      "secondary": {
+        "$value": "{color.neutral.700}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.300}"
+            }
+          }
+        }
+      },
+      "muted": {
+        "$value": "{color.neutral.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.400}"
+            }
+          }
+        }
+      },
+      "disabled": {
+        "$value": "{color.neutral.500}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.500}"
+            }
+          }
+        }
+      },
+      "inverse": {
+        "$value": "{color.core.white}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.900}"
+            }
+          }
+        }
+      },
+      "link": {
+        "$value": "{color.hue.blue.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.blue.300}"
+            }
+          }
+        }
+      },
+      "linkHover": {
+        "$value": "{color.hue.blue.700}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.blue.200}"
+            }
+          }
+        }
+      }
     },
     "border": {
-      "default": { "$value": "{color.neutral.250}", "$type": "color" },
-      "subtle": { "$value": "{color.neutral.200}", "$type": "color" },
-      "strong": { "$value": "{color.neutral.600}", "$type": "color" },
-      "hover": { "$value": "{color.neutral.900}", "$type": "color" },
-      "focus": { "$value": "{color.hue.blue.600}", "$type": "color" },
-      "transparent": { "$value": "{color.core.transparent}", "$type": "color" }
+      "default": {
+        "$value": "{color.neutral.250}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.700}"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$value": "{color.neutral.200}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.800}"
+            }
+          }
+        }
+      },
+      "strong": {
+        "$value": "{color.neutral.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.400}"
+            }
+          }
+        }
+      },
+      "hover": {
+        "$value": "{color.neutral.900}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.200}"
+            }
+          }
+        }
+      },
+      "focus": {
+        "$value": "{color.hue.blue.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.blue.400}"
+            }
+          }
+        }
+      },
+      "transparent": {
+        "$value": "{color.core.transparent}",
+        "$type": "color"
+      }
     },
     "action": {
       "primary": {
-        "bg": { "$value": "{color.brand.primary.900}", "$type": "color" },
-        "bgHover": { "$value": "{color.brand.primary.800}", "$type": "color" },
+        "bg": {
+          "$value": "{color.brand.primary.900}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.50}"
+              }
+            }
+          }
+        },
+        "bgHover": {
+          "$value": "{color.brand.primary.800}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.200}"
+              }
+            }
+          }
+        },
         "bgPressed": {
           "$value": "{color.brand.primary.950}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.300}"
+              }
+            }
+          }
         },
-        "fg": { "$value": "{color.core.white}", "$type": "color" },
-        "border": { "$value": "{color.brand.primary.900}", "$type": "color" }
+        "fg": {
+          "$value": "{color.core.white}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.950}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.brand.primary.900}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.50}"
+              }
+            }
+          }
+        }
       },
       "secondary": {
-        "bg": { "$value": "{color.brand.secondary.500}", "$type": "color" },
+        "bg": {
+          "$value": "{color.brand.secondary.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.700}"
+              }
+            }
+          }
+        },
         "bgHover": {
           "$value": "{color.brand.secondary.600}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.600}"
+              }
+            }
+          }
         },
         "bgPressed": {
           "$value": "{color.brand.secondary.700}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.800}"
+              }
+            }
+          }
         },
-        "fg": { "$value": "{color.core.white}", "$type": "color" },
-        "border": { "$value": "{color.brand.secondary.500}", "$type": "color" }
+        "fg": {
+          "$value": "{color.core.white}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.core.white}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.brand.secondary.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.700}"
+              }
+            }
+          }
+        }
       },
       "info": {
-        "bg": { "$value": "{color.hue.indigo.600}", "$type": "color" },
-        "fg": { "$value": "{color.core.white}", "$type": "color" },
-        "border": { "$value": "{color.hue.indigo.600}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.indigo.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.600}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.core.white}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.core.white}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.indigo.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.500}"
+              }
+            }
+          }
+        }
       },
       "ghost": {
-        "bg": { "$value": "{color.core.transparent}", "$type": "color" },
-        "bgHover": { "$value": "{color.neutral.150}", "$type": "color" },
-        "fg": { "$value": "{color.neutral.700}", "$type": "color" },
-        "border": { "$value": "{color.core.transparent}", "$type": "color" }
+        "bg": {
+          "$value": "{color.core.transparent}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.core.transparent}"
+              }
+            }
+          }
+        },
+        "bgHover": {
+          "$value": "{color.neutral.150}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.800}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.neutral.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.core.transparent}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.core.transparent}"
+              }
+            }
+          }
+        }
       },
       "destructive": {
-        "bg": { "$value": "{color.hue.red.accent}", "$type": "color" },
-        "bgHover": { "$value": "{color.hue.red.600}", "$type": "color" },
-        "bgPressed": { "$value": "{color.hue.red.700}", "$type": "color" },
-        "fg": { "$value": "{color.core.white}", "$type": "color" },
-        "border": { "$value": "{color.hue.red.accent}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.red.accent}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.700}"
+              }
+            }
+          }
+        },
+        "bgHover": {
+          "$value": "{color.hue.red.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.600}"
+              }
+            }
+          }
+        },
+        "bgPressed": {
+          "$value": "{color.hue.red.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.800}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.core.white}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.core.white}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.red.accent}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.700}"
+              }
+            }
+          }
+        }
       }
     },
     "status": {
       "info": {
-        "fg": { "$value": "{color.hue.blue.600}", "$type": "color" },
-        "bg": { "$value": "{color.hue.blue.container}", "$type": "color" },
-        "border": { "$value": "{color.hue.blue.600}", "$type": "color" },
+        "fg": {
+          "$value": "{color.hue.blue.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.300}"
+              }
+            }
+          }
+        },
+        "bg": {
+          "$value": "{color.hue.blue.container}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.950}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.blue.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.500}"
+              }
+            }
+          }
+        },
         "subtleContainer": {
           "$value": "{color.hue.indigo.25}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.950}"
+              }
+            }
+          }
         },
         "subtleBorder": {
           "$value": "{color.hue.indigo.200}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.800}"
+              }
+            }
+          }
         },
         "container": {
           "$value": "{color.hue.blue.container}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.950}"
+              }
+            }
+          }
         },
-        "onContainer": { "$value": "{color.hue.blue.700}", "$type": "color" }
+        "onContainer": {
+          "$value": "{color.hue.blue.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.200}"
+              }
+            }
+          }
+        }
       },
       "success": {
-        "fg": { "$value": "{color.hue.green.success}", "$type": "color" },
-        "bg": { "$value": "{color.hue.green.container}", "$type": "color" },
-        "border": { "$value": "{color.hue.green.success}", "$type": "color" },
+        "fg": {
+          "$value": "{color.hue.green.success}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.400}"
+              }
+            }
+          }
+        },
+        "bg": {
+          "$value": "{color.hue.green.container}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.950}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.green.success}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.500}"
+              }
+            }
+          }
+        },
         "container": {
           "$value": "{color.hue.green.container}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.950}"
+              }
+            }
+          }
         },
         "onContainer": {
           "$value": "{color.hue.green.success}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.300}"
+              }
+            }
+          }
         }
       },
       "warning": {
-        "fg": { "$value": "{color.hue.amber.700}", "$type": "color" },
-        "bg": { "$value": "{color.hue.amber.50}", "$type": "color" },
-        "border": { "$value": "{color.hue.amber.700}", "$type": "color" },
-        "container": { "$value": "{color.hue.amber.50}", "$type": "color" },
-        "onContainer": { "$value": "{color.hue.amber.700}", "$type": "color" }
+        "fg": {
+          "$value": "{color.hue.amber.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.300}"
+              }
+            }
+          }
+        },
+        "bg": {
+          "$value": "{color.hue.amber.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.950}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.amber.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.500}"
+              }
+            }
+          }
+        },
+        "container": {
+          "$value": "{color.hue.amber.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.950}"
+              }
+            }
+          }
+        },
+        "onContainer": {
+          "$value": "{color.hue.amber.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.200}"
+              }
+            }
+          }
+        }
       },
       "error": {
-        "fg": { "$value": "{color.hue.red.danger}", "$type": "color" },
-        "bg": { "$value": "{color.hue.red.container}", "$type": "color" },
-        "border": { "$value": "{color.hue.red.danger}", "$type": "color" },
+        "fg": {
+          "$value": "{color.hue.red.danger}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.400}"
+              }
+            }
+          }
+        },
+        "bg": {
+          "$value": "{color.hue.red.container}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.950}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.red.danger}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.500}"
+              }
+            }
+          }
+        },
         "container": {
           "$value": "{color.hue.red.container}",
-          "$type": "color"
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.950}"
+              }
+            }
+          }
         },
-        "onContainer": { "$value": "{color.hue.red.danger}", "$type": "color" }
+        "onContainer": {
+          "$value": "{color.hue.red.danger}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.300}"
+              }
+            }
+          }
+        }
       }
     },
     "focus": {
-      "ring": { "$value": "{color.hue.blue.600}", "$type": "color" },
-      "ringOffset": { "$value": "{color.core.white}", "$type": "color" }
+      "ring": {
+        "$value": "{color.hue.blue.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.blue.400}"
+            }
+          }
+        }
+      },
+      "ringOffset": {
+        "$value": "{color.core.white}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.950}"
+            }
+          }
+        }
+      }
     },
     "overlay": {
-      "white": { "$value": "{color.core.white}", "$type": "color" },
-      "scrim": { "$value": "{color.neutral.950}", "$type": "color" },
-      "subtle": { "$value": "{color.alpha.black.20}", "$type": "color" },
-      "strong": { "$value": "{color.alpha.black.60}", "$type": "color" }
+      "white": {
+        "$value": "{color.core.white}",
+        "$type": "color"
+      },
+      "scrim": {
+        "$value": "{color.neutral.950}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.1000}"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$value": "{color.alpha.black.20}",
+        "$type": "color"
+      },
+      "strong": {
+        "$value": "{color.alpha.black.60}",
+        "$type": "color"
+      }
     },
     "learning": {
       "lookup": {
-        "bg": { "$value": "{color.hue.blue.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.blue.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.blue.300}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.blue.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.blue.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.200}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.blue.300}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.600}"
+              }
+            }
+          }
+        }
       },
       "wordHighlight": {
-        "bg": { "$value": "{color.hue.gold.500}", "$type": "color" },
-        "fg": { "$value": "{color.neutral.900}", "$type": "color" },
-        "border": { "$value": "{color.hue.gold.600}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.gold.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.neutral.900}",
+          "$type": "color"
+        },
+        "border": {
+          "$value": "{color.hue.gold.600}",
+          "$type": "color"
+        }
       },
       "phraseHighlight": {
-        "bg": { "$value": "{color.hue.gold.500}", "$type": "color" },
-        "fg": { "$value": "{color.neutral.900}", "$type": "color" },
-        "border": { "$value": "{color.hue.gold.600}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.gold.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.neutral.900}",
+          "$type": "color"
+        },
+        "border": {
+          "$value": "{color.hue.gold.600}",
+          "$type": "color"
+        }
       },
       "collocation": {
-        "underline": { "$value": "{color.brand.primary.900}", "$type": "color" }
+        "underline": {
+          "$value": "{color.brand.primary.900}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.300}"
+              }
+            }
+          }
+        }
       },
       "dictionaryMatch": {
-        "bg": { "$value": "{color.hue.yellow.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.yellow.800}", "$type": "color" },
-        "border": { "$value": "{color.hue.yellow.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.yellow.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.yellow.800}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.200}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.yellow.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.600}"
+              }
+            }
+          }
+        }
       },
       "mastered": {
-        "bg": { "$value": "{color.hue.green.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.green.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.green.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.green.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.green.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.green.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.600}"
+              }
+            }
+          }
+        }
       },
       "reviewDue": {
-        "bg": { "$value": "{color.hue.orange.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.orange.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.orange.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.orange.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.orange.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.orange.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.orange.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.orange.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.orange.600}"
+              }
+            }
+          }
+        }
       },
       "reviewOverdue": {
-        "bg": { "$value": "{color.hue.red.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.red.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.red.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.red.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.red.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.red.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.600}"
+              }
+            }
+          }
+        }
       },
       "transcriptCurrent": {
-        "bg": { "$value": "{color.hue.blue.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.blue.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.blue.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.blue.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.blue.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.blue.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.500}"
+              }
+            }
+          }
+        }
       },
       "audioActiveLine": {
-        "bg": { "$value": "{color.hue.purple.50}", "$type": "color" },
-        "fg": { "$value": "{color.hue.purple.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.purple.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.purple.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.purple.950}"
+              }
+            }
+          }
+        },
+        "fg": {
+          "$value": "{color.hue.purple.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.purple.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.purple.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.purple.500}"
+              }
+            }
+          }
+        }
       },
       "grammar": {
-        "past": { "$value": "{color.hue.purple.600}", "$type": "color" },
-        "present": { "$value": "{color.hue.green.600}", "$type": "color" },
-        "future": { "$value": "{color.hue.blue.600}", "$type": "color" }
+        "past": {
+          "$value": "{color.hue.purple.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.purple.400}"
+              }
+            }
+          }
+        },
+        "present": {
+          "$value": "{color.hue.green.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.400}"
+              }
+            }
+          }
+        },
+        "future": {
+          "$value": "{color.hue.blue.600}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.400}"
+              }
+            }
+          }
+        }
       }
     },
     "data": {
       "series": {
-        "1": { "$value": "{color.hue.okabeIto.blue}", "$type": "color" },
-        "2": { "$value": "{color.hue.okabeIto.orange}", "$type": "color" },
-        "3": { "$value": "{color.hue.okabeIto.green}", "$type": "color" },
-        "4": { "$value": "{color.hue.okabeIto.purple}", "$type": "color" },
-        "5": { "$value": "{color.hue.okabeIto.vermillion}", "$type": "color" },
-        "6": { "$value": "{color.hue.okabeIto.skyBlue}", "$type": "color" },
-        "7": { "$value": "{color.hue.okabeIto.yellow}", "$type": "color" },
-        "8": { "$value": "{color.hue.okabeIto.black}", "$type": "color" }
+        "1": {
+          "$value": "{color.hue.okabeIto.blue}",
+          "$type": "color"
+        },
+        "2": {
+          "$value": "{color.hue.okabeIto.orange}",
+          "$type": "color"
+        },
+        "3": {
+          "$value": "{color.hue.okabeIto.green}",
+          "$type": "color"
+        },
+        "4": {
+          "$value": "{color.hue.okabeIto.purple}",
+          "$type": "color"
+        },
+        "5": {
+          "$value": "{color.hue.okabeIto.vermillion}",
+          "$type": "color"
+        },
+        "6": {
+          "$value": "{color.hue.okabeIto.skyBlue}",
+          "$type": "color"
+        },
+        "7": {
+          "$value": "{color.hue.okabeIto.yellow}",
+          "$type": "color"
+        },
+        "8": {
+          "$value": "{color.hue.okabeIto.black}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.50}"
+              }
+            }
+          }
+        }
       },
       "studyTime": {
-        "reading": { "$value": "{color.hue.yellow.500}", "$type": "color" },
+        "reading": {
+          "$value": "{color.hue.yellow.500}",
+          "$type": "color"
+        },
         "sentence": {
           "$value": "{color.hue.okabeIto.green}",
           "$type": "color"
@@ -213,9 +1213,25 @@
           "$value": "{color.hue.okabeIto.vermillion}",
           "$type": "color"
         },
-        "youtube": { "$value": "{color.hue.red.500}", "$type": "color" },
-        "voice": { "$value": "{color.hue.okabeIto.purple}", "$type": "color" },
-        "review": { "$value": "{color.neutral.700}", "$type": "color" },
+        "youtube": {
+          "$value": "{color.hue.red.500}",
+          "$type": "color"
+        },
+        "voice": {
+          "$value": "{color.hue.okabeIto.purple}",
+          "$type": "color"
+        },
+        "review": {
+          "$value": "{color.neutral.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.300}"
+              }
+            }
+          }
+        },
         "podcast": {
           "$value": "{color.hue.okabeIto.skyBlue}",
           "$type": "color"
@@ -225,66 +1241,309 @@
           "$type": "color"
         }
       },
-      "positive": { "$value": "{color.hue.green.600}", "$type": "color" },
-      "negative": { "$value": "{color.hue.red.600}", "$type": "color" },
-      "neutral": { "$value": "{color.neutral.600}", "$type": "color" },
-      "warning": { "$value": "{color.hue.orange.600}", "$type": "color" },
+      "positive": {
+        "$value": "{color.hue.green.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.green.400}"
+            }
+          }
+        }
+      },
+      "negative": {
+        "$value": "{color.hue.red.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.red.400}"
+            }
+          }
+        }
+      },
+      "neutral": {
+        "$value": "{color.neutral.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.400}"
+            }
+          }
+        }
+      },
+      "warning": {
+        "$value": "{color.hue.orange.600}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.hue.orange.400}"
+            }
+          }
+        }
+      },
       "heatmap": {
-        "0": { "$value": "{color.neutral.200}", "$type": "color" },
-        "1": { "$value": "{color.hue.green.50}", "$type": "color" },
-        "2": { "$value": "{color.hue.green.100}", "$type": "color" },
-        "3": { "$value": "{color.hue.green.300}", "$type": "color" },
-        "4": { "$value": "{color.hue.green.500}", "$type": "color" },
-        "5": { "$value": "{color.hue.green.700}", "$type": "color" }
+        "0": {
+          "$value": "{color.neutral.200}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.800}"
+              }
+            }
+          }
+        },
+        "1": {
+          "$value": "{color.hue.green.50}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.950}"
+              }
+            }
+          }
+        },
+        "2": {
+          "$value": "{color.hue.green.100}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.900}"
+              }
+            }
+          }
+        },
+        "3": {
+          "$value": "{color.hue.green.300}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.700}"
+              }
+            }
+          }
+        },
+        "4": {
+          "$value": "{color.hue.green.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.500}"
+              }
+            }
+          }
+        },
+        "5": {
+          "$value": "{color.hue.green.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.300}"
+              }
+            }
+          }
+        }
       }
     },
     "category": {
       "reading": {
-        "bg": { "$value": "{color.hue.orange.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.orange.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.orange.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.orange.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.orange.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.orange.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.orange.500}",
+          "$type": "color"
+        }
       },
       "sentenceStudy": {
-        "bg": { "$value": "{color.hue.blue.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.blue.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.blue.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.blue.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.blue.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.blue.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.blue.500}",
+          "$type": "color"
+        }
       },
       "dictionary": {
-        "bg": { "$value": "{color.hue.amber.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.amber.500}", "$type": "color" },
-        "border": { "$value": "{color.hue.amber.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.amber.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.amber.500}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.amber.500}",
+          "$type": "color"
+        }
       },
       "podcast": {
-        "bg": { "$value": "{color.hue.red.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.red.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.red.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.red.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.red.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.red.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.red.500}",
+          "$type": "color"
+        }
       },
       "audiobook": {
-        "bg": { "$value": "{color.neutral.600}", "$type": "color" },
-        "fg": { "$value": "{color.neutral.700}", "$type": "color" },
-        "border": { "$value": "{color.neutral.600}", "$type": "color" }
+        "bg": {
+          "$value": "{color.neutral.600}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.neutral.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.neutral.600}",
+          "$type": "color"
+        }
       },
       "review": {
-        "bg": { "$value": "{color.hue.purple.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.purple.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.purple.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.purple.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.purple.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.purple.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.purple.500}",
+          "$type": "color"
+        }
       },
       "voice": {
-        "bg": { "$value": "{color.hue.yellow.500}", "$type": "color" },
-        "fg": { "$value": "{color.hue.yellow.800}", "$type": "color" },
-        "border": { "$value": "{color.hue.yellow.500}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.yellow.500}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.yellow.800}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.yellow.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.yellow.500}",
+          "$type": "color"
+        }
       },
       "analytics": {
-        "bg": { "$value": "{color.hue.green.600}", "$type": "color" },
-        "fg": { "$value": "{color.hue.green.700}", "$type": "color" },
-        "border": { "$value": "{color.hue.green.600}", "$type": "color" }
+        "bg": {
+          "$value": "{color.hue.green.600}",
+          "$type": "color"
+        },
+        "fg": {
+          "$value": "{color.hue.green.700}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.hue.green.300}"
+              }
+            }
+          }
+        },
+        "border": {
+          "$value": "{color.hue.green.600}",
+          "$type": "color"
+        }
       },
       "pdfHighlight": {
-        "yellow": { "$value": "{color.hue.yellow.400}", "$type": "color" },
-        "green": { "$value": "{color.hue.green.400}", "$type": "color" },
-        "blue": { "$value": "{color.hue.blue.400}", "$type": "color" },
-        "pink": { "$value": "{color.hue.pink.400}", "$type": "color" },
-        "purple": { "$value": "{color.hue.purple.400}", "$type": "color" }
+        "yellow": {
+          "$value": "{color.hue.yellow.400}",
+          "$type": "color"
+        },
+        "green": {
+          "$value": "{color.hue.green.400}",
+          "$type": "color"
+        },
+        "blue": {
+          "$value": "{color.hue.blue.400}",
+          "$type": "color"
+        },
+        "pink": {
+          "$value": "{color.hue.pink.400}",
+          "$type": "color"
+        },
+        "purple": {
+          "$value": "{color.hue.purple.400}",
+          "$type": "color"
+        }
       }
     }
   }

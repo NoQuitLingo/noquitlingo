@@ -1,10 +1,8 @@
 import { Text, View } from "react-native";
-import { shadowTokens } from "@lumoralingo/ui-tokens/generated/rn/shadows";
 
-import { colorTokens, radiusTokens, spacingTokens } from "../../styles/tokens";
-import { surfaceStyles } from "../../styles/surfaces";
-import { statusStyles } from "../../styles/status";
 import { SurfaceCard } from "../../components/ui";
+import { radiusTokens, spacingTokens } from "../../styles/tokens";
+import { useMobileTheme } from "../../theme";
 
 const meta = {
   title: "Foundations/Tokens",
@@ -12,21 +10,22 @@ const meta = {
 
 export default meta;
 
-const colorGroups = [
-  ["Text", colorTokens.text],
-  ["Surface", colorTokens.surface],
-  ["Border", colorTokens.border],
-  ["Action", colorTokens.action],
-  ["Status", colorTokens.status],
-  ["Learning", colorTokens.learning],
-  ["Overlay", colorTokens.overlay],
-  ["Focus", colorTokens.focus],
-  ["Data", colorTokens.data],
-  ["Category", colorTokens.category],
-] as const;
+function ColorsGallery() {
+  const { colors } = useMobileTheme();
+  const colorGroups = [
+    ["Text", colors.text],
+    ["Surface", colors.surface],
+    ["Border", colors.border],
+    ["Action", colors.action],
+    ["Status", colors.status],
+    ["Learning", colors.learning],
+    ["Overlay", colors.overlay],
+    ["Focus", colors.focus],
+    ["Data", colors.data],
+    ["Category", colors.category],
+  ] as const;
 
-export const Colors = {
-  render: () => (
+  return (
     <View className="gap-4">
       {colorGroups.map(([label, group]) => (
         <SurfaceCard key={label} variant="elevated" className="gap-3">
@@ -47,11 +46,13 @@ export const Colors = {
         </SurfaceCard>
       ))}
     </View>
-  ),
-};
+  );
+}
 
-export const DimensionsAndStatus = {
-  render: () => (
+function DimensionsAndStatusGallery() {
+  const { statusStyles, surfaces } = useMobileTheme();
+
+  return (
     <View className="gap-4">
       <SurfaceCard variant="default" className="gap-3">
         <Text className="text-text-primary text-base font-bold">
@@ -81,7 +82,7 @@ export const DimensionsAndStatus = {
             <View key={name} className="items-center gap-1">
               <View
                 className="h-14 w-14 bg-surface-raised"
-                style={[surfaceStyles.elevatedCard, { borderRadius: value }]}
+                style={[surfaces.elevatedCard, { borderRadius: value }]}
               />
               <Text className="text-text-muted text-[10px] font-mono">
                 {name}
@@ -96,7 +97,10 @@ export const DimensionsAndStatus = {
               className="rounded-xl px-3 py-2"
               style={{ backgroundColor: style.backgroundColor }}
             >
-              <Text className="font-mono text-xs" style={{ color: style.textColor }}>
+              <Text
+                className="font-mono text-xs"
+                style={{ color: style.textColor }}
+              >
                 {name}
               </Text>
             </View>
@@ -104,20 +108,24 @@ export const DimensionsAndStatus = {
         </View>
       </SurfaceCard>
     </View>
-  ),
-};
+  );
+}
 
-export const SurfacesAndShadows = {
-  render: () => (
+function SurfacesAndShadowsGallery() {
+  const { shadows, surfaces } = useMobileTheme();
+
+  return (
     <View className="gap-4">
       <SurfaceCard variant="default" className="gap-3">
         <Text className="text-text-primary text-base font-bold">
           Generated Surface Styles
         </Text>
         <View className="gap-3">
-          {Object.entries(surfaceStyles).map(([name, style]) => (
+          {Object.entries(surfaces).map(([name, style]) => (
             <View key={name} className="rounded-xl p-3" style={style}>
-              <Text className="text-text-primary text-xs font-mono">{name}</Text>
+              <Text className="text-text-primary text-xs font-mono">
+                {name}
+              </Text>
             </View>
           ))}
         </View>
@@ -127,17 +135,31 @@ export const SurfacesAndShadows = {
           Generated Shadow Tokens
         </Text>
         <View className="gap-3">
-          {Object.entries(shadowTokens).map(([name, value]) => (
+          {Object.entries(shadows).map(([name, value]) => (
             <View
               key={name}
               className="rounded-xl bg-surface-raised p-3"
-              style={value as object}
+              style={value}
             >
-              <Text className="text-text-primary text-xs font-mono">{name}</Text>
+              <Text className="text-text-primary text-xs font-mono">
+                {name}
+              </Text>
             </View>
           ))}
         </View>
       </SurfaceCard>
     </View>
-  ),
+  );
+}
+
+export const Colors = {
+  render: () => <ColorsGallery />,
+};
+
+export const DimensionsAndStatus = {
+  render: () => <DimensionsAndStatusGallery />,
+};
+
+export const SurfacesAndShadows = {
+  render: () => <SurfacesAndShadowsGallery />,
 };

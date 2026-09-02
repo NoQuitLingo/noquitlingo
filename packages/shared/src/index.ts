@@ -40,6 +40,7 @@ export * from "./utils/wordbookMatcher";
 export * from "./utils/highlightState";
 export * from "./utils/readingLookup";
 export * from "./preferences/syncedPreferences";
+export * from "./theme";
 export * from "./language/learningLanguage";
 export * from "./contextualLookup";
 export * from "./voice/realtimeCaption";

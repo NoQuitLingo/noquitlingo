@@ -1,8 +1,7 @@
 import { TextInput, View } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { Search } from "lucide-react-native";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface SearchInputProps {
   value: string;
@@ -25,13 +24,15 @@ export function SearchInput({
   onSubmitEditing,
   returnKeyType = "search",
 }: SearchInputProps) {
+  const { colors, surfaces } = useMobileTheme();
+
   return (
     <View
       testID={testID}
       className={`flex-row items-center rounded-xl border px-3 py-2.5 ${className || ""}`.trim()}
-      style={[surfaceStyles.input, style]}
+      style={[surfaces.input, style]}
     >
-      <Search size={14} color={colorTokens.text.muted} />
+      <Search size={14} color={colors.text.muted} />
       <TextInput
         value={value}
         underlineColorAndroid="transparent"
@@ -40,7 +41,7 @@ export function SearchInput({
         onSubmitEditing={() => onSubmitEditing?.()}
         returnKeyType={returnKeyType}
         placeholder={placeholder}
-        placeholderTextColor={colorTokens.text.muted}
+        placeholderTextColor={colors.text.muted}
         className="ml-2 flex-1 text-text-primary text-sm"
       />
     </View>

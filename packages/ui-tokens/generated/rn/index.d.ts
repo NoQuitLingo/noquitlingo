@@ -1,3 +1,6 @@
+export declare const themeIds: readonly ["light", "dark"];
+export type TokenThemeId = (typeof themeIds)[number];
+export declare const defaultThemeId: TokenThemeId;
 export declare const colorTokens: {
   readonly text: Record<string, string>;
   readonly surface: Record<string, string>;
@@ -10,6 +13,7 @@ export declare const colorTokens: {
   readonly data: Record<string, string>;
   readonly category: Record<string, string>;
 };
+export declare const colorTokensByTheme: Record<TokenThemeId, typeof colorTokens>;
 export declare const primitiveColorTokens: {
   readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string; readonly transparent: string };
   readonly neutral: Record<string, string>;
@@ -25,5 +29,5 @@ export declare const motionTokens: {
   readonly stagger: { readonly section: number };
 };
 export declare const rgbaToken: (rgb: string, opacity: number) => string;
-declare const _default: { colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; motionTokens: typeof motionTokens; rgbaToken: typeof rgbaToken };
+declare const _default: { themeIds: typeof themeIds; defaultThemeId: typeof defaultThemeId; colorTokensByTheme: typeof colorTokensByTheme; colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; motionTokens: typeof motionTokens; rgbaToken: typeof rgbaToken };
 export default _default;

@@ -69,6 +69,10 @@
       "types": "./generated/nativewind/fallbacks.d.ts",
       "import": "./generated/nativewind/fallbacks.js"
     },
+    "./generated/nativewind/theme-vars": {
+      "types": "./generated/nativewind/theme-vars.d.ts",
+      "import": "./generated/nativewind/theme-vars.js"
+    },
     "./generated/docs/tokens.table.json": "./generated/docs/tokens.table.json",
     "./generated/docs/tokens.manifest.json": "./generated/docs/tokens.manifest.json"
   },

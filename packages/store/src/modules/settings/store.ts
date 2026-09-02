@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_ID } from "@lumoralingo/shared/theme";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -35,7 +36,7 @@ export function stripDeprecatedSettings(
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      theme: "dark",
+      theme: DEFAULT_THEME_ID,
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,

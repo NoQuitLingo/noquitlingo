@@ -2,6 +2,20 @@ from app.models.core.preferences_orm import UserPreference
 from app.services.core.preferences_service import preferences_service
 
 
+def test_preferences_read_uses_light_theme_by_default() -> None:
+    row = UserPreference(
+        user_id="account-default",
+        schema_version=1,
+        revision=0,
+        preferences_json={},
+        field_updated_at_json={},
+    )
+
+    snapshot = preferences_service.to_read(row)
+
+    assert snapshot.preferences["theme"] == "light"
+
+
 def test_preferences_read_filters_retired_podcast_offset() -> None:
     row = UserPreference(
         user_id="account-1",

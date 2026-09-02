@@ -1,5 +1,7 @@
+import type { ThemeId } from "@lumoralingo/shared/theme";
+
 export interface SettingsState {
-  theme: "dark" | "light";
+  theme: ThemeId;
   ttsRate: number;
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
@@ -26,7 +28,7 @@ export interface SettingsState {
   // Most recently active review workspace mode, used to restore the hub's
   // active mode on entry. Null until a mode has been opened.
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
-  setTheme: (theme: "dark" | "light") => void;
+  setTheme: (theme: ThemeId) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
