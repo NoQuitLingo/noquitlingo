@@ -31,14 +31,18 @@ export function createDesktopAutoUpdater({
   logDesktop,
 }: DesktopAutoUpdaterOptions) {
   let updateCheckInProgress = false;
+  let manualUpdateCheckPending = false;
 
   const checkForUpdatesFromMenu = async (): Promise<void> => {
     if (!shouldEnableAutoUpdate(isPackaged)) {
       await dialog.showMessageBox({
         type: "info",
-        title: "Auto Update Disabled",
-        message:
-          "Auto-update is not enabled. Set LUMORALINGO_DESKTOP_AUTO_UPDATE=true in packaged runtime to activate update checks.",
+        title: "Updates unavailable",
+        message: "This installation can't check for updates automatically.",
+        detail:
+          "Install the latest version from the same place you installed LumoraLingo.",
+        buttons: ["Close"],
+        noLink: true,
       });
       return;
     }
@@ -47,19 +51,35 @@ export function createDesktopAutoUpdater({
       return;
     }
 
+    let retryRequested = false;
     updateCheckInProgress = true;
+    manualUpdateCheckPending = true;
     try {
       await autoUpdater.checkForUpdates();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      logDesktop(`Auto-update check failed: ${message}`);
-      await dialog.showMessageBox({
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      logDesktop(
+        `Desktop operation failed operation=desktop.update.check code=update_check_failed errorName=${errorName}`,
+      );
+      manualUpdateCheckPending = false;
+      const response = await dialog.showMessageBox({
         type: "error",
-        title: "Update Check Failed",
-        message: message,
+        title: "Couldn't check for updates",
+        message: "LumoraLingo couldn't check for updates.",
+        detail: "Check your connection, then try again.",
+        buttons: ["Try Again", "Close"],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
       });
+      retryRequested = response.response === 0;
     } finally {
       updateCheckInProgress = false;
+      manualUpdateCheckPending = false;
+    }
+
+    if (retryRequested) {
+      await checkForUpdatesFromMenu();
     }
   };
 
@@ -75,7 +95,7 @@ export function createDesktopAutoUpdater({
         provider: "generic",
         url: feedUrl,
       });
-      logDesktop(`Auto-update feed URL set: ${feedUrl}`);
+      logDesktop("Auto-update feed configured.");
     }
 
     autoUpdater.autoDownload = true;
@@ -86,33 +106,73 @@ export function createDesktopAutoUpdater({
     });
 
     autoUpdater.on("update-available", (info) => {
+      manualUpdateCheckPending = false;
       logDesktop(`Auto-updater: update available ${info.version}`);
       void dialog.showMessageBox({
         type: "info",
-        title: "Update Available",
-        message: `Version ${info.version} is available and downloading in background.`,
+        title: "Update found",
+        message: `LumoraLingo ${info.version} is downloading in the background.`,
+        detail: "You can keep using the app while the download finishes.",
+        buttons: ["OK"],
+        noLink: true,
       });
     });
 
     autoUpdater.on("update-not-available", (info) => {
       logDesktop(`Auto-updater: no updates, current ${info.version}`);
+      if (manualUpdateCheckPending) {
+        manualUpdateCheckPending = false;
+        void dialog.showMessageBox({
+          type: "info",
+          title: "LumoraLingo is up to date",
+          message: "You're using the latest available version.",
+          buttons: ["OK"],
+          noLink: true,
+        });
+      }
     });
 
     autoUpdater.on("error", (error) => {
-      logDesktop(`Auto-updater error: ${error?.message || String(error)}`);
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      logDesktop(
+        `Desktop operation failed operation=desktop.update.background code=update_failed errorName=${errorName}`,
+      );
     });
 
     autoUpdater.on("update-downloaded", (info) => {
       logDesktop(`Auto-updater: update downloaded ${info.version}`);
-      void dialog.showMessageBox({
-        type: "info",
-        title: "Update Ready",
-        message:
-          "An update has been downloaded. It will be applied when the app exits.",
-      });
+      void dialog
+        .showMessageBox({
+          type: "info",
+          title: "Update ready",
+          message: `LumoraLingo ${info.version} is ready to install.`,
+          detail:
+            "Restart now to apply it, or choose Later to keep working. The update will also install when you exit the app.",
+          buttons: ["Restart Now", "Later"],
+          defaultId: 0,
+          cancelId: 1,
+          noLink: true,
+        })
+        .then((response) => {
+          if (response.response === 0) {
+            autoUpdater.quitAndInstall();
+          }
+        })
+        .catch((error) => {
+          const errorName =
+            error instanceof Error ? error.name : "UnknownError";
+          logDesktop(
+            `Desktop operation failed operation=desktop.update.prompt code=prompt_failed errorName=${errorName}`,
+          );
+        });
     });
 
-    void autoUpdater.checkForUpdates();
+    void autoUpdater.checkForUpdates().catch((error) => {
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      logDesktop(
+        `Desktop operation failed operation=desktop.update.startup_check code=update_check_failed errorName=${errorName}`,
+      );
+    });
   };
 
   return {

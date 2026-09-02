@@ -87,12 +87,12 @@ cross-platform desktop runtime contracts.
   exists but the current user cannot read the kernel profile set. Normal launch
   is allowed and provides the runtime proof; use the printed privileged
   `apparmor_status` command if Electron still fails.
-- On backend/web boot failure, Electron opens a local diagnostics page with retry + open-log-folder actions.
+- On backend/web boot failure, Electron opens a local recovery page with safe guidance plus retry, open-log-folder, diagnostics-export, and close-window actions. Raw exceptions, paths, URLs, modes, and health endpoints stay out of the page query and product copy; technical detail remains in local logs and user-initiated exports.
 - In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
 - Packaged desktop should inject or preserve an explicit `CONTENT_OCR_PROVIDER=disabled` for the standard sidecar to avoid routing users to a missing PaddleOCR runtime.
 - Desktop dictionary readiness should probe `http://127.0.0.1:8011/readyz`; the base URL derived for backend injection must strip either `/readyz` or legacy `/healthz` suffixes.
 - Main desktop log: `desktop-main.log` (app userData logs).
-- Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`.
+- Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`. Export is user-initiated and never implies or performs an automatic upload.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
   - auto-update: `LUMORALINGO_DESKTOP_AUTO_UPDATE` (optional `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`)
