@@ -46,6 +46,32 @@ describe("AuthService API errors", () => {
       },
     } satisfies Partial<ApiError>);
   });
+
+  it("uses the safe response message when object details only contain a support code", async () => {
+    const service = new AuthService(memoryStorage);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            message: "The service could not complete the request.",
+            detail: { request_id: "request-123" },
+          }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      ),
+    );
+
+    await expect(service.get("/api/content/continue")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 500,
+      message: "The service could not complete the request.",
+      details: { request_id: "request-123" },
+    } satisfies Partial<ApiError>);
+  });
 });
 
 describe("AuthService access token subscriptions", () => {

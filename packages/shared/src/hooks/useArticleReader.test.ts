@@ -33,6 +33,14 @@ describe("getCollocationBootstrapAnchorHint", () => {
 });
 
 describe("article reader failures", () => {
+  it("does not expose transport details in reader copy", () => {
+    expect(
+      getArticleReaderErrorMessage(
+        new Error("GET https://private.example/book?token=secret failed"),
+      ),
+    ).toBe("We couldn't load this book. Try again.");
+  });
+
   it("turns a migration blocker into a learning-data-safe message", () => {
     const error = new ApiError(
       422,
@@ -228,7 +236,7 @@ describe("mergePendingReadingProgress", () => {
       metadata: { filename: "book.epub" },
       collocation_bootstrap: {
         anchor_index: 1,
-        anchor_source: "server_resume",
+        anchor_source: "server_resume" as const,
         start_index: 0,
         end_index: 16,
         requested_sentence_count: 17,
@@ -245,7 +253,7 @@ describe("mergePendingReadingProgress", () => {
         collocation_bootstrap: {
           ...bundle.collocation_bootstrap,
           anchor_index: 42,
-          anchor_source: "client_hint",
+          anchor_source: "client_hint" as const,
           start_index: 34,
           end_index: 57,
           requested_sentence_count: 24,

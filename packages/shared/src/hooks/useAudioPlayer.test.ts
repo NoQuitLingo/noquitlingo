@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildActiveSegmentLookup,
   findActiveSegmentIndex,
+  getAudioPlayerErrorCode,
   resolveAudioLoopReplay,
   type AudioSegment,
 } from "./useAudioPlayer";
@@ -17,6 +18,18 @@ const segment = (
   sentences: [`segment ${index}`],
   startTime,
   endTime,
+});
+
+describe("getAudioPlayerErrorCode", () => {
+  it("distinguishes blocked playback without exposing an error message", () => {
+    const blocked = new Error("https://private.example/audio?token=secret");
+    blocked.name = "NotAllowedError";
+
+    expect(getAudioPlayerErrorCode(blocked)).toBe("play_blocked");
+    expect(getAudioPlayerErrorCode(new Error("provider stack"))).toBe(
+      "playback_failed",
+    );
+  });
 });
 
 describe("findActiveSegmentIndex", () => {

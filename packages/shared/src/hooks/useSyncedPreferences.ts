@@ -12,15 +12,11 @@ import {
   normalizeSyncedPreferencePatch,
   type SyncedPreferenceKey,
 } from "../preferences/syncedPreferences";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 type AccountScope = { backendOrigin: string; userId: string } | null;
 type SyncStatus =
-  | "local"
-  | "applying"
-  | "synced"
-  | "saving"
-  | "offline-pending"
-  | "error";
+  "local" | "applying" | "synced" | "saving" | "offline-pending" | "error";
 
 type PreferencesApiLike = {
   getPreferences: () => Promise<SyncedPreferencesSnapshot>;
@@ -44,6 +40,18 @@ function readSnapshot(raw: string | null): SyncedPreferencesSnapshot | null {
     return JSON.parse(raw) as SyncedPreferencesSnapshot;
   } catch {
     return null;
+  }
+}
+
+function readPendingChanges(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
   }
 }
 
@@ -97,16 +105,16 @@ export function useSyncedPreferences({
     if (!storage || !keys || !hasAccount) {
       return;
     }
-    const raw = await storage.getItem(keys.pending);
-    const changes = normalizeSyncedPreferencePatch(
-      raw ? (JSON.parse(raw) as Record<string, unknown>) : {},
-    );
-    if (Object.keys(changes).length === 0) {
-      return;
-    }
-
     setSyncStatus("saving");
     try {
+      const raw = await storage.getItem(keys.pending);
+      const changes = normalizeSyncedPreferencePatch(readPendingChanges(raw));
+      if (Object.keys(changes).length === 0) {
+        setSyncStatus("synced");
+        setLastError(null);
+        return;
+      }
+
       const snapshot = await api.patchPreferences({
         base_revision: revisionRef.current,
         changes,
@@ -116,9 +124,13 @@ export function useSyncedPreferences({
       setSyncStatus("synced");
       setLastError(null);
     } catch (error) {
+      reportSharedActionFailure(error, {
+        operation: "preferences.sync.save",
+        severity: "warning",
+      });
       setSyncStatus("offline-pending");
       setLastError(
-        error instanceof Error ? error.message : "Preference sync failed",
+        "We couldn't sync your settings. Your changes remain saved on this device.",
       );
     }
   }, [api, hasAccount, keys, storage, writeSnapshot]);
@@ -130,21 +142,28 @@ export function useSyncedPreferences({
     }
 
     setSyncStatus("applying");
-    const cached = readSnapshot(await storage.getItem(keys.cache));
-    if (cached) {
-      applySnapshot(cached);
-    }
+    let cached: SyncedPreferencesSnapshot | null = null;
 
     try {
+      cached = readSnapshot(await storage.getItem(keys.cache));
+      if (cached) {
+        applySnapshot(cached);
+      }
       const snapshot = await api.getPreferences();
       await writeSnapshot(snapshot);
       await flush();
       setSyncStatus("synced");
       setLastError(null);
     } catch (error) {
+      reportSharedActionFailure(error, {
+        operation: "preferences.sync.load",
+        severity: "warning",
+      });
       setSyncStatus(cached ? "offline-pending" : "error");
       setLastError(
-        error instanceof Error ? error.message : "Preference sync failed",
+        cached
+          ? "We couldn't sync your settings. Using the copy saved on this device."
+          : "We couldn't load your saved settings. Try again.",
       );
     }
   }, [api, applySnapshot, flush, hasAccount, keys, storage, writeSnapshot]);
@@ -168,28 +187,41 @@ export function useSyncedPreferences({
         return;
       }
 
-      const pendingRaw = await storage.getItem(keys.pending);
-      const pending = pendingRaw
-        ? (JSON.parse(pendingRaw) as Record<string, unknown>)
-        : {};
-      await storage.setItem(keys.pending, JSON.stringify({ ...pending, ...changes }));
+      try {
+        const pendingRaw = await storage.getItem(keys.pending);
+        const pending = readPendingChanges(pendingRaw);
+        await storage.setItem(
+          keys.pending,
+          JSON.stringify({ ...pending, ...changes }),
+        );
 
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
+        if (timerRef.current) {
+          clearTimeout(timerRef.current);
+        }
+        if (debounceMs <= 0) {
+          await flush();
+          return;
+        }
+        timerRef.current = setTimeout(() => {
+          void flush();
+        }, debounceMs);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "preferences.device.save",
+        });
+        setSyncStatus("error");
+        setLastError(
+          "We couldn't save this setting on this device. Try again.",
+        );
+        throw error;
       }
-      if (debounceMs <= 0) {
-        await flush();
-        return;
-      }
-      timerRef.current = setTimeout(() => {
-        void flush();
-      }, debounceMs);
     },
     [debounceMs, flush, hasAccount, keys, storage],
   );
 
   const updatePreference = useCallback(
-    (key: SyncedPreferenceKey, value: unknown) => updatePreferences({ [key]: value }),
+    (key: SyncedPreferenceKey, value: unknown) =>
+      updatePreferences({ [key]: value }),
     [updatePreferences],
   );
 

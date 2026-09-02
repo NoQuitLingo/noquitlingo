@@ -76,7 +76,9 @@ def test_handled_http_500_hides_internal_detail_and_logs_traceback(caplog):
     response = TestClient(app, raise_server_exceptions=False).get("/api/http-500")
 
     assert response.status_code == 500
-    assert response.json()["message"] == "The service could not complete the request."
+    assert response.json()["message"] == (
+        "The service could not complete this request. Try again later."
+    )
     assert response.json()["detail"] is None
     records = [
         record
@@ -106,7 +108,7 @@ def test_unhandled_500_rebinds_request_context_for_response_and_log(caplog):
     assert response.status_code == 500
     assert response.json()["request_id"] == request_id
     assert response.json()["message"] == (
-        "An internal error occurred. Please check server logs."
+        "The service could not complete this request. Try again later."
     )
 
     records = [

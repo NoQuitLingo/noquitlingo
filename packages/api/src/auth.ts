@@ -79,6 +79,9 @@ const getErrorMessageFromPayload = (
     if (typeof detailMessage === "string" && detailMessage.trim()) {
       return { message: detailMessage, details: detail };
     }
+    if (typeof message === "string" && message.trim()) {
+      return { message, details: detail };
+    }
     return { message: fallback, details: detail };
   }
 

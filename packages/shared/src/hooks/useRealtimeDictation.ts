@@ -9,6 +9,7 @@ import type {
   RealtimeCaptionMode,
 } from "../voice/realtimeCaption";
 import { RealtimeCaptionTranscriptAccumulator } from "../voice/realtimeCaptionTranscript";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 export type RealtimeDictationPhase =
   "idle" | "connecting" | "listening" | "finalizing" | "error";
@@ -88,8 +89,11 @@ export function useRealtimeDictationViewModel({
     async (flush: boolean) => {
       try {
         await capture.stop({ flush });
-      } catch {
-        // Capture cleanup remains best-effort during interruption/unmount.
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "voice.dictation.capture.stop",
+          severity: "warning",
+        });
       }
     },
     [capture],
@@ -136,8 +140,14 @@ export function useRealtimeDictationViewModel({
           );
         }
       })
-      .catch(() => {
-        if (!cancelled) setAvailable(false);
+      .catch((error) => {
+        if (!cancelled) {
+          reportSharedActionFailure(error, {
+            operation: "voice.dictation.capability.load",
+            severity: "warning",
+          });
+          setAvailable(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -191,9 +201,12 @@ export function useRealtimeDictationViewModel({
         },
         onError: (event) => {
           if (generationRef.current !== generation) return;
+          reportSharedActionFailure(event, {
+            operation: "voice.dictation.stream",
+          });
           void stopCapture(false);
           if (mountedRef.current) {
-            setError(toDictationErrorMessage(event.code, event.message));
+            setError(toDictationErrorMessage(event.code));
             updatePhase("error");
           }
           if (clientRef.current === client) clientRef.current = null;
@@ -242,13 +255,14 @@ export function useRealtimeDictationViewModel({
       }
       updatePhase("listening");
     } catch (cause) {
+      reportSharedActionFailure(cause, {
+        operation: "voice.dictation.start",
+      });
       await stopCapture(false);
       if (clientRef.current === client) clientRef.current = null;
       client?.disconnect();
       if (mountedRef.current && generationRef.current === generation) {
-        setError(
-          toDictationErrorMessage(readErrorCode(cause), readError(cause)),
-        );
+        setError(toDictationErrorMessage(readErrorCode(cause)));
         updatePhase("error");
       }
     }
@@ -276,10 +290,11 @@ export function useRealtimeDictationViewModel({
     try {
       await client.finishInput();
     } catch (cause) {
+      reportSharedActionFailure(cause, {
+        operation: "voice.dictation.finish",
+      });
       if (mountedRef.current && clientRef.current === client) {
-        setError(
-          toDictationErrorMessage(readErrorCode(cause), readError(cause)),
-        );
+        setError(toDictationErrorMessage(readErrorCode(cause)));
         updatePhase("error");
       }
     }
@@ -305,10 +320,6 @@ export function useRealtimeDictationViewModel({
   };
 }
 
-function readError(error: unknown): string {
-  return error instanceof Error ? error.message : "Voice input failed.";
-}
-
 function readErrorCode(error: unknown): string {
   const candidate = error as
     { code?: unknown; name?: unknown } | null | undefined;
@@ -317,7 +328,7 @@ function readErrorCode(error: unknown): string {
   return "provider_unavailable";
 }
 
-function toDictationErrorMessage(code: string, fallback: string): string {
+function toDictationErrorMessage(code: string): string {
   if (code === "permission_denied" || code === "NotAllowedError") {
     return "Microphone permission is required for voice input.";
   }
@@ -325,5 +336,5 @@ function toDictationErrorMessage(code: string, fallback: string): string {
   if (code === "session_limit_reached") {
     return "Voice input reached its time limit. You can edit the text or try again.";
   }
-  return fallback || "Voice input is temporarily unavailable.";
+  return "Voice input is temporarily unavailable. Try again.";
 }

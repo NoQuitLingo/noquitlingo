@@ -12,6 +12,7 @@ import {
   type DictionaryDisplayEntry,
 } from "../utils/dictionaryDisplay";
 import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelection";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import { normalizeDictionaryRuntimeState } from "../utils/dictionaryAvailability";
 import {
   freezeContextualLookupSession,
@@ -132,17 +133,13 @@ const inferLookupSceneKind = (
 
 const createDefaultLookupSessionId = (): string => {
   const cryptoRef = globalThis.crypto as
-    | { randomUUID?: () => string }
-    | undefined;
+    { randomUUID?: () => string } | undefined;
   if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 };
 
 export type LookupInspectorSection =
-  | "dictionary"
-  | "usages"
-  | "history"
-  | "conversation";
+  "dictionary" | "usages" | "history" | "conversation";
 
 export interface LookupObservationContext {
   inspectorSessionId: string;
@@ -441,7 +438,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       try {
         onLookupObservation?.(observation);
       } catch (observationError) {
-        console.error("Failed to record lookup observation:", observationError);
+        reportSharedActionFailure(observationError, {
+          operation: "dictionary.lookup.observation",
+          severity: "warning",
+        });
       }
     },
     [onLookupObservation],
@@ -462,10 +462,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       try {
         onContextualLookupTelemetry?.(event);
       } catch (telemetryError) {
-        console.error(
-          "Failed to record contextual lookup telemetry:",
-          telemetryError,
-        );
+        reportSharedActionFailure(telemetryError, {
+          operation: "dictionary.contextual_lookup.telemetry",
+          severity: "warning",
+        });
       }
 
       if (event.name === "contextual_lookup_follow_up_submit") {
@@ -685,23 +685,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           ),
         };
       } catch (error) {
-        const configuredSourceIds = getConfiguredSourceIds();
-        if (configuredSourceIds.length > 0) {
-          console.warn(
-            "[useWordExplainer] Configured source registry lookup failed.",
-            error,
-          );
-          return {
-            word,
-            sources: [],
-            found: false,
-            dictionaryState: "unavailable",
-          };
-        }
-        console.warn(
-          "[useWordExplainer] Source registry lookup failed.",
-          error,
-        );
+        reportSharedActionFailure(error, {
+          operation: "dictionary.sources.load",
+        });
         return {
           word,
           sources: [],
@@ -730,8 +716,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 lookupSource.sentenceIndex !== null
                   ? { sentence_index: lookupSource.sentenceIndex }
                   : {}),
-              }).catch((err) => {
-                console.error("Failed to log vocab lookup:", err);
+              }).catch((error) => {
+                reportSharedActionFailure(error, {
+                  operation: "dictionary.lookup.history.save",
+                  severity: "warning",
+                });
                 return null;
               })
             : Promise.resolve(null);
@@ -938,8 +927,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             sentenceIndex: lookupSource.sentenceIndex ?? null,
           });
         }
-      } catch (e) {
-        console.error("Dictionary fetch error:", e);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "dictionary.lookup.load",
+        });
+        if (!cancelled) {
+          setInspectorData({
+            word: lookupWord,
+            sources: [],
+            found: false,
+            dictionaryState: "unavailable",
+          });
+        }
       } finally {
         if (!cancelled) setIsInspecting(false);
       }
@@ -1026,6 +1025,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         }
       };
 
+      let hasReportedStreamFailure = false;
+      const showExplanationFailure = () => {
+        if (isCurrent()) {
+          setContextExplanation(
+            (current) =>
+              current || "We couldn't load this explanation. Try again.",
+          );
+          setIsExplaining(false);
+        }
+        clearCurrentCleanup();
+      };
+
       const startStream = async () => {
         try {
           const maybeCleanup = await streamExplanation(payload, {
@@ -1040,10 +1051,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               if (isCurrent()) setIsExplaining(false);
               clearCurrentCleanup();
             },
-            onError: (err) => {
-              console.error("Stream error:", err);
-              if (isCurrent()) setIsExplaining(false);
-              clearCurrentCleanup();
+            onError: (error) => {
+              hasReportedStreamFailure = true;
+              reportSharedActionFailure(error, {
+                operation: "dictionary.explanation.stream",
+              });
+              showExplanationFailure();
             },
           });
 
@@ -1054,12 +1067,13 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               cleanupStream = maybeCleanup;
             }
           }
-        } catch (e) {
-          console.error("Stream error:", e);
-          if (isCurrent()) {
-            setIsExplaining(false);
+        } catch (error) {
+          if (!hasReportedStreamFailure) {
+            reportSharedActionFailure(error, {
+              operation: "dictionary.explanation.stream",
+            });
           }
-          clearCurrentCleanup();
+          showExplanationFailure();
         }
       };
 
@@ -1320,19 +1334,20 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         image_prompt: imagePrompt,
       });
 
-      console.log("[useWordExplainer] Image URL received:", genData.image_url);
       if (isOriginatingInspectorActive()) {
         setGeneratedImage(genData.image_url);
       }
       emitLookupObservationForContext(observationContext, {
         type: "visualization_completed",
       });
-    } catch (e) {
+    } catch (error) {
       emitLookupObservationForContext(observationContext, {
         type: "visualization_failed",
         errorCode: "request_failed",
       });
-      console.error("[useWordExplainer] Image generation failed", e);
+      reportSharedActionFailure(error, {
+        operation: "dictionary.visualization.generate",
+      });
     } finally {
       if (isOriginatingInspectorActive()) {
         setIsGeneratingImage(false);
@@ -1385,8 +1400,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             sentence: cleanSentence,
             style: cleanStyle,
           });
-        } catch (e) {
-          console.error("[useWordExplainer] Prefetch explanation failed:", e);
+        } catch (error) {
+          reportSharedActionFailure(error, {
+            operation: "dictionary.explanation.prefetch",
+            severity: "warning",
+          });
         }
       })();
 

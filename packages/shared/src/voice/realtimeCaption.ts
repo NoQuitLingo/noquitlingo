@@ -1,3 +1,8 @@
+import {
+  getSafeVoiceErrorCode,
+  getSafeVoiceProtocolId,
+} from "../utils/voiceProtocolSafety";
+
 export type RealtimeCaptionMode = "dictation" | "continuous";
 
 export type RealtimeCaptionConnectionState =
@@ -177,8 +182,43 @@ export class ProviderNeutralRealtimeCaptionClient {
         const message = parseControlEvent(event.data);
         if (!message) return;
         if (message.type === "session.ready") {
-          const ready = message as unknown as CaptionSessionReadyEvent;
-          if (!supportsCaptionInput(ready, mode)) {
+          const sessionId = getSafeVoiceProtocolId(message.session_id);
+          const inputAudio = asRecord(message.input_audio);
+          const limits = asRecord(message.limits);
+          const ready: CaptionSessionReadyEvent | null =
+            sessionId &&
+            (message.mode === "continuous" || message.mode === "dictation")
+              ? {
+                  type: "session.ready",
+                  protocol_version:
+                    typeof message.protocol_version === "number"
+                      ? message.protocol_version
+                      : Number.NaN,
+                  session_id: sessionId,
+                  mode: message.mode,
+                  input_audio: {
+                    encoding:
+                      typeof inputAudio?.encoding === "string"
+                        ? inputAudio.encoding
+                        : "",
+                    sample_rate_hz:
+                      typeof inputAudio?.sample_rate_hz === "number"
+                        ? inputAudio.sample_rate_hz
+                        : Number.NaN,
+                    channels:
+                      typeof inputAudio?.channels === "number"
+                        ? inputAudio.channels
+                        : Number.NaN,
+                  },
+                  limits: {
+                    max_seconds:
+                      typeof limits?.max_seconds === "number"
+                        ? limits.max_seconds
+                        : Number.NaN,
+                  },
+                }
+              : null;
+          if (!ready || !supportsCaptionInput(ready, mode)) {
             this.failConnection(
               new RealtimeCaptionClientError(
                 "The server returned an unsupported caption audio format.",
@@ -187,7 +227,7 @@ export class ProviderNeutralRealtimeCaptionClient {
             );
             return;
           }
-          this.sessionId = ready.session_id;
+          this.sessionId = sessionId;
           this.clearConnectTimer();
           this.connectReject = null;
           this.setState("ready");
@@ -270,7 +310,12 @@ export class ProviderNeutralRealtimeCaptionClient {
         Number.isInteger(message.revision) &&
         typeof message.text === "string"
       ) {
-        this.callbacks.onPartial?.(message as unknown as CaptionPartialEvent);
+        this.callbacks.onPartial?.({
+          type: "transcript.partial",
+          segment_id: Number(message.segment_id),
+          revision: Number(message.revision),
+          text: message.text,
+        });
       }
       return;
     }
@@ -279,22 +324,25 @@ export class ProviderNeutralRealtimeCaptionClient {
         Number.isInteger(message.segment_id) &&
         typeof message.text === "string"
       ) {
-        this.callbacks.onFinal?.(message as unknown as CaptionFinalEvent);
+        this.callbacks.onFinal?.({
+          type: "transcript.final",
+          segment_id: Number(message.segment_id),
+          text: message.text,
+        });
       }
       return;
     }
     if (message.type === "input.ended") {
-      this.callbacks.onInputEnded?.(String(message.reason ?? "provider_end"));
+      this.callbacks.onInputEnded?.(getSafeCompletionReason(message.reason));
       return;
     }
     if (message.type === "session.completed") {
-      if (
-        typeof message.text !== "string" ||
-        typeof message.reason !== "string"
-      ) {
-        return;
-      }
-      const completed = message as unknown as CaptionCompletedEvent;
+      if (typeof message.text !== "string") return;
+      const completed: CaptionCompletedEvent = {
+        type: "session.completed",
+        text: message.text,
+        reason: getSafeCompletionReason(message.reason),
+      };
       this.callbacks.onCompleted?.(completed);
       this.completionResolve?.(completed);
       this.clearCompletion();
@@ -302,7 +350,12 @@ export class ProviderNeutralRealtimeCaptionClient {
       return;
     }
     if (message.type === "error") {
-      const event = message as unknown as CaptionErrorEvent;
+      const event: CaptionErrorEvent = {
+        type: "error",
+        code: getSafeVoiceErrorCode(message.code),
+        message: "The live transcription service reported an error.",
+        retryable: message.retryable === true,
+      };
       const error = new RealtimeCaptionClientError(event.message, event.code);
       if (this.state === "connecting") {
         this.failConnection(error);
@@ -366,15 +419,28 @@ export class ProviderNeutralRealtimeCaptionClient {
   }
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
 function parseControlEvent(raw: string): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
+    return asRecord(JSON.parse(raw));
   } catch {
     return null;
   }
+}
+
+function getSafeCompletionReason(
+  value: unknown,
+): CaptionCompletedEvent["reason"] {
+  return value === "client_stop" ||
+    value === "end_of_utterance" ||
+    value === "max_duration"
+    ? value
+    : "provider_end";
 }
 
 function supportsCaptionInput(

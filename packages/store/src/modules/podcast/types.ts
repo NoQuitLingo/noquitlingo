@@ -28,8 +28,10 @@ export const PODCAST_PLAYBACK_ERROR_MESSAGES = {
   network_timeout: "Connection interrupted. Your place is saved.",
   network_unavailable: "Connection interrupted. Your place is saved.",
   http_status: "The audio server stopped responding. Your place is saved.",
-  decoder: "This audio could not be decoded.",
-  source: "This audio source is unavailable.",
+  decoder:
+    "This audio format couldn't be played. Refresh the podcast or choose another episode.",
+  source:
+    "This episode's audio is unavailable. Refresh the podcast or choose another episode.",
   unknown: "Playback stopped. Your place is saved.",
 } as const satisfies Readonly<Record<PodcastPlaybackErrorCategory, string>>;
 

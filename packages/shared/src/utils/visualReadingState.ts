@@ -151,17 +151,19 @@ export const getVisualReadingProblemText = (
 ): string | null => {
   const metadata =
     item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-  const problemLabel = metadata.problem_label;
-  if (typeof problemLabel === "string" && problemLabel.trim()) {
-    return problemLabel.trim();
-  }
   const problemReason = metadata.problem_reason;
   if (problemReason === "missing_file") return "Missing file";
   if (problemReason === "no_readable_pages") return "No readable image pages";
   if (problemReason === "unsupported_format") return "Unsupported format";
   if (problemReason === "unreadable_archive") return "Unreadable archive";
+  const problemLabel = metadata.problem_label;
   const error = metadata.error;
-  if (typeof error === "string" && error.trim()) return error.trim();
+  if (
+    (typeof problemLabel === "string" && problemLabel.trim()) ||
+    (typeof error === "string" && error.trim())
+  ) {
+    return "This file couldn't be read.";
+  }
   if (getPageCount(item) <= 0) {
     return "No readable image pages were found in this archive.";
   }

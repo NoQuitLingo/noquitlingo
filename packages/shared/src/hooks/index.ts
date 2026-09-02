@@ -22,7 +22,10 @@ export {
 // New (Phase 2)
 export {
   useAudioPlayer,
+  getAudioPlayerErrorCode,
   PLAYBACK_RATES,
+  type AudioPlayerErrorCode,
+  type AudioPlayerFailure,
   type AudioSegment,
   type UseAudioPlayerOptions,
   type AudioPlayerState,
