@@ -23,7 +23,11 @@ import {
   type LoginAccountAttempt,
 } from "@lumoralingo/shared";
 import { authService, preferencesApi } from "@lumoralingo/api";
-import { setStorageAdapter, useSettingsStore } from "@lumoralingo/store";
+import {
+  setStorageAdapter,
+  useSettingsStore,
+  waitForSettingsStoreHydration,
+} from "@lumoralingo/store";
 import Constants from "expo-constants";
 import {
   invalidateMobilePersistenceScopeCache,
@@ -342,6 +346,7 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
     resolveLegacyBackendOrigin: () =>
       resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
   });
+  await waitForSettingsStoreHydration();
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   const resolvedApiBaseUrl = await syncApiBaseUrlFromRuntime();
@@ -468,37 +473,40 @@ export function initializePlatformAdapters() {
     storage: mobileStorageAdapter,
   });
 
-  // 3. Resolve API base URL from account-aware runtime state.
-  void syncApiBaseUrlFromRuntime()
+  // 3. Hydrate device settings before subscribing, so startup hydration is
+  // never mistaken for a user-authored synced preference change.
+  void waitForSettingsStoreHydration()
+    .then(() => {
+      settingsStoreUnsubscribe?.();
+      backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
+      settingsStoreUnsubscribe = useSettingsStore.subscribe(
+        (state, previousState) => {
+          backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
+            previousBackendSettingsKey: backendSettingsKey,
+            settings: state,
+            syncApiBaseUrlFromRuntime: (nextSettings) => {
+              void syncApiBaseUrlFromRuntime(nextSettings);
+            },
+          });
+          if (applyingSyncedPreferences) {
+            return;
+          }
+          const syncableChanges = getSyncableSettingsChanges(
+            state as unknown as Record<string, unknown>,
+            previousState as unknown as Record<string, unknown>,
+          );
+          if (Object.keys(syncableChanges).length > 0) {
+            void writeMobileSyncedPreferencesPatch(syncableChanges);
+          }
+        },
+      );
+      return syncApiBaseUrlFromRuntime();
+    })
     .then(() => syncMobilePreferencesOnce())
     .then(() => refreshActiveNativePodcastSyncScopeId())
     .then(() => refreshActiveWordbookSnapshot())
     .then(() => flushPendingPreviewDiagnostics())
     .catch(() => undefined);
-
-  settingsStoreUnsubscribe?.();
-  backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
-  settingsStoreUnsubscribe = useSettingsStore.subscribe(
-    (state, previousState) => {
-      backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
-        previousBackendSettingsKey: backendSettingsKey,
-        settings: state,
-        syncApiBaseUrlFromRuntime: (nextSettings) => {
-          void syncApiBaseUrlFromRuntime(nextSettings);
-        },
-      });
-      if (applyingSyncedPreferences) {
-        return;
-      }
-      const syncableChanges = getSyncableSettingsChanges(
-        state as unknown as Record<string, unknown>,
-        previousState as unknown as Record<string, unknown>,
-      );
-      if (Object.keys(syncableChanges).length > 0) {
-        void writeMobileSyncedPreferencesPatch(syncableChanges);
-      }
-    },
-  );
 }
 
 export let currentApiBaseUrl = "";

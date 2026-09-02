@@ -171,6 +171,30 @@ describe("style-audit", () => {
     );
   });
 
+  it("rejects imports of static default-theme style aliases", () => {
+    const root = createFixture({
+      "src/components/Card.tsx":
+        'import { colorTokens } from "../styles/tokens"; import { surfaceStyles } from "../styles/surfaces";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toContain(
+      "src/components/Card.tsx: found 2 default-theme style alias import(s); use useMobileTheme, useThemedStyles, or an explicit *ByTheme map",
+    );
+  });
+
+  it("allows explicit theme maps from style wrappers", () => {
+    const root = createFixture({
+      "src/components/Card.test.tsx":
+        'import { colorTokensByTheme } from "../styles/tokens"; import { surfaceStylesByTheme } from "../styles/surfaces";',
+    });
+
+    const result = auditStyles({ root });
+
+    expect(result.errors).toEqual([]);
+  });
+
   it("allows direct generated token imports in approved style wrappers", () => {
     const root = createFixture({
       "src/styles/tokens.ts":

@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
 
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -176,7 +176,10 @@ describe("PodcastDiscoveryCard subscription action", () => {
     expect(subscribeAction.props.style).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+          backgroundColor: rgbaToken(
+            colorTokensByTheme.light.action.primaryBgRgb,
+            0.66,
+          ),
           borderRadius: 999,
           height: 34,
           width: 34,
@@ -238,13 +241,19 @@ describe("LibraryFeedCard cover actions", () => {
     );
 
     expect(trigger.props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.66,
+      ),
+      borderColor: rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.32),
       borderRadius: 999,
       borderWidth: 1,
     });
     expect(
-      trigger.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+      trigger.findByProps({
+        color: colorTokensByTheme.light.text.inverse,
+        size: 16,
+      }),
     ).toBeTruthy();
 
     fireEvent.press(optionsButton);

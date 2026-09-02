@@ -1,8 +1,7 @@
 import { Plus } from "lucide-react-native";
 import { StyleSheet, TouchableOpacity } from "react-native";
 
-import { colorTokens } from "../../styles/tokens";
-
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 interface PodcastNewPlaylistButtonProps {
   onPress: () => void;
 }
@@ -10,6 +9,7 @@ interface PodcastNewPlaylistButtonProps {
 export function PodcastNewPlaylistButton({
   onPress,
 }: PodcastNewPlaylistButtonProps) {
+  const { colors } = useMobileTheme();
   return (
     <TouchableOpacity
       accessibilityLabel="Create a new playlist"
@@ -19,11 +19,7 @@ export function PodcastNewPlaylistButton({
       onPress={onPress}
       style={styles.button}
     >
-      <Plus
-        color={colorTokens.action.secondaryBg}
-        size={20}
-        strokeWidth={1.8}
-      />
+      <Plus color={colors.action.secondaryBg} size={20} strokeWidth={1.8} />
     </TouchableOpacity>
   );
 }

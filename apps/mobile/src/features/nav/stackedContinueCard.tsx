@@ -9,8 +9,10 @@ import {
 } from "react-native";
 
 import { CoverCard } from "../../components/nav/NavCards";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import type { ContinueItem } from "./navTypes";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 interface StackedContinueCardProps {
   imageAuthToken?: string | null;
@@ -25,7 +27,7 @@ interface ContinueCardCopyProps {
   item: ContinueItem;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     aspectRatio: 2 / 3,
     overflow: "visible",
@@ -43,22 +45,22 @@ const styles = StyleSheet.create({
   twoCardBackLayer: {
     transform: [{ translateX: 4 }, { rotate: "5deg" }],
     zIndex: 1,
-  },
+  } as ViewStyle,
   twoCardFrontLayer: {
     transform: [{ translateX: -4 }, { rotate: "-5deg" }],
     zIndex: 2,
-  },
+  } as ViewStyle,
   threeCardBackLayer: {
     transform: [{ translateX: 8 }, { rotate: "8deg" }],
     zIndex: 0,
-  },
+  } as ViewStyle,
   threeCardMiddleLayer: {
     zIndex: 1,
   },
   threeCardFrontLayer: {
     transform: [{ translateX: -8 }, { rotate: "-8deg" }],
     zIndex: 2,
-  },
+  } as ViewStyle,
   handoffNextLayer: {
     zIndex: 1,
   },
@@ -66,8 +68,8 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   countPill: {
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.82),
-    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.35),
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.82),
+    borderColor: rgbaToken(colors.overlay.whiteRgb, 0.35),
     borderCurve: "continuous",
     borderRadius: 999,
     borderWidth: 1,
@@ -79,7 +81,7 @@ const styles = StyleSheet.create({
     zIndex: 3,
   },
   countText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 10,
     fontWeight: "800",
   },
@@ -87,7 +89,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     minHeight: 40,
   },
-});
+}));
 
 const layerItems = (item: ContinueItem): ContinueItem[] =>
   item.stackedItems?.length ? item.stackedItems.slice(0, 3) : [item];
@@ -118,8 +120,9 @@ export const getContinueCardSlotWidth = (
 };
 
 export function ContinueCardCopyMobile({ item }: ContinueCardCopyProps) {
+  const themedStyles = useThemedStyles(styles);
   return (
-    <View style={styles.copy} testID="continue-card-copy">
+    <View style={themedStyles.copy} testID="continue-card-copy">
       <Text className="text-text-primary text-xs font-bold" numberOfLines={1}>
         {item.title}
       </Text>
@@ -138,6 +141,7 @@ export function StackedContinueCardMobile({
   resolveCoverUri,
   toneIndex,
 }: StackedContinueCardProps) {
+  const themedStyles = useThemedStyles(styles);
   const items = layerItems(item);
   const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
   const isNextChapterHandoff = isNextChapterHandoffItem(item);
@@ -230,12 +234,16 @@ export function StackedContinueCardMobile({
     return (
       <View
         accessibilityLabel={`${completed.chapterBadge || "Chapter"} completed. ${next.chapterBadge || "Next chapter"} ready.`}
-        style={styles.container}
+        style={themedStyles.container}
         testID="stacked-continue-card"
       >
         <Animated.View
           pointerEvents="none"
-          style={[styles.layer, styles.handoffNextLayer, nextTransform]}
+          style={[
+            themedStyles.layer,
+            themedStyles.handoffNextLayer,
+            nextTransform,
+          ]}
           testID="continue-handoff-next"
         >
           {renderCover(next, "handoff-next")}
@@ -243,8 +251,8 @@ export function StackedContinueCardMobile({
         <Animated.View
           pointerEvents="none"
           style={[
-            styles.layer,
-            styles.handoffCompletedLayer,
+            themedStyles.layer,
+            themedStyles.handoffCompletedLayer,
             completedTransform,
           ]}
           testID="continue-handoff-completed"
@@ -254,10 +262,10 @@ export function StackedContinueCardMobile({
 
         <View
           pointerEvents="none"
-          style={styles.countPill}
+          style={themedStyles.countPill}
           testID="continue-stack-count"
         >
-          <Text style={styles.countText}>Next</Text>
+          <Text style={themedStyles.countText}>Next</Text>
         </View>
       </View>
     );
@@ -268,13 +276,13 @@ export function StackedContinueCardMobile({
   return (
     <View
       accessibilityLabel={`${item.title}, ${item.stackCount} unfinished chapters`}
-      style={styles.container}
+      style={themedStyles.container}
       testID="stacked-continue-card"
     >
       {back ? (
         <View
           pointerEvents="none"
-          style={[styles.layer, styles.threeCardBackLayer]}
+          style={[themedStyles.layer, themedStyles.threeCardBackLayer]}
           testID="continue-stack-layer-back"
         >
           {renderCover(back, "back")}
@@ -284,8 +292,10 @@ export function StackedContinueCardMobile({
         <View
           pointerEvents="none"
           style={[
-            styles.layer,
-            back ? styles.threeCardMiddleLayer : styles.twoCardBackLayer,
+            themedStyles.layer,
+            back
+              ? themedStyles.threeCardMiddleLayer
+              : themedStyles.twoCardBackLayer,
           ]}
           testID={
             back ? "continue-stack-layer-middle" : "continue-stack-layer-back"
@@ -297,8 +307,10 @@ export function StackedContinueCardMobile({
       <View
         pointerEvents="none"
         style={[
-          styles.layer,
-          back ? styles.threeCardFrontLayer : styles.twoCardFrontLayer,
+          themedStyles.layer,
+          back
+            ? themedStyles.threeCardFrontLayer
+            : themedStyles.twoCardFrontLayer,
         ]}
         testID="continue-stack-layer-front"
       >
@@ -307,10 +319,12 @@ export function StackedContinueCardMobile({
 
       <View
         pointerEvents="none"
-        style={styles.countPill}
+        style={themedStyles.countPill}
         testID="continue-stack-count"
       >
-        <Text style={styles.countText}>+{(item.stackCount ?? 1) - 1}</Text>
+        <Text style={themedStyles.countText}>
+          +{(item.stackCount ?? 1) - 1}
+        </Text>
       </View>
     </View>
   );

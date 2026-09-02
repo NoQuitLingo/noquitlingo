@@ -1,10 +1,11 @@
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 export const AI_ICON_SHEEN_WIDTH = 3;
 
-export const organizerStyles = StyleSheet.create({
+export const organizerStyles = createThemedStyles(({ colors }) => ({
   actionButton: {
     alignItems: "center",
     borderRadius: 12,
@@ -22,23 +23,23 @@ export const organizerStyles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   actionButtonPrimary: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
     borderWidth: 1,
     flexGrow: 1,
     minWidth: 0,
   },
   actionButtonPrimaryDisabled: {
-    backgroundColor: colorTokens.action.secondaryBg,
-    borderColor: colorTokens.action.secondaryBg,
+    backgroundColor: colors.action.secondaryBg,
+    borderColor: colors.action.secondaryBg,
   },
   actionButtonTextGhost: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 14,
     fontWeight: "700",
   },
   actionButtonTextPrimary: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -51,12 +52,12 @@ export const organizerStyles = StyleSheet.create({
     paddingTop: 16,
   },
   bookList: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderTopColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderTopColor: colors.border.default,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   bookMeta: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 3,
@@ -66,11 +67,11 @@ export const organizerStyles = StyleSheet.create({
     paddingVertical: 11,
   },
   bookRowDivider: {
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   bookTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
     lineHeight: 19,
@@ -90,28 +91,28 @@ export const organizerStyles = StyleSheet.create({
     width: 40,
   },
   emptyBookList: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 18,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   errorBlock: {
-    borderBottomColor: colorTokens.border.default,
+    borderBottomColor: colors.border.default,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorTokens.border.default,
+    borderTopColor: colors.border.default,
     borderTopWidth: StyleSheet.hairlineWidth,
     marginBottom: 18,
     paddingVertical: 14,
   },
   errorMessage: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 4,
   },
   errorTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "800",
   },
@@ -123,8 +124,8 @@ export const organizerStyles = StyleSheet.create({
   },
   quickReply: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: "center",
@@ -133,20 +134,20 @@ export const organizerStyles = StyleSheet.create({
     paddingVertical: 8,
   },
   quickReplySelected: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.07),
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.07),
+    borderColor: colors.action.primaryBg,
   },
   quickReplyText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     lineHeight: 17,
   },
   quickReplyTextSelected: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.7,
@@ -154,18 +155,18 @@ export const organizerStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   fieldHint: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 11,
   },
   fieldLabel: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "800",
   },
   footer: {
     alignItems: "stretch",
-    backgroundColor: colorTokens.surface.card,
-    borderTopColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderTopColor: colors.border.default,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 10,
@@ -175,7 +176,7 @@ export const organizerStyles = StyleSheet.create({
   },
   header: {
     alignItems: "center",
-    borderBottomColor: colorTokens.border.default,
+    borderBottomColor: colors.border.default,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     justifyContent: "space-between",
@@ -184,7 +185,7 @@ export const organizerStyles = StyleSheet.create({
     paddingRight: 8,
   },
   headerTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontSize: 20,
     fontWeight: "800",
@@ -205,7 +206,7 @@ export const organizerStyles = StyleSheet.create({
     width: AI_ICON_SHEEN_WIDTH,
   },
   input: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     lineHeight: 20,
     minHeight: 82,
@@ -219,8 +220,8 @@ export const organizerStyles = StyleSheet.create({
     minWidth: 0,
   },
   inputShell: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 14,
     borderWidth: 1,
     marginTop: 9,
@@ -233,27 +234,27 @@ export const organizerStyles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   loadingMessage: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
     textAlign: "center",
   },
   loadingTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "800",
     marginTop: 14,
     textAlign: "center",
   },
   sheetPanel: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
     flexShrink: 1,
     maxHeight: "100%",
     overflow: "hidden",
   },
   previewDescription: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 2,
@@ -263,27 +264,27 @@ export const organizerStyles = StyleSheet.create({
     marginBottom: 16,
   },
   previewHeadline: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 17,
     fontWeight: "800",
     letterSpacing: -0.2,
     lineHeight: 22,
   },
   previewMeta: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     lineHeight: 18,
   },
   previewList: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 14,
     borderWidth: 1,
     overflow: "hidden",
   },
   previewRow: {
-    borderBottomColor: colorTokens.border.default,
+    borderBottomColor: colors.border.default,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   previewRowLast: {
@@ -318,13 +319,13 @@ export const organizerStyles = StyleSheet.create({
     width: "100%",
   },
   previewSummary: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 5,
   },
   previewTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontSize: 15,
     fontWeight: "800",
@@ -333,7 +334,7 @@ export const organizerStyles = StyleSheet.create({
   },
   privacy: {
     alignItems: "flex-start",
-    borderTopColor: colorTokens.border.default,
+    borderTopColor: colors.border.default,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 9,
@@ -341,13 +342,13 @@ export const organizerStyles = StyleSheet.create({
     paddingTop: 15,
   },
   privacyText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     flex: 1,
     fontSize: 12,
     lineHeight: 18,
   },
   rowCount: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     flexShrink: 0,
     fontSize: 12,
     fontWeight: "700",
@@ -355,14 +356,14 @@ export const organizerStyles = StyleSheet.create({
   },
   sendButton: {
     alignItems: "center",
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     borderRadius: 10,
     height: 34,
     justifyContent: "center",
     width: 34,
   },
   sendButtonDisabled: {
-    backgroundColor: colorTokens.action.secondaryBg,
+    backgroundColor: colors.action.secondaryBg,
   },
   settingsLink: {
     alignItems: "center",
@@ -373,7 +374,7 @@ export const organizerStyles = StyleSheet.create({
     minHeight: 34,
   },
   settingsLinkText: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
     fontSize: 13,
     fontWeight: "800",
   },
@@ -389,4 +390,4 @@ export const organizerStyles = StyleSheet.create({
   triggerPressed: {
     opacity: 0.58,
   },
-});
+}));

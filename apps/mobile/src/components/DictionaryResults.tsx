@@ -25,10 +25,11 @@ import type {
   LookupOrigin,
 } from "@lumoralingo/shared";
 import { getApiBaseUrl } from "../lib/platform-init";
-import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
 import { resolveAssetUrl } from "../utils/navHelpers";
 import { showNativeNotice } from "./ui/nativeNotice";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 type DictionaryPhrasalVerb =
   | string
@@ -561,6 +562,7 @@ const RelatedTerms = memo(function RelatedTerms({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   if (!terms || terms.length === 0) return null;
   return (
     <View className="flex-row flex-wrap gap-1.5 mt-2">
@@ -592,6 +594,7 @@ const PhraseList = memo(function PhraseList({
   title: string;
   phrases?: DictionaryDisplayPhrase[];
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   if (!phrases || phrases.length === 0) return null;
   return (
     <View
@@ -645,6 +648,7 @@ const LinksSection = memo(function LinksSection({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   if (!links || links.length === 0) return null;
   return (
     <View
@@ -691,6 +695,7 @@ const MediaSection = memo(function MediaSection({
 }: {
   assets?: DictionaryDisplayAsset[];
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const mediaAssets = (assets || []).filter((asset) => isImageAsset(asset));
   if (mediaAssets.length === 0) return null;
   return (
@@ -758,6 +763,7 @@ const AudioIconBadge = memo(function AudioIconBadge({
   audio?: DictionaryAudio;
   label: string;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   if (!hasAudioResource(audio)) return null;
 
   return (
@@ -776,7 +782,7 @@ const AudioIconBadge = memo(function AudioIconBadge({
       className="h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10"
       style={nativeWindFallbacks.primarySoft}
     >
-      <Volume2 size={13} color={colorTokens.action.primaryBg} />
+      <Volume2 size={13} color={colors.action.primaryBg} />
     </TouchableOpacity>
   );
 });
@@ -978,6 +984,7 @@ const ExampleLine = memo(function ExampleLine({
 });
 
 const EntryHeader = memo(function EntryHeader({ entry }: { entry: any }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="px-4 py-3 bg-surface-raised border-b border-border"
@@ -1021,6 +1028,7 @@ const SenseItem = memo(function SenseItem({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const senseLabel = sense.part_of_speech || sense.grammar;
   const examples = Array.isArray(sense.examples) ? sense.examples : [];
   const [showAllExamples, setShowAllExamples] = useState(false);
@@ -1171,6 +1179,7 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="mt-4 pt-4 border-t border-border"
@@ -1239,6 +1248,7 @@ const IncrementalListControl = memo(function IncrementalListControl({
   onShowMore: () => void;
   testID: string;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const remainingCount = Math.max(0, totalCount - visibleCount);
   if (remainingCount === 0) return null;
 
@@ -1250,14 +1260,14 @@ const IncrementalListControl = memo(function IncrementalListControl({
       accessibilityLabel={`Show next ${nextBatchSize} ${itemLabel}, ${remainingCount} remaining`}
       testID={testID}
       onPress={onShowMore}
-      style={styles.incrementalListControl}
+      style={themedStyles.incrementalListControl}
     >
       <Text className="text-xs font-medium text-action-primary-bg">
         Show {nextBatchSize} more
       </Text>
       <Text
         className="text-xs text-text-muted"
-        style={styles.incrementalListRemaining}
+        style={themedStyles.incrementalListRemaining}
       >
         ({remainingCount} remaining)
       </Text>
@@ -1270,6 +1280,8 @@ const Collocations = memo(function Collocations({
 }: {
   collocations: DictionaryCollocation[];
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
@@ -1278,19 +1290,22 @@ const Collocations = memo(function Collocations({
       className="mt-4 pt-4 border-t border-border"
       style={nativeWindFallbacks.borderTopDefault}
     >
-      <View style={styles.collocationHeader}>
+      <View style={themedStyles.collocationHeader}>
         <Text className="text-xs font-bold uppercase tracking-wider text-text-muted">
           Collocations
         </Text>
         <Text
           className="text-xs text-text-secondary"
-          style={styles.collocationHeaderCount}
+          style={themedStyles.collocationHeaderCount}
         >
           ({collocations.length})
         </Text>
       </View>
 
-      <View testID="dictionary-collocation-list" style={styles.collocationList}>
+      <View
+        testID="dictionary-collocation-list"
+        style={themedStyles.collocationList}
+      >
         {collocations
           .slice(0, visibleCount)
           .map((collocation, collocationIndex) => {
@@ -1313,31 +1328,25 @@ const Collocations = memo(function Collocations({
               <View
                 testID={`dictionary-collocation-summary-${collocationIndex}`}
                 style={[
-                  styles.collocationSummaryRow,
+                  themedStyles.collocationSummaryRow,
                   Boolean(translation) &&
-                    styles.collocationSummaryRowWithTranslation,
+                    themedStyles.collocationSummaryRowWithTranslation,
                 ]}
               >
                 <Text
                   className="text-[15px] font-medium text-text-primary"
                   numberOfLines={2}
-                  style={styles.collocationPattern}
+                  style={themedStyles.collocationPattern}
                 >
                   {pattern}
                 </Text>
 
                 {hasExamples ? (
-                  <View style={styles.collocationChevron}>
+                  <View style={themedStyles.collocationChevron}>
                     {isExpanded ? (
-                      <ChevronDown
-                        size={15}
-                        color={colorTokens.text.secondary}
-                      />
+                      <ChevronDown size={15} color={colors.text.secondary} />
                     ) : (
-                      <ChevronRight
-                        size={15}
-                        color={colorTokens.text.secondary}
-                      />
+                      <ChevronRight size={15} color={colors.text.secondary} />
                     )}
                   </View>
                 ) : null}
@@ -1349,7 +1358,7 @@ const Collocations = memo(function Collocations({
                 key={`${pattern}-${collocationIndex}`}
                 style={
                   collocationIndex > 0
-                    ? styles.collocationRowDivider
+                    ? themedStyles.collocationRowDivider
                     : undefined
                 }
               >
@@ -1366,7 +1375,7 @@ const Collocations = memo(function Collocations({
                           : collocationIndex,
                       )
                     }
-                    style={styles.collocationPressable}
+                    style={themedStyles.collocationPressable}
                   >
                     {summaryRow}
                   </Pressable>
@@ -1377,7 +1386,7 @@ const Collocations = memo(function Collocations({
                 {translation ? (
                   <View
                     testID={`dictionary-collocation-translation-${collocationIndex}`}
-                    style={styles.collocationTranslation}
+                    style={themedStyles.collocationTranslation}
                   >
                     <RevealableTranslation text={translation} />
                   </View>
@@ -1386,14 +1395,15 @@ const Collocations = memo(function Collocations({
                 {isExpanded ? (
                   <View
                     testID={`dictionary-collocation-examples-${collocationIndex}`}
-                    style={styles.collocationExamples}
+                    style={themedStyles.collocationExamples}
                   >
                     {examples.map((example, exampleIndex) => (
                       <View
                         key={`${pattern}-example-${exampleIndex}`}
                         style={[
-                          styles.collocationExample,
-                          exampleIndex > 0 && styles.collocationExampleDivider,
+                          themedStyles.collocationExample,
+                          exampleIndex > 0 &&
+                            themedStyles.collocationExampleDivider,
                         ]}
                       >
                         <ExampleLine
@@ -1431,6 +1441,7 @@ const EtymologySection = memo(function EtymologySection({
 }: {
   etymology: any;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!etymology) return null;
@@ -1480,6 +1491,7 @@ const EtymologySection = memo(function EtymologySection({
 });
 
 const VerbTable = ({ verbTable }: { verbTable: any }) => {
+  const { nativeWindFallbacks } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!verbTable) return null;
@@ -1577,6 +1589,7 @@ const ThesaurusSection = memo(function ThesaurusSection({
 }: {
   thesaurus: any;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!thesaurus) return null;
@@ -1647,6 +1660,8 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
 }: {
   examples?: DictionaryExampleLike[];
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [expanded, setExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
@@ -1681,7 +1696,9 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
               key={idx}
               testID="dictionary-extra-example-row"
               className="flex-row items-start gap-2"
-              style={idx > 0 ? styles.extraExampleSeparatedRow : undefined}
+              style={
+                idx > 0 ? themedStyles.extraExampleSeparatedRow : undefined
+              }
             >
               {example.source ? (
                 <Text className="text-text-muted text-xs">
@@ -1722,6 +1739,7 @@ const DictionaryEntryDetails = memo(function DictionaryEntryDetails({
   onLookupTerm?: LookupTermHandler;
   sourceTerm: string;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <>
       <MediaSection assets={entry.assets || []} />
@@ -1787,6 +1805,8 @@ const DictionaryResults = memo(function DictionaryResults({
   entries: any[];
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [visibleSenseCounts, setVisibleSenseCounts] = useState<
     Record<string, number>
   >({});
@@ -1869,7 +1889,7 @@ const DictionaryResults = memo(function DictionaryResults({
                       [detailEntryKey]: true,
                     }))
                   }
-                  style={styles.detailDisclosure}
+                  style={themedStyles.detailDisclosure}
                   testID={`dictionary-details-show-more-${idx}`}
                 >
                   <Text className="text-sm font-medium text-action-primary-bg">
@@ -1893,7 +1913,7 @@ const DictionaryResults = memo(function DictionaryResults({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   collocationHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -1903,13 +1923,13 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   collocationList: {
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   collocationRowDivider: {
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   collocationPressable: {
@@ -1954,12 +1974,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   collocationExampleDivider: {
-    borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
+    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   incrementalListControl: {
     alignItems: "center",
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     justifyContent: "center",
@@ -1971,7 +1991,7 @@ const styles = StyleSheet.create({
   },
   detailDisclosure: {
     alignItems: "center",
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
@@ -1979,10 +1999,10 @@ const styles = StyleSheet.create({
   },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
+    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
     marginTop: 10,
     paddingTop: 10,
   },
-});
+}));
 
 export default DictionaryResults;

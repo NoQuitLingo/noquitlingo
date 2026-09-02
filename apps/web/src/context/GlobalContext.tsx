@@ -11,9 +11,12 @@ import {
 import type { ReactNode } from "react";
 import {
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
+  DEFAULT_THEME_ID,
   SYNCED_PREFERENCE_KEYS,
   normalizeContextualLookupMaxTurns,
+  resolveThemeId,
   useSyncedPreferences,
+  type ThemeId,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
 import {
@@ -26,8 +29,10 @@ import { getActiveWordbookEntries } from "../api/userSettings";
 import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
+import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
 
 export interface GlobalSettings {
+  theme: ThemeId;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
@@ -67,6 +72,7 @@ interface GlobalContextValue {
 const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
+  theme: DEFAULT_THEME_ID,
   autoPronounce: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
@@ -178,7 +184,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   // Load settings from localStorage
   const [settings, setSettings] = useState<GlobalSettings>(() => {
     try {
-      const saved = localStorage.getItem("user_settings");
+      const saved = localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
       const parsed = saved
         ? (stripDeprecatedCaptionClientSettings(
             JSON.parse(saved) as Record<string, unknown>,
@@ -189,6 +195,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const normalized = parsed
         ? {
             ...parsed,
+            theme: resolveThemeId(parsed.theme),
             learningLanguage: DEFAULT_SETTINGS.learningLanguage,
             activeWordbookWords: cachedWordbookSnapshot?.words || [],
             activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
@@ -215,7 +222,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   // Save settings to localStorage whenever they change
   useEffect(() => {
     try {
-      localStorage.setItem("user_settings", JSON.stringify(settings));
+      localStorage.setItem(WEB_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
       if (wordbookCacheKey) {
         const cached = readCachedWordbookSnapshot(wordbookCacheKey);
         localStorage.setItem(
@@ -309,8 +316,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           continue;
         }
         const settingKey = key as keyof GlobalSettings;
-        if (next[settingKey] !== value) {
-          (next as Record<string, unknown>)[key] = value;
+        const normalizedValue = key === "theme" ? resolveThemeId(value) : value;
+        if (next[settingKey] !== normalizedValue) {
+          (next as Record<string, unknown>)[key] = normalizedValue;
           changed = true;
         }
       }
@@ -427,7 +435,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     value: GlobalSettings[K],
   ) => {
     const normalizedValue = (
-      key === "learningLanguage" ? "en" : value
+      key === "learningLanguage"
+        ? "en"
+        : key === "theme"
+          ? resolveThemeId(value)
+          : value
     ) as GlobalSettings[K];
     setSettings((prev) => ({
       ...prev,
@@ -451,7 +463,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <GlobalContext.Provider value={value}>
-      <ToastProvider>{children}</ToastProvider>
+      <WebThemeProvider theme={settings.theme}>
+        <ToastProvider>{children}</ToastProvider>
+      </WebThemeProvider>
     </GlobalContext.Provider>
   );
 };

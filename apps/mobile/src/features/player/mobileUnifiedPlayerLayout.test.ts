@@ -93,13 +93,13 @@ describe("mobile unified player layout", () => {
     )?.[0];
 
     expect(sheetSource).toBeDefined();
-    expect(sheetSource).toContain("backgroundColor={colorTokens.surface.card}");
+    expect(sheetSource).toContain("backgroundColor={colors.surface.card}");
     expect(sheetSource).toContain('accessibilityLabel="Collapse study basket"');
     expect(sheetSource).toContain("<ArrowRight");
     expect(sheetSource).not.toContain("<ArrowLeft");
     expect(sheetSource?.match(/(?:relative )?h-7 w-7/g)).toHaveLength(2);
     expect(sheetSource).not.toContain("bg-surface-canvas");
-    expect(sheetSource).not.toContain("colorTokens.surface.canvas");
+    expect(sheetSource).not.toContain("colors.surface.canvas");
   });
 
   it("matches the Web Clip Plan toggle and places the plan before basket items", () => {

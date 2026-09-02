@@ -4,7 +4,7 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { PodcastPlayerAdjustmentModal } from "../../features/podcast/PodcastPlayerAdjustmentModal";
 import { PodcastPlaylistModal } from "../../features/podcast/PodcastPlaylistModal";
 import { PodcastSeekBar } from "../../features/podcast/PodcastSeekBar";
-import { STYLE_BORDER_PRIMARY } from "../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { SurfaceCard } from "../../components/ui";
 
@@ -32,6 +32,7 @@ const playlists: PodcastPlaylist[] = [
 ];
 
 function PlaylistModalStateStory() {
+  const { STYLE_BORDER_PRIMARY } = usePodcastStyles();
   const [visible, setVisible] = useState(true);
 
   return (
@@ -69,7 +70,9 @@ export const SeekBarStates = {
   render: () => (
     <View className="gap-4">
       <SurfaceCard variant="default" className="gap-2">
-        <Text className="text-text-primary text-base font-bold">In progress</Text>
+        <Text className="text-text-primary text-base font-bold">
+          In progress
+        </Text>
         <PodcastSeekBar
           positionMillis={90_000}
           durationMillis={300_000}
@@ -77,8 +80,14 @@ export const SeekBarStates = {
         />
       </SurfaceCard>
       <SurfaceCard variant="subtle" className="gap-2">
-        <Text className="text-text-primary text-base font-bold">No duration</Text>
-        <PodcastSeekBar positionMillis={0} durationMillis={0} onSeek={() => {}} />
+        <Text className="text-text-primary text-base font-bold">
+          No duration
+        </Text>
+        <PodcastSeekBar
+          positionMillis={0}
+          durationMillis={0}
+          onSeek={() => {}}
+        />
       </SurfaceCard>
     </View>
   ),

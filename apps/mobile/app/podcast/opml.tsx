@@ -18,14 +18,7 @@ import {
   EncodingType,
 } from "expo-file-system/legacy";
 import { ChevronLeft, Upload, Download } from "lucide-react-native";
-import {
-  STYLE_BORDER_BOTTOM_DEFAULT,
-  STYLE_BORDER_DEFAULT,
-  STYLE_TINT_INFO,
-  STYLE_TINT_PRIMARY,
-} from "../../src/components/podcast/podcastStyles";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import {
   getMobileActionFailureFeedback,
@@ -35,12 +28,16 @@ import {
   normalizePodcastSubscriptionImportReport,
   PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
 } from "../../src/features/podcast/podcastSubscriptionImportFlow";
-
-const ICON_INFO = colorTokens.status.info;
-const ICON_MUTED = colorTokens.text.muted;
-const ICON_PRIMARY = colorTokens.text.primary;
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastOpmlScreen() {
+  const {
+    STYLE_BORDER_BOTTOM_DEFAULT,
+    STYLE_BORDER_DEFAULT,
+    STYLE_TINT_PRIMARY,
+    STYLE_TINT_INFO,
+  } = usePodcastStyles();
+  const { colors, surfaces } = useMobileTheme();
   const router = useRouter();
   const [importText, setImportText] = useState("");
   const [exportText, setExportText] = useState("");
@@ -127,10 +124,7 @@ export default function PodcastOpmlScreen() {
   };
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
@@ -141,7 +135,7 @@ export default function PodcastOpmlScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2"
         >
-          <ChevronLeft size={24} color={ICON_PRIMARY} />
+          <ChevronLeft size={24} color={colors.text.primary} />
         </TouchableOpacity>
         <Text
           accessibilityRole="header"
@@ -160,7 +154,7 @@ export default function PodcastOpmlScreen() {
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
-            <Upload size={16} color={ICON_PRIMARY} />
+            <Upload size={16} color={colors.text.primary} />
             <Text className="text-text-primary font-bold ml-2">
               Import subscriptions
             </Text>
@@ -181,7 +175,7 @@ export default function PodcastOpmlScreen() {
             className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder={'<?xml version="1.0" ...>'}
-            placeholderTextColor={ICON_MUTED}
+            placeholderTextColor={colors.text.muted}
           />
           {importMessage ? (
             <Text
@@ -206,7 +200,7 @@ export default function PodcastOpmlScreen() {
               <ActivityIndicator
                 accessibilityLabel="Importing subscriptions"
                 size="small"
-                color={ICON_PRIMARY}
+                color={colors.text.primary}
               />
             ) : (
               <Text className="text-action-primary-bg text-xs font-bold uppercase">
@@ -221,7 +215,7 @@ export default function PodcastOpmlScreen() {
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
-            <Download size={16} color={ICON_INFO} />
+            <Download size={16} color={colors.status.info} />
             <Text className="text-text-primary font-bold ml-2">
               Export subscriptions
             </Text>
@@ -239,7 +233,7 @@ export default function PodcastOpmlScreen() {
               <ActivityIndicator
                 accessibilityLabel="Preparing subscription export"
                 size="small"
-                color={ICON_INFO}
+                color={colors.status.info}
               />
             ) : (
               <Text className="text-action-info-bg text-xs font-bold uppercase">
@@ -256,7 +250,7 @@ export default function PodcastOpmlScreen() {
             className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder="Your OPML export will appear here"
-            placeholderTextColor={ICON_MUTED}
+            placeholderTextColor={colors.text.muted}
           />
         </View>
       </ScrollView>

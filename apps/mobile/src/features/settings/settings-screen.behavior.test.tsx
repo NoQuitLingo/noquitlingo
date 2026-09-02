@@ -15,7 +15,7 @@ import {
   ExpoSettingsPicker,
   ExpoSettingsSwitch,
 } from "./ExpoSettingsControls";
-import { colorTokens } from "../../styles/tokens";
+import { colorTokensByTheme } from "../../styles/tokens";
 
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
@@ -36,6 +36,7 @@ const settingsMocks = vi.hoisted(() => ({
   setWordbookActive: vi.fn(),
   listSources: vi.fn(),
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
+  setTheme: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
@@ -120,6 +121,7 @@ const expoUiMockState = vi.hoisted(() => ({
 const storeMockState = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   settings: {
+    theme: "light" as "light" | "dark",
     ttsRate: 1,
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
@@ -182,6 +184,7 @@ vi.mock("lucide-react-native", () => ({
   ListChecks: () => null,
   LogOut: () => null,
   Plus: () => null,
+  Palette: () => null,
   RefreshCw: () => null,
   Trash2: () => null,
   Upload: () => null,
@@ -633,6 +636,11 @@ vi.mock("@lumoralingo/store", async () => {
     refreshUser: settingsMocks.refreshUser,
   };
   const settingsActions = {
+    setTheme: (theme: "light" | "dark") => {
+      settingsMocks.setTheme(theme);
+      storeMockState.settings.theme = theme;
+      notifySettingsListeners();
+    },
     setTtsRate: settingsMocks.setTtsRate,
     setPodcastSpeed: vi.fn(),
     setPodcastProxyPlaybackEnabled: vi.fn(),
@@ -775,6 +783,7 @@ describe("SettingsScreen saved accounts", () => {
     expoUiMockState.menuActions = [];
     focusEffects.callbacks = [];
     storeMockState.listeners.clear();
+    storeMockState.settings.theme = "light";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
@@ -1015,6 +1024,31 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+  });
+
+  it("updates the app theme from preferences", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("Appearance")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("Dark"));
+
+    expect(settingsMocks.setTheme).toHaveBeenCalledWith("dark");
+    expect(storeMockState.settings.theme).toBe("dark");
+    expect(
+      expoUiMockState.segmentedControlProps.find((props) =>
+        props.values?.includes("Light"),
+      )?.values,
+    ).toEqual(["Light", "Dark"]);
   });
 
   it("updates the global collocation display level", async () => {
@@ -1532,13 +1566,13 @@ describe("SettingsScreen saved accounts", () => {
       expect.arrayContaining([
         expect.objectContaining({ maxWidth: "100%" }),
         expect.objectContaining({
-          backgroundColor: colorTokens.surface.subtle,
+          backgroundColor: colorTokensByTheme.light.surface.subtle,
         }),
       ]),
     );
     expect(expoUiMockState.pickerItemStyles).toContainEqual(
       expect.objectContaining({
-        color: colorTokens.text.primary,
+        color: colorTokensByTheme.light.text.primary,
       }),
     );
   });
@@ -1567,13 +1601,13 @@ describe("SettingsScreen saved accounts", () => {
 
       expect(expoUiMockState.composeTextFieldProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          focusedContainerColor: colorTokens.surface.subtle,
-          unfocusedContainerColor: colorTokens.surface.subtle,
+          focusedContainerColor: colorTokensByTheme.light.surface.subtle,
+          unfocusedContainerColor: colorTokensByTheme.light.surface.subtle,
         }),
       );
       expect(expoUiMockState.composeDropdownMenuProps.at(-1)).toEqual(
         expect.objectContaining({
-          containerColor: colorTokens.surface.subtle,
+          containerColor: colorTokensByTheme.light.surface.subtle,
         }),
       );
       expect(
@@ -1606,13 +1640,13 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.switchProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokens.text.primary,
+        color: colorTokensByTheme.light.text.primary,
         type: "tint",
       }),
     );
     expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokens.text.primary,
+        color: colorTokensByTheme.light.text.primary,
         type: "tint",
       }),
     );
@@ -1635,14 +1669,14 @@ describe("SettingsScreen saved accounts", () => {
 
       expect(expoUiMockState.composeSwitchProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedTrackColor: colorTokens.text.primary,
-          checkedThumbColor: colorTokens.surface.canvas,
+          checkedTrackColor: colorTokensByTheme.light.text.primary,
+          checkedThumbColor: colorTokensByTheme.light.surface.canvas,
         }),
       );
       expect(expoUiMockState.composeCheckboxProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedColor: colorTokens.text.primary,
-          checkmarkColor: colorTokens.surface.canvas,
+          checkedColor: colorTokensByTheme.light.text.primary,
+          checkmarkColor: colorTokensByTheme.light.surface.canvas,
         }),
       );
     } finally {

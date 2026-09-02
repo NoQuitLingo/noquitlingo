@@ -1,7 +1,9 @@
-import { StyleSheet, Text } from "react-native";
+import { Text, type TextStyle } from "react-native";
 
 import { getApiBaseUrl } from "../../lib/platform-init";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
 export {
   parseSegmentIndexFromId,
   parseStoredBookmarks,
@@ -28,16 +30,17 @@ export const formatSeconds = (seconds: number) => {
 const normalizeWordToken = (token: string) =>
   token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
 
-const highlightedTextStyles = StyleSheet.create({
+const highlightedTextStyles = createThemedStyles(({ colors }) => ({
   word: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-    color: colorTokens.text.primary,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    color: colors.text.primary,
   },
-});
+}));
 
 export const renderHighlightedText = (
   text: string,
   highlights: Set<string>,
+  highlightedStyle: TextStyle,
 ) => {
   if (!text.trim() || highlights.size === 0) {
     return text;
@@ -50,12 +53,23 @@ export const renderHighlightedText = (
     }
 
     return (
-      <Text key={`${normalized}-${index}`} style={highlightedTextStyles.word}>
+      <Text key={`${normalized}-${index}`} style={highlightedStyle}>
         {part}
       </Text>
     );
   });
 };
+
+export function HighlightedText({
+  text,
+  highlights,
+}: {
+  text: string;
+  highlights: Set<string>;
+}) {
+  const styles = useThemedStyles(highlightedTextStyles);
+  return renderHighlightedText(text, highlights, styles.word);
+}
 
 export const normalizeAudioUrl = (audioUrl?: string | null): string | null => {
   if (!audioUrl) return null;

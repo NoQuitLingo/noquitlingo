@@ -2,16 +2,22 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ChevronLeft, RefreshCw } from "lucide-react-native";
 
 import { styles } from "./SourcesScreen.styles";
-import { colorTokens } from "../../../styles/tokens";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
 
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 export function LoadingSourcesCard() {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
   return (
     <View
-      style={styles.foregroundLayer}
+      style={themedStyles.foregroundLayer}
       className="items-center justify-center px-4"
     >
-      <View style={styles.glassCard} className="w-full px-6 py-8 items-center">
-        <ActivityIndicator size="large" color={colorTokens.text.primary} />
+      <View
+        style={themedStyles.glassCard}
+        className="w-full px-6 py-8 items-center"
+      >
+        <ActivityIndicator size="large" color={colors.text.primary} />
         <Text className="mt-4 text-text-primary text-base font-semibold">
           Loading sources...
         </Text>
@@ -24,14 +30,16 @@ export function LoadingSourcesCard() {
 }
 
 export function SourcesBackButton({ onPress }: { onPress: () => void }) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       className="self-start mb-4 rounded-full border px-3 py-2 flex-row items-center"
-      style={styles.neutralBorderSurface}
+      style={themedStyles.neutralBorderSurface}
     >
-      <ChevronLeft color={colorTokens.text.secondary} size={16} />
+      <ChevronLeft color={colors.text.secondary} size={16} />
       <Text className="ml-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
         Back
       </Text>
@@ -46,6 +54,8 @@ export function SourcesPageTitle({
   isRefreshPending: boolean;
   onRefresh: () => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
   return (
     <View className="mb-4 flex-row items-start justify-between gap-3">
       <View className="flex-1">
@@ -62,33 +72,36 @@ export function SourcesPageTitle({
         disabled={isRefreshPending}
         onPress={onRefresh}
         style={[
-          styles.refreshIconButton,
-          isRefreshPending ? styles.disabledControl : undefined,
+          themedStyles.refreshIconButton,
+          isRefreshPending ? themedStyles.disabledControl : undefined,
         ]}
       >
-        <RefreshCw color={colorTokens.text.inverse} size={18} />
+        <RefreshCw color={colors.text.inverse} size={18} />
       </Pressable>
     </View>
   );
 }
 
 export function SourcesMessageBanner({ message }: { message: string | null }) {
+  const themedStyles = useThemedStyles(styles);
   if (!message) return null;
   return (
-    <View style={styles.infoBanner} className="mb-4 px-4 py-3">
+    <View style={themedStyles.infoBanner} className="mb-4 px-4 py-3">
       <Text className="text-sm leading-6 text-text-muted">{message}</Text>
     </View>
   );
 }
 
 export function EmptySourcesPrompt() {
+  const themedStyles = useThemedStyles(styles);
   return (
-    <View style={styles.emptyCard} className="px-5 py-6">
+    <View style={themedStyles.emptyCard} className="px-5 py-6">
       <Text className="text-lg font-semibold text-text-primary">
         No local library sources
       </Text>
       <Text className="mt-2 text-sm leading-6 text-text-muted">
-        Add content under the configured local library folders, then refresh the shelf.
+        Add content under the configured local library folders, then refresh the
+        shelf.
       </Text>
     </View>
   );

@@ -17,15 +17,19 @@ import {
   Cloud,
   Gauge,
   Key,
+  Palette,
   RefreshCw,
   Trash2,
   Upload,
   Volume2,
 } from "lucide-react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken, shadowTokens } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 type IconComponent = ComponentType<{ size?: number; color?: string }>;
 
@@ -54,9 +58,16 @@ export type SettingsStoryCacheInfo = {
 };
 
 export function SettingsGeneralSurface() {
+  const { themeId } = useMobileTheme();
+
   return (
     <SettingsFrame title="Settings">
       <SettingsSection title="Preferences">
+        <SettingsRow
+          icon={Palette}
+          label="Appearance"
+          value={themeId === "dark" ? "Dark" : "Light"}
+        />
         <SettingsRow icon={Volume2} label="Auto-Pronounce" switchValue />
         <SettingsRow icon={Gauge} label="Speech Speed" value="1.25x" />
         <SettingsRow icon={Bell} label="Daily Reminder" switchValue={false} />
@@ -88,6 +99,8 @@ export function SettingsAccountsSurface({
 }: {
   accounts: SettingsStoryAccount[];
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const activeAccount = accounts.find((account) => account.active);
 
   return (
@@ -95,10 +108,10 @@ export function SettingsAccountsSurface({
       <SettingsSection title="Account">
         <View
           className="flex-row items-center p-4 rounded-xl"
-          style={styles.rowShell}
+          style={themedStyles.rowShell}
         >
-          <View style={styles.avatarCircle}>
-            <Text style={styles.avatarText}>
+          <View style={themedStyles.avatarCircle}>
+            <Text style={themedStyles.avatarText}>
               {activeAccount?.email[0]?.toUpperCase() || "U"}
             </Text>
           </View>
@@ -125,7 +138,7 @@ export function SettingsAccountsSurface({
             <View
               key={account.id}
               className="flex-row items-center justify-between rounded-xl px-3 py-3 mb-2"
-              style={styles.rowShell}
+              style={themedStyles.rowShell}
             >
               <View className="flex-1 pr-3">
                 <Text className="text-text-primary font-medium">
@@ -172,6 +185,8 @@ export function SettingsServerConnectionSurface({
   enabled?: boolean;
   backendBaseUrl?: string;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <SettingsFrame title="Connection">
       <SettingsSection title="Server Connection">
@@ -190,9 +205,9 @@ export function SettingsServerConnectionSurface({
                 editable={false}
                 value={backendBaseUrl}
                 className="rounded-xl p-3 text-text-primary"
-                style={styles.textInputShell}
+                style={themedStyles.textInputShell}
                 placeholder="https://your-domain.com"
-                placeholderTextColor={colorTokens.text.muted}
+                placeholderTextColor={colors.text.muted}
               />
               <Text className="text-text-muted text-xs mt-2">
                 Enter the server origin. Do not add /api at the end.
@@ -210,6 +225,8 @@ export function SettingsPlaybackCacheSurface({
 }: {
   cacheInfo: SettingsStoryCacheInfo;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const usagePercent =
     cacheInfo.available && cacheInfo.maxSizeBytes > 0
       ? Math.min(100, (cacheInfo.sizeBytes / cacheInfo.maxSizeBytes) * 100)
@@ -229,11 +246,11 @@ export function SettingsPlaybackCacheSurface({
           label="Use Server for Podcast Audio"
           switchValue
         />
-        <View className="p-4 rounded-xl" style={styles.rowShell}>
+        <View className="p-4 rounded-xl" style={themedStyles.rowShell}>
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <View className="flex-row items-center">
-                <Cloud size={20} color={colorTokens.text.muted} />
+                <Cloud size={20} color={colors.text.muted} />
                 <Text className="text-text-primary ml-3 font-semibold">
                   Playback Cache
                 </Text>
@@ -247,9 +264,12 @@ export function SettingsPlaybackCacheSurface({
               {summary}
             </Text>
           </View>
-          <View className="mt-4" style={styles.cacheProgressTrack}>
+          <View className="mt-4" style={themedStyles.cacheProgressTrack}>
             <View
-              style={[styles.cacheProgressFill, { width: `${usagePercent}%` }]}
+              style={[
+                themedStyles.cacheProgressFill,
+                { width: `${usagePercent}%` },
+              ]}
             />
           </View>
           <View className="flex-row gap-2 mt-4">
@@ -283,6 +303,7 @@ export function SettingsWordbooksSurface({
   wordbooks: SettingsStoryWordbook[];
   activeWordCount?: number;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   const activeWordbooks = wordbooks.filter((book) => book.active);
 
   return (
@@ -295,7 +316,7 @@ export function SettingsWordbooksSurface({
               style={nativeWindFallbacks.primarySoft}
             >
               <View className="flex-row items-center justify-center">
-                <Upload size={14} color={colorTokens.action.primaryBg} />
+                <Upload size={14} color={colors.action.primaryBg} />
                 <Text className="ml-2 text-action-primary-bg text-xs font-bold uppercase">
                   Import File
                 </Text>
@@ -305,7 +326,7 @@ export function SettingsWordbooksSurface({
               className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
               style={nativeWindFallbacks.borderSubtle}
             >
-              <RefreshCw size={14} color={colorTokens.text.muted} />
+              <RefreshCw size={14} color={colors.text.muted} />
             </View>
           </View>
           <Text className="text-text-muted text-xs leading-5">
@@ -345,8 +366,8 @@ export function SettingsWordbooksSurface({
                         size={14}
                         color={
                           book.active
-                            ? colorTokens.action.primaryBg
-                            : colorTokens.text.muted
+                            ? colors.action.primaryBg
+                            : colors.text.muted
                         }
                       />
                       <Text className="ml-2 text-text-primary font-medium">
@@ -377,7 +398,7 @@ export function SettingsWordbooksSurface({
                       className="rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5"
                       style={nativeWindFallbacks.borderSubtle}
                     >
-                      <Trash2 size={12} color={colorTokens.text.muted} />
+                      <Trash2 size={12} color={colors.text.muted} />
                     </View>
                   </View>
                 </View>
@@ -400,8 +421,9 @@ function SettingsFrame({
   title: string;
   children: React.ReactNode;
 }) {
+  const { surfaces } = useMobileTheme();
   return (
-    <View className="bg-surface-canvas p-4" style={surfaceStyles.page}>
+    <View className="bg-surface-canvas p-4" style={surfaces.page}>
       <Text className="text-text-primary text-3xl font-serif font-bold mb-8">
         {title}
       </Text>
@@ -417,12 +439,13 @@ function SettingsSection({
   title: string;
   children: React.ReactNode;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <View className="mb-8">
       <Text className="text-text-muted text-xs font-bold uppercase tracking-wider mb-2 ml-4">
         {title}
       </Text>
-      <View className="bg-surface-card" style={styles.sectionShell}>
+      <View className="bg-surface-card" style={themedStyles.sectionShell}>
         {children}
       </View>
     </View>
@@ -440,24 +463,24 @@ function SettingsRow({
   value?: string;
   switchValue?: boolean;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <View
       className="flex-row items-center justify-between p-4 rounded-xl"
-      style={styles.rowShell}
+      style={themedStyles.rowShell}
     >
       <View className="flex-row items-center flex-1 pr-3">
-        <Icon size={20} color={colorTokens.text.muted} />
+        <Icon size={20} color={colors.text.muted} />
         <Text className="text-text-primary ml-3 font-medium">{label}</Text>
       </View>
       {typeof switchValue === "boolean" ? (
         <Switch
           trackColor={{
-            false: colorTokens.border.default,
-            true: colorTokens.text.primary,
+            false: colors.border.default,
+            true: colors.text.primary,
           }}
-          thumbColor={
-            switchValue ? colorTokens.text.inverse : colorTokens.surface.raised
-          }
+          thumbColor={switchValue ? colors.text.inverse : colors.surface.raised}
           value={switchValue}
           disabled
         />
@@ -466,7 +489,7 @@ function SettingsRow({
           {value ? (
             <Text className="text-text-secondary text-sm mr-2">{value}</Text>
           ) : null}
-          <ChevronRight size={16} color={colorTokens.text.muted} />
+          <ChevronRight size={16} color={colors.text.muted} />
         </View>
       )}
     </View>
@@ -482,6 +505,7 @@ function ActionPill({
   label: string;
   danger?: boolean;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="rounded-full border border-border-default bg-surface-canvas px-2.5 py-1"
@@ -490,7 +514,7 @@ function ActionPill({
       <View className="flex-row items-center">
         <Icon
           size={12}
-          color={danger ? colorTokens.status.error : colorTokens.text.primary}
+          color={danger ? colors.status.error : colors.text.primary}
         />
         <Text
           className={`text-[10px] font-bold uppercase ml-1 ${danger ? "text-action-destructive-bg" : "text-text-primary"}`}
@@ -515,21 +539,23 @@ function CacheButton({
   disabled?: boolean;
   danger?: boolean;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <Pressable
       className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
       style={[
         nativeWindFallbacks.borderSubtle,
-        disabled ? styles.disabledControl : null,
+        disabled ? themedStyles.disabledControl : null,
       ]}
     >
       <View className="flex-row items-center justify-center">
         {busy ? (
-          <ActivityIndicator size="small" color={colorTokens.text.primary} />
+          <ActivityIndicator size="small" color={colors.text.primary} />
         ) : Icon ? (
           <Icon
             size={14}
-            color={danger ? colorTokens.status.error : colorTokens.text.primary}
+            color={danger ? colors.status.error : colors.text.primary}
           />
         ) : null}
         <Text
@@ -554,50 +580,50 @@ function formatCacheBytes(bytes: number) {
   return `${value.toFixed(unitIndex === 0 || value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   sectionShell: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
     borderRadius: 24,
     padding: 6,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    ...shadowTokens.soft,
+    borderColor: colors.border.default,
+    ...shadows.soft,
   },
   rowShell: {
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.6),
+    backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.6),
     borderRadius: 12,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
   },
   textInputShell: {
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.8),
+    backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.8),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
   },
   avatarCircle: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.16),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.16),
     borderRadius: 999,
     height: 48,
     justifyContent: "center",
     width: 48,
   },
   avatarText: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
     fontSize: 18,
     fontWeight: "800",
   },
   cacheProgressFill: {
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 999,
     height: "100%",
   },
   cacheProgressTrack: {
-    backgroundColor: colorTokens.border.default,
+    backgroundColor: colors.border.default,
     borderRadius: 999,
     height: 8,
     overflow: "hidden",
   },
   disabledControl: { opacity: 0.5 },
-});
+}));

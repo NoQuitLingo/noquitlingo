@@ -11,8 +11,8 @@ import Reanimated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { colorTokens } from "../../styles/tokens";
-
+import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 const POSITION_SYNC_DURATION_MS = 220;
 const SEEK_THUMB_SIZE = 12;
 
@@ -44,6 +44,7 @@ export function PlaybackSeekBar({
   syncBlocked: isExternalSyncBlocked = false,
   testIDPrefix,
 }: PlaybackSeekBarProps) {
+  const themedStyles = useThemedStyles(styles);
   const trackWidth = useSharedValue(0);
   const progress = useSharedValue(
     durationMillis > 0 ? clampUnit(positionMillis / durationMillis) : 0,
@@ -216,18 +217,18 @@ export function PlaybackSeekBar({
           now: Math.round(Math.max(0, positionMillis) / 1000),
         }}
         onLayout={handleLayout}
-        style={styles.touchTarget}
+        style={themedStyles.touchTarget}
       >
-        <View style={styles.trackContainer}>
-          <View style={styles.track}>
+        <View style={themedStyles.trackContainer}>
+          <View style={themedStyles.track}>
             <Reanimated.View
               testID={`${testIDPrefix}-fill`}
-              style={[styles.fill, fillStyle]}
+              style={[themedStyles.fill, fillStyle]}
             />
           </View>
           <Reanimated.View
             testID={`${testIDPrefix}-thumb`}
-            style={[styles.thumb, thumbStyle]}
+            style={[themedStyles.thumb, thumbStyle]}
           />
         </View>
       </View>
@@ -235,7 +236,7 @@ export function PlaybackSeekBar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   touchTarget: {
     height: 28,
     justifyContent: "center",
@@ -249,7 +250,7 @@ const styles = StyleSheet.create({
     height: 4,
     overflow: "hidden",
     borderRadius: 999,
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   fill: {
     position: "absolute",
@@ -258,7 +259,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     borderRadius: 999,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   thumb: {
     position: "absolute",
@@ -267,8 +268,8 @@ const styles = StyleSheet.create({
     width: SEEK_THUMB_SIZE,
     height: SEEK_THUMB_SIZE,
     borderRadius: SEEK_THUMB_SIZE / 2,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
-});
+}));
 
 export type { PlaybackSeekBarProps };

@@ -1,7 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
-import { colorTokens } from "../../../styles/tokens";
 import {
   NativeSentence,
   type NativeInteractiveLookupScope,
@@ -12,10 +11,12 @@ import type {
   NativeSentenceTokenVariant,
   ReadingTouchState,
 } from "./types";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const emptyCollocations: Collocation[] = [];
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 20,
   },
@@ -41,7 +42,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
   },
   listMarker: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "Merriweather",
     fontSize: 18,
     lineHeight: 34,
@@ -52,15 +53,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-});
-
-const listLevelStyles = [
-  styles.listLevel0,
-  styles.listLevel1,
-  styles.listLevel2,
-  styles.listLevel3,
-  styles.listLevel4,
-];
+}));
 
 interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
@@ -136,6 +129,14 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   onWordPress,
   onSentencePress,
 }: NativeParagraphBlockProps) {
+  const themedStyles = useThemedStyles(styles);
+  const listLevelStyles = [
+    themedStyles.listLevel0,
+    themedStyles.listLevel1,
+    themedStyles.listLevel2,
+    themedStyles.listLevel3,
+    themedStyles.listLevel4,
+  ];
   const chunkIndex = node.paragraphChunkIndex ?? 0;
   const chunkCount = node.paragraphChunkCount ?? 1;
   const subscribedSentences = React.useMemo(
@@ -310,26 +311,26 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   return (
     <View
       style={[
-        styles.container,
+        themedStyles.container,
         node.listKind ? listLevelStyles[listLevel] : undefined,
         chunkIndex === 0
           ? node.listKind
-            ? styles.listChunkStart
-            : styles.chunkStart
+            ? themedStyles.listChunkStart
+            : themedStyles.chunkStart
           : undefined,
         chunkIndex === chunkCount - 1
           ? node.listKind
-            ? styles.listChunkEnd
-            : styles.chunkEnd
+            ? themedStyles.listChunkEnd
+            : themedStyles.chunkEnd
           : undefined,
       ]}
     >
       {node.listKind ? (
-        <View style={styles.listRow}>
-          <Text style={styles.listMarker}>
+        <View style={themedStyles.listRow}>
+          <Text style={themedStyles.listMarker}>
             {showListMarker ? listMarker : ""}
           </Text>
-          <View style={styles.listContent}>{sentenceContent}</View>
+          <View style={themedStyles.listContent}>{sentenceContent}</View>
         </View>
       ) : (
         sentenceContent

@@ -18,6 +18,7 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
+    theme: "light" as "light" | "dark",
     autoPronounce: true,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
@@ -259,6 +260,7 @@ describe("SettingsPage Storybook opener", () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     settingsMocks.globalSettings = {
+      theme: "light",
       autoPronounce: true,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
@@ -377,9 +379,10 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(await screen.findByText("App & UI")).toBeInTheDocument();
 
-    expect(
-      sectionNamed("App & UI").getByText("Auto-Pronunciation"),
-    ).toBeInTheDocument();
+    const appAndUi = sectionNamed("App & UI");
+    expect(appAndUi.getByText("Appearance")).toBeInTheDocument();
+    expect(appAndUi.getByRole("button", { name: "Light" })).toBeInTheDocument();
+    expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(
       learning.getByText("Marker Mode Prefetch Explanation"),
@@ -415,6 +418,15 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("updates the synced theme preference", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: "Dark" }));
+
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith("theme", "dark");
   });
 
   it("updates the global collocation display level", async () => {

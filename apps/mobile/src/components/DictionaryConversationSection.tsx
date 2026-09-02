@@ -16,21 +16,23 @@ import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared"
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { useRealtimeDictation } from "../features/contextualLookup/useRealtimeDictation";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 const MAX_QUESTION_CHARS = 1000;
 const COUNT_HINT_CHARS = 800;
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   section: {
     marginHorizontal: 16,
     marginBottom: 16,
     padding: 12,
     gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 12,
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.72),
+    backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.72),
   },
   row: { flexDirection: "row" },
   userRow: { justifyContent: "flex-end" },
@@ -43,18 +45,18 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     borderBottomRightRadius: 4,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   assistantBubble: {
     width: "90%",
     borderBottomLeftRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.subtle,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.subtle,
+    backgroundColor: colors.surface.card,
   },
-  userText: { color: colorTokens.text.inverse, fontSize: 14, lineHeight: 20 },
+  userText: { color: colors.text.inverse, fontSize: 14, lineHeight: 20 },
   assistantText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 21,
   },
@@ -63,9 +65,9 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
   },
-  errorText: { color: colorTokens.status.errorFg, fontSize: 12 },
+  errorText: { color: colors.status.errorFg, fontSize: 12 },
   retry: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -76,22 +78,22 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.status.errorFg,
+    borderColor: colors.status.errorFg,
   },
   retryText: {
-    color: colorTokens.status.errorFg,
+    color: colors.status.errorFg,
     fontSize: 12,
     fontWeight: "600",
   },
-  notice: { color: colorTokens.text.muted, fontSize: 12, textAlign: "center" },
+  notice: { color: colors.text.muted, fontSize: 12, textAlign: "center" },
   composerShell: {
     flexShrink: 0,
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.raised,
+    borderTopColor: colors.border.default,
+    backgroundColor: colors.surface.raised,
   },
   composer: {
     flexDirection: "row",
@@ -101,8 +103,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
   },
   input: {
     flex: 1,
@@ -111,7 +113,7 @@ const styles = StyleSheet.create({
     maxHeight: 84,
     paddingHorizontal: 0,
     paddingVertical: 2,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 16,
     lineHeight: 22,
     textAlignVertical: "center",
@@ -122,7 +124,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 10,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   sendDisabled: { opacity: 0.4 },
   dictation: {
@@ -132,12 +134,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.subtle,
-    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colors.border.subtle,
+    backgroundColor: colors.surface.canvas,
   },
   dictationListening: {
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
-    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.1),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.45),
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.1),
   },
   dictationPressed: { opacity: 0.7 },
   composerMeta: {
@@ -146,9 +148,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
   },
-  metaText: { color: colorTokens.text.muted, fontSize: 10 },
-  metaError: { color: colorTokens.status.errorFg },
-});
+  metaText: { color: colors.text.muted, fontSize: 10 },
+  metaError: { color: colors.status.errorFg },
+}));
 
 interface ConversationProps {
   conversation: ContextualLookupConversationViewModel;
@@ -163,6 +165,8 @@ export const DictionaryConversationSection = memo(
     conversation,
     onLatestUserLayout,
   }: ConversationSectionProps) {
+    const { colors } = useMobileTheme();
+    const themedStyles = useThemedStyles(styles);
     const previousStatusRef = useRef(conversation.data.status);
     const sectionYRef = useRef<number | null>(null);
     const latestUserRowYRef = useRef<number | null>(null);
@@ -215,7 +219,7 @@ export const DictionaryConversationSection = memo(
     return (
       <View
         accessibilityLabel="Follow-up conversation"
-        style={styles.section}
+        style={themedStyles.section}
         onLayout={(event: LayoutChangeEvent) => {
           sectionYRef.current = event.nativeEvent.layout.y;
           publishLatestLayout();
@@ -236,36 +240,38 @@ export const DictionaryConversationSection = memo(
                   : undefined
               }
               style={[
-                styles.row,
-                message.role === "user" ? styles.userRow : styles.assistantRow,
+                themedStyles.row,
+                message.role === "user"
+                  ? themedStyles.userRow
+                  : themedStyles.assistantRow,
               ]}
             >
               <View
                 style={[
-                  styles.bubble,
+                  themedStyles.bubble,
                   message.role === "user"
-                    ? styles.userBubble
-                    : styles.assistantBubble,
+                    ? themedStyles.userBubble
+                    : themedStyles.assistantBubble,
                 ]}
               >
                 {message.role === "user" ? (
-                  <Text style={styles.userText}>{message.content}</Text>
+                  <Text style={themedStyles.userText}>{message.content}</Text>
                 ) : message.content ? (
                   <StreamingSimpleMarkdown
                     compact
                     isStreaming={message.status === "streaming"}
                     revealKey={message.id}
-                    style={styles.assistantText}
+                    style={themedStyles.assistantText}
                   >
                     {message.content}
                   </StreamingSimpleMarkdown>
                 ) : message.status === "streaming" ? (
-                  <View style={styles.streaming}>
+                  <View style={themedStyles.streaming}>
                     <ActivityIndicator
                       size="small"
-                      color={colorTokens.action.primaryBg}
+                      color={colors.action.primaryBg}
                     />
-                    <Text style={styles.notice}>Thinking…</Text>
+                    <Text style={themedStyles.notice}>Thinking…</Text>
                   </View>
                 ) : null}
 
@@ -275,13 +281,13 @@ export const DictionaryConversationSection = memo(
                   <ActivityIndicator
                     accessibilityLabel="Generating follow-up answer"
                     size="small"
-                    color={colorTokens.action.primaryBg}
+                    color={colors.action.primaryBg}
                   />
                 ) : null}
 
                 {message.role === "assistant" && message.status === "error" ? (
-                  <View accessibilityRole="alert" style={styles.error}>
-                    <Text style={styles.errorText}>
+                  <View accessibilityRole="alert" style={themedStyles.error}>
+                    <Text style={themedStyles.errorText}>
                       {message.error?.message || "The follow-up answer failed."}
                     </Text>
                     {message.error?.retryable ? (
@@ -289,13 +295,10 @@ export const DictionaryConversationSection = memo(
                         accessibilityRole="button"
                         accessibilityLabel="Retry follow-up answer"
                         onPress={() => conversation.actions.retry(message.id)}
-                        style={styles.retry}
+                        style={themedStyles.retry}
                       >
-                        <RefreshCw
-                          size={13}
-                          color={colorTokens.status.errorFg}
-                        />
-                        <Text style={styles.retryText}>Retry</Text>
+                        <RefreshCw size={13} color={colors.status.errorFg} />
+                        <Text style={themedStyles.retryText}>Retry</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -305,7 +308,7 @@ export const DictionaryConversationSection = memo(
           );
         })}
         {error && messages.length === 0 ? (
-          <Text accessibilityRole="alert" style={styles.errorText}>
+          <Text accessibilityRole="alert" style={themedStyles.errorText}>
             {error.message}
           </Text>
         ) : null}
@@ -323,6 +326,8 @@ export const DictionaryConversationComposer = memo(
     conversation,
     sessionKey,
   }: ComposerProps) {
+    const { colors } = useMobileTheme();
+    const themedStyles = useThemedStyles(styles);
     const [question, setQuestion] = useState("");
     useEffect(() => setQuestion(""), [sessionKey]);
 
@@ -351,18 +356,21 @@ export const DictionaryConversationComposer = memo(
     };
 
     return (
-      <View style={styles.composerShell}>
-        <View testID="dictionary-conversation-composer" style={styles.composer}>
+      <View style={themedStyles.composerShell}>
+        <View
+          testID="dictionary-conversation-composer"
+          style={themedStyles.composer}
+        >
           <TextInput
             accessibilityLabel="Ask a follow-up question"
             placeholder="Ask about this word or phrase…"
-            placeholderTextColor={colorTokens.text.muted}
+            placeholderTextColor={colors.text.muted}
             multiline
             maxLength={MAX_QUESTION_CHARS}
             value={question}
             onChangeText={setQuestion}
             editable={!dictation.isActive}
-            style={styles.input}
+            style={themedStyles.input}
           />
           {dictation.available ? (
             <Pressable
@@ -392,25 +400,23 @@ export const DictionaryConversationComposer = memo(
                 else void dictation.start();
               }}
               style={({ pressed }) => [
-                styles.dictation,
-                dictation.phase === "listening" && styles.dictationListening,
-                pressed && styles.dictationPressed,
+                themedStyles.dictation,
+                dictation.phase === "listening" &&
+                  themedStyles.dictationListening,
+                pressed && themedStyles.dictationPressed,
               ]}
             >
               {dictation.phase === "connecting" ||
               dictation.phase === "finalizing" ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.secondary}
-                />
+                <ActivityIndicator size="small" color={colors.text.secondary} />
               ) : dictation.phase === "listening" ? (
                 <Square
                   size={14}
-                  fill={colorTokens.status.errorFg}
-                  color={colorTokens.status.errorFg}
+                  fill={colors.status.errorFg}
+                  color={colors.status.errorFg}
                 />
               ) : (
-                <Mic size={17} color={colorTokens.text.secondary} />
+                <Mic size={17} color={colors.text.secondary} />
               )}
             </Pressable>
           ) : null}
@@ -421,25 +427,22 @@ export const DictionaryConversationComposer = memo(
             disabled={!canSend}
             hitSlop={8}
             onPress={submit}
-            style={[styles.send, !canSend && styles.sendDisabled]}
+            style={[themedStyles.send, !canSend && themedStyles.sendDisabled]}
           >
             {conversation.data.status === "streaming" ? (
-              <ActivityIndicator
-                size="small"
-                color={colorTokens.text.inverse}
-              />
+              <ActivityIndicator size="small" color={colors.text.inverse} />
             ) : (
-              <Send size={17} color={colorTokens.text.inverse} />
+              <Send size={17} color={colors.text.inverse} />
             )}
           </Pressable>
         </View>
         {showComposerMeta ? (
-          <View style={styles.composerMeta}>
+          <View style={themedStyles.composerMeta}>
             <Text
               accessibilityLiveRegion="polite"
               style={[
-                styles.metaText,
-                dictation.error ? styles.metaError : undefined,
+                themedStyles.metaText,
+                dictation.error ? themedStyles.metaError : undefined,
               ]}
             >
               {dictation.phase === "connecting"
@@ -455,7 +458,7 @@ export const DictionaryConversationComposer = memo(
                         : null}
             </Text>
             {question.length >= COUNT_HINT_CHARS ? (
-              <Text style={styles.metaText}>
+              <Text style={themedStyles.metaText}>
                 {question.length}/{MAX_QUESTION_CHARS}
               </Text>
             ) : null}

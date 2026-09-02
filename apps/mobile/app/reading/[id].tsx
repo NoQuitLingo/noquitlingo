@@ -178,9 +178,6 @@ import {
   type ReadingTocProgress,
 } from "../../src/features/reading/native/ReadingTocSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import { useMobileReviewActivityTracker } from "../../src/features/review/hooks/useMobileReviewActivityTracker";
 import { buildArticleReviewActivityItem } from "../../src/features/reading/articleReviewActivity";
@@ -190,6 +187,7 @@ import {
   READING_PREVIEW_DIAGNOSTICS_ENABLED,
   recordReadingPreviewDiagnostic,
 } from "../../src/features/reading/previewDiagnostics";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 type InteractionHandle = {
   cancel?: () => void;
@@ -372,6 +370,7 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 };
 
 function ReadingScreen() {
+  const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const {
     id,
     review_item_id,
@@ -3440,7 +3439,7 @@ function ReadingScreen() {
   return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
       onTouchStart={recordArticleReviewInteraction}
     >
       <Stack.Screen options={{ headerShown: false }} />
@@ -3473,7 +3472,7 @@ function ReadingScreen() {
       />
 
       {/* Native Reading Renderer */}
-      <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
         {isPageReader ? (
           <NativePageReadingRenderer
             ref={pageRendererRef}
@@ -3585,12 +3584,9 @@ function ReadingScreen() {
           <View
             testID="reading-review-position-loading"
             className="absolute inset-0 items-center justify-center bg-surface-canvas"
-            style={surfaceStyles.page}
+            style={surfaces.page}
           >
-            <ActivityIndicator
-              size="large"
-              color={colorTokens.action.primaryBg}
-            />
+            <ActivityIndicator size="large" color={colors.action.primaryBg} />
             <Text className="mt-3 text-xs font-semibold text-text-secondary">
               Opening review...
             </Text>
@@ -3628,7 +3624,7 @@ function ReadingScreen() {
               </Text>
             </View>
             <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
-              <ListChecks color={colorTokens.text.inverse} size={16} />
+              <ListChecks color={colors.text.inverse} size={16} />
               <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
                 Open
               </Text>
@@ -3650,11 +3646,11 @@ function ReadingScreen() {
           ]}
           onPress={() => setLookupVisible(true)}
         >
-          <ListChecks color={colorTokens.text.secondary} size={17} />
+          <ListChecks color={colors.text.secondary} size={17} />
           <Text className="text-text-muted font-bold text-[10px]">
             {isInitialLookupItemsLoading ? "..." : lookupCountLabel}
           </Text>
-          <ChevronLeft color={colorTokens.text.secondary} size={15} />
+          <ChevronLeft color={colors.text.secondary} size={15} />
         </TouchableOpacity>
       ) : null}
 

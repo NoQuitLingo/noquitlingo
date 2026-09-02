@@ -152,6 +152,8 @@ import "./index.css";
 
 `apps/web/vite.config.js` derives PWA manifest colors from generated TS tokens. Do not hardcode manifest colors.
 
+The Web/Desktop renderer applies the persisted theme before React paints, then `WebThemeProvider` owns live root updates. Desktop native appearance must stay behind the typed preload bridge; renderer code must not access Electron IPC directly.
+
 Do not add hardcoded color literals, numeric `rgb(...)` / `rgba(...)`, legacy Tailwind palette classes, legacy undefined classes, direct primitive-token references, or direct engineering-token references in Web product code. The Web color guard scans `src`, `vite.config.js`, and `tailwind.config.js`.
 
 ## Mobile Contract
@@ -169,7 +171,9 @@ apps/mobile/src/styles/status.ts
 apps/mobile/src/styles/nativeWindFallbacks.ts
 ```
 
-Critical shell visuals should keep RN `StyleSheet` fallback styles when NativeWind behavior is unreliable. Use generated theme maps exposed through `apps/mobile/src/theme/`, rather than hardcoded values or direct generated-output imports. The compatibility `colorTokens`, `surfaceStyles`, `statusStyles`, and `nativeWindFallbacks` exports are light-only migration seams and must not be used by newly theme-aware surfaces.
+Critical shell visuals should keep RN `StyleSheet` fallback styles when NativeWind behavior is unreliable. Use generated theme maps exposed through `apps/mobile/src/theme/`, rather than hardcoded values or direct generated-output imports. Static default-theme aliases such as `colorTokens`, `surfaceStyles`, `statusStyles`, and `nativeWindFallbacks` are intentionally absent; the Mobile style audit rejects reintroducing them.
+
+The Mobile app root owns `MobileThemeScope`, status-bar appearance, and the React Native `Appearance` override. Theme-aware product code should consume `useMobileTheme`, `useThemedValue`, or `useThemedStyles` rather than reading the settings store independently.
 
 Theme-dependent module styles must be built once per supported theme and selected through the Mobile theme scope. Do not allocate replacement color objects on every render, especially in virtualized lists.
 

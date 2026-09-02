@@ -5,7 +5,7 @@ import {
   ReadingTocSheet,
   resolveReadingTocItemAction,
 } from "./ReadingTocSheet";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokensByTheme } from "../../../styles/tokens";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
@@ -66,7 +66,7 @@ describe("ReadingTocSheet", () => {
     expect(screen.getByTestId("toc-unavailable-appendix")).toBeTruthy();
     expect(screen.queryByTestId("toc-close")).toBeNull();
     expect(screen.getByTestId("toc-native-sheet").props.style).toMatchObject({
-      backgroundColor: colorTokens.surface.raised,
+      backgroundColor: colorTokensByTheme.light.surface.raised,
     });
   });
 

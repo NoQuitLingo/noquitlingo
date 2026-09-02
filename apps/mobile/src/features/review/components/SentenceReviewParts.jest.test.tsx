@@ -45,10 +45,10 @@ describe("SentenceReviewParts", () => {
 
   it("keeps long review content in an expandable, centered frame", () => {
     expect(
-      StyleSheet.flatten(sentenceReviewStyles.reviewCardFill),
+      StyleSheet.flatten(sentenceReviewStyles.light.reviewCardFill),
     ).toMatchObject({ flexGrow: 1 });
     const targetSentenceFrame = StyleSheet.flatten(
-      sentenceReviewStyles.targetSentenceFrame,
+      sentenceReviewStyles.light.targetSentenceFrame,
     );
     expect(targetSentenceFrame).toMatchObject({
       flexGrow: 1,

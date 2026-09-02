@@ -1,8 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type SkeletonBlockProps = {
   height: number;
@@ -68,6 +72,7 @@ function SkeletonShimmer({
   shimmer: Animated.Value;
   travelDistance: number;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const translateX = shimmer.interpolate({
     inputRange: [0, 1],
     outputRange: [-56, travelDistance],
@@ -79,7 +84,7 @@ function SkeletonShimmer({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no"
-      style={[styles.sheen, { transform: [{ translateX }] }]}
+      style={[themedStyles.sheen, { transform: [{ translateX }] }]}
     />
   );
 }
@@ -91,12 +96,13 @@ function SkeletonBlock({
   pulse,
   style,
 }: SkeletonBlockProps) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no"
       style={[
-        styles.block,
+        themedStyles.block,
         { height, width, borderRadius: radius, opacity: pulse },
         style,
       ]}
@@ -113,17 +119,18 @@ function ContinueCardSkeleton({
   pulse: Animated.Value;
   shimmer: Animated.Value;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <View className="mr-3" style={{ width }}>
       <View
         className="overflow-hidden rounded-xl border"
-        style={styles.coverCard}
+        style={themedStyles.coverCard}
       >
         <SkeletonBlock
           pulse={pulse}
           height={20}
           width={58}
-          style={styles.coverTypePill}
+          style={themedStyles.coverTypePill}
         />
         <SkeletonShimmer shimmer={shimmer} travelDistance={width + 120} />
       </View>
@@ -133,14 +140,14 @@ function ContinueCardSkeleton({
           pulse={pulse}
           height={11}
           width="58%"
-          style={styles.lineSpacing}
+          style={themedStyles.lineSpacing}
         />
       </View>
       <SkeletonBlock
         pulse={pulse}
         height={26}
         width={78}
-        style={styles.actionPill}
+        style={themedStyles.actionPill}
       />
     </View>
   );
@@ -153,11 +160,13 @@ function HomeCollectionCardSkeleton({
   pulse: Animated.Value;
   shimmer: Animated.Value;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <View
       testID="nav-home-collection-skeleton-card"
       className="border-t border-border-default py-5"
-      style={styles.collectionStrip}
+      style={themedStyles.collectionStrip}
     >
       <View className="flex-row items-start justify-between gap-3">
         <View className="flex-1">
@@ -166,42 +175,46 @@ function HomeCollectionCardSkeleton({
             pulse={pulse}
             height={11}
             width="96%"
-            style={styles.lineSpacing}
+            style={themedStyles.lineSpacing}
           />
           <SkeletonBlock
             pulse={pulse}
             height={11}
             width="64%"
-            style={styles.tightLineSpacing}
+            style={themedStyles.tightLineSpacing}
           />
         </View>
         <SkeletonBlock pulse={pulse} height={24} width={88} />
       </View>
       <View className="mt-4 flex-row overflow-hidden">
         {[0, 1, 2].map((item) => (
-          <View key={item} className="mr-3" style={styles.collectionRailCard}>
+          <View
+            key={item}
+            className="mr-3"
+            style={themedStyles.collectionRailCard}
+          >
             <View
               className="overflow-hidden rounded-xl border"
-              style={styles.coverCard}
+              style={themedStyles.coverCard}
             >
               <SkeletonBlock
                 pulse={pulse}
                 height={18}
                 width={52}
-                style={styles.coverTypePill}
+                style={themedStyles.coverTypePill}
               />
             </View>
             <SkeletonBlock
               pulse={pulse}
               height={12}
               width="86%"
-              style={styles.lineSpacing}
+              style={themedStyles.lineSpacing}
             />
             <SkeletonBlock
               pulse={pulse}
               height={10}
               width="60%"
-              style={styles.tightLineSpacing}
+              style={themedStyles.tightLineSpacing}
             />
           </View>
         ))}
@@ -224,17 +237,21 @@ function SourceGridCardSkeleton({
   pulse: Animated.Value;
   shimmer: Animated.Value;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
-    <View testID="nav-source-grid-skeleton-card" style={styles.sourceGridCard}>
+    <View
+      testID="nav-source-grid-skeleton-card"
+      style={themedStyles.sourceGridCard}
+    >
       <View
         className="overflow-hidden rounded-xl border"
-        style={styles.sourceGridCover}
+        style={themedStyles.sourceGridCover}
       >
         <SkeletonBlock
           pulse={pulse}
           height={18}
           width={52}
-          style={styles.coverTypePill}
+          style={themedStyles.coverTypePill}
         />
         <SkeletonShimmer shimmer={shimmer} travelDistance={260} />
       </View>
@@ -244,7 +261,7 @@ function SourceGridCardSkeleton({
           pulse={pulse}
           height={11}
           width="62%"
-          style={styles.tightLineSpacing}
+          style={themedStyles.tightLineSpacing}
         />
       </View>
     </View>
@@ -256,6 +273,7 @@ export function NavHomeLoadingSkeleton({
 }: {
   contentWidth: number;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const { pulse, shimmer } = useSkeletonMotion();
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
 
@@ -271,7 +289,7 @@ export function NavHomeLoadingSkeleton({
           pulse={pulse}
           height={27}
           width="82%"
-          style={styles.heroLine}
+          style={themedStyles.heroLine}
         />
       </View>
 
@@ -357,7 +375,7 @@ export function VisualReadingSourcesLoadingSkeleton() {
   return <SourceGridLoadingSkeleton label="Loading visual reading sources" />;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   block: {
     backgroundColor: rgbaToken("107, 114, 128", 0.15),
   },
@@ -372,8 +390,8 @@ const styles = StyleSheet.create({
   },
   coverCard: {
     aspectRatio: 2 / 3,
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
+    borderColor: colors.border.subtle,
   },
   coverTypePill: {
     position: "absolute",
@@ -395,7 +413,7 @@ const styles = StyleSheet.create({
   collectionStrip: {
     position: "relative",
     overflow: "hidden",
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
   },
   collectionRailCard: {
     width: 112,
@@ -408,7 +426,7 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
     aspectRatio: 2 / 3,
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
+    borderColor: colors.border.subtle,
   },
-});
+}));

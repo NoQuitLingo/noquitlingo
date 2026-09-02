@@ -14,9 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { mobileRoutes } from "../../../navigation/routes";
 import { trackEvent } from "../../../utils/analyticsTracker";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import type {
   ConversationTranscriptEvent,
   RealtimeConversationConnectionState,
@@ -30,6 +28,11 @@ import { useFocusedActivitySource } from "../../../currentActivity/useFocusedAct
 import MobileRealtimeConversationPanel, {
   type ConversationPhase,
 } from "../components/MobileRealtimeConversationPanel";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type VoicePracticeMode = "scenario" | "reading";
 
@@ -53,6 +56,8 @@ const TENSES = [
 ] as const;
 
 export default function VoiceScreen() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const [connectionState, setConnectionState] =
     useState<RealtimeConversationConnectionState>("disconnected");
@@ -198,10 +203,7 @@ export default function VoiceScreen() {
   };
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
@@ -211,12 +213,12 @@ export default function VoiceScreen() {
           className="p-2 -ml-2"
           onPress={() => router.back()}
         >
-          <ChevronLeft color={colorTokens.text.primary} size={24} />
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <View className="flex-row items-center">
           <Zap
-            color={colorTokens.text.primary}
-            fill={connected ? colorTokens.text.primary : "none"}
+            color={colors.text.primary}
+            fill={connected ? colors.text.primary : "none"}
             size={19}
           />
           <Text className="text-text-primary font-bold ml-2 font-mono">
@@ -231,10 +233,10 @@ export default function VoiceScreen() {
           onPress={() => router.push(mobileRoutes.voiceLab())}
           style={[
             nativeWindFallbacks.borderDefault,
-            connected && styles.disabledAction,
+            connected && themedStyles.disabledAction,
           ]}
         >
-          <Beaker color={colorTokens.text.primary} size={16} />
+          <Beaker color={colors.text.primary} size={16} />
         </TouchableOpacity>
       </View>
 
@@ -243,9 +245,9 @@ export default function VoiceScreen() {
         contentContainerStyle={{ paddingBottom: 120 }}
       >
         {!connected ? (
-          <View style={styles.setupCard}>
-            <Text style={styles.eyebrow}>Practice mode</Text>
-            <View style={styles.choiceRow}>
+          <View style={themedStyles.setupCard}>
+            <Text style={themedStyles.eyebrow}>Practice mode</Text>
+            <View style={themedStyles.choiceRow}>
               <Choice
                 active={practiceMode === "scenario"}
                 label="Scenario"
@@ -261,8 +263,8 @@ export default function VoiceScreen() {
 
             {practiceMode === "scenario" ? (
               <>
-                <Text style={styles.eyebrow}>Scenario</Text>
-                <View style={styles.choiceRow}>
+                <Text style={themedStyles.eyebrow}>Scenario</Text>
+                <View style={themedStyles.choiceRow}>
                   {SCENARIOS.map((option) => (
                     <Choice
                       active={topic === option.key}
@@ -272,8 +274,8 @@ export default function VoiceScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.eyebrow}>Target tense</Text>
-                <View style={styles.choiceRow}>
+                <Text style={themedStyles.eyebrow}>Target tense</Text>
+                <View style={themedStyles.choiceRow}>
                   {TENSES.map((option) => (
                     <Choice
                       active={tense === option.key}
@@ -296,13 +298,13 @@ export default function VoiceScreen() {
             )}
           </View>
         ) : (
-          <View style={styles.activeContext}>
-            <Mic color={colorTokens.status.success} size={16} />
-            <View style={styles.activeContextCopy}>
-              <Text style={styles.activeContextLabel}>
+          <View style={themedStyles.activeContext}>
+            <Mic color={colors.status.success} size={16} />
+            <View style={themedStyles.activeContextCopy}>
+              <Text style={themedStyles.activeContextLabel}>
                 Active practice context
               </Text>
-              <Text numberOfLines={1} style={styles.activeContextTitle}>
+              <Text numberOfLines={1} style={themedStyles.activeContextTitle}>
                 {contextTitle}
               </Text>
             </View>
@@ -324,11 +326,11 @@ export default function VoiceScreen() {
             title="Voice conversation"
           />
         ) : (
-          <View style={styles.unavailableCard}>
-            <Text style={styles.unavailableTitle}>
+          <View style={themedStyles.unavailableCard}>
+            <Text style={themedStyles.unavailableTitle}>
               Choose a reading source first
             </Text>
-            <Text style={styles.unavailableCopy}>
+            <Text style={themedStyles.unavailableCopy}>
               Open a reading or Sentence Study session, then return for
               content-linked speaking practice.
             </Text>
@@ -350,20 +352,24 @@ function Choice({
   label: string;
   onPress: () => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={[
-        styles.choice,
-        active && (info ? styles.choiceInfo : styles.choicePrimary),
+        themedStyles.choice,
+        active && (info ? themedStyles.choiceInfo : themedStyles.choicePrimary),
       ]}
     >
       <Text
         style={[
-          styles.choiceText,
-          active && (info ? styles.choiceTextInfo : styles.choiceTextPrimary),
+          themedStyles.choiceText,
+          active &&
+            (info
+              ? themedStyles.choiceTextInfo
+              : themedStyles.choiceTextPrimary),
         ]}
       >
         {label}
@@ -385,11 +391,15 @@ function ReadingSourcePicker({
   onSelect: (sourceId: string) => void;
   selectedId: string;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
-    <View style={styles.readingPicker}>
-      <Text style={styles.eyebrow}>Reading source</Text>
+    <View style={themedStyles.readingPicker}>
+      <Text style={themedStyles.eyebrow}>Reading source</Text>
       {isLoading ? (
-        <Text style={styles.mutedCopy}>Loading recent reading sources…</Text>
+        <Text style={themedStyles.mutedCopy}>
+          Loading recent reading sources…
+        </Text>
       ) : items.length ? (
         items.slice(0, 3).map((item) => {
           const active = item.source_id === selectedId;
@@ -398,13 +408,16 @@ function ReadingSourcePicker({
               accessibilityState={{ selected: active }}
               key={item.id}
               onPress={() => onSelect(item.source_id ?? "")}
-              style={[styles.sourceChoice, active && styles.sourceChoiceActive]}
+              style={[
+                themedStyles.sourceChoice,
+                active && themedStyles.sourceChoiceActive,
+              ]}
             >
-              <Text numberOfLines={1} style={styles.sourceTitle}>
+              <Text numberOfLines={1} style={themedStyles.sourceTitle}>
                 {item.title}
               </Text>
               {item.subtitle ? (
-                <Text numberOfLines={1} style={styles.sourceSubtitle}>
+                <Text numberOfLines={1} style={themedStyles.sourceSubtitle}>
                   {item.subtitle}
                 </Text>
               ) : null}
@@ -413,15 +426,15 @@ function ReadingSourcePicker({
         })
       ) : (
         <>
-          <Text style={styles.mutedCopy}>
+          <Text style={themedStyles.mutedCopy}>
             No recent reading source yet. Open Reading first, then return here.
           </Text>
           <TouchableOpacity
             onPress={onOpenReading}
-            style={styles.openReadingButton}
+            style={themedStyles.openReadingButton}
           >
-            <BookOpen color={colorTokens.text.primary} size={14} />
-            <Text style={styles.openReadingText}>Open reading</Text>
+            <BookOpen color={colors.text.primary} size={14} />
+            <Text style={themedStyles.openReadingText}>Open reading</Text>
           </TouchableOpacity>
         </>
       )}
@@ -429,18 +442,18 @@ function ReadingSourcePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   disabledAction: { opacity: 0.4 },
   setupCard: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     marginBottom: 16,
     padding: 16,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.6,
@@ -455,60 +468,60 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   choice: {
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
     borderRadius: 9,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   choicePrimary: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    borderColor: colors.action.primaryBg,
   },
   choiceInfo: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.1),
+    borderColor: colors.status.info,
   },
   choiceText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
   },
-  choiceTextPrimary: { color: colorTokens.action.primaryBg },
-  choiceTextInfo: { color: colorTokens.status.info },
+  choiceTextPrimary: { color: colors.action.primaryBg },
+  choiceTextInfo: { color: colors.status.info },
   readingPicker: {
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
     borderRadius: 12,
     borderWidth: 1,
     padding: 12,
   },
-  mutedCopy: { color: colorTokens.text.muted, fontSize: 12, lineHeight: 18 },
+  mutedCopy: { color: colors.text.muted, fontSize: 12, lineHeight: 18 },
   sourceChoice: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     marginBottom: 8,
     padding: 11,
   },
   sourceChoiceActive: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.1),
+    borderColor: colors.status.info,
   },
   sourceTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 13,
     fontWeight: "600",
   },
-  sourceSubtitle: { color: colorTokens.text.muted, fontSize: 10, marginTop: 3 },
+  sourceSubtitle: { color: colors.text.muted, fontSize: 10, marginTop: 3 },
   openReadingButton: {
     alignItems: "center",
     alignSelf: "flex-start",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 9,
     borderWidth: 1,
     flexDirection: "row",
@@ -518,15 +531,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   openReadingText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   activeContext: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.08),
-    borderColor: rgbaToken(colorTokens.status.successRgb, 0.4),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.08),
+    borderColor: rgbaToken(colors.status.successRgb, 0.4),
     borderRadius: 12,
     borderWidth: 1,
     flexDirection: "row",
@@ -535,32 +548,32 @@ const styles = StyleSheet.create({
   },
   activeContextCopy: { flex: 1, marginLeft: 9 },
   activeContextLabel: {
-    color: colorTokens.status.success,
+    color: colors.status.success,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   activeContextTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     marginTop: 2,
   },
   unavailableCard: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     padding: 18,
   },
   unavailableTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
   },
   unavailableCopy: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 6,
   },
-});
+}));

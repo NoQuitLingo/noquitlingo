@@ -18,10 +18,8 @@ import {
   WeakPointsEmptyState,
   type WeakPointItem,
 } from "../src/features/weak-points/WeakPointsCards";
-import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens } from "../src/styles/tokens";
 
+import { useMobileTheme } from "../src/theme/mobileThemeContext";
 type ItemType = "all" | "word" | "phrase";
 type SortType = "recent" | "count";
 
@@ -35,6 +33,7 @@ interface WeakPointResponse {
 const PAGE_SIZE = 20;
 
 export default function WeakPointsRoute() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const router = useRouter();
   const [itemType, setItemType] = useState<ItemType>("all");
   const [sort, setSort] = useState<SortType>("recent");
@@ -112,13 +111,13 @@ export default function WeakPointsRoute() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color={colorTokens.text.primary} size={24} />
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-base">
           Weak Points
@@ -133,11 +132,11 @@ export default function WeakPointsRoute() {
           className="bg-surface-card border border-border-default rounded-xl flex-row items-center px-3 mb-3"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Search size={16} color={colorTokens.text.muted} />
+          <Search size={16} color={colors.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
             placeholder="Search weak points..."
-            placeholderTextColor={colorTokens.text.muted}
+            placeholderTextColor={colors.text.muted}
             value={query}
             onChangeText={setQuery}
           />
@@ -207,7 +206,7 @@ export default function WeakPointsRoute() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colorTokens.text.primary} />
+          <ActivityIndicator size="large" color={colors.text.primary} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">

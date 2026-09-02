@@ -1,8 +1,9 @@
 import * as Device from "expo-device";
 import type * as ExpoNotifications from "expo-notifications";
 import { Platform } from "react-native";
+import { useSettingsStore } from "@lumoralingo/store";
 import { mobileRoutes } from "../navigation/routes";
-import { colorTokens } from "../styles/tokens";
+import { getMobileTheme } from "../theme/mobileTheme";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 type NotificationsModule = typeof ExpoNotifications;
@@ -72,11 +73,12 @@ class NotificationService {
       if (!Notifications) return false;
 
       if (Platform.OS === "android") {
+        const { colors } = getMobileTheme(useSettingsStore.getState().theme);
         await Notifications.setNotificationChannelAsync("daily-reminder", {
           name: "Daily Reminder",
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: colorTokens.action.infoBg,
+          lightColor: colors.action.infoBg,
         });
       }
 

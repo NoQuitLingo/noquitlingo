@@ -4,9 +4,8 @@ import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../../styles/tokens";
 
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 export type PodcastReviewSignalViewModel = {
   sentence_text: string;
   start_time_seconds?: number | null;
@@ -22,13 +21,16 @@ export function PodcastReviewProgressSummary({
   totalCount: number;
   hardAgainCount: number;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View className="flex-row gap-3 mb-4">
       <View
         className="flex-1 rounded-2xl bg-surface-card border border-border-default p-3"
         style={nativeWindFallbacks.borderDefault}
       >
-        <Text className="text-[10px] uppercase tracking-widest text-text-muted">Progress</Text>
+        <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+          Progress
+        </Text>
         <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
           {currentCount} / {totalCount}
         </Text>
@@ -37,7 +39,9 @@ export function PodcastReviewProgressSummary({
         className="flex-1 rounded-2xl bg-surface-card border border-border-default p-3"
         style={nativeWindFallbacks.borderDefault}
       >
-        <Text className="text-[10px] uppercase tracking-widest text-text-muted">Hard Again</Text>
+        <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+          Hard Again
+        </Text>
         <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
           {hardAgainCount}
         </Text>
@@ -63,6 +67,7 @@ export function PodcastReviewSignalCard({
   onStillUnclear: () => void;
   onGotIt: () => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
       <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
@@ -73,7 +78,8 @@ export function PodcastReviewSignalCard({
       </Text>
       {!revealed ? (
         <Text className="text-text-secondary mt-3 leading-5">
-          Try to recall why this podcast sentence was marked unclear before revealing the transcript.
+          Try to recall why this podcast sentence was marked unclear before
+          revealing the transcript.
         </Text>
       ) : null}
 
@@ -85,23 +91,29 @@ export function PodcastReviewSignalCard({
           style={nativeWindFallbacks.borderDefault}
           onPress={onReveal}
         >
-          <Eye size={14} color={colorTokens.text.secondary} />
-          <Text className="ml-2 text-text-secondary text-xs font-bold uppercase">Reveal</Text>
+          <Eye size={14} color={colors.text.secondary} />
+          <Text className="ml-2 text-text-secondary text-xs font-bold uppercase">
+            Reveal
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           className="px-4 py-3 rounded-2xl border flex-row items-center"
           style={nativeWindFallbacks.warningSoft}
           onPress={onStillUnclear}
         >
-          <HelpCircle size={14} color={colorTokens.status.warning} />
-          <Text className="ml-2 text-status-warning-fg text-xs font-bold uppercase">Still Unclear</Text>
+          <HelpCircle size={14} color={colors.status.warning} />
+          <Text className="ml-2 text-status-warning-fg text-xs font-bold uppercase">
+            Still Unclear
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           className="px-4 py-3 rounded-2xl bg-action-primary-bg flex-row items-center"
           onPress={onGotIt}
         >
-          <CheckCircle2 size={14} color={colorTokens.text.inverse} />
-          <Text className="ml-2 text-text-inverse text-xs font-bold uppercase">Got It</Text>
+          <CheckCircle2 size={14} color={colors.text.inverse} />
+          <Text className="ml-2 text-text-inverse text-xs font-bold uppercase">
+            Got It
+          </Text>
         </TouchableOpacity>
       </View>
     </SurfaceCard>
@@ -113,15 +125,20 @@ export function PodcastReviewContext({
 }: {
   signal: PodcastReviewSignalViewModel | null;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="mt-5 rounded-2xl bg-surface-raised border border-border-default p-4"
       style={nativeWindFallbacks.borderDefault}
     >
-      <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">Context</Text>
+      <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">
+        Context
+      </Text>
       <Text className="text-text-secondary text-sm leading-5">
         Start {Math.max(0, Math.floor(signal?.start_time_seconds || 0))}s
-        {signal?.end_time_seconds != null ? ` · End ${Math.floor(signal.end_time_seconds)}s` : ""}
+        {signal?.end_time_seconds != null
+          ? ` · End ${Math.floor(signal.end_time_seconds)}s`
+          : ""}
       </Text>
     </View>
   );
@@ -134,9 +151,10 @@ export function PodcastReviewCompleteCard({
   onSaveSchedule: () => void;
   disabled?: boolean;
 }) {
+  const { colors } = useMobileTheme();
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
-      <CheckCircle2 size={32} color={colorTokens.status.success} />
+      <CheckCircle2 size={32} color={colors.status.success} />
       <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
         Review pass complete
       </Text>
@@ -189,6 +207,7 @@ export function PodcastReviewBody({
   onSaveSchedule: () => void;
   onAbandon: () => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   const abandonDisabled = submitting || !sessionReady;
 
   const handleAbandon = async () => {
@@ -238,13 +257,8 @@ export function PodcastReviewBody({
         onPress={() => void handleAbandon()}
         disabled={abandonDisabled}
       >
-        <RotateCcw
-          size={14}
-          color={colorTokens.text.muted}
-        />
-        <Text
-          className="ml-2 text-xs font-bold uppercase tracking-widest text-text-secondary"
-        >
+        <RotateCcw size={14} color={colors.text.muted} />
+        <Text className="ml-2 text-xs font-bold uppercase tracking-widest text-text-secondary">
           Abandon Review
         </Text>
       </TouchableOpacity>

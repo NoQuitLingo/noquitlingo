@@ -45,6 +45,7 @@ import {
   ListChecks,
   Database,
   Camera,
+  Palette,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import {
@@ -62,6 +63,7 @@ import {
   normalizeDictionaryRuntimeState,
   type AccountProfile,
   type CollocationDisplayLevel,
+  type ThemeId,
 } from "@lumoralingo/shared";
 import {
   activateMobileAccountById,
@@ -91,28 +93,30 @@ import {
   SettingsPasswordDialog,
   SettingsTextField,
 } from "./ExpoSettingsControls";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import {
   detachActiveWordbookSnapshot,
   refreshActiveWordbookSnapshot,
 } from "../../lib/activeWordbookSnapshot";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { useRefreshDashboardOnFocus } from "../nav/useRefreshDashboardOnFocus";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   sectionShell: {
     backgroundColor: "transparent",
   },
   rowShell: {
     backgroundColor: "transparent",
     borderBottomWidth: 1,
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
   },
   categoryGroup: {
     marginBottom: 22,
@@ -130,7 +134,7 @@ const styles = StyleSheet.create({
   },
   accountHeroAvatar: {
     alignItems: "center",
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 24,
     height: 48,
     justifyContent: "center",
@@ -141,7 +145,7 @@ const styles = StyleSheet.create({
   avatarLarge: {
     alignItems: "center",
     alignSelf: "center",
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 40,
     height: 80,
     justifyContent: "center",
@@ -154,8 +158,8 @@ const styles = StyleSheet.create({
   },
   avatarEditBadge: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
     borderRadius: 15,
     borderWidth: 1,
     bottom: -2,
@@ -169,12 +173,12 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   cacheProgressFill: {
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 999,
     height: "100%",
   },
   cacheProgressTrack: {
-    backgroundColor: colorTokens.border.subtle,
+    backgroundColor: colors.border.subtle,
     borderRadius: 999,
     height: 8,
     overflow: "hidden",
@@ -200,7 +204,7 @@ const styles = StyleSheet.create({
   iconOnlyButton: {
     width: 44,
   },
-});
+}));
 
 type SettingsRouteScreen =
   | "index"
@@ -214,6 +218,11 @@ type SettingsRouteScreen =
 
 let cachedDictionarySources: DictionarySourceSummary[] = [];
 let cachedDictionaryRuntimeState: DictionaryRuntimeState | undefined;
+
+const themeOptions: ExpoSettingsPickerOption<ThemeId>[] = [
+  { label: "Light", value: "light" },
+  { label: "Dark", value: "dark" },
+];
 
 const ttsSpeedOptions: ExpoSettingsPickerOption<number>[] = [
   0.5, 0.75, 1, 1.25, 1.5, 2,
@@ -298,14 +307,17 @@ const Section = ({
 }: {
   title: string;
   children: ReactNode;
-}) => (
-  <View className="mb-8">
-    <Text className="text-text-primary text-lg font-serif font-bold mb-4">
-      {title}
-    </Text>
-    <View style={styles.sectionShell}>{children}</View>
-  </View>
-);
+}) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View className="mb-8">
+      <Text className="text-text-primary text-lg font-serif font-bold mb-4">
+        {title}
+      </Text>
+      <View style={themedStyles.sectionShell}>{children}</View>
+    </View>
+  );
+};
 
 const Item = memo(function SettingsItem({
   icon: Icon,
@@ -322,14 +334,16 @@ const Item = memo(function SettingsItem({
   segmentedOptions,
   onSegmentedChange,
 }: any) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const hasNativeControl = Boolean(
     pickerOptions || segmentedOptions || isSwitch,
   );
   if (segmentedOptions) {
     return (
-      <View className="py-4" style={styles.rowShell}>
+      <View className="py-4" style={themedStyles.rowShell}>
         <View className="flex-row items-center pr-3">
-          <Icon size={20} color={colorTokens.text.muted} />
+          <Icon size={20} color={colors.text.muted} />
           <Text
             className="text-text-primary ml-3 font-medium"
             numberOfLines={1}
@@ -337,7 +351,7 @@ const Item = memo(function SettingsItem({
             {label}
           </Text>
         </View>
-        <View style={styles.segmentedControlSlot}>
+        <View style={themedStyles.segmentedControlSlot}>
           <ExpoSettingsSegmentedControl
             onValueChange={onSegmentedChange}
             options={segmentedOptions}
@@ -353,20 +367,20 @@ const Item = memo(function SettingsItem({
       onPress={onPress}
       disabled={hasNativeControl}
       className="flex-row items-center justify-between py-4"
-      style={styles.rowShell}
+      style={themedStyles.rowShell}
     >
       <View className="flex-1 flex-row items-center pr-3">
-        <Icon size={20} color={colorTokens.text.muted} />
+        <Icon size={20} color={colors.text.muted} />
         <Text className="text-text-primary ml-3 font-medium" numberOfLines={1}>
           {label}
         </Text>
       </View>
       <View
         style={[
-          styles.controlSlot,
+          themedStyles.controlSlot,
           pickerOptions || segmentedOptions
-            ? styles.pickerControlSlot
-            : styles.valueControlSlot,
+            ? themedStyles.pickerControlSlot
+            : themedStyles.valueControlSlot,
         ]}
       >
         {isSwitch ? (
@@ -390,7 +404,7 @@ const Item = memo(function SettingsItem({
                 {value}
               </Text>
             )}
-            <ChevronRight size={16} color={colorTokens.text.muted} />
+            <ChevronRight size={16} color={colors.text.muted} />
           </>
         )}
       </View>
@@ -409,15 +423,17 @@ const CategoryRow = memo(function CategoryRow({
   summary?: string;
   onPress: () => void;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
       accessibilityRole="button"
       onPress={onPress}
       className="flex-row items-center justify-between py-4"
-      style={styles.categoryRowShell}
+      style={themedStyles.categoryRowShell}
     >
       <View className="flex-1 flex-row items-center pr-3">
-        <Icon size={20} color={colorTokens.text.muted} />
+        <Icon size={20} color={colors.text.muted} />
         <View className="flex-1 ml-3">
           <Text className="text-text-primary font-medium" numberOfLines={1}>
             {label}
@@ -429,7 +445,7 @@ const CategoryRow = memo(function CategoryRow({
           ) : null}
         </View>
       </View>
-      <ChevronRight size={16} color={colorTokens.text.muted} />
+      <ChevronRight size={16} color={colors.text.muted} />
     </TouchableOpacity>
   );
 });
@@ -440,20 +456,26 @@ const CategoryGroup = ({
 }: {
   title: string;
   children: ReactNode;
-}) => (
-  <View style={styles.categoryGroup}>
-    <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
-      {title}
-    </Text>
-    {children}
-  </View>
-);
+}) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View style={themedStyles.categoryGroup}>
+      <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+};
 
-const UntitledSection = ({ children }: { children: ReactNode }) => (
-  <View className="mb-8" style={styles.sectionShell}>
-    {children}
-  </View>
-);
+const UntitledSection = ({ children }: { children: ReactNode }) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View className="mb-8" style={themedStyles.sectionShell}>
+      {children}
+    </View>
+  );
+};
 
 const WordbookRow = memo(function WordbookRow({
   book,
@@ -468,6 +490,7 @@ const WordbookRow = memo(function WordbookRow({
   onDelete: (book: WordbookSummary) => void;
   onToggle: (bookId: number) => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
@@ -478,11 +501,7 @@ const WordbookRow = memo(function WordbookRow({
           <View className="flex-row items-center">
             <BookOpen
               size={14}
-              color={
-                book.is_active
-                  ? colorTokens.text.primary
-                  : colorTokens.text.muted
-              }
+              color={book.is_active ? colors.text.primary : colors.text.muted}
             />
             <Text className="ml-2 text-text-primary font-medium">
               {book.name}
@@ -501,7 +520,7 @@ const WordbookRow = memo(function WordbookRow({
           <SettingsActionButton
             accessibilityLabel={`Delete ${book.name}`}
             disabled={disabled}
-            icon={<Trash2 size={12} color={colorTokens.text.muted} />}
+            icon={<Trash2 size={12} color={colors.text.muted} />}
             onPress={() => onDelete(book)}
             size="sm"
             variant="secondary"
@@ -517,9 +536,12 @@ function SettingsScreen({
 }: {
   screen?: SettingsRouteScreen;
 }) {
+  const { colors, nativeWindFallbacks, surfaces } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
   const {
+    theme,
     ttsRate,
     podcastSpeed,
     podcastProxyPlaybackEnabled,
@@ -535,6 +557,7 @@ function SettingsScreen({
     backendBaseUrl,
     enabledDictionarySourceIds,
     contextualLookupMaxTurns,
+    setTheme,
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
@@ -641,14 +664,16 @@ function SettingsScreen({
 
   const renderAvatar = (size: "small" | "large") => {
     const containerStyle =
-      size === "large" ? styles.avatarLarge : styles.accountHeroAvatar;
+      size === "large"
+        ? themedStyles.avatarLarge
+        : themedStyles.accountHeroAvatar;
     if (avatarUri) {
       return (
         <View style={containerStyle}>
           <Image
             contentFit="cover"
             source={{ uri: avatarUri }}
-            style={styles.avatarImage}
+            style={themedStyles.avatarImage}
           />
         </View>
       );
@@ -1228,7 +1253,7 @@ function SettingsScreen({
           className="self-start mb-4 p-2 -ml-2"
           onPress={() => router.back()}
         >
-          <ChevronLeft color={colorTokens.text.primary} size={24} />
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : null}
       <Text className="text-text-primary text-3xl font-serif font-bold">
@@ -1242,7 +1267,7 @@ function SettingsScreen({
       accessibilityRole="button"
       className="mb-6"
       onPress={() => router.push("/settings/account" as never)}
-      style={styles.accountHero}
+      style={themedStyles.accountHero}
     >
       {renderAvatar("small")}
       <View className="flex-1 pr-3">
@@ -1264,7 +1289,7 @@ function SettingsScreen({
             : "No server selected"}
         </Text>
       </View>
-      <ChevronRight size={16} color={colorTokens.text.muted} />
+      <ChevronRight size={16} color={colors.text.muted} />
     </TouchableOpacity>
   );
 
@@ -1275,14 +1300,14 @@ function SettingsScreen({
         accessibilityRole="button"
         disabled={avatarBusy}
         onPress={() => void handleChooseAvatar()}
-        style={styles.avatarPicker}
+        style={themedStyles.avatarPicker}
       >
         {renderAvatar("large")}
-        <View style={styles.avatarEditBadge}>
+        <View style={themedStyles.avatarEditBadge}>
           {avatarBusy ? (
-            <ActivityIndicator color={colorTokens.text.primary} size="small" />
+            <ActivityIndicator color={colors.text.primary} size="small" />
           ) : (
-            <Camera color={colorTokens.text.primary} size={15} />
+            <Camera color={colors.text.primary} size={15} />
           )}
         </View>
       </Pressable>
@@ -1318,9 +1343,9 @@ function SettingsScreen({
       <View className="mb-8">
         <CategoryGroup title="App & UI">
           <CategoryRow
-            icon={Volume2}
+            icon={Palette}
             label="Preferences"
-            summary="Pronunciation, speech, and reminders"
+            summary="Theme, pronunciation, speech, and reminders"
             onPress={() => router.push("/settings/preferences" as never)}
           />
         </CategoryGroup>
@@ -1401,7 +1426,7 @@ function SettingsScreen({
             <View
               key={account.id}
               className="flex-row items-center gap-3 py-4"
-              style={styles.rowShell}
+              style={themedStyles.rowShell}
             >
               <Pressable
                 accessibilityLabel={`Switch to ${account.email}`}
@@ -1436,18 +1461,18 @@ function SettingsScreen({
                   Tap to switch account
                 </Text>
               </Pressable>
-              <ChevronRight size={16} color={colorTokens.text.muted} />
+              <ChevronRight size={16} color={colors.text.muted} />
               <SettingsActionButton
                 accessibilityLabel={`Delete ${account.email}`}
                 disabled={
                   removingAccountId === account.id ||
                   Boolean(switchingAccountId)
                 }
-                icon={<Trash2 size={14} color={colorTokens.status.error} />}
+                icon={<Trash2 size={14} color={colors.status.error} />}
                 loading={removingAccountId === account.id}
                 onPress={() => handleRemoveAccount(account)}
                 size="sm"
-                style={styles.iconOnlyButton}
+                style={themedStyles.iconOnlyButton}
                 variant="ghost"
               />
             </View>
@@ -1460,6 +1485,13 @@ function SettingsScreen({
     <>
       {renderHeader("Preferences")}
       <UntitledSection>
+        <Item
+          icon={Palette}
+          label="Appearance"
+          segmentedValue={theme}
+          segmentedOptions={themeOptions}
+          onSegmentedChange={setTheme}
+        />
         <Item
           icon={Volume2}
           label="Auto-Pronounce"
@@ -1549,7 +1581,7 @@ function SettingsScreen({
             <View className="flex-1">
               <SettingsActionButton
                 disabled={wordbookBusy}
-                icon={<Upload size={14} color={colorTokens.text.primary} />}
+                icon={<Upload size={14} color={colors.text.primary} />}
                 label={wordbookBusy ? "Working..." : "Import File"}
                 loading={wordbookBusy}
                 onPress={handleImportWordbook}
@@ -1558,7 +1590,7 @@ function SettingsScreen({
             </View>
             <SettingsActionButton
               disabled={wordbookBusy}
-              icon={<RefreshCw size={14} color={colorTokens.text.muted} />}
+              icon={<RefreshCw size={14} color={colors.text.muted} />}
               onPress={() => void handleRefreshWordbooks()}
               variant="secondary"
             />
@@ -1666,13 +1698,13 @@ function SettingsScreen({
         />
         <View
           className="py-4"
-          style={styles.rowShell}
+          style={themedStyles.rowShell}
           testID="podcast-playback-cache-row"
         >
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <View className="flex-row items-center">
-                <Cloud size={20} color={colorTokens.text.muted} />
+                <Cloud size={20} color={colors.text.muted} />
                 <Text className="text-text-primary ml-3 font-semibold">
                   Playback Cache
                 </Text>
@@ -1688,10 +1720,10 @@ function SettingsScreen({
                 : getPlaybackCacheSummary(playbackCacheInfo)}
             </Text>
           </View>
-          <View className="mt-4" style={styles.cacheProgressTrack}>
+          <View className="mt-4" style={themedStyles.cacheProgressTrack}>
             <View
               style={[
-                styles.cacheProgressFill,
+                themedStyles.cacheProgressFill,
                 { width: `${playbackCacheUsagePercent}%` },
               ]}
             />
@@ -1700,7 +1732,7 @@ function SettingsScreen({
             <View className="flex-1">
               <SettingsActionButton
                 disabled={playbackCacheBusy}
-                icon={<RefreshCw size={14} color={colorTokens.text.primary} />}
+                icon={<RefreshCw size={14} color={colors.text.primary} />}
                 label="Refresh"
                 loading={playbackCacheBusy}
                 onPress={() => void refreshPlaybackCacheInfo()}
@@ -1715,8 +1747,8 @@ function SettingsScreen({
                     size={14}
                     color={
                       playbackCacheAvailable
-                        ? colorTokens.status.error
-                        : colorTokens.text.muted
+                        ? colors.status.error
+                        : colors.text.muted
                     }
                   />
                 }
@@ -1762,7 +1794,7 @@ function SettingsScreen({
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <ScrollView ref={settingsScrollViewRef} className="flex-1 px-6 pt-6">
         {renderScreenContent()}

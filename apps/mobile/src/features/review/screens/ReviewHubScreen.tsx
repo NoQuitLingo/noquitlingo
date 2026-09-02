@@ -37,8 +37,7 @@ import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../../navigation/routes";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 import {
   getMobileActionFailureFeedback,
@@ -54,6 +53,11 @@ import {
   type ReviewDueCounts,
   type ReviewModeId,
 } from "../reviewModeSelection";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type SentencePreviewItem = {
   id: number | string;
@@ -137,7 +141,6 @@ const EMPTY_DATA: ReviewHubData = {
 
 const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
 const REVIEW_COVER_WIDTH = 220;
-const ICON_COLOR = colorTokens.text.secondary;
 const REVIEW_MODE_SWIPE_THRESHOLD = 36;
 const REVIEW_MODE_SWIPE_VELOCITY = 520;
 const REVIEW_MODE_PAN_ACTIVATION = 10;
@@ -235,6 +238,8 @@ const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
 });
 
 export default function ReviewHubScreen() {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
@@ -663,8 +668,8 @@ export default function ReviewHubScreen() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={[
-          reviewHubStyles.scrollContent,
-          reviewHubStyles.contentMaxWidth,
+          themedReviewHubStyles.scrollContent,
+          themedReviewHubStyles.contentMaxWidth,
           { paddingBottom: scrollBottomPadding },
         ]}
         showsVerticalScrollIndicator={false}
@@ -683,7 +688,7 @@ export default function ReviewHubScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row gap-3">
-              <AlertTriangle size={18} color={colorTokens.status.warning} />
+              <AlertTriangle size={18} color={colors.status.warning} />
               <Text className="flex-1 text-sm text-text-secondary">
                 {error}
               </Text>
@@ -708,7 +713,7 @@ export default function ReviewHubScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row gap-3">
-              <AlertTriangle size={18} color={colorTokens.status.warning} />
+              <AlertTriangle size={18} color={colors.status.warning} />
               <Text className="flex-1 text-sm text-text-secondary">
                 {warning}
               </Text>
@@ -728,7 +733,7 @@ export default function ReviewHubScreen() {
 
         {loading ? (
           <View className="items-center justify-center py-12">
-            <ActivityIndicator size="large" color={colorTokens.text.primary} />
+            <ActivityIndicator size="large" color={colors.text.primary} />
             <Text className="text-text-muted text-xs uppercase tracking-widest mt-3">
               Loading queues
             </Text>
@@ -742,10 +747,13 @@ export default function ReviewHubScreen() {
               onLayout={(event) =>
                 setPanelWidth(event.nativeEvent.layout.width)
               }
-              style={reviewHubStyles.modePagerViewport}
+              style={themedReviewHubStyles.modePagerViewport}
             >
               <Animated.View
-                style={[reviewHubStyles.modePagerStrip, modeTransitionStyle]}
+                style={[
+                  themedReviewHubStyles.modePagerStrip,
+                  modeTransitionStyle,
+                ]}
               >
                 {modeCards.map((mode) => (
                   <View
@@ -756,7 +764,7 @@ export default function ReviewHubScreen() {
                     }
                     pointerEvents={mode.id === selectedMode ? "auto" : "none"}
                     style={[
-                      reviewHubStyles.modePagerPane,
+                      themedReviewHubStyles.modePagerPane,
                       panelWidth > 0 ? { width: panelWidth } : undefined,
                     ]}
                   >
@@ -792,6 +800,8 @@ function ReviewModeNavigator({
   activeMode: ReviewModeId | null;
   onSelect: (mode: ReviewModeId) => void;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   return (
     <View
       accessibilityRole="tablist"
@@ -809,7 +819,7 @@ function ReviewModeNavigator({
               className="min-w-0 flex-1 flex-row items-center justify-center gap-2 px-2 py-4"
               style={
                 index < modes.length - 1
-                  ? reviewHubStyles.queueDivider
+                  ? themedReviewHubStyles.queueDivider
                   : undefined
               }
               onPress={() => onSelect(mode.id)}
@@ -819,8 +829,8 @@ function ReviewModeNavigator({
                 style={[
                   nativeWindFallbacks.borderDefault,
                   active
-                    ? reviewHubStyles.activeStep
-                    : reviewHubStyles.inactiveStep,
+                    ? themedReviewHubStyles.activeStep
+                    : themedReviewHubStyles.inactiveStep,
                 ]}
               >
                 <Text
@@ -858,6 +868,7 @@ function ReviewModeNavigator({
 }
 
 export function ReviewWorkspaceEmpty() {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   return (
     <View className="mt-3 items-center gap-4 py-3">
       <ReviewCoverStage
@@ -871,7 +882,7 @@ export function ReviewWorkspaceEmpty() {
           className="flex-row items-center self-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
           style={nativeWindFallbacks.borderDefault}
         >
-          <CheckCircle2 size={14} color={ICON_COLOR} />
+          <CheckCircle2 size={14} color={colors.text.secondary} />
           <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
             All caught up
           </Text>
@@ -913,6 +924,8 @@ function ReviewCoverStage({
   imageUrl?: string;
   statusLabel: string;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   const imageSource = buildSourceCoverImageSource(imageUrl, imageAuthToken, {
     deferProtectedUntilToken: true,
   });
@@ -956,21 +969,21 @@ function ReviewCoverStage({
       accessibilityLabel="Cover first review item"
       className="relative items-center justify-center"
       style={[
-        reviewHubStyles.coverStage,
+        themedReviewHubStyles.coverStage,
         imageAspectRatio ? { aspectRatio: imageAspectRatio } : undefined,
       ]}
     >
       <View
         testID={`review-cover-visual-frame-${mode}`}
         style={[
-          reviewHubStyles.coverVisualFrame,
-          reviewHubStyles.coverVisualFill,
+          themedReviewHubStyles.coverVisualFrame,
+          themedReviewHubStyles.coverVisualFill,
         ]}
       >
         {imageSource ? (
           <Image
             source={imageSource}
-            style={reviewHubStyles.coverImage}
+            style={themedReviewHubStyles.coverImage}
             contentFit={mode === "podcast" ? "cover" : "contain"}
             onLoad={handleImageLoad}
           />
@@ -992,7 +1005,7 @@ function ReviewCoverStage({
         )}
         <View
           className="absolute inset-0"
-          style={reviewHubStyles.coverOverlay}
+          style={themedReviewHubStyles.coverOverlay}
         />
         <View className="absolute left-3 right-3 top-3 flex-row items-center justify-between gap-2">
           <View
@@ -1059,6 +1072,8 @@ export function ReviewModeCard({
   sentenceItem?: SentencePreviewItem;
   contentItem?: ReviewHubMediaItem;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   const Icon = mode.icon;
   const hasDue = mode.dueCount > 0;
   const sentenceImageUrl =
@@ -1122,7 +1137,7 @@ export function ReviewModeCard({
             className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Icon size={14} color={ICON_COLOR} />
+            <Icon size={14} color={colors.text.secondary} />
             <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
               {mode.emptyStatusLabel || "Nothing due for this mode"}
             </Text>
@@ -1150,10 +1165,7 @@ export function ReviewModeCard({
           >
             {(mode.pendingSyncCount || 0) > 0 ? (
               <View className="flex-row items-center">
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.muted}
-                />
+                <ActivityIndicator size="small" color={colors.text.muted} />
                 <Text className="ml-1.5 text-xs text-text-muted">
                   {mode.pendingSyncCount} pending sync
                 </Text>
@@ -1161,7 +1173,7 @@ export function ReviewModeCard({
             ) : null}
             {(mode.uploadFailedCount || 0) > 0 ? (
               <View className="flex-row items-center">
-                <AlertTriangle size={14} color={colorTokens.status.warning} />
+                <AlertTriangle size={14} color={colors.status.warning} />
                 <Text className="ml-1.5 text-xs text-text-secondary">
                   {mode.uploadFailedCount} need sync
                 </Text>
@@ -1171,7 +1183,7 @@ export function ReviewModeCard({
                   className="ml-1 h-8 w-8 items-center justify-center rounded-full"
                   onPress={mode.onRetrySync}
                 >
-                  <RotateCcw size={15} color={colorTokens.text.secondary} />
+                  <RotateCcw size={15} color={colors.text.secondary} />
                 </Pressable>
               </View>
             ) : null}
@@ -1185,7 +1197,7 @@ export function ReviewModeCard({
             style={nativeWindFallbacks.borderDefault}
             onPress={mode.onRetrySync}
           >
-            <RotateCcw size={18} color={colorTokens.text.secondary} />
+            <RotateCcw size={18} color={colors.text.secondary} />
           </Pressable>
         ) : !hasDue && mode.id === "podcast" ? null : (
           <Pressable
@@ -1197,8 +1209,8 @@ export function ReviewModeCard({
             </Text>
             <ArrowRight
               size={15}
-              color={colorTokens.text.inverse}
-              style={reviewHubStyles.buttonIcon}
+              color={colors.text.inverse}
+              style={themedReviewHubStyles.buttonIcon}
             />
           </Pressable>
         )}
@@ -1207,7 +1219,7 @@ export function ReviewModeCard({
   );
 }
 
-const reviewHubStyles = StyleSheet.create({
+const reviewHubStyles = createThemedStyles(({ colors }) => ({
   buttonIcon: {
     marginLeft: 6,
   },
@@ -1216,8 +1228,8 @@ const reviewHubStyles = StyleSheet.create({
     width: REVIEW_COVER_WIDTH,
   },
   coverVisualFrame: {
-    backgroundColor: colorTokens.surface.inverse,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.inverse,
+    borderColor: colors.border.default,
     borderRadius: 24,
     borderWidth: 1,
     overflow: "hidden",
@@ -1231,18 +1243,18 @@ const reviewHubStyles = StyleSheet.create({
     width: "100%",
   },
   coverOverlay: {
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.18),
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.18),
   },
   queueDivider: {
-    borderRightColor: colorTokens.border.default,
+    borderRightColor: colors.border.default,
     borderRightWidth: StyleSheet.hairlineWidth,
   },
   activeStep: {
-    backgroundColor: colorTokens.text.primary,
-    borderColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
+    borderColor: colors.text.primary,
   },
   inactiveStep: {
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   modePagerPane: {
     flexShrink: 0,
@@ -1264,4 +1276,4 @@ const reviewHubStyles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: "center",
   },
-});
+}));

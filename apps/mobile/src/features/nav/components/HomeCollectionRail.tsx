@@ -16,8 +16,8 @@ import { ArrowRight } from "lucide-react-native";
 
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import { CoverCard } from "../../../components/nav/NavCards";
-import { colorTokens } from "../../../styles/tokens";
 import type { CollectionId, SourceCard } from "../navTypes";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 const COLLECTION_PULL_ENTER_THRESHOLD = 56;
 const COLLECTION_PULL_MAX_OFFSET = 72;
@@ -70,6 +70,7 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   sourceCardWidth,
   sources,
 }: HomeCollectionRailProps) {
+  const { colors } = useMobileTheme();
   const railX = useSharedValue(0);
   const railContentWidth = useSharedValue(0);
   const railViewportWidth = useSharedValue(0);
@@ -283,7 +284,7 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
         translateDistance={COLLECTION_PULL_ENTER_THRESHOLD * 0.18}
         triggerValue={COLLECTION_PULL_ENTER_THRESHOLD}
       >
-        <ArrowRight size={20} color={colorTokens.text.inverse} />
+        <ArrowRight size={20} color={colors.text.inverse} />
       </PullProgressAffordance>
     </View>
   );

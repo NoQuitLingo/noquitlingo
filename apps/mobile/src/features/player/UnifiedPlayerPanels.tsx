@@ -16,8 +16,7 @@ import {
   Trash2,
 } from "lucide-react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import type { MobileTranscriptVisibility } from "./mobileUnifiedPlayerLayout";
 import {
@@ -27,15 +26,20 @@ import {
   type StudyBasketItem,
   type UnclearMark,
 } from "./unifiedPlayerTypes";
-import { renderHighlightedText } from "./unifiedPlayerUtils";
+import { HighlightedText } from "./unifiedPlayerUtils";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
-const transcriptRowStyles = StyleSheet.create({
+const transcriptRowStyles = createThemedStyles(({ colors }) => ({
   base: {
     borderLeftWidth: 4,
   },
   active: {
-    backgroundColor: colorTokens.surface.card,
-    borderLeftColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.surface.card,
+    borderLeftColor: colors.action.primaryBg,
   },
   inactive: {
     backgroundColor: "transparent",
@@ -67,35 +71,35 @@ const transcriptRowStyles = StyleSheet.create({
     top: 0,
   },
   maskedVeilActive: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.16),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.16),
   },
   maskedVeilInactive: {
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.16),
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.16),
   },
-});
+}));
 
-const playerControlStyles = StyleSheet.create({
+const playerControlStyles = createThemedStyles(({ colors }) => ({
   raised: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
-});
+}));
 
-const studyBasketDrawerStyles = StyleSheet.create({
+const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   actionButton: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderWidth: 1,
   },
   itemCard: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderWidth: 1,
   },
   itemCardSelected: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.6),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.6),
   },
-});
+}));
 
 const supportsNativeTranscriptBlur =
   Platform.OS !== "android" || Number(Platform.Version) >= 31;
@@ -138,6 +142,10 @@ export function StudyBasketDrawerContent({
   onPlayUnclearMark: (mark: UnclearMark, playbackRate?: number) => void;
   onRemoveUnclearMark: (id: string) => void;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStudyBasketDrawerStyles = useThemedStyles(
+    studyBasketDrawerStyles,
+  );
   const [lookupsExpanded, setLookupsExpanded] = useState(true);
   const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
   const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
@@ -182,9 +190,9 @@ export function StudyBasketDrawerContent({
             Lookups ({lookupItems.length})
           </Text>
           {lookupsExpanded ? (
-            <ChevronDown size={15} color={colorTokens.text.muted} />
+            <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colorTokens.text.muted} />
+            <ChevronRight size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {lookupsExpanded ? (
@@ -206,8 +214,10 @@ export function StudyBasketDrawerContent({
                   activeOpacity={0.82}
                   className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
                   style={[
-                    studyBasketDrawerStyles.itemCard,
-                    selected ? studyBasketDrawerStyles.itemCardSelected : null,
+                    themedStudyBasketDrawerStyles.itemCard,
+                    selected
+                      ? themedStudyBasketDrawerStyles.itemCardSelected
+                      : null,
                   ]}
                   testID={`study-basket-lookup-${item.key}`}
                   onPress={() => {
@@ -241,7 +251,7 @@ export function StudyBasketDrawerContent({
                         onRemoveLookup(item.key);
                       }}
                     >
-                      <Trash2 size={14} color={colorTokens.text.muted} />
+                      <Trash2 size={14} color={colors.text.muted} />
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -263,9 +273,9 @@ export function StudyBasketDrawerContent({
             Saved Sentences ({bookmarkedSentences.length})
           </Text>
           {savedSentencesExpanded ? (
-            <ChevronDown size={15} color={colorTokens.text.muted} />
+            <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colorTokens.text.muted} />
+            <ChevronRight size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {savedSentencesExpanded ? (
@@ -287,8 +297,10 @@ export function StudyBasketDrawerContent({
                   activeOpacity={0.82}
                   className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
                   style={[
-                    studyBasketDrawerStyles.itemCard,
-                    selected ? studyBasketDrawerStyles.itemCardSelected : null,
+                    themedStudyBasketDrawerStyles.itemCard,
+                    selected
+                      ? themedStudyBasketDrawerStyles.itemCardSelected
+                      : null,
                   ]}
                   testID={`study-basket-saved-${item.id}`}
                   onPress={() => {
@@ -311,7 +323,7 @@ export function StudyBasketDrawerContent({
                         onRemoveBookmark(item.id);
                       }}
                     >
-                      <Trash2 size={14} color={colorTokens.text.muted} />
+                      <Trash2 size={14} color={colors.text.muted} />
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -333,9 +345,9 @@ export function StudyBasketDrawerContent({
             Unclear Marks ({unclearMarks.length})
           </Text>
           {unclearMarksExpanded ? (
-            <ChevronDown size={15} color={colorTokens.text.muted} />
+            <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colorTokens.text.muted} />
+            <ChevronRight size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {unclearMarksExpanded ? (
@@ -366,8 +378,10 @@ export function StudyBasketDrawerContent({
                   activeOpacity={0.9}
                   className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
                   style={[
-                    studyBasketDrawerStyles.itemCard,
-                    selected ? studyBasketDrawerStyles.itemCardSelected : null,
+                    themedStudyBasketDrawerStyles.itemCard,
+                    selected
+                      ? themedStudyBasketDrawerStyles.itemCardSelected
+                      : null,
                   ]}
                   testID={`study-basket-unclear-${mark.id}`}
                   onPress={() => play()}
@@ -391,7 +405,7 @@ export function StudyBasketDrawerContent({
                         onRemoveUnclearMark(mark.id);
                       }}
                     >
-                      <Trash2 size={14} color={colorTokens.text.muted} />
+                      <Trash2 size={14} color={colors.text.muted} />
                     </TouchableOpacity>
                   </View>
 
@@ -410,7 +424,7 @@ export function StudyBasketDrawerContent({
                       accessibilityLabel={`Replay unclear mark at ${timeLabel}`}
                       accessibilityRole="button"
                       className="rounded border border-border-default px-2 py-1"
-                      style={studyBasketDrawerStyles.actionButton}
+                      style={themedStudyBasketDrawerStyles.actionButton}
                       testID={`study-basket-unclear-play-${mark.id}`}
                       onPress={(event) => {
                         event?.stopPropagation();
@@ -427,7 +441,7 @@ export function StudyBasketDrawerContent({
                         accessibilityLabel={`Replay unclear mark at ${timeLabel} at ${playbackRate}x`}
                         accessibilityRole="button"
                         className="rounded border border-border-default px-2 py-1"
-                        style={studyBasketDrawerStyles.actionButton}
+                        style={themedStudyBasketDrawerStyles.actionButton}
                         onPress={(event) => {
                           event?.stopPropagation();
                           play(playbackRate);
@@ -443,7 +457,7 @@ export function StudyBasketDrawerContent({
                         accessibilityLabel={`${showTranscript ? "Hide" : "Show"} unclear transcript`}
                         accessibilityRole="button"
                         className="rounded border border-border-default px-2 py-1"
-                        style={studyBasketDrawerStyles.actionButton}
+                        style={themedStudyBasketDrawerStyles.actionButton}
                         onPress={(event) => {
                           event?.stopPropagation();
                           toggleUnclearTranscript(mark.id);
@@ -480,6 +494,7 @@ function CollectedSentenceCard({
   onFocus?: () => void;
   onRemove: () => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="mb-2 bg-surface-raised border border-border-default rounded-lg p-2.5"
@@ -489,10 +504,13 @@ function CollectedSentenceCard({
         {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
       </Text>
       <Text className="text-text-secondary text-xs mb-2" numberOfLines={2}>
-        {renderHighlightedText(
-          item.text,
-          extractCustomWordbookHighlights(item.text, activeWordbookSet),
-        )}
+        <HighlightedText
+          highlights={extractCustomWordbookHighlights(
+            item.text,
+            activeWordbookSet,
+          )}
+          text={item.text}
+        />
       </Text>
       <View className="flex-row flex-wrap gap-2">
         <TouchableOpacity
@@ -524,7 +542,7 @@ function CollectedSentenceCard({
           onPress={onRemove}
         >
           <View className="flex-row items-center">
-            <Trash2 size={11} color={colorTokens.text.muted} />
+            <Trash2 size={11} color={colors.text.muted} />
             <Text className="text-text-secondary text-[10px] font-bold uppercase ml-1">
               Remove
             </Text>
@@ -564,6 +582,8 @@ export function StudyBasketPanel({
   onClearStudyBasket: () => void;
   onRemoveStudyBasketItem: (id: string) => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedPlayerControlStyles = useThemedStyles(playerControlStyles);
   return (
     <View
       className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
@@ -583,7 +603,7 @@ export function StudyBasketPanel({
           testID="player-add-selection"
         >
           <View className="flex-row items-center">
-            <Plus size={12} color={colorTokens.text.primary} />
+            <Plus size={12} color={colors.text.primary} />
             <Text className="text-action-primary-bg text-xs font-bold uppercase ml-1">
               Add Selection
             </Text>
@@ -594,7 +614,10 @@ export function StudyBasketPanel({
           style={
             selectedSegmentBookmarked
               ? nativeWindFallbacks.infoSoft
-              : [playerControlStyles.raised, nativeWindFallbacks.borderDefault]
+              : [
+                  themedPlayerControlStyles.raised,
+                  nativeWindFallbacks.borderDefault,
+                ]
           }
           onPress={onToggleSelectedBookmark}
           testID="player-toggle-bookmark"
@@ -604,8 +627,8 @@ export function StudyBasketPanel({
               size={12}
               color={
                 selectedSegmentBookmarked
-                  ? colorTokens.status.info
-                  : colorTokens.text.secondary
+                  ? colors.status.info
+                  : colors.text.secondary
               }
             />
             <Text
@@ -674,6 +697,7 @@ export function SavedSentencesPanel({
   onFocusItem?: (item: BookmarkedSentence) => void;
   onRemoveBookmark: (id: string) => void;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
@@ -744,6 +768,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   onToggleClip,
   renderText,
 }: UnifiedPlayerSegmentRowProps) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedTranscriptRowStyles = useThemedStyles(transcriptRowStyles);
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible = !transcriptMasked || transcriptRevealed;
   const renderedTranscriptText = renderText ? (
@@ -760,7 +786,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
         selected ? "text-text-primary" : "text-text-secondary"
       }`}
     >
-      {renderHighlightedText(segment.text, wordbookHighlights)}
+      <HighlightedText highlights={wordbookHighlights} text={segment.text} />
     </Text>
   );
 
@@ -778,8 +804,10 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       }
       className="mb-1.5 px-3 py-2.5 rounded-lg"
       style={[
-        transcriptRowStyles.base,
-        selected ? transcriptRowStyles.active : transcriptRowStyles.inactive,
+        themedTranscriptRowStyles.base,
+        selected
+          ? themedTranscriptRowStyles.active
+          : themedTranscriptRowStyles.inactive,
       ]}
       onPress={() => onPress(segment)}
       activeOpacity={0.82}
@@ -827,9 +855,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                 <Scissors
                   size={13}
                   color={
-                    isClipped
-                      ? colorTokens.action.primaryBg
-                      : colorTokens.text.muted
+                    isClipped ? colors.action.primaryBg : colors.text.muted
                   }
                 />
               </TouchableOpacity>
@@ -853,12 +879,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
               >
                 <Bookmark
                   size={13}
-                  color={
-                    isBookmarked
-                      ? colorTokens.text.primary
-                      : colorTokens.text.muted
-                  }
-                  fill={isBookmarked ? colorTokens.text.primary : "none"}
+                  color={isBookmarked ? colors.text.primary : colors.text.muted}
+                  fill={isBookmarked ? colors.text.primary : "none"}
                 />
               </TouchableOpacity>
             ) : null}
@@ -867,7 +889,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       ) : null}
 
       {transcriptVisible ? (
-        <View style={transcriptRowStyles.textWrap}>
+        <View style={themedTranscriptRowStyles.textWrap}>
           {renderedTranscriptText}
         </View>
       ) : (
@@ -875,17 +897,17 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
           testID="masked-transcript-placeholder"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={transcriptRowStyles.maskedTextFrame}
+          style={themedTranscriptRowStyles.maskedTextFrame}
         >
           <View
             testID="masked-transcript-content"
             pointerEvents="none"
             style={[
-              transcriptRowStyles.textWrap,
-              transcriptRowStyles.maskedContent,
+              themedTranscriptRowStyles.textWrap,
+              themedTranscriptRowStyles.maskedContent,
               supportsNativeTranscriptBlur
-                ? transcriptRowStyles.maskedContentBlurred
-                : transcriptRowStyles.maskedContentFallback,
+                ? themedTranscriptRowStyles.maskedContentBlurred
+                : themedTranscriptRowStyles.maskedContentFallback,
             ]}
           >
             {renderedTranscriptText}
@@ -894,10 +916,10 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             testID="masked-transcript-veil"
             pointerEvents="none"
             style={[
-              transcriptRowStyles.maskedVeil,
+              themedTranscriptRowStyles.maskedVeil,
               selected
-                ? transcriptRowStyles.maskedVeilActive
-                : transcriptRowStyles.maskedVeilInactive,
+                ? themedTranscriptRowStyles.maskedVeilActive
+                : themedTranscriptRowStyles.maskedVeilInactive,
             ]}
           />
         </View>

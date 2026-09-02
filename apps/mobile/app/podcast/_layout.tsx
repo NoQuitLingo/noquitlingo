@@ -1,13 +1,14 @@
 import { Stack } from "expo-router";
-import { surfaceStyles } from "../../src/styles/surfaces";
 
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function PodcastLayout() {
+  const { surfaces } = useMobileTheme();
   return (
     <Stack
       screenOptions={{
         headerShown: false,
         animation: "none",
-        contentStyle: surfaceStyles.page,
+        contentStyle: surfaces.page,
       }}
     />
   );

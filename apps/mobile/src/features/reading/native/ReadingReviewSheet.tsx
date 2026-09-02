@@ -9,9 +9,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import type { ReadingReviewAgendaItem } from "../readingReviewNavigation";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 interface ReadingReviewSheetProps {
   visible: boolean;
@@ -43,6 +48,8 @@ export function ReadingReviewSheet({
   onComplete,
   onUserActivity,
 }: ReadingReviewSheetProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
@@ -75,13 +82,13 @@ export function ReadingReviewSheet({
     >
       <View
         testID="reading-review-sheet"
-        style={styles.sheet}
+        style={themedStyles.sheet}
         onTouchStart={onUserActivity}
       >
-        <View style={styles.header}>
-          <View style={styles.headerTextBlock}>
-            <Text style={styles.eyebrow}>Article Review</Text>
-            <Text style={styles.title} numberOfLines={1}>
+        <View style={themedStyles.header}>
+          <View style={themedStyles.headerTextBlock}>
+            <Text style={themedStyles.eyebrow}>Article Review</Text>
+            <Text style={themedStyles.title} numberOfLines={1}>
               {title}
             </Text>
           </View>
@@ -89,33 +96,33 @@ export function ReadingReviewSheet({
             testID="reading-review-close"
             accessibilityLabel="Close article review panel"
             onPress={onClose}
-            style={styles.closeButton}
+            style={themedStyles.closeButton}
           >
-            <X size={16} color={colorTokens.text.secondary} />
+            <X size={16} color={colors.text.secondary} />
           </Pressable>
         </View>
 
-        <Text style={styles.helperText}>
+        <Text style={themedStyles.helperText}>
           These are the saved targets for this review. Select one to jump to its
           sentence. Any lookup you make is still saved immediately.
         </Text>
 
-        <View style={styles.listHeader}>
-          <Text style={styles.listHeaderTitle}>Review targets</Text>
+        <View style={themedStyles.listHeader}>
+          <Text style={themedStyles.listHeaderTitle}>Review targets</Text>
           {targets.length > 0 ? (
-            <Text style={styles.listHeaderMeta}>
+            <Text style={themedStyles.listHeaderMeta}>
               {revisitedTargetCount} looked up again
             </Text>
           ) : null}
         </View>
 
         <ScrollView
-          style={styles.list}
-          contentContainerStyle={styles.listContent}
+          style={themedStyles.list}
+          contentContainerStyle={themedStyles.listContent}
         >
           {targets.length === 0 ? (
-            <View testID="reading-review-empty" style={styles.emptyState}>
-              <Text style={styles.emptyText}>
+            <View testID="reading-review-empty" style={themedStyles.emptyState}>
+              <Text style={themedStyles.emptyText}>
                 No review targets are available for this session. Lookups are
                 still saved automatically.
               </Text>
@@ -126,34 +133,34 @@ export function ReadingReviewSheet({
                 key={target.key}
                 testID={`reading-review-target-${target.sentenceIndex}-${target.text}`}
                 accessibilityLabel={`Jump to ${target.text}, sentence ${target.sentenceIndex + 1}`}
-                style={styles.row}
+                style={themedStyles.row}
                 onPress={() => {
                   onClose();
                   onJumpToSentence(target.sentenceIndex);
                 }}
               >
-                <View style={styles.rowBody}>
-                  <View style={styles.rowTextBlock}>
-                    <Text style={styles.rowText} numberOfLines={1}>
+                <View style={themedStyles.rowBody}>
+                  <View style={themedStyles.rowTextBlock}>
+                    <Text style={themedStyles.rowText} numberOfLines={1}>
                       {target.text}
                     </Text>
-                    <Text style={styles.rowMeta}>
+                    <Text style={themedStyles.rowMeta}>
                       {target.queryType} · sentence {target.sentenceIndex + 1}
                     </Text>
                   </View>
                   <View
                     style={[
-                      styles.targetStatus,
+                      themedStyles.targetStatus,
                       target.wasLookedUpAgain
-                        ? styles.targetStatusRevisited
+                        ? themedStyles.targetStatusRevisited
                         : null,
                     ]}
                   >
                     <Text
                       style={[
-                        styles.targetStatusText,
+                        themedStyles.targetStatusText,
                         target.wasLookedUpAgain
-                          ? styles.targetStatusTextRevisited
+                          ? themedStyles.targetStatusTextRevisited
                           : null,
                       ]}
                     >
@@ -163,7 +170,7 @@ export function ReadingReviewSheet({
                     </Text>
                   </View>
                 </View>
-                <Text style={styles.rowContext} numberOfLines={2}>
+                <Text style={themedStyles.rowContext} numberOfLines={2}>
                   {target.sentenceText || "No sentence context"}
                 </Text>
               </Pressable>
@@ -173,12 +180,12 @@ export function ReadingReviewSheet({
 
         <View
           style={[
-            styles.footer,
+            themedStyles.footer,
             { paddingBottom: Math.max(insets.bottom + 12, 18) },
           ]}
         >
-          <View style={styles.statusPill}>
-            <Text style={styles.statusText}>
+          <View style={themedStyles.statusPill}>
+            <Text style={themedStyles.statusText}>
               {isReviewSessionLoading
                 ? "Starting review session..."
                 : reviewSessionId
@@ -187,25 +194,22 @@ export function ReadingReviewSheet({
             </Text>
           </View>
 
-          <View style={styles.footerActions}>
+          <View style={themedStyles.footerActions}>
             <Pressable
               testID="reading-review-complete"
               disabled={actionsDisabled}
               onPress={handleComplete}
               style={[
-                styles.completeButton,
-                actionsDisabled ? styles.actionDisabled : null,
+                themedStyles.completeButton,
+                actionsDisabled ? themedStyles.actionDisabled : null,
               ]}
             >
               {isReviewSubmitting ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.inverse}
-                />
+                <ActivityIndicator size="small" color={colors.text.inverse} />
               ) : (
-                <CheckCircle2 size={16} color={colorTokens.text.inverse} />
+                <CheckCircle2 size={16} color={colors.text.inverse} />
               )}
-              <Text style={styles.completeText}>Complete & Next</Text>
+              <Text style={themedStyles.completeText}>Complete & Next</Text>
             </Pressable>
           </View>
         </View>
@@ -214,11 +218,11 @@ export function ReadingReviewSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   sheet: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   header: {
     flexDirection: "row",
@@ -232,7 +236,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.8,
@@ -240,7 +244,7 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 4,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -251,13 +255,13 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
   },
   helperText: {
     marginTop: 12,
     paddingHorizontal: 20,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     lineHeight: 18,
   },
@@ -271,12 +275,12 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   listHeaderTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
   },
   listHeaderMeta: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 11,
   },
   list: {
@@ -290,8 +294,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
@@ -305,13 +309,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rowText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
   },
   rowMeta: {
     marginTop: 4,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "600",
     letterSpacing: 0.8,
@@ -320,26 +324,26 @@ const styles = StyleSheet.create({
   targetStatus: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.canvas,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   targetStatusRevisited: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.3),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.3),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
   targetStatusText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
   },
   targetStatusTextRevisited: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
   },
   rowContext: {
     marginTop: 8,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     lineHeight: 18,
   },
@@ -347,33 +351,33 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
     paddingHorizontal: 16,
     paddingVertical: 18,
   },
   emptyText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 20,
   },
   footer: {
     borderTopWidth: 1,
-    borderTopColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.raised,
+    borderTopColor: colors.border.default,
+    backgroundColor: colors.surface.raised,
     paddingHorizontal: 20,
     paddingTop: 14,
   },
   statusPill: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.canvas,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   statusText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     lineHeight: 18,
   },
@@ -389,11 +393,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     borderRadius: 14,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     paddingVertical: 13,
   },
   completeText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,
@@ -402,4 +406,4 @@ const styles = StyleSheet.create({
   actionDisabled: {
     opacity: 0.6,
   },
-});
+}));

@@ -70,9 +70,7 @@ import {
   Pause,
   Play,
 } from "lucide-react-native";
-import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
+import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
@@ -103,7 +101,7 @@ import {
   DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
   DEFAULT_UNCLEAR_REWIND_SECONDS,
   formatSeconds,
-  renderHighlightedText,
+  HighlightedText,
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   StudyBasketDrawerContent,
@@ -145,37 +143,42 @@ import {
   flushPendingPodcastClipUploads,
   materializePodcastClipUploads,
 } from "../../../src/features/podcast/podcastClipUploadQueue";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../src/theme/mobileThemeContext";
+import { createThemedStyles } from "../../../src/theme/mobileTheme";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 
-const playerRouteStyles = StyleSheet.create({
+const playerRouteStyles = createThemedStyles(({ colors }) => ({
   studyBasketClipBadge: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     position: "absolute",
     right: -6,
     top: -6,
   },
   studyBasketHeader: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
   },
   studyBasketHeaderButton: {
     backgroundColor: "transparent",
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderWidth: 1,
   },
   studyBasketHeaderButtonActive: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
   },
   studyBasketScroll: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
   },
   studyBasketSurface: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
   },
-});
+}));
 
 function InteractiveSegmentText({
   segment,
@@ -215,6 +218,7 @@ function InteractiveSegmentText({
     segment: SegmentItem,
   ) => void;
 }) {
+  const { themeId } = useMobileTheme();
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
       collocationStore.subscribeSentences([segment.text], listener),
@@ -305,7 +309,7 @@ function InteractiveSegmentText({
             trackLookupItem(lookupText, segment);
           });
         }}
-        style={getNativeSentenceTokenStyle(span.variant)}
+        style={getNativeSentenceTokenStyle(span.variant, themeId)}
       >
         <Text className={tokenTextClass}>{span.text}</Text>
       </Pressable>
@@ -314,6 +318,8 @@ function InteractiveSegmentText({
 }
 
 export default function UnifiedPlayerRoute() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const themedPlayerRouteStyles = useThemedStyles(playerRouteStyles);
   const router = useRouter();
   const { sourceType, contentId } = useLocalSearchParams<{
     sourceType: string;
@@ -1456,10 +1462,10 @@ export default function UnifiedPlayerRoute() {
       if (!showCollocationPreview) {
         return (
           <Text className="text-text-secondary text-base leading-6">
-            {renderHighlightedText(
-              segment.text,
-              getVisibleWordbookHighlights(segment.text),
-            )}
+            <HighlightedText
+              highlights={getVisibleWordbookHighlights(segment.text)}
+              text={segment.text}
+            />
           </Text>
         );
       }
@@ -2439,7 +2445,7 @@ export default function UnifiedPlayerRoute() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <Text className="text-action-destructive-bg font-bold mb-3">
           This content type isn't supported
@@ -2460,9 +2466,9 @@ export default function UnifiedPlayerRoute() {
     return (
       <View
         className="flex-1 items-center justify-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator size="large" color={colorTokens.text.primary} />
+        <ActivityIndicator size="large" color={colors.text.primary} />
       </View>
     );
   }
@@ -2471,9 +2477,9 @@ export default function UnifiedPlayerRoute() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <CircleAlert size={28} color={colorTokens.status.error} />
+        <CircleAlert size={28} color={colors.status.error} />
         <Text className="text-action-destructive-bg font-bold mt-3 mb-2">
           Player unavailable
         </Text>
@@ -2511,10 +2517,7 @@ export default function UnifiedPlayerRoute() {
   }
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="border-b border-border-default bg-surface-canvas"
         style={nativeWindFallbacks.borderBottomDefault}
@@ -2527,7 +2530,7 @@ export default function UnifiedPlayerRoute() {
             className="h-9 w-9 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
             style={nativeWindFallbacks.borderDefault}
           >
-            <ChevronLeft size={21} color={colorTokens.text.secondary} />
+            <ChevronLeft size={21} color={colors.text.secondary} />
           </Pressable>
 
           {normalizedSourceType === "podcast" ? (
@@ -2539,7 +2542,7 @@ export default function UnifiedPlayerRoute() {
                   width: 32,
                   height: 32,
                   borderRadius: 8,
-                  backgroundColor: colorTokens.surface.raised,
+                  backgroundColor: colors.surface.raised,
                 }}
               />
             ) : (
@@ -2615,8 +2618,8 @@ export default function UnifiedPlayerRoute() {
                 size={15}
                 color={
                   showSessionTools
-                    ? colorTokens.action.primaryBg
-                    : colorTokens.text.secondary
+                    ? colors.action.primaryBg
+                    : colors.text.secondary
                 }
               />
             </Pressable>
@@ -2628,7 +2631,7 @@ export default function UnifiedPlayerRoute() {
             className="mx-3 mb-3 rounded-xl border border-border-default p-3"
             style={[
               nativeWindFallbacks.borderDefault,
-              { backgroundColor: colorTokens.surface.card },
+              { backgroundColor: colors.surface.card },
             ]}
           >
             {normalizedSourceType === "podcast" ? (
@@ -2704,7 +2707,7 @@ export default function UnifiedPlayerRoute() {
 
                 <View
                   className="my-3 h-px bg-border-default"
-                  style={{ backgroundColor: colorTokens.border.default }}
+                  style={{ backgroundColor: colors.border.default }}
                 />
 
                 <View className="flex-row items-center justify-between gap-3">
@@ -2751,7 +2754,7 @@ export default function UnifiedPlayerRoute() {
 
                 <View
                   className="my-3 h-px bg-border-default"
-                  style={{ backgroundColor: colorTokens.border.default }}
+                  style={{ backgroundColor: colors.border.default }}
                 />
               </>
             ) : null}
@@ -2919,7 +2922,7 @@ export default function UnifiedPlayerRoute() {
               onPress={markUnclear}
               className="h-9 flex-1 rounded-lg bg-action-primary-bg flex-row items-center justify-center gap-1.5"
             >
-              <Flag size={14} color={colorTokens.overlay.white} />
+              <Flag size={14} color={colors.overlay.white} />
               <Text className="text-text-inverse text-[10px] font-bold uppercase">
                 Mark
               </Text>
@@ -2944,12 +2947,12 @@ export default function UnifiedPlayerRoute() {
                 size={14}
                 color={
                   focusActionSegmentBookmarked
-                    ? colorTokens.action.primaryBg
-                    : colorTokens.text.secondary
+                    ? colors.action.primaryBg
+                    : colors.text.secondary
                 }
                 fill={
                   focusActionSegmentBookmarked
-                    ? colorTokens.action.primaryBg
+                    ? colors.action.primaryBg
                     : "none"
                 }
               />
@@ -2984,8 +2987,8 @@ export default function UnifiedPlayerRoute() {
                   size={14}
                   color={
                     focusActionSegmentClipped
-                      ? colorTokens.action.primaryBg
-                      : colorTokens.text.secondary
+                      ? colors.action.primaryBg
+                      : colors.text.secondary
                   }
                 />
                 <Text
@@ -3052,9 +3055,7 @@ export default function UnifiedPlayerRoute() {
                 <SkipBack
                   size={18}
                   color={
-                    isAudioReady
-                      ? colorTokens.text.secondary
-                      : colorTokens.text.muted
+                    isAudioReady ? colors.text.secondary : colors.text.muted
                   }
                 />
               </TouchableOpacity>
@@ -3066,12 +3067,12 @@ export default function UnifiedPlayerRoute() {
                 {audioControlsState.showPlayBusyIndicator ? (
                   <ActivityIndicator
                     size="small"
-                    color={colorTokens.overlay.white}
+                    color={colors.overlay.white}
                   />
                 ) : isAudioPlaying ? (
-                  <Pause size={22} color={colorTokens.overlay.white} />
+                  <Pause size={22} color={colors.overlay.white} />
                 ) : (
-                  <Play size={22} color={colorTokens.overlay.white} />
+                  <Play size={22} color={colors.overlay.white} />
                 )}
               </TouchableOpacity>
               <TouchableOpacity
@@ -3089,9 +3090,7 @@ export default function UnifiedPlayerRoute() {
                 <SkipForward
                   size={18}
                   color={
-                    isAudioReady
-                      ? colorTokens.text.secondary
-                      : colorTokens.text.muted
+                    isAudioReady ? colors.text.secondary : colors.text.muted
                   }
                 />
               </TouchableOpacity>
@@ -3114,8 +3113,8 @@ export default function UnifiedPlayerRoute() {
                     size={12}
                     color={
                       loopMode === "segment"
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                   <Text
@@ -3144,8 +3143,8 @@ export default function UnifiedPlayerRoute() {
                     size={12}
                     color={
                       loopStart != null
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                   <Text
@@ -3174,8 +3173,8 @@ export default function UnifiedPlayerRoute() {
                     size={12}
                     color={
                       loopEnd != null
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                   <Text
@@ -3210,8 +3209,8 @@ export default function UnifiedPlayerRoute() {
                     size={12}
                     color={
                       loopMode === "ab"
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.secondary
+                        ? colors.action.primaryBg
+                        : colors.text.secondary
                     }
                   />
                   <Text
@@ -3249,7 +3248,7 @@ export default function UnifiedPlayerRoute() {
                       className="ml-1 h-5 w-5 rounded-full items-center justify-center"
                       onPress={clearABLoop}
                     >
-                      <X size={12} color={colorTokens.text.muted} />
+                      <X size={12} color={colors.text.muted} />
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -3304,8 +3303,8 @@ export default function UnifiedPlayerRoute() {
           ]}
         >
           <View className="items-center gap-1">
-            <ListChecks size={16} color={colorTokens.text.secondary} />
-            <ArrowLeft size={16} color={colorTokens.text.secondary} />
+            <ListChecks size={16} color={colors.text.secondary} />
+            <ArrowLeft size={16} color={colors.text.secondary} />
           </View>
         </TouchableOpacity>
       ) : null}
@@ -3314,19 +3313,19 @@ export default function UnifiedPlayerRoute() {
         visible={showStudyBasketDrawer}
         onDismiss={() => setShowStudyBasketDrawer(false)}
         snapPoints={["65%", "100%"]}
-        backgroundColor={colorTokens.surface.card}
+        backgroundColor={colors.surface.card}
         backdropTestID="study-basket-backdrop"
         testID="study-basket-sheet"
       >
         <View
           className="flex-1 bg-surface-card overflow-hidden"
-          style={playerRouteStyles.studyBasketSurface}
+          style={themedPlayerRouteStyles.studyBasketSurface}
         >
           <View
             className="flex-row items-center justify-between px-3 py-3 border-b border-border-default"
             style={[
               nativeWindFallbacks.borderBottomDefault,
-              playerRouteStyles.studyBasketHeader,
+              themedPlayerRouteStyles.studyBasketHeader,
             ]}
           >
             <View className="flex-1 pr-3">
@@ -3350,9 +3349,9 @@ export default function UnifiedPlayerRoute() {
                   onPress={togglePodcastClipPlan}
                   className="relative h-7 w-7 rounded border border-border-default items-center justify-center"
                   style={[
-                    playerRouteStyles.studyBasketHeaderButton,
+                    themedPlayerRouteStyles.studyBasketHeaderButton,
                     podcastClipPlanVisible
-                      ? playerRouteStyles.studyBasketHeaderButtonActive
+                      ? themedPlayerRouteStyles.studyBasketHeaderButtonActive
                       : null,
                   ]}
                 >
@@ -3360,15 +3359,15 @@ export default function UnifiedPlayerRoute() {
                     size={14}
                     color={
                       podcastClipPlanVisible
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.text.muted
+                        ? colors.action.primaryBg
+                        : colors.text.muted
                     }
                   />
                   {podcastClipCandidateCount > 0 ? (
                     <View
                       pointerEvents="none"
                       className="min-w-4 h-4 rounded-full items-center justify-center px-1"
-                      style={playerRouteStyles.studyBasketClipBadge}
+                      style={themedPlayerRouteStyles.studyBasketClipBadge}
                     >
                       <Text className="text-[9px] font-bold text-text-inverse">
                         {podcastClipCandidateCount > 99
@@ -3384,15 +3383,15 @@ export default function UnifiedPlayerRoute() {
                 accessibilityRole="button"
                 onPress={() => setShowStudyBasketDrawer(false)}
                 className="h-7 w-7 rounded border border-border-default items-center justify-center"
-                style={playerRouteStyles.studyBasketHeaderButton}
+                style={themedPlayerRouteStyles.studyBasketHeaderButton}
               >
-                <ArrowRight size={14} color={colorTokens.text.muted} />
+                <ArrowRight size={14} color={colors.text.muted} />
               </TouchableOpacity>
             </View>
           </View>
 
           <ScrollView
-            style={playerRouteStyles.studyBasketScroll}
+            style={themedPlayerRouteStyles.studyBasketScroll}
             contentContainerStyle={{
               paddingHorizontal: 12,
               paddingTop: 12,

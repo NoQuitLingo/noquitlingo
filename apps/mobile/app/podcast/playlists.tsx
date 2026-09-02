@@ -19,18 +19,17 @@ import {
 import { PodcastPlaylistList } from "../../src/features/podcast/PodcastPlaylistList";
 import { PodcastNewPlaylistButton } from "../../src/features/podcast/PodcastNewPlaylistButton";
 import { PodcastPlaylistEditorSheet } from "../../src/features/podcast/PodcastPlaylistEditorSheet";
-import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
-
-const ICON_PRIMARY = colorTokens.text.primary;
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastPlaylistsScreen() {
+  const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
+  const { colors, surfaces } = useMobileTheme();
   const router = useRouter();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -84,10 +83,7 @@ export default function PodcastPlaylistsScreen() {
   }, []);
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
@@ -98,7 +94,7 @@ export default function PodcastPlaylistsScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2"
         >
-          <ChevronLeft size={24} color={ICON_PRIMARY} />
+          <ChevronLeft size={24} color={colors.text.primary} />
         </TouchableOpacity>
         <Text
           accessibilityRole="header"
@@ -122,7 +118,7 @@ export default function PodcastPlaylistsScreen() {
           accessibilityLabel="Loading playlists"
           className="flex-1 items-center justify-center"
         >
-          <ActivityIndicator color={ICON_PRIMARY} size="large" />
+          <ActivityIndicator color={colors.text.primary} size="large" />
         </View>
       ) : loadFailed ? (
         <View className="flex-1 items-center justify-center px-6">

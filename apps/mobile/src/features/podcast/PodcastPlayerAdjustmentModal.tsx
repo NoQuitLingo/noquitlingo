@@ -1,22 +1,11 @@
 import React from "react";
-import {
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Gauge, Minus, Plus, Radio, X } from "lucide-react-native";
 
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_FLOATING_SURFACE,
-  STYLE_PLAYER_SPEED_OPTION,
-  STYLE_TINT_DANGER,
-  STYLE_TINT_PRIMARY,
-} from "../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlayerAdjustmentMode } from "./playerControls";
-import { colorTokens } from "../../styles/tokens";
 
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 type AdjustmentMode = Exclude<PodcastPlayerAdjustmentMode, null>;
 
 interface PodcastPlayerAdjustmentModalProps {
@@ -57,6 +46,9 @@ function AdjustmentStepper({
   onDecrease,
   onIncrease,
 }: StepperProps) {
+  const { STYLE_BORDER_DEFAULT, STYLE_PLAYER_SPEED_OPTION } =
+    usePodcastStyles();
+  const { colors } = useMobileTheme();
   return (
     <View
       className="flex-row items-center justify-between rounded-2xl border bg-surface-canvas px-3 py-3"
@@ -71,7 +63,10 @@ function AdjustmentStepper({
         className="h-10 w-10 items-center justify-center rounded-full border"
         style={canDecrease ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
       >
-        <Minus size={17} color={canDecrease ? colorTokens.text.primary : colorTokens.text.muted} />
+        <Minus
+          size={17}
+          color={canDecrease ? colors.text.primary : colors.text.muted}
+        />
       </TouchableOpacity>
       <Text className="font-mono text-lg font-bold text-text-primary">
         {label}
@@ -85,7 +80,10 @@ function AdjustmentStepper({
         className="h-10 w-10 items-center justify-center rounded-full border"
         style={canIncrease ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
       >
-        <Plus size={17} color={canIncrease ? colorTokens.text.primary : colorTokens.text.muted} />
+        <Plus
+          size={17}
+          color={canIncrease ? colors.text.primary : colors.text.muted}
+        />
       </TouchableOpacity>
     </View>
   );
@@ -118,6 +116,14 @@ export function PodcastPlayerAdjustmentModal({
   onIncreaseCaptionLookahead,
   onStopLiveCaptions,
 }: PodcastPlayerAdjustmentModalProps) {
+  const {
+    STYLE_PLAYER_FLOATING_SURFACE,
+    STYLE_TINT_PRIMARY,
+    STYLE_BORDER_DEFAULT,
+    STYLE_PLAYER_SPEED_OPTION,
+    STYLE_TINT_DANGER,
+  } = usePodcastStyles();
+  const { colors } = useMobileTheme();
   const isSpeedMode = mode === "speed";
   const title = isSpeedMode ? "Playback speed" : "Live CC timing";
   const description = isSpeedMode
@@ -143,15 +149,22 @@ export function PodcastPlayerAdjustmentModal({
         onPress={onClose}
         style={StyleSheet.absoluteFill}
       />
-      <View className="px-4 pb-6" pointerEvents="box-none" style={styles.sheetWrap}>
-        <View className="rounded-3xl border bg-surface-card p-4" style={STYLE_PLAYER_FLOATING_SURFACE}>
+      <View
+        className="px-4 pb-6"
+        pointerEvents="box-none"
+        style={styles.sheetWrap}
+      >
+        <View
+          className="rounded-3xl border bg-surface-card p-4"
+          style={STYLE_PLAYER_FLOATING_SURFACE}
+        >
           <View className="mb-4 flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <View className="mb-2 flex-row items-center gap-2">
                 {isSpeedMode ? (
-                  <Gauge size={17} color={colorTokens.text.primary} />
+                  <Gauge size={17} color={colors.text.primary} />
                 ) : (
-                  <Radio size={17} color={colorTokens.text.primary} />
+                  <Radio size={17} color={colors.text.primary} />
                 )}
                 <Text className="text-lg font-bold text-text-primary">
                   {title}
@@ -167,7 +180,7 @@ export function PodcastPlayerAdjustmentModal({
               onPress={onClose}
               className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             >
-              <X size={18} color={colorTokens.text.muted} />
+              <X size={18} color={colors.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -185,7 +198,9 @@ export function PodcastPlayerAdjustmentModal({
             <>
               <View
                 className="mb-3 rounded-2xl border px-3 py-3"
-                style={liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_BORDER_DEFAULT}
+                style={
+                  liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_BORDER_DEFAULT
+                }
               >
                 <View className="flex-row items-start justify-between gap-3">
                   <View className="flex-1">
@@ -199,7 +214,11 @@ export function PodcastPlayerAdjustmentModal({
                   <View
                     testID="live-caption-status-pill"
                     className="rounded-full border px-3 py-1"
-                    style={liveCaptionsOpen ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
+                    style={
+                      liveCaptionsOpen
+                        ? STYLE_PLAYER_SPEED_OPTION
+                        : STYLE_BORDER_DEFAULT
+                    }
                   >
                     <Text className="text-[10px] font-bold uppercase tracking-wide text-text-muted">
                       {liveCaptionStatusLabel}

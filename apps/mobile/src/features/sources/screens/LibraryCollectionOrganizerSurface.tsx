@@ -30,11 +30,14 @@ import {
 } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
-import { colorTokens } from "../../../styles/tokens";
 import {
   AI_ICON_SHEEN_WIDTH,
-  organizerStyles as styles,
+  organizerStyles,
 } from "./LibraryCollectionOrganizer.styles";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
 
 const INSTRUCTION_MAX_LENGTH = 1000;
 const AI_ICON_SHEEN_START_X = -AI_ICON_SHEEN_WIDTH;
@@ -138,6 +141,8 @@ const fallbackQuality = (): LibraryCollectionAIPreviewQuality => ({
 });
 
 function GlossyBotIcon() {
+  const themedStyles = useThemedStyles(organizerStyles);
+  const { colors } = useMobileTheme();
   const sheenX = useRef(new Animated.Value(AI_ICON_SHEEN_START_X)).current;
   const counterSheenX = useMemo(
     () =>
@@ -184,14 +189,17 @@ function GlossyBotIcon() {
   }, [sheenX]);
 
   return (
-    <View style={styles.iconFrame}>
-      <Bot color={colorTokens.text.secondary} size={20} />
+    <View style={themedStyles.iconFrame}>
+      <Bot color={colors.text.secondary} size={20} />
       <Animated.View
         pointerEvents="none"
-        style={[styles.iconSheenClip, { transform: [{ translateX: sheenX }] }]}
+        style={[
+          themedStyles.iconSheenClip,
+          { transform: [{ translateX: sheenX }] },
+        ]}
       >
         <Animated.View style={{ transform: [{ translateX: counterSheenX }] }}>
-          <Bot color={colorTokens.overlay.white} size={20} />
+          <Bot color={colors.overlay.white} size={20} />
         </Animated.View>
       </Animated.View>
     </View>
@@ -211,26 +219,30 @@ function FooterButton({
   primary?: boolean;
   showSpinner?: boolean;
 }) {
+  const themedStyles = useThemedStyles(organizerStyles);
+  const { colors } = useMobileTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      android_ripple={{ color: colorTokens.surface.subtle }}
+      android_ripple={{ color: colors.surface.subtle }}
       disabled={disabled}
       onPress={onPress}
       style={[
-        styles.actionButton,
-        primary ? styles.actionButtonPrimary : styles.actionButtonGhost,
+        themedStyles.actionButton,
+        primary
+          ? themedStyles.actionButtonPrimary
+          : themedStyles.actionButtonGhost,
         disabled
           ? primary
-            ? styles.actionButtonPrimaryDisabled
-            : styles.actionButtonDisabled
+            ? themedStyles.actionButtonPrimaryDisabled
+            : themedStyles.actionButtonDisabled
           : null,
       ]}
     >
       {showSpinner ? (
         <ActivityIndicator
-          color={primary ? colorTokens.text.inverse : colorTokens.text.muted}
+          color={primary ? colors.text.inverse : colors.text.muted}
           size="small"
         />
       ) : null}
@@ -238,8 +250,8 @@ function FooterButton({
         numberOfLines={1}
         style={
           primary
-            ? styles.actionButtonTextPrimary
-            : styles.actionButtonTextGhost
+            ? themedStyles.actionButtonTextPrimary
+            : themedStyles.actionButtonTextGhost
         }
       >
         {label}
@@ -257,11 +269,18 @@ function PreviewCollectionRow({
   isLast: boolean;
   row: PreviewRow;
 }) {
+  const themedStyles = useThemedStyles(organizerStyles);
+  const { colors } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
   const countLabel = pluralize(row.itemCount, "book");
 
   return (
-    <View style={[styles.previewRow, isLast ? styles.previewRowLast : null]}>
+    <View
+      style={[
+        themedStyles.previewRow,
+        isLast ? themedStyles.previewRowLast : null,
+      ]}
+    >
       <Pressable
         accessibilityHint={
           expanded ? "Collapses the book list." : "Expands the book list."
@@ -269,44 +288,44 @@ function PreviewCollectionRow({
         accessibilityLabel={`${row.title}, ${countLabel}`}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        android_ripple={{ color: colorTokens.surface.subtle }}
+        android_ripple={{ color: colors.surface.subtle }}
         onPress={() => setExpanded((current) => !current)}
-        style={styles.previewRowHeader}
+        style={themedStyles.previewRowHeader}
       >
-        <View style={styles.previewRowText}>
+        <View style={themedStyles.previewRowText}>
           {row.eyebrow ? (
-            <Text style={styles.eyebrow}>{row.eyebrow}</Text>
+            <Text style={themedStyles.eyebrow}>{row.eyebrow}</Text>
           ) : null}
           <View
-            style={styles.previewRowHeading}
+            style={themedStyles.previewRowHeading}
             testID={`library-collection-preview-heading-${row.key}`}
           >
-            <Text numberOfLines={1} style={styles.previewTitle}>
+            <Text numberOfLines={1} style={themedStyles.previewTitle}>
               {row.title}
             </Text>
-            <Text style={styles.rowCount}>{countLabel}</Text>
+            <Text style={themedStyles.rowCount}>{countLabel}</Text>
           </View>
           {row.summary ? (
-            <Text numberOfLines={2} style={styles.previewSummary}>
+            <Text numberOfLines={2} style={themedStyles.previewSummary}>
               {row.summary}
             </Text>
           ) : null}
         </View>
         <View
           pointerEvents="none"
-          style={styles.previewChevron}
+          style={themedStyles.previewChevron}
           testID={`library-collection-preview-chevron-${row.key}`}
         >
           {expanded ? (
-            <ChevronUp color={colorTokens.text.muted} size={17} />
+            <ChevronUp color={colors.text.muted} size={17} />
           ) : (
-            <ChevronDown color={colorTokens.text.muted} size={17} />
+            <ChevronDown color={colors.text.muted} size={17} />
           )}
         </View>
       </Pressable>
       {expanded ? (
         <View
-          style={styles.bookList}
+          style={themedStyles.bookList}
           testID={`library-collection-preview-books-${row.key}`}
         >
           {row.items.length > 0 ? (
@@ -323,19 +342,19 @@ function PreviewCollectionRow({
                 <View
                   key={book.item_id}
                   style={[
-                    styles.bookRow,
-                    index > 0 ? styles.bookRowDivider : null,
+                    themedStyles.bookRow,
+                    index > 0 ? themedStyles.bookRowDivider : null,
                   ]}
                 >
-                  <Text style={styles.bookTitle}>{book.title}</Text>
+                  <Text style={themedStyles.bookTitle}>{book.title}</Text>
                   {detail ? (
-                    <Text style={styles.bookMeta}>{detail}</Text>
+                    <Text style={themedStyles.bookMeta}>{detail}</Text>
                   ) : null}
                 </View>
               );
             })
           ) : (
-            <Text style={styles.emptyBookList}>
+            <Text style={themedStyles.emptyBookList}>
               No current books. This collection can still be used for future
               books.
             </Text>
@@ -353,8 +372,9 @@ function PreviewCollectionList({
   fallbackItemIds: Set<string>;
   rows: PreviewRow[];
 }) {
+  const themedStyles = useThemedStyles(organizerStyles);
   return (
-    <View style={styles.previewList}>
+    <View style={themedStyles.previewList}>
       {rows.map((row, index) => (
         <PreviewCollectionRow
           key={row.key}
@@ -376,14 +396,15 @@ function PreviewOverview({
   meta: string[];
   title: string;
 }) {
+  const themedStyles = useThemedStyles(organizerStyles);
   return (
     <View
-      style={styles.previewHeader}
+      style={themedStyles.previewHeader}
       testID="library-collection-preview-overview"
     >
-      <Text style={styles.previewHeadline}>{title}</Text>
-      <Text style={styles.previewMeta}>{meta.join("  ·  ")}</Text>
-      <Text style={styles.previewDescription}>{description}</Text>
+      <Text style={themedStyles.previewHeadline}>{title}</Text>
+      <Text style={themedStyles.previewMeta}>{meta.join("  ·  ")}</Text>
+      <Text style={themedStyles.previewDescription}>{description}</Text>
     </View>
   );
 }
@@ -501,19 +522,23 @@ function ErrorMessage({
   error: LibraryCollectionOrganizerError;
   onOpenSettings: () => void;
 }) {
+  const themedStyles = useThemedStyles(organizerStyles);
+  const { colors } = useMobileTheme();
   return (
-    <View accessibilityRole="alert" style={styles.errorBlock}>
-      <Text style={styles.errorTitle}>AI organization was not completed</Text>
-      <Text style={styles.errorMessage}>{error.message}</Text>
+    <View accessibilityRole="alert" style={themedStyles.errorBlock}>
+      <Text style={themedStyles.errorTitle}>
+        AI organization was not completed
+      </Text>
+      <Text style={themedStyles.errorMessage}>{error.message}</Text>
       {error.openSettings ? (
         <Pressable
           accessibilityRole="button"
           onPress={onOpenSettings}
-          android_ripple={{ color: colorTokens.surface.subtle }}
-          style={styles.settingsLink}
+          android_ripple={{ color: colors.surface.subtle }}
+          style={themedStyles.settingsLink}
         >
-          <Settings color={colorTokens.action.primaryBg} size={17} />
-          <Text style={styles.settingsLinkText}>Open Settings</Text>
+          <Settings color={colors.action.primaryBg} size={17} />
+          <Text style={themedStyles.settingsLinkText}>Open Settings</Text>
         </Pressable>
       ) : null}
     </View>
@@ -525,6 +550,8 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
 }: LibraryCollectionOrganizerSurfaceProps) {
+  const themedStyles = useThemedStyles(organizerStyles);
+  const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
   const isReviewingPreview =
     state.phase === "initial-preview" || state.phase === "pending-preview";
@@ -596,16 +623,16 @@ export function LibraryCollectionOrganizerSurface({
         hitSlop={8}
         onPress={actions.open}
         style={({ pressed }) => [
-          styles.trigger,
-          trigger.disabled ? styles.triggerDisabled : null,
-          pressed ? styles.triggerPressed : null,
+          themedStyles.trigger,
+          trigger.disabled ? themedStyles.triggerDisabled : null,
+          pressed ? themedStyles.triggerPressed : null,
         ]}
       >
         <GlossyBotIcon />
       </Pressable>
 
       <NativeBottomSheet
-        backgroundColor={colorTokens.surface.card}
+        backgroundColor={colors.surface.card}
         backdropTestID="library-collection-organizer-backdrop"
         dismissible={!locksSheetDismissal}
         maxDynamicHeightRatio={0.85}
@@ -614,13 +641,13 @@ export function LibraryCollectionOrganizerSurface({
         testID="library-collection-organizer-sheet"
         visible={isOpen}
       >
-        <SafeAreaView edges={["bottom"]} style={styles.sheetPanel}>
+        <SafeAreaView edges={["bottom"]} style={themedStyles.sheetPanel}>
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={styles.sheetPanel}
+            style={themedStyles.sheetPanel}
           >
-            <View style={styles.header}>
-              <Text numberOfLines={2} style={styles.headerTitle}>
+            <View style={themedStyles.header}>
+              <Text numberOfLines={2} style={themedStyles.headerTitle}>
                 {dialogTitle}
               </Text>
               <Pressable
@@ -629,46 +656,40 @@ export function LibraryCollectionOrganizerSurface({
                 disabled={state.phase === "applying"}
                 hitSlop={6}
                 onPress={actions.close}
-                android_ripple={{ color: colorTokens.surface.subtle }}
-                style={styles.closeButton}
+                android_ripple={{ color: colors.surface.subtle }}
+                style={themedStyles.closeButton}
               >
-                <X color={colorTokens.text.muted} size={21} />
+                <X color={colors.text.muted} size={21} />
               </Pressable>
             </View>
 
             <ScrollView
               keyboardShouldPersistTaps="handled"
               nestedScrollEnabled
-              style={styles.body}
-              contentContainerStyle={styles.bodyContent}
+              style={themedStyles.body}
+              contentContainerStyle={themedStyles.bodyContent}
               testID="library-collection-organizer-body"
             >
               {state.phase === "loading" ? (
                 <View
                   accessibilityRole="progressbar"
-                  style={styles.loadingBlock}
+                  style={themedStyles.loadingBlock}
                 >
-                  <ActivityIndicator
-                    color={colorTokens.text.muted}
-                    size="small"
-                  />
-                  <Text style={styles.loadingTitle}>
+                  <ActivityIndicator color={colors.text.muted} size="small" />
+                  <Text style={themedStyles.loadingTitle}>
                     Creating and checking suggestions…
                   </Text>
-                  <Text style={styles.loadingMessage}>
+                  <Text style={themedStyles.loadingMessage}>
                     Nothing changes until you review and apply the result.
                   </Text>
                 </View>
               ) : state.phase === "applying" ? (
                 <View
                   accessibilityRole="progressbar"
-                  style={styles.loadingBlock}
+                  style={themedStyles.loadingBlock}
                 >
-                  <ActivityIndicator
-                    color={colorTokens.text.muted}
-                    size="small"
-                  />
-                  <Text style={styles.loadingTitle}>
+                  <ActivityIndicator color={colors.text.muted} size="small" />
+                  <Text style={themedStyles.loadingTitle}>
                     Applying the reviewed collections…
                   </Text>
                 </View>
@@ -689,10 +710,10 @@ export function LibraryCollectionOrganizerSurface({
                       onOpenSettings={actions.openSettings}
                     />
                   ) : null}
-                  <Text style={styles.fieldLabel}>
+                  <Text style={themedStyles.fieldLabel}>
                     How should this shelf be organized?
                   </Text>
-                  <View style={styles.inputShell}>
+                  <View style={themedStyles.inputShell}>
                     <TextInput
                       accessibilityLabel="How should this shelf be organized?"
                       autoCapitalize="sentences"
@@ -700,14 +721,14 @@ export function LibraryCollectionOrganizerSurface({
                       multiline
                       onChangeText={actions.changeInstruction}
                       placeholder="For example: group by topic, keep series together, and separate reference books."
-                      placeholderTextColor={colorTokens.text.muted}
-                      style={styles.input}
+                      placeholderTextColor={colors.text.muted}
+                      style={themedStyles.input}
                       value={state.instruction}
                     />
-                    <View style={styles.inputActionRow}>
+                    <View style={themedStyles.inputActionRow}>
                       <Text
                         numberOfLines={1}
-                        style={[styles.fieldHint, styles.inputHint]}
+                        style={[themedStyles.fieldHint, themedStyles.inputHint]}
                       >
                         One sentence is enough · {state.instruction.length}/
                         {INSTRUCTION_MAX_LENGTH}
@@ -723,20 +744,20 @@ export function LibraryCollectionOrganizerSurface({
                         hitSlop={4}
                         onPress={actions.previewInitial}
                         style={[
-                          styles.sendButton,
+                          themedStyles.sendButton,
                           state.previewDisabled
-                            ? styles.sendButtonDisabled
+                            ? themedStyles.sendButtonDisabled
                             : null,
                         ]}
                         testID="library-collection-send"
                       >
-                        <Send color={colorTokens.text.inverse} size={17} />
+                        <Send color={colors.text.inverse} size={17} />
                       </Pressable>
                     </View>
                   </View>
 
                   <View
-                    style={styles.quickReplies}
+                    style={themedStyles.quickReplies}
                     testID="library-collection-quick-replies"
                   >
                     {INSTRUCTION_EXAMPLES.map((example, index) => {
@@ -753,18 +774,20 @@ export function LibraryCollectionOrganizerSurface({
                             actions.changeInstruction(example.instruction)
                           }
                           android_ripple={{
-                            color: colorTokens.surface.subtle,
+                            color: colors.surface.subtle,
                           }}
                           style={[
-                            styles.quickReply,
-                            selected ? styles.quickReplySelected : null,
+                            themedStyles.quickReply,
+                            selected ? themedStyles.quickReplySelected : null,
                           ]}
                           testID={`library-collection-quick-reply-${index}`}
                         >
                           <Text
                             style={[
-                              styles.quickReplyText,
-                              selected ? styles.quickReplyTextSelected : null,
+                              themedStyles.quickReplyText,
+                              selected
+                                ? themedStyles.quickReplyTextSelected
+                                : null,
                             ]}
                           >
                             {example.label}
@@ -774,9 +797,9 @@ export function LibraryCollectionOrganizerSurface({
                     })}
                   </View>
 
-                  <View style={styles.privacy}>
-                    <Info color={colorTokens.text.muted} size={17} />
-                    <Text style={styles.privacyText}>
+                  <View style={themedStyles.privacy}>
+                    <Info color={colors.text.muted} size={17} />
+                    <Text style={themedStyles.privacyText}>
                       AI receives book metadata such as title, author, summary,
                       language, format, and folder label. Book contents and
                       absolute paths are not sent.
@@ -788,7 +811,7 @@ export function LibraryCollectionOrganizerSurface({
 
             {footer ? (
               <View
-                style={styles.footer}
+                style={themedStyles.footer}
                 testID="library-collection-organizer-footer"
               >
                 {footer}

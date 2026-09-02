@@ -13,9 +13,12 @@ import {
 } from "@lumoralingo/shared";
 import { X } from "lucide-react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
 import type { PodcastSubscriptionImportReport } from "./podcastSubscriptionImportFlow";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 interface PodcastImportReportSurfaceProps {
   report: PodcastSubscriptionImportReport;
@@ -26,11 +29,13 @@ export function PodcastImportReportSurface({
   report,
   onClose,
 }: PodcastImportReportSurfaceProps) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <View className="flex-1 bg-surface-card">
       <View
         className="flex-row items-center justify-between border-b border-border-default px-4 py-3"
-        style={styles.headerBorder}
+        style={themedStyles.headerBorder}
       >
         <Text
           accessibilityRole="header"
@@ -44,7 +49,7 @@ export function PodcastImportReportSurface({
           className="-mr-2 p-2"
           onPress={onClose}
         >
-          <X size={16} color={colorTokens.text.muted} />
+          <X size={16} color={colors.text.muted} />
         </TouchableOpacity>
       </View>
 
@@ -105,13 +110,13 @@ export function PodcastImportReportSurface({
 
       <View
         className="border-t border-border-default px-4 py-3"
-        style={styles.footerBorder}
+        style={themedStyles.footerBorder}
       >
         <TouchableOpacity
           accessibilityRole="button"
           onPress={onClose}
           className="items-center rounded-lg border border-border-default bg-surface-raised py-2"
-          style={styles.closeButton}
+          style={themedStyles.closeButton}
         >
           <Text className="text-text-primary text-xs font-semibold uppercase">
             Close
@@ -122,16 +127,16 @@ export function PodcastImportReportSurface({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   closeButton: {
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
     borderWidth: 1,
   },
   footerBorder: {
-    borderTopColor: colorTokens.border.default,
+    borderTopColor: colors.border.default,
   },
   headerBorder: {
-    borderBottomColor: colorTokens.border.default,
+    borderBottomColor: colors.border.default,
   },
-});
+}));

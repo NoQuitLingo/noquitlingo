@@ -11,17 +11,18 @@ import {
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
 } from "../../src/navigation/tabBarStyle";
-import { surfaceStyles } from "../../src/styles/surfaces";
 
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function TabsLayout() {
+  const { colors, surfaces } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const tabBarOptions = createFloatingTabBarOptions(insets.bottom);
+  const tabBarOptions = createFloatingTabBarOptions(insets.bottom, colors);
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle: surfaceStyles.page,
+        sceneStyle: surfaces.page,
         ...tabBarOptions,
         tabBarHideOnKeyboard: true,
       }}

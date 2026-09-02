@@ -7,8 +7,13 @@ import {
   flattenEpubToc,
   type EpubTocItem,
 } from "@lumoralingo/shared";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 export type ReadingTocItemAction =
   | { type: "current"; sourceId: string }
@@ -80,6 +85,8 @@ export function ReadingTocSheet({
   onClose,
   onSelectSourceId,
 }: ReadingTocSheetProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const flatItems = useMemo(() => flattenEpubToc(toc), [toc]);
   const activeItem = useMemo(
@@ -124,37 +131,40 @@ export function ReadingTocSheet({
           <View
             testID={`toc-row-${item.id}`}
             style={[
-              styles.row,
+              themedStyles.row,
               { paddingLeft: 14 + depth * 18 },
-              isCurrent ? styles.currentRow : null,
-              !action ? styles.disabledRow : null,
+              isCurrent ? themedStyles.currentRow : null,
+              !action ? themedStyles.disabledRow : null,
             ]}
           >
             <Text
               style={[
-                styles.rowTitle,
-                isCurrent ? styles.currentText : null,
-                !action ? styles.disabledText : null,
+                themedStyles.rowTitle,
+                isCurrent ? themedStyles.currentText : null,
+                !action ? themedStyles.disabledText : null,
               ]}
               numberOfLines={2}
             >
               {item.title}
             </Text>
             {isCurrent ? (
-              <Text testID={`toc-current-${item.id}`} style={styles.badge}>
+              <Text
+                testID={`toc-current-${item.id}`}
+                style={themedStyles.badge}
+              >
                 Current
               </Text>
             ) : progressLabel ? (
               <Text
                 testID={`toc-progress-${item.id}`}
-                style={styles.progressBadge}
+                style={themedStyles.progressBadge}
               >
                 {progressLabel}
               </Text>
             ) : !action ? (
               <Text
                 testID={`toc-unavailable-${item.id}`}
-                style={styles.mutedBadge}
+                style={themedStyles.mutedBadge}
               >
                 Unavailable
               </Text>
@@ -163,7 +173,13 @@ export function ReadingTocSheet({
         </Pressable>
       );
     },
-    [activeItem?.id, currentSourceId, onSelectSourceId, tocProgressBySourceId],
+    [
+      activeItem?.id,
+      currentSourceId,
+      onSelectSourceId,
+      themedStyles,
+      tocProgressBySourceId,
+    ],
   );
 
   if (!visible) {
@@ -177,13 +193,15 @@ export function ReadingTocSheet({
       visible
       onDismiss={onClose}
       snapPoints={["65%", "100%"]}
-      backgroundColor={colorTokens.surface.raised}
+      backgroundColor={colors.surface.raised}
     >
-      <View style={styles.sheet}>
-        <View style={styles.header}>
-          <View style={styles.headerTextBlock}>
-            <Text style={styles.eyebrow}>Contents</Text>
-            <Text style={styles.title}>{navigableCount} navigable entries</Text>
+      <View style={themedStyles.sheet}>
+        <View style={themedStyles.header}>
+          <View style={themedStyles.headerTextBlock}>
+            <Text style={themedStyles.eyebrow}>Contents</Text>
+            <Text style={themedStyles.title}>
+              {navigableCount} navigable entries
+            </Text>
           </View>
         </View>
 
@@ -194,7 +212,7 @@ export function ReadingTocSheet({
             `${item.id}:${item.source_id || index}`
           }
           renderItem={renderTocItem}
-          style={styles.list}
+          style={themedStyles.list}
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom + 18, 32),
           }}
@@ -210,8 +228,8 @@ export function ReadingTocSheet({
             });
           }}
           ListEmptyComponent={
-            <View testID="toc-empty-state" style={styles.emptyState}>
-              <Text style={styles.emptyText}>
+            <View testID="toc-empty-state" style={themedStyles.emptyState}>
+              <Text style={themedStyles.emptyText}>
                 No table of contents available.
               </Text>
             </View>
@@ -223,9 +241,9 @@ export function ReadingTocSheet({
                 accessibilityRole="button"
                 disabled={isLoadingMore}
                 onPress={onLoadMore}
-                style={styles.loadMore}
+                style={themedStyles.loadMore}
               >
-                <Text style={styles.loadMoreText}>
+                <Text style={themedStyles.loadMoreText}>
                   {isLoadingMore ? "Loading more…" : "Load more chapters"}
                 </Text>
               </Pressable>
@@ -237,11 +255,11 @@ export function ReadingTocSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   sheet: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   header: {
     flexDirection: "row",
@@ -249,7 +267,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: colorTokens.border.default,
+    borderBottomColor: colors.border.default,
     paddingHorizontal: 20,
     paddingBottom: 16,
     paddingTop: 8,
@@ -258,7 +276,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.8,
@@ -266,7 +284,7 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 4,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -289,34 +307,34 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   currentRow: {
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.42),
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.42),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.12),
   },
   disabledRow: {
     opacity: 0.62,
   },
   rowTitle: {
     flex: 1,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "600",
   },
   currentText: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
   },
   disabledText: {
-    color: colorTokens.action.secondaryBg,
+    color: colors.action.secondaryBg,
   },
   badge: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
   mutedBadge: {
-    color: colorTokens.action.secondaryBg,
+    color: colors.action.secondaryBg,
     fontSize: 10,
     letterSpacing: 0.7,
     textTransform: "uppercase",
@@ -325,11 +343,11 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.7,
@@ -338,13 +356,13 @@ const styles = StyleSheet.create({
   emptyState: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
     paddingHorizontal: 16,
     paddingVertical: 18,
   },
   emptyText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 20,
     textAlign: "center",
@@ -354,13 +372,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   loadMoreText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-});
+}));

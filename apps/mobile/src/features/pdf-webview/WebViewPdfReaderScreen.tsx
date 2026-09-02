@@ -22,7 +22,6 @@ import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { getApiBaseUrl } from "../../lib/platform-init";
-import { colorTokens } from "../../styles/tokens";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   getMobileActionFailureFeedback,
@@ -41,6 +40,11 @@ import {
 } from "./pdfBridge";
 import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
@@ -70,6 +74,8 @@ export function WebViewPdfReaderScreen({
   itemId,
   onReaderUnavailable,
 }: WebViewPdfReaderScreenProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
@@ -506,17 +512,17 @@ export function WebViewPdfReaderScreen({
 
   if (!itemId) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingOverlay}>
-          <Text accessibilityRole="alert" style={styles.errorText}>
+      <SafeAreaView style={themedStyles.container}>
+        <View style={themedStyles.loadingOverlay}>
+          <Text accessibilityRole="alert" style={themedStyles.errorText}>
             This PDF is unavailable.
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.back()}
-            style={styles.secondaryButton}
+            style={themedStyles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonText}>Back</Text>
+            <Text style={themedStyles.secondaryButtonText}>Back</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -524,12 +530,15 @@ export function WebViewPdfReaderScreen({
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+    <SafeAreaView
+      style={themedStyles.container}
+      edges={["top", "left", "right"]}
+    >
       {!loadingToken && accessToken ? (
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}
-          style={styles.webView}
+          style={themedStyles.webView}
           originWhitelist={["http://*", "https://*"]}
           injectedJavaScriptBeforeContentLoaded={
             injectedJavaScriptBeforeContentLoaded
@@ -593,35 +602,35 @@ export function WebViewPdfReaderScreen({
         />
       ) : null}
       {loadingToken || (!readerReady && !error) ? (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator color={colorTokens.action.primaryBg} />
-          <Text style={styles.loadingText}>Loading PDF</Text>
+        <View style={themedStyles.loadingOverlay} pointerEvents="auto">
+          <ActivityIndicator color={colors.action.primaryBg} />
+          <Text style={themedStyles.loadingText}>Loading PDF</Text>
         </View>
       ) : null}
       {error ? (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
+        <View style={themedStyles.loadingOverlay} pointerEvents="auto">
           <Text
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
-            style={styles.errorText}
+            style={themedStyles.errorText}
           >
             {error}
           </Text>
-          <View style={styles.errorActions}>
+          <View style={themedStyles.errorActions}>
             <Pressable
               accessibilityRole="button"
               onPress={retryReader}
-              style={styles.primaryButton}
+              style={themedStyles.primaryButton}
             >
-              <Text style={styles.primaryButtonText}>Try again</Text>
+              <Text style={themedStyles.primaryButtonText}>Try again</Text>
             </Pressable>
             {onReaderUnavailable ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={requestVisualFallback}
-                style={styles.secondaryButton}
+                style={themedStyles.secondaryButton}
               >
-                <Text style={styles.secondaryButtonText}>
+                <Text style={themedStyles.secondaryButtonText}>
                   Use visual reader
                 </Text>
               </Pressable>
@@ -629,9 +638,9 @@ export function WebViewPdfReaderScreen({
             <Pressable
               accessibilityRole="button"
               onPress={() => router.back()}
-              style={styles.secondaryButton}
+              style={themedStyles.secondaryButton}
             >
-              <Text style={styles.secondaryButtonText}>Back</Text>
+              <Text style={themedStyles.secondaryButtonText}>Back</Text>
             </Pressable>
           </View>
         </View>
@@ -667,30 +676,30 @@ export function WebViewPdfReaderScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     flex: 1,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   webView: {
     flex: 1,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     padding: 24,
   },
   loadingText: {
     marginTop: 10,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     fontWeight: "600",
   },
   errorText: {
-    color: colorTokens.status.danger,
+    color: colors.status.danger,
     fontSize: 14,
     fontWeight: "700",
     textAlign: "center",
@@ -704,18 +713,18 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   primaryButton: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     borderRadius: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
   primaryButtonText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 13,
     fontWeight: "700",
   },
   secondaryButton: {
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     marginTop: 12,
@@ -723,8 +732,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   secondaryButtonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 13,
     fontWeight: "700",
   },
-});
+}));

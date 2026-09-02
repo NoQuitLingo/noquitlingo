@@ -305,6 +305,10 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
     return Boolean(result);
   },
+  setNativeTheme: async (theme) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.setNativeTheme, theme);
+    return Boolean(result);
+  },
   getActivityCaptureEnabled: async () => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.activityCaptureGetEnabled,

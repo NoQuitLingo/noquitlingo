@@ -38,17 +38,13 @@ import {
   type PodcastPlaylist,
 } from "../../../utils/podcastPlaylists";
 import { audioService } from "../../../services/AudioService";
-import {
-  STYLE_BORDER_BOTTOM_DEFAULT,
-  STYLE_BORDER_DEFAULT,
-} from "../../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../../components/podcast/podcastStyles";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import {
   resolvePodcastEpisodeArtworkImageUrls,
   type PodcastArtworkCandidate,
 } from "../podcastHomeHelpers";
-import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
@@ -56,9 +52,11 @@ import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../../utils/mobileActionFailure";
-
-const ICON_MUTED = colorTokens.text.muted;
-const ICON_PRIMARY = colorTokens.text.primary;
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
@@ -88,6 +86,10 @@ function sortEpisodeBatchItems(
 const getEpisodeKey = (item: EpisodeBatchItem) => item.episode.id.toString();
 
 export default function PodcastPlaylistDetailScreen() {
+  const { STYLE_BORDER_DEFAULT, STYLE_BORDER_BOTTOM_DEFAULT } =
+    usePodcastStyles();
+  const { surfaces, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const { playlistId = "" } = useLocalSearchParams<{
     playlistId: string;
   }>();
@@ -444,7 +446,7 @@ export default function PodcastPlaylistDetailScreen() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <View
           accessible
@@ -452,7 +454,7 @@ export default function PodcastPlaylistDetailScreen() {
           accessibilityLabel="Loading playlist"
           className="items-center"
         >
-          <ActivityIndicator size="large" color={ICON_PRIMARY} />
+          <ActivityIndicator size="large" color={colors.text.primary} />
           <Text className="text-text-secondary mt-4">Loading playlist…</Text>
         </View>
       </SafeAreaView>
@@ -463,7 +465,7 @@ export default function PodcastPlaylistDetailScreen() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <Text
           accessibilityRole="header"
@@ -502,10 +504,7 @@ export default function PodcastPlaylistDetailScreen() {
   }
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
@@ -516,10 +515,10 @@ export default function PodcastPlaylistDetailScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2 mr-2"
         >
-          <ChevronLeft size={24} color={ICON_PRIMARY} />
+          <ChevronLeft size={24} color={colors.text.primary} />
         </TouchableOpacity>
         {isEditingName ? (
-          <View style={styles.titleEditor}>
+          <View style={themedStyles.titleEditor}>
             <TextInput
               accessibilityLabel={`Playlist name for ${playlist.name}`}
               autoFocus
@@ -528,7 +527,7 @@ export default function PodcastPlaylistDetailScreen() {
               onSubmitEditing={() => void handleRename()}
               returnKeyType="done"
               selectTextOnFocus
-              style={styles.titleInput}
+              style={themedStyles.titleInput}
               value={renameValue}
             />
             <Pressable
@@ -544,15 +543,15 @@ export default function PodcastPlaylistDetailScreen() {
               disabled={!renameValue.trim() || isRenaming}
               hitSlop={4}
               onPress={() => void handleRename()}
-              style={styles.headerAction}
+              style={themedStyles.headerAction}
             >
               {isRenaming ? (
                 <ActivityIndicator
-                  color={colorTokens.action.primaryBg}
+                  color={colors.action.primaryBg}
                   size="small"
                 />
               ) : (
-                <Check size={18} color={colorTokens.action.primaryBg} />
+                <Check size={18} color={colors.action.primaryBg} />
               )}
             </Pressable>
             <Pressable
@@ -564,9 +563,9 @@ export default function PodcastPlaylistDetailScreen() {
                 setRenameValue(playlist.name);
                 setIsEditingName(false);
               }}
-              style={styles.headerAction}
+              style={themedStyles.headerAction}
             >
-              <X size={18} color={ICON_MUTED} />
+              <X size={18} color={colors.text.muted} />
             </Pressable>
           </View>
         ) : (
@@ -588,9 +587,9 @@ export default function PodcastPlaylistDetailScreen() {
                 setRenameValue(playlist.name);
                 setIsEditingName(true);
               }}
-              style={styles.headerAction}
+              style={themedStyles.headerAction}
             >
-              <Pencil size={17} color={ICON_MUTED} />
+              <Pencil size={17} color={colors.text.muted} />
             </Pressable>
           </>
         )}
@@ -603,7 +602,7 @@ export default function PodcastPlaylistDetailScreen() {
           accessibilityLabel="Loading playlist episodes"
           className="flex-1 items-center justify-center"
         >
-          <ActivityIndicator size="large" color={ICON_PRIMARY} />
+          <ActivityIndicator size="large" color={colors.text.primary} />
         </View>
       ) : itemsLoadFailed ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -629,9 +628,9 @@ export default function PodcastPlaylistDetailScreen() {
       ) : (
         <ScrollView
           ref={scrollViewRef}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={themedStyles.listContent}
           keyboardShouldPersistTaps="handled"
-          style={styles.scroll}
+          style={themedStyles.scroll}
         >
           {items.length === 0 ? (
             <View className="items-center py-20">
@@ -639,7 +638,7 @@ export default function PodcastPlaylistDetailScreen() {
             </View>
           ) : (
             <>
-              <View style={styles.boundary} />
+              <View style={themedStyles.boundary} />
               <Sortable.Grid
                 activeItemOpacity={1}
                 activeItemScale={1}
@@ -662,7 +661,7 @@ export default function PodcastPlaylistDetailScreen() {
                 sortEnabled={!isEditingName && !isReordering}
                 strategy="insert"
               />
-              <View style={styles.boundary} />
+              <View style={themedStyles.boundary} />
             </>
           )}
         </ScrollView>
@@ -694,6 +693,8 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
   onPlay,
   onRemove,
 }: PlaylistEpisodeRowProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const artworkUris = resolvePodcastEpisodeArtworkImageUrls(
     item.episode,
     item.feed,
@@ -718,7 +719,10 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
   return (
     <View
       accessibilityState={{ selected: isCurrent }}
-      style={[styles.episodeRow, isCurrent ? styles.episodeRowCurrent : null]}
+      style={[
+        themedStyles.episodeRow,
+        isCurrent ? themedStyles.episodeRowCurrent : null,
+      ]}
       testID={`playlist-episode-row-${item.episode.id}`}
     >
       <Sortable.Handle mode={hasReorderTarget ? "draggable" : "non-draggable"}>
@@ -735,36 +739,36 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
           disabled={reorderInteractionDisabled}
           onAccessibilityAction={handleAccessibilityAction}
           style={[
-            styles.dragHandle,
-            !hasReorderTarget ? styles.controlDisabled : null,
+            themedStyles.dragHandle,
+            !hasReorderTarget ? themedStyles.controlDisabled : null,
           ]}
         >
-          <GripVertical size={18} color={ICON_MUTED} />
+          <GripVertical size={18} color={colors.text.muted} />
         </Pressable>
       </Sortable.Handle>
 
       <Pressable
-        android_ripple={{ color: rgbaToken(colorTokens.surface.cardRgb, 0.6) }}
+        android_ripple={{ color: rgbaToken(colors.surface.cardRgb, 0.6) }}
         accessibilityLabel={`Play episode ${item.episode.title}`}
         accessibilityRole="button"
         onPress={() => void onPlay(item, 0)}
-        style={styles.episodeMain}
+        style={themedStyles.episodeMain}
       >
-        <View style={styles.artworkShell}>
+        <View style={themedStyles.artworkShell}>
           <PodcastArtworkImage
             fallbackIconSize={17}
-            style={styles.artwork}
+            style={themedStyles.artwork}
             uris={artworkUris}
           />
-          <View style={styles.playBadge}>
+          <View style={themedStyles.playBadge}>
             {isCurrentAndPlaying ? (
-              <ActivityIndicator color={colorTokens.text.inverse} size={10} />
+              <ActivityIndicator color={colors.text.inverse} size={10} />
             ) : (
-              <Play size={10} color={colorTokens.text.inverse} />
+              <Play size={10} color={colors.text.inverse} />
             )}
           </View>
         </View>
-        <View style={styles.episodeCopy}>
+        <View style={themedStyles.episodeCopy}>
           <Text
             className={
               isCurrent
@@ -788,15 +792,15 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
         disabled={isReordering}
         hitSlop={3}
         onPress={() => void onRemove(item.episode.id)}
-        style={styles.removeButton}
+        style={themedStyles.removeButton}
       >
-        <X size={17} color={ICON_MUTED} />
+        <X size={17} color={colors.text.muted} />
       </Pressable>
     </View>
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   scroll: {
     flex: 1,
   },
@@ -813,11 +817,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   titleInput: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 7,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontSize: 15,
     fontWeight: "700",
@@ -833,13 +837,13 @@ const styles = StyleSheet.create({
     width: 36,
   },
   boundary: {
-    backgroundColor: colorTokens.border.default,
+    backgroundColor: colors.border.default,
     height: StyleSheet.hairlineWidth,
   },
   episodeRow: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
-    borderBottomColor: colorTokens.border.subtle,
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.4),
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     minHeight: 70,
@@ -847,7 +851,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   episodeRowCurrent: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
   episodeMain: {
     alignItems: "center",
@@ -858,7 +862,7 @@ const styles = StyleSheet.create({
     paddingRight: 5,
   },
   artworkShell: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
     borderRadius: 8,
     height: 48,
     overflow: "hidden",
@@ -871,7 +875,7 @@ const styles = StyleSheet.create({
   },
   playBadge: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.58),
     borderRadius: 999,
     bottom: 4,
     height: 20,
@@ -900,4 +904,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 34,
   },
-});
+}));

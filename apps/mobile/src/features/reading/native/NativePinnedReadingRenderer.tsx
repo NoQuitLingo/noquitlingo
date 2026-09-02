@@ -15,7 +15,7 @@ import {
   markMobilePerformance,
   measureMobilePerformance,
 } from "../../../utils/mobilePerformanceMarks";
-import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
+import { rgbaToken } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -47,6 +47,11 @@ import {
   resolvePinnedCurrentSentenceAnchor,
   shouldPublishPinnedAnchor,
 } from "./pinnedAnchorSelection";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 interface NativePinnedReadingRendererProps {
   nodes: NativeReadingNode[];
@@ -303,6 +308,8 @@ const NativePinnedReadingRendererBase = forwardRef<
   },
   ref,
 ) {
+  const { themeId } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const plan = useMemo(
     () => buildPinnedChunkPlan(nodes, { maxParagraphsPerChunk }),
     [maxParagraphsPerChunk, nodes],
@@ -1205,11 +1212,11 @@ const NativePinnedReadingRendererBase = forwardRef<
   const renderNode = (node: NativeReadingNode, itemIndex: number) => {
     if (node.kind === "article-header") {
       return (
-        <View style={styles.header}>
-          <Text style={styles.eyebrow}>Reading Mode</Text>
-          <Text style={styles.title}>{node.title}</Text>
+        <View style={themedStyles.header}>
+          <Text style={themedStyles.eyebrow}>Reading Mode</Text>
+          <Text style={themedStyles.title}>{node.title}</Text>
           {node.metaLine ? (
-            <Text style={styles.meta}>{node.metaLine}</Text>
+            <Text style={themedStyles.meta}>{node.metaLine}</Text>
           ) : null}
         </View>
       );
@@ -1244,7 +1251,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     }
 
     if (node.kind === "horizontal-rule") {
-      return <View testID={node.nodeId} style={styles.horizontalRule} />;
+      return <View testID={node.nodeId} style={themedStyles.horizontalRule} />;
     }
 
     if (node.kind === "non-sentence") {
@@ -1258,24 +1265,29 @@ const NativePinnedReadingRendererBase = forwardRef<
       return (
         <View
           style={[
-            styles.nonSentence,
-            node.semanticRole === "blockquote" ? styles.blockquote : undefined,
-            isPreformatted ? styles.preformatted : undefined,
+            themedStyles.nonSentence,
+            node.semanticRole === "blockquote"
+              ? themedStyles.blockquote
+              : undefined,
+            isPreformatted ? themedStyles.preformatted : undefined,
           ]}
         >
           <Text
             style={[
-              styles.nonSentenceText,
+              themedStyles.nonSentenceText,
               node.semanticRole === "blockquote"
-                ? styles.blockquoteText
+                ? themedStyles.blockquoteText
                 : undefined,
-              isPreformatted ? styles.preformattedText : undefined,
+              isPreformatted ? themedStyles.preformattedText : undefined,
             ]}
           >
             {runs.map((run) => (
               <Text
                 key={run.key}
-                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+                style={getNativeInlineSemanticStyle(
+                  run.inlineSemantics,
+                  themeId,
+                )}
               >
                 {run.hardBreak ? "\n" : run.text}
               </Text>
@@ -1302,10 +1314,12 @@ const NativePinnedReadingRendererBase = forwardRef<
     }
 
     return (
-      <View style={styles.heading}>
+      <View style={themedStyles.heading}>
         <Text
           style={
-            node.kind === "subtitle" ? styles.subtitleText : styles.headingText
+            node.kind === "subtitle"
+              ? themedStyles.subtitleText
+              : themedStyles.headingText
           }
         >
           {buildNativeInlineTextRuns(
@@ -1315,7 +1329,7 @@ const NativePinnedReadingRendererBase = forwardRef<
           ).map((run) => (
             <Text
               key={run.key}
-              style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+              style={getNativeInlineSemanticStyle(run.inlineSemantics, themeId)}
             >
               {run.hardBreak ? "\n" : run.text}
             </Text>
@@ -1330,8 +1344,8 @@ const NativePinnedReadingRendererBase = forwardRef<
       <ScrollView
         ref={scrollRef}
         testID="pinned-reading-renderer"
-        style={styles.scrollView}
-        contentContainerStyle={styles.contentContainer}
+        style={themedStyles.scrollView}
+        contentContainerStyle={themedStyles.contentContainer}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="always"
         onScrollBeginDrag={() => {
@@ -1443,8 +1457,8 @@ const NativePinnedReadingRendererBase = forwardRef<
         onTouchCancel={continuation.resetPullProgress}
       >
         {debugLabel ? (
-          <View style={styles.summaryPill}>
-            <Text style={styles.summaryText}>
+          <View style={themedStyles.summaryPill}>
+            <Text style={themedStyles.summaryText}>
               {debugLabel} · {mountedChunks.length}/{plan.chunks.length} chunks
             </Text>
           </View>
@@ -1456,7 +1470,7 @@ const NativePinnedReadingRendererBase = forwardRef<
             onLayout={(event) => handleChunkLayout(chunk, event)}
           >
             {showChunkMarkers ? (
-              <Text style={styles.chunkMarker}>
+              <Text style={themedStyles.chunkMarker}>
                 chunk {chunk.chunkIndex + 1}/{plan.chunks.length} · sentences{" "}
                 {getChunkDisplayRange(chunk)}
               </Text>
@@ -1495,18 +1509,18 @@ export const NativePinnedReadingRenderer = React.memo(
   NativePinnedReadingRendererBase,
 );
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ surfaces, colors }) => ({
   scrollView: {
-    ...surfaceStyles.pageBackground,
+    ...surfaces.pageBackground,
   },
   contentContainer: {
-    ...surfaceStyles.pageBackground,
+    ...surfaces.pageBackground,
     paddingBottom: 72,
   },
   summaryPill: {
     alignSelf: "center",
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.24),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.1),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.24),
     borderRadius: 999,
     borderWidth: 1,
     marginTop: 14,
@@ -1514,12 +1528,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   summaryText: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 11,
     fontWeight: "700",
   },
   chunkMarker: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontFamily: "monospace",
     fontSize: 10,
     letterSpacing: 0.6,
@@ -1533,7 +1547,7 @@ const styles = StyleSheet.create({
     paddingTop: 34,
   },
   eyebrow: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,
@@ -1541,7 +1555,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Merriweather",
     fontSize: 32,
     fontWeight: "700",
@@ -1549,9 +1563,9 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   meta: {
-    borderTopColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
+    borderTopColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
     borderTopWidth: 1,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "monospace",
     fontSize: 11,
     letterSpacing: 0.8,
@@ -1566,19 +1580,19 @@ const styles = StyleSheet.create({
     paddingTop: 18,
   },
   headingText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 26,
     fontWeight: "700",
     lineHeight: 34,
   },
   subtitleText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 18,
     fontStyle: "italic",
     lineHeight: 28,
   },
   horizontalRule: {
-    backgroundColor: colorTokens.border.subtle,
+    backgroundColor: colors.border.subtle,
     height: StyleSheet.hairlineWidth,
     marginHorizontal: 20,
     marginVertical: 16,
@@ -1590,13 +1604,13 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   nonSentenceText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Merriweather",
     fontSize: 18,
     lineHeight: 32,
   },
   blockquote: {
-    borderLeftColor: colorTokens.border.default,
+    borderLeftColor: colors.border.default,
     borderLeftWidth: 3,
     paddingLeft: 12,
   },
@@ -1604,7 +1618,7 @@ const styles = StyleSheet.create({
     fontStyle: "italic",
   },
   preformatted: {
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.06),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.06),
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -1613,6 +1627,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
   },
-});
+}));
 
 export type { NativePinnedReadingRendererProps };

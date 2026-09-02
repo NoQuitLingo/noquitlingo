@@ -43,9 +43,8 @@ import {
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
-import { surfaceStyles } from "../../../styles/surfaces";
 import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
 import {
@@ -81,6 +80,11 @@ import {
   SourcesMessageBanner,
   SourcesPageTitle,
 } from "./SourcesScreenParts";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
 
@@ -205,6 +209,7 @@ function LibraryCollectionFilter({
   options: LibraryCollectionOption[];
   resetVersion: number;
 }) {
+  const themedStyles = useThemedStyles(styles);
   if (options.length === 0 && !action) return null;
 
   const renderChip = ({
@@ -225,10 +230,10 @@ function LibraryCollectionFilter({
         accessibilityState={{ selected: active }}
         onPress={() => onSelect(key)}
         style={[
-          styles.collectionFilterChip,
+          themedStyles.collectionFilterChip,
           active
-            ? styles.collectionFilterChipActive
-            : styles.collectionFilterChipInactive,
+            ? themedStyles.collectionFilterChipActive
+            : themedStyles.collectionFilterChipInactive,
         ]}
       >
         <Text
@@ -248,13 +253,13 @@ function LibraryCollectionFilter({
   };
 
   return (
-    <View style={styles.collectionFilterSection}>
+    <View style={themedStyles.collectionFilterSection}>
       <ScrollView
         key={resetVersion}
         horizontal
         removeClippedSubviews={false}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.collectionFilterContent}
+        contentContainerStyle={themedStyles.collectionFilterContent}
         testID={`library-collection-filter-scroll-${resetVersion}`}
       >
         {renderChip({ count: itemCount, key: null, label: "All collections" })}
@@ -280,6 +285,8 @@ function LibraryShelfSearch({
   query: string;
   sourceType?: SourceType;
 }) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
   const noun =
     sourceType === "visual-reading"
       ? "comics"
@@ -290,19 +297,19 @@ function LibraryShelfSearch({
           : "books";
 
   return (
-    <View style={styles.librarySearchSection}>
-      <View style={styles.librarySearchShell}>
-        <Search color={colorTokens.text.muted} size={17} />
+    <View style={themedStyles.librarySearchSection}>
+      <View style={themedStyles.librarySearchShell}>
+        <Search color={colors.text.muted} size={17} />
         <TextInput
           accessibilityLabel={`Search ${noun}`}
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={onChange}
           placeholder={`Search ${noun}...`}
-          placeholderTextColor={colorTokens.text.muted}
+          placeholderTextColor={colors.text.muted}
           returnKeyType="search"
-          selectionColor={colorTokens.action.primaryBg}
-          style={styles.librarySearchInput}
+          selectionColor={colors.action.primaryBg}
+          style={themedStyles.librarySearchInput}
           value={query}
         />
         {query.trim() ? (
@@ -311,9 +318,9 @@ function LibraryShelfSearch({
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => onChange("")}
-            style={styles.librarySearchClearButton}
+            style={themedStyles.librarySearchClearButton}
           >
-            <X color={colorTokens.text.muted} size={14} />
+            <X color={colors.text.muted} size={14} />
           </Pressable>
         ) : null}
       </View>
@@ -334,6 +341,8 @@ function SourceShelfDetail({
   onBack: () => void;
   onOpenItem: (item: SourceShelfItem, mode: string) => void;
 }) {
+  const { colors } = useMobileTheme();
+  const themedSourceDetailStyles = useThemedStyles(sourceDetailStyles);
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
     coverImageUrl,
@@ -355,7 +364,7 @@ function SourceShelfDetail({
 
   return (
     <ScrollView
-      contentContainerStyle={sourceDetailStyles.content}
+      contentContainerStyle={themedSourceDetailStyles.content}
       showsVerticalScrollIndicator={false}
     >
       <HeaderBackButton
@@ -365,20 +374,20 @@ function SourceShelfDetail({
         testID="source-detail-back-button"
       />
 
-      <View style={sourceDetailStyles.heroRow}>
+      <View style={themedSourceDetailStyles.heroRow}>
         <View
           className="overflow-hidden rounded-[16px] border"
           style={[
-            sourceDetailStyles.cover,
+            themedSourceDetailStyles.cover,
             {
-              backgroundColor: colorTokens.surface.subtle,
+              backgroundColor: colors.surface.subtle,
             },
           ]}
         >
           {coverImageSource ? (
             <Image
               source={coverImageSource}
-              style={sourceDetailStyles.coverMedia}
+              style={themedSourceDetailStyles.coverMedia}
               contentFit="cover"
               cachePolicy="memory-disk"
               recyclingKey={coverImageUrl}
@@ -393,36 +402,38 @@ function SourceShelfDetail({
           )}
         </View>
 
-        <View style={sourceDetailStyles.heroText}>
-          <Text style={sourceDetailStyles.typePill}>
+        <View style={themedSourceDetailStyles.heroText}>
+          <Text style={themedSourceDetailStyles.typePill}>
             {formatSourceTypeLabel(activeSourceType)}
           </Text>
-          <Text style={sourceDetailStyles.title} numberOfLines={4}>
+          <Text style={themedSourceDetailStyles.title} numberOfLines={4}>
             {item.title}
           </Text>
-          <Text style={sourceDetailStyles.subtitle}>
+          <Text style={themedSourceDetailStyles.subtitle}>
             {formatShelfItemTime(item)}
           </Text>
         </View>
       </View>
 
       {indexState ? (
-        <View style={sourceDetailStyles.indexNotice}>
-          <Text style={sourceDetailStyles.indexNoticeTitle}>
+        <View style={themedSourceDetailStyles.indexNotice}>
+          <Text style={themedSourceDetailStyles.indexNoticeTitle}>
             {indexState.label}
           </Text>
-          <Text style={sourceDetailStyles.indexNoticeText}>
+          <Text style={themedSourceDetailStyles.indexNoticeText}>
             {indexState.detail}
           </Text>
         </View>
       ) : null}
 
-      <View style={sourceDetailStyles.sectionHeaderRow}>
-        <Text style={sourceDetailStyles.sectionTitle}>Study Modes</Text>
-        <Text style={sourceDetailStyles.sectionMeta}>Select to start</Text>
+      <View style={themedSourceDetailStyles.sectionHeaderRow}>
+        <Text style={themedSourceDetailStyles.sectionTitle}>Study Modes</Text>
+        <Text style={themedSourceDetailStyles.sectionMeta}>
+          Select to start
+        </Text>
       </View>
 
-      <View style={sourceDetailStyles.modeList}>
+      <View style={themedSourceDetailStyles.modeList}>
         {modes.length > 0 ? (
           modes.map(([mode, capability]) => {
             const ModeIcon = getModeIcon(mode);
@@ -436,29 +447,29 @@ function SourceShelfDetail({
                   if (!blocked) onOpenItem(item, mode);
                 }}
                 style={[
-                  sourceDetailStyles.modeCard,
+                  themedSourceDetailStyles.modeCard,
                   capability === "native"
-                    ? sourceDetailStyles.modeCardNative
+                    ? themedSourceDetailStyles.modeCardNative
                     : null,
-                  blocked ? sourceDetailStyles.modeCardDisabled : null,
+                  blocked ? themedSourceDetailStyles.modeCardDisabled : null,
                 ]}
               >
-                <View style={sourceDetailStyles.modeIconWrap}>
-                  <ModeIcon size={18} color={colorTokens.text.primary} />
+                <View style={themedSourceDetailStyles.modeIconWrap}>
+                  <ModeIcon size={18} color={colors.text.primary} />
                 </View>
-                <View style={sourceDetailStyles.modeTextBlock}>
-                  <Text style={sourceDetailStyles.modeTitle}>
+                <View style={themedSourceDetailStyles.modeTextBlock}>
+                  <Text style={themedSourceDetailStyles.modeTitle}>
                     {formatModeLabel(mode)}
                   </Text>
                   <Text
-                    style={sourceDetailStyles.modeDescription}
+                    style={themedSourceDetailStyles.modeDescription}
                     numberOfLines={2}
                   >
                     {getModeDescription(mode)}
                   </Text>
                   {blocked ? (
                     <Text
-                      style={sourceDetailStyles.modeBlockedText}
+                      style={themedSourceDetailStyles.modeBlockedText}
                       numberOfLines={2}
                     >
                       {indexState?.label ?? "Not ready"}
@@ -469,8 +480,8 @@ function SourceShelfDetail({
             );
           })
         ) : (
-          <View style={sourceDetailStyles.emptyModeCard}>
-            <Text style={sourceDetailStyles.modeDescription}>
+          <View style={themedSourceDetailStyles.emptyModeCard}>
+            <Text style={themedSourceDetailStyles.modeDescription}>
               No available mode.
             </Text>
           </View>
@@ -480,7 +491,7 @@ function SourceShelfDetail({
   );
 }
 
-const sourceDetailStyles = StyleSheet.create({
+const sourceDetailStyles = createThemedStyles(({ colors }) => ({
   content: {
     paddingBottom: 140,
     paddingHorizontal: 16,
@@ -488,7 +499,7 @@ const sourceDetailStyles = StyleSheet.create({
   },
   cover: {
     aspectRatio: 2 / 3,
-    borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.86),
+    borderColor: rgbaToken(colors.surface.subtleRgb, 0.86),
     width: 128,
   },
   coverMedia: {
@@ -496,8 +507,8 @@ const sourceDetailStyles = StyleSheet.create({
     width: "100%",
   },
   emptyModeCard: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderWidth: 1,
     padding: 14,
@@ -513,28 +524,28 @@ const sourceDetailStyles = StyleSheet.create({
     minWidth: 0,
   },
   indexNotice: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderWidth: 1,
     marginTop: 18,
     padding: 14,
   },
   indexNoticeText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 4,
   },
   indexNoticeTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 13,
     fontWeight: "800",
   },
   modeCard: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.97),
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderWidth: 1,
     flexDirection: "row",
@@ -543,27 +554,27 @@ const sourceDetailStyles = StyleSheet.create({
     paddingVertical: 14,
   },
   modeCardNative: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.26),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.26),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
   },
   modeCardDisabled: {
     opacity: 0.55,
   },
   modeBlockedText: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 11,
     fontWeight: "800",
     marginTop: 6,
   },
   modeDescription: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 2,
   },
   modeIconWrap: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     borderRadius: 999,
     height: 38,
     justifyContent: "center",
@@ -577,7 +588,7 @@ const sourceDetailStyles = StyleSheet.create({
     minWidth: 0,
   },
   modeTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "800",
   },
@@ -589,25 +600,25 @@ const sourceDetailStyles = StyleSheet.create({
     marginTop: 26,
   },
   sectionMeta: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.7,
     textTransform: "uppercase",
   },
   sectionTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 18,
     fontWeight: "800",
   },
   subtitle: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 8,
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 24,
     fontWeight: "800",
     lineHeight: 30,
@@ -615,11 +626,11 @@ const sourceDetailStyles = StyleSheet.create({
   },
   typePill: {
     alignSelf: "flex-start",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.7,
@@ -628,13 +639,15 @@ const sourceDetailStyles = StyleSheet.create({
     paddingVertical: 5,
     textTransform: "uppercase",
   },
-});
+}));
 
 export function SourcesScreen({
   hideBack = false,
 }: {
   hideBack?: boolean;
 } = {}) {
+  const themedStyles = useThemedStyles(styles);
+  const { surfaces } = useMobileTheme();
   const router = useRouter();
   const currentUser = useCurrentUser();
   const accountScopeKey = currentUser?.id ?? "anonymous";
@@ -1462,14 +1475,14 @@ export function SourcesScreen({
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <MobileNavBackdrop />
-      <View style={styles.pageShell}>
+      <View style={themedStyles.pageShell}>
         {loading ? (
           <LoadingSourcesCard />
         ) : sources.length === 0 ? (
-          <View style={styles.foregroundLayer} className="px-4 pt-4">
+          <View style={themedStyles.foregroundLayer} className="px-4 pt-4">
             {hideBack ? null : (
               <SourcesBackButton onPress={() => router.back()} />
             )}
@@ -1481,10 +1494,10 @@ export function SourcesScreen({
             <EmptySourcesPrompt />
           </View>
         ) : (
-          <View style={styles.foregroundLayer}>
+          <View style={themedStyles.foregroundLayer}>
             <View
               testID="source-shelf-pager"
-              style={styles.sourcePagerViewport}
+              style={themedStyles.sourcePagerViewport}
             >
               <SourceShelfGrid
                 activeSourceType={activeSource?.source_type}
@@ -1516,7 +1529,7 @@ export function SourcesScreen({
               />
             </View>
             {selectedItem ? (
-              <View style={styles.detailOverlay}>
+              <View style={themedStyles.detailOverlay}>
                 <SourceShelfDetail
                   activeSourceType={activeSource?.source_type}
                   imageAuthToken={imageAuthToken}

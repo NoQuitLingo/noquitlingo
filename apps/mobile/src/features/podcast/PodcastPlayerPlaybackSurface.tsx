@@ -4,16 +4,14 @@ import { Pause, Play } from "lucide-react-native";
 import { formatDuration } from "@lumoralingo/shared";
 import { usePodcastStore } from "@lumoralingo/store";
 
-import { colorTokens } from "../../styles/tokens";
-import { STYLE_PLAYER_PRIMARY_BUTTON } from "../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerVisibleProgress,
   shouldPausePodcastPlayerOnToggle,
 } from "./playerControls";
 import { PodcastSeekBar } from "./PodcastSeekBar";
-
-const PLAYER_ICON_COLOR = colorTokens.text.inverse;
 
 export interface PodcastPlayerProgressFallback {
   episodeId: number;
@@ -132,6 +130,8 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   episodeId: number;
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
 }) {
+  const { colors } = useMobileTheme();
+  const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
   );
@@ -177,14 +177,18 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
       style={STYLE_PLAYER_PRIMARY_BUTTON}
     >
       {isBuffering ? (
-        <ActivityIndicator color={PLAYER_ICON_COLOR} />
+        <ActivityIndicator color={colors.text.inverse} />
       ) : isPlaying ? (
-        <Pause color={PLAYER_ICON_COLOR} size={32} fill={PLAYER_ICON_COLOR} />
+        <Pause
+          color={colors.text.inverse}
+          size={32}
+          fill={colors.text.inverse}
+        />
       ) : (
         <Play
-          color={PLAYER_ICON_COLOR}
+          color={colors.text.inverse}
           size={32}
-          fill={PLAYER_ICON_COLOR}
+          fill={colors.text.inverse}
           className="ml-1"
         />
       )}

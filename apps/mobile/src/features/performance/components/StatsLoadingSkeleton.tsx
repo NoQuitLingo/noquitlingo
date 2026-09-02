@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Animated, ScrollView, StyleSheet, View } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   block: {
     backgroundColor: rgbaToken("107, 114, 128", 0.15),
   },
@@ -17,9 +19,9 @@ const styles = StyleSheet.create({
     backgroundColor: rgbaToken("255, 255, 255", 0.24),
   },
   surface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
     overflow: "hidden",
   },
   control: {
@@ -87,7 +89,7 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 999,
   },
-});
+}));
 
 function SkeletonShimmer({
   shimmer,
@@ -96,6 +98,7 @@ function SkeletonShimmer({
   shimmer: Animated.Value;
   travelDistance: number;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const translateX = shimmer.interpolate({
     inputRange: [0, 1],
     outputRange: [-56, travelDistance],
@@ -107,12 +110,13 @@ function SkeletonShimmer({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no"
-      style={[styles.sheen, { transform: [{ translateX }] }]}
+      style={[themedStyles.sheen, { transform: [{ translateX }] }]}
     />
   );
 }
 
 export function StatsLoadingSkeleton() {
+  const themedStyles = useThemedStyles(styles);
   const pulse = useRef(new Animated.Value(0.52)).current;
   const shimmer = useRef(new Animated.Value(0)).current;
 
@@ -157,7 +161,7 @@ export function StatsLoadingSkeleton() {
     };
   }, [pulse, shimmer]);
 
-  const blockStyle = [styles.block, { opacity: pulse }];
+  const blockStyle = [themedStyles.block, { opacity: pulse }];
 
   return (
     <ScrollView
@@ -168,14 +172,14 @@ export function StatsLoadingSkeleton() {
     >
       <View testID="stats-controls-skeleton" className="mb-8">
         <View className="flex-row items-center justify-between">
-          <Animated.View style={[...blockStyle, styles.control]} />
-          <Animated.View style={[...blockStyle, styles.refresh]} />
+          <Animated.View style={[...blockStyle, themedStyles.control]} />
+          <Animated.View style={[...blockStyle, themedStyles.refresh]} />
         </View>
         <View className="mt-4 flex-row gap-3">
           {[0, 1, 2, 3].map((item) => (
             <Animated.View
               key={item}
-              style={[...blockStyle, styles.debugLink]}
+              style={[...blockStyle, themedStyles.debugLink]}
             />
           ))}
         </View>
@@ -186,12 +190,16 @@ export function StatsLoadingSkeleton() {
           <View
             key={item}
             testID="stats-kpi-skeleton-card"
-            style={[styles.surface, styles.kpiCard]}
+            style={[themedStyles.surface, themedStyles.kpiCard]}
           >
-            <Animated.View style={[...blockStyle, styles.icon]} />
+            <Animated.View style={[...blockStyle, themedStyles.icon]} />
             <View className="flex-1 gap-2">
-              <Animated.View style={[...blockStyle, styles.metricValue]} />
-              <Animated.View style={[...blockStyle, styles.metricLabel]} />
+              <Animated.View
+                style={[...blockStyle, themedStyles.metricValue]}
+              />
+              <Animated.View
+                style={[...blockStyle, themedStyles.metricLabel]}
+              />
             </View>
             <SkeletonShimmer shimmer={shimmer} travelDistance={220} />
           </View>
@@ -200,31 +208,31 @@ export function StatsLoadingSkeleton() {
 
       <View
         testID="stats-trends-skeleton"
-        style={[styles.surface, styles.section]}
+        style={[themedStyles.surface, themedStyles.section]}
       >
-        <Animated.View style={[...blockStyle, styles.sectionHeader]} />
-        <Animated.View style={[...blockStyle, styles.chart]} />
+        <Animated.View style={[...blockStyle, themedStyles.sectionHeader]} />
+        <Animated.View style={[...blockStyle, themedStyles.chart]} />
         <SkeletonShimmer shimmer={shimmer} travelDistance={420} />
       </View>
 
       <View
         testID="stats-activity-skeleton"
-        style={[styles.surface, styles.section]}
+        style={[themedStyles.surface, themedStyles.section]}
       >
-        <Animated.View style={[...blockStyle, styles.sectionHeader]} />
-        <Animated.View style={[...blockStyle, styles.heatmap]} />
+        <Animated.View style={[...blockStyle, themedStyles.sectionHeader]} />
+        <Animated.View style={[...blockStyle, themedStyles.heatmap]} />
         <SkeletonShimmer shimmer={shimmer} travelDistance={420} />
       </View>
 
       <View
         testID="stats-podcast-skeleton"
-        style={[styles.surface, styles.section]}
+        style={[themedStyles.surface, themedStyles.section]}
       >
-        <Animated.View style={[...blockStyle, styles.sectionHeader]} />
+        <Animated.View style={[...blockStyle, themedStyles.sectionHeader]} />
         {[0, 1, 2].map((item) => (
           <Animated.View
             key={item}
-            style={[...blockStyle, styles.rankingRow]}
+            style={[...blockStyle, themedStyles.rankingRow]}
           />
         ))}
         <SkeletonShimmer shimmer={shimmer} travelDistance={420} />

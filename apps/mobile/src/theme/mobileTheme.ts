@@ -63,13 +63,16 @@ type NamedStyles<T> = {
   [Name in keyof T]: ViewStyle | TextStyle | ImageStyle;
 };
 
-export function createThemedStyles<T extends NamedStyles<T>>(
+export function createThemedValues<T>(
   factory: (theme: MobileTheme) => T,
 ): Readonly<Record<ThemeId, T>> {
   return Object.fromEntries(
-    THEME_IDS.map((themeId) => [
-      themeId,
-      StyleSheet.create(factory(getMobileTheme(themeId))),
-    ]),
+    THEME_IDS.map((themeId) => [themeId, factory(getMobileTheme(themeId))]),
   ) as Readonly<Record<ThemeId, T>>;
+}
+
+export function createThemedStyles<T extends NamedStyles<T>>(
+  factory: (theme: MobileTheme) => T,
+): Readonly<Record<ThemeId, T>> {
+  return createThemedValues((theme) => StyleSheet.create(factory(theme)));
 }

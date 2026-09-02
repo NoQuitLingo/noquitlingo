@@ -62,9 +62,7 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken, shadowTokens } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
@@ -117,6 +115,11 @@ import {
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
@@ -167,10 +170,6 @@ type VisualPageReaderConfig = {
   ) => ReturnType<typeof buildComicProgressRequest>;
 };
 
-const ICON_PRIMARY = colorTokens.text.primary;
-const ICON_MUTED = colorTokens.text.secondary;
-const ICON_DISABLED = colorTokens.text.muted;
-
 type ComicPage = {
   index: number;
   assetPath: string;
@@ -181,48 +180,48 @@ type ComicPage = {
 
 type ComicMeasuredPageDimensions = { width: number; height: number };
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   canvas: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
-    borderColor: colorTokens.border.default,
-    shadowColor: colorTokens.text.primary,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
+    shadowColor: colors.text.primary,
     shadowOpacity: 0.08,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
     elevation: 2,
   },
   fullscreenCanvas: {
-    backgroundColor: colorTokens.surface.mediaCanvas,
+    backgroundColor: colors.surface.mediaCanvas,
     borderColor: "transparent",
     elevation: 0,
     shadowOpacity: 0,
   },
   fullscreenRoot: {
-    backgroundColor: colorTokens.surface.mediaCanvas,
+    backgroundColor: colors.surface.mediaCanvas,
   },
   pagedLoadingCanvas: {
-    backgroundColor: colorTokens.surface.mediaCanvas,
+    backgroundColor: colors.surface.mediaCanvas,
   },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
   },
   pagePlaceholder: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   pageLoadingBackdrop: {
-    backgroundColor: colorTokens.surface.mediaCanvas,
+    backgroundColor: colors.surface.mediaCanvas,
   },
   pageLoadingCard: {
-    ...shadowTokens.mediaOverlay,
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.72),
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.18),
+    ...shadows.mediaOverlay,
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.72),
+    borderColor: rgbaToken(colors.surface.cardRgb, 0.18),
   },
   pageLoadingTitle: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
   },
   pageLoadingMeta: {
-    color: rgbaToken(colorTokens.surface.cardRgb, 0.72),
+    color: rgbaToken(colors.surface.cardRgb, 0.72),
   },
   zoomContainer: {
     flex: 1,
@@ -233,20 +232,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   progressTrack: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   progressFill: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   readerBadgeSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
   },
   readerBadgeDisabled: {
     opacity: 0.42,
   },
   ocrRegion: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.04),
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.72),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.04),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.72),
     borderWidth: StyleSheet.hairlineWidth,
   },
   ocrTextBackdrop: {
@@ -254,20 +253,20 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   ocrInlineToken: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
     fontWeight: "700",
   },
   ocrStudyInlineToken: {
-    backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
-    borderBottomColor: colorTokens.learning.wordHighlightBorder,
+    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.1),
+    borderBottomColor: colors.learning.wordHighlightBorder,
     borderBottomWidth: 1.5,
     borderRadius: 4,
     borderStyle: "solid",
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontWeight: "700",
     paddingHorizontal: 2,
   },
-});
+}));
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
 const OCR_STATUS_POLL_INTERVAL_MS = 1500;
@@ -444,6 +443,8 @@ function ComicOcrTextPanel({
   onClose: () => void;
   onTokenPress: (token: string) => void;
 }) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const displayText = useMemo(
     () => normalizeComicOcrDisplayText(region.text),
     [region.text],
@@ -459,7 +460,7 @@ function ComicOcrTextPanel({
         accessibilityLabel="Close OCR text panel"
         testID="comic-ocr-text-panel-backdrop"
         onPress={onClose}
-        style={styles.ocrTextBackdrop}
+        style={themedStyles.ocrTextBackdrop}
       />
       <View
         testID="comic-ocr-text-panel"
@@ -479,8 +480,8 @@ function ComicOcrTextPanel({
                 onPress={() => onTokenPress(token)}
                 style={
                   isStudyWord
-                    ? styles.ocrStudyInlineToken
-                    : styles.ocrInlineToken
+                    ? themedStyles.ocrStudyInlineToken
+                    : themedStyles.ocrInlineToken
                 }
               >
                 {segment.text}
@@ -496,7 +497,7 @@ function ComicOcrTextPanel({
           style={nativeWindFallbacks.borderDefault}
           onPress={onClose}
         >
-          <X size={16} color={ICON_MUTED} />
+          <X size={16} color={colors.text.secondary} />
         </TouchableOpacity>
       </View>
     </>
@@ -512,11 +513,12 @@ function SegmentButton({
   selected: boolean;
   onPress: () => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
       className="rounded-full px-3 py-1.5"
       onPress={onPress}
-      style={selected ? undefined : styles.readerBadgeSurface}
+      style={selected ? undefined : themedStyles.readerBadgeSurface}
     >
       <Text
         className={`text-[11px] font-bold uppercase ${
@@ -540,6 +542,8 @@ function PageProgressPill({
   percent: number;
   onSeekRatio: (ratio: number) => void;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [controlWidth, setControlWidth] = useState(0);
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -561,18 +565,24 @@ function PageProgressPill({
       className="min-w-[132px] rounded-full border border-border-subtle px-3 py-2"
       onLayout={handleLayout}
       onPress={handlePress}
-      style={[styles.readerBadgeSurface, nativeWindFallbacks.borderSubtle]}
+      style={[
+        themedStyles.readerBadgeSurface,
+        nativeWindFallbacks.borderSubtle,
+      ]}
     >
       <Text className="text-text-primary text-center text-xs font-bold">
         {label}
       </Text>
       <View
         className="mt-1 h-1 overflow-hidden rounded-full"
-        style={styles.progressTrack}
+        style={themedStyles.progressTrack}
       >
         <View
           className="h-full rounded-full"
-          style={[styles.progressFill, { width: `${Math.max(percent, 4)}%` }]}
+          style={[
+            themedStyles.progressFill,
+            { width: `${Math.max(percent, 4)}%` },
+          ]}
         />
       </View>
     </Pressable>
@@ -616,6 +626,7 @@ function ScrollComicPage({
   onImageLoad: (assetPath: string, event: unknown) => void;
   onImageError: (pageIndex: number) => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const [failed, setFailed] = useState(false);
   const height = getPageDisplayHeight(page, width, measuredShape);
   const imageUrl = appendComicAssetRetryParam(
@@ -637,7 +648,7 @@ function ScrollComicPage({
       <Pressable
         accessibilityLabel="Show comic controls"
         onPress={onBlankPress}
-        style={styles.readerTapLayer}
+        style={themedStyles.readerTapLayer}
       />
       {isLoaded && imageSource && !failed ? (
         <Image
@@ -652,7 +663,7 @@ function ScrollComicPage({
           }}
         />
       ) : (
-        <View style={[StyleSheet.absoluteFill, styles.pagePlaceholder]}>
+        <View style={[StyleSheet.absoluteFill, themedStyles.pagePlaceholder]}>
           {failed ? (
             <View className="flex-1 items-center justify-center px-4">
               <Text className="text-text-primary text-center text-sm font-bold">
@@ -683,6 +694,8 @@ function VisualPageReaderScreen({
 }: {
   config: VisualPageReaderConfig;
 }) {
+  const { nativeWindFallbacks, colors, surfaces } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, height: viewportHeight } =
@@ -1537,7 +1550,7 @@ function VisualPageReaderScreen({
                   recordInteraction();
                 }}
                 style={[
-                  styles.ocrRegion,
+                  themedStyles.ocrRegion,
                   {
                     position: "absolute",
                     left: rect.left - borderOutset,
@@ -1552,7 +1565,7 @@ function VisualPageReaderScreen({
         </View>
       );
     },
-    [recordInteraction],
+    [recordInteraction, themedStyles],
   );
 
   useEffect(() => {
@@ -2014,7 +2027,7 @@ function VisualPageReaderScreen({
               recordInteraction();
             }}
           >
-            <RotateCcw size={15} color={colorTokens.text.inverse} />
+            <RotateCcw size={15} color={colors.text.inverse} />
             <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
               Retry page
             </Text>
@@ -2028,24 +2041,27 @@ function VisualPageReaderScreen({
         <View
           pointerEvents="none"
           className="absolute inset-0 items-center justify-center px-6"
-          style={styles.pageLoadingBackdrop}
+          style={themedStyles.pageLoadingBackdrop}
           testID="visual-page-loading-backdrop"
         >
           <View
             className="items-center rounded-3xl border border-border-default px-6 py-5"
-            style={[nativeWindFallbacks.borderDefault, styles.pageLoadingCard]}
+            style={[
+              nativeWindFallbacks.borderDefault,
+              themedStyles.pageLoadingCard,
+            ]}
             testID="visual-page-loading-card"
           >
-            <ActivityIndicator size="small" color={colorTokens.text.inverse} />
+            <ActivityIndicator size="small" color={colors.text.inverse} />
             <Text
               className="mt-4 text-center text-sm font-bold"
-              style={styles.pageLoadingTitle}
+              style={themedStyles.pageLoadingTitle}
             >
               Loading page image...
             </Text>
             <Text
               className="mt-1 text-center text-[11px] font-semibold uppercase"
-              style={styles.pageLoadingMeta}
+              style={themedStyles.pageLoadingMeta}
             >
               {pageLabel}
             </Text>
@@ -2068,7 +2084,7 @@ function VisualPageReaderScreen({
               <Pressable
                 accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
                 onPress={toggleControlsFromBlankArea}
-                style={styles.readerTapLayer}
+                style={themedStyles.readerTapLayer}
               />
               <Image
                 key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
@@ -2108,7 +2124,7 @@ function VisualPageReaderScreen({
         <Pressable
           accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
           onPress={toggleControlsFromBlankArea}
-          style={styles.readerTapLayer}
+          style={themedStyles.readerTapLayer}
         />
         <Image
           key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
@@ -2144,7 +2160,7 @@ function VisualPageReaderScreen({
   return (
     <View
       className="flex-1"
-      style={[surfaceStyles.page, styles.fullscreenRoot]}
+      style={[surfaces.page, themedStyles.fullscreenRoot]}
       testID="visual-page-reader-root"
     >
       {controlsVisible ? (
@@ -2160,7 +2176,7 @@ function VisualPageReaderScreen({
             style={nativeWindFallbacks.borderDefault}
             onPress={() => router.back()}
           >
-            <ChevronLeft size={16} color={ICON_MUTED} />
+            <ChevronLeft size={16} color={colors.text.secondary} />
             <Text className="text-text-secondary ml-1 text-xs font-bold uppercase">
               Back
             </Text>
@@ -2196,9 +2212,9 @@ function VisualPageReaderScreen({
         <View
           className="min-h-0 flex-1 overflow-hidden"
           style={[
-            styles.canvas,
-            styles.fullscreenCanvas,
-            isPagedImageLoading ? styles.pagedLoadingCanvas : null,
+            themedStyles.canvas,
+            themedStyles.fullscreenCanvas,
+            isPagedImageLoading ? themedStyles.pagedLoadingCanvas : null,
             { alignSelf: "center", width: canvasWidth },
           ]}
           onLayout={(event) => setCanvasHeight(event.nativeEvent.layout.height)}
@@ -2206,10 +2222,10 @@ function VisualPageReaderScreen({
         >
           {loading ? (
             <View className="flex-1 items-center justify-center p-6">
-              <ActivityIndicator size="small" color={ICON_PRIMARY} />
+              <ActivityIndicator size="small" color={colors.text.primary} />
               <View
                 className="mt-5 h-56 w-36 rounded-2xl"
-                style={styles.pagePlaceholder}
+                style={themedStyles.pagePlaceholder}
               />
               <Text className="text-text-muted mt-4 text-xs">
                 {config.loadingLabel}
@@ -2262,7 +2278,9 @@ function VisualPageReaderScreen({
             </View>
           ) : readerMode === "scroll" ? (
             <GestureDetector gesture={zoomGesture}>
-              <Animated.View style={[styles.zoomContainer, zoomAnimatedStyle]}>
+              <Animated.View
+                style={[themedStyles.zoomContainer, zoomAnimatedStyle]}
+              >
                 <GestureDetector gesture={scrollNativeGesture}>
                   <FlatList
                     ref={flatListRef}
@@ -2337,7 +2355,7 @@ function VisualPageReaderScreen({
                 style={pageSwipeStyle}
               >
                 <Animated.View
-                  style={[styles.pagedZoomContent, zoomAnimatedStyle]}
+                  style={[themedStyles.pagedZoomContent, zoomAnimatedStyle]}
                 >
                   {renderPagedContent()}
                 </Animated.View>
@@ -2364,14 +2382,14 @@ function VisualPageReaderScreen({
             <TouchableOpacity
               className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
               style={[
-                styles.readerBadgeSurface,
+                themedStyles.readerBadgeSurface,
                 nativeWindFallbacks.borderSubtle,
               ]}
               disabled={currentPage <= 0}
               onPress={() => goToPage(currentPage - 1)}
               testID="comic-reader-previous-page"
             >
-              <ChevronLeft size={20} color={ICON_PRIMARY} />
+              <ChevronLeft size={20} color={colors.text.primary} />
             </TouchableOpacity>
 
             <View className="items-center">
@@ -2380,7 +2398,7 @@ function VisualPageReaderScreen({
                   <View
                     className="mb-2 flex-row rounded-full border border-border-subtle p-1"
                     style={[
-                      styles.readerBadgeSurface,
+                      themedStyles.readerBadgeSurface,
                       nativeWindFallbacks.borderSubtle,
                     ]}
                   >
@@ -2400,19 +2418,22 @@ function VisualPageReaderScreen({
                       accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
                       className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
                       style={[
-                        styles.readerBadgeSurface,
+                        themedStyles.readerBadgeSurface,
                         nativeWindFallbacks.borderSubtle,
                         isCurrentOcrLoading || isCurrentOcrScanning
-                          ? styles.readerBadgeDisabled
+                          ? themedStyles.readerBadgeDisabled
                           : null,
                       ]}
                       disabled={isCurrentOcrLoading || isCurrentOcrScanning}
                       onPress={handleComicOcrControlPress}
                     >
                       {isCurrentOcrLoading || isCurrentOcrScanning ? (
-                        <ActivityIndicator size="small" color={ICON_MUTED} />
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.text.secondary}
+                        />
                       ) : (
-                        <ScanText size={14} color={ICON_MUTED} />
+                        <ScanText size={14} color={colors.text.secondary} />
                       )}
                       <Text className="text-text-secondary ml-1.5 text-[11px] font-bold uppercase">
                         {currentOcrControlLabel}
@@ -2439,14 +2460,14 @@ function VisualPageReaderScreen({
             <TouchableOpacity
               className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
               style={[
-                styles.readerBadgeSurface,
+                themedStyles.readerBadgeSurface,
                 nativeWindFallbacks.borderSubtle,
               ]}
               disabled={currentPage >= pageCount - 1}
               onPress={() => goToPage(currentPage + 1)}
               testID="comic-reader-next-page"
             >
-              <ChevronRight size={20} color={ICON_PRIMARY} />
+              <ChevronRight size={20} color={colors.text.primary} />
             </TouchableOpacity>
           </View>
         ) : null}

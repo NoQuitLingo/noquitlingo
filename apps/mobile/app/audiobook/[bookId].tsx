@@ -50,9 +50,6 @@ import {
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import {
   clampAudiobookSeekSeconds,
@@ -61,6 +58,7 @@ import {
 } from "../../src/features/audiobook/audiobookProgress";
 import { AudiobookPlaybackControls } from "../../src/features/audiobook/AudiobookPlaybackControls";
 import { findActiveSegmentIndexByTime } from "../../src/features/player/activeSegmentLookup";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 type SubtitleSegment = {
   text: string;
@@ -87,6 +85,7 @@ function resolveAudioUrl(
 }
 
 export default function AudiobookPlayerScreen() {
+  const { nativeWindFallbacks, surfaces, colors } = useMobileTheme();
   const { bookId, startAt } = useLocalSearchParams<{
     bookId: string;
     startAt?: string | string[];
@@ -895,7 +894,7 @@ export default function AudiobookPlayerScreen() {
         {renderSegmentText(segment.text, index)}
       </TouchableOpacity>
     ),
-    [activeSegmentIndex, renderSegmentText, seekTo],
+    [activeSegmentIndex, nativeWindFallbacks, renderSegmentText, seekTo],
   );
 
   if (!bookId) {
@@ -906,19 +905,16 @@ export default function AudiobookPlayerScreen() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator color={colorTokens.text.primary} size="large" />
+        <ActivityIndicator color={colors.text.primary} size="large" />
       </View>
     );
   }
 
   if (error || !data) {
     return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View className="flex-1 justify-center items-center px-6">
           <Text className="text-action-destructive-bg font-bold mb-2">
             Audiobook unavailable
@@ -958,10 +954,7 @@ export default function AudiobookPlayerScreen() {
   }
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
@@ -974,7 +967,7 @@ export default function AudiobookPlayerScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2"
         >
-          <ChevronLeft size={24} color={colorTokens.text.secondary} />
+          <ChevronLeft size={24} color={colors.text.secondary} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 flex-1"

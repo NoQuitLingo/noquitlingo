@@ -22,11 +22,16 @@ import {
   type VoiceLabAudioEngine,
   VOICE_LAB_AUDIO_ENGINES,
 } from "../../../services/voice/createVoiceLabAudioSession";
-import { colorTokens, rgbaToken } from "../../../styles";
+import { rgbaToken } from "../../../styles";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const DEFAULT_TEXT =
   "Welcome to interactive speech. This sentence arrives in small parts so playback can begin quickly and be stopped at any time.";
@@ -40,6 +45,8 @@ export default function MobileInteractiveTTSPanel({
   disabled = false,
   onConnectionStateChange,
 }: MobileInteractiveTTSPanelProps = {}) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [profiles, setProfiles] = useState<InteractiveTTSProfile[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
     null,
@@ -349,20 +356,20 @@ export default function MobileInteractiveTTSPanel({
   };
 
   return (
-    <View style={styles.card} testID="mobile-interactive-tts-panel">
-      <View style={styles.headingRow}>
-        <Radio size={18} color={colorTokens.status.info} />
-        <View style={styles.headingCopy}>
-          <Text style={styles.heading}>Interactive Speech</Text>
-          <Text style={styles.caption}>
+    <View style={themedStyles.card} testID="mobile-interactive-tts-panel">
+      <View style={themedStyles.headingRow}>
+        <Radio size={18} color={colors.status.info} />
+        <View style={themedStyles.headingCopy}>
+          <Text style={themedStyles.heading}>Interactive Speech</Text>
+          <Text style={themedStyles.caption}>
             Send text, hear it spoken, and stop playback at any time
           </Text>
         </View>
         <StateBadge state={connectionState} />
       </View>
 
-      <Text style={styles.label}>Audio mode</Text>
-      <View style={styles.engineRow}>
+      <Text style={themedStyles.label}>Audio mode</Text>
+      <View style={themedStyles.engineRow}>
         {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
           const selected = engine.id === audioEngine;
           return (
@@ -377,39 +384,39 @@ export default function MobileInteractiveTTSPanel({
               key={engine.id}
               onPress={() => setAudioEngine(engine.id)}
               style={[
-                styles.engineChoice,
-                selected && styles.engineChoiceSelected,
+                themedStyles.engineChoice,
+                selected && themedStyles.engineChoiceSelected,
               ]}
               testID={`interactive-tts-engine-${engine.id}`}
             >
               <Text
                 style={[
-                  styles.engineName,
-                  selected && styles.engineNameSelected,
+                  themedStyles.engineName,
+                  selected && themedStyles.engineNameSelected,
                 ]}
               >
                 {engine.label}
               </Text>
-              <Text style={styles.engineDetail}>{engine.detail}</Text>
+              <Text style={themedStyles.engineDetail}>{engine.detail}</Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={styles.label}>Voice</Text>
+      <Text style={themedStyles.label}>Voice</Text>
       {loadingProfiles ? (
         <View
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel="Loading voices"
         >
-          <ActivityIndicator color={colorTokens.status.info} />
+          <ActivityIndicator color={colors.status.info} />
         </View>
       ) : (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.profileRow}
+          contentContainerStyle={themedStyles.profileRow}
         >
           {profiles.map((profile) => {
             const selected = profile.id === selectedProfileId;
@@ -425,19 +432,19 @@ export default function MobileInteractiveTTSPanel({
                 key={profile.id}
                 onPress={() => setSelectedProfileId(profile.id)}
                 style={[
-                  styles.profileChip,
-                  selected && styles.profileChipSelected,
+                  themedStyles.profileChip,
+                  selected && themedStyles.profileChipSelected,
                 ]}
               >
                 <Text
                   style={[
-                    styles.profileName,
-                    selected && styles.profileNameSelected,
+                    themedStyles.profileName,
+                    selected && themedStyles.profileNameSelected,
                   ]}
                 >
                   {profile.display_name}
                 </Text>
-                <Text style={styles.profileVoice}>
+                <Text style={themedStyles.profileVoice}>
                   {profile.voice_display_name}
                 </Text>
               </Pressable>
@@ -446,17 +453,17 @@ export default function MobileInteractiveTTSPanel({
         </ScrollView>
       )}
 
-      <Text style={styles.label}>Text to speak</Text>
+      <Text style={themedStyles.label}>Text to speak</Text>
       <TextInput
         accessibilityLabel="Text to speak"
         editable={!utteranceActive}
         multiline
         onChangeText={setText}
-        style={styles.textInput}
+        style={themedStyles.textInput}
         value={text}
       />
 
-      <View style={styles.buttonRow}>
+      <View style={themedStyles.buttonRow}>
         {!connected ? (
           <ActionButton
             disabled={
@@ -466,12 +473,9 @@ export default function MobileInteractiveTTSPanel({
             }
             icon={
               connectionState === "connecting" ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.inverse}
-                />
+                <ActivityIndicator size="small" color={colors.text.inverse} />
               ) : (
-                <Radio size={16} color={colorTokens.text.inverse} />
+                <Radio size={16} color={colors.text.inverse} />
               )
             }
             label="Connect"
@@ -481,14 +485,14 @@ export default function MobileInteractiveTTSPanel({
           />
         ) : (
           <ActionButton
-            icon={<Unplug size={16} color={colorTokens.text.primary} />}
+            icon={<Unplug size={16} color={colors.text.primary} />}
             label="Disconnect"
             onPress={() => void disconnect()}
           />
         )}
         <ActionButton
           disabled={disabled || !connected || utteranceActive || !text.trim()}
-          icon={<Play size={16} color={colorTokens.text.inverse} />}
+          icon={<Play size={16} color={colors.text.inverse} />}
           label="Speak text"
           onPress={() => void streamText()}
           primary
@@ -496,7 +500,7 @@ export default function MobileInteractiveTTSPanel({
         />
         <ActionButton
           disabled={disabled || !utteranceActive}
-          icon={<Pause size={16} color={colorTokens.status.error} />}
+          icon={<Pause size={16} color={colors.status.error} />}
           label="Stop speech"
           onPress={interrupt}
           destructive
@@ -504,11 +508,11 @@ export default function MobileInteractiveTTSPanel({
         />
       </View>
 
-      <View style={styles.statusRow}>
-        <Text accessibilityLiveRegion="polite" style={styles.status}>
+      <View style={themedStyles.statusRow}>
+        <Text accessibilityLiveRegion="polite" style={themedStyles.status}>
           {status}
         </Text>
-        <Text style={styles.metric}>
+        <Text style={themedStyles.metric}>
           {playing
             ? "Playing speech"
             : audioBytes > 0
@@ -517,11 +521,11 @@ export default function MobileInteractiveTTSPanel({
         </Text>
       </View>
       {error ? (
-        <View style={styles.errorContainer}>
+        <View style={themedStyles.errorContainer}>
           <Text
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
-            style={styles.error}
+            style={themedStyles.error}
           >
             {error}
           </Text>
@@ -529,9 +533,9 @@ export default function MobileInteractiveTTSPanel({
             <Pressable
               accessibilityRole="button"
               onPress={() => setProfileLoadAttempt((attempt) => attempt + 1)}
-              style={styles.retry}
+              style={themedStyles.retry}
             >
-              <Text style={styles.retryText}>Try Again</Text>
+              <Text style={themedStyles.retryText}>Try Again</Text>
             </Pressable>
           ) : null}
         </View>
@@ -541,6 +545,7 @@ export default function MobileInteractiveTTSPanel({
 }
 
 function StateBadge({ state }: { state: InteractiveTTSConnectionState }) {
+  const themedStyles = useThemedStyles(styles);
   const label =
     state === "ready"
       ? "Connected"
@@ -550,8 +555,10 @@ function StateBadge({ state }: { state: InteractiveTTSConnectionState }) {
           ? "Closing"
           : "Not connected";
   return (
-    <View style={[styles.badge, state === "ready" && styles.badgeReady]}>
-      <Text style={styles.badgeText}>{label}</Text>
+    <View
+      style={[themedStyles.badge, state === "ready" && themedStyles.badgeReady]}
+    >
+      <Text style={themedStyles.badgeText}>{label}</Text>
     </View>
   );
 }
@@ -573,6 +580,7 @@ function ActionButton({
   primary?: boolean;
   testID?: string;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -580,19 +588,19 @@ function ActionButton({
       disabled={disabled}
       onPress={onPress}
       style={[
-        styles.button,
-        primary && styles.buttonPrimary,
-        destructive && styles.buttonDestructive,
-        disabled && styles.buttonDisabled,
+        themedStyles.button,
+        primary && themedStyles.buttonPrimary,
+        destructive && themedStyles.buttonDestructive,
+        disabled && themedStyles.buttonDisabled,
       ]}
       testID={testID}
     >
       {icon}
       <Text
         style={[
-          styles.buttonText,
-          primary && styles.buttonTextPrimary,
-          destructive && styles.buttonTextDestructive,
+          themedStyles.buttonText,
+          primary && themedStyles.buttonTextPrimary,
+          destructive && themedStyles.buttonTextDestructive,
         ]}
       >
         {label}
@@ -625,10 +633,10 @@ async function closeAudioSession(
   }
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   card: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     marginBottom: 16,
@@ -636,10 +644,10 @@ const styles = StyleSheet.create({
   },
   headingRow: { alignItems: "center", flexDirection: "row", marginBottom: 16 },
   headingCopy: { flex: 1, marginLeft: 10 },
-  heading: { color: colorTokens.text.primary, fontSize: 16, fontWeight: "700" },
-  caption: { color: colorTokens.text.muted, fontSize: 11, marginTop: 2 },
+  heading: { color: colors.text.primary, fontSize: 16, fontWeight: "700" },
+  caption: { color: colors.text.muted, fontSize: 11, marginTop: 2 },
   label: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -649,8 +657,8 @@ const styles = StyleSheet.create({
   },
   engineRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   engineChoice: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     flex: 1,
@@ -658,20 +666,20 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   engineChoiceSelected: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.12),
+    borderColor: colors.status.info,
   },
   engineName: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-  engineNameSelected: { color: colorTokens.status.info },
-  engineDetail: { color: colorTokens.text.muted, fontSize: 9, marginTop: 3 },
+  engineNameSelected: { color: colors.status.info },
+  engineDetail: { color: colors.text.muted, fontSize: 9, marginTop: 3 },
   profileRow: { gap: 8, paddingBottom: 12 },
   profileChip: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     minWidth: 130,
@@ -679,22 +687,22 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   profileChipSelected: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.12),
+    borderColor: colors.status.info,
   },
   profileName: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-  profileNameSelected: { color: colorTokens.status.info },
-  profileVoice: { color: colorTokens.text.muted, fontSize: 10, marginTop: 2 },
+  profileNameSelected: { color: colors.status.info },
+  profileVoice: { color: colors.text.muted, fontSize: 10, marginTop: 2 },
   textInput: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 13,
     minHeight: 90,
     padding: 12,
@@ -703,8 +711,8 @@ const styles = StyleSheet.create({
   buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
   button: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 9,
     borderWidth: 1,
     flexDirection: "row",
@@ -713,21 +721,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   buttonPrimary: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
   },
   buttonDestructive: {
-    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.08),
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.08),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.45),
   },
   buttonDisabled: { opacity: 0.42 },
   buttonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     fontWeight: "700",
   },
-  buttonTextPrimary: { color: colorTokens.text.inverse },
-  buttonTextDestructive: { color: colorTokens.status.error },
+  buttonTextPrimary: { color: colors.text.inverse },
+  buttonTextDestructive: { color: colors.status.error },
   statusRow: {
     alignItems: "flex-start",
     flexDirection: "row",
@@ -736,42 +744,42 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   status: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     flex: 1,
     fontSize: 11,
     lineHeight: 16,
   },
-  metric: { color: colorTokens.text.muted, fontSize: 10 },
+  metric: { color: colors.text.muted, fontSize: 10 },
   errorContainer: { alignItems: "flex-start", marginTop: 7 },
-  error: { color: colorTokens.status.error, fontSize: 11 },
+  error: { color: colors.status.error, fontSize: 11 },
   retry: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     borderRadius: 8,
     marginTop: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   retryText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 11,
     fontWeight: "700",
   },
   badge: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   badgeReady: {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.12),
-    borderColor: rgbaToken(colorTokens.status.successRgb, 0.5),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.12),
+    borderColor: rgbaToken(colors.status.successRgb, 0.5),
   },
   badgeText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
-});
+}));

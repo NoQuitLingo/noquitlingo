@@ -9,22 +9,24 @@ import {
   StyleSheet,
 } from "react-native";
 import { X } from "lucide-react-native";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   scrim: {
-    backgroundColor: colorTokens.overlay.scrim,
+    backgroundColor: colors.overlay.scrim,
   },
   closeButton: {
-    backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.2),
+    backgroundColor: rgbaToken(colors.overlay.whiteRgb, 0.2),
   },
   captionShell: {
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.7),
   },
   captionText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
   },
-});
+}));
 
 interface Props {
   visible: boolean;
@@ -41,6 +43,8 @@ export default function ImageLightbox({
   caption,
   onClose,
 }: Props) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   if (!imageUrl) return null;
 
   return (
@@ -53,16 +57,16 @@ export default function ImageLightbox({
       <View
         accessibilityViewIsModal
         className="flex-1 justify-center items-center"
-        style={styles.scrim}
+        style={themedStyles.scrim}
       >
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Close image preview"
           onPress={onClose}
           className="absolute top-12 right-6 z-50 p-2 rounded-full"
-          style={styles.closeButton}
+          style={themedStyles.closeButton}
         >
-          <X size={24} color={colorTokens.text.inverse} />
+          <X size={24} color={colors.text.inverse} />
         </TouchableOpacity>
 
         <Image
@@ -77,11 +81,11 @@ export default function ImageLightbox({
         {caption ? (
           <View
             className="absolute bottom-10 left-6 right-6 rounded-xl p-3"
-            style={styles.captionShell}
+            style={themedStyles.captionShell}
           >
             <Text
               className="text-center text-sm leading-5"
-              style={styles.captionText}
+              style={themedStyles.captionText}
             >
               {caption}
             </Text>

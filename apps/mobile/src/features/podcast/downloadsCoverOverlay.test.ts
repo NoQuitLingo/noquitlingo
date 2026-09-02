@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DOWNLOAD_COVER_OVERLAY_COLOR } from "./downloadsCoverOverlay";
+import { downloadCoverOverlayColorsByTheme } from "./downloadsCoverOverlay";
 
-describe("DOWNLOAD_COVER_OVERLAY_COLOR", () => {
-  it("keeps downloaded episode cover art visibly bright", () => {
-    expect(DOWNLOAD_COVER_OVERLAY_COLOR).toBe("rgba(28, 28, 30, 0.12)");
+describe("downloadCoverOverlayColorsByTheme", () => {
+  it("uses the active theme accent for the subtle cover overlay", () => {
+    expect(downloadCoverOverlayColorsByTheme.light).toBe(
+      "rgba(28, 28, 30, 0.12)",
+    );
+    expect(downloadCoverOverlayColorsByTheme.dark).toBe(
+      "rgba(249, 250, 251, 0.12)",
+    );
   });
 });

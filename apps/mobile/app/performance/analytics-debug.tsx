@@ -18,13 +18,12 @@ import {
   subscribeAnalyticsTrackerDebug,
   trackSampleAnalyticsEvent,
 } from "../../src/utils/analyticsTracker";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
 
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 const PAGE_SIZE = 40;
 
 export default function AnalyticsDebugScreen() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const router = useRouter();
   const [serverEvents, setServerEvents] = useState<AnalyticsEventRecord[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
@@ -63,13 +62,13 @@ export default function AnalyticsDebugScreen() {
   }, [page]);
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color={colorTokens.text.secondary} size={24} />
+          <ChevronLeft color={colors.text.secondary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">
           Analytics Debug
@@ -86,7 +85,7 @@ export default function AnalyticsDebugScreen() {
             className="px-3 py-2 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg/10 flex-row items-center"
             style={nativeWindFallbacks.primarySoft}
           >
-            <Send size={14} color={colorTokens.text.primary} />
+            <Send size={14} color={colors.text.primary} />
             <Text className="text-action-primary-bg text-[11px] font-bold uppercase ml-1">
               Sample
             </Text>
@@ -100,7 +99,7 @@ export default function AnalyticsDebugScreen() {
             className="px-3 py-2 rounded-lg border border-border-default bg-surface-card flex-row items-center"
             style={nativeWindFallbacks.borderDefault}
           >
-            <RefreshCw size={14} color={colorTokens.action.secondaryBg} />
+            <RefreshCw size={14} color={colors.action.secondaryBg} />
             <Text className="text-text-secondary text-[11px] font-bold uppercase ml-1">
               Flush
             </Text>
@@ -113,7 +112,7 @@ export default function AnalyticsDebugScreen() {
             className="px-3 py-2 rounded-lg border border-border-default bg-surface-card flex-row items-center"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Trash2 size={14} color={colorTokens.action.secondaryBg} />
+            <Trash2 size={14} color={colors.action.secondaryBg} />
             <Text className="text-text-secondary text-[11px] font-bold uppercase ml-1">
               Clear
             </Text>
@@ -211,7 +210,7 @@ export default function AnalyticsDebugScreen() {
               value={moduleFilter}
               onChangeText={setModuleFilter}
               placeholder="Module"
-              placeholderTextColor={colorTokens.text.muted}
+              placeholderTextColor={colors.text.muted}
             />
             <TextInput
               className="flex-1 h-10 px-3 rounded-lg border border-border-default bg-surface-canvas text-text-primary"
@@ -219,7 +218,7 @@ export default function AnalyticsDebugScreen() {
               value={eventNameFilter}
               onChangeText={setEventNameFilter}
               placeholder="Event name"
-              placeholderTextColor={colorTokens.text.muted}
+              placeholderTextColor={colors.text.muted}
             />
           </View>
 
@@ -242,7 +241,10 @@ export default function AnalyticsDebugScreen() {
                 disabled={page === 0}
                 onPress={() => setPage((prev) => Math.max(0, prev - 1))}
                 className="px-2 py-1 rounded border border-border-default bg-surface-raised"
-                style={[nativeWindFallbacks.borderDefault, { opacity: page === 0 ? 0.4 : 1 }]}
+                style={[
+                  nativeWindFallbacks.borderDefault,
+                  { opacity: page === 0 ? 0.4 : 1 },
+                ]}
               >
                 <Text className="text-text-secondary text-[10px] uppercase font-bold">
                   Prev
@@ -266,7 +268,7 @@ export default function AnalyticsDebugScreen() {
 
           {eventsLoading ? (
             <View className="py-8 items-center">
-              <ActivityIndicator size="small" color={colorTokens.text.primary} />
+              <ActivityIndicator size="small" color={colors.text.primary} />
             </View>
           ) : serverEvents.length === 0 ? (
             <Text className="text-text-muted text-xs">

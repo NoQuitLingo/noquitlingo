@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import type { CollectionId, SourceCard } from "./navTypes";
 import {
   AudiobookSourcesLoadingSkeleton,
   ReadingSourcesLoadingSkeleton,
   VisualReadingSourcesLoadingSkeleton,
 } from "./components/NavHomeSkeleton";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 export type MobileSourceCardRendererProps = {
   imageAuthToken?: string | null;
@@ -27,6 +27,7 @@ export type MobileCollectionRenderer = {
 };
 
 function PodcastSourcesTransitionSkeleton() {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       accessibilityRole="progressbar"

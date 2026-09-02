@@ -11,29 +11,32 @@ import { type PodcastDiscoveryEntry, type PodcastFeed } from "@lumoralingo/api";
 import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
-import { colorTokens, shadowTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
-  coverOverlayActionIconColor,
   coverOverlayActionIconSize,
-  coverOverlayActionStyles,
+  coverOverlayActionStylesByTheme,
 } from "../sources/coverOverlayActionStyles";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastArtworkImageUrls } from "./podcastHomeHelpers";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 export type PodcastCardItem = PodcastFeed | PodcastDiscoveryEntry;
 
 export const CARD_IMAGE_PLACEHOLDER = "";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ shadows, themeId }) => ({
   shadowSoft: {
-    ...shadowTokens.soft,
+    ...shadows.soft,
   },
   libraryCoverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStylesByTheme[themeId].actionButton,
   },
   libraryCoverActionMenu: {
-    ...coverOverlayActionStyles.actionMenu,
+    ...coverOverlayActionStylesByTheme[themeId].actionMenu,
     alignItems: "center",
     borderRadius: 999,
     borderWidth: 0,
@@ -42,15 +45,15 @@ const styles = StyleSheet.create({
     width: 34,
   },
   discoveryCoverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStylesByTheme[themeId].actionButton,
   },
   discoveryCoverActionCompleted: {
-    ...coverOverlayActionStyles.actionButtonCompleted,
+    ...coverOverlayActionStylesByTheme[themeId].actionButtonCompleted,
   },
   disabledAction: {
     opacity: 0.6,
   },
-});
+}));
 
 const getItemImageUrls = (item: PodcastCardItem) =>
   resolvePodcastArtworkImageUrls(item, resolveAssetUrl);
@@ -80,6 +83,8 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   isSubscriptionDisabled = false,
   width,
 }: PodcastDiscoveryCardProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const imageUrls = getItemImageUrls(item);
   const itemIsSubscribed =
     "is_subscribed" in item && typeof item.is_subscribed === "boolean"
@@ -102,7 +107,7 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
     <TouchableOpacity
       onPress={handlePress}
       className="mb-3 overflow-hidden rounded-2xl bg-surface-card"
-      style={[{ width }, styles.shadowSoft]}
+      style={[{ width }, themedStyles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
         <PodcastArtworkImage uris={imageUrls} className="h-full w-full" />
@@ -123,26 +128,23 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
             }}
             className="absolute right-2 top-2"
             style={[
-              styles.discoveryCoverActionButton,
-              isSubscribed && styles.discoveryCoverActionCompleted,
+              themedStyles.discoveryCoverActionButton,
+              isSubscribed && themedStyles.discoveryCoverActionCompleted,
               (isSubscriptionDisabled || isSubscriptionPending) &&
-                styles.disabledAction,
+                themedStyles.disabledAction,
             ]}
           >
             {isSubscriptionPending ? (
-              <ActivityIndicator
-                size="small"
-                color={coverOverlayActionIconColor}
-              />
+              <ActivityIndicator size="small" color={colors.text.inverse} />
             ) : isSubscribed ? (
               <Check
                 size={coverOverlayActionIconSize}
-                color={colorTokens.status.success}
+                color={colors.status.success}
               />
             ) : (
               <Plus
                 size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
+                color={colors.text.inverse}
               />
             )}
           </Pressable>
@@ -177,12 +179,14 @@ export function LibraryFeedCard({
   onUnsubscribePress?: () => void;
   width: number;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const imageUrls = getItemImageUrls(item);
   return (
     <View
       className="mb-3 overflow-hidden rounded-2xl bg-surface-card"
-      style={[{ width }, styles.shadowSoft]}
+      style={[{ width }, themedStyles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
         <TouchableOpacity
@@ -196,19 +200,19 @@ export function LibraryFeedCard({
         {onUnsubscribePress && isOptionsOpen ? (
           <View
             className="absolute right-2 top-2"
-            style={styles.libraryCoverActionMenu}
+            style={themedStyles.libraryCoverActionMenu}
             testID={`podcast-library-cover-action-menu-${item.id}`}
           >
             <TouchableOpacity
               accessibilityLabel={`Close podcast options for ${item.title}`}
               activeOpacity={0.85}
               onPress={() => setIsOptionsOpen(false)}
-              style={styles.libraryCoverActionButton}
+              style={themedStyles.libraryCoverActionButton}
               testID={`podcast-library-cover-action-close-${item.id}`}
             >
               <MoreHorizontal
                 size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
+                color={colors.text.inverse}
               />
             </TouchableOpacity>
             <TouchableOpacity
@@ -218,12 +222,12 @@ export function LibraryFeedCard({
                 setIsOptionsOpen(false);
                 onUnsubscribePress();
               }}
-              style={styles.libraryCoverActionButton}
+              style={themedStyles.libraryCoverActionButton}
               testID={`podcast-library-cover-action-unsubscribe-${item.id}`}
             >
               <Trash2
                 size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
+                color={colors.text.inverse}
               />
             </TouchableOpacity>
           </View>
@@ -233,12 +237,12 @@ export function LibraryFeedCard({
             activeOpacity={0.85}
             className="absolute right-2 top-2"
             onPress={() => setIsOptionsOpen(true)}
-            style={styles.libraryCoverActionButton}
+            style={themedStyles.libraryCoverActionButton}
             testID={`podcast-library-cover-action-trigger-${item.id}`}
           >
             <MoreHorizontal
               size={coverOverlayActionIconSize}
-              color={coverOverlayActionIconColor}
+              color={colors.text.inverse}
             />
           </TouchableOpacity>
         ) : null}

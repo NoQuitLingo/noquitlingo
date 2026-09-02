@@ -14,31 +14,35 @@ import {
   type VisualReadingCardState,
 } from "@lumoralingo/shared";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import { buildComicImageSource } from "./comicAssetUrl";
-import type { ComicCatalogItemWithProgress, ContentOcrJobResponse } from "./comicApi";
+import type {
+  ComicCatalogItemWithProgress,
+  ContentOcrJobResponse,
+} from "./comicApi";
 import { getOcrJobLabel, isActiveOcrJob } from "./comicOcrJobState";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
-const ICON_COLOR = colorTokens.text.secondary;
-
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   coverFallback: {
-    backgroundColor: rgbaToken(colorTokens.action.secondaryBgRgb, 0.16),
+    backgroundColor: rgbaToken(colors.action.secondaryBgRgb, 0.16),
   },
   problemBadge: {
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.1),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.35),
   },
   progressTrack: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   progressFill: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
-});
+}));
 
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
@@ -47,7 +51,9 @@ const getComicTitle = (item: ComicCatalogItemWithProgress) =>
   String(item.title || item.filename || "Untitled comic").trim();
 
 const getComicFormatLabel = (item: ComicCatalogItemWithProgress) =>
-  String(item.format || "zip").trim().toUpperCase();
+  String(item.format || "zip")
+    .trim()
+    .toUpperCase();
 
 const stateLabel: Record<VisualReadingCardState, string> = {
   continue: "Continue",
@@ -57,16 +63,27 @@ const stateLabel: Record<VisualReadingCardState, string> = {
 };
 
 const getActionLabel = (state: VisualReadingCardState) =>
-  state === "completed" ? "Reread" : state === "continue" ? "Resume" : "Start reader";
+  state === "completed"
+    ? "Reread"
+    : state === "continue"
+      ? "Resume"
+      : "Start reader";
 
 const getProblemCopy = (item: ComicCatalogItemWithProgress) => {
-  const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+  const metadata =
+    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
   const parts = [
     getVisualReadingProblemText(item),
-    typeof metadata.problem_detail === "string" ? metadata.problem_detail : null,
-    typeof metadata.recommended_action === "string" ? metadata.recommended_action : null,
+    typeof metadata.problem_detail === "string"
+      ? metadata.problem_detail
+      : null,
+    typeof metadata.recommended_action === "string"
+      ? metadata.recommended_action
+      : null,
   ];
-  return [...new Set(parts.filter((part): part is string => Boolean(part?.trim())))].join(" · ");
+  return [
+    ...new Set(parts.filter((part): part is string => Boolean(part?.trim()))),
+  ].join(" · ");
 };
 
 export function ComicLibraryCard({
@@ -84,6 +101,8 @@ export function ComicLibraryCard({
   onOpen: (item: ComicCatalogItemWithProgress) => void;
   onStartOcrJob: (item: ComicCatalogItemWithProgress) => void;
 }) {
+  const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const title = getComicTitle(item);
   const itemId = getComicItemId(item);
   const pageCount = Number(item.page_count || 0);
@@ -94,28 +113,41 @@ export function ComicLibraryCard({
   const imageSource = buildComicImageSource(coverUrl, imageAuthToken);
   const canOpen = Boolean(itemId) && state !== "unreadable";
   const isOcrBusy = Boolean(isStartingOcrJob) || isActiveOcrJob(ocrJob);
-  const ocrProgressPercent = Math.max(0, Math.min(100, Math.round(ocrJob?.progress_percent || 0)));
+  const ocrProgressPercent = Math.max(
+    0,
+    Math.min(100, Math.round(ocrJob?.progress_percent || 0)),
+  );
 
   return (
     <TouchableOpacity
       activeOpacity={canOpen ? 0.82 : 1}
       className="mb-3 rounded-3xl border bg-surface-card p-3"
-      style={[surfaceStyles.card, nativeWindFallbacks.borderDefault]}
+      style={[surfaces.card, nativeWindFallbacks.borderDefault]}
       onPress={() => {
         if (canOpen) onOpen(item);
       }}
     >
       <View className="flex-row gap-3">
-        <View className="h-32 w-24 overflow-hidden rounded-2xl" style={styles.coverFallback}>
+        <View
+          className="h-32 w-24 overflow-hidden rounded-2xl"
+          style={themedStyles.coverFallback}
+        >
           {imageSource ? (
-            <Image source={imageSource} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <Image
+              source={imageSource}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+            />
           ) : null}
         </View>
 
         <View className="min-w-0 flex-1 py-1">
           <View className="flex-row items-start justify-between gap-2">
             <View className="min-w-0 flex-1">
-              <Text className="text-text-primary text-base font-bold" numberOfLines={2}>
+              <Text
+                className="text-text-primary text-base font-bold"
+                numberOfLines={2}
+              >
                 {title}
               </Text>
               <Text className="text-text-muted mt-1 text-xs" numberOfLines={1}>
@@ -128,7 +160,11 @@ export function ComicLibraryCard({
             </View>
             <View
               className="rounded-full border px-2 py-1"
-              style={problemText ? styles.problemBadge : nativeWindFallbacks.borderDefault}
+              style={
+                problemText
+                  ? themedStyles.problemBadge
+                  : nativeWindFallbacks.borderDefault
+              }
             >
               <Text className="text-text-secondary text-[10px] font-bold uppercase">
                 {stateLabel[state]}
@@ -136,8 +172,13 @@ export function ComicLibraryCard({
             </View>
           </View>
 
-          <Text className="text-text-muted mt-3 text-xs leading-5" numberOfLines={2}>
-            {problemText || progress?.label || `${getComicFormatLabel(item)} comic`}
+          <Text
+            className="text-text-muted mt-3 text-xs leading-5"
+            numberOfLines={2}
+          >
+            {problemText ||
+              progress?.label ||
+              `${getComicFormatLabel(item)} comic`}
           </Text>
 
           {progress && state === "continue" ? (
@@ -150,10 +191,16 @@ export function ComicLibraryCard({
                   {progress.percent}%
                 </Text>
               </View>
-              <View className="mt-1 h-1.5 overflow-hidden rounded-full" style={styles.progressTrack}>
+              <View
+                className="mt-1 h-1.5 overflow-hidden rounded-full"
+                style={themedStyles.progressTrack}
+              >
                 <View
                   className="h-full rounded-full"
-                  style={[styles.progressFill, { width: `${Math.max(progress.percent, 4)}%` }]}
+                  style={[
+                    themedStyles.progressFill,
+                    { width: `${Math.max(progress.percent, 4)}%` },
+                  ]}
                 />
               </View>
             </View>
@@ -175,9 +222,12 @@ export function ComicLibraryCard({
                 }}
               >
                 {isOcrBusy ? (
-                  <ActivityIndicator size="small" color={ICON_COLOR} />
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.text.secondary}
+                  />
                 ) : (
-                  <ScanText size={13} color={ICON_COLOR} />
+                  <ScanText size={13} color={colors.text.secondary} />
                 )}
                 <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
                   {getOcrJobLabel(ocrJob)}
@@ -185,17 +235,23 @@ export function ComicLibraryCard({
               </TouchableOpacity>
               {ocrJob ? (
                 <View className="mt-2">
-                  <View className="h-1.5 overflow-hidden rounded-full" style={styles.progressTrack}>
+                  <View
+                    className="h-1.5 overflow-hidden rounded-full"
+                    style={themedStyles.progressTrack}
+                  >
                     <View
                       className="h-full rounded-full"
                       style={[
-                        styles.progressFill,
-                        { width: `${Math.max(ocrProgressPercent, isOcrBusy ? 4 : 0)}%` },
+                        themedStyles.progressFill,
+                        {
+                          width: `${Math.max(ocrProgressPercent, isOcrBusy ? 4 : 0)}%`,
+                        },
                       ]}
                     />
                   </View>
                   <Text className="text-text-muted mt-1 text-[10px]">
-                    {ocrJob.ready_targets} ready · {ocrJob.no_text_targets} no text · {ocrJob.failed_targets} failed
+                    {ocrJob.ready_targets} ready · {ocrJob.no_text_targets} no
+                    text · {ocrJob.failed_targets} failed
                   </Text>
                 </View>
               ) : null}

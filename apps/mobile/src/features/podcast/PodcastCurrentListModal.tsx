@@ -5,7 +5,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  type ViewStyle,
 } from "react-native";
 import Reanimated, {
   Easing as ReanimatedEasing,
@@ -23,30 +22,36 @@ import {
   type PodcastPlaybackContext,
 } from "@lumoralingo/api";
 
-import { STYLE_BORDER_DEFAULT } from "../../components/podcast/podcastStyles";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
-const STYLE_PLAYING_INDICATOR: ViewStyle = {
-  alignItems: "center",
-  backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
-  borderRadius: 9,
-  flexDirection: "row",
-  gap: 2,
-  height: 18,
-  justifyContent: "center",
-  width: 18,
-};
-
-const STYLE_PLAYING_BAR: ViewStyle = {
-  backgroundColor: colorTokens.action.primaryBg,
-  borderRadius: 2,
-  height: 10,
-  transformOrigin: "bottom",
-  width: 2,
-};
+const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
+  indicator: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
+    borderRadius: 9,
+    flexDirection: "row",
+    gap: 2,
+    height: 18,
+    justifyContent: "center",
+    width: 18,
+  },
+  bar: {
+    backgroundColor: colors.action.primaryBg,
+    borderRadius: 2,
+    height: 10,
+    transformOrigin: "bottom",
+    width: 2,
+  },
+}));
 
 const PLAYING_BAR_ANIMATION_CONFIGS = [
   {
@@ -72,6 +77,7 @@ const PLAYING_BAR_ANIMATION_CONFIGS = [
 type PlayingBarAnimationConfig = (typeof PLAYING_BAR_ANIMATION_CONFIGS)[number];
 
 function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
+  const themedStyles = useThemedStyles(playingIndicatorStyles);
   const { duration, maxScale, minScale, phase } = config;
   const progress = useSharedValue(0);
 
@@ -102,12 +108,13 @@ function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
     };
   }, [maxScale, minScale, phase]);
 
-  return <Reanimated.View style={[STYLE_PLAYING_BAR, animatedStyle]} />;
+  return <Reanimated.View style={[themedStyles.bar, animatedStyle]} />;
 }
 
 function CurrentPlayingBarsIcon() {
+  const themedStyles = useThemedStyles(playingIndicatorStyles);
   return (
-    <View style={STYLE_PLAYING_INDICATOR}>
+    <View style={themedStyles.indicator}>
       {PLAYING_BAR_ANIMATION_CONFIGS.map((config, index) => (
         <CurrentPlayingBar key={index} config={config} />
       ))}
@@ -201,6 +208,8 @@ export function PodcastCurrentListModal({
   onClose,
   onSelectItem,
 }: PodcastCurrentListModalProps) {
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const { colors } = useMobileTheme();
   const [currentList, setCurrentList] =
     useState<PodcastCurrentListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -302,7 +311,7 @@ export function PodcastCurrentListModal({
             onPress={onClose}
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
           >
-            <X size={18} color={colorTokens.text.muted} />
+            <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
 
@@ -314,7 +323,7 @@ export function PodcastCurrentListModal({
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
             style={STYLE_BORDER_DEFAULT}
           >
-            <ActivityIndicator size="small" color={colorTokens.text.primary} />
+            <ActivityIndicator size="small" color={colors.text.primary} />
             <Text className="mt-3 text-text-muted text-sm">
               Loading current list…
             </Text>
@@ -361,7 +370,7 @@ export function PodcastCurrentListModal({
                     {isCurrent ? (
                       <CurrentPlayingBarsIcon />
                     ) : (
-                      <ListMusic size={17} color={colorTokens.text.muted} />
+                      <ListMusic size={17} color={colors.text.muted} />
                     )}
                     <View className="ml-3 flex-1">
                       <Text
@@ -387,7 +396,7 @@ export function PodcastCurrentListModal({
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
             style={STYLE_BORDER_DEFAULT}
           >
-            <ListMusic size={34} color={colorTokens.text.muted} />
+            <ListMusic size={34} color={colors.text.muted} />
             <Text className="mt-3 text-text-primary text-sm font-bold">
               No upcoming episodes
             </Text>

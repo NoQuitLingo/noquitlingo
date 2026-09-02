@@ -59,11 +59,7 @@ import {
   shouldRefreshEpisodeMetadata,
   withFeedImageFallback,
 } from "../../src/features/podcast/episodeMetadata";
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_SPEED_OPTION,
-  STYLE_TINT_PRIMARY,
-} from "../../src/components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import {
   getPodcastPlayerCollapseFallback,
   mobileRoutes,
@@ -113,8 +109,7 @@ import {
   getMobileLiveCaptionAvailability,
 } from "../../src/features/podcast/mobileLiveCaptionController";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+import { rgbaToken } from "../../src/styles/tokens";
 import {
   addEpisodeToPlaylist,
   createPlaylistWithEpisode,
@@ -126,9 +121,12 @@ import {
   clearMobilePodcastLiveCaptionMetadata,
   setMobilePodcastActivityMetadata,
 } from "../../src/currentActivity/mobilePodcastActivityMetadata";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../src/theme/mobileThemeContext";
+import { createThemedStyles } from "../../src/theme/mobileTheme";
 
-const ICON_MUTED = colorTokens.text.muted;
-const ICON_PRIMARY = colorTokens.text.primary;
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 2;
 const SPEED_STEP = 0.1;
@@ -168,6 +166,7 @@ const formatCaptionLookaheadLabel = (seconds: number) => {
 };
 
 function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { width: viewportWidth, height: viewportHeight } =
     useWindowDimensions();
   const artworkSize = getPodcastPlayerArtworkSize({
@@ -217,7 +216,9 @@ function LiveCaptionGlyph({
   active: boolean;
   color?: string;
 }) {
-  const color = colorOverride || (active ? ICON_PRIMARY : ICON_MUTED);
+  const { colors } = useMobileTheme();
+  const color =
+    colorOverride || (active ? colors.text.primary : colors.text.muted);
 
   return (
     <View
@@ -259,40 +260,45 @@ function LiveCaptionStage({
   episodeTitle: string;
   liveCaptions: MobileLiveCaptionState;
 }) {
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const themedStyles = useThemedStyles(styles);
   const { contextSegments, currentCaption } =
     getMobileLiveCaptionDisplay(liveCaptions);
 
   return (
     <View
       className="mb-4 w-full flex-1 min-h-[320px] rounded-3xl border px-5 pt-2 pb-4"
-      style={[STYLE_BORDER_DEFAULT, styles.liveCaptionStage]}
+      style={[STYLE_BORDER_DEFAULT, themedStyles.liveCaptionStage]}
     >
       <Text
         className="mb-4 text-center text-[10px] font-bold uppercase tracking-widest"
-        style={styles.liveCaptionStatusText}
+        style={themedStyles.liveCaptionStatusText}
       >
         Live captions · {liveCaptions.status}
       </Text>
-      <View className="flex-1 justify-end" style={styles.liveCaptionViewport}>
+      <View
+        className="flex-1 justify-end"
+        style={themedStyles.liveCaptionViewport}
+      >
         {contextSegments.map((segment, index) => (
           <Text
             key={`${segment}-${index}`}
             className="mb-2 text-center text-sm leading-5"
-            style={styles.liveCaptionContextText}
+            style={themedStyles.liveCaptionContextText}
           >
             {segment}
           </Text>
         ))}
         <Text
           className="text-center text-[22px] font-bold leading-8"
-          style={styles.liveCaptionCurrentText}
+          style={themedStyles.liveCaptionCurrentText}
         >
           {currentCaption}
         </Text>
       </View>
       <Text
         className="mt-5 text-center text-xs"
-        style={styles.liveCaptionEpisodeText}
+        style={themedStyles.liveCaptionEpisodeText}
         numberOfLines={1}
       >
         {episodeTitle}
@@ -302,6 +308,9 @@ function LiveCaptionStage({
 }
 
 export default function PodcastPlayerScreen() {
+  const { STYLE_PLAYER_SPEED_OPTION, STYLE_TINT_PRIMARY } = usePodcastStyles();
+  const { colors, surfaces } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const { episodeId, resume, returnTo, sourceType, sourceId, sourceName } =
     useLocalSearchParams<{
       episodeId: string;
@@ -1212,7 +1221,7 @@ export default function PodcastPlayerScreen() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-4"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <Text className="text-action-destructive-bg text-center mb-4">
           Invalid episode ID
@@ -1231,9 +1240,9 @@ export default function PodcastPlayerScreen() {
     return (
       <View
         className="flex-1 bg-surface-canvas justify-center items-center"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator color={ICON_PRIMARY} size="large" />
+        <ActivityIndicator color={colors.text.primary} size="large" />
       </View>
     );
   }
@@ -1252,14 +1261,11 @@ export default function PodcastPlayerScreen() {
   });
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       {/* Header */}
       <View className="p-4 flex-row justify-between items-center">
         <TouchableOpacity onPress={handleCollapse} hitSlop={12}>
-          <ChevronDown color={ICON_PRIMARY} size={30} />
+          <ChevronDown color={colors.text.primary} size={30} />
         </TouchableOpacity>
         <PodcastPlayerStatus
           episodeId={id}
@@ -1289,14 +1295,17 @@ export default function PodcastPlayerScreen() {
             bounces={false}
             overScrollMode="never"
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.actionRow}
-            style={styles.actionScroller}
+            contentContainerStyle={themedStyles.actionRow}
+            style={themedStyles.actionScroller}
           >
             {activeAdjustment === "speed" ? (
               <View
                 testID="playback-speed-inline-control"
                 className="h-11 rounded-full border flex-row items-center justify-center"
-                style={[styles.inlineSpeedControl, STYLE_PLAYER_SPEED_OPTION]}
+                style={[
+                  themedStyles.inlineSpeedControl,
+                  STYLE_PLAYER_SPEED_OPTION,
+                ]}
               >
                 <TouchableOpacity
                   testID="playback-speed-inline-decrease"
@@ -1309,7 +1318,9 @@ export default function PodcastPlayerScreen() {
                 >
                   <Minus
                     size={15}
-                    color={canDecreaseSpeed ? ICON_PRIMARY : ICON_MUTED}
+                    color={
+                      canDecreaseSpeed ? colors.text.primary : colors.text.muted
+                    }
                   />
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -1318,12 +1329,12 @@ export default function PodcastPlayerScreen() {
                   onPress={collapseAdjustmentControl}
                   className="h-9 flex-row items-center justify-center gap-1 px-1"
                 >
-                  <View style={styles.actionIconSlot}>
-                    <Gauge size={18} color={ICON_MUTED} />
+                  <View style={themedStyles.actionIconSlot}>
+                    <Gauge size={18} color={colors.text.muted} />
                   </View>
                   <Text
                     className="font-mono text-[11px] font-bold"
-                    style={styles.primaryActionText}
+                    style={themedStyles.primaryActionText}
                   >
                     Speed {playbackRateLabel}
                   </Text>
@@ -1339,7 +1350,9 @@ export default function PodcastPlayerScreen() {
                 >
                   <Plus
                     size={15}
-                    color={canIncreaseSpeed ? ICON_PRIMARY : ICON_MUTED}
+                    color={
+                      canIncreaseSpeed ? colors.text.primary : colors.text.muted
+                    }
                   />
                 </TouchableOpacity>
               </View>
@@ -1353,17 +1366,17 @@ export default function PodcastPlayerScreen() {
                 }}
                 className="h-11 rounded-full border flex-row items-center justify-center gap-1"
                 style={[
-                  styles.actionButton,
-                  styles.actionButtonWide,
+                  themedStyles.actionButton,
+                  themedStyles.actionButtonWide,
                   STYLE_PLAYER_SPEED_OPTION,
                 ]}
               >
-                <View style={styles.actionIconSlot}>
-                  <Gauge size={18} color={ICON_MUTED} />
+                <View style={themedStyles.actionIconSlot}>
+                  <Gauge size={18} color={colors.text.muted} />
                 </View>
                 <Text
                   className="font-mono text-[11px] font-bold"
-                  style={styles.primaryActionText}
+                  style={themedStyles.primaryActionText}
                   numberOfLines={1}
                 >
                   Speed
@@ -1390,8 +1403,8 @@ export default function PodcastPlayerScreen() {
               }}
               className="h-11 rounded-full border flex-row items-center justify-center gap-1"
               style={[
-                styles.actionButton,
-                styles.actionButtonWide,
+                themedStyles.actionButton,
+                themedStyles.actionButtonWide,
                 liveCaptionsOpen
                   ? STYLE_TINT_PRIMARY
                   : STYLE_PLAYER_SPEED_OPTION,
@@ -1399,20 +1412,22 @@ export default function PodcastPlayerScreen() {
             >
               <View
                 testID="podcast-live-caption-action-icon-slot"
-                style={styles.actionIconSlot}
+                style={themedStyles.actionIconSlot}
               >
                 {liveCaptions.status === "connecting" ? (
-                  <ActivityIndicator size="small" color={ICON_MUTED} />
+                  <ActivityIndicator size="small" color={colors.text.muted} />
                 ) : (
                   <LiveCaptionGlyph
                     active={liveCaptionsOpen}
-                    color={liveCaptionsOpen ? ICON_PRIMARY : ICON_MUTED}
+                    color={
+                      liveCaptionsOpen ? colors.text.primary : colors.text.muted
+                    }
                   />
                 )}
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"
-                style={styles.primaryActionText}
+                style={themedStyles.primaryActionText}
               >
                 {liveCaptionButtonLabel}
               </Text>
@@ -1431,28 +1446,28 @@ export default function PodcastPlayerScreen() {
               }}
               className="h-11 rounded-full border flex-row items-center justify-center gap-1"
               style={[
-                styles.actionButton,
-                styles.actionButtonWide,
+                themedStyles.actionButton,
+                themedStyles.actionButtonWide,
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
               <View
                 testID="podcast-favorite-action-icon-slot"
-                style={styles.actionIconSlot}
+                style={themedStyles.actionIconSlot}
               >
                 {favoriteLoading ? (
-                  <ActivityIndicator size="small" color={ICON_MUTED} />
+                  <ActivityIndicator size="small" color={colors.text.muted} />
                 ) : (
                   <Heart
                     size={15}
-                    color={ICON_MUTED}
-                    fill={isFavorite ? ICON_MUTED : "none"}
+                    color={colors.text.muted}
+                    fill={isFavorite ? colors.text.muted : "none"}
                   />
                 )}
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"
-                style={styles.primaryActionText}
+                style={themedStyles.primaryActionText}
                 numberOfLines={1}
               >
                 Favorite
@@ -1468,17 +1483,17 @@ export default function PodcastPlayerScreen() {
               }}
               className="h-11 rounded-full border flex-row items-center justify-center gap-1"
               style={[
-                styles.actionButton,
-                styles.actionButtonWide,
+                themedStyles.actionButton,
+                themedStyles.actionButtonWide,
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <View style={styles.actionIconSlot}>
-                <ListMusic color={ICON_MUTED} size={18} />
+              <View style={themedStyles.actionIconSlot}>
+                <ListMusic color={colors.text.muted} size={18} />
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"
-                style={styles.primaryActionText}
+                style={themedStyles.primaryActionText}
                 numberOfLines={1}
               >
                 List
@@ -1498,23 +1513,23 @@ export default function PodcastPlayerScreen() {
               }}
               className="h-11 rounded-full border flex-row items-center justify-center gap-1"
               style={[
-                styles.actionButton,
-                styles.actionButtonWide,
+                themedStyles.actionButton,
+                themedStyles.actionButtonWide,
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <View style={styles.actionIconSlot}>
+              <View style={themedStyles.actionIconSlot}>
                 {activeDownload ? (
-                  <ActivityIndicator size="small" color={ICON_MUTED} />
+                  <ActivityIndicator size="small" color={colors.text.muted} />
                 ) : downloadPresentation.selected ? (
-                  <CircleCheck size={15} color={ICON_PRIMARY} />
+                  <CircleCheck size={15} color={colors.text.primary} />
                 ) : (
-                  <Download size={15} color={ICON_MUTED} />
+                  <Download size={15} color={colors.text.muted} />
                 )}
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"
-                style={styles.primaryActionText}
+                style={themedStyles.primaryActionText}
                 numberOfLines={1}
               >
                 {downloadPresentation.label}
@@ -1529,17 +1544,17 @@ export default function PodcastPlayerScreen() {
               }}
               className="h-11 rounded-full border flex-row items-center justify-center gap-1"
               style={[
-                styles.actionButton,
-                styles.actionButtonWide,
+                themedStyles.actionButton,
+                themedStyles.actionButtonWide,
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <View style={styles.actionIconSlot}>
-                <ListPlus size={15} color={ICON_MUTED} />
+              <View style={themedStyles.actionIconSlot}>
+                <ListPlus size={15} color={colors.text.muted} />
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"
-                style={styles.primaryActionText}
+                style={themedStyles.primaryActionText}
                 numberOfLines={1}
               >
                 Playlist
@@ -1567,7 +1582,7 @@ export default function PodcastPlayerScreen() {
         {/* Controls */}
         <View
           className="flex-row items-center justify-center w-full px-4"
-          style={styles.transportControls}
+          style={themedStyles.transportControls}
         >
           <TouchableOpacity
             accessibilityRole="button"
@@ -1575,7 +1590,7 @@ export default function PodcastPlayerScreen() {
             onPress={() => seekBy(-skipBackSeconds * 1000)}
             className="h-14 w-14 items-center justify-center rounded-full"
           >
-            <SkipBack color={ICON_PRIMARY} size={32} />
+            <SkipBack color={colors.text.primary} size={32} />
           </TouchableOpacity>
 
           <PodcastPlayerPlayButton
@@ -1589,7 +1604,7 @@ export default function PodcastPlayerScreen() {
             onPress={() => seekBy(skipForwardSeconds * 1000)}
             className="h-14 w-14 items-center justify-center rounded-full"
           >
-            <SkipForward color={ICON_PRIMARY} size={32} />
+            <SkipForward color={colors.text.primary} size={32} />
           </TouchableOpacity>
         </View>
       </View>
@@ -1639,7 +1654,7 @@ export default function PodcastPlayerScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   actionScroller: {
     overflow: "hidden",
     width: "100%",
@@ -1679,21 +1694,21 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   liveCaptionStage: {
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
   },
   liveCaptionStatusText: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.7),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.7),
   },
   liveCaptionContextText: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.6),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.6),
   },
   liveCaptionCurrentText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
   },
   liveCaptionEpisodeText: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.5),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.5),
   },
   primaryActionText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
   },
-});
+}));

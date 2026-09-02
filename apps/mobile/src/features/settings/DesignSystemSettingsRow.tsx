@@ -2,9 +2,8 @@ import { ChevronRight } from "lucide-react-native";
 import { Text, TouchableOpacity, View } from "react-native";
 
 import { mobileRoutes } from "../../navigation/routes";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
 import { shouldShowDesignSystemSettingsRow } from "./DesignSystemSettingsRowVisibility";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 export { shouldShowDesignSystemSettingsRow };
 
@@ -13,6 +12,7 @@ export function DesignSystemSettingsRow({
 }: {
   onNavigate: (path: string) => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   if (!shouldShowDesignSystemSettingsRow()) {
     return null;
   }
@@ -29,7 +29,7 @@ export function DesignSystemSettingsRow({
           Open native Storybook inside this dev client.
         </Text>
       </View>
-      <ChevronRight size={18} color={colorTokens.text.muted} />
+      <ChevronRight size={18} color={colors.text.muted} />
     </TouchableOpacity>
   );
 }

@@ -13,7 +13,10 @@ import {
   type Collocation,
   type ContentInlineSpan,
 } from "@lumoralingo/shared";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import type { ThemeId } from "@lumoralingo/shared/theme";
+import { rgbaToken } from "../../../styles/tokens";
+import { createThemedValues } from "../../../theme/mobileTheme";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
 import {
@@ -91,49 +94,60 @@ const baseInteractiveTokenStyle = {
   maxWidth: "100%" as const,
 };
 
-const studyWordHighlightStyle = {
-  backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
-  borderBottomColor: colorTokens.learning.wordHighlightBorder,
-  borderBottomWidth: 1.5,
-  borderRadius: 4,
-  borderStyle: "solid",
-};
-
-const studyPhraseHighlightStyle = {
-  backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.1),
-  borderBottomColor: colorTokens.learning.phraseHighlightBorder,
-  borderBottomWidth: 1.5,
-  borderRadius: 4,
-  borderStyle: "solid",
-};
-
-const emphasizedStudyWordHighlightStyle = {
-  ...studyWordHighlightStyle,
-  backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.28),
-};
-
-const emphasizedStudyPhraseHighlightStyle = {
-  ...studyPhraseHighlightStyle,
-  backgroundColor: rgbaToken(colorTokens.learning.phraseHighlightBgRgb, 0.28),
-};
-
-const sentenceTextStyle = {
-  color: colorTokens.text.primary,
-  fontSize: 18,
-  lineHeight: 34,
-  fontFamily: "Merriweather",
-};
-
 const richTokenLineHeight = 22;
 
-const tokenTextStyle = {
-  ...sentenceTextStyle,
-  borderBottomColor: "transparent",
-  borderBottomWidth: 1.5,
-  borderStyle: "solid" as const,
-  lineHeight: richTokenLineHeight,
-  marginBottom: sentenceTextStyle.lineHeight - richTokenLineHeight,
-};
+const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
+  const studyWordHighlightStyle = {
+    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.1),
+    borderBottomColor: colors.learning.wordHighlightBorder,
+    borderBottomWidth: 1.5,
+    borderRadius: 4,
+    borderStyle: "solid",
+  };
+  const studyPhraseHighlightStyle = {
+    backgroundColor: rgbaToken(colors.learning.phraseHighlightBgRgb, 0.1),
+    borderBottomColor: colors.learning.phraseHighlightBorder,
+    borderBottomWidth: 1.5,
+    borderRadius: 4,
+    borderStyle: "solid",
+  };
+  const sentenceTextStyle = {
+    color: colors.text.primary,
+    fontSize: 18,
+    lineHeight: 34,
+    fontFamily: "Merriweather",
+  };
+
+  return {
+    collocationBorderColor: rgbaToken(colors.overlay.scrimRgb, 0.7),
+    emphasizedStudyPhraseHighlightStyle: {
+      ...studyPhraseHighlightStyle,
+      backgroundColor: rgbaToken(colors.learning.phraseHighlightBgRgb, 0.28),
+    },
+    emphasizedStudyWordHighlightStyle: {
+      ...studyWordHighlightStyle,
+      backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.28),
+    },
+    inlineCodeBackgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.08),
+    linkColor: colors.action.primaryBg,
+    sentenceTextStyle,
+    studyPhraseHighlightStyle,
+    studyWordHighlightStyle,
+    tokenTextStyle: {
+      ...sentenceTextStyle,
+      borderBottomColor: "transparent",
+      borderBottomWidth: 1.5,
+      borderStyle: "solid" as const,
+      lineHeight: richTokenLineHeight,
+      marginBottom: sentenceTextStyle.lineHeight - richTokenLineHeight,
+    },
+    vocabularyHighlightBackgroundColor: rgbaToken(
+      colors.action.primaryBgRgb,
+      0.05,
+    ),
+    vocabularyHighlightBorderColor: rgbaToken(colors.action.primaryBgRgb, 0.7),
+  };
+});
 
 const sentenceTokenRowStyle = {
   alignItems: "baseline" as const,
@@ -157,8 +171,10 @@ const disableCssInteropProps = { cssInterop: false } as const;
 
 export const getNativeInlineSemanticStyle = (
   semantics: string[] | undefined,
+  themeId: ThemeId,
 ): Record<string, unknown> => {
   if (!semantics?.length) return {};
+  const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   const style: Record<string, unknown> = {};
   if (
     semantics.includes("superscript") ||
@@ -177,13 +193,13 @@ export const getNativeInlineSemanticStyle = (
   if (semantics.includes("emphasis")) style.fontStyle = "italic";
   if (semantics.includes("code") || semantics.includes("math")) {
     style.fontFamily = "monospace";
-    style.backgroundColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.08);
+    style.backgroundColor = themeValues.inlineCodeBackgroundColor;
   }
   const decorations: string[] = [];
   if (semantics.includes("underline")) decorations.push("underline");
   if (semantics.includes("strikethrough")) decorations.push("line-through");
   if (decorations.length) style.textDecorationLine = decorations.join(" ");
-  if (semantics.includes("link")) style.color = colorTokens.action.primaryBg;
+  if (semantics.includes("link")) style.color = themeValues.linkColor;
   if (semantics.includes("ruby_annotation")) {
     style.fontSize = 10;
     style.lineHeight = 14;
@@ -386,43 +402,45 @@ const isVisibleLookupHighlightVariant = (
 
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
+  themeId: ThemeId,
   emphasizeStudyHighlight = false,
 ): Record<string, unknown> => {
+  const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   switch (variant) {
     case "study-word":
       return {
         ...baseInteractiveTokenStyle,
         ...(emphasizeStudyHighlight
-          ? emphasizedStudyWordHighlightStyle
-          : studyWordHighlightStyle),
+          ? themeValues.emphasizedStudyWordHighlightStyle
+          : themeValues.studyWordHighlightStyle),
       };
     case "study-phrase":
       return {
         ...baseInteractiveTokenStyle,
         ...(emphasizeStudyHighlight
-          ? emphasizedStudyPhraseHighlightStyle
-          : studyPhraseHighlightStyle),
+          ? themeValues.emphasizedStudyPhraseHighlightStyle
+          : themeValues.studyPhraseHighlightStyle),
       };
     case "wordbook-phrase":
       return {
         ...baseInteractiveTokenStyle,
-        backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
-        borderBottomColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
+        backgroundColor: themeValues.vocabularyHighlightBackgroundColor,
+        borderBottomColor: themeValues.vocabularyHighlightBorderColor,
         borderBottomWidth: 1.5,
         borderStyle: "dotted",
       };
     case "vocab":
       return {
         ...baseInteractiveTokenStyle,
-        backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
-        borderBottomColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
+        backgroundColor: themeValues.vocabularyHighlightBackgroundColor,
+        borderBottomColor: themeValues.vocabularyHighlightBorderColor,
         borderBottomWidth: 1.5,
         borderStyle: "dotted",
       };
     case "collocation":
       return {
         ...baseInteractiveTokenStyle,
-        borderBottomColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7),
+        borderBottomColor: themeValues.collocationBorderColor,
         borderBottomWidth: 1.5,
         borderStyle: "solid",
       };
@@ -551,6 +569,8 @@ export const NativeSentence = React.memo(function NativeSentence({
   onWordPress,
   onSentencePress,
 }: NativeSentenceProps) {
+  const { themeId } = useMobileTheme();
+  const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   const [localStudyWordSet, setLocalStudyWordSet] = React.useState<Set<string>>(
     () => new Set(),
   );
@@ -1123,6 +1143,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       ? [
           getNativeSentenceTokenStyle(
             span.variant,
+            themeId,
             isNativeSentenceStudyHighlightEmphasized(
               span,
               emphasizedStudyWordSet,
@@ -1143,9 +1164,9 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         style={[
-          tokenTextStyle,
+          themeValues.tokenTextStyle,
           ...(tokenBoxStyle || []),
-          getNativeInlineSemanticStyle(span.inlineSemantics),
+          getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
         ]}
         onPressIn={
           canPress
@@ -1204,7 +1225,7 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? `native-review-plain-flow-${sentenceIndex}`
             : undefined
         }
-        style={sentenceTextStyle}
+        style={themeValues.sentenceTextStyle}
       >
         {lightweightRuns.map((run) => (
           <React.Fragment key={run.key}>
@@ -1213,7 +1234,10 @@ export const NativeSentence = React.memo(function NativeSentence({
             ) : (
               <Text
                 {...disableCssInteropProps}
-                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+                style={getNativeInlineSemanticStyle(
+                  run.inlineSemantics,
+                  themeId,
+                )}
               >
                 {run.text}
               </Text>

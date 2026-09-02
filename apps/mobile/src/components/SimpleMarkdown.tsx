@@ -17,7 +17,9 @@ import {
   type StreamingRevealRange,
 } from "@lumoralingo/shared";
 
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 interface SimpleMarkdownProps {
   children: string;
@@ -62,6 +64,7 @@ const StreamingFadeText = memo(function StreamingFadeText({
   color: ColorValue;
   italic?: boolean;
 }) {
+  const themedStyles = useThemedStyles(styles);
   const [opacity, setOpacity] = useState(STREAMING_FADE_INITIAL_OPACITY);
   const frameRef = useRef<number | null>(null);
 
@@ -94,8 +97,8 @@ const StreamingFadeText = memo(function StreamingFadeText({
     <Text
       accessible={false}
       style={[
-        bold && styles.bold,
-        italic && styles.italic,
+        bold && themedStyles.bold,
+        italic && themedStyles.italic,
         { color: getStreamingFadeColor(color, opacity) },
       ]}
       testID="streaming-fade-tail"
@@ -134,13 +137,12 @@ function createFormattedPieces(
 function renderFormattedPieces(
   pieces: FormattedPiece[],
   streamingFadeColor: ColorValue,
+  boldStyle: StyleProp<TextStyle>,
+  italicStyle: StyleProp<TextStyle>,
 ) {
   return pieces.map((piece) => {
     const isStreamingTail = piece.revealStep !== null;
-    const textStyle = [
-      piece.bold && styles.bold,
-      piece.italic && styles.italic,
-    ];
+    const textStyle = [piece.bold && boldStyle, piece.italic && italicStyle];
     const key = `${piece.sourceStart}:${isStreamingTail ? "tail" : "static"}`;
 
     return isStreamingTail ? (
@@ -175,9 +177,11 @@ function FormattedTextFlow({
   streamingTailPlan: readonly StreamingRevealRange[];
   textStyle: StyleProp<TextStyle>;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const pieces = createFormattedPieces(parts, streamingTailPlan);
   const streamingFadeColor =
-    StyleSheet.flatten(textStyle)?.color ?? colorTokens.text.primary;
+    StyleSheet.flatten(textStyle)?.color ?? colors.text.primary;
 
   return (
     <Text
@@ -187,7 +191,12 @@ function FormattedTextFlow({
       style={[layoutStyle, textStyle]}
       testID={streamingTailPlan.length ? "streaming-text-flow" : undefined}
     >
-      {renderFormattedPieces(pieces, streamingFadeColor)}
+      {renderFormattedPieces(
+        pieces,
+        streamingFadeColor,
+        themedStyles.bold,
+        themedStyles.italic,
+      )}
     </Text>
   );
 }
@@ -206,6 +215,7 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   compact = false,
   streamingTailPlan = [],
 }) => {
+  const themedStyles = useThemedStyles(styles);
   if (!children) return null;
 
   const lines = children.split("\n");
@@ -232,13 +242,13 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
             .trim();
 
           const headerTextStyle = [
-            styles.header,
-            styles[`h${level}` as keyof typeof styles],
+            themedStyles.header,
+            themedStyles[`h${level}` as keyof typeof themedStyles],
             style,
           ];
           const headerSpacingStyle = [
-            styles.headerSpacing,
-            compact && styles.compactHeaderSpacing,
+            themedStyles.headerSpacing,
+            compact && themedStyles.compactHeaderSpacing,
           ];
 
           return (
@@ -274,7 +284,11 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
 
         // Parse bold and italic
         const parts = parseFormatting(content, contentSourceStart);
-        const textStyle = [styles.text, compact && styles.compactText, style];
+        const textStyle = [
+          themedStyles.text,
+          compact && themedStyles.compactText,
+          style,
+        ];
         const accessibleText = `${prefix}${parts
           .map((part) => part.text)
           .join("")}`.trim();
@@ -283,20 +297,20 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
           <View
             key={index}
             style={[
-              styles.line,
-              compact && styles.compactLine,
-              isBullet && styles.bulletLine,
+              themedStyles.line,
+              compact && themedStyles.compactLine,
+              isBullet && themedStyles.bulletLine,
             ]}
           >
             {isBullet && (
-              <Text accessible={false} style={[styles.bullet, style]}>
+              <Text accessible={false} style={[themedStyles.bullet, style]}>
                 {prefix}
               </Text>
             )}
             <FormattedTextFlow
               accessibilityLabel={accessibleText || undefined}
               accessibilityRole={accessibleText ? "text" : undefined}
-              layoutStyle={styles.staticText}
+              layoutStyle={themedStyles.staticText}
               parts={parts}
               streamingTailPlan={streamingTailPlan}
               textStyle={textStyle}
@@ -344,7 +358,7 @@ function parseFormatting(text: string, sourceStart: number): FormattedPart[] {
   return parts;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   line: {
     flexDirection: "row",
     marginBottom: 4,
@@ -360,7 +374,7 @@ const styles = StyleSheet.create({
   },
   header: {
     fontWeight: "bold",
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
   },
   h1: { fontSize: 24 },
   h2: { fontSize: 20 },
@@ -393,4 +407,4 @@ const styles = StyleSheet.create({
   italic: {
     fontStyle: "italic",
   },
-});
+}));

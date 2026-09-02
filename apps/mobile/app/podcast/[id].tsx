@@ -28,10 +28,8 @@ import {
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
 import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
-import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
@@ -39,10 +37,11 @@ import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
-
-const ICON_PRIMARY = colorTokens.text.primary;
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastDetailScreen() {
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const { colors, surfaces } = useMobileTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
@@ -245,10 +244,7 @@ export default function PodcastDetailScreen() {
 
   if (error) {
     return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
@@ -259,7 +255,7 @@ export default function PodcastDetailScreen() {
             onPress={handleBack}
             className="p-2 -ml-2"
           >
-            <ChevronLeft color={ICON_PRIMARY} size={24} />
+            <ChevronLeft color={colors.text.primary} size={24} />
           </TouchableOpacity>
           <Text
             accessibilityRole="header"
@@ -303,10 +299,7 @@ export default function PodcastDetailScreen() {
 
   if (isLoading || !data) {
     return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
@@ -317,7 +310,7 @@ export default function PodcastDetailScreen() {
             onPress={handleBack}
             className="p-2 -ml-2"
           >
-            <ChevronLeft color={ICON_PRIMARY} size={24} />
+            <ChevronLeft color={colors.text.primary} size={24} />
           </TouchableOpacity>
           <Text
             accessibilityRole="header"
@@ -332,7 +325,7 @@ export default function PodcastDetailScreen() {
           accessibilityLabel="Loading podcast"
           className="flex-1 justify-center items-center"
         >
-          <ActivityIndicator color={ICON_PRIMARY} size="large" />
+          <ActivityIndicator color={colors.text.primary} size="large" />
           <Text className="text-text-muted mt-4 text-center px-6">
             Loading podcast…
           </Text>
@@ -489,10 +482,7 @@ export default function PodcastDetailScreen() {
 
   const currentEpisodeId = currentEpisode?.id ?? null;
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
@@ -501,7 +491,7 @@ export default function PodcastDetailScreen() {
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
         <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-          <ChevronLeft color={ICON_PRIMARY} size={24} />
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 text-sm flex-1"

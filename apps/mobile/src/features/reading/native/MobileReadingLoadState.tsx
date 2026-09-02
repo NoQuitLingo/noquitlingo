@@ -7,8 +7,11 @@ import {
   View,
 } from "react-native";
 
-import { colorTokens } from "../../../styles/tokens";
-
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 type MobileReadingLoadStateProps = {
   error: string | null;
   isMigrationBlocked?: boolean;
@@ -22,48 +25,52 @@ export function MobileReadingLoadState({
   onRetry,
   onBack,
 }: MobileReadingLoadStateProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   if (!error) {
     return (
-      <View style={styles.page}>
+      <View style={themedStyles.page}>
         <ActivityIndicator
           testID="mobile-reading-loading-indicator"
           accessibilityLabel="Loading book"
           size="large"
-          color={colorTokens.text.primary}
+          color={colors.text.primary}
         />
       </View>
     );
   }
 
   return (
-    <View style={styles.page}>
+    <View style={themedStyles.page}>
       <View
         testID="mobile-reading-load-error"
         accessibilityLabel="Book load error"
         accessibilityRole="alert"
-        style={styles.card}
+        style={themedStyles.card}
       >
-        <Text style={styles.eyebrow}>
+        <Text style={themedStyles.eyebrow}>
           {isMigrationBlocked ? "Learning migration" : "Reading"}
         </Text>
-        <Text style={styles.title}>Book unavailable</Text>
-        <Text style={styles.message}>{error}</Text>
-        <View style={styles.actions}>
+        <Text style={themedStyles.title}>Book unavailable</Text>
+        <Text style={themedStyles.message}>{error}</Text>
+        <View style={themedStyles.actions}>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Try loading book again"
             onPress={onRetry}
-            style={styles.primaryButton}
+            style={themedStyles.primaryButton}
           >
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={themedStyles.primaryButtonText}>Try again</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Back to library"
             onPress={onBack}
-            style={styles.secondaryButton}
+            style={themedStyles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonText}>Back to library</Text>
+            <Text style={themedStyles.secondaryButtonText}>
+              Back to library
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -71,27 +78,27 @@ export function MobileReadingLoadState({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   page: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   card: {
     width: "100%",
     maxWidth: 480,
     alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 20,
     paddingHorizontal: 24,
     paddingVertical: 28,
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
   },
   eyebrow: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1.6,
@@ -99,14 +106,14 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 10,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 24,
     fontWeight: "700",
     textAlign: "center",
   },
   message: {
     marginTop: 12,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 15,
     lineHeight: 23,
     textAlign: "center",
@@ -121,10 +128,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   primaryButtonText: {
-    color: colorTokens.action.primaryFg,
+    color: colors.action.primaryFg,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -133,13 +140,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 14,
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   secondaryButtonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "700",
   },
-});
+}));

@@ -1,13 +1,18 @@
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import type React from "react";
-import { Check, Download, MoreHorizontal, RefreshCw, X } from "lucide-react-native";
-
 import {
-  coverOverlayActionIconColor,
-  coverOverlayActionStyles,
-} from "../../features/sources/coverOverlayActionStyles";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
+  Check,
+  Download,
+  MoreHorizontal,
+  RefreshCw,
+  X,
+} from "lucide-react-native";
+
+import { coverOverlayActionStylesByTheme } from "../../features/sources/coverOverlayActionStyles";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Components/Mobile/Cover Overlay Actions",
@@ -24,13 +29,15 @@ function ActionState({
   state?: "busy" | "completed" | "retry" | "unavailable" | "menu";
   children: React.ReactNode;
 }) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const styles = useThemedStyles(coverOverlayActionStylesByTheme);
   const extraStyle =
     state === "busy"
-      ? coverOverlayActionStyles.actionButtonBusy
+      ? styles.actionButtonBusy
       : state === "completed"
-        ? coverOverlayActionStyles.actionButtonCompleted
+        ? styles.actionButtonCompleted
         : state === "menu"
-          ? coverOverlayActionStyles.actionMenu
+          ? styles.actionMenu
           : undefined;
 
   return (
@@ -44,13 +51,19 @@ function ActionState({
         accessibilityRole="button"
         disabled={state === "unavailable"}
         style={[
-          coverOverlayActionStyles.actionButton,
+          styles.actionButton,
           extraStyle,
           state === "retry"
-            ? { borderColor: colorTokens.status.warning, backgroundColor: colorTokens.surface.card }
+            ? {
+                borderColor: colors.status.warning,
+                backgroundColor: colors.surface.card,
+              }
             : undefined,
           state === "unavailable"
-            ? { backgroundColor: colorTokens.surface.raised, borderColor: colorTokens.border.default }
+            ? {
+                backgroundColor: colors.surface.raised,
+                borderColor: colors.border.default,
+              }
             : undefined,
         ]}
       >
@@ -60,27 +73,33 @@ function ActionState({
   );
 }
 
-export const StateMatrix = {
-  render: () => (
+function StateMatrixStory() {
+  const { colors } = useMobileTheme();
+
+  return (
     <View className="gap-3 bg-surface-canvas p-4">
       <ActionState label="Default">
-        <Download size={15} color={coverOverlayActionIconColor} />
+        <Download size={15} color={colors.text.inverse} />
       </ActionState>
       <ActionState label="Menu" state="menu">
-        <MoreHorizontal size={15} color={coverOverlayActionIconColor} />
+        <MoreHorizontal size={15} color={colors.text.inverse} />
       </ActionState>
       <ActionState label="Busy" state="busy">
-        <ActivityIndicator size="small" color={colorTokens.action.infoBg} />
+        <ActivityIndicator size="small" color={colors.action.infoBg} />
       </ActionState>
       <ActionState label="Completed" state="completed">
-        <Check size={15} color={colorTokens.status.success} />
+        <Check size={15} color={colors.status.success} />
       </ActionState>
       <ActionState label="Retry" state="retry">
-        <RefreshCw size={15} color={colorTokens.status.warning} />
+        <RefreshCw size={15} color={colors.status.warning} />
       </ActionState>
       <ActionState label="Unavailable" state="unavailable">
-        <X size={15} color={colorTokens.text.muted} />
+        <X size={15} color={colors.text.muted} />
       </ActionState>
     </View>
-  ),
+  );
+}
+
+export const StateMatrix = {
+  render: () => <StateMatrixStory />,
 };

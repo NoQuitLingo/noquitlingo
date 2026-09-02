@@ -73,9 +73,6 @@ import {
   NavHomeLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens } from "../../../styles/tokens";
 import { cacheProtectedCovers } from "../navCoverCache";
 import {
   COLLECTION_META,
@@ -109,13 +106,14 @@ import {
   isActiveOcrJob,
 } from "../../visual-reading/comicOcrJobState";
 import {
-  coverOverlayActionIconColor,
   coverOverlayActionIconSize,
-  coverOverlayActionStyles,
+  coverOverlayActionStylesByTheme,
 } from "../../sources/coverOverlayActionStyles";
-
-const COLOR_ICON_PRIMARY = colorTokens.text.primary;
-const COLOR_ICON_SUBTLE = colorTokens.text.muted;
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const COLLECTION_EMPTY_META: Record<
   CollectionId,
@@ -171,7 +169,7 @@ const COLLECTION_EMPTY_META: Record<
 
 const getComicOcrSourceId = (source: SourceCard) => `comic:${source.itemId}:0`;
 
-const navScreenStyles = StyleSheet.create({
+const navScreenStyles = createThemedStyles(({ colors, themeId }) => ({
   collectionListContent: {
     paddingHorizontal: 20,
     paddingTop: 28,
@@ -187,11 +185,11 @@ const navScreenStyles = StyleSheet.create({
     paddingBottom: 120,
   },
   sourceCoverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStylesByTheme[themeId].actionButton,
   },
   sourceCoverStatusBadge: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     bottom: 8,
@@ -202,34 +200,36 @@ const navScreenStyles = StyleSheet.create({
     zIndex: 5,
   },
   sourceCoverStatusText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 10,
     fontWeight: "800",
     textTransform: "uppercase",
   },
   podcastHubHint: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     height: 24,
     justifyContent: "center",
     width: 24,
   },
-});
+}));
 
 function PodcastHubHints({ testID }: { testID: string }) {
+  const { colors } = useMobileTheme();
+  const themedNavScreenStyles = useThemedStyles(navScreenStyles);
   return (
     <View className="flex-row items-center gap-1" testID={testID}>
-      <View style={navScreenStyles.podcastHubHint}>
-        <Search size={12} color={COLOR_ICON_SUBTLE} />
+      <View style={themedNavScreenStyles.podcastHubHint}>
+        <Search size={12} color={colors.text.muted} />
       </View>
-      <View style={navScreenStyles.podcastHubHint}>
-        <Download size={12} color={COLOR_ICON_SUBTLE} />
+      <View style={themedNavScreenStyles.podcastHubHint}>
+        <Download size={12} color={colors.text.muted} />
       </View>
-      <View style={navScreenStyles.podcastHubHint}>
-        <ListMusic size={12} color={COLOR_ICON_SUBTLE} />
+      <View style={themedNavScreenStyles.podcastHubHint}>
+        <ListMusic size={12} color={colors.text.muted} />
       </View>
     </View>
   );
@@ -279,6 +279,8 @@ const parseRouteCollectionId = (
 };
 
 export default function NavScreen() {
+  const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
+  const themedNavScreenStyles = useThemedStyles(navScreenStyles);
   const router = useRouter();
   const queryClient = useQueryClient();
   const routeParams = useLocalSearchParams<{
@@ -972,20 +974,26 @@ export default function NavScreen() {
             event?.stopPropagation?.();
             void startVisualReadingOcrJob(source);
           }}
-          style={navScreenStyles.sourceCoverActionButton}
+          style={themedNavScreenStyles.sourceCoverActionButton}
         >
           {isBusy ? (
-            <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
+            <ActivityIndicator size="small" color={colors.text.primary} />
           ) : (
             <ScanText
               size={coverOverlayActionIconSize}
-              color={coverOverlayActionIconColor}
+              color={colors.text.inverse}
             />
           )}
         </TouchableOpacity>
       );
     },
-    [ocrJobsBySourceId, startVisualReadingOcrJob, startingOcrSourceIds],
+    [
+      colors,
+      ocrJobsBySourceId,
+      startVisualReadingOcrJob,
+      startingOcrSourceIds,
+      themedNavScreenStyles,
+    ],
   );
 
   const renderVisualReadingCoverStatus = useCallback(
@@ -1005,12 +1013,14 @@ export default function NavScreen() {
       if (!label) return null;
 
       return (
-        <View style={navScreenStyles.sourceCoverStatusBadge}>
-          <Text style={navScreenStyles.sourceCoverStatusText}>{label}</Text>
+        <View style={themedNavScreenStyles.sourceCoverStatusBadge}>
+          <Text style={themedNavScreenStyles.sourceCoverStatusText}>
+            {label}
+          </Text>
         </View>
       );
     },
-    [ocrJobsBySourceId, startingOcrSourceIds],
+    [ocrJobsBySourceId, startingOcrSourceIds, themedNavScreenStyles],
   );
 
   const goBack = useCallback(() => {
@@ -1245,7 +1255,7 @@ export default function NavScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <MobileNavBackdrop />
 
@@ -1272,15 +1282,15 @@ export default function NavScreen() {
           renderCoverActions={renderVisualReadingCoverActions}
           renderCoverStatus={renderVisualReadingCoverStatus}
           ListHeaderComponent={collectionHeader}
-          contentContainerStyle={navScreenStyles.collectionListContent}
-          style={surfaceStyles.pageBackground}
+          contentContainerStyle={themedNavScreenStyles.collectionListContent}
+          style={surfaces.pageBackground}
         />
       ) : (
         <ScrollView
           className="relative flex-1 px-5 pt-7"
-          style={surfaceStyles.pageBackground}
+          style={surfaces.pageBackground}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={navScreenStyles.scrollContent}
+          contentContainerStyle={themedNavScreenStyles.scrollContent}
         >
           {loading ? (
             <NavHomeLoadingSkeleton contentWidth={contentWidth} />
@@ -1333,7 +1343,9 @@ export default function NavScreen() {
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={navScreenStyles.continueRailContent}
+                    contentContainerStyle={
+                      themedNavScreenStyles.continueRailContent
+                    }
                   >
                     {continueItems.slice(0, 5).map((item, index) => {
                       const path = mapBackendRouteToMobile(item.path);
@@ -1342,7 +1354,7 @@ export default function NavScreen() {
                         <View
                           key={item.id}
                           style={[
-                            navScreenStyles.continueCardSlot,
+                            themedNavScreenStyles.continueCardSlot,
                             continueCardLayoutStyles.slots.get(item.id),
                           ]}
                         >
@@ -1462,7 +1474,7 @@ export default function NavScreen() {
                                   </Text>
                                   <ArrowRight
                                     size={12}
-                                    color={COLOR_ICON_SUBTLE}
+                                    color={colors.text.muted}
                                   />
                                 </View>
                               </View>
