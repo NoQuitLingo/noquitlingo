@@ -41,6 +41,7 @@ export const ControlsGallery = {
           onBack={noop}
           rightSlot={
             <IconButton
+              accessibilityLabel="Open settings"
               icon={<Settings size={16} color={colorTokens.text.primary} />}
               onPress={noop}
             />
@@ -49,21 +50,27 @@ export const ControlsGallery = {
         <SearchInputFixture />
         <View className="flex-row gap-2">
           <IconButton
+            accessibilityLabel="Play pronunciation"
             icon={<Volume2 size={16} color={colorTokens.text.primary} />}
             onPress={noop}
           />
           <IconButton
+            accessibilityLabel="Save bookmark"
             icon={<Bookmark size={16} color={colorTokens.text.primary} />}
             onPress={noop}
           />
           <IconButton
+            accessibilityLabel="Mark complete"
             icon={<Check size={16} color={colorTokens.text.primary} />}
             onPress={noop}
             disabled
           />
         </View>
       </SurfaceCard>
-      <View className="relative h-56 overflow-hidden rounded-2xl" style={surfaceStyles.card}>
+      <View
+        className="relative h-56 overflow-hidden rounded-2xl"
+        style={surfaceStyles.card}
+      >
         <View className="p-4">
           <Text className="text-text-primary text-lg font-bold">
             BottomSafeActionBar
@@ -75,10 +82,12 @@ export const ControlsGallery = {
         <BottomSafeActionBar>
           <View className="flex-row justify-end gap-2">
             <IconButton
+              accessibilityLabel="Save bookmark"
               icon={<Bookmark size={16} color={colorTokens.text.primary} />}
               onPress={noop}
             />
             <IconButton
+              accessibilityLabel="Mark complete"
               icon={<Check size={16} color={colorTokens.text.primary} />}
               onPress={noop}
             />

@@ -183,6 +183,7 @@ export function useUnifiedPlayerContent({
       isPodcastPlayerScopePending(normalizedSourceType, podcastScopeKey) ||
       (activeQuery?.isLoading ?? false),
     error: activeQuery?.error ?? null,
+    retry: () => activeQuery?.refetch(),
     title:
       normalizedSourceType === "podcast"
         ? podcastQuery.data?.title

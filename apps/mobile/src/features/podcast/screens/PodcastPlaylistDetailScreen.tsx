@@ -52,7 +52,10 @@ import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
-import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
@@ -93,8 +96,11 @@ export default function PodcastPlaylistDetailScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
+  const [playlistLoadFailed, setPlaylistLoadFailed] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
+  const [itemsLoadFailed, setItemsLoadFailed] = useState(false);
+  const [itemsLoadAttempt, setItemsLoadAttempt] = useState(0);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
@@ -112,6 +118,7 @@ export default function PodcastPlaylistDetailScreen() {
   const episodeDataKey = getEpisodeMembershipKey(episodeIds);
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
+    setPlaylistLoadFailed(false);
     loadedEpisodeDataKeyRef.current = null;
     try {
       const current = await getPlaylistById(playlistId);
@@ -120,10 +127,14 @@ export default function PodcastPlaylistDetailScreen() {
       setPlaylist(current);
       setRenameValue(current?.name ?? "");
       setIsEditingName(false);
-    } catch {
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.playlist.load",
+      });
       setItems([]);
       setItemsLoading(false);
       setPlaylist(null);
+      setPlaylistLoadFailed(true);
     } finally {
       setPlaylistLoaded(true);
     }
@@ -148,6 +159,7 @@ export default function PodcastPlaylistDetailScreen() {
         loadedEpisodeDataKeyRef.current = episodeDataKey;
         setItems([]);
         setItemsLoading(false);
+        setItemsLoadFailed(false);
         return;
       }
 
@@ -162,6 +174,7 @@ export default function PodcastPlaylistDetailScreen() {
       }
 
       setItemsLoading(true);
+      setItemsLoadFailed(false);
       try {
         const data = (await podcastApi.getEpisodesBatch(
           episodeIds,
@@ -185,19 +198,17 @@ export default function PodcastPlaylistDetailScreen() {
         }
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(error, {
-            title: "Unable to load playlist",
-            message: "Could not load playlist episodes.",
-          }),
-        );
+        reportMobileActionFailure(error, {
+          operation: "podcast.playlist.episodes_load",
+        });
+        setItemsLoadFailed(true);
       } finally {
         setItemsLoading(false);
       }
     };
 
     void loadItems();
-  }, [episodeDataKey, episodeIdsKey, playlist?.id]);
+  }, [episodeDataKey, episodeIdsKey, itemsLoadAttempt, playlist?.id]);
 
   const handleRemove = useCallback(
     async (episodeId: number) => {
@@ -216,10 +227,14 @@ export default function PodcastPlaylistDetailScreen() {
         );
       } catch (error) {
         void showNativeAlert(
-          getMobileActionFailureFeedback(error, {
-            title: "Remove failed",
-            message: "Could not remove this episode.",
-          }),
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Episode not removed",
+              message: "We couldn't remove this episode. Try again.",
+            },
+            { operation: "podcast.playlist.episode_remove" },
+          ),
         );
       }
     },
@@ -244,10 +259,14 @@ export default function PodcastPlaylistDetailScreen() {
       setIsEditingName(false);
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Rename failed",
-          message: "Could not rename this playlist.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Playlist not renamed",
+            message: "We couldn't rename this playlist. Try again.",
+          },
+          { operation: "podcast.playlist.rename" },
+        ),
       );
     } finally {
       setIsRenaming(false);
@@ -304,7 +323,11 @@ export default function PodcastPlaylistDetailScreen() {
         try {
           restoredPlaylist =
             (await getPlaylistById(previousPlaylist.id)) ?? previousPlaylist;
-        } catch {
+        } catch (recoveryError) {
+          reportMobileActionFailure(recoveryError, {
+            operation: "podcast.playlist.reorder_recovery",
+            severity: "warning",
+          });
           // Fall back to the pre-drag snapshot when recovery is unavailable.
         }
         const restoredEpisodeIds = restoredPlaylist.items.map(
@@ -315,10 +338,15 @@ export default function PodcastPlaylistDetailScreen() {
         setPlaylist(restoredPlaylist);
         setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
         void showNativeAlert(
-          getMobileActionFailureFeedback(error, {
-            title: "Reorder failed",
-            message: "Could not reorder this episode.",
-          }),
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Episode not moved",
+              message:
+                "We couldn't move this episode. Its previous position was restored. Try again.",
+            },
+            { operation: "podcast.playlist.episode_reorder" },
+          ),
         );
       } finally {
         reorderInFlightRef.current = false;
@@ -418,8 +446,15 @@ export default function PodcastPlaylistDetailScreen() {
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator size="large" color={ICON_PRIMARY} />
-        <Text className="text-text-secondary mt-4">Loading playlist...</Text>
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Loading playlist"
+          className="items-center"
+        >
+          <ActivityIndicator size="large" color={ICON_PRIMARY} />
+          <Text className="text-text-secondary mt-4">Loading playlist…</Text>
+        </View>
       </SafeAreaView>
     );
   }
@@ -430,14 +465,38 @@ export default function PodcastPlaylistDetailScreen() {
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
         style={surfaceStyles.page}
       >
-        <Text className="text-text-secondary mb-4">Playlist not found</Text>
-        <TouchableOpacity
-          onPress={() => router.replace("/podcast/playlists")}
-          className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
-          style={STYLE_BORDER_DEFAULT}
+        <Text
+          accessibilityRole="header"
+          className="text-text-primary text-lg font-semibold"
         >
-          <Text className="text-text-primary">Back to Playlists</Text>
-        </TouchableOpacity>
+          {playlistLoadFailed ? "Playlist unavailable" : "Playlist not found"}
+        </Text>
+        <Text className="text-text-secondary mt-2 mb-4 text-center">
+          {playlistLoadFailed
+            ? "We couldn't load this playlist. Try again."
+            : "This playlist may have been deleted."}
+        </Text>
+        <View className="flex-row gap-3">
+          {playlistLoadFailed ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void loadPlaylist()}
+              className="px-4 py-2 rounded-lg bg-action-primary-bg"
+            >
+              <Text className="text-action-primary-fg font-semibold">
+                Try Again
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => router.replace("/podcast/playlists")}
+            className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
+            style={STYLE_BORDER_DEFAULT}
+          >
+            <Text className="text-text-primary">Back to Playlists</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -452,6 +511,8 @@ export default function PodcastPlaylistDetailScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity
+          accessibilityLabel="Back to playlists"
+          accessibilityRole="button"
           onPress={() => router.back()}
           className="p-2 -ml-2 mr-2"
         >
@@ -511,6 +572,7 @@ export default function PodcastPlaylistDetailScreen() {
         ) : (
           <>
             <Text
+              accessibilityRole="header"
               className="text-text-primary font-bold flex-1"
               numberOfLines={1}
             >
@@ -535,8 +597,34 @@ export default function PodcastPlaylistDetailScreen() {
       </View>
 
       {itemsLoading ? (
-        <View className="flex-1 items-center justify-center">
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Loading playlist episodes"
+          className="flex-1 items-center justify-center"
+        >
           <ActivityIndicator size="large" color={ICON_PRIMARY} />
+        </View>
+      ) : itemsLoadFailed ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary font-semibold"
+          >
+            Episodes unavailable
+          </Text>
+          <Text className="text-text-secondary mt-2 mb-4 text-center">
+            We couldn't load this playlist's episodes. Try again.
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setItemsLoadAttempt((attempt) => attempt + 1)}
+            className="px-4 py-2 rounded-lg bg-action-primary-bg"
+          >
+            <Text className="text-action-primary-fg font-semibold">
+              Try Again
+            </Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <ScrollView

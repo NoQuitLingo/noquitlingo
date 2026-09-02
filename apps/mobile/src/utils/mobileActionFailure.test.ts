@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getMobileActionFailureFeedback } from "./mobileActionFailure";
 
@@ -6,6 +6,10 @@ const fallback = {
   title: "Update failed",
   message: "Could not save the change.",
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("getMobileActionFailureFeedback", () => {
   it.each([
@@ -35,7 +39,7 @@ describe("getMobileActionFailureFeedback", () => {
       failure: { status: 503 },
       expected: {
         title: "Service unavailable",
-        message: "The server could not complete this action. Try again later.",
+        message: "The service could not complete this action. Try again later.",
       },
     },
   ])(
@@ -55,5 +59,21 @@ describe("getMobileActionFailureFeedback", () => {
 
     expect(feedback).toEqual(fallback);
     expect(feedback.message).not.toContain("FormDataPart");
+  });
+
+  it("logs bounded diagnostics when the caller supplies an operation", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const failure = Object.assign(
+      new Error("ENOENT /private/path https://secret.test"),
+      { status: 500 },
+    );
+
+    getMobileActionFailureFeedback(failure, fallback, {
+      operation: "settings.wordbook.refresh",
+    });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret.test");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("private/path");
   });
 });

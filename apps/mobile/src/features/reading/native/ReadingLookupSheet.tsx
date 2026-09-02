@@ -144,9 +144,14 @@ export function ReadingLookupSheet({
       onRequestClose={closeImmediately}
     >
       <GestureHandlerRootView testID="lookup-gesture-root" style={{ flex: 1 }}>
-        <View style={{ flex: 1, justifyContent: "flex-end" }}>
+        <View
+          accessibilityViewIsModal
+          style={{ flex: 1, justifyContent: "flex-end" }}
+        >
           <Pressable
             testID="lookup-backdrop"
+            accessible={false}
+            importantForAccessibility="no"
             pointerEvents={backdropVisible ? "auto" : "none"}
             onPress={closeImmediately}
             style={{
@@ -181,7 +186,8 @@ export function ReadingLookupSheet({
             <GestureDetector gesture={dragGesture}>
               <View
                 testID="lookup-drag-area"
-                accessibilityLabel="Drag down to close lookups"
+                accessible={false}
+                importantForAccessibility="no"
                 style={{
                   alignItems: "center",
                   paddingTop: 10,
@@ -201,27 +207,46 @@ export function ReadingLookupSheet({
             </GestureDetector>
 
             <View style={{ flexShrink: 1, paddingHorizontal: 20 }}>
-              <View style={{ marginBottom: 16 }}>
-                <Text
-                  style={{
-                    color: colorTokens.text.primary,
-                    fontSize: 22,
-                    lineHeight: 28,
-                    fontWeight: "700",
-                  }}
+              <View
+                style={{
+                  marginBottom: 16,
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text
+                    accessibilityRole="header"
+                    style={{
+                      color: colorTokens.text.primary,
+                      fontSize: 22,
+                      lineHeight: 28,
+                      fontWeight: "700",
+                    }}
+                  >
+                    Lookups
+                  </Text>
+                  <Text
+                    style={{
+                      marginTop: 6,
+                      color: colorTokens.text.muted,
+                      fontSize: 12,
+                      lineHeight: 18,
+                    }}
+                  >
+                    Collected lookups for this reading.
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close lookups"
+                  onPress={closeImmediately}
+                  hitSlop={10}
+                  style={{ padding: 4 }}
                 >
-                  Lookups
-                </Text>
-                <Text
-                  style={{
-                    marginTop: 6,
-                    color: colorTokens.text.muted,
-                    fontSize: 12,
-                    lineHeight: 18,
-                  }}
-                >
-                  Collected lookups for this reading.
-                </Text>
+                  <X size={20} color={colorTokens.text.muted} />
+                </Pressable>
               </View>
 
               <ScrollView
@@ -246,6 +271,8 @@ export function ReadingLookupSheet({
                   >
                     <Pressable
                       testID={`lookup-jump-${item.key}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Return to ${item.text} in the reading`}
                       onPress={() =>
                         onJumpToSentence(item.sentenceIndex, item.sourceId)
                       }
@@ -295,6 +322,7 @@ export function ReadingLookupSheet({
 
                     <Pressable
                       testID={`lookup-delete-${item.key}`}
+                      accessibilityRole="button"
                       accessibilityLabel={`Remove ${item.text} from lookup history`}
                       onPress={() => onDeleteItem(item)}
                       style={{
@@ -312,6 +340,9 @@ export function ReadingLookupSheet({
                 {isLoading && items.length === 0 ? (
                   <View
                     testID="lookup-loading-state"
+                    accessible
+                    accessibilityLabel="Loading lookups"
+                    accessibilityRole="progressbar"
                     style={{ alignItems: "center", paddingVertical: 24 }}
                   >
                     <ActivityIndicator color={colorTokens.action.primaryBg} />
@@ -339,7 +370,7 @@ export function ReadingLookupSheet({
                       }}
                     >
                       {loadFailed
-                        ? "Could not load lookup history right now."
+                        ? "We couldn't load your lookups. Try again."
                         : "No lookups yet for this article."}
                     </Text>
                     {loadFailed ? (

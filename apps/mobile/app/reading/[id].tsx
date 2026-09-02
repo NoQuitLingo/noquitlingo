@@ -54,7 +54,10 @@ import ImageLightbox from "../../src/components/ImageLightbox";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
-import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
@@ -575,7 +578,14 @@ function ReadingScreen() {
     if (isContentReviewMode) {
       const contextSessionId =
         reviewSessionId === null ? null : String(reviewSessionId);
-      await stopArticleReviewActivity("route_exit");
+      try {
+        await stopArticleReviewActivity("route_exit");
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "reading_review.activity.flush_on_exit",
+          severity: "warning",
+        });
+      }
       if (
         contextSessionId &&
         readingReviewExitedSessionRef.current !== contextSessionId
@@ -704,10 +714,15 @@ function ReadingScreen() {
           setReviewHighlightCursor(null);
           setReviewResumeSentenceIndex(null);
           void showNativeAlert(
-            getMobileActionFailureFeedback(error, {
-              title: "Review unavailable",
-              message: "Could not start reading review.",
-            }),
+            getMobileActionFailureFeedback(
+              error,
+              {
+                title: "Review unavailable",
+                message:
+                  "We couldn't start this review. Go back to Review and try again.",
+              },
+              { operation: "reading_review.session.start" },
+            ),
           );
         }
       })
@@ -747,7 +762,14 @@ function ReadingScreen() {
         sequence: ++readingReviewContextSequenceRef.current,
         reviewedItemCount: 1,
       });
-      await stopArticleReviewActivity("route_exit");
+      try {
+        await stopArticleReviewActivity("route_exit");
+      } catch (trackerError) {
+        reportMobileActionFailure(trackerError, {
+          operation: "reading_review.activity.flush",
+          severity: "warning",
+        });
+      }
       setReviewActivityItem(null);
       const fallbackRoute = mobileRoutes.tabReview({ tab: "reading" });
       let nextRoute = fallbackRoute;
@@ -759,18 +781,23 @@ function ReadingScreen() {
           fallbackRoute,
         );
       } catch (queueError) {
-        console.info(
-          "Failed to load next mobile reading review item",
-          queueError,
-        );
+        reportMobileActionFailure(queueError, {
+          operation: "reading_review.next_item.load",
+          severity: "warning",
+        });
       }
       router.replace(nextRoute as never);
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Review failed",
-          message: "Could not complete reading review.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Review not completed",
+            message:
+              "We couldn't complete this review. It remains open. Try again.",
+          },
+          { operation: "reading_review.session.complete" },
+        ),
       );
     } finally {
       setIsReviewSubmitting(false);
@@ -1023,7 +1050,12 @@ function ReadingScreen() {
           );
           setTocLoadedSourceItemId(sourceItemId);
         } catch (error) {
-          console.info("Failed to load reading TOC progress:", error);
+          reportMobileActionFailure(error, {
+            operation: append
+              ? "reading.toc_progress.load_more"
+              : "reading.toc_progress.load",
+            severity: "warning",
+          });
         } finally {
           if (generation === tocLoadGenerationRef.current) {
             setIsTocUnitsLoading(false);
@@ -1175,7 +1207,12 @@ function ReadingScreen() {
           lookupNextOffsetRef.current = offset;
         } catch (error) {
           if (requestGeneration !== lookupLoadGenerationRef.current) return;
-          console.info("Failed to load reading lookup logs", error);
+          reportMobileActionFailure(error, {
+            operation: append
+              ? "reading.lookup_history.load_more"
+              : "reading.lookup_history.load",
+            severity: "warning",
+          });
           setLookupLoadFailed(true);
           setLookupLoadedSourceId(normalizedSourceId);
           lookupLoadedSourceIdRef.current = normalizedSourceId;
@@ -1523,7 +1560,10 @@ function ReadingScreen() {
       void readingReviewApi
         .saveProgress(reviewSessionId, progressSentenceIndex)
         .catch((error) => {
-          console.info("Failed to save mobile Reading Review progress", error);
+          reportMobileActionFailure(error, {
+            operation: "reading_review.progress.save",
+            severity: "warning",
+          });
         });
     }, 800);
     return () => clearTimeout(timeoutId);
@@ -1636,8 +1676,12 @@ function ReadingScreen() {
           primeAuthenticatedSseHeaderFromToken(trimmedToken);
           setAccessToken(trimmedToken);
         }
-      } catch {
+      } catch (error) {
         if (!cancelled) {
+          reportMobileActionFailure(error, {
+            operation: "reading.contextual_lookup.authentication",
+            severity: "warning",
+          });
           primeAuthenticatedSseHeaderFromToken(null);
           setAccessToken("");
         }
@@ -2652,10 +2696,16 @@ function ReadingScreen() {
         }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
-        console.info("TTS playback failed", e);
+        reportMobileActionFailure(e, {
+          operation:
+            trigger === "explicit"
+              ? "reading.audio.play"
+              : "reading.audio.auto_play",
+          severity: trigger === "explicit" ? "error" : "warning",
+        });
         if (trigger === "explicit") {
           showNativeNotice({
-            message: "Audio could not be played. Please try again.",
+            message: "We couldn't play this audio. Try again.",
             tone: "warning",
             dedupeKey: "reading-tts-playback-failed",
           });
@@ -2795,7 +2845,10 @@ function ReadingScreen() {
               );
             })
             .catch((error) => {
-              console.info("Failed to log marker-mode lookup", error);
+              reportMobileActionFailure(error, {
+                operation: "reading.lookup_log.create",
+                severity: "warning",
+              });
             });
 
           if (markerModePrefetchExplanation) {
@@ -2851,10 +2904,15 @@ function ReadingScreen() {
               removeReadingReviewSignal(prev, signal.signal_key),
             );
             void showNativeAlert(
-              getMobileActionFailureFeedback(error, {
-                title: "Review signal not saved",
-                message: "Please try this lookup again.",
-              }),
+              getMobileActionFailureFeedback(
+                error,
+                {
+                  title: "Lookup not saved for review",
+                  message:
+                    "We couldn't save this lookup to the review. Select the word again to retry.",
+                },
+                { operation: "reading_review.signal.save" },
+              ),
             );
           })
           .finally(() => {
@@ -3015,10 +3073,15 @@ function ReadingScreen() {
           void loadLookupItems(sourceId);
         }
         void showNativeAlert(
-          getMobileActionFailureFeedback(e, {
-            title: "Word update failed",
-            message: "Failed to mark word as known.",
-          }),
+          getMobileActionFailureFeedback(
+            e,
+            {
+              title: "Word not marked as known",
+              message:
+                "We couldn't save this change. The previous highlight was restored. Try again.",
+            },
+            { operation: "reading.lexical_mastery.mark_known" },
+          ),
         );
       } finally {
         pendingMasteredRef.current.delete(lowerWord);
@@ -3040,10 +3103,15 @@ function ReadingScreen() {
         await explainer.addToReview(word);
       } catch (e) {
         void showNativeAlert(
-          getMobileActionFailureFeedback(e, {
-            title: "Review update failed",
-            message: "Failed to add word to review.",
-          }),
+          getMobileActionFailureFeedback(
+            e,
+            {
+              title: "Word not added to review",
+              message:
+                "We couldn't add this word. Open it again and try once more.",
+            },
+            { operation: "reading.sentence_review.add_word" },
+          ),
         );
       }
     },
@@ -3149,10 +3217,15 @@ function ReadingScreen() {
           prev.filter((entry) => entry !== normalizedText),
         );
         void showNativeAlert(
-          getMobileActionFailureFeedback(error, {
-            title: "Lookup update failed",
-            message: "Failed to delete lookup record.",
-          }),
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Lookup not deleted",
+              message:
+                "We couldn't delete this lookup. It was restored. Try again.",
+            },
+            { operation: "reading.lookup_history.delete" },
+          ),
         );
       }
     },

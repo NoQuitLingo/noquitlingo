@@ -12,7 +12,10 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
-import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 import { PodcastReviewBody } from "../components/PodcastReviewParts";
 
 type PodcastReviewItem = {
@@ -166,6 +169,9 @@ export default function PodcastReviewScreen() {
   const [progressReady, setProgressReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [progressSaveAttempt, setProgressSaveAttempt] = useState(0);
+  const [progressSaveFailed, setProgressSaveFailed] = useState(false);
 
   const activeSignal = signals[currentIndex] || null;
   const activeSignalKey = activeSignal ? getSignalKey(activeSignal) : null;
@@ -233,11 +239,14 @@ export default function PodcastReviewScreen() {
         setSignals(nextSignals || []);
       })
       .catch((loadError) => {
+        reportMobileActionFailure(loadError, {
+          operation: "podcast.review.load",
+        });
         if (!cancelled) {
           setError(
             getMobileActionFailureFeedback(loadError, {
               title: "Podcast review unavailable",
-              message: "Podcast review could not be loaded.",
+              message: "We couldn't load this podcast review. Try again.",
             }).message,
           );
         }
@@ -249,7 +258,7 @@ export default function PodcastReviewScreen() {
     return () => {
       cancelled = true;
     };
-  }, [itemId]);
+  }, [itemId, loadAttempt]);
 
   useEffect(() => {
     if (!itemId || sessionId != null || loading || signals.length === 0) {
@@ -280,11 +289,14 @@ export default function PodcastReviewScreen() {
         setProgressReady(true);
       })
       .catch((startError) => {
+        reportMobileActionFailure(startError, {
+          operation: "podcast.review.session.start",
+        });
         if (!cancelled) {
           setError(
             getMobileActionFailureFeedback(startError, {
               title: "Podcast review unavailable",
-              message: "Podcast review session could not be started.",
+              message: "We couldn't start this review session. Try again.",
             }).message,
           );
         }
@@ -306,24 +318,33 @@ export default function PodcastReviewScreen() {
       return;
     }
 
+    let cancelled = false;
     const timer = setTimeout(() => {
       void contentReviewApi
         .saveSessionProgress<PodcastReviewProgressState>(itemId, sessionId, {
           progress_state: progressState,
         })
+        .then(() => {
+          if (!cancelled) setProgressSaveFailed(false);
+        })
         .catch((saveError) => {
-          console.info(
-            "Failed to save mobile podcast review progress",
-            saveError,
-          );
+          reportMobileActionFailure(saveError, {
+            operation: "podcast.review.progress.save",
+            severity: "warning",
+          });
+          if (!cancelled) setProgressSaveFailed(true);
         });
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [
     itemId,
     loading,
     progressReady,
+    progressSaveAttempt,
     progressState,
     sessionId,
     signals.length,
@@ -399,10 +420,13 @@ export default function PodcastReviewScreen() {
       });
       backToPodcastReview();
     } catch (completeError) {
+      reportMobileActionFailure(completeError, {
+        operation: "podcast.review.complete",
+      });
       void showNativeAlert(
         getMobileActionFailureFeedback(completeError, {
-          title: "Review failed",
-          message: "Could not complete podcast review.",
+          title: "Review not completed",
+          message: "Your review is still open. Try again.",
         }),
       );
     } finally {
@@ -425,10 +449,13 @@ export default function PodcastReviewScreen() {
       });
       backToPodcastReview();
     } catch (abandonError) {
+      reportMobileActionFailure(abandonError, {
+        operation: "podcast.review.abandon",
+      });
       void showNativeAlert(
         getMobileActionFailureFeedback(abandonError, {
-          title: "Review failed",
-          message: "Could not abandon podcast review.",
+          title: "Review still open",
+          message: "The review wasn't abandoned. Try again or go back.",
         }),
       );
     } finally {
@@ -448,9 +475,12 @@ export default function PodcastReviewScreen() {
   }
 
   if (error || !item || signals.length === 0) {
+    const hasLoadFailure = Boolean(error || !item);
     return (
       <SafeScreen className="p-5">
         <TouchableOpacity
+          accessibilityLabel="Back to podcast reviews"
+          accessibilityRole="button"
           className="flex-row items-center gap-2 py-3"
           onPress={backToPodcastReview}
         >
@@ -462,11 +492,35 @@ export default function PodcastReviewScreen() {
         <SurfaceCard variant="glass" className="rounded-3xl p-5 mt-6">
           <AlertTriangle size={24} color={colorTokens.status.warning} />
           <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
-            Podcast review unavailable
+            {hasLoadFailure
+              ? "Podcast review unavailable"
+              : "Nothing to review"}
           </Text>
-          <Text className="text-text-secondary mt-2 leading-5">
-            {error || "This episode has no reviewable difficult sentences yet."}
+          <Text
+            accessibilityLiveRegion={hasLoadFailure ? "polite" : undefined}
+            accessibilityRole={hasLoadFailure ? "alert" : undefined}
+            className="text-text-secondary mt-2 leading-5"
+          >
+            {error ||
+              "This episode has no difficult sentences ready for review."}
           </Text>
+          {hasLoadFailure && itemId ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="mt-4 self-start rounded-xl bg-action-primary-bg px-4 py-3"
+              onPress={() => {
+                setItem(null);
+                setSignals([]);
+                setSessionId(null);
+                setProgressReady(false);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              <Text className="text-sm font-semibold text-text-inverse">
+                Try again
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </SurfaceCard>
       </SafeScreen>
     );
@@ -504,6 +558,32 @@ export default function PodcastReviewScreen() {
           </View>
         </View>
       </View>
+
+      {progressSaveFailed ? (
+        <View
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          className="mx-5 mt-4 rounded-2xl border border-border-default bg-surface-card p-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-sm font-semibold text-text-primary">
+            Progress not saved
+          </Text>
+          <Text className="mt-1 text-sm leading-5 text-text-secondary">
+            Your answers remain on this screen. Try saving them again before
+            leaving.
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-3 self-start rounded-xl bg-action-primary-bg px-4 py-2"
+            onPress={() => setProgressSaveAttempt((attempt) => attempt + 1)}
+          >
+            <Text className="text-sm font-semibold text-text-inverse">
+              Try again
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <PodcastReviewBody
         currentCount={Math.min(

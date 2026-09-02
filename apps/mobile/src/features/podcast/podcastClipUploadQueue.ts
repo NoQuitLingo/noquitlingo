@@ -5,6 +5,7 @@ import {
 import { File } from "expo-file-system";
 
 import { mobileStorage } from "../../lib/mmkvStorage";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import { exportDownloadedPodcastClip } from "./media3Audio";
 
 type PendingPodcastClipUpload = {
@@ -50,12 +51,6 @@ function writeQueue(scopeKey: string, entries: PendingPodcastClipUpload[]) {
     return;
   }
   mobileStorage.setItem(storageKey(scopeKey), JSON.stringify(entries));
-}
-
-function describeError(error: unknown) {
-  return error instanceof Error && error.message
-    ? error.message
-    : "Clip sync failed.";
 }
 
 async function prepare(entry: PendingPodcastClipUpload) {
@@ -111,7 +106,14 @@ async function flushNow(
       await uploadPrepared(prepared);
       uploaded += 1;
     } catch (error) {
-      pending.push({ ...prepared, lastError: describeError(error) });
+      const diagnostics = reportMobileActionFailure(error, {
+        operation: "podcast.clip_asset.sync",
+        severity: "warning",
+      });
+      pending.push({
+        ...prepared,
+        lastError: diagnostics.code || diagnostics.category,
+      });
     }
     writeQueue(scopeKey, [
       ...pending,

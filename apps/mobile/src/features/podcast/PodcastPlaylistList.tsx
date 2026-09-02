@@ -214,10 +214,14 @@ export function PodcastPlaylistList({
         });
       } catch (error) {
         void showNativeAlert(
-          getMobileActionFailureFeedback(error, {
-            title: "Playback failed",
-            message: "Could not play this playlist.",
-          }),
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Playlist not playing",
+              message: "We couldn't play this playlist. Try again.",
+            },
+            { operation: "podcast.playlist.play" },
+          ),
         );
       } finally {
         setPlayingPlaylistId(null);

@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
 import { getAudiobookTranscriptionFailureFeedback } from "../transcription/transcriptionFailureFeedback";
 
+const unavailableMessage =
+  "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.";
+
 describe("getPodcastTranscriptionFailureFeedback", () => {
   it("explains when the server has no transcription provider", () => {
     expect(
@@ -13,8 +16,7 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
       }),
     ).toEqual({
       title: "Transcription unavailable",
-      message:
-        "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
+      message: unavailableMessage,
     });
   });
 
@@ -27,8 +29,7 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
       }),
     ).toEqual({
       title: "Transcription unavailable",
-      message:
-        "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
+      message: unavailableMessage,
     });
   });
 
@@ -42,7 +43,7 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
     expect(getPodcastTranscriptionFailureFeedback(failure)).toEqual({
       title: "Mobile transcription unavailable",
       message:
-        "This server cannot accept podcast audio from the mobile app. Ask the server administrator to configure mobile transcription uploads.",
+        "This server isn't ready to receive podcast audio from mobile. Ask its administrator to enable mobile transcription, then try again.",
     });
   });
 
@@ -70,16 +71,29 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
     });
   });
 
-  it("preserves a specific safe backend reason", () => {
+  it("maps a known unsupported format without returning backend copy", () => {
     expect(
       getPodcastTranscriptionFailureFeedback({
         status: 400,
         message: "The uploaded file is not a supported audio format.",
       }),
     ).toEqual({
-      title: "Transcription failed",
-      message: "The uploaded file is not a supported audio format.",
+      title: "Audio format not supported",
+      message: "This episode's audio format isn't supported for transcription.",
     });
+  });
+
+  it("does not expose an unknown backend reason", () => {
+    const feedback = getPodcastTranscriptionFailureFeedback({
+      status: 400,
+      message: "POST https://private.example?token=secret failed",
+    });
+
+    expect(feedback).toEqual({
+      title: "Transcription not started",
+      message: "We couldn't start transcription for this episode. Try again.",
+    });
+    expect(JSON.stringify(feedback)).not.toContain("secret");
   });
 
   it("maps the audiobook runtime preflight error to actionable copy", () => {
@@ -94,8 +108,7 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
       }),
     ).toEqual({
       title: "Transcription unavailable",
-      message:
-        "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
+      message: unavailableMessage,
     });
   });
 });

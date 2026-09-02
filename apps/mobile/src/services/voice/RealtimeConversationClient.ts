@@ -1,18 +1,17 @@
 import {
+  getSafeVoiceErrorCode,
+  getSafeVoiceProtocolId,
+} from "@lumoralingo/shared";
+
+import {
   readVoiceBinaryMessage,
   resolveAuthenticatedVoiceWebSocketUrl,
 } from "./voiceWebSocket";
 
 export type RealtimeConversationConnectionState =
-  | "disconnected"
-  | "connecting"
-  | "ready"
-  | "closing";
+  "disconnected" | "connecting" | "ready" | "closing";
 export type RealtimeConversationResponseStatus =
-  | "completed"
-  | "cancelled"
-  | "interrupted"
-  | "failed";
+  "completed" | "cancelled" | "interrupted" | "failed";
 
 export interface ConversationErrorEvent {
   type: "error";
@@ -82,6 +81,11 @@ const CONNECTING = 0;
 const PROTOCOL_VERSION = 1;
 const CONVERSATION_WS_PATH = "/api/voice/conversation/ws";
 
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
 export class RealtimeConversationClientError extends Error {
   constructor(
     message: string,
@@ -103,8 +107,7 @@ export class RealtimeConversationClient {
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private resolveConnect:
-    | ((event: ConversationSessionReadyEvent) => void)
-    | null = null;
+    ((event: ConversationSessionReadyEvent) => void) | null = null;
   private rejectConnect: ((error: Error) => void) | null = null;
   private resolveClose: (() => void) | null = null;
 
@@ -333,8 +336,30 @@ export class RealtimeConversationClient {
 
     const type = message.type;
     if (type === "session.ready") {
-      const ready = message as unknown as ConversationSessionReadyEvent;
-      if (!supportsCanonicalConversationAudio(ready)) {
+      const sessionId = getSafeVoiceProtocolId(message.session_id);
+      const profileId = getSafeVoiceProtocolId(message.profile_id);
+      const inputAudio = asRecord(message.input_audio);
+      const outputAudio = asRecord(message.output_audio);
+      const ready: ConversationSessionReadyEvent | null =
+        sessionId && profileId
+          ? {
+              type: "session.ready",
+              protocol_version: Number(message.protocol_version),
+              session_id: sessionId,
+              profile_id: profileId,
+              input_audio: {
+                encoding: String(inputAudio?.encoding ?? ""),
+                sample_rate_hz: Number(inputAudio?.sample_rate_hz),
+                channels: Number(inputAudio?.channels),
+              },
+              output_audio: {
+                encoding: String(outputAudio?.encoding ?? ""),
+                sample_rate_hz: Number(outputAudio?.sample_rate_hz),
+                channels: Number(outputAudio?.channels),
+              },
+            }
+          : null;
+      if (!ready || !supportsCanonicalConversationAudio(ready)) {
         this.failConnection(
           new RealtimeConversationClientError(
             "The server returned unsupported conversation audio formats.",
@@ -343,7 +368,7 @@ export class RealtimeConversationClient {
         );
         return;
       }
-      this.sessionId = ready.session_id;
+      this.sessionId = sessionId;
       this.clearConnectTimer();
       this.setState("ready");
       this.resolveConnect?.(ready);
@@ -352,15 +377,15 @@ export class RealtimeConversationClient {
       return;
     }
     if (type === "input.ready") {
-      const turnId = String(message.turn_id ?? "");
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
       if (!turnId) return;
       this.currentTurnId = turnId;
       this.callbacks.onInputReady?.(turnId);
       return;
     }
     if (type === "response.started") {
-      const responseId = String(message.response_id ?? "");
-      const turnId = String(message.turn_id ?? "");
+      const responseId = getSafeVoiceProtocolId(message.response_id);
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
       if (!responseId || !turnId) return;
       this.activeResponseId = responseId;
       this.suppressActiveAudio = false;
@@ -368,27 +393,70 @@ export class RealtimeConversationClient {
       return;
     }
     if (type === "transcript.delta" || type === "transcript.done") {
-      const transcript = message as unknown as ConversationTranscriptEvent;
-      if (transcript.transcript_id && typeof transcript.text === "string") {
-        this.callbacks.onTranscript?.(transcript);
+      const transcriptId = getSafeVoiceProtocolId(message.transcript_id);
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
+      const responseId = getSafeVoiceProtocolId(message.response_id);
+      if (
+        !transcriptId ||
+        !turnId ||
+        (message.role !== "user" && message.role !== "assistant") ||
+        typeof message.text !== "string"
+      ) {
+        return;
       }
+      const transcript: ConversationTranscriptEvent = {
+        type,
+        transcript_id: transcriptId,
+        turn_id: turnId,
+        role: message.role,
+        text: message.text,
+        ...(responseId ? { response_id: responseId } : {}),
+        ...(message.status === "final" || message.status === "discarded"
+          ? { status: message.status }
+          : {}),
+      };
+      this.callbacks.onTranscript?.(transcript);
       return;
     }
     if (type === "response.done") {
-      const done = message as unknown as ConversationResponseDoneEvent;
-      if (done.response_id !== this.activeResponseId) return;
-      if (done.status !== "completed") this.callbacks.onPlaybackReset?.();
+      const responseId = getSafeVoiceProtocolId(message.response_id);
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
+      if (!responseId || !turnId || responseId !== this.activeResponseId)
+        return;
+      const status: RealtimeConversationResponseStatus =
+        message.status === "completed" ||
+        message.status === "cancelled" ||
+        message.status === "interrupted"
+          ? message.status
+          : "failed";
+      const done: ConversationResponseDoneEvent = {
+        type: "response.done",
+        response_id: responseId,
+        turn_id: turnId,
+        status,
+      };
+      if (status !== "completed") this.callbacks.onPlaybackReset?.();
       this.activeResponseId = null;
       this.suppressActiveAudio = false;
       this.callbacks.onResponseDone?.(done);
       return;
     }
     if (type === "error") {
-      const error = message as unknown as ConversationErrorEvent;
-      this.callbacks.onError?.(error);
+      const code = getSafeVoiceErrorCode(message.code);
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
+      const responseId = getSafeVoiceProtocolId(message.response_id);
+      const safeError: ConversationErrorEvent = {
+        type: "error",
+        code,
+        message: "The live conversation service reported an error.",
+        retryable: message.retryable === true,
+        ...(turnId ? { turn_id: turnId } : {}),
+        ...(responseId ? { response_id: responseId } : {}),
+      };
+      this.callbacks.onError?.(safeError);
       if (this.state === "connecting") {
         this.failConnection(
-          new RealtimeConversationClientError(error.message, error.code),
+          new RealtimeConversationClientError(safeError.message, code),
         );
       }
       return;

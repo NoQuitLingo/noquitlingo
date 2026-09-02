@@ -1028,10 +1028,14 @@ export function SourcesScreen({
   useEffect(() => {
     if (shelfSearch.data.error) {
       setMessage(
-        getMobileActionFailureFeedback(shelfSearch.data.error, {
-          title: "Search unavailable",
-          message: "Could not search this source.",
-        }).message,
+        getMobileActionFailureFeedback(
+          shelfSearch.data.error,
+          {
+            title: "Search unavailable",
+            message: "We couldn't search this source. Try again.",
+          },
+          { operation: "source_library.search" },
+        ).message,
       );
     }
   }, [shelfSearch.data.error]);
@@ -1273,10 +1277,15 @@ export function SourcesScreen({
       await loadData("refresh");
     } catch (error) {
       setMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Refresh failed",
-          message: "Failed to refresh shelf.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Library not refreshed",
+            message:
+              "We couldn't refresh the library. Your current items are still available. Try again.",
+          },
+          { operation: "source_library.refresh" },
+        ).message,
       );
     } finally {
       setRefreshing(false);

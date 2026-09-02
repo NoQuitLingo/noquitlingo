@@ -827,10 +827,14 @@ export default function PodcastPlayerScreen() {
         },
         onError: (message) => {
           if (!isCurrentLiveCaptionController()) return;
-          const feedback = getMobileActionFailureFeedback(new Error(message), {
-            title: "Live CC unavailable",
-            message: "Live captions stopped unexpectedly. Please try again.",
-          });
+          const feedback = getMobileActionFailureFeedback(
+            new Error(message),
+            {
+              title: "Live captions stopped",
+              message: "Live captions stopped unexpectedly. Try again.",
+            },
+            { operation: "podcast.live_captions.stream" },
+          );
           liveCaptionDispatch({ type: "error", message: feedback.message });
           liveCaptionControllerGenerationRef.current += 1;
           liveCaptionControllerRef.current = null;
@@ -855,10 +859,14 @@ export default function PodcastPlayerScreen() {
           liveCaptionControllerGenerationRef.current += 1;
           liveCaptionControllerRef.current = null;
           setActiveAdjustment(null);
-          const feedback = getMobileActionFailureFeedback(error, {
-            title: "Live CC unavailable",
-            message: "Live captions could not start. Please try again later.",
-          });
+          const feedback = getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Live captions not started",
+              message: "We couldn't start live captions. Try again later.",
+            },
+            { operation: "podcast.live_captions.start" },
+          );
           liveCaptionDispatch({ type: "error", message: feedback.message });
           void showNativeAlert(feedback);
         }
@@ -1100,10 +1108,14 @@ export default function PodcastPlayerScreen() {
     } catch (error) {
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
-        getMobileActionFailureFeedback(error, {
-          title: "Playlist update failed",
-          message: "Could not add this episode. Try again.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Episode not added",
+            message: "We couldn't add this episode to the playlist. Try again.",
+          },
+          { operation: "podcast.playlist.episode_add" },
+        ).message,
       );
     } finally {
       setPlaylistSaving(false);
@@ -1121,10 +1133,14 @@ export default function PodcastPlayerScreen() {
     } catch (error) {
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
-        getMobileActionFailureFeedback(error, {
-          title: "Playlist creation failed",
-          message: "Could not create the playlist. Try again.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Playlist not created",
+            message: "The playlist wasn't created. Try again.",
+          },
+          { operation: "podcast.playlist.create_with_episode" },
+        ).message,
       );
     } finally {
       setPlaylistSaving(false);
@@ -1152,12 +1168,16 @@ export default function PodcastPlayerScreen() {
     } catch (error) {
       setFavoriteOverride(!nextFavorite);
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Favorite update failed",
-          message: nextFavorite
-            ? "Could not add this episode to favorites."
-            : "Could not remove this episode from favorites.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Favorite not updated",
+            message: nextFavorite
+              ? "We couldn't add this episode to favorites. Try again."
+              : "We couldn't remove this episode from favorites. Try again.",
+          },
+          { operation: "podcast.favorite.update" },
+        ),
       );
     } finally {
       setFavoriteLoading(false);

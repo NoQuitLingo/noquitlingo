@@ -58,6 +58,7 @@ import {
 } from "react";
 import {
   getDefaultDictionarySourceIds,
+  getServerHostLabel,
   normalizeDictionaryRuntimeState,
   type AccountProfile,
   type CollocationDisplayLevel,
@@ -98,7 +99,10 @@ import {
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
-import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../utils/mobileActionFailure";
 import { useRefreshDashboardOnFocus } from "../nav/useRefreshDashboardOnFocus";
 
 const styles = StyleSheet.create({
@@ -712,10 +716,14 @@ function SettingsScreen({
       await refreshUser();
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Avatar update failed",
-          message: "Could not update your avatar. Please try again.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Profile picture not updated",
+            message: "We couldn't update your profile picture. Try again.",
+          },
+          { operation: "settings.profile_picture.update" },
+        ),
       );
     } finally {
       setAvatarBusy(false);
@@ -751,7 +759,10 @@ function SettingsScreen({
       setDictionarySources(items);
       setDictionaryRuntimeState(runtimeState);
     } catch (error) {
-      console.info("Failed to load dictionary sources", error);
+      reportMobileActionFailure(error, {
+        operation: "settings.dictionary_sources.load",
+        severity: "warning",
+      });
       cachedDictionaryRuntimeState = "unavailable";
       setDictionaryRuntimeState("unavailable");
       setDictionaryMessage("");
@@ -766,12 +777,15 @@ function SettingsScreen({
     try {
       await refreshWordbooks();
     } catch (error) {
-      console.info("Failed to refresh wordbooks", error);
       setWordbookMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Wordbooks unavailable",
-          message: "Failed to refresh wordbooks.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Wordbooks unavailable",
+            message: "We couldn't refresh your wordbooks. Try again.",
+          },
+          { operation: "settings.wordbooks.refresh" },
+        ).message,
       );
     }
   }, [refreshWordbooks]);
@@ -790,13 +804,23 @@ function SettingsScreen({
       const info = await getMedia3PodcastPlaybackCacheInfo();
       setPlaybackCacheInfo(info);
       if (!info.available && info.error) {
-        setPlaybackCacheMessage(info.error);
+        reportMobileActionFailure(info.error, {
+          operation: "settings.podcast_cache.read",
+          severity: "warning",
+        });
+        setPlaybackCacheMessage(
+          "Playback cache controls aren't available on this device.",
+        );
       }
     } catch (error) {
-      const message = getMobileActionFailureFeedback(error, {
-        title: "Playback cache unavailable",
-        message: "Failed to read playback cache info.",
-      }).message;
+      const message = getMobileActionFailureFeedback(
+        error,
+        {
+          title: "Playback cache unavailable",
+          message: "We couldn't read playback cache details. Try again.",
+        },
+        { operation: "settings.podcast_cache.read" },
+      ).message;
       setPlaybackCacheInfo({
         available: false,
         error: message,
@@ -816,21 +840,30 @@ function SettingsScreen({
 
     void refreshAccounts().catch((error) => {
       if (!cancelled) {
-        console.info("Failed to load saved accounts", error);
+        reportMobileActionFailure(error, {
+          operation: "settings.accounts.load",
+          severity: "warning",
+        });
       }
     });
 
     void refreshWordbooks().catch((error) => {
       if (!cancelled) {
-        console.info("Failed to load wordbooks", error);
-        setWordbookMessage("Failed to load wordbooks.");
+        reportMobileActionFailure(error, {
+          operation: "settings.wordbooks.load",
+          severity: "warning",
+        });
+        setWordbookMessage("We couldn't load your wordbooks. Try refreshing.");
       }
     });
 
     void syncActiveWordbookWords().catch((error) => {
       if (!cancelled) {
-        console.info("Failed to load active wordbook words", error);
-        setWordbookMessage("Failed to load wordbooks.");
+        reportMobileActionFailure(error, {
+          operation: "settings.active_wordbook.load",
+          severity: "warning",
+        });
+        setWordbookMessage("We couldn't load your wordbooks. Try refreshing.");
       }
     });
 
@@ -877,18 +910,27 @@ function SettingsScreen({
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       } catch (error) {
         setWordbookMessage(
-          getMobileActionFailureFeedback(error, {
-            title: "Wordbooks unavailable",
-            message: "Failed to refresh wordbooks.",
-          }).message,
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Wordbooks unavailable",
+              message: "We couldn't refresh your wordbooks. Try again.",
+            },
+            { operation: "settings.wordbooks.refresh_after_account_switch" },
+          ).message,
         );
       }
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Switch failed",
-          message: "Failed to switch account.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Account not switched",
+            message:
+              "We couldn't switch accounts. Your current account is still active.",
+          },
+          { operation: "settings.account.switch" },
+        ),
       );
     } finally {
       setSwitchingAccountId(null);
@@ -897,9 +939,9 @@ function SettingsScreen({
 
   const handleRemoveAccount = async (account: AccountProfile) => {
     const confirmed = await confirmNativeDialog({
-      title: "Remove Account",
-      message: `Delete ${account.email} from this device? Its saved session will be removed.`,
-      confirmLabel: "Delete",
+      title: "Remove account from this device?",
+      message: `The saved session for ${account.email} will be removed. Your LumoraLingo account and synced learning data will not be deleted.`,
+      confirmLabel: "Remove",
       role: "destructive",
     });
     if (!confirmed) return;
@@ -920,10 +962,15 @@ function SettingsScreen({
       }
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Remove failed",
-          message: "Failed to remove account.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Account not removed",
+            message:
+              "We couldn't remove this saved account. It remains on this device.",
+          },
+          { operation: "settings.account.remove_from_device" },
+        ),
       );
     } finally {
       setRemovingAccountId(null);
@@ -957,11 +1004,21 @@ function SettingsScreen({
       await changePassword(oldPassword, newPassword);
       closePasswordSheet();
       showNativeNotice({
-        message: "Password updated successfully.",
+        message: "Password updated.",
         tone: "success",
       });
-    } catch (e: any) {
-      setPasswordError(e.message || "Failed to update password.");
+    } catch (error) {
+      setPasswordError(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Password not changed",
+            message:
+              "We couldn't update your password. Check your current password and try again.",
+          },
+          { operation: "settings.password.update" },
+        ).message,
+      );
     }
   };
 
@@ -975,7 +1032,7 @@ function SettingsScreen({
       void showNativeAlert({
         title: "Notification unavailable",
         message:
-          "Notifications are not supported in this runtime or permissions were denied.",
+          "Notifications aren't available on this device. Check notification permissions in system settings and try again.",
       });
       setNotificationsEnabled(false);
       return;
@@ -988,9 +1045,9 @@ function SettingsScreen({
     podcastKeymapMode === "vim" ? "vim" : "standard";
   const handleClearPlaybackCache = async () => {
     const confirmed = await confirmNativeDialog({
-      title: "Clear Playback Cache",
+      title: "Clear playback cache?",
       message:
-        "Remove cached remote podcast audio from this device? Downloaded episodes stay untouched.",
+        "Remove podcast audio kept temporarily for playback? Downloaded episodes stay on this device.",
       confirmLabel: "Clear",
       role: "destructive",
     });
@@ -1001,17 +1058,31 @@ function SettingsScreen({
     try {
       const info = await clearMedia3PodcastPlaybackCache();
       setPlaybackCacheInfo(info);
-      setPlaybackCacheMessage(
-        info.cleared
-          ? "Playback cache cleared. Podcast downloads were not changed."
-          : info.error || "Playback cache could not be cleared.",
-      );
+      if (info.cleared) {
+        setPlaybackCacheMessage(
+          "Playback cache cleared. Podcast downloads were not changed.",
+        );
+      } else {
+        if (info.error) {
+          reportMobileActionFailure(info.error, {
+            operation: "settings.podcast_cache.clear",
+          });
+        }
+        setPlaybackCacheMessage(
+          "We couldn't clear the playback cache. Podcast downloads were not changed. Try again.",
+        );
+      }
     } catch (error) {
       setPlaybackCacheMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Cache cleanup failed",
-          message: "Failed to clear playback cache.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Playback cache not cleared",
+            message:
+              "We couldn't clear the playback cache. Podcast downloads were not changed. Try again.",
+          },
+          { operation: "settings.podcast_cache.clear" },
+        ).message,
       );
     } finally {
       setPlaybackCacheBusy(false);
@@ -1025,10 +1096,14 @@ function SettingsScreen({
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       setWordbookMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Wordbooks unavailable",
-          message: "Failed to refresh wordbooks.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Wordbooks unavailable",
+            message: "We couldn't refresh your wordbooks. Try again.",
+          },
+          { operation: "settings.wordbooks.refresh" },
+        ).message,
       );
     } finally {
       setWordbookBusy(false);
@@ -1063,10 +1138,15 @@ function SettingsScreen({
       );
     } catch (error) {
       setWordbookMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Wordbook import failed",
-          message: "Failed to import wordbook.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Wordbook not imported",
+            message:
+              "We couldn't import this wordbook. Your existing wordbooks were not changed.",
+          },
+          { operation: "settings.wordbook.import" },
+        ).message,
       );
     } finally {
       setWordbookBusy(false);
@@ -1093,10 +1173,15 @@ function SettingsScreen({
     } catch (error) {
       setWordbooks(previousWordbooks);
       setWordbookMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Wordbook update failed",
-          message: "Failed to update wordbooks.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Wordbook not updated",
+            message:
+              "We couldn't save this change. The previous setting was restored.",
+          },
+          { operation: "settings.wordbook.toggle" },
+        ).message,
       );
     } finally {
       updatingWordbookIdsRef.current.delete(bookId);
@@ -1105,8 +1190,9 @@ function SettingsScreen({
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
     const confirmed = await confirmNativeDialog({
-      title: "Delete Wordbook",
-      message: `Delete "${book.name}" and remove its highlights?`,
+      title: `Delete "${book.name}"?`,
+      message:
+        "This removes the wordbook and its highlights from your account. This can't be undone.",
       confirmLabel: "Delete",
       role: "destructive",
     });
@@ -1119,10 +1205,14 @@ function SettingsScreen({
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       setWordbookMessage(
-        getMobileActionFailureFeedback(error, {
-          title: "Wordbook deletion failed",
-          message: "Failed to delete wordbook.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Wordbook not deleted",
+            message: "We couldn't delete this wordbook. It is still available.",
+          },
+          { operation: "settings.wordbook.delete" },
+        ).message,
       );
     } finally {
       setWordbookBusy(false);
@@ -1169,7 +1259,9 @@ function SettingsScreen({
             "No active session"}
         </Text>
         <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
-          {activeAccount?.backendBaseUrl || "No backend selected"}
+          {activeAccount
+            ? getServerHostLabel(activeAccount.backendBaseUrl, "Unknown server")
+            : "No server selected"}
         </Text>
       </View>
       <ChevronRight size={16} color={colorTokens.text.muted} />
@@ -1207,7 +1299,9 @@ function SettingsScreen({
         className="text-text-muted text-sm mt-1 text-center"
         numberOfLines={1}
       >
-        {activeAccount?.backendBaseUrl || "No backend selected"}
+        {activeAccount
+          ? getServerHostLabel(activeAccount.backendBaseUrl, "Unknown server")
+          : "No server selected"}
       </Text>
       {avatarBusy ? (
         <Text className="text-text-muted text-xs mt-2 text-center">
@@ -1226,7 +1320,7 @@ function SettingsScreen({
           <CategoryRow
             icon={Volume2}
             label="Preferences"
-            summary="Pronunciation, TTS, reminders"
+            summary="Pronunciation, speech, and reminders"
             onPress={() => router.push("/settings/preferences" as never)}
           />
         </CategoryGroup>
@@ -1261,11 +1355,11 @@ function SettingsScreen({
         <CategoryGroup title="System">
           <CategoryRow
             icon={Cloud}
-            label="Backend Connection"
+            label="Server Connection"
             summary={
               backendOverrideEnabled
-                ? backendBaseUrl || "Override enabled"
-                : "Default backend"
+                ? getServerHostLabel(backendBaseUrl, "Custom server enabled")
+                : "Default server"
             }
             onPress={() => router.push("/settings/backend" as never)}
           />
@@ -1328,7 +1422,12 @@ function SettingsScreen({
                   className="text-text-muted text-xs mt-1"
                   numberOfLines={1}
                 >
-                  {switching ? "Switching..." : account.backendBaseUrl}
+                  {switching
+                    ? "Switching..."
+                    : getServerHostLabel(
+                        account.backendBaseUrl,
+                        "Unknown server",
+                      )}
                 </Text>
                 <Text
                   className="text-text-muted text-xs mt-1"
@@ -1370,7 +1469,7 @@ function SettingsScreen({
         />
         <Item
           icon={Clock}
-          label="TTS Speed"
+          label="Speech Speed"
           pickerValue={ttsRate}
           pickerOptions={ttsSpeedOptions}
           onPickerChange={setTtsRate}
@@ -1515,11 +1614,11 @@ function SettingsScreen({
 
   const renderBackend = () => (
     <>
-      {renderHeader("Backend")}
-      <Section title="Backend Connection">
+      {renderHeader("Server Connection")}
+      <Section title="Server">
         <Item
           icon={Cloud}
-          label="Backend Override"
+          label="Use a Custom Server"
           isSwitch
           switchValue={backendOverrideEnabled}
           onSwitch={setBackendOverrideEnabled}
@@ -1528,13 +1627,14 @@ function SettingsScreen({
           <View className="p-4 gap-3">
             <View>
               <SettingsTextField
-                label="Backend Base URL"
+                label="Server Address"
                 onChangeText={setBackendBaseUrl}
                 placeholder="https://your-domain.com"
                 value={backendBaseUrl}
               />
               <Text className="text-text-muted text-xs mt-2">
-                Use ingress origin only. Do not include /api.
+                Enter the server origin, such as https://your-domain.com. Do not
+                add /api at the end.
               </Text>
             </View>
           </View>
@@ -1559,7 +1659,7 @@ function SettingsScreen({
         />
         <Item
           icon={Cloud}
-          label="Podcast Audio Proxy"
+          label="Use Server for Podcast Audio"
           isSwitch
           switchValue={podcastProxyPlaybackEnabled}
           onSwitch={setPodcastProxyPlaybackEnabled}
@@ -1578,8 +1678,8 @@ function SettingsScreen({
                 </Text>
               </View>
               <Text className="text-text-muted text-xs leading-5 mt-2">
-                Remote podcast audio cached by Android Media3 playback.
-                Downloaded episodes use separate offline storage.
+                Podcast audio kept temporarily for smoother playback. Downloaded
+                episodes are managed separately.
               </Text>
             </View>
             <Text className="text-text-secondary text-xs font-bold text-right mt-1">
@@ -1716,6 +1816,7 @@ function SettingsScreen({
         {passwordError ? (
           <Text
             accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
             className="text-xs text-action-destructive-bg"
             testID="password-form-error"
           >

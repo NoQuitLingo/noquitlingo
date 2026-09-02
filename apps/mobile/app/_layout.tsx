@@ -45,6 +45,7 @@ import {
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens, motionTokens } from "../src/styles/tokens";
+import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
@@ -69,7 +70,12 @@ SplashScreen.setOptions({
   duration: motionTokens.duration.splash,
   fade: true,
 });
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch((error) => {
+  reportMobileActionFailure(error, {
+    operation: "app.splash_screen.keep_visible",
+    severity: "warning",
+  });
+});
 
 function RootContent() {
   useSemanticBackgroundActivitySources("mobile", "mobile");
@@ -106,16 +112,40 @@ function RootContent() {
     void (async () => {
       await initializeAuthRuntimeFromStorage();
       await initializeAuth();
-      void warmAuthenticatedSseHeader();
-    })();
-    audioService.init();
-    downloadService.init();
+      void warmAuthenticatedSseHeader().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "auth.sse_header.warm",
+          severity: "warning",
+        });
+      });
+    })().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "auth.runtime.initialize",
+      });
+    });
+    void audioService.init().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.audio_service.initialize",
+        severity: "warning",
+      });
+    });
+    void downloadService.init().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.download_service.initialize",
+        severity: "warning",
+      });
+    });
     initAnalyticsTracker();
 
     // Sync podcast progress when app goes to background
     const subscription = AppState.addEventListener("change", (nextAppState) => {
       if (nextAppState.match(/inactive|background/)) {
-        audioService.checkpoint();
+        void audioService.checkpoint().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "podcast.playback.background_checkpoint",
+            severity: "warning",
+          });
+        });
       }
     });
 
@@ -125,10 +155,14 @@ function RootContent() {
   }, [initializeAuth]);
 
   useEffect(() => {
-    void notificationService.syncDailyReminder(
-      reminderTime,
-      notificationsEnabled,
-    );
+    void notificationService
+      .syncDailyReminder(reminderTime, notificationsEnabled)
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "notifications.daily_reminder.sync",
+          severity: "warning",
+        });
+      });
   }, [reminderTime, notificationsEnabled]);
 
   useEffect(() => {
@@ -148,7 +182,10 @@ function RootContent() {
       resetCurrentActivityRuntime();
       queryClient.clear();
       void audioService.unload().catch((error) => {
-        console.warn("Failed to stop account-scoped podcast playback", error);
+        reportMobileActionFailure(error, {
+          operation: "podcast.playback.stop_for_account_change",
+          severity: "warning",
+        });
       });
     }
   }, [

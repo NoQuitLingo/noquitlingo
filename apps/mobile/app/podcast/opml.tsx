@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { podcastApi } from "@lumoralingo/api";
+import { formatPodcastImportSummary } from "@lumoralingo/shared";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   writeAsStringAsync,
@@ -26,7 +27,11 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
+import { normalizePodcastSubscriptionImportReport } from "../../src/features/podcast/podcastSubscriptionImportFlow";
 
 const ICON_INFO = colorTokens.status.info;
 const ICON_MUTED = colorTokens.text.muted;
@@ -47,10 +52,15 @@ export default function PodcastOpmlScreen() {
       setExportText(xml);
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Export failed",
-          message: "Could not export podcast subscriptions.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Subscriptions not exported",
+            message:
+              "We couldn't prepare your subscriptions. Try again when you're ready.",
+          },
+          { operation: "podcast.subscriptions.export_text" },
+        ),
       );
     } finally {
       setExporting(false);
@@ -60,7 +70,7 @@ export default function PodcastOpmlScreen() {
   const handleImport = async () => {
     const content = importText.trim();
     if (!content) {
-      setImportMessage("Paste OPML XML first.");
+      setImportMessage("Paste an OPML subscription list first.");
       return;
     }
 
@@ -71,7 +81,9 @@ export default function PodcastOpmlScreen() {
       await writeAsStringAsync(fileUri, content, {
         encoding: EncodingType.UTF8,
       });
-      const result = await podcastApi.importOPMLFromFile(fileUri);
+      const report = normalizePodcastSubscriptionImportReport(
+        await podcastApi.importOPMLFromFile(fileUri),
+      );
       podcastActivity.subscriptionsImported({
         sourceId: "mobile:podcast-opml",
         resource: {
@@ -79,20 +91,36 @@ export default function PodcastOpmlScreen() {
           id: "subscriptions",
           title: "Podcast subscriptions",
         },
-        imported: result?.imported ?? 0,
-        skipped: result?.skipped,
-        failed: result?.failed,
-        total: result?.total,
+        imported: report.imported,
+        skipped: report.skipped,
+        failed: report.failed,
+        total: report.total,
       });
+      if (report.failed > 0) {
+        reportMobileActionFailure(
+          { code: "podcast_import_partial_failure" },
+          {
+            operation: "podcast.subscriptions.import_text",
+            severity: "warning",
+          },
+        );
+      }
       setImportMessage(
-        `Imported ${result?.imported ?? 0}, skipped ${result?.skipped ?? 0}, failed ${result?.failed ?? 0}.`,
+        `${formatPodcastImportSummary(report)}${
+          report.failed > 0 ? " Your existing subscriptions were kept." : ""
+        }`,
       );
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Import failed",
-          message: "Could not import podcast subscriptions.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Subscriptions not imported",
+            message:
+              "We couldn't import your subscriptions. Your existing library was not changed.",
+          },
+          { operation: "podcast.subscriptions.import_text" },
+        ),
       );
     } finally {
       setImporting(false);
@@ -108,11 +136,19 @@ export default function PodcastOpmlScreen() {
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
-        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
+        <TouchableOpacity
+          accessibilityLabel="Go back"
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          className="p-2 -ml-2"
+        >
           <ChevronLeft size={24} color={ICON_PRIMARY} />
         </TouchableOpacity>
-        <Text className="text-text-primary font-bold ml-2">
-          OPML Import/Export
+        <Text
+          accessibilityRole="header"
+          className="text-text-primary font-bold ml-2"
+        >
+          Transfer subscriptions
         </Text>
       </View>
 
@@ -127,13 +163,16 @@ export default function PodcastOpmlScreen() {
           <View className="flex-row items-center mb-2">
             <Upload size={16} color={ICON_PRIMARY} />
             <Text className="text-text-primary font-bold ml-2">
-              Import OPML
+              Import subscriptions
             </Text>
           </View>
           <Text className="text-text-muted text-xs mb-3">
-            Paste OPML XML and import subscriptions.
+            Paste an OPML subscription list. Your existing subscriptions will be
+            kept.
           </Text>
           <TextInput
+            accessibilityLabel="OPML subscription list to import"
+            accessibilityHint="Paste the exported subscription text here"
             value={importText}
             onChangeText={(value) => {
               setImportText(value);
@@ -148,6 +187,7 @@ export default function PodcastOpmlScreen() {
           {importMessage ? (
             <Text
               accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
               className="mt-2 text-xs text-text-secondary"
               testID="opml-import-message"
             >
@@ -155,13 +195,20 @@ export default function PodcastOpmlScreen() {
             </Text>
           ) : null}
           <TouchableOpacity
+            accessibilityLabel="Import pasted podcast subscriptions"
+            accessibilityRole="button"
             onPress={handleImport}
             disabled={importing}
+            accessibilityState={{ busy: importing, disabled: importing }}
             className="mt-3 py-2 rounded-lg border items-center"
             style={STYLE_TINT_PRIMARY}
           >
             {importing ? (
-              <ActivityIndicator size="small" color={ICON_PRIMARY} />
+              <ActivityIndicator
+                accessibilityLabel="Importing subscriptions"
+                size="small"
+                color={ICON_PRIMARY}
+              />
             ) : (
               <Text className="text-action-primary-bg text-xs font-bold uppercase">
                 Import
@@ -177,31 +224,39 @@ export default function PodcastOpmlScreen() {
           <View className="flex-row items-center mb-2">
             <Download size={16} color={ICON_INFO} />
             <Text className="text-text-primary font-bold ml-2">
-              Export OPML
+              Export subscriptions
             </Text>
           </View>
           <TouchableOpacity
+            accessibilityLabel="Generate podcast subscription export"
+            accessibilityRole="button"
             onPress={handleExport}
             disabled={exporting}
+            accessibilityState={{ busy: exporting, disabled: exporting }}
             className="py-2 rounded-lg border items-center mb-3"
             style={STYLE_TINT_INFO}
           >
             {exporting ? (
-              <ActivityIndicator size="small" color={ICON_INFO} />
+              <ActivityIndicator
+                accessibilityLabel="Preparing subscription export"
+                size="small"
+                color={ICON_INFO}
+              />
             ) : (
               <Text className="text-action-info-bg text-xs font-bold uppercase">
-                Generate Export
+                Prepare export
               </Text>
             )}
           </TouchableOpacity>
 
           <TextInput
+            accessibilityLabel="Generated OPML subscription export"
             value={exportText}
             editable={false}
             multiline
             className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
-            placeholder="Exported XML will appear here"
+            placeholder="Your OPML export will appear here"
             placeholderTextColor={ICON_MUTED}
           />
         </View>

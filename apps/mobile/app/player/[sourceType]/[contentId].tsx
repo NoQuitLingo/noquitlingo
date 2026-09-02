@@ -76,7 +76,10 @@ import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
-import { getMobileActionFailureFeedback } from "../../../src/utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../src/utils/mobileActionFailure";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
@@ -482,6 +485,7 @@ export default function UnifiedPlayerRoute() {
     normalizedSourceType,
     loading,
     error,
+    retry: retryContentLoad,
     title,
     adjustedSegments,
     playbackUrl,
@@ -493,6 +497,14 @@ export default function UnifiedPlayerRoute() {
     subtitleOffsetSeconds,
     podcastScopeKey: podcastAccountScopeKey,
   });
+
+  useEffect(() => {
+    if (!error) return;
+    reportMobileActionFailure(error, {
+      operation: `${normalizedSourceType || "unknown"}.player.load`,
+    });
+  }, [error, normalizedSourceType]);
+
   const transcriptDurationSeconds = useMemo(
     () =>
       adjustedSegments.reduce(
@@ -669,6 +681,7 @@ export default function UnifiedPlayerRoute() {
     resumeAudio,
     seekAudio,
     setAudioPlaybackRate,
+    retryAudioLoad,
     toggleAudioPlay,
   } = useInlineExpoAudioPlayer({
     sourceType: normalizedSourceType,
@@ -746,7 +759,10 @@ export default function UnifiedPlayerRoute() {
       })
       .catch((clipError: unknown) => {
         if (!cancelled) {
-          console.info("Could not restore Podcast Clip markers:", clipError);
+          reportMobileActionFailure(clipError, {
+            operation: "podcast.clip_markers.load",
+            severity: "warning",
+          });
         }
       });
     return () => {
@@ -1508,10 +1524,15 @@ export default function UnifiedPlayerRoute() {
     },
     onError: (mutationError) => {
       void showNativeAlert(
-        getMobileActionFailureFeedback(mutationError, {
-          title: "Review update failed",
-          message: "Failed to add to review queue.",
-        }),
+        getMobileActionFailureFeedback(
+          mutationError,
+          {
+            title: "Selection not added to review",
+            message:
+              "We couldn't add this selection. It remains available in the player. Try again.",
+          },
+          { operation: "player.review.add_selection" },
+        ),
       );
     },
   });
@@ -1531,25 +1552,68 @@ export default function UnifiedPlayerRoute() {
         throw new Error("No collected items");
       }
 
-      for (const item of bucket.values()) {
-        await reviewApi.create(buildReviewPayload(item));
+      const results = await Promise.allSettled(
+        Array.from(bucket.values(), async (item) => {
+          await reviewApi.create(buildReviewPayload(item));
+          return item.id;
+        }),
+      );
+      const succeededIds = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      const failedResults = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+
+      if (succeededIds.length === 0 && failedResults[0]) {
+        throw failedResults[0].reason;
       }
 
-      return bucket.size;
+      return {
+        total: bucket.size,
+        succeededIds,
+        failedCount: failedResults.length,
+        firstFailure: failedResults[0]?.reason,
+      };
     },
-    onSuccess: (count) => {
-      setStudyBasket([]);
-      setBookmarkedSentences([]);
+    onSuccess: ({ total, succeededIds, failedCount, firstFailure }) => {
+      const succeededIdSet = new Set(succeededIds);
+      setStudyBasket((current) =>
+        current.filter((item) => !succeededIdSet.has(item.id)),
+      );
+      setBookmarkedSentences((current) =>
+        current.filter((item) => !succeededIdSet.has(item.id)),
+      );
       trackEvent({
         event_name: "unified_player_batch_add_review",
         module: "player",
         action: "batch_add_review",
         source_type: normalizedSourceType || undefined,
         content_id: contentId,
-        count,
+        count: succeededIds.length,
       });
+
+      if (failedCount > 0) {
+        reportMobileActionFailure(firstFailure, {
+          operation: "player.review.add_collected",
+          severity: "warning",
+        });
+        showNativeNotice({
+          title: "Some items not added",
+          message: `Added ${succeededIds.length} of ${total}. ${failedCount} ${
+            failedCount === 1 ? "item is" : "items are"
+          } still collected. Try again.`,
+          tone: "warning",
+          durationMs: 6000,
+        });
+        return;
+      }
+
       showNativeNotice({
-        message: `Added ${count} collected item(s) to review.`,
+        message: `Added ${succeededIds.length} collected ${
+          succeededIds.length === 1 ? "item" : "items"
+        } to review.`,
         tone: "success",
       });
     },
@@ -1565,10 +1629,15 @@ export default function UnifiedPlayerRoute() {
         return;
       }
       void showNativeAlert(
-        getMobileActionFailureFeedback(mutationError, {
-          title: "Review update failed",
-          message: "Failed to add collected items to review.",
-        }),
+        getMobileActionFailureFeedback(
+          mutationError,
+          {
+            title: "Collected items not added",
+            message:
+              "We couldn't add these items. They are still collected. Try again.",
+          },
+          { operation: "player.review.add_collected" },
+        ),
       );
     },
   });
@@ -1726,7 +1795,7 @@ export default function UnifiedPlayerRoute() {
         } else {
           showNativeNotice({
             title: "Audio unavailable",
-            message: "Reload the Podcast and try again.",
+            message: "Reload the podcast and try again.",
             tone: "warning",
           });
         }
@@ -2117,10 +2186,18 @@ export default function UnifiedPlayerRoute() {
             else next.delete(segmentIndex);
             return next;
           });
-          console.info("Could not update Podcast Clip:", clipError);
+          reportMobileActionFailure(clipError, {
+            operation: existing
+              ? "podcast.clip_marker.remove"
+              : "podcast.clip_marker.add",
+          });
           showNativeNotice({
-            message: "Could not mark Clip.",
+            title: existing ? "Clip marker not removed" : "Clip not marked",
+            message: existing
+              ? "The marker was restored. Try again."
+              : "The clip remains unmarked. Try again.",
             tone: "warning",
+            durationMs: 6000,
           });
         });
     },
@@ -2158,13 +2235,24 @@ export default function UnifiedPlayerRoute() {
           next.delete(canonicalText);
           return next;
         });
-        void refreshActiveWordbookSnapshot().catch(() => undefined);
-        closeInspector();
-      } catch {
-        void showNativeAlert({
-          title: "Word update failed",
-          message: "Failed to mark word as known.",
+        void refreshActiveWordbookSnapshot().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "player.active_wordbook.refresh_after_mastery",
+            severity: "warning",
+          });
         });
+        closeInspector();
+      } catch (error) {
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Word not marked as known",
+              message: "We couldn't save this change. Try again.",
+            },
+            { operation: "player.lexical_mastery.mark_known" },
+          ),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -2183,13 +2271,24 @@ export default function UnifiedPlayerRoute() {
           next.delete(mastery.canonical_text);
           return next;
         });
-        void refreshActiveWordbookSnapshot().catch(() => undefined);
-        closeInspector();
-      } catch {
-        void showNativeAlert({
-          title: "Review update failed",
-          message: "Failed to add word to review.",
+        void refreshActiveWordbookSnapshot().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "player.active_wordbook.refresh_after_review_add",
+            severity: "warning",
+          });
         });
+        closeInspector();
+      } catch (error) {
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Word not added to review",
+              message: "We couldn't add this word. Try again.",
+            },
+            { operation: "player.lexical_mastery.add_to_review" },
+          ),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -2343,9 +2442,10 @@ export default function UnifiedPlayerRoute() {
         style={surfaceStyles.page}
       >
         <Text className="text-action-destructive-bg font-bold mb-3">
-          Unsupported source
+          This content type isn't supported
         </Text>
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={() => router.dismissTo(mobileRoutes.tabHome() as never)}
           className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
           style={nativeWindFallbacks.borderDefault}
@@ -2375,16 +2475,37 @@ export default function UnifiedPlayerRoute() {
       >
         <CircleAlert size={28} color={colorTokens.status.error} />
         <Text className="text-action-destructive-bg font-bold mt-3 mb-2">
-          Failed to load player
+          Player unavailable
         </Text>
-        <Text className="text-text-muted text-center">
+        <Text
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          className="text-text-muted text-center"
+        >
           {
             getMobileActionFailureFeedback(error, {
               title: "Player unavailable",
-              message: "The player could not be loaded. Please retry.",
+              message: "We couldn't load this player. Try again.",
             }).message
           }
         </Text>
+        <View className="mt-5 flex-row gap-3">
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="rounded-lg bg-action-primary-bg px-4 py-3"
+            onPress={() => void retryContentLoad()}
+          >
+            <Text className="font-semibold text-text-inverse">Try again</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="rounded-lg border border-border-default bg-surface-card px-4 py-3"
+            onPress={() => router.back()}
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="font-semibold text-text-primary">Back</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -3141,9 +3262,27 @@ export default function UnifiedPlayerRoute() {
           </Text>
         )}
         {canShowAudioControls && audioFallbackMessage ? (
-          <Text className="text-text-muted text-xs text-center pt-2">
-            {audioFallbackMessage}
-          </Text>
+          <View className="items-center pt-2">
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityRole={audioLoadFailed ? "alert" : undefined}
+              className="text-text-muted text-xs text-center"
+            >
+              {audioFallbackMessage}
+            </Text>
+            {audioLoadFailed ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                className="mt-2 rounded-lg border border-border-default bg-surface-card px-3 py-2"
+                onPress={retryAudioLoad}
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary text-xs font-semibold">
+                  Try audio again
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         ) : null}
       </View>
 

@@ -120,10 +120,10 @@ export function getMobileUnifiedAudioFallbackMessage({
 }) {
   if (contentLoading) return "Loading audio...";
   if (hasPlaybackUrl && audioLoadFailed) {
-    return "Audio is still loading. If playback does not start, reopen the content and try again.";
+    return "We couldn't load the audio. Try again.";
   }
   if (!hasPlaybackUrl) {
-    return "Audio source unavailable in this player. Reopen the content and try again.";
+    return "Audio isn't available in this player. Go back and open the content again.";
   }
   return null;
 }

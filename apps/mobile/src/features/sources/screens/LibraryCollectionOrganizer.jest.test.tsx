@@ -446,6 +446,43 @@ describe("LibraryCollectionOrganizer", () => {
     });
   });
 
+  it("keeps unknown preview errors out of product copy and allows retry", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+    const client = createClient();
+    client.previewLibraryCollectionAI.mockRejectedValue(
+      new Error("POST https://private.example/organize?token=secret failed"),
+    );
+
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        onApplied={jest.fn()}
+        source={source()}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    fireEvent.changeText(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+
+    expect(
+      await screen.findByText(
+        "We couldn't organize these books. No collection changes were applied. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/private\.example/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Send instruction" }),
+    ).toBeTruthy();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("secret");
+    consoleWarn.mockRestore();
+  });
+
   it("falls back to a fresh preview after a stale apply", async () => {
     const client = createClient();
     const onApplied = jest.fn();

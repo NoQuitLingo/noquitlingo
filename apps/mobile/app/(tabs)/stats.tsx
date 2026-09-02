@@ -35,7 +35,10 @@ import * as Sharing from "expo-sharing";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { mobileRoutes } from "../../src/navigation/routes";
-import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
@@ -131,6 +134,7 @@ export default function StatsScreen() {
     useState<GranularStudyTimeDetail | null>(null);
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
+  const [studyDetailsFailed, setStudyDetailsFailed] = useState(false);
   const [exportingTrends, setExportingTrends] = useState(false);
   const [trendContentHeight, handleTrendContentLayout] =
     useLargestMeasuredHeight();
@@ -143,6 +147,7 @@ export default function StatsScreen() {
 
   const fetchStudyDetails = useCallback(
     async (windowDays: number, selectedGranularity: PerformanceGranularity) => {
+      setStudyDetailsFailed(false);
       try {
         const [detail, yearly] = await Promise.all([
           apiGet(
@@ -176,7 +181,11 @@ export default function StatsScreen() {
             : [],
         });
       } catch (error) {
-        console.info("Failed to load study-time details:", error);
+        reportMobileActionFailure(error, {
+          operation: "performance.study_time_details.load",
+          severity: "warning",
+        });
+        setStudyDetailsFailed(true);
         setGranularStudyTimeDetail({
           granularity: selectedGranularity,
           data: { daily: [], podcast_channels: [] },
@@ -242,18 +251,28 @@ export default function StatsScreen() {
           mimeType: "text/csv",
           dialogTitle: "Export Learning Trends",
         });
+        showNativeNotice({
+          title: "Export ready",
+          message: "Learning trends are ready in the share sheet.",
+          tone: "success",
+        });
+      } else {
+        showNativeNotice({
+          title: "Sharing unavailable",
+          message:
+            "The CSV was saved temporarily on this device, but sharing isn't available.",
+          tone: "warning",
+          durationMs: 6000,
+        });
       }
-      showNativeNotice({
-        title: "CSV exported",
-        message: `Saved to ${fileUri}`,
-        tone: "success",
-        durationMs: 6000,
-      });
     } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "performance.learning_trends.export",
+      });
       void showNativeAlert(
         getMobileActionFailureFeedback(error, {
-          title: "Export failed",
-          message: "Could not export learning trends.",
+          title: "Export not completed",
+          message: "Learning trends weren't exported. Try again.",
         }),
       );
     } finally {
@@ -334,6 +353,32 @@ export default function StatsScreen() {
             </View>
           ) : null}
         </View>
+
+        {studyDetailsFailed ? (
+          <View
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="mb-6 rounded-xl border border-border-default bg-surface-card p-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="font-semibold text-text-primary">
+              Some trends are unavailable
+            </Text>
+            <Text className="mt-1 text-sm leading-5 text-text-muted">
+              We couldn't load the detailed study-time trends. Your summary is
+              still available.
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
+              onPress={() => void fetchStudyDetails(days, granularity)}
+            >
+              <Text className="text-sm font-semibold text-text-inverse">
+                Try again
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         <View
           testID="stats-kpi-strip"

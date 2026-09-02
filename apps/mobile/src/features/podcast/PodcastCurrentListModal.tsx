@@ -205,6 +205,7 @@ export function PodcastCurrentListModal({
     useState<PodcastCurrentListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
@@ -221,10 +222,15 @@ export function PodcastCurrentListModal({
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(
-            getMobileActionFailureFeedback(loadError, {
-              title: "Current list unavailable",
-              message: "Failed to load the current podcast list.",
-            }).message,
+            getMobileActionFailureFeedback(
+              loadError,
+              {
+                title: "Current list unavailable",
+                message:
+                  "We couldn't load the current podcast list. Try again.",
+              },
+              { operation: "podcast.current_list.load" },
+            ).message,
           );
         }
       })
@@ -237,7 +243,7 @@ export function PodcastCurrentListModal({
     return () => {
       cancelled = true;
     };
-  }, [loadCurrentList, visible]);
+  }, [loadCurrentList, reloadVersion, visible]);
 
   const items = useMemo(
     () => (currentList ? getPodcastCurrentListModalItems(currentList) : []),
@@ -302,22 +308,39 @@ export function PodcastCurrentListModal({
 
         {isLoading ? (
           <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading current podcast list"
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
             style={STYLE_BORDER_DEFAULT}
           >
             <ActivityIndicator size="small" color={colorTokens.text.primary} />
             <Text className="mt-3 text-text-muted text-sm">
-              Loading current list...
+              Loading current list…
             </Text>
           </View>
         ) : error ? (
           <View
-            className="rounded-2xl border bg-surface-canvas px-4 py-5"
+            accessibilityRole="alert"
+            className="items-start rounded-2xl border bg-surface-canvas px-4 py-5"
             style={STYLE_BORDER_DEFAULT}
           >
-            <Text className="text-status-error-fg text-sm font-semibold">
-              {error}
+            <Text
+              accessibilityRole="header"
+              className="text-text-primary text-base font-semibold"
+            >
+              Current list unavailable
             </Text>
+            <Text className="mt-2 text-status-error-fg text-sm">{error}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => setReloadVersion((version) => version + 1)}
+              className="mt-4 rounded-xl bg-action-primary-bg px-4 py-2.5"
+            >
+              <Text className="text-text-inverse text-sm font-semibold">
+                Try Again
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : items.length > 0 ? (
           <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>

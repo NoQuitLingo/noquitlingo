@@ -140,7 +140,7 @@ describe("mobile live caption controller", () => {
     harness.client.callbacks.onDisconnect?.();
 
     expect(harness.errors).toEqual([
-      "Realtime caption connection closed unexpectedly.",
+      "The live caption connection closed unexpectedly. Try again.",
     ]);
     expect(harness.removeSampleListener).toHaveBeenCalledOnce();
   });

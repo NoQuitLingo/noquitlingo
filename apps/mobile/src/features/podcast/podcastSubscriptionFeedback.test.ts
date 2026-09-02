@@ -21,13 +21,13 @@ describe("getPodcastSubscriptionErrorMessage", () => {
     ).toBe("Your session has expired. Sign in again, then try once more.");
   });
 
-  it("keeps a useful backend RSS validation message", () => {
+  it("maps RSS validation details to stable product copy", () => {
     expect(
       getPodcastSubscriptionErrorMessage(
-        new Error("The RSS feed could not be parsed."),
+        new Error("The RSS feed could not be parsed at /private/feed.xml"),
         "subscribe",
       ),
-    ).toBe("The RSS feed could not be parsed.");
+    ).toBe("This podcast feed couldn't be read. Check the feed and try again.");
   });
 
   it("uses a friendly fallback instead of a raw HTTP status", () => {
@@ -36,6 +36,6 @@ describe("getPodcastSubscriptionErrorMessage", () => {
         new Error("Request failed with status 500"),
         "unsubscribe",
       ),
-    ).toBe("We couldn't unsubscribe from this podcast. Please try again.");
+    ).toBe("We couldn't unsubscribe from this podcast. Try again.");
   });
 });

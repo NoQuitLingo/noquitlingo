@@ -50,8 +50,14 @@ export default function ImageLightbox({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-center items-center" style={styles.scrim}>
+      <View
+        accessibilityViewIsModal
+        className="flex-1 justify-center items-center"
+        style={styles.scrim}
+      >
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Close image preview"
           onPress={onClose}
           className="absolute top-12 right-6 z-50 p-2 rounded-full"
           style={styles.closeButton}

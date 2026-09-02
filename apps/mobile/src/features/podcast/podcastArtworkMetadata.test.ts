@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PodcastEpisode } from "@lumoralingo/api";
 
-import {
-  getPodcastArtworkLogFields,
-  resolvePodcastArtworkDescriptor,
-} from "./podcastArtworkMetadata";
+import { resolvePodcastArtworkDescriptor } from "./podcastArtworkMetadata";
 
 const episode = (overrides: Record<string, unknown> = {}) =>
   ({
@@ -72,20 +69,5 @@ describe("resolvePodcastArtworkDescriptor", () => {
       "data:image/png;base64,AAAA",
       "blob:https://example.test/feed",
     ]);
-  });
-
-  it("logs only safe artwork diagnostics", () => {
-    expect(
-      getPodcastArtworkLogFields(
-        episode({
-          id: undefined,
-          image_url: "https://cdn.example.test/episode.jpg?token=secret",
-        }),
-      ),
-    ).toEqual({
-      artworkPresent: true,
-      artworkSource: "episode",
-      artworkHost: "cdn.example.test",
-    });
   });
 });

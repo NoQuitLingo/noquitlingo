@@ -47,9 +47,11 @@ export type PodcastHomeContinueItem = {
   remainingLabel: string;
 };
 
-export type PodcastHomeActiveDownloadStatus = "pending" | "downloading" | "paused" | "error";
+export type PodcastHomeActiveDownloadStatus =
+  "pending" | "downloading" | "paused" | "error";
 
-export type PodcastHomeEmptyStateKind = "library" | "search" | "downloads" | "playlists";
+export type PodcastHomeEmptyStateKind =
+  "library" | "search" | "downloads" | "playlists";
 
 const styles = StyleSheet.create({
   neutralBorder: {
@@ -184,10 +186,16 @@ export function PodcastHomeContinueRail({
   return (
     <View className="mb-5">
       <View className="mb-2 flex-row items-center">
-        <Text className="text-text-muted text-xs font-bold uppercase">Continue Listening</Text>
+        <Text className="text-text-muted text-xs font-bold uppercase">
+          Continue Listening
+        </Text>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={surfaceRailContentStyle}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={surfaceRailContentStyle}
+      >
         {items.map((item) => {
           const progress = clampPercent(item.progressPercent);
           return (
@@ -199,18 +207,36 @@ export function PodcastHomeContinueRail({
               activeOpacity={0.92}
             >
               <View className="relative" style={squareAspectStyle}>
-                <PodcastArtworkImage uris={item.artworkUris} className="h-full w-full" />
-                <View className="absolute inset-0" style={styles.continueOverlay} />
-                <View className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden" style={styles.continueProgressTrack}>
-                  <View className="h-full bg-action-primary-bg" style={{ width: `${Math.max(3, progress)}%` }} />
+                <PodcastArtworkImage
+                  uris={item.artworkUris}
+                  className="h-full w-full"
+                />
+                <View
+                  className="absolute inset-0"
+                  style={styles.continueOverlay}
+                />
+                <View
+                  className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
+                  style={styles.continueProgressTrack}
+                >
+                  <View
+                    className="h-full bg-action-primary-bg"
+                    style={{ width: `${Math.max(3, progress)}%` }}
+                  />
                 </View>
               </View>
 
               <View className="p-2.5">
-                <Text className="text-text-primary text-xs font-semibold" numberOfLines={2}>
+                <Text
+                  className="text-text-primary text-xs font-semibold"
+                  numberOfLines={2}
+                >
                   {item.title}
                 </Text>
-                <Text className="mt-0.5 text-text-muted text-[10px]" numberOfLines={1}>
+                <Text
+                  className="mt-0.5 text-text-muted text-[10px]"
+                  numberOfLines={1}
+                >
                   {item.feedTitle}
                 </Text>
                 <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase">
@@ -244,8 +270,14 @@ export function PodcastHomeActiveDownloadRow({
   const showRetry = status === "paused" || status === "error";
 
   return (
-    <View className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3" style={styles.neutralBorder}>
-      <View className="mr-3 h-11 w-11 items-center justify-center rounded bg-surface-raised" style={styles.elevatedBorder}>
+    <View
+      className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
+      style={styles.neutralBorder}
+    >
+      <View
+        className="mr-3 h-11 w-11 items-center justify-center rounded bg-surface-raised"
+        style={styles.elevatedBorder}
+      >
         {getActiveDownloadIcon(status)}
       </View>
       <View className="flex-1">
@@ -253,22 +285,51 @@ export function PodcastHomeActiveDownloadRow({
           {title}
         </Text>
         <View className="mt-1 flex-row items-center">
-          <View className="mr-2 h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised" style={styles.elevatedBorder}>
-            <View className="h-full rounded-full bg-action-primary-bg" style={{ width: `${progressPercent}%` }} />
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Download progress for ${title}`}
+            accessibilityValue={{
+              min: 0,
+              max: 100,
+              now: Math.round(progressPercent),
+            }}
+            className="mr-2 h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised"
+            style={styles.elevatedBorder}
+          >
+            <View
+              className="h-full rounded-full bg-action-primary-bg"
+              style={{ width: `${progressPercent}%` }}
+            />
           </View>
-          <Text className="text-text-muted text-xs font-mono">{Math.round(progressPercent)}%</Text>
+          <Text className="text-text-muted text-xs font-mono">
+            {Math.round(progressPercent)}%
+          </Text>
         </View>
         {status === "error" && errorMessage ? (
-          <Text className="mt-1 text-action-destructive-bg text-[11px]" numberOfLines={1}>
+          <Text
+            className="mt-1 text-action-destructive-bg text-[11px]"
+            numberOfLines={1}
+          >
             {errorMessage}
           </Text>
         ) : null}
       </View>
       <View className="ml-2 flex-row items-center gap-1.5">
         {showRetry ? (
-          <IconButton onPress={onRetry} icon={<RefreshCw color={colorTokens.status.error} size={16} />} style={statusToViewStyle("danger")} />
+          <IconButton
+            accessibilityLabel={`Retry download for ${title}`}
+            onPress={onRetry}
+            icon={<RefreshCw color={colorTokens.status.error} size={16} />}
+            style={statusToViewStyle("danger")}
+          />
         ) : null}
-        <IconButton onPress={onCancel} icon={<XCircle color={colorTokens.status.error} size={16} />} style={statusToViewStyle("danger")} />
+        <IconButton
+          accessibilityLabel={`Cancel download for ${title}`}
+          onPress={onCancel}
+          icon={<XCircle color={colorTokens.status.error} size={16} />}
+          style={statusToViewStyle("danger")}
+        />
       </View>
     </View>
   );
@@ -307,14 +368,25 @@ export function PodcastHomeDownloadedEpisodeRow({
 }) {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Play downloaded episode ${title}`}
       className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
       activeOpacity={0.92}
       onPress={onPress}
       style={[styles.neutralBorder, isActive ? styles.activeBorder : null]}
     >
-      <View className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised" style={[styles.downloadCoverShell, isActive ? styles.activeCoverBorder : null]}>
+      <View
+        className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised"
+        style={[
+          styles.downloadCoverShell,
+          isActive ? styles.activeCoverBorder : null,
+        ]}
+      >
         <PodcastArtworkImage uris={artworkUris} className="h-full w-full" />
-        <View className="absolute inset-0 items-center justify-center" style={isActive ? styles.activeImageOverlay : styles.imageOverlay}>
+        <View
+          className="absolute inset-0 items-center justify-center"
+          style={isActive ? styles.activeImageOverlay : styles.imageOverlay}
+        >
           {isBuffering ? (
             <ActivityIndicator size="small" color={colorTokens.text.inverse} />
           ) : isPlaying ? (
@@ -328,15 +400,23 @@ export function PodcastHomeDownloadedEpisodeRow({
       </View>
 
       <View className="flex-1">
-        <Text className={`text-sm font-bold ${isFinished ? "text-text-muted" : "text-text-primary"}`} numberOfLines={1}>
+        <Text
+          className={`text-sm font-bold ${isFinished ? "text-text-muted" : "text-text-primary"}`}
+          numberOfLines={1}
+        >
           {title}
         </Text>
         <View className="mt-1 flex-row flex-wrap items-center gap-2">
           <Text className="text-text-muted text-xs">{metadata}</Text>
           {isFinished ? (
-            <View className="flex-row items-center rounded-md border px-2 py-0.5" style={statusToViewStyle("success")}>
+            <View
+              className="flex-row items-center rounded-md border px-2 py-0.5"
+              style={statusToViewStyle("success")}
+            >
               <CheckCircle size={10} color={colorTokens.status.success} />
-              <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">Completed</Text>
+              <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
+                Completed
+              </Text>
             </View>
           ) : null}
         </View>
@@ -344,6 +424,9 @@ export function PodcastHomeDownloadedEpisodeRow({
 
       <View className="ml-2 flex-row items-center gap-1.5">
         <IconButton
+          accessibilityLabel={
+            isFavorite ? "Remove from favorites" : "Add to favorites"
+          }
           disabled={favoriteBusy}
           onPress={onToggleFavorite}
           style={isFavorite ? statusToViewStyle("danger") : undefined}
@@ -351,13 +434,33 @@ export function PodcastHomeDownloadedEpisodeRow({
             favoriteBusy ? (
               <ActivityIndicator size="small" color={colorTokens.text.muted} />
             ) : (
-              <Heart size={16} color={isFavorite ? colorTokens.status.error : colorTokens.text.muted} fill={isFavorite ? colorTokens.status.error : "none"} />
+              <Heart
+                size={16}
+                color={
+                  isFavorite ? colorTokens.status.error : colorTokens.text.muted
+                }
+                fill={isFavorite ? colorTokens.status.error : "none"}
+              />
             )
           }
         />
-        <IconButton onPress={onAddToPlaylist} icon={<ListPlus size={16} color={colorTokens.text.muted} />} />
-        <IconButton onPress={onOpenIntensive} icon={<BookOpen size={16} color={colorTokens.action.primaryBg} />} style={statusToViewStyle("primary")} />
-        <IconButton onPress={onDelete} icon={<Trash2 size={16} color={colorTokens.status.error} />} style={statusToViewStyle("danger")} />
+        <IconButton
+          accessibilityLabel="Add episode to playlist"
+          onPress={onAddToPlaylist}
+          icon={<ListPlus size={16} color={colorTokens.text.muted} />}
+        />
+        <IconButton
+          accessibilityLabel="Open intensive listening"
+          onPress={onOpenIntensive}
+          icon={<BookOpen size={16} color={colorTokens.action.primaryBg} />}
+          style={statusToViewStyle("primary")}
+        />
+        <IconButton
+          accessibilityLabel="Delete downloaded episode"
+          onPress={onDelete}
+          icon={<Trash2 size={16} color={colorTokens.status.error} />}
+          style={statusToViewStyle("danger")}
+        />
       </View>
     </TouchableOpacity>
   );
@@ -536,12 +639,21 @@ export function PodcastHomePlaylistRow({
   onDelete?: PressHandler;
 }) {
   return (
-    <View className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3" style={styles.neutralBorder}>
-      <TouchableOpacity className="flex-1" onPress={onPress} activeOpacity={0.88}>
+    <View
+      className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
+      style={styles.neutralBorder}
+    >
+      <TouchableOpacity
+        className="flex-1"
+        onPress={onPress}
+        activeOpacity={0.88}
+      >
         <Text className="text-text-primary font-bold" numberOfLines={1}>
           {name}
         </Text>
-        <Text className="mt-1 text-text-muted text-xs">{episodeCount} {episodeCount === 1 ? "episode" : "episodes"}</Text>
+        <Text className="mt-1 text-text-muted text-xs">
+          {episodeCount} {episodeCount === 1 ? "episode" : "episodes"}
+        </Text>
       </TouchableOpacity>
       <TouchableOpacity className="p-2" onPress={onDelete} activeOpacity={0.88}>
         <Trash2 size={16} color={colorTokens.status.error} />
@@ -565,15 +677,32 @@ export function PodcastHomeEmptyState({
   return (
     <SurfaceCard className="items-center px-5 py-10">
       <View className="rounded-2xl p-4" style={styles.emptyIconShell}>
-        <Icon size={34} color={kind === "playlists" ? colorTokens.text.muted : colorTokens.text.primary} />
+        <Icon
+          size={34}
+          color={
+            kind === "playlists"
+              ? colorTokens.text.muted
+              : colorTokens.text.primary
+          }
+        />
       </View>
-      <Text className="mt-4 text-text-primary text-xl font-bold">{config.title}</Text>
-      <Text className="mt-2 text-center text-text-secondary text-sm">{message || config.message}</Text>
+      <Text className="mt-4 text-text-primary text-xl font-bold">
+        {config.title}
+      </Text>
+      <Text className="mt-2 text-center text-text-secondary text-sm">
+        {message || config.message}
+      </Text>
       {config.actionLabel && onAction ? (
-        <TouchableOpacity className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5" onPress={onAction} activeOpacity={0.9}>
+        <TouchableOpacity
+          className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
+          onPress={onAction}
+          activeOpacity={0.9}
+        >
           <View className="flex-row items-center">
             <config.ActionIcon size={14} color={colorTokens.text.inverse} />
-            <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">{config.actionLabel}</Text>
+            <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
+              {config.actionLabel}
+            </Text>
           </View>
         </TouchableOpacity>
       ) : null}
@@ -586,7 +715,8 @@ const emptyStateConfig = {
     Icon: Rss,
     ActionIcon: Search,
     title: "No podcasts yet",
-    message: "Search for your favorite podcasts or import existing subscriptions.",
+    message:
+      "Search for your favorite podcasts or import existing subscriptions.",
     actionLabel: "Find Podcasts",
   },
   search: {
@@ -610,7 +740,16 @@ const emptyStateConfig = {
     message: "Create playlists to organize episodes for focused practice.",
     actionLabel: undefined,
   },
-} satisfies Record<PodcastHomeEmptyStateKind, { Icon: typeof Rss; ActionIcon: typeof Search; title: string; message: string; actionLabel?: string }>;
+} satisfies Record<
+  PodcastHomeEmptyStateKind,
+  {
+    Icon: typeof Rss;
+    ActionIcon: typeof Search;
+    title: string;
+    message: string;
+    actionLabel?: string;
+  }
+>;
 
 const surfaceRailContentStyle = { paddingRight: 4 };
 const squareAspectStyle = { aspectRatio: 1 };

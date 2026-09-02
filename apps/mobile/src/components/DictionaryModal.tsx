@@ -62,6 +62,7 @@ import {
 import type { MobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../styles/tokens";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 type ActiveTab = string;
 
@@ -391,6 +392,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         >
           <Text
             testID="dictionary-modal-title"
+            accessibilityRole="header"
             className="text-2xl font-bold text-text-primary font-serif"
             numberOfLines={2}
           >
@@ -399,6 +401,9 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         </View>
         {selectedWord && (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Play pronunciation for ${selectedWord}`}
+            accessibilityState={{ busy: isPlaying }}
             onPress={() => {
               onPronunciationRequested?.();
               onPlayAudio(selectedWord);
@@ -419,6 +424,8 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
         )}
       </View>
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Close dictionary"
         onPress={onClose}
         className="p-2 bg-surface-card rounded-full border border-border"
         style={[
@@ -598,10 +605,16 @@ const DictionaryLoadingState = memo(function DictionaryLoadingState({
   if (!isVisible) return null;
 
   return (
-    <View className="flex-row items-center justify-center py-8 space-x-2">
+    <View
+      accessible
+      accessibilityLabel="Looking up definition"
+      accessibilityLiveRegion="polite"
+      accessibilityRole="progressbar"
+      className="flex-row items-center justify-center py-8 space-x-2"
+    >
       <ActivityIndicator size="large" color={colorTokens.text.primary} />
       <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
-        Consulting Dictionary...
+        Looking up definition…
       </Text>
     </View>
   );
@@ -652,6 +665,12 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   ) => (
     <TouchableOpacity
       key={key}
+      accessible={!key.endsWith(":loop")}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: effectiveTab === tab.key }}
+      importantForAccessibility={
+        key.endsWith(":loop") ? "no-hide-descendants" : "auto"
+      }
       onPress={() => onTabChange(tab.key)}
       className={`py-3 px-2 ${
         effectiveTab === tab.key
@@ -686,6 +705,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 
   return (
     <View
+      accessibilityRole="tablist"
       className="border-b border-border mx-4"
       style={nativeWindFallbacks.borderBottomDefault}
     >
@@ -712,6 +732,8 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
           renderSourceTab(singleDictionaryTab, singleDictionaryTab.key, true)
         ) : null}
         <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: effectiveTab === "USAGES" }}
           onPress={() => onTabChange("USAGES")}
           className={`py-3 px-2 ${
             effectiveTab === "USAGES"
@@ -736,6 +758,8 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: effectiveTab === "HISTORY" }}
           onPress={() => onTabChange("HISTORY")}
           className={`py-3 px-2 ${
             effectiveTab === "HISTORY"
@@ -871,8 +895,12 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
-          <Text className="text-action-destructive-bg text-center text-sm py-8 font-mono mx-4">
-            Failed to load definition
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="text-action-destructive-bg text-center text-sm py-8 font-mono mx-4"
+          >
+            We couldn't load this definition. Close it and try again.
           </Text>
         )}
     </>
@@ -1167,7 +1195,10 @@ export function DictionaryModal({
           }
         })
         .catch((error) => {
-          console.info("Failed to load mobile lookup history", error);
+          reportMobileActionFailure(error, {
+            operation: "dictionary.lookup_history.load",
+            severity: "warning",
+          });
         })
         .finally(() => {
           if (!cancelled) setIsHistoryLoading(false);
@@ -1225,7 +1256,10 @@ export function DictionaryModal({
         }
       })
       .catch((error) => {
-        console.info("Failed to load mobile word usages", error);
+        reportMobileActionFailure(error, {
+          operation: "dictionary.word_usages.load",
+          severity: "warning",
+        });
       })
       .finally(() => {
         if (!cancelled) setIsUsagesLoading(false);
@@ -1258,13 +1292,15 @@ export function DictionaryModal({
           edge, so disabling KAV prevents that gap from becoming stale padding. */}
       <KeyboardAvoidingView
         testID="dictionary-modal-keyboard-avoiding"
+        accessibilityViewIsModal
         className="flex-1 justify-end"
         behavior="padding"
         enabled={Platform.OS !== "android" || isAndroidKeyboardVisible}
       >
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close dictionary popup"
+          testID="dictionary-modal-backdrop"
+          accessible={false}
+          importantForAccessibility="no"
           onPress={onClose}
           style={[
             StyleSheet.absoluteFill,

@@ -24,6 +24,7 @@ import {
 } from "../../src/lib/sseAuthCache";
 import { getMobileLoginSuccessRedirect } from "../../src/navigation/authGuard";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { reportMobileActionFailure } from "../../src/utils/mobileActionFailure";
 
 type LoginScreenProps = {
   forcedMode?: "add-account";
@@ -105,8 +106,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         if (!cancelled) {
           setSavedAccountRegistry(registry);
         }
-      } catch {
+      } catch (registryError) {
         if (!cancelled) {
+          reportMobileActionFailure(registryError, {
+            operation: "auth.saved_accounts.load",
+            severity: "warning",
+          });
           setSavedAccountRegistry(null);
         }
       }
@@ -132,8 +137,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       if ("reason" in validation) {
         throw new SignInConfigurationError(
           validation.reason === "empty"
-            ? "Enter the URL for your self-hosted server."
-            : "Enter an origin such as https://learn.example.com — without /api.",
+            ? "Enter the address for your self-hosted server."
+            : "Enter a server address such as https://learn.example.com, without /api.",
         );
       }
       return validation.origin;
@@ -184,7 +189,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       }
     } catch (caughtError: unknown) {
       if (loginAttempt) {
-        await rollbackMobileLoginAccountAttempt(loginAttempt);
+        try {
+          await rollbackMobileLoginAccountAttempt(loginAttempt);
+        } catch (rollbackError) {
+          reportMobileActionFailure(rollbackError, {
+            operation: "auth.login.rollback",
+            severity: "warning",
+          });
+        }
       }
       if (caughtError instanceof SignInConfigurationError) {
         setConnectionError(caughtError.message);
@@ -212,8 +224,18 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       await activateMobileAccountById(accountId);
       await refreshUser();
       router.replace(mobileRoutes.tabHome() as never);
-    } catch {
-      await refreshSavedAccounts();
+    } catch (accountError) {
+      reportMobileActionFailure(accountError, {
+        operation: "auth.saved_account.activate",
+      });
+      try {
+        await refreshSavedAccounts();
+      } catch (refreshError) {
+        reportMobileActionFailure(refreshError, {
+          operation: "auth.saved_accounts.refresh_after_failure",
+          severity: "warning",
+        });
+      }
       setSavedAccountError(
         "This saved session could not be used. Sign in again to continue.",
       );

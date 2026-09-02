@@ -725,6 +725,7 @@ function VisualPageReaderScreen({
   >(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [imageError, setImageError] = useState(false);
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
@@ -1440,10 +1441,14 @@ function VisualPageReaderScreen({
         closeInspector();
       } catch (error) {
         void showNativeAlert(
-          getMobileActionFailureFeedback(error, {
-            title: "Word update failed",
-            message: "Failed to mark this word as known.",
-          }),
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Word not updated",
+              message: "We couldn't mark this word as known. Try again.",
+            },
+            { operation: "comic.lookup.mark_known" },
+          ),
         );
       }
     },
@@ -1783,10 +1788,17 @@ function VisualPageReaderScreen({
           content_id: config.contentId,
           attributes: { restored_page_index: startIndex },
         });
-      } catch (err) {
+      } catch (error) {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : config.openErrorFallback,
+            getMobileActionFailureFeedback(
+              error,
+              {
+                title: config.openErrorTitle,
+                message: config.openErrorFallback,
+              },
+              { operation: `${config.sourceType}.reader.open` },
+            ).message,
           );
         }
       } finally {
@@ -1797,7 +1809,7 @@ function VisualPageReaderScreen({
     return () => {
       cancelled = true;
     };
-  }, [closeInspector, config, readerModeStorageKey, sourceId]);
+  }, [closeInspector, config, loadAttempt, readerModeStorageKey, sourceId]);
 
   useEffect(() => {
     trackScreenView(config.screenName, { source_id: sourceId });
@@ -2208,19 +2220,36 @@ function VisualPageReaderScreen({
               <Text className="text-text-primary text-lg font-bold">
                 {config.openErrorTitle}
               </Text>
-              <Text className="text-text-muted mt-2 text-center text-sm leading-6">
+              <Text
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+                className="text-text-muted mt-2 text-center text-sm leading-6"
+              >
                 {error}
               </Text>
-              <TouchableOpacity
-                className="mt-5 rounded-full bg-action-primary-bg px-4 py-2"
-                onPress={() =>
-                  router.replace(config.libraryFallbackPath as never)
-                }
-              >
-                <Text className="text-text-inverse text-sm font-semibold">
-                  {config.libraryFallbackLabel}
-                </Text>
-              </TouchableOpacity>
+              <View className="mt-5 flex-row gap-3">
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="rounded-full bg-action-primary-bg px-4 py-2"
+                  onPress={() => setLoadAttempt((attempt) => attempt + 1)}
+                >
+                  <Text className="text-text-inverse text-sm font-semibold">
+                    Try again
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="rounded-full border border-border-default bg-surface-card px-4 py-2"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() =>
+                    router.replace(config.libraryFallbackPath as never)
+                  }
+                >
+                  <Text className="text-text-primary text-sm font-semibold">
+                    {config.libraryFallbackLabel}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : pageCount === 0 || !currentPageData ? (
             <View className="flex-1 items-center justify-center px-6">
@@ -2474,7 +2503,7 @@ const getVisualPageReaderConfig = (
       fallbackTitle: "PDF",
       loadingLabel: "Loading PDF...",
       openErrorTitle: "PDF could not be opened",
-      openErrorFallback: "PDF could not be opened",
+      openErrorFallback: "We couldn't open this PDF. Try again.",
       unreadableTitle: "Unreadable PDF",
       unreadableDescription:
         "LumoraLingo found this PDF, but it does not contain readable page images.",
@@ -2505,7 +2534,7 @@ const getVisualPageReaderConfig = (
     fallbackTitle: "Visual Reading",
     loadingLabel: "Loading comic...",
     openErrorTitle: "Comic could not be opened",
-    openErrorFallback: "Comic could not be opened",
+    openErrorFallback: "We couldn't open this comic. Try again.",
     unreadableTitle: "Unreadable archive",
     unreadableDescription:
       "LumoraLingo found this comic, but it does not contain readable image pages.",
