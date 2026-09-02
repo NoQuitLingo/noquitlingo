@@ -22,6 +22,10 @@ import {
   hasPreparedCaptionCoverageAtTime,
   type PreparedCaptionSegment,
 } from "./preparedCaptionSync";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 const PREPARED_CAPTION_SYNC_INTERVAL_MS = 200;
 
@@ -325,13 +329,10 @@ export function usePodcastLiveCaptions({
             if (abortController.signal.aborted || !isCurrentRequest()) {
               return;
             }
-            const reason =
-              error instanceof Error && error.message
-                ? ` (${error.message})`
-                : "";
-            console.info(
-              `[Podcast] Prepared captions unavailable${reason}; using realtime captions.`,
-            );
+            reportWebActionFailure(error, {
+              operation: "podcast.prepared_captions.load",
+              severity: "warning",
+            });
           } finally {
             if (preparedCaptionLoadAbortRef.current === abortController) {
               preparedCaptionLoadAbortRef.current = null;
@@ -350,11 +351,6 @@ export function usePodcastLiveCaptions({
           preparedCaptionSessionRef.current = preparedSession;
           syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
           return;
-        }
-        if (preparedSession) {
-          console.info(
-            "[Podcast] Prepared captions end before the current playhead; using realtime captions.",
-          );
         }
       }
 
@@ -403,15 +399,19 @@ export function usePodcastLiveCaptions({
       } catch (error) {
         if (!isCurrentRequest()) return;
         realtimeCaptionControllerRef.current = null;
-        const message =
-          error instanceof Error &&
-          error.message === "Realtime caption server unavailable."
-            ? error.message
-            : "Couldn't capture local playback audio.";
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Live captions unavailable",
+            message:
+              "We couldn't start live captions. Check audio permissions and try again.",
+          },
+          { operation: "podcast.live_captions.start" },
+        );
         setLiveCaptions((state) =>
           reduceLiveCaptionState(state, {
             type: "error",
-            message,
+            message: feedback.message,
           }),
         );
       }

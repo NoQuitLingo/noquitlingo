@@ -10,6 +10,8 @@ import {
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 // Get difficulty type label and color
 
@@ -96,6 +98,10 @@ const SentenceInspector = ({
   const abortControllerRef = useRef<AbortController | null>(null);
   const openedSentenceRef = useRef<string | null>(null);
   const onAssistanceRequestedRef = useRef(onAssistanceRequested);
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: Boolean(isOpen && sentence),
+    onClose,
+  });
 
   useEffect(() => {
     onAssistanceRequestedRef.current = onAssistanceRequested;
@@ -201,11 +207,15 @@ const SentenceInspector = ({
           !controller.signal.aborted &&
           (!(errorValue instanceof Error) || errorValue.name !== "AbortError")
         ) {
-          setError(
-            errorValue instanceof Error
-              ? errorValue.message
-              : "Failed to fetch explanation",
+          const feedback = resolveWebActionFailure(
+            errorValue,
+            {
+              title: "Explanation unavailable",
+              message: "We couldn't generate this explanation. Try again.",
+            },
+            { operation: "sentence.explanation.generate" },
           );
+          setError(feedback.message);
         }
       } finally {
         if (abortControllerRef.current === controller) {
@@ -251,19 +261,28 @@ const SentenceInspector = ({
   const stageLabels: Record<number, string> = {
     1: "Simple Explanation",
     2: "Detailed Breakdown",
-    3: "中文深度解释",
+    3: "Detailed explanation in Chinese",
   };
 
   return (
     <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
       {/* Backdrop */}
       <div
+        aria-hidden="true"
         className="absolute inset-0 bg-surface-canvas/80 md:bg-surface-canvas/50 pointer-events-auto"
         onClick={onClose}
-      ></div>
+      />
 
       {/* Panel */}
-      <div className="pointer-events-auto relative w-full md:w-[480px] bg-surface-card border-t md:border border-border md:shadow-[4px_4px_0px_0px_rgb(var(--color-action-primary-bg-rgb)/0.2)] overflow-hidden flex flex-col h-[85dvh] lg:h-auto lg:max-h-[85vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sentence-inspector-title"
+        aria-describedby="sentence-inspector-sentence"
+        tabIndex={-1}
+        className="pointer-events-auto relative flex h-[85dvh] w-full flex-col overflow-hidden border-t border-border bg-surface-card md:w-[480px] md:border md:shadow-[4px_4px_0px_0px_rgb(var(--color-action-primary-bg-rgb)/0.2)] lg:h-auto lg:max-h-[85vh]"
+      >
         {/* Header */}
         <div className="p-4 border-b border-border bg-surface-raised shrink-0">
           <div className="flex items-center justify-between mb-3">
@@ -272,29 +291,43 @@ const SentenceInspector = ({
                 className={`w-4 h-4 ${difficultyInfo.cssClasses.text}`}
               />
               <span
+                id="sentence-inspector-title"
                 className={`text-xs font-mono uppercase tracking-wider ${difficultyInfo.cssClasses.text}`}
               >
-                {difficultyInfo.shortLabel} Issue
+                {difficultyInfo.shortLabel} help
               </span>
             </div>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close sentence explanation"
               className="w-8 h-8 flex items-center justify-center border border-border text-text-muted hover:border-status-error-fg hover:text-status-error-fg transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
           {/* Sentence preview */}
-          <p className="text-sm text-text-primary font-serif leading-relaxed line-clamp-3">
+          <p
+            id="sentence-inspector-sentence"
+            className="text-sm text-text-primary font-serif leading-relaxed line-clamp-3"
+          >
             {sentence}
           </p>
         </div>
 
         {/* Stage Tabs */}
-        <div className="flex border-b border-border bg-surface-card shrink-0">
+        <div
+          role="tablist"
+          aria-label="Explanation detail"
+          className="flex border-b border-border bg-surface-card shrink-0"
+        >
           {[1, 2, 3].map((stage) => (
             <button
               key={stage}
+              type="button"
+              role="tab"
+              aria-selected={currentStage === stage}
+              aria-label={`Stage ${stage}: ${stageLabels[stage]}`}
               onClick={() => selectStage(stage, "stage_selected")}
               className={`flex-1 py-3 text-xs font-mono uppercase tracking-wider transition-colors ${
                 currentStage === stage
@@ -308,7 +341,11 @@ const SentenceInspector = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+        <div
+          role="tabpanel"
+          aria-label={stageLabels[currentStage]}
+          className="flex-1 overflow-y-auto p-4 custom-scrollbar"
+        >
           {/* Stage Label */}
           <div className="flex items-center gap-2 mb-3">
             <BookOpenText className="w-4 h-4 text-action-primary-bg" />
@@ -323,23 +360,37 @@ const SentenceInspector = ({
           {/* Explanation Content */}
           <div className="text-sm text-text-primary leading-relaxed font-serif">
             {error ? (
-              <div className="text-status-error-fg text-center py-4">
-                {error}
+              <div role="alert" className="py-4 text-center">
+                <p className="text-status-error-fg">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => void fetchExplanation(currentStage)}
+                  className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
+                >
+                  Try again
+                </button>
               </div>
             ) : explanations[currentStage] ? (
               <ReactMarkdown components={markdownComponents}>
                 {explanations[currentStage]}
               </ReactMarkdown>
             ) : isLoading ? (
-              <div className="flex items-center justify-center py-8 text-text-muted">
-                <Loader2 className="w-5 h-5 animate-spin mr-2" />
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-center py-8 text-text-muted"
+              >
+                <Loader2
+                  aria-hidden="true"
+                  className="w-5 h-5 animate-spin mr-2"
+                />
                 <span className="text-xs uppercase tracking-wider font-mono">
-                  Generating explanation...
+                  Generating explanation…
                 </span>
               </div>
             ) : (
               <div className="text-text-muted text-center py-4">
-                Click a stage to load explanation
+                Choose a stage to load an explanation.
               </div>
             )}
           </div>
@@ -349,6 +400,7 @@ const SentenceInspector = ({
         <div className="p-4 border-t border-border bg-surface-raised shrink-0">
           {currentStage < 3 && (
             <button
+              type="button"
               onClick={() => selectStage(currentStage + 1, "go_deeper")}
               className="w-full py-3 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg transition-colors"
             >
@@ -358,7 +410,7 @@ const SentenceInspector = ({
           )}
           {currentStage === 3 && (
             <div className="text-center text-xs text-text-muted font-mono">
-              This is the deepest level of explanation
+              This is the most detailed explanation.
             </div>
           )}
         </div>

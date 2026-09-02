@@ -62,6 +62,7 @@ interface MockReaderViewProps {
     studyWordSet?: Set<string>;
     studyPhraseSet?: Set<string>;
     highlightSet?: Set<string>;
+    knownWords?: Set<string>;
   };
   onBackToLibrary: () => void;
   onNavigateToSource?: (sourceId: string) => void;
@@ -236,6 +237,11 @@ vi.mock("./ReaderView", async () => {
           </div>
           <div data-testid="wordbook-highlights">
             {Array.from(article.highlightSet || [])
+              .sort()
+              .join(", ")}
+          </div>
+          <div data-testid="known-words">
+            {Array.from(article.knownWords || [])
               .sort()
               .join(", ")}
           </div>
@@ -953,7 +959,7 @@ describe("ReadingMode behavior", () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     apiClientMocks.setLexicalMastery.mockRejectedValueOnce(
-      new Error("sync failed"),
+      new Error("POST /mastery?token=secret failed"),
     );
 
     render(
@@ -977,6 +983,13 @@ describe("ReadingMode behavior", () => {
         mastered: true,
       });
     });
+    expect(
+      await screen.findByText(
+        "We couldn't update this word. Your previous status was restored; try again.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
+    expect(screen.queryByText(/token=secret/i)).toBeNull();
   });
 
   it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {
@@ -2462,7 +2475,9 @@ describe("ReadingMode behavior", () => {
     await user.click(screen.getByRole("button", { name: /complete & next/i }));
 
     expect(
-      await screen.findByText("Failed to complete reading review"),
+      await screen.findByText(
+        "We couldn't complete this review. Your work is still open; try again.",
+      ),
     ).toBeVisible();
     expect(reviewActivityMocks.stop).not.toHaveBeenCalled();
     expect(reviewActivityMocks.options.at(-1)).toEqual(

@@ -297,6 +297,7 @@ export default function PodcastFavoritesView() {
   } = usePodcast();
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const hasFetchedOnce = useRef(false);
   const [removing, setRemoving] = useState<Record<number, boolean>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -457,6 +458,7 @@ export default function PodcastFavoritesView() {
   }
 
   const loadFavorites = useCallback(async () => {
+    setLoadError(null);
     try {
       // Only show full-page spinner on initial load.
       // Subsequent re-fetches (if any) update items silently to avoid flicker.
@@ -488,11 +490,17 @@ export default function PodcastFavoritesView() {
       }
       hasFetchedOnce.current = true;
     } catch (error: unknown) {
-      addToast("Failed to load favorites: " + getErrorMessage(error), "error");
+      setLoadError(
+        getErrorMessage(
+          error,
+          "We couldn't load your favorites. Try again.",
+          "podcast.favorites.load",
+        ),
+      );
     } finally {
       setLoading(false);
     }
-  }, [addToast, localOnlyMode]);
+  }, [localOnlyMode]);
 
   useEffect(() => {
     void loadFavorites();
@@ -519,7 +527,14 @@ export default function PodcastFavoritesView() {
       },
       onFailed: (episodeId, error) => {
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
-        addToast(getErrorMessage(error), "error");
+        addToast(
+          getErrorMessage(
+            error,
+            "Transcription couldn't be completed. Try again.",
+            "podcast.transcription.complete",
+          ),
+          "error",
+        );
       },
     });
   }, [addToast, desktopRuntime, offlineEpisodes]);
@@ -547,7 +562,11 @@ export default function PodcastFavoritesView() {
         addToast("Removed from favorites", "info");
       } catch (error: unknown) {
         addToast(
-          "Failed to remove favorite: " + getErrorMessage(error),
+          getErrorMessage(
+            error,
+            "We couldn't remove this favorite. It is still in your favorites.",
+            "podcast.favorite.remove",
+          ),
           "error",
         );
       } finally {
@@ -565,7 +584,14 @@ export default function PodcastFavoritesView() {
         if (removed) {
           addToast("Download removed", "info");
         } else {
-          addToast("Failed to remove download", "error");
+          addToast(
+            getErrorMessage(
+              { code: "podcast_download_remove_failed" },
+              "We couldn't remove this download. It is still available offline.",
+              "podcast.download.remove",
+            ),
+            "error",
+          );
         }
         setSwipedEpisodeId(null);
         return;
@@ -774,7 +800,14 @@ export default function PodcastFavoritesView() {
           { ...episode, transcript_status: "failed" },
           feed,
         );
-        addToast(getErrorMessage(error), "error");
+        addToast(
+          getErrorMessage(
+            error,
+            "Transcription couldn't be started. Check your settings and try again.",
+            "podcast.transcription.start",
+          ),
+          "error",
+        );
       }
     },
     [
@@ -926,7 +959,7 @@ export default function PodcastFavoritesView() {
               void handleDownloadClick(item);
             }}
             className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-error-fg hover:border-status-error-fg/30 hover:bg-status-error-fg/10`}
-            title={state.error || "Download failed. Click to retry."}
+            title="Download failed. Click to retry."
           >
             <AlertCircle className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
           </button>
@@ -1245,10 +1278,46 @@ export default function PodcastFavoritesView() {
 
   return (
     <PodcastLayout title="Favorites" scrollMode="contained">
+      {loadError && items.length > 0 ? (
+        <section
+          role="status"
+          className="mb-4 rounded-2xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
+        >
+          <p>{loadError} Your current favorites are still shown.</p>
+          <button
+            type="button"
+            onClick={() => void loadFavorites()}
+            className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
+          >
+            Try again
+          </button>
+        </section>
+      ) : null}
       {loading ? (
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
+        <div
+          role="status"
+          aria-label="Loading favorites"
+          className="flex h-64 items-center justify-center"
+        >
+          <Loader2
+            aria-hidden="true"
+            className="h-8 w-8 animate-spin text-action-primary-bg"
+          />
         </div>
+      ) : loadError && items.length === 0 ? (
+        <section
+          role="alert"
+          className="mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
+        >
+          <p>{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadFavorites()}
+            className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
+          >
+            Try again
+          </button>
+        </section>
       ) : items.length === 0 ? (
         <div className="text-center py-16 space-y-4">
           <Heart className="w-12 h-12 text-text-muted mx-auto" />

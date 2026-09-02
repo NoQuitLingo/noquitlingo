@@ -33,6 +33,7 @@ import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
+import { resolveWebActionFailure } from "../utils/actionFailureReporting";
 
 const formatItemCount = (count: number) =>
   `${count} ${count === 1 ? "item" : "items"}`;
@@ -817,9 +818,15 @@ export default function SourceLibraryView() {
             : (nextSources[0]?.source_id ?? null),
         );
       } catch (error) {
-        setMessage(
-          error instanceof Error ? error.message : "Failed to load sources.",
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Sources unavailable",
+            message: "We couldn't load your sources. Try again.",
+          },
+          { operation: "source_library.load" },
         );
+        setMessage(feedback.message);
       } finally {
         if (showLoading) setLoading(false);
       }
@@ -882,11 +889,15 @@ export default function SourceLibraryView() {
           setLoadedLibraryCollectionKey(collectionKey);
         }
       } catch (error) {
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Failed to load shelf items.",
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Shelf items unavailable",
+            message: "We couldn't load more shelf items. Try again.",
+          },
+          { operation: "source_library.page.load" },
         );
+        setMessage(feedback.message);
       } finally {
         shelfPageRequestInFlightRef.current = false;
         setLoadingMoreShelf(false);
@@ -992,7 +1003,15 @@ export default function SourceLibraryView() {
   });
   useEffect(() => {
     if (shelfSearch.data.error) {
-      setMessage(shelfSearch.data.error.message);
+      const feedback = resolveWebActionFailure(
+        shelfSearch.data.error,
+        {
+          title: "Search unavailable",
+          message: "We couldn't search your shelf. Try again.",
+        },
+        { operation: "source_library.search" },
+      );
+      setMessage(feedback.message);
     }
   }, [shelfSearch.data.error]);
   useEffect(() => {
@@ -1284,9 +1303,16 @@ export default function SourceLibraryView() {
     } catch (error) {
       setShelfIndexingActiveValue(false);
       setReadingIndexProgressLabel(null);
-      setMessage(
-        error instanceof Error ? error.message : "Failed to refresh shelf.",
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Shelf not refreshed",
+          message:
+            "We couldn't refresh your shelf. Your existing items are still available.",
+        },
+        { operation: "source_library.refresh" },
       );
+      setMessage(feedback.message);
     } finally {
       setRefreshingShelf(false);
     }
@@ -1366,9 +1392,16 @@ export default function SourceLibraryView() {
         });
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {
-        setMessage(
-          error instanceof Error ? error.message : "Failed to open mode.",
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Learning mode unavailable",
+            message:
+              "We couldn't open this learning mode. Try another mode or try again.",
+          },
+          { operation: "source_library.item.open" },
         );
+        setMessage(feedback.message);
       }
     },
     [activeSource, navigate],
@@ -1453,10 +1486,32 @@ export default function SourceLibraryView() {
 
             {collectionConfirmation || message ? (
               <div
-                className="mb-4 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
+                className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
                 role={message ? "alert" : "status"}
               >
-                {message ?? collectionConfirmation}
+                <span className="min-w-0 flex-1">
+                  {message ?? collectionConfirmation}
+                </span>
+                {message && sources.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadData()}
+                    className="shrink-0 font-semibold text-action-primary-bg hover:underline"
+                  >
+                    Try again
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessage(null);
+                    setCollectionConfirmation(null);
+                  }}
+                  className="shrink-0 text-text-muted hover:text-text-primary"
+                  aria-label="Dismiss message"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
             ) : null}
 

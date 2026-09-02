@@ -87,13 +87,13 @@ describe("TTSPanel behavior", () => {
       .mockReturnValueOnce(second.promise);
     const { getByRole } = render(<TTSPanel />);
 
-    fireEvent.click(getByRole("button", { name: "Generate Audio" }));
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1),
     );
 
-    fireEvent.click(getByRole("button", { name: "Generate Audio" }));
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
     await waitFor(() => expect(requestAudioMock).toHaveBeenCalledTimes(2));
     const secondSignal = requestAudioMock.mock.calls[1]?.[2] as AbortSignal;
     expect(secondSignal.aborted).toBe(false);
@@ -117,7 +117,7 @@ describe("TTSPanel behavior", () => {
     requestAudioMock.mockReturnValue(pending.promise);
     const { getByRole, unmount } = render(<TTSPanel />);
 
-    fireEvent.click(getByRole("button", { name: "Generate Audio" }));
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
     await waitFor(() => expect(requestAudioMock).toHaveBeenCalledTimes(1));
     const signal = requestAudioMock.mock.calls[0]?.[2] as AbortSignal;
 

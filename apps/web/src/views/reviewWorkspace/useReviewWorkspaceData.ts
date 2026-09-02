@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   podcastReviewApi,
@@ -9,6 +9,10 @@ import {
   getReviewQueue,
   shouldUseDesktopLocalLearning,
 } from "../../utils/learningStateAdapter";
+import {
+  resolveWebActionFailure,
+  reportWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import {
   mergeReviewWorkspaceData,
   type ContentReviewWorkspaceItem,
@@ -30,8 +34,12 @@ export function useReviewWorkspaceData(initialData?: ReviewWorkspaceInputData) {
     mergeReviewWorkspaceData(initialData),
   );
   const [loading, setLoading] = useState(!initialData);
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const retry = useCallback(
+    () => setRefreshVersion((version) => version + 1),
+    [],
+  );
   const loadedOnceRef = useRef(Boolean(initialData));
 
   useEffect(() => {
@@ -111,10 +119,12 @@ export function useReviewWorkspaceData(initialData?: ReviewWorkspaceInputData) {
         throw failedResults[0]?.reason;
       }
       if (failedResults.length > 0) {
-        console.warn(
-          "Failed to load part of the review workspace data:",
-          failedResults[0]?.reason,
-        );
+        failedResults.forEach((result) => {
+          reportWebActionFailure(result.reason, {
+            operation: "review.workspace.load_partial",
+            severity: "warning",
+          });
+        });
       }
 
       setData((current) => {
@@ -179,8 +189,15 @@ export function useReviewWorkspaceData(initialData?: ReviewWorkspaceInputData) {
     })()
       .catch((nextError) => {
         if (cancelled) return;
-        console.error("Failed to load review workspace data:", nextError);
-        setError(nextError);
+        const feedback = resolveWebActionFailure(
+          nextError,
+          {
+            title: "Reviews unavailable",
+            message: "We couldn't load your reviews. Try again.",
+          },
+          { operation: "review.workspace.load" },
+        );
+        setError(feedback.message);
       })
       .finally(() => {
         if (!cancelled) {
@@ -203,5 +220,5 @@ export function useReviewWorkspaceData(initialData?: ReviewWorkspaceInputData) {
     return () => window.clearInterval(timer);
   }, [data.podcast.pendingSyncCount, initialData]);
 
-  return { data, loading, error };
+  return { data, loading, error, retry };
 }

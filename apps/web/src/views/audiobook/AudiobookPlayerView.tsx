@@ -40,6 +40,10 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import type {
@@ -141,6 +145,7 @@ export interface AudiobookPlayerShellProps {
   content?: ReactNode;
   inspector?: ReactNode;
   onBack: () => void;
+  onRetry?: () => void;
   onToggleTrackList: () => void;
   onCloseTrackList: () => void;
   onTrackChange: (trackIndex: number) => void;
@@ -163,6 +168,7 @@ export default function AudiobookPlayerView() {
   const [bundle, setBundle] = useState<AudiobookBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
   const highlightState = useHighlightState();
@@ -345,28 +351,36 @@ export default function AudiobookPlayerView() {
 
   // Fetch audiobook content
   useEffect(() => {
+    let cancelled = false;
+
     const fetchAudiobook = async () => {
       if (!bookId) return;
       setIsLoading(true);
       setError(null);
       try {
         const data = await getAudiobook(bookId, currentTrack, contentOrigin);
-        setBundle(data);
+        if (!cancelled) setBundle(data);
       } catch (err: unknown) {
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError("Unknown error");
-        }
+        if (cancelled) return;
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Audiobook unavailable",
+            message: "We couldn't open this audiobook. Try again.",
+          },
+          { operation: "audiobook.player.load" },
+        );
+        setError(feedback.message);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
-    if (bookId) {
-      fetchAudiobook();
-    }
-  }, [bookId, contentOrigin, currentTrack]);
+    void fetchAudiobook();
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, contentOrigin, currentTrack, reloadVersion]);
 
   useEffect(() => {
     setSessionKnownWords(new Set());
@@ -498,7 +512,10 @@ export default function AudiobookPlayerView() {
     if (!text) return;
     inspectorAudioSessionRef.current!.play(text).catch((error) => {
       if (error instanceof Error && error.name === "AbortError") return;
-      console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
+      reportWebActionFailure(error, {
+        operation: "audiobook.pronunciation.play",
+        severity: "warning",
+      });
     });
   }, []);
 
@@ -530,8 +547,15 @@ export default function AudiobookPlayerView() {
         addToast(`Marked "${word}" as known`, "success");
         closeInspector();
       } catch (error) {
-        console.error("[AudiobookPlayer] Failed to mark word as known:", error);
-        addToast("Failed to sync status to server", "error");
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Status not saved",
+            message: "We couldn't save this word as known. Try again.",
+          },
+          { operation: "audiobook.word.mark_known" },
+        );
+        addToast(feedback.message, "error");
       }
     },
     [addToast, closeInspector, recordLookupInteraction],
@@ -569,12 +593,16 @@ export default function AudiobookPlayerView() {
         "success",
       );
     } catch (err: unknown) {
-      console.error("Transcription failed:", err);
-      if (err instanceof Error) {
-        addToast(err.message || "Failed to start transcription", "error");
-      } else {
-        addToast("Failed to start transcription", "error");
-      }
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Transcription couldn't start",
+          message:
+            "We couldn't start transcription. Check your settings and try again.",
+        },
+        { operation: "audiobook.transcription.start" },
+      );
+      addToast(feedback.message, "error");
     } finally {
       setIsTranscribing(false);
     }
@@ -621,7 +649,10 @@ export default function AudiobookPlayerView() {
           contentOrigin,
         );
       } catch (error) {
-        console.warn("[AudiobookPlayer] Failed to mark casual mode:", error);
+        reportWebActionFailure(error, {
+          operation: "audiobook.progress.mark_casual",
+          severity: "warning",
+        });
       }
     };
 
@@ -710,6 +741,7 @@ export default function AudiobookPlayerView() {
       content={renderedContent}
       inspector={inspectorContent}
       onBack={() => navigateToAudiobookLibrary(navigate)}
+      onRetry={() => setReloadVersion((version) => version + 1)}
       onToggleTrackList={() => setShowTrackList(!showTrackList)}
       onCloseTrackList={() => setShowTrackList(false)}
       onTrackChange={handleTrackChange}
@@ -728,6 +760,7 @@ export function AudiobookPlayerShell({
   content,
   inspector,
   onBack,
+  onRetry,
   onToggleTrackList,
   onCloseTrackList,
   onTrackChange,
@@ -782,10 +815,30 @@ export function AudiobookPlayerShell({
               <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             </div>
           ) : error ? (
-            <div className="flex-1 flex items-center justify-center text-text-muted">
-              <div className="text-center">
-                <p className="text-lg mb-2">Failed to load audiobook</p>
+            <div className="flex flex-1 items-center justify-center px-6 text-text-muted">
+              <div className="max-w-md text-center">
+                <h2 className="mb-2 text-lg font-semibold text-text-primary">
+                  Audiobook unavailable
+                </h2>
                 <p className="text-sm">{error}</p>
+                <div className="mt-5 flex justify-center gap-3">
+                  {onRetry ? (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+                    >
+                      Try again
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+                  >
+                    Back to audiobooks
+                  </button>
+                </div>
               </div>
             </div>
           ) : content ? (

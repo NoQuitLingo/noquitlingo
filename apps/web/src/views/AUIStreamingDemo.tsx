@@ -10,6 +10,7 @@ import { ChevronLeft } from "lucide-react";
 import AUIStreamHydrator from "../components/aui/AUIStreamHydrator";
 import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface WordBook {
   code: string;
@@ -38,8 +39,11 @@ const AUIStreamingDemo = () => {
         const data = await apiGet("/api/books/");
         setBooks(data);
         if (data.length > 0) setSelectedBook(data[0].code);
-      } catch (err) {
-        console.error("Failed to fetch books", err);
+      } catch (error) {
+        reportWebActionFailure(error, {
+          operation: "aui.demo.books.load",
+          severity: "warning",
+        });
       }
     };
     fetchBooks();
@@ -155,7 +159,7 @@ const AUIStreamingDemo = () => {
       id: "contexts",
       label: "Context Resources",
       icon: "📝",
-      description: "Dictionary examples + TTS",
+      description: "Dictionary examples + speech",
       getUrl: () => "/api/aui/stream/contexts?word=simmer&user_level=1",
     },
     {
@@ -308,14 +312,7 @@ const AUIStreamingDemo = () => {
           <div className="min-h-full w-full p-4 md:p-8 flex items-center justify-center">
             {streamUrl ? (
               <div className="w-full max-w-2xl">
-                <AUIStreamHydrator
-                  streamUrl={streamUrl}
-                  key={streamUrl}
-                  onError={(err: unknown) =>
-                    console.error("Stream error:", err)
-                  }
-                  onComplete={() => console.log("Stream completed")}
-                />
+                <AUIStreamHydrator streamUrl={streamUrl} key={streamUrl} />
               </div>
             ) : (
               <div className="text-border text-center">

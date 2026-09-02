@@ -463,8 +463,11 @@ export async function importOPMLStreaming(
             total: typeof data.total === "number" ? data.total : 0,
           };
         }
-      } catch (error) {
-        console.error("SSE parse error:", error);
+      } catch {
+        throw Object.assign(
+          new Error("Podcast import was interrupted. Try again."),
+          { code: "podcast_import_stream_invalid" },
+        );
       }
     }
   }

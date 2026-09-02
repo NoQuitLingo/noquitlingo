@@ -1504,8 +1504,10 @@ describe("NavDashboard behavior", () => {
 
     expect(await screen.findByText("Source unavailable")).toBeVisible();
     expect(
-      screen.getAllByText("Local book conversion failed").length,
+      screen.getAllByText("We couldn't load this book's details. Try again.")
+        .length,
     ).toBeGreaterThan(0);
+    expect(screen.queryByText("Local book conversion failed")).toBeNull();
     expect(screen.queryByText("Immersive Reading")).not.toBeInTheDocument();
   });
 

@@ -16,6 +16,7 @@ import {
   type LibraryCollectionAIPreviewResponse,
 } from "../../api/libraryCollectionAI";
 import { ApiError } from "../../api/auth";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   LibraryCollectionOrganizerSurface,
   type LibraryCollectionOrganizerError,
@@ -43,56 +44,33 @@ const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
 const isAbortError = (error: unknown) =>
   error instanceof Error && error.name === "AbortError";
 
-const detailMessage = (details: unknown): string | null => {
-  if (typeof details === "string" && details.trim()) return details.trim();
-  if (!details || typeof details !== "object") return null;
-  const record = details as Record<string, unknown>;
-  if (typeof record.detail === "string" && record.detail.trim()) {
-    return record.detail.trim();
-  }
-  if (typeof record.message === "string" && record.message.trim()) {
-    return record.message.trim();
-  }
-  return null;
-};
-
 const organizerError = (error: unknown): LibraryCollectionOrganizerError => {
+  reportWebActionFailure(error, { operation: "source_library.ai_organize" });
   if (error instanceof ApiError) {
     if (error.status === 409) {
       return {
         message:
-          "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
+          "Your shelf changed while this preview was open. Create a new preview, then try again.",
         openSettings: false,
       };
     }
     if (error.status === 503) {
       return {
         message:
-          "The configured AI is unavailable. Check the AI provider in Settings, then try again.",
+          "AI organization isn't available right now. Check the AI service settings, then try again.",
         openSettings: true,
       };
     }
     if (error.status === 413) {
       return {
         message:
-          detailMessage(error.details) ??
-          "This shelf is too large for one AI organization preview.",
+          "This shelf is too large to organize at once. Organize a smaller collection instead.",
         openSettings: false,
       };
     }
-    return {
-      message:
-        detailMessage(error.details) ||
-        error.message ||
-        "The AI organization request failed.",
-      openSettings: false,
-    };
   }
   return {
-    message:
-      error instanceof Error && error.message.trim()
-        ? error.message
-        : "The AI organization request failed.",
+    message: "We couldn't organize this shelf. Try again.",
     openSettings: false,
   };
 };

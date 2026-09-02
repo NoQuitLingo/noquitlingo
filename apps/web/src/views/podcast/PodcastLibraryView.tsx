@@ -6,6 +6,12 @@ import { useCallback, useState, useEffect } from "react";
 import type { ChangeEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
+  formatPodcastImportSummary,
+  getPodcastFeedHost,
+  getPodcastImportIssueLabel,
+  getPodcastImportIssueMessage,
+} from "@lumoralingo/shared";
+import {
   Plus,
   RefreshCw,
   Upload,
@@ -13,9 +19,6 @@ import {
   Headphones,
   Loader2,
   Rss,
-  X,
-  AlertTriangle,
-  ExternalLink,
   MoreHorizontal,
   Trash2,
 } from "lucide-react";
@@ -35,6 +38,10 @@ import {
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import {
   podcastLibraryAdapter,
@@ -154,6 +161,7 @@ export default function PodcastLibraryView() {
   async function loadFeeds() {
     try {
       setLoading(true);
+      setError(null);
       const data = await podcastLibraryAdapter.getSubscriptions(
         desktopRuntimeState?.settings,
       );
@@ -163,7 +171,13 @@ export default function PodcastLibraryView() {
       );
       setFeeds(sortedFeeds);
     } catch (e: unknown) {
-      setError(getErrorMessage(e));
+      setError(
+        getErrorMessage(
+          e,
+          "We couldn't load your podcast subscriptions. Try again.",
+          "podcast.subscriptions.load",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -176,7 +190,11 @@ export default function PodcastLibraryView() {
 
     try {
       setImporting(true);
-      setImportProgress({ current: 0, total: 0, title: "Parsing OPML..." });
+      setImportProgress({
+        current: 0,
+        total: 0,
+        title: "Reading subscription file…",
+      });
 
       const result = (await podcastLibraryAdapter.importOpmlFile(
         file,
@@ -186,7 +204,7 @@ export default function PodcastLibraryView() {
               setImportProgress({
                 current: 0,
                 total: event.total ?? 0,
-                title: "Starting import...",
+                title: "Preparing subscriptions…",
               });
               break;
             case "progress":
@@ -200,7 +218,7 @@ export default function PodcastLibraryView() {
               setImportProgress({
                 current: event.total ?? 0,
                 total: event.total ?? 0,
-                title: "Complete!",
+                title: "Import complete.",
               });
               break;
           }
@@ -212,30 +230,42 @@ export default function PodcastLibraryView() {
         setImportProgress({
           current: result.total,
           total: result.total,
-          title: "Complete!",
+          title: "Import complete.",
         });
       }
 
-      // Show detailed status
+      const summary = formatPodcastImportSummary(result);
       const statusType = result.failed > 0 ? "warning" : "success";
-      addToast(
-        `Import Complete: ${result.imported} imported, ${result.skipped} skipped, ${result.failed} failed (Total: ${result.total})`,
-        statusType,
-      );
+      addToast(summary, statusType);
       if (desktopRuntime) {
-        await showDesktopNotification(
-          "Podcast OPML Imported",
-          `${result.imported} imported, ${result.skipped} skipped, ${result.failed} failed`,
-        );
+        await showDesktopNotification("Subscription import finished", summary);
       }
 
-      if (result.failed > 0 && result.errors && result.errors.length > 0) {
-        setImportReport(result);
+      if (result.failed > 0) {
+        reportWebActionFailure(
+          { code: "podcast_import_partial_failure" },
+          {
+            operation: "podcast.subscriptions.import",
+            severity: "warning",
+          },
+        );
+        if (result.errors && result.errors.length > 0) {
+          setImportReport(result);
+        }
       }
 
       loadFeeds();
     } catch (err: unknown) {
-      addToast("Import failed: " + getErrorMessage(err), "error");
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Subscriptions not imported",
+          message:
+            "We couldn't import your subscriptions. Your existing library was not changed.",
+        },
+        { operation: "podcast.subscriptions.import" },
+      );
+      addToast(feedback.message, "error");
     } finally {
       setImporting(false);
     }
@@ -251,7 +281,7 @@ export default function PodcastLibraryView() {
 
   async function handleDesktopImportOPML() {
     const pickedFile = await pickFileFromDesktopDialog({
-      title: "Import Podcast OPML",
+      title: "Import Podcast Subscriptions",
       filters: [{ name: "OPML/XML Files", extensions: ["opml", "xml"] }],
     });
 
@@ -270,7 +300,7 @@ export default function PodcastLibraryView() {
 
       if (desktopRuntime) {
         const saved = await saveBlobWithDesktopDialog({
-          title: "Export Podcast OPML",
+          title: "Export Podcast Subscriptions",
           defaultFileName: "podcasts.opml",
           filters: [
             { name: "OPML Files", extensions: ["opml"] },
@@ -280,10 +310,10 @@ export default function PodcastLibraryView() {
         });
 
         if (saved) {
-          addToast("OPML exported", "success");
+          addToast("Subscription list exported", "success");
           await showDesktopNotification(
-            "Podcast OPML Exported",
-            "OPML file has been saved to your selected location.",
+            "Podcast Subscriptions Exported",
+            "The subscription file was saved to your selected location.",
           );
         }
         return;
@@ -295,9 +325,16 @@ export default function PodcastLibraryView() {
       a.download = "podcasts.opml";
       a.click();
       URL.revokeObjectURL(url);
-      addToast("OPML export started", "info");
+      addToast("Subscription export started", "info");
     } catch (err: unknown) {
-      addToast("Export failed: " + getErrorMessage(err), "error");
+      addToast(
+        getErrorMessage(
+          err,
+          "We couldn't export your subscriptions. Try again.",
+          "podcast.subscriptions.export",
+        ),
+        "error",
+      );
     }
   }
 
@@ -319,7 +356,13 @@ export default function PodcastLibraryView() {
       );
     } catch (err: unknown) {
       addToast(
-        `${localOnlyMode ? "Local feed removal" : "Unsubscribe"} failed: ${getErrorMessage(err)}`,
+        getErrorMessage(
+          err,
+          localOnlyMode
+            ? "We couldn't remove this local podcast. It is still in your library."
+            : "We couldn't unsubscribe. The podcast is still in your library.",
+          "podcast.subscription.remove",
+        ),
         "error",
       );
     } finally {
@@ -331,11 +374,20 @@ export default function PodcastLibraryView() {
     <PodcastLayout showBackButton={false} showHeaderDetails={false}>
       {/* Import Progress Overlay */}
       {importing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/20 backdrop-blur-sm">
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Importing podcast subscriptions"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/20 backdrop-blur-sm"
+        >
           <div className="bg-surface-card border border-border rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl">
             <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <Loader2 className="w-6 h-6 animate-spin text-action-primary-bg" />
+                <Loader2
+                  aria-hidden="true"
+                  className="w-6 h-6 animate-spin text-action-primary-bg"
+                />
                 <h3 className="text-lg font-medium text-text-primary">
                   Importing Podcasts
                 </h3>
@@ -350,8 +402,16 @@ export default function PodcastLibraryView() {
                         {importProgress.current} / {importProgress.total}
                       </span>
                     </div>
-                    <div className="h-2 bg-surface-raised rounded-full overflow-hidden">
+                    <div
+                      role="progressbar"
+                      aria-label="Subscription import progress"
+                      aria-valuemin={0}
+                      aria-valuemax={importProgress.total}
+                      aria-valuenow={importProgress.current}
+                      className="h-2 bg-surface-raised rounded-full overflow-hidden"
+                    >
                       <div
+                        aria-hidden="true"
                         className="h-full bg-gradient-to-r from-action-primary-bg to-action-secondary-bg transition-all duration-300"
                         style={{
                           width: `${(importProgress.current / importProgress.total) * 100}%`,
@@ -371,7 +431,7 @@ export default function PodcastLibraryView() {
 
               {importProgress.total === 0 && (
                 <p className="text-sm text-text-muted">
-                  {importProgress.title || "Parsing OPML file..."}
+                  {importProgress.title || "Reading subscription file…"}
                 </p>
               )}
             </div>
@@ -379,91 +439,75 @@ export default function PodcastLibraryView() {
         </div>
       )}
 
-      {/* Import Report Modal */}
-      {importReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/20 backdrop-blur-sm p-4">
-          <div className="bg-surface-card border border-border rounded-2xl max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl animate-in fade-in zoom-in duration-200">
-            <div className="flex items-center justify-between p-6 border-b border-border">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-status-warning-fg/10 rounded-lg">
-                  <AlertTriangle className="w-6 h-6 text-status-warning-fg" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-medium text-text-primary">
-                    Import Report
-                  </h3>
-                  <p className="text-sm text-text-muted">
-                    {importReport.imported} imported, {importReport.skipped}{" "}
-                    skipped,{" "}
-                    <span className="text-status-error-fg">
-                      {importReport.failed} failed
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setImportReport(null)}
-                className="p-2 text-text-muted hover:text-text-primary hover:bg-surface-raised rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Dialog
+        isOpen={importReport !== null}
+        onClose={() => setImportReport(null)}
+        title="Subscription import results"
+        maxWidth="max-w-2xl"
+        footer={
+          <DialogButton
+            variant="secondary"
+            onClick={() => setImportReport(null)}
+          >
+            Close
+          </DialogButton>
+        }
+      >
+        {importReport ? (
+          <div className="space-y-4">
+            <p className="text-sm font-medium text-text-primary">
+              {formatPodcastImportSummary(importReport)}
+            </p>
+            {importReport.failed > 0 ? (
+              <p className="rounded-xl bg-status-warning-bg px-4 py-3 text-sm text-text-secondary">
+                Some subscriptions may be temporarily unavailable or require
+                access. Your other subscriptions were kept.
+              </p>
+            ) : (
+              <p className="rounded-xl bg-status-success-bg px-4 py-3 text-sm text-text-secondary">
+                Your subscriptions are ready.
+              </p>
+            )}
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              <div className="flex items-center gap-2 text-sm text-text-muted bg-surface-raised/50 p-4 rounded-lg">
-                <span className="text-action-primary-bg">Tip:</span>
-                <span>
-                  Failed feeds often require a proxy or have invalid SSL
-                  certificates. We've attempted to auto-retry with relaxed
-                  security.
-                </span>
-              </div>
-
+            {(importReport.errors ?? []).length > 0 ? (
               <div className="space-y-3">
-                {(importReport.errors ?? []).map((err, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 bg-status-error-fg/5 border border-status-error-fg/20 rounded-xl space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-4">
+                {(importReport.errors ?? []).map((issue, index) => {
+                  const feedHost = getPodcastFeedHost(issue.rss_url);
+                  const issueLabel = getPodcastImportIssueLabel(issue.title);
+                  return (
+                    <div
+                      key={`${feedHost ?? issueLabel}-${index}`}
+                      className="space-y-1 rounded-xl border border-status-warning-border bg-status-warning-bg/60 p-4"
+                    >
                       <h4 className="font-medium text-text-primary">
-                        {err.title || "Unknown Feed"}
+                        {issueLabel}
                       </h4>
-                      <a
-                        href={err.rss_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-action-primary-bg hover:underline flex items-center gap-1 shrink-0"
-                      >
-                        RSS <ExternalLink className="w-3 h-3" />
-                      </a>
+                      {feedHost ? (
+                        <p className="text-xs text-text-muted">{feedHost}</p>
+                      ) : null}
+                      <p className="text-sm text-text-secondary">
+                        {getPodcastImportIssueMessage(issue.error)}
+                      </p>
                     </div>
-                    <div className="text-xs font-mono text-text-muted break-all bg-surface-raised p-2 rounded">
-                      {err.rss_url}
-                    </div>
-                    <p className="text-sm text-status-error-fg">
-                      Error: {err.error}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-            </div>
-
-            <div className="p-6 border-t border-border flex justify-end">
-              <button
-                onClick={() => setImportReport(null)}
-                className="px-6 py-2 bg-surface-raised hover:bg-surface-raised/80 text-text-primary rounded-lg transition-colors font-medium"
-              >
-                Close
-              </button>
-            </div>
+            ) : null}
           </div>
-        </div>
-      )}
+        ) : null}
+      </Dialog>
 
       {loading ? (
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Loading podcast subscriptions"
+          className="flex items-center justify-center h-64"
+        >
+          <Loader2
+            aria-hidden="true"
+            className="w-8 h-8 animate-spin text-action-primary-bg"
+          />
         </div>
       ) : (
         <div className="space-y-6">
@@ -475,42 +519,70 @@ export default function PodcastLibraryView() {
 
             <div className="flex items-center gap-2">
               <button
-                onClick={loadFeeds}
+                type="button"
+                onClick={() => void loadFeeds()}
+                aria-label="Refresh podcast library"
                 className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title="Refresh"
+                title="Refresh podcast library"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw aria-hidden="true" className="w-4 h-4" />
               </button>
 
-              <label
-                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors cursor-pointer"
-                title="Import OPML"
-                onClick={desktopRuntime ? handleDesktopImportOPML : undefined}
-              >
-                <Upload className="w-4 h-4" />
-                {!desktopRuntime && (
+              {desktopRuntime ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDesktopImportOPML()}
+                  aria-label="Import podcast subscriptions"
+                  className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
+                  title="Import subscriptions"
+                >
+                  <Upload aria-hidden="true" className="w-4 h-4" />
+                </button>
+              ) : (
+                <label
+                  className="p-2 text-text-muted hover:text-action-primary-bg transition-colors cursor-pointer"
+                  title="Import subscriptions"
+                >
+                  <span className="sr-only">Import podcast subscriptions</span>
+                  <Upload aria-hidden="true" className="w-4 h-4" />
                   <input
                     type="file"
                     accept=".opml,.xml"
                     onChange={handleImportOPML}
-                    className="hidden"
+                    className="sr-only"
+                    aria-label="Choose a podcast subscription file"
                   />
-                )}
-              </label>
+                </label>
+              )}
 
               <button
-                onClick={handleExportOPML}
+                type="button"
+                onClick={() => void handleExportOPML()}
+                aria-label="Export podcast subscriptions"
                 className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title="Export OPML"
+                title="Export subscriptions"
               >
-                <Download className="w-4 h-4" />
+                <Download aria-hidden="true" className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           {error && (
-            <div className="p-4 bg-status-error-fg/10 border border-status-error-fg/30 rounded-lg text-status-error-fg">
-              {error}
+            <div
+              role="alert"
+              className="rounded-lg border border-status-error-fg/30 bg-status-error-fg/10 p-4"
+            >
+              <h2 className="font-semibold text-status-error-fg">
+                Podcast library unavailable
+              </h2>
+              <p className="mt-1 text-sm text-text-secondary">{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadFeeds()}
+                className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+              >
+                Try again
+              </button>
             </div>
           )}
 
@@ -525,11 +597,12 @@ export default function PodcastLibraryView() {
                   No podcasts yet
                 </h3>
                 <p className="text-text-muted max-w-sm mx-auto">
-                  Search for your favorite podcasts or import your existing
-                  subscriptions via OPML.
+                  Search for your favorite podcasts or import an existing OPML
+                  subscription file.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   if (localOnlyMode) {
                     void handleDesktopImportOPML();
@@ -540,9 +613,7 @@ export default function PodcastLibraryView() {
                 className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
               >
                 <Plus className="w-5 h-5" />
-                {localOnlyMode
-                  ? "Import OPML to add podcasts"
-                  : "Find Podcasts"}
+                {localOnlyMode ? "Import subscriptions" : "Find Podcasts"}
               </button>
             </div>
           )}

@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { usePodcastReview } from "@lumoralingo/shared";
+import {
+  getActionFailureFeedback,
+  usePodcastReview,
+} from "@lumoralingo/shared";
 
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 export default function PodcastClipReviewView() {
   const navigate = useNavigate();
@@ -22,6 +29,8 @@ export default function PodcastClipReviewView() {
   const [transcriptVisible, setTranscriptVisible] = useState(false);
   const [contextVisible, setContextVisible] = useState(false);
   const [replayed, setReplayed] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const reportedErrorRef = useRef<unknown>(null);
   const current = data.currentItem;
   const clip = current?.clip;
   const assetUrl = useMemo(
@@ -36,6 +45,7 @@ export default function PodcastClipReviewView() {
 
   useEffect(() => {
     setPlaying(false);
+    setPlaybackError(null);
     setPlaybackRate(1);
     setTranscriptVisible(false);
     setContextVisible(false);
@@ -48,11 +58,38 @@ export default function PodcastClipReviewView() {
     }
   }, [current?.id]);
 
+  useEffect(() => {
+    if (!data.error || reportedErrorRef.current === data.error) return;
+    reportedErrorRef.current = data.error;
+    reportWebActionFailure(data.error, {
+      operation: "podcast.review.load_or_answer",
+    });
+  }, [data.error]);
+
+  const reviewErrorMessage = data.error
+    ? getActionFailureFeedback(data.error, {
+        title: "Podcast review unavailable",
+        message: "We couldn't load or update this review. Try again.",
+      }).message
+    : null;
+
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
-      void audio.play().catch(() => setPlaying(false));
+      setPlaybackError(null);
+      void audio.play().catch((error) => {
+        setPlaying(false);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Audio unavailable",
+            message: "We couldn't play this review clip. Try again.",
+          },
+          { operation: "podcast.review.audio.play" },
+        );
+        setPlaybackError(feedback.message);
+      });
     } else {
       audio.pause();
     }
@@ -105,10 +142,23 @@ export default function PodcastClipReviewView() {
             Loading Clips…
           </div>
         ) : data.error ? (
-          <div className="mx-auto max-w-lg rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-5 text-sm text-status-error-fg">
-            {data.error instanceof Error
-              ? data.error.message
-              : "Podcast Review could not be loaded."}
+          <div
+            role="alert"
+            className="mx-auto max-w-lg rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-5 text-center"
+          >
+            <h2 className="font-semibold text-text-primary">
+              Podcast review unavailable
+            </h2>
+            <p className="mt-2 text-sm text-text-secondary">
+              {reviewErrorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => void actions.load()}
+              className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Try again
+            </button>
           </div>
         ) : data.completed || !current || !clip ? (
           <div className="mx-auto mt-12 max-w-lg rounded-[2rem] border border-border bg-surface-card p-8 text-center shadow-card">
@@ -136,6 +186,14 @@ export default function PodcastClipReviewView() {
               onPause={() => setPlaying(false)}
               onEnded={() => setPlaying(false)}
             />
+            {playbackError ? (
+              <div
+                role="alert"
+                className="mx-auto mb-3 max-w-2xl rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-4 py-3 text-sm text-text-secondary"
+              >
+                {playbackError}
+              </div>
+            ) : null}
             <PodcastClipReviewCard
               title={clip.title}
               sourceTitle={clip.source_title || "Podcast"}
@@ -153,7 +211,20 @@ export default function PodcastClipReviewView() {
                 if (!audio) return;
                 audio.currentTime = 0;
                 setReplayed(true);
-                void audio.play().catch(() => setPlaying(false));
+                setPlaybackError(null);
+                void audio.play().catch((error) => {
+                  setPlaying(false);
+                  const feedback = resolveWebActionFailure(
+                    error,
+                    {
+                      title: "Audio unavailable",
+                      message:
+                        "We couldn't replay this review clip. Try again.",
+                    },
+                    { operation: "podcast.review.audio.replay" },
+                  );
+                  setPlaybackError(feedback.message);
+                });
               }}
               onToggleSpeed={() => {
                 const next = playbackRate === 1 ? 0.8 : 1;

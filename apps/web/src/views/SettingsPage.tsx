@@ -1,6 +1,5 @@
 import type { ChangeEvent, ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   DndContext,
   KeyboardSensor,
@@ -46,6 +45,7 @@ import { dictionaryApi } from "../api/dictionary";
 import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
+  getServerHostLabel,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
   type CollocationDisplayLevel,
@@ -64,7 +64,6 @@ import {
 import {
   exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo,
-  getDesktopSystemPath,
   loadDesktopSettingsSnapshot,
   pickDesktopDirectory,
   openDesktopLogDirectory,
@@ -77,11 +76,9 @@ import {
   type DesktopProviderMode,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
-import {
-  getDesktopLocalBackupPayloadFromApi,
-  getDesktopLocalRuntimeFromApi,
-} from "../api/desktopLocalBackup";
+import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
+import { ConfirmDialog } from "../components/ui";
 import { AccountMenu } from "../components/layout/AccountMenu";
 import {
   readAccountRegistry,
@@ -100,6 +97,21 @@ import {
 } from "./settings/SettingsControls";
 import { resolveBackendResourceUrl } from "../utils/mediaUrl";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
+
+const resolveSettingsActionFailure = (
+  failure: unknown,
+  operation: string,
+  message: string,
+) =>
+  resolveWebActionFailure(
+    failure,
+    { title: "Settings action not completed", message },
+    { operation },
+  ).message;
 
 // --- Reusable Components for Scalability ---
 
@@ -194,7 +206,9 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     user?.email ||
     activeAccount?.email ||
     "No active session";
-  const backendLabel = activeAccount?.backendBaseUrl || "No backend selected";
+  const serverLabel = activeAccount
+    ? getServerHostLabel(activeAccount.backendBaseUrl, "Unknown server")
+    : "No server selected";
   const profileInitial = displayName[0]?.toUpperCase() || "U";
   const avatarUrl = user?.avatar_url
     ? resolveBackendResourceUrl(user.avatar_url, {
@@ -223,7 +237,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
           {displayName}
         </span>
         <span className="mt-1 block truncate text-xs text-text-muted">
-          {backendLabel}
+          {serverLabel}
         </span>
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
@@ -296,19 +310,19 @@ const DESKTOP_PROVIDER_ROWS: Array<{
   {
     domain: "ai",
     label: "AI",
-    description: "LLM explanations, coaching, and generation tasks.",
+    description: "AI explanations, coaching, and generated learning content.",
     endpointPlaceholder: "http://127.0.0.1:11434",
   },
   {
     domain: "voice",
     label: "Voice",
-    description: "Speech-to-text, text-to-speech, and voice practice.",
+    description: "Transcription, speech playback, and voice practice.",
     endpointPlaceholder: "ws://127.0.0.1:8765",
   },
   {
     domain: "ocr",
-    label: "OCR",
-    description: "Visual reading and image-backed text extraction.",
+    label: "Image Text",
+    description: "Recognize text in visual reading and image-based content.",
     endpointPlaceholder: "http://127.0.0.1:9001",
   },
   {
@@ -466,9 +480,17 @@ const areDesktopProviderConfigsEqual = (
 type DesktopProviderTextField = "provider" | "endpointUrl";
 
 const getProviderModeLabel = (mode: DesktopProviderMode) => {
-  if (mode === "local") return "Local endpoint";
-  if (mode === "remote") return "Remote endpoint";
+  if (mode === "local") return "On-device service";
+  if (mode === "remote") return "Connected service";
   return "Disabled";
+};
+
+const getDesktopServiceModeLabel = (mode: string) => {
+  if (mode === "sidecar") return "Built-in local service";
+  if (mode === "managed") return "Managed local service";
+  if (mode === "external") return "Connected server";
+  if (mode === "off") return "Not running";
+  return "Unknown";
 };
 
 const createUnavailableDictionaryImportCapabilities = (
@@ -681,9 +703,8 @@ const SettingsPage = () => {
   );
   const [desktopSettingsSnapshot, setDesktopSettingsSnapshot] =
     useState<DesktopSettingsSnapshot | null>(null);
-  const [desktopDownloadsPath, setDesktopDownloadsPath] = useState("");
-  const [backendContentRoot, setBackendContentRoot] = useState("");
   const [desktopActionMessage, setDesktopActionMessage] = useState("");
+  const [desktopLogsOpening, setDesktopLogsOpening] = useState(false);
   const [environmentCopyStatus, setEnvironmentCopyStatus] = useState<
     "idle" | "copied" | "failed"
   >("idle");
@@ -829,29 +850,17 @@ const SettingsPage = () => {
       ? "Server Import And Build"
       : "Custom Dictionaries";
   const dictionaryImportRowDescription = canUseDesktopLocalDictionaryImport
-    ? "Scan local dictionary folders through the Python dictionary service, build normalized runtime artifacts, and inspect build jobs before enabling queryable sources."
+    ? "Scan local dictionary folders, prepare them for lookup, and review each build before enabling a source."
     : canUseServerDictionaryImport
       ? "Build dictionaries from source files already available on the configured server-side dictionary roots."
       : "Custom dictionary builds require Desktop local mode or a self-hosted server-side dictionary import setup.";
-  const dictionaryImportUnavailableMessage =
-    dictionaryImportCapabilities?.message ||
-    "Dictionary import capability has not been checked yet.";
+  const dictionaryImportUnavailableMessage = dictionaryImportCapabilities
+    ? "Dictionary import isn't available in this setup."
+    : "Dictionary import availability has not been checked yet.";
   const desktopDictionaryArtifactDir =
     typeof desktopSettingsSnapshot?.dictionaryArtifactDir === "string"
       ? desktopSettingsSnapshot.dictionaryArtifactDir.trim()
       : "";
-  const contentRootDir = settings.desktopContentDownloadDir?.trim() || "";
-  const runtimeContentRoot =
-    backendContentRoot || desktopInfo?.contentRoot?.trim() || "";
-  const effectiveContentRoot =
-    runtimeContentRoot ||
-    contentRootDir ||
-    desktopDownloadsPath ||
-    "system Downloads folder";
-  const audiobookLibraryDir =
-    effectiveContentRoot === "system Downloads folder"
-      ? "<system Downloads>/library/audiobooks"
-      : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
   const localBackupSummaryItems = localBackupPreview
     ? [
         {
@@ -906,9 +915,12 @@ const SettingsPage = () => {
     try {
       await refreshWordbooks();
     } catch (error) {
-      console.error("Failed to refresh wordbooks:", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to refresh wordbooks.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.wordbooks.refresh",
+          "We couldn't refresh your wordbooks. Try again.",
+        ),
       );
     } finally {
       setWordbookRefreshBusy(false);
@@ -925,7 +937,10 @@ const SettingsPage = () => {
         normalizeDictionaryRuntimeState(response?.runtime?.state, items),
       );
     } catch (error) {
-      console.error("Failed to load dictionary sources", error);
+      reportWebActionFailure(error, {
+        operation: "settings.dictionary_sources.load",
+        severity: "warning",
+      });
       setDictionaryRuntimeState("unavailable");
       setDictionaryMessage("");
     }
@@ -944,10 +959,11 @@ const SettingsPage = () => {
       setDictionaryImportCapabilities(capabilities);
       return capabilities;
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to check dictionary import capability.";
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.dictionary_import.capability",
+        "Dictionary import availability couldn't be checked. Try again.",
+      );
       const unavailable =
         createUnavailableDictionaryImportCapabilities(message);
       setDictionaryImportCapabilities(unavailable);
@@ -976,10 +992,17 @@ const SettingsPage = () => {
     } catch (error) {
       if (!options.silent) {
         setDictionaryImportMessage(
-          error instanceof Error
-            ? error.message
-            : "Failed to load dictionary build jobs.",
+          resolveSettingsActionFailure(
+            error,
+            "settings.dictionary_import.jobs.load",
+            "We couldn't load dictionary build jobs. Try again.",
+          ),
         );
+      } else {
+        reportWebActionFailure(error, {
+          operation: "settings.dictionary_import.jobs.poll",
+          severity: "warning",
+        });
       }
     } finally {
       if (!options.silent) {
@@ -1031,7 +1054,11 @@ const SettingsPage = () => {
       setDictionaryImportPlan(null);
       setSelectedImportSourceIds([]);
       setDictionaryImportMessage(
-        error instanceof Error ? error.message : "Dictionary scan failed.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.dictionary_import.scan",
+          "We couldn't scan that dictionary folder. Check the folder and try again.",
+        ),
       );
     } finally {
       setDictionaryImportBusy(false);
@@ -1070,9 +1097,11 @@ const SettingsPage = () => {
       setDictionaryImportMessage("Dictionary build job started.");
     } catch (error) {
       setDictionaryImportMessage(
-        error instanceof Error
-          ? error.message
-          : "Dictionary build failed to start.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.dictionary_import.start",
+          "We couldn't start the dictionary build. Try again.",
+        ),
       );
     } finally {
       setDictionaryImportBusy(false);
@@ -1089,7 +1118,11 @@ const SettingsPage = () => {
       setDictionaryImportMessage("Dictionary build cancellation requested.");
     } catch (error) {
       setDictionaryImportMessage(
-        error instanceof Error ? error.message : "Failed to cancel build job.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.dictionary_import.cancel",
+          "We couldn't cancel this build. Check its status and try again.",
+        ),
       );
     } finally {
       setDictionaryImportBusy(false);
@@ -1104,9 +1137,11 @@ const SettingsPage = () => {
       setDictionaryImportMessage("Dictionary rebuild job started.");
     } catch (error) {
       setDictionaryImportMessage(
-        error instanceof Error
-          ? error.message
-          : "Failed to rebuild dictionary.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.dictionary_import.retry",
+          "We couldn't restart this dictionary build. Try again.",
+        ),
       );
     } finally {
       setDictionaryImportBusy(false);
@@ -1129,10 +1164,17 @@ const SettingsPage = () => {
       setLocalBackupPreview(null);
       if (!options.silent) {
         setDesktopActionMessage(
-          error instanceof Error
-            ? error.message
-            : "Failed to refresh local backup preview.",
+          resolveSettingsActionFailure(
+            error,
+            "settings.local_backup.preview",
+            "We couldn't refresh the backup summary. Try again.",
+          ),
         );
+      } else {
+        reportWebActionFailure(error, {
+          operation: "settings.local_backup.preview_silent",
+          severity: "warning",
+        });
       }
     } finally {
       setLocalBackupLoading(false);
@@ -1176,11 +1218,15 @@ const SettingsPage = () => {
         );
         void refreshDesktopLocalBackupPreview({ silent: true });
       } else {
-        setDesktopActionMessage("Local backup export cancelled or failed.");
+        setDesktopActionMessage("Backup export canceled.");
       }
     } catch (error) {
       setDesktopActionMessage(
-        error instanceof Error ? error.message : "Failed to export backup.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.local_backup.export",
+          "We couldn't export the backup. Try again.",
+        ),
       );
     } finally {
       setLocalBackupExportBusy(false);
@@ -1203,13 +1249,60 @@ const SettingsPage = () => {
       }
       setEnvironmentCopyStatus("copied");
       setDesktopActionMessage("Environment info copied.");
-    } catch {
+    } catch (error) {
       setEnvironmentCopyStatus("failed");
-      setDesktopActionMessage("Failed to copy environment info.");
+      setDesktopActionMessage(
+        resolveSettingsActionFailure(
+          error,
+          "settings.environment_info.copy",
+          "Environment info wasn't copied. Try again.",
+        ),
+      );
     }
     environmentCopyResetTimerRef.current = setTimeout(() => {
       setEnvironmentCopyStatus("idle");
     }, 2500);
+  };
+
+  const handleOpenDesktopLogs = async () => {
+    setDesktopLogsOpening(true);
+    try {
+      const opened = await openDesktopLogDirectory();
+      setDesktopActionMessage(
+        opened
+          ? "Local logs opened. Nothing was uploaded."
+          : "The log folder couldn't be opened. Export diagnostics instead.",
+      );
+    } catch (error) {
+      setDesktopActionMessage(
+        resolveSettingsActionFailure(
+          error,
+          "settings.desktop_logs.open",
+          "The log folder couldn't be opened. Export diagnostics instead.",
+        ),
+      );
+    } finally {
+      setDesktopLogsOpening(false);
+    }
+  };
+
+  const handleExportDiagnosticsBundle = async () => {
+    try {
+      const exportedPath = await exportDesktopDiagnosticsBundle();
+      setDesktopActionMessage(
+        exportedPath
+          ? "Diagnostics exported."
+          : "No diagnostics bundle was exported. Try again if needed.",
+      );
+    } catch (error) {
+      setDesktopActionMessage(
+        resolveSettingsActionFailure(
+          error,
+          "settings.diagnostics.export",
+          "We couldn't export diagnostics. Try again.",
+        ),
+      );
+    }
   };
 
   const buildDesktopProviderSettingsSnapshot = (
@@ -1260,7 +1353,7 @@ const SettingsPage = () => {
   ) => {
     if (!canConfigureDesktopLocalProviders) {
       setDesktopActionMessage(
-        "Local provider configuration is only available when Desktop Local-Only is using its managed local backend.",
+        "Local service settings are available only when LumoraLingo Desktop uses device-only mode.",
       );
       return;
     }
@@ -1290,14 +1383,16 @@ const SettingsPage = () => {
       }
       setDesktopActionMessage(
         committed
-          ? "Local provider settings saved. Restart Desktop to apply them to the managed local backend."
-          : "Local provider settings could not be saved.",
+          ? "Local service settings saved. Restart LumoraLingo Desktop to apply them."
+          : "Local service settings could not be saved.",
       );
     } catch (error) {
       setDesktopActionMessage(
-        error instanceof Error
-          ? error.message
-          : "Failed to save local provider settings.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.local_provider.save",
+          "We couldn't save the local service settings. Try again.",
+        ),
       );
     } finally {
       setProviderSettingsSaving(false);
@@ -1307,7 +1402,7 @@ const SettingsPage = () => {
   const saveDesktopDictionaryArtifactDir = async (directory: string) => {
     if (!canConfigureDesktopDictionaryArtifacts) {
       setDesktopActionMessage(
-        "Local dictionary artifacts can be configured only when Desktop is using a local dictionary service.",
+        "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
       );
       return;
     }
@@ -1323,8 +1418,8 @@ const SettingsPage = () => {
       });
       setDesktopActionMessage(
         committed
-          ? "Dictionary artifact directory saved. The local dictionary service will use normalized runtime artifacts from that folder."
-          : "Dictionary artifact directory could not be saved.",
+          ? "Dictionary folder saved. New lookups will use processed dictionaries from this folder."
+          : "Dictionary folder could not be saved.",
       );
       if (committed) {
         persistedDesktopSettingsSnapshotRef.current = committed;
@@ -1334,9 +1429,11 @@ const SettingsPage = () => {
       }
     } catch (error) {
       setDesktopActionMessage(
-        error instanceof Error
-          ? error.message
-          : "Failed to save dictionary artifact directory.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.dictionary_artifacts.save",
+          "We couldn't save the dictionary folder. Try again.",
+        ),
       );
     }
   };
@@ -1344,12 +1441,12 @@ const SettingsPage = () => {
   const handleChooseDictionaryArtifactDir = async () => {
     if (!canConfigureDesktopDictionaryArtifacts) {
       setDesktopActionMessage(
-        "Local dictionary artifacts can be configured only when Desktop is using a local dictionary service.",
+        "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
       );
       return;
     }
     const selected = await pickDesktopDirectory(
-      "Choose dictionary runtime artifact folder",
+      "Choose processed dictionary folder",
     );
     if (!selected) {
       return;
@@ -1384,55 +1481,6 @@ const SettingsPage = () => {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!isDesktopApp || !canUseDesktopLocalApi) {
-      setBackendContentRoot("");
-      return;
-    }
-
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const runtime = await getDesktopLocalRuntimeFromApi();
-        if (!cancelled) {
-          setBackendContentRoot(runtime?.content_root?.trim() || "");
-        }
-      } catch {
-        if (!cancelled) {
-          setBackendContentRoot("");
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isDesktopApp, canUseDesktopLocalApi, desktopInfo?.backendBaseUrl]);
-
-  useEffect(() => {
-    if (desktopInfoLoading) {
-      return;
-    }
-
-    let cancelled = false;
-
-    (async () => {
-      const fallbackDir = await getDesktopSystemPath("downloads");
-      if (cancelled) {
-        return;
-      }
-
-      if (fallbackDir) {
-        setDesktopDownloadsPath(fallbackDir);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [desktopInfoLoading]);
 
   useEffect(() => {
     if (!canUseDesktopLocalBackup) {
@@ -1475,8 +1523,13 @@ const SettingsPage = () => {
         await syncActiveWordsToGlobal();
       } catch (error) {
         if (!cancelled) {
-          console.error("Failed to load wordbooks:", error);
-          setWordbookMessage("Failed to load wordbooks.");
+          setWordbookMessage(
+            resolveSettingsActionFailure(
+              error,
+              "settings.wordbooks.load",
+              "We couldn't load your wordbooks. Try refreshing.",
+            ),
+          );
         }
       }
     })();
@@ -1566,9 +1619,12 @@ const SettingsPage = () => {
         `Added ${result.imported_count} entries to "${result.item.name}". ${result.duplicate_count} duplicates and ${result.skipped_count} invalid rows skipped.`,
       );
     } catch (error) {
-      console.error("Failed to import wordbook file:", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Import failed.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.wordbooks.import",
+          "We couldn't import this wordbook. Check the file and try again.",
+        ),
       );
     } finally {
       setWordbookImportBusy(false);
@@ -1587,9 +1643,12 @@ const SettingsPage = () => {
       await syncActiveWordsToGlobal();
       setWordbookMessage("");
     } catch (error) {
-      console.error("Failed to update active wordbooks:", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Update failed.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.wordbooks.update_active",
+          "We couldn't update your active wordbooks. Try again.",
+        ),
       );
     } finally {
       setWordbookBusy(false);
@@ -1611,9 +1670,12 @@ const SettingsPage = () => {
       await syncActiveWordsToGlobal();
       setWordbookDeleteTarget(null);
     } catch (error) {
-      console.error("Failed to delete wordbook:", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Delete failed.",
+        resolveSettingsActionFailure(
+          error,
+          "settings.wordbooks.delete",
+          "We couldn't delete this wordbook. It is still available.",
+        ),
       );
     } finally {
       setWordbookDeleteBusy(false);
@@ -1774,7 +1836,7 @@ const SettingsPage = () => {
           <MobileCategoryRow
             icon={Volume2}
             title="Preferences"
-            summary="Pronunciation, TTS, reminders"
+            summary="Pronunciation, speech, and reminders"
             onClick={() => setMobileSettingsGroup("preferences")}
           />
         </div>
@@ -1818,11 +1880,14 @@ const SettingsPage = () => {
           </div>
           <MobileCategoryRow
             icon={Cloud}
-            title="Backend Connection"
+            title="Server Connection"
             summary={
               settings.backendOverrideEnabled
-                ? settings.backendBaseUrl || "Override enabled"
-                : "Default backend"
+                ? getServerHostLabel(
+                    settings.backendBaseUrl,
+                    "Custom server enabled",
+                  )
+                : "Default server"
             }
             onClick={() => setMobileSettingsGroup("backend")}
           />
@@ -2026,14 +2091,14 @@ const SettingsPage = () => {
 
                     {canConfigureDesktopDictionaryArtifacts ? (
                       <SettingsRow
-                        title="Runtime Artifact Directory"
-                        description="Load normalized LumoraLingo dictionary runtime artifacts from this folder. Raw MDX/MDD files must be converted by a build job before lookup."
+                        title="Dictionary Files Folder"
+                        description="Load prepared LumoraLingo dictionary files from this folder. Dictionary source files must be prepared before they can be used."
                         contentMode="full"
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                           <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary">
                             {desktopDictionaryArtifactDir ||
-                              "Desktop local default artifact folder"}
+                              "Default dictionary files folder"}
                           </div>
                           <button
                             type="button"
@@ -2188,8 +2253,8 @@ const SettingsPage = () => {
                 </SettingsRow>
 
                 <SettingsRow
-                  title="Podcast Audio Proxy"
-                  description="Route podcast playback and downloads through the current backend. Turn off to connect to podcast audio hosts directly and avoid backend bandwidth."
+                  title="Use Server for Podcast Audio"
+                  description="Play and download podcast audio through your current server. Turn this off if direct podcast downloads work better for you."
                   layout="inline"
                 >
                   <Toggle
@@ -2201,8 +2266,8 @@ const SettingsPage = () => {
                 </SettingsRow>
 
                 <SettingsRow
-                  title="Transcription Remote URL"
-                  description="Remote transcription endpoint. Leave empty to use this backend's local/default transcription engine."
+                  title="Transcription Server Address"
+                  description="Optional address for a separate transcription service. Leave it empty to use your current server."
                 >
                   <input
                     type="url"
@@ -2219,14 +2284,12 @@ const SettingsPage = () => {
 
             {showSettingsGroup("backend") ? (
               <SettingsSection
-                title={
-                  isDesktopSettingsLayout ? "System" : "Backend Connection"
-                }
+                title={isDesktopSettingsLayout ? "System" : "Server Connection"}
                 icon={Cloud}
               >
                 <SettingsRow
-                  title="Backend Override"
-                  description="When enabled, API and WebSocket calls use a custom backend origin instead of runtime defaults."
+                  title="Use a Custom Server"
+                  description="Connect LumoraLingo to a different server instead of this installation's default."
                   layout="inline"
                 >
                   <Toggle
@@ -2239,8 +2302,8 @@ const SettingsPage = () => {
 
                 {settings.backendOverrideEnabled ? (
                   <SettingsRow
-                    title="Backend Base URL"
-                    description="Ingress origin only (example: https://your-domain.com). Do not include /api path."
+                    title="Server Address"
+                    description="Enter the server origin, such as https://your-domain.com. Do not add /api at the end."
                   >
                     <input
                       type="url"
@@ -2272,7 +2335,7 @@ const SettingsPage = () => {
                   <>
                     {desktopInfoLoading && (
                       <div className="pt-2 text-sm text-text-secondary">
-                        Loading runtime info...
+                        Loading desktop details…
                       </div>
                     )}
 
@@ -2280,7 +2343,7 @@ const SettingsPage = () => {
                       <>
                         <SettingsRow
                           title="App Version"
-                          description="Desktop shell build version currently running."
+                          description="The installed LumoraLingo desktop version."
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {desktopInfo.appVersion}
@@ -2288,8 +2351,8 @@ const SettingsPage = () => {
                         </SettingsRow>
 
                         <SettingsRow
-                          title="Platform"
-                          description="Current operating system detected by desktop runtime."
+                          title="Operating System"
+                          description="The operating system running LumoraLingo."
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {desktopInfo.platform}
@@ -2297,32 +2360,34 @@ const SettingsPage = () => {
                         </SettingsRow>
 
                         <SettingsRow
-                          title="Backend Mode"
-                          description="Desktop backend startup strategy in effect."
+                          title="Service Mode"
+                          description="How this desktop installation connects to app services."
                         >
                           <span className="text-sm font-mono text-text-primary">
-                            {desktopInfo.backendMode}
+                            {getDesktopServiceModeLabel(
+                              desktopInfo.backendMode,
+                            )}
                           </span>
                         </SettingsRow>
 
                         <SettingsRow
                           title="Open Log Folder"
-                          description="Open desktop runtime logs for diagnostics and support."
+                          description="Open local desktop logs for troubleshooting and support."
                         >
                           <button
-                            onClick={() => {
-                              void openDesktopLogDirectory();
-                            }}
-                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                            type="button"
+                            onClick={() => void handleOpenDesktopLogs()}
+                            disabled={desktopLogsOpening}
+                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
                           >
                             <FolderOpen className="w-4 h-4" />
-                            Open Logs
+                            {desktopLogsOpening ? "Opening..." : "Open Logs"}
                           </button>
                         </SettingsRow>
 
                         <SettingsRow
                           title="Export Diagnostics"
-                          description="Generate a diagnostics bundle with runtime metadata and desktop logs for troubleshooting."
+                          description="Create a local support bundle with desktop details and logs. Nothing is uploaded automatically."
                         >
                           <div className="flex flex-wrap gap-2">
                             <button
@@ -2339,23 +2404,13 @@ const SettingsPage = () => {
                                 ? "Copied"
                                 : environmentCopyStatus === "failed"
                                   ? "Copy Failed"
-                                  : "Copy Environment"}
+                                  : "Copy Desktop Details"}
                             </button>
                             <button
                               type="button"
-                              onClick={async () => {
-                                const exportedPath =
-                                  await exportDesktopDiagnosticsBundle();
-                                if (exportedPath) {
-                                  setDesktopActionMessage(
-                                    `Diagnostics exported: ${exportedPath}`,
-                                  );
-                                } else {
-                                  setDesktopActionMessage(
-                                    "Diagnostics export cancelled or failed.",
-                                  );
-                                }
-                              }}
+                              onClick={() =>
+                                void handleExportDiagnosticsBundle()
+                              }
                               className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
                             >
                               <FolderOpen className="h-4 w-4" />
@@ -2438,8 +2493,8 @@ const SettingsPage = () => {
 
                         {canConfigureDesktopLocalProviders ? (
                           <SettingsRow
-                            title="Local Providers"
-                            description="These device-local settings apply only to Desktop's managed local backend. Explicit values here override its environment defaults. API keys and other secrets stay in the backend environment or secure runtime; Desktop settings do not store them. Saved changes take effect after restarting Desktop and its managed local backend. Remote endpoints may send selected content outside this device when invoked."
+                            title="AI and Voice Services"
+                            description="These settings apply only to device-only Desktop mode and take priority over system settings. Passwords and access keys aren't stored here. Restart Desktop after saving. Connected services may receive selected content when you use them."
                             contentMode="full"
                           >
                             <div className="space-y-3">
@@ -2466,7 +2521,7 @@ const SettingsPage = () => {
                                         Mode
                                       </span>
                                       <select
-                                        aria-label={`${row.label} provider mode`}
+                                        aria-label={`${row.label} service mode`}
                                         value={providerConfig.mode}
                                         onChange={(event) => {
                                           void saveDesktopProviderConfig(
@@ -2490,10 +2545,10 @@ const SettingsPage = () => {
                                     </label>
                                     <label className="min-w-0">
                                       <span className="mb-1 block text-xs font-medium text-text-muted">
-                                        Provider
+                                        Service name
                                       </span>
                                       <input
-                                        aria-label={`${row.label} provider name`}
+                                        aria-label={`${row.label} service name`}
                                         type="text"
                                         value={providerConfig.provider || ""}
                                         onChange={(event) =>
@@ -2520,10 +2575,10 @@ const SettingsPage = () => {
                                     </label>
                                     <label className="min-w-0 md:col-span-2">
                                       <span className="mb-1 block text-xs font-medium text-text-muted">
-                                        Endpoint
+                                        Service address
                                       </span>
                                       <input
-                                        aria-label={`${row.label} provider endpoint`}
+                                        aria-label={`${row.label} service address`}
                                         type={
                                           row.endpointPlaceholder.startsWith(
                                             "ws",
@@ -2560,7 +2615,7 @@ const SettingsPage = () => {
 
                               {providerSettingsSaving ? (
                                 <p className="text-xs font-mono text-text-muted">
-                                  Saving local provider settings...
+                                  Saving service settings…
                                 </p>
                               ) : null}
                             </div>
@@ -2568,14 +2623,14 @@ const SettingsPage = () => {
                         ) : null}
 
                         <SettingsRow
-                          title="Content Root Directory"
-                          description={`Unified root for learning content. Current path: ${effectiveContentRoot}. Audiobook files are loaded from: ${audiobookLibraryDir}. The backend organizes library, downloads, cache, and staging subfolders automatically.`}
+                          title="Learning Content Folder"
+                          description="Choose where LumoraLingo keeps downloaded learning content on this device. Library, cache, and temporary files are organized automatically."
                         >
                           <div className="flex items-center gap-2">
                             <button
                               onClick={async () => {
                                 const selected = await pickDesktopDirectory(
-                                  "Choose content root directory",
+                                  "Choose learning content folder",
                                 );
                                 if (selected) {
                                   updateSetting(
@@ -2583,7 +2638,7 @@ const SettingsPage = () => {
                                     selected,
                                   );
                                   setDesktopActionMessage(
-                                    "Content root directory updated. Applied automatically.",
+                                    "Learning content folder updated.",
                                   );
                                 }
                               }}
@@ -2596,7 +2651,11 @@ const SettingsPage = () => {
                         </SettingsRow>
 
                         {desktopActionMessage ? (
-                          <div className="text-xs text-text-secondary font-mono truncate">
+                          <div
+                            role="status"
+                            aria-live="polite"
+                            className="text-sm text-text-secondary"
+                          >
                             {desktopActionMessage}
                           </div>
                         ) : null}
@@ -2610,65 +2669,27 @@ const SettingsPage = () => {
         </div>
       </div>
 
-      {wordbookDeleteTarget
-        ? createPortal(
-            <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
-              <button
-                type="button"
-                aria-label="Close delete confirmation"
-                onClick={() => {
-                  if (!wordbookBusy) {
-                    setWordbookDeleteTarget(null);
-                  }
-                }}
-                className="absolute inset-0 bg-surface-canvas/60 backdrop-blur-sm"
-              />
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="delete-wordbook-title"
-                className="relative w-full max-w-md rounded-2xl border border-border bg-surface-card shadow-float"
-              >
-                <div className="border-b border-border px-5 py-4">
-                  <h3
-                    id="delete-wordbook-title"
-                    className="text-lg font-semibold text-text-primary"
-                  >
-                    Delete Wordbook
-                  </h3>
-                </div>
-                <div className="px-5 py-4 text-sm text-text-muted leading-relaxed">
-                  Delete wordbook{" "}
-                  <span className="text-text-primary">
-                    {wordbookDeleteTarget.name}
-                  </span>
-                  ? This cannot be undone.
-                </div>
-                <div className="flex justify-end gap-2 border-t border-border bg-surface-raised/40 px-5 py-4">
-                  <button
-                    type="button"
-                    onClick={() => setWordbookDeleteTarget(null)}
-                    disabled={wordbookBusy}
-                    className="rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleDeleteWordbook();
-                    }}
-                    disabled={wordbookBusy}
-                    className="rounded-lg border border-status-error-fg/40 bg-status-error-fg/10 px-3 py-2 text-sm text-status-error-fg transition-colors hover:bg-status-error-fg/15 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {wordbookBusy ? "Deleting..." : "Delete"}
-                  </button>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      <ConfirmDialog
+        isOpen={Boolean(wordbookDeleteTarget)}
+        onClose={() => {
+          if (!wordbookBusy) setWordbookDeleteTarget(null);
+        }}
+        onConfirm={handleDeleteWordbook}
+        title="Delete wordbook?"
+        message={
+          wordbookDeleteTarget ? (
+            <>
+              <span className="font-medium text-text-primary">
+                {wordbookDeleteTarget.name}
+              </span>{" "}
+              will be permanently deleted. This cannot be undone.
+            </>
+          ) : null
+        }
+        confirmText={wordbookBusy ? "Deleting…" : "Delete wordbook"}
+        confirmVariant="danger"
+        confirmDisabled={wordbookBusy}
+      />
     </div>
   );
 };

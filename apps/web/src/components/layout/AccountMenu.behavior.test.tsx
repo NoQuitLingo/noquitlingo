@@ -61,7 +61,10 @@ describe("AccountMenu settings mode", () => {
   beforeEach(() => {
     mockActivateAccountById.mockClear();
     mockGetCurrentUser.mockReset();
-    mockGetCurrentUser.mockResolvedValue({ username: "Other", email: "other@example.com" });
+    mockGetCurrentUser.mockResolvedValue({
+      username: "Other",
+      email: "other@example.com",
+    });
   });
 
   it("uses the native settings account layout", () => {
@@ -73,15 +76,31 @@ describe("AccountMenu settings mode", () => {
 
     expect(screen.getByLabelText("Account avatar")).toHaveTextContent("A");
     expect(screen.getByText("Ada")).toBeInTheDocument();
-    expect(screen.getByText("http://127.0.0.1:8000")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Account Actions" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Change Password" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Account" })).toBeInTheDocument();
+    expect(screen.getByText("127.0.0.1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Account Actions" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Change Password" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add Account" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Saved Accounts" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Switch to other@example.com")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Switch to ada@example.com")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete other@example.com" })).toHaveTextContent("");
+    expect(
+      screen.getByRole("heading", { name: "Saved Accounts" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Switch to other@example.com"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Switch to ada@example.com"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Remove other@example.com from this device",
+      }),
+    ).toHaveTextContent("");
   });
 
   it("switches accounts by tapping a saved account row", async () => {
@@ -99,7 +118,7 @@ describe("AccountMenu settings mode", () => {
 });
 
 describe("AccountMenu menu mode", () => {
-  it("combines active details and signs out while removing the active account", async () => {
+  it("confirms before signing out and removing the active account", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -108,11 +127,11 @@ describe("AccountMenu menu mode", () => {
     );
 
     expect(screen.getAllByText("ada@example.com")).toHaveLength(1);
+    expect(screen.getByText("Local - 127.0.0.1")).toBeInTheDocument();
     expect(
-      screen.getByText("Local - http://127.0.0.1:8000"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: "Log out and remove account" }),
+      screen.getByRole("menuitem", {
+        name: "Remove active account from this device",
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText("Switch Account")).toBeInTheDocument();
     expect(
@@ -120,8 +139,22 @@ describe("AccountMenu menu mode", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("menuitem", { name: "Log out and remove account" }),
+      screen.getByRole("menuitem", {
+        name: "Remove active account from this device",
+      }),
     );
+
+    expect(
+      screen.getByRole("dialog", {
+        name: "Remove account from this device?",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your LumoraLingo account and synced learning data/i),
+    ).toBeInTheDocument();
+    expect(mockLogout).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
 
     await waitFor(() => {
       expect(mockLogout).toHaveBeenCalledTimes(1);

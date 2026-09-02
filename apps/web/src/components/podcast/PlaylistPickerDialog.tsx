@@ -11,6 +11,7 @@ import type {
   LocalPodcastEpisodeLike,
   LocalPodcastFeedLike,
 } from "../../utils/podcastLocalAdapter";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PlaylistPickerDialogProps {
   isOpen: boolean;
@@ -20,11 +21,6 @@ interface PlaylistPickerDialogProps {
   episode?: LocalPodcastEpisodeLike | null;
   feed?: LocalPodcastFeedLike | null;
 }
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
 
 export default function PlaylistPickerDialog({
   isOpen,
@@ -38,6 +34,7 @@ export default function PlaylistPickerDialog({
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,15 +49,24 @@ export default function PlaylistPickerDialog({
         }
       })
       .catch((error: unknown) => {
-        addToast(
-          "Failed to load playlists: " + getErrorMessage(error),
-          "error",
+        if (cancelled) return;
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Playlists unavailable",
+            message: "We couldn't load your playlists. Try again.",
+          },
+          { operation: "podcast.playlists.load_picker" },
         );
+        addToast(feedback.message, "error", undefined, {
+          label: "Try again",
+          onClick: () => setReloadVersion((version) => version + 1),
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [addToast, isOpen]);
+  }, [addToast, isOpen, reloadVersion]);
 
   const normalizedName = useMemo(
     () => newPlaylistName.trim(),
@@ -92,7 +98,15 @@ export default function PlaylistPickerDialog({
       setPlaylists(await getPlaylists());
       onClose();
     } catch (error: unknown) {
-      addToast("Failed to add playlist: " + getErrorMessage(error), "error");
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Episode not added",
+          message: "We couldn't add this episode to the playlist. Try again.",
+        },
+        { operation: "podcast.playlist.episode.add" },
+      );
+      addToast(feedback.message, "error");
     } finally {
       setSaving(false);
     }
@@ -109,7 +123,15 @@ export default function PlaylistPickerDialog({
       setNewPlaylistName("");
       onClose();
     } catch (error: unknown) {
-      addToast("Failed to create playlist: " + getErrorMessage(error), "error");
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Playlist not created",
+          message: "We couldn't create this playlist. Try another name.",
+        },
+        { operation: "podcast.playlist.create_and_add" },
+      );
+      addToast(feedback.message, "error");
     } finally {
       setSaving(false);
     }

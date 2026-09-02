@@ -267,7 +267,7 @@ describe("LibraryCollectionOrganizer", () => {
 
     expect(
       await screen.findByText(
-        "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
+        "Your shelf changed while this preview was open. Create a new preview, then try again.",
       ),
     ).toBeVisible();
     expect(

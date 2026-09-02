@@ -1,4 +1,5 @@
 import * as podcastApi from "../../api/podcast";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import {
   PodcastSessionTrackerCore,
@@ -57,7 +58,10 @@ export class PodcastSessionTracker extends PodcastSessionTrackerCore {
       const snapshot = this.getSnapshot();
       if (!snapshot.isPlaying && !this.isInteractionActive()) return;
       void this.ingest("heartbeat").catch((error) => {
-        console.warn("[PodcastSessionTracker] heartbeat ingest failed:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.session.heartbeat",
+          severity: "warning",
+        });
       });
     }, intervalMs);
   }

@@ -176,13 +176,23 @@ describe("RealtimeCaptionClient", () => {
     activeSocket.receive({
       type: "error",
       code: "provider_unavailable",
-      message: "ASR is unavailable.",
+      message: "https://private.test?token=secret C:/private/audio.wav",
       retryable: true,
+      provider_payload: { token: "secret" },
     });
 
     await expect(connecting).rejects.toMatchObject({
       code: "provider_unavailable",
+      message: "The live transcription service reported an error.",
     });
-    expect(onError).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith({
+      type: "error",
+      code: "provider_unavailable",
+      message: "The live transcription service reported an error.",
+      retryable: true,
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("audio.wav");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
   });
 });

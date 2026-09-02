@@ -1,6 +1,7 @@
-import { useEffect, memo } from "react";
+import { memo } from "react";
 import type { MouseEvent } from "react";
 import { X } from "lucide-react";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 interface LightboxProps {
   src: string;
@@ -18,20 +19,24 @@ const Lightbox = memo(function Lightbox({
   caption,
   onClose,
 }: LightboxProps) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: true,
+    onClose,
+  });
 
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt ? `Image preview: ${alt}` : "Image preview"}
+      tabIndex={-1}
       className="fixed inset-0 z-[100] bg-surface-canvas/95 flex items-center justify-center"
       onClick={onClose}
     >
       <button
+        type="button"
+        aria-label="Close image preview"
         className="absolute top-4 right-4 p-3 text-text-secondary hover:text-text-primary border border-border hover:border-text-secondary transition-colors"
         onClick={onClose}
       >
@@ -55,7 +60,7 @@ const Lightbox = memo(function Lightbox({
       </div>
 
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-text-muted text-xs font-mono">
-        Press ESC or click outside to close
+        Press Escape or click outside to close
       </div>
     </div>
   );

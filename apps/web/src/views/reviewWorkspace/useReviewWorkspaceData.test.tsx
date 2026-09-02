@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPodcastInventory: vi.fn(),
@@ -53,6 +53,10 @@ describe("useReviewWorkspaceData", () => {
       total_count: 0,
       items: [],
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("uses desktop local sentence and reading queues in Local-Only mode", async () => {
@@ -141,6 +145,31 @@ describe("useReviewWorkspaceData", () => {
     expect(result.current.data.podcast.dueCount).toBe(1);
     expect(mocks.getReadingReviewQueue).toHaveBeenCalledWith(20);
     expect(mocks.getPodcastInventory).toHaveBeenCalledOnce();
+  });
+
+  it("shows safe recovery copy and retries when every queue fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const privateFailure = new Error(
+      "GET https://private.example/reviews?token=secret failed",
+    );
+    mocks.getReviewQueue.mockRejectedValueOnce(privateFailure);
+    mocks.getReadingReviewQueue.mockRejectedValueOnce(privateFailure);
+    mocks.getPodcastInventory.mockRejectedValueOnce(privateFailure);
+
+    const { result } = renderHook(() => useReviewWorkspaceData());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe(
+      "We couldn't load your reviews. Try again.",
+    );
+    expect(result.current.error).not.toMatch(/private\.example|token=secret/i);
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.error).toBeNull());
+    expect(mocks.getReviewQueue).toHaveBeenCalledTimes(2);
+    expect(mocks.getReadingReviewQueue).toHaveBeenCalledTimes(2);
+    expect(mocks.getPodcastInventory).toHaveBeenCalledTimes(2);
   });
 
   it("keeps sentence and reading data when podcast inventory fails", async () => {

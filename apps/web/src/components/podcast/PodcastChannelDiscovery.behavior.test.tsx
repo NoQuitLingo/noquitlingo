@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PodcastChannelDiscovery from "./PodcastChannelDiscovery";
 
-const SEARCH_PLACEHOLDER = "Search podcasts or paste an RSS URL...";
+const SEARCH_PLACEHOLDER = "Search podcasts or paste a podcast feed link…";
 
 const setOnline = (online: boolean) => {
   Object.defineProperty(window.navigator, "onLine", {
@@ -110,7 +110,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
       screen.getByPlaceholderText(SEARCH_PLACEHOLDER).closest("form")!,
     );
 
-    expect(await screen.findByText("Parsing RSS feed...")).toBeInTheDocument();
+    expect(await screen.findByText("Opening podcast…")).toBeInTheDocument();
     expect(onFeedUrlSubmit).toHaveBeenCalledWith(
       "https://feeds.example.test/show.xml",
     );
@@ -118,7 +118,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
 
     finishParsing?.();
     await waitFor(() =>
-      expect(screen.queryByText("Parsing RSS feed...")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Opening podcast…")).not.toBeInTheDocument(),
     );
   });
 
@@ -139,7 +139,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Enter a valid HTTP or HTTPS RSS feed URL.",
+      "Enter a complete podcast feed link that starts with http:// or https://.",
     );
     expect(onFeedUrlSubmit).not.toHaveBeenCalled();
     expect(api.searchPodcasts).not.toHaveBeenCalled();
@@ -285,7 +285,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "The podcast discovery is temporarily rate limited. Please try again shortly.",
+      "The service is busy. Wait a moment, then try again.",
     );
   });
 });

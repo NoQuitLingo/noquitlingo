@@ -8,10 +8,12 @@ import {
   useState,
 } from "react";
 import type { CSSProperties, RefObject } from "react";
+import { ImageOff, RotateCcw } from "lucide-react";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
+import { getReaderSourceLabel } from "./readerSourceLabel";
 
 interface PageReadingRendererProps {
   articleId: string;
@@ -63,14 +65,86 @@ export interface PageReadingRendererHandle {
 function getImageAspectRatio(block: ContentBlock): CSSProperties | undefined {
   const width = Number(block.image_width ?? 0);
   const height = Number(block.image_height ?? 0);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
     return undefined;
   }
   return { aspectRatio: width / height };
 }
 
+interface RecoverablePageImageProps {
+  src: string;
+  alt: string;
+  pageIndex: number;
+  aspectRatio?: CSSProperties;
+  eager: boolean;
+  onOpen: () => void;
+}
+
+function RecoverablePageImage({
+  src,
+  alt,
+  pageIndex,
+  aspectRatio,
+  eager,
+  onOpen,
+}: RecoverablePageImageProps) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  if (failed) {
+    return (
+      <div
+        role="status"
+        className="flex min-h-56 w-full flex-col items-center justify-center rounded-xl bg-surface-canvas px-5 py-8 text-center"
+      >
+        <ImageOff aria-hidden="true" className="h-7 w-7 text-text-muted" />
+        <p className="mt-2 text-sm font-medium text-text-primary">
+          This page image couldn't be loaded.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
+        >
+          <RotateCcw aria-hidden="true" className="h-4 w-4" />
+          Try image again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-left"
+      onClick={onOpen}
+      aria-label={`Open page ${pageIndex + 1}`}
+    >
+      <img
+        key={attempt}
+        src={src}
+        alt={alt}
+        className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
+        style={aspectRatio}
+        loading={eager ? "eager" : "lazy"}
+        onError={() => setFailed(true)}
+      />
+    </button>
+  );
+}
+
 function getImageBlocks(blocks: ContentBlock[]): ContentBlock[] {
-  return blocks.filter((block) => block.type === "image" && Boolean(block.image_path));
+  return blocks.filter(
+    (block) => block.type === "image" && Boolean(block.image_path),
+  );
 }
 
 function getProgressPageIndex(block: ContentBlock, denseIndex: number): number {
@@ -97,7 +171,8 @@ function getInitialDensePageIndex(
 
   const targetIndex = Math.floor(initialPageIndex || 0);
   const explicitIndex = imageBlocks.findIndex(
-    (block, denseIndex) => getProgressPageIndex(block, denseIndex) === targetIndex,
+    (block, denseIndex) =>
+      getProgressPageIndex(block, denseIndex) === targetIndex,
   );
   return explicitIndex >= 0
     ? explicitIndex
@@ -130,7 +205,10 @@ export function getAdjacentPageAssetUrls(
   const nextBoundaryPath = nextImageBlocks[0]?.image_path;
   const boundaryUrls = [
     previousBoundaryPath && options.previousSection
-      ? buildContentAssetUrl(options.previousSection.sourceId, previousBoundaryPath)
+      ? buildContentAssetUrl(
+          options.previousSection.sourceId,
+          previousBoundaryPath,
+        )
       : null,
     nextBoundaryPath && options.nextSection
       ? buildContentAssetUrl(options.nextSection.sourceId, nextBoundaryPath)
@@ -176,7 +254,9 @@ export function getTopPageIndexFromContainer(
   return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
 }
 
-function getTopDensePageIndexFromContainer(container: HTMLElement | null): number | null {
+function getTopDensePageIndexFromContainer(
+  container: HTMLElement | null,
+): number | null {
   if (!container) return null;
 
   const containerRect = container.getBoundingClientRect();
@@ -326,7 +406,9 @@ const PageReadingRenderer = forwardRef<
   );
 
   useEffect(() => {
-    setCurrentDensePageIndex(getInitialDensePageIndex(imageBlocks, initialPageIndex));
+    setCurrentDensePageIndex(
+      getInitialDensePageIndex(imageBlocks, initialPageIndex),
+    );
   }, [articleId, initialPageIndex]);
 
   useEffect(() => {
@@ -376,7 +458,9 @@ const PageReadingRenderer = forwardRef<
     if (!container || !trackerRef?.current) return;
 
     publishTopPageAnchor();
-    container.addEventListener("scroll", publishTopPageAnchor, { passive: true });
+    container.addEventListener("scroll", publishTopPageAnchor, {
+      passive: true,
+    });
     return () => container.removeEventListener("scroll", publishTopPageAnchor);
   }, [getScrollContainer, publishTopPageAnchor, trackerRef]);
 
@@ -389,7 +473,10 @@ const PageReadingRenderer = forwardRef<
     restoreActiveRef.current = true;
     let cancelled = false;
     const frame = window.requestAnimationFrame(() => {
-      const targetDenseIndex = getInitialDensePageIndex(imageBlocks, initialPageIndex);
+      const targetDenseIndex = getInitialDensePageIndex(
+        imageBlocks,
+        initialPageIndex,
+      );
       const target = articleRef.current?.querySelector<HTMLElement>(
         `[data-page-dense-index="${targetDenseIndex}"]`,
       );
@@ -421,7 +508,10 @@ const PageReadingRenderer = forwardRef<
   ]);
 
   useEffect(() => {
-    if (!previousSectionSourceId || (!onLoadPreviousSection && !onNavigateToSection)) {
+    if (
+      !previousSectionSourceId ||
+      (!onLoadPreviousSection && !onNavigateToSection)
+    ) {
       setPreviousSectionProgress(0);
       return;
     }
@@ -447,7 +537,8 @@ const PageReadingRenderer = forwardRef<
         triggerDistance,
         previousSectionOverscrollRef.current + Math.max(distance, 0),
       );
-      const rawProgress = previousSectionOverscrollRef.current / triggerDistance;
+      const rawProgress =
+        previousSectionOverscrollRef.current / triggerDistance;
       setPreviousSectionProgress(1 - Math.pow(1 - rawProgress, 3));
       if (rawProgress >= 1) {
         previousSectionTriggeredRef.current = true;
@@ -474,7 +565,11 @@ const PageReadingRenderer = forwardRef<
     const handleTouchMove = (event: TouchEvent) => {
       const nextY = event.touches[0]?.clientY;
       const lastY = lastTouchYRef.current;
-      if (typeof nextY === "number" && typeof lastY === "number" && nextY - lastY > 0) {
+      if (
+        typeof nextY === "number" &&
+        typeof lastY === "number" &&
+        nextY - lastY > 0
+      ) {
         addOverscroll(nextY - lastY);
       }
       lastTouchYRef.current = nextY ?? null;
@@ -482,7 +577,9 @@ const PageReadingRenderer = forwardRef<
 
     container.addEventListener("scroll", handleScroll, { passive: true });
     container.addEventListener("wheel", handleWheel, { passive: true });
-    container.addEventListener("touchstart", handleTouchStart, { passive: true });
+    container.addEventListener("touchstart", handleTouchStart, {
+      passive: true,
+    });
     container.addEventListener("touchmove", handleTouchMove, { passive: true });
     return () => {
       container.removeEventListener("scroll", handleScroll);
@@ -547,7 +644,11 @@ const PageReadingRenderer = forwardRef<
     const handleTouchMove = (event: TouchEvent) => {
       const nextY = event.touches[0]?.clientY;
       const lastY = lastTouchYRef.current;
-      if (typeof nextY === "number" && typeof lastY === "number" && lastY - nextY > 0) {
+      if (
+        typeof nextY === "number" &&
+        typeof lastY === "number" &&
+        lastY - nextY > 0
+      ) {
         markForwardIntent();
       }
       lastTouchYRef.current = nextY ?? null;
@@ -556,7 +657,9 @@ const PageReadingRenderer = forwardRef<
     updateProgress();
     container.addEventListener("scroll", updateProgress, { passive: true });
     container.addEventListener("wheel", handleWheel, { passive: true });
-    container.addEventListener("touchstart", handleTouchStart, { passive: true });
+    container.addEventListener("touchstart", handleTouchStart, {
+      passive: true,
+    });
     container.addEventListener("touchmove", handleTouchMove, { passive: true });
 
     return () => {
@@ -565,7 +668,12 @@ const PageReadingRenderer = forwardRef<
       container.removeEventListener("touchstart", handleTouchStart);
       container.removeEventListener("touchmove", handleTouchMove);
     };
-  }, [getScrollContainer, nextSectionSourceId, onLoadNextSection, onNavigateToSection]);
+  }, [
+    getScrollContainer,
+    nextSectionSourceId,
+    onLoadNextSection,
+    onNavigateToSection,
+  ]);
 
   const nextSectionProgressPercent = `${Math.round(nextSectionProgress * 100)}%`;
   const previousSectionProgressPercent = `${Math.round(previousSectionProgress * 100)}%`;
@@ -618,6 +726,7 @@ const PageReadingRenderer = forwardRef<
             const sectionEntries = imageEntries.filter(
               (entry) => entry.section.sourceId === section.sourceId,
             );
+            const sourceLabel = getReaderSourceLabel(section.filename);
             if (sectionEntries.length === 0) {
               return null;
             }
@@ -633,9 +742,9 @@ const PageReadingRenderer = forwardRef<
                     <span className="rounded bg-action-primary-bg/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-action-primary-bg ring-1 ring-action-primary-bg/30">
                       Image pages
                     </span>
-                    {section.filename && (
+                    {sourceLabel && (
                       <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                        {section.filename.split(".").slice(0, 2).join(" ")}
+                        {sourceLabel}
                       </span>
                     )}
                   </div>
@@ -653,42 +762,38 @@ const PageReadingRenderer = forwardRef<
                     );
                     const pageIndex =
                       block.page_index ?? entry.sectionDenseIndex;
-              return (
-                <figure
-                  key={
-                    block.block_id ||
-                    block.anchor_id ||
-                    `${section.sourceId}-${block.image_path}-${entry.sectionDenseIndex}`
-                  }
-                  data-page-index={pageIndex}
-                  data-page-dense-index={entry.globalDenseIndex}
-                  data-page-section-id={section.sourceId}
-                  data-block-id={block.block_id}
-                  data-anchor-id={block.anchor_id}
-                  className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-action-primary-bg-rgb)/0.5)] md:p-3"
-                >
-                  <button
-                    type="button"
-                    className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-left"
-                    onClick={() => onImageClick(src, block.alt, block.caption)}
-                    aria-label={`Open page ${pageIndex + 1}`}
-                  >
-                    <img
-                      src={src}
-                      alt={block.alt || `Page ${pageIndex + 1}`}
-                      className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
-                      style={getImageAspectRatio(block)}
-                      loading={entry.globalDenseIndex < 2 ? "eager" : "lazy"}
-                    />
-                  </button>
-                  {(block.caption || block.page_index !== undefined) && (
-                    <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                      <span>Page {pageIndex + 1}</span>
-                      {block.caption && <span>{block.caption}</span>}
-                    </figcaption>
-                  )}
-                </figure>
-              );
+                    return (
+                      <figure
+                        key={
+                          block.block_id ||
+                          block.anchor_id ||
+                          `${section.sourceId}-${block.image_path}-${entry.sectionDenseIndex}`
+                        }
+                        data-page-index={pageIndex}
+                        data-page-dense-index={entry.globalDenseIndex}
+                        data-page-section-id={section.sourceId}
+                        data-block-id={block.block_id}
+                        data-anchor-id={block.anchor_id}
+                        className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-action-primary-bg-rgb)/0.5)] md:p-3"
+                      >
+                        <RecoverablePageImage
+                          src={src}
+                          alt={block.alt || `Page ${pageIndex + 1}`}
+                          pageIndex={pageIndex}
+                          aspectRatio={getImageAspectRatio(block)}
+                          eager={entry.globalDenseIndex < 2}
+                          onOpen={() =>
+                            onImageClick(src, block.alt, block.caption)
+                          }
+                        />
+                        {(block.caption || block.page_index !== undefined) && (
+                          <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                            <span>Page {pageIndex + 1}</span>
+                            {block.caption && <span>{block.caption}</span>}
+                          </figcaption>
+                        )}
+                      </figure>
+                    );
                   })}
                 </div>
               </section>

@@ -109,6 +109,10 @@ import {
 } from "./readingReviewSignals";
 import { buildReadingActivityContribution } from "../../currentActivity/buildReadingActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 import { useToast } from "../ui";
 
@@ -876,11 +880,19 @@ const ReadingMode = () => {
           return;
         }
       } catch (e) {
-        console.error("Failed to fetch books:", e);
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: "Reading library unavailable",
+            message: "We couldn't load your reading library. Try again.",
+          },
+          { operation: "reading.catalog.load" },
+        );
+        addToast(feedback.message, "error");
       }
       setIsLoading(false);
     },
-    [runtimeSettings],
+    [addToast, runtimeSettings],
   );
 
   // --- Actions ---
@@ -947,7 +959,9 @@ const ReadingMode = () => {
           setArticleListToc(tocData);
         }
       } catch (e) {
-        console.error(e);
+        reportWebActionFailure(e, {
+          operation: append ? "reading.units.load_more" : "reading.units.load",
+        });
         if (!append) {
           setArticleListFailure({
             targetId: filename,
@@ -1013,8 +1027,15 @@ const ReadingMode = () => {
         );
         addToast("Chapter marked as read", "success");
       } catch (error) {
-        console.error("Failed to mark chapter as read:", error);
-        addToast("Failed to mark chapter as read", "error");
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Chapter not updated",
+            message: "We couldn't mark this chapter as read. Try again.",
+          },
+          { operation: "reading.chapter.mark_read" },
+        );
+        addToast(feedback.message, "error");
       } finally {
         setMarkingReadSourceIds((prev) => {
           const next = new Set(prev);
@@ -1040,7 +1061,10 @@ const ReadingMode = () => {
     try {
       await tracker.end();
     } catch (error) {
-      console.error("[ReadingMode] Failed to end tracker:", error);
+      reportWebActionFailure(error, {
+        operation: "reading.tracker.end",
+        severity: "warning",
+      });
     }
   }, []);
 
@@ -1224,10 +1248,10 @@ const ReadingMode = () => {
             try {
               await tracker.end();
             } catch (cleanupError) {
-              console.error(
-                "[ReadingMode] Failed to clean up tracker after start failure:",
-                cleanupError,
-              );
+              reportWebActionFailure(cleanupError, {
+                operation: "reading.tracker.cleanup_after_start_failure",
+                severity: "warning",
+              });
             }
             throw error;
           }
@@ -1351,12 +1375,18 @@ const ReadingMode = () => {
                     applyLookupLogs(remainingLogs, true);
                   })
                   .catch((error) => {
-                    console.error("Failed to load reading lookup logs:", error);
+                    reportWebActionFailure(error, {
+                      operation: "reading.lookup_logs.load_remaining",
+                      severity: "warning",
+                    });
                   });
               });
             })
             .catch((error) => {
-              console.error("Failed to load reading lookup logs:", error);
+              reportWebActionFailure(error, {
+                operation: "reading.lookup_logs.load_initial",
+                severity: "warning",
+              });
               if (
                 !isUnmountedRef.current &&
                 loadEpoch === articleLoadEpochRef.current
@@ -1368,7 +1398,7 @@ const ReadingMode = () => {
             });
         }
       } catch (e) {
-        console.error(e);
+        reportWebActionFailure(e, { operation: "reading.article.load" });
         if (
           !isUnmountedRef.current &&
           loadEpoch === articleLoadEpochRef.current
@@ -1443,7 +1473,10 @@ const ReadingMode = () => {
           setLookupLogsHasMore(logs.length === LOOKUP_LOG_PAGE_SIZE);
           setLookupLogsLoadedSourceId(sourceId);
         } catch (error) {
-          console.error("Failed to load reading lookup logs:", error);
+          reportWebActionFailure(error, {
+            operation: "reading.lookup_logs.load_panel",
+            severity: "warning",
+          });
           if (
             !isUnmountedRef.current &&
             loadEpoch === articleLoadEpochRef.current
@@ -1489,7 +1522,6 @@ const ReadingMode = () => {
     const { sourceId: urlSourceId, preferredBookId } = bootstrapTarget;
 
     if (urlSourceId) {
-      console.log("Cross-mode navigation to:", urlSourceId);
       void loadArticle(urlSourceId);
     } else {
       void fetchBooks(preferredBookId || undefined);
@@ -1665,7 +1697,14 @@ const ReadingMode = () => {
         );
       })
       .catch((error) => {
-        console.error("Failed to start reading content review session:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Review unavailable",
+            message: "We couldn't start this reading review. Try again.",
+          },
+          { operation: "reading_review.session.start" },
+        );
         if (
           !cancelled &&
           requestEpoch === reviewSessionRequestEpochRef.current
@@ -1675,7 +1714,7 @@ const ReadingMode = () => {
           setReviewEvidenceSentenceIndexes([]);
           setReviewHighlightCursor(null);
           setReviewResumeSentenceIndex(null);
-          addToast("Failed to start reading review session", "error");
+          addToast(feedback.message, "error");
         }
       })
       .finally(() => {
@@ -1722,7 +1761,10 @@ const ReadingMode = () => {
         sentenceIndex,
         runtimeSettings,
       ).catch((error) => {
-        console.error("Failed to save reading review progress:", error);
+        reportWebActionFailure(error, {
+          operation: "reading_review.progress.save",
+          severity: "warning",
+        });
       });
     }, 800);
     return () => window.clearTimeout(timeoutId);
@@ -1772,11 +1814,36 @@ const ReadingMode = () => {
         }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
-        console.error("[ReadingMode] Failed to play TTS audio:", e);
+        if (e instanceof Error && e.name === "NotAllowedError") {
+          if (trigger === "explicit") {
+            addToast(
+              "Your browser blocked audio. Check audio permissions and try again.",
+              "warning",
+            );
+          }
+          return;
+        }
+        if (trigger === "auto") {
+          reportWebActionFailure(e, {
+            operation: "reading.audio.auto_play",
+            severity: "warning",
+          });
+          return;
+        }
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: "Audio unavailable",
+            message: "We couldn't play this audio. Try again.",
+          },
+          { operation: "reading.audio.play" },
+        );
+        addToast(feedback.message, "error");
       }
     },
     [
       activeReviewItemId,
+      addToast,
       isContentReviewMode,
       recordReviewInteraction,
       reviewSessionId,
@@ -1947,7 +2014,14 @@ const ReadingMode = () => {
           currentSentenceIndex ?? undefined,
         );
       } catch (error) {
-        console.error("Failed to delete lookup:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Lookup not removed",
+            message: "We couldn't remove this lookup. Try again.",
+          },
+          { operation: "reading.lookup.delete" },
+        );
         setLookupItems(previousItems);
         setSelectedArticle((prev) => {
           if (!prev) return prev;
@@ -1964,7 +2038,7 @@ const ReadingMode = () => {
             studyPhraseSet: nextPhraseSet,
           };
         });
-        addToast("Failed to delete lookup record", "error");
+        addToast(feedback.message, "error");
       }
     },
     [
@@ -2058,8 +2132,14 @@ const ReadingMode = () => {
             chapterTitle: selectedArticle?.title || null,
             sentenceIndex,
           }).catch((error) => {
-            console.error("Failed to write local lookup event:", error);
-            addToast("Lookup stayed visible, but local save failed", "warning");
+            reportWebActionFailure(error, {
+              operation: "reading.lookup.save_local",
+              severity: "warning",
+            });
+            addToast(
+              "The lookup stayed visible, but it wasn't saved. Try it again.",
+              "warning",
+            );
           });
         } else {
           void apiPost("/api/vocabulary/log", {
@@ -2084,8 +2164,14 @@ const ReadingMode = () => {
               );
             })
             .catch((error) => {
-              console.error("Failed to log marker-mode lookup:", error);
-              addToast("Lookup saved locally, sync failed", "warning");
+              reportWebActionFailure(error, {
+                operation: "reading.lookup.sync",
+                severity: "warning",
+              });
+              addToast(
+                "The lookup stayed visible, but it hasn't synced yet.",
+                "warning",
+              );
             });
         }
 
@@ -2190,11 +2276,18 @@ const ReadingMode = () => {
             );
           })
           .catch((error) => {
-            console.error("Failed to save Reading Review signal:", error);
+            const feedback = resolveWebActionFailure(
+              error,
+              {
+                title: "Review note not saved",
+                message: "We couldn't save this review note. Try again.",
+              },
+              { operation: "reading_review.signal.save" },
+            );
             setReviewSignals((prev) =>
               removeReadingReviewSignal(prev, signal.signal_key),
             );
-            addToast("Failed to save this review signal", "error");
+            addToast(feedback.message, "error");
           })
           .finally(() => {
             setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
@@ -2222,6 +2315,8 @@ const ReadingMode = () => {
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
+      const previousArticle = selectedArticle;
+      const previousLookupItems = lookupItems;
       const lowerWord = normalizeLookupText(word);
       const isCurrentlyKnown = Boolean(
         selectedArticle?.knownWords?.has(lowerWord),
@@ -2286,8 +2381,18 @@ const ReadingMode = () => {
           "success",
         );
       } catch (e) {
-        console.error("Failed to mark as known", e);
-        addToast("Failed to sync status to server", "error");
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: "Word status not updated",
+            message:
+              "We couldn't update this word. Your previous status was restored; try again.",
+          },
+          { operation: "reading.vocabulary_mastery.update" },
+        );
+        setSelectedArticle(previousArticle);
+        setLookupItems(previousLookupItems);
+        addToast(feedback.message, "error");
       }
     },
     [
@@ -2424,12 +2529,27 @@ const ReadingMode = () => {
           navigate("/review?tab=reading");
         }
       } catch (error) {
-        console.error("Failed to load next reading content review:", error);
+        reportWebActionFailure(error, {
+          operation: "reading_review.next.load",
+          severity: "warning",
+        });
+        addToast(
+          "Review saved. We couldn't open the next item, so you're back at Reading Review.",
+          "warning",
+        );
         navigate("/review?tab=reading");
       }
     } catch (error) {
-      console.error("Failed to complete reading content review:", error);
-      addToast("Failed to complete reading review", "error");
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Review not completed",
+          message:
+            "We couldn't complete this review. Your work is still open; try again.",
+        },
+        { operation: "reading_review.session.complete" },
+      );
+      addToast(feedback.message, "error");
     } finally {
       setIsReviewSubmitting(false);
     }
@@ -2603,7 +2723,10 @@ const ReadingMode = () => {
       );
     })()
       .catch((error) => {
-        console.error("Failed to load Reading TOC progress:", error);
+        reportWebActionFailure(error, {
+          operation: "reading.toc_progress.load",
+          severity: "warning",
+        });
       })
       .finally(() => {
         if (

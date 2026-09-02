@@ -29,6 +29,10 @@ import {
   reviewActivity,
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
@@ -152,7 +156,16 @@ const ReviewQueue = () => {
   }, []);
 
   useEffect(() => {
-    if (submissionError) addToast("操作失败，请重试", "error");
+    if (!submissionError) return;
+    const feedback = resolveWebActionFailure(
+      submissionError,
+      {
+        title: "Answer not saved",
+        message: "We couldn't save your answer. Try again.",
+      },
+      { operation: "sentence_review.answer.save" },
+    );
+    addToast(feedback.message, "error");
   }, [addToast, submissionError]);
 
   const handleBack = useCallback(() => {
@@ -171,15 +184,35 @@ const ReviewQueue = () => {
         .current!.play(text)
         .then(() => recordAudioPlayed(target, trigger))
         .catch((error) => {
-          if (
-            error instanceof Error &&
-            (error.name === "NotAllowedError" || error.name === "AbortError")
-          )
+          if (error instanceof Error && error.name === "AbortError") return;
+          if (error instanceof Error && error.name === "NotAllowedError") {
+            if (trigger === "explicit") {
+              addToast(
+                "Your browser blocked audio. Check audio permissions and try again.",
+                "warning",
+              );
+            }
             return;
-          console.error("Failed to play Sentence Review audio:", error);
+          }
+          if (trigger === "auto") {
+            reportWebActionFailure(error, {
+              operation: "sentence_review.audio.auto_play",
+              severity: "warning",
+            });
+            return;
+          }
+          const feedback = resolveWebActionFailure(
+            error,
+            {
+              title: "Audio unavailable",
+              message: "We couldn't play this sentence. Try again.",
+            },
+            { operation: "sentence_review.audio.play" },
+          );
+          addToast(feedback.message, "error");
         });
     },
-    [recordAudioPlayed],
+    [addToast, recordAudioPlayed],
   );
 
   useEffect(() => {

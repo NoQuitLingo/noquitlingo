@@ -10,6 +10,7 @@ import {
 
 import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { useGlobalState } from "../context/GlobalContext";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface CachedHighlightState {
   etag: string | null;
@@ -102,7 +103,10 @@ export function useHighlightState(): EffectiveHighlightSets {
       })
       .catch((error) => {
         if (!cancelled) {
-          console.warn("Failed to refresh highlight state:", error);
+          reportWebActionFailure(error, {
+            operation: "reading.highlight_state.refresh",
+            severity: "warning",
+          });
         }
       });
     return () => {
@@ -125,9 +129,5 @@ export function useHighlightState(): EffectiveHighlightSets {
         mastered: { words: [], phrases: [] },
       } satisfies HighlightStateResponse);
     return buildEffectiveHighlightSets(snapshot);
-  }, [
-    cached,
-    settings.activeWordbookPhrases,
-    settings.activeWordbookWords,
-  ]);
+  }, [cached, settings.activeWordbookPhrases, settings.activeWordbookWords]);
 }

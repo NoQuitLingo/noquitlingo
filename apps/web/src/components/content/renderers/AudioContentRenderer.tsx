@@ -19,6 +19,7 @@ import {
 import {
   useAudioPlayer,
   PLAYBACK_RATES,
+  type AudioPlayerFailure,
   type AudioSegment,
   type AudioPlayerState,
   type AudioPlayerActions,
@@ -43,6 +44,7 @@ import {
   type PodcastReplayStatus,
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
+import { reportWebActionFailure } from "../../../utils/actionFailureReporting";
 import {
   formatTime,
   getSegmentBookmarkButtonClass,
@@ -1274,6 +1276,26 @@ export function AudioPlayerUI({
         )}
       </div>
 
+      {state.error ? (
+        <section
+          role="alert"
+          className="mx-3 mb-3 rounded-xl border border-status-error-fg/35 bg-status-error-fg/10 px-4 py-3 text-sm text-status-error-fg sm:mx-6"
+        >
+          <p>
+            {state.error === "play_blocked"
+              ? "Your browser blocked audio. Check audio permissions and try again."
+              : "We couldn't play this audio. Try again."}
+          </p>
+          <button
+            type="button"
+            onClick={actions.retry}
+            className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold transition-colors hover:bg-status-error-fg/10"
+          >
+            Try again
+          </button>
+        </section>
+      ) : null}
+
       {/* Player Controls */}
       <PlayerControls
         isPlaying={state.isPlaying}
@@ -1341,6 +1363,17 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
     [onAudioSegmentReplay],
   );
 
+  const handleAudioFailure = useCallback((failure: AudioPlayerFailure) => {
+    reportWebActionFailure(
+      {
+        code: failure.code,
+        message:
+          failure.cause instanceof Error ? failure.cause.message : undefined,
+      },
+      { operation: "content.audio.playback" },
+    );
+  }, []);
+
   // Audio player hook
   const { state, actions } = useAudioPlayer({
     audioUrl: resolveBackendResourceUrl(bundle.audio_url || "", {
@@ -1348,6 +1381,7 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
     }),
     segments,
     onLoopReplay: handleLoopReplay,
+    onError: handleAudioFailure,
   });
 
   const contextPositionSec = Math.floor(Math.max(0, state.currentTime));

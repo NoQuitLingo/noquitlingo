@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
@@ -120,6 +120,33 @@ describe("PodcastDownloadsView", () => {
       cancelDownload: vi.fn(),
       finishedEpisodes: new Set(),
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows safe retryable copy when download metadata cannot load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.getEpisodesBatch.mockRejectedValue(
+      new Error("GET C:\\private\\downloads.json?token=secret failed"),
+    );
+
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't load your downloads. Try again.",
+    );
+    expect(screen.queryByText(/private|token=secret/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(2),
+    );
   });
 
   it("renders downloading episodes in the list without a separate task center", async () => {

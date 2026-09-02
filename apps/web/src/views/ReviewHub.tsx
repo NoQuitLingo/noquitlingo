@@ -32,6 +32,7 @@ import {
 } from "./reviewWorkspace/workspaceData";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { PodcastReviewInventorySummary } from "../components/podcast/PodcastReviewClipSurfaces";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import {
   flushPendingPodcastClipUploads,
   listPendingPodcastClipUploads,
@@ -214,15 +215,26 @@ function ReviewWorkspaceLoading() {
   );
 }
 
-function ReviewWorkspaceError() {
+function ReviewWorkspaceError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
   return (
     <section className="mx-auto mt-6 max-w-5xl rounded-[2rem] border border-status-error-fg/30 bg-surface-card/90 p-6 shadow-sm backdrop-blur-xl">
-      <p className="text-sm font-semibold text-status-error-fg">
-        Review queues could not be loaded.
-      </p>
-      <p className="mt-2 text-sm leading-6 text-text-secondary">
-        Refresh the page to try again. Existing review routes are unchanged.
-      </p>
+      <h2 className="text-sm font-semibold text-status-error-fg">
+        Reviews unavailable
+      </h2>
+      <p className="mt-2 text-sm leading-6 text-text-secondary">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+      >
+        Try again
+      </button>
     </section>
   );
 }
@@ -283,7 +295,10 @@ function ActiveModePanel({
           if (!cancelled) setLocalPendingSyncCount(records.length);
         })
         .catch((error) =>
-          console.error("Failed to inspect pending Podcast Clips:", error),
+          reportWebActionFailure(error, {
+            operation: "podcast.clips.pending.inspect",
+            severity: "warning",
+          }),
         );
     };
     refresh();
@@ -427,10 +442,9 @@ function ActiveModePanel({
                     })
                       .then(() => requestReviewWorkspaceRefresh())
                       .catch((retryError) =>
-                        console.error(
-                          "Failed to retry Podcast Clips:",
-                          retryError,
-                        ),
+                        reportWebActionFailure(retryError, {
+                          operation: "podcast.clips.sync.retry",
+                        }),
                       )
                       .finally(() => setRetryingSync(false));
                   }
@@ -459,7 +473,7 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   const isDesktopLocalOnly =
     Boolean(desktopRuntime?.isDesktop) &&
     desktopRuntime?.desktopRuntimeMode === "local-only";
-  const { data, loading, error } = useReviewWorkspaceData(initialData);
+  const { data, loading, error, retry } = useReviewWorkspaceData(initialData);
   const [recentMode, setRecentMode] = useState<ReviewModeId | null>(null);
 
   const urlMode = useMemo(
@@ -533,7 +547,9 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {loading ? <ReviewWorkspaceLoading /> : null}
-              {!loading && error ? <ReviewWorkspaceError /> : null}
+              {!loading && error ? (
+                <ReviewWorkspaceError message={error} onRetry={retry} />
+              ) : null}
               {!loading && !error && activeMode ? (
                 <ActiveModePanel activeMode={activeMode} data={data} />
               ) : null}

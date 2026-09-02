@@ -55,6 +55,10 @@ import {
 } from "./usePdfContinuousNavigation";
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
 import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 const clampPageIndex = (value: number, pageCount: number) => {
   if (pageCount <= 0) return 0;
@@ -110,6 +114,8 @@ export default function PdfReaderView() {
   const ocrTargetKeyRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const [readerNotice, setReaderNotice] = useState<string | null>(null);
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
@@ -313,7 +319,9 @@ export default function PdfReaderView() {
 
   useEffect(() => {
     if (!sourceId) {
-      setError("Missing PDF item.");
+      setError(
+        "This PDF link is incomplete. Return to Sources and open it again.",
+      );
       setLoading(false);
       return;
     }
@@ -326,7 +334,13 @@ export default function PdfReaderView() {
       .then(async (nextBundle) => {
         const documentRevision = nextBundle.metadata?.document_revision;
         const progress = await getPdfProgress(sourceId, documentRevision).catch(
-          () => null,
+          (progressError) => {
+            reportWebActionFailure(progressError, {
+              operation: "pdf.progress.load",
+              severity: "warning",
+            });
+            return null;
+          },
         );
         return [nextBundle, progress] as const;
       })
@@ -345,11 +359,15 @@ export default function PdfReaderView() {
       })
       .catch((nextError) => {
         if (cancelled) return;
-        setError(
-          nextError instanceof Error
-            ? nextError.message
-            : "Failed to load PDF.",
+        const feedback = resolveWebActionFailure(
+          nextError,
+          {
+            title: "PDF unavailable",
+            message: "We couldn't open this PDF. Try again.",
+          },
+          { operation: "pdf.reader.load" },
         );
+        setError(feedback.message);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -358,7 +376,7 @@ export default function PdfReaderView() {
     return () => {
       cancelled = true;
     };
-  }, [sourceId]);
+  }, [reloadVersion, sourceId]);
 
   useEffect(() => {
     setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
@@ -667,10 +685,20 @@ export default function PdfReaderView() {
           mastered: true,
         });
       } catch (markError) {
-        console.error(
-          "[PdfReaderView] Failed to mark word as known:",
+        setSessionKnownWords((previous) => {
+          const next = new Set(previous);
+          next.delete(normalized);
+          return next;
+        });
+        const feedback = resolveWebActionFailure(
           markError,
+          {
+            title: "Status not saved",
+            message: "We couldn't save this word as known. Try again.",
+          },
+          { operation: "pdf.word.mark_known" },
         );
+        setReaderNotice(feedback.message);
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -889,6 +917,23 @@ export default function PdfReaderView() {
           </div>
         </header>
 
+        {readerNotice ? (
+          <div
+            role="alert"
+            className="flex shrink-0 items-center gap-3 border-b border-status-error-fg/25 bg-status-error-fg/5 px-4 py-2 text-sm text-text-secondary"
+          >
+            <span className="min-w-0 flex-1">{readerNotice}</span>
+            <button
+              type="button"
+              onClick={() => setReaderNotice(null)}
+              aria-label="Dismiss message"
+              className="text-text-muted hover:text-text-primary"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
+
         {sourceId && pageCount > 0 ? (
           <nav
             ref={registerThumbnailNav}
@@ -1094,8 +1139,21 @@ export default function PdfReaderView() {
                   Loading PDF...
                 </div>
               ) : error ? (
-                <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
-                  {error}
+                <div
+                  role="alert"
+                  className="max-w-md rounded-lg border border-border-default bg-surface-card p-5 text-center shadow-soft"
+                >
+                  <h1 className="font-semibold text-text-primary">
+                    PDF unavailable
+                  </h1>
+                  <p className="mt-2 text-sm text-text-muted">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setReloadVersion((version) => version + 1)}
+                    className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+                  >
+                    Try again
+                  </button>
                 </div>
               ) : shouldWaitForFitZoom || shouldWaitForPdfDocument ? (
                 <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
@@ -1209,8 +1267,21 @@ export default function PdfReaderView() {
                   Loading PDF...
                 </div>
               ) : error ? (
-                <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
-                  {error}
+                <div
+                  role="alert"
+                  className="max-w-md rounded-lg border border-border-default bg-surface-card p-5 text-center shadow-soft"
+                >
+                  <h1 className="font-semibold text-text-primary">
+                    PDF unavailable
+                  </h1>
+                  <p className="mt-2 text-sm text-text-muted">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setReloadVersion((version) => version + 1)}
+                    className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+                  >
+                    Try again
+                  </button>
                 </div>
               ) : currentPage ? (
                 shouldWaitForFitZoom ? (

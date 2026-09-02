@@ -1,9 +1,16 @@
 import type { EpisodeProgressFilter } from "./podcastFeedProgressFilter";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
-export const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
+export const getErrorMessage = (
+  error: unknown,
+  fallback = "We couldn't complete this podcast action. Try again.",
+  operation = "podcast.action",
+): string =>
+  resolveWebActionFailure(
+    error,
+    { title: "Podcast action not completed", message: fallback },
+    { operation },
+  ).message;
 
 export function formatDuration(seconds: number | null | undefined) {
   if (!seconds) return "";

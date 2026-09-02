@@ -1,3 +1,8 @@
+import {
+  getSafeVoiceErrorCode,
+  getSafeVoiceProtocolId,
+} from "@lumoralingo/shared";
+
 import type { components } from "../types/schema";
 import { getAccessToken, apiGet } from "./auth";
 import { resolveAuthedWsUrl } from "../utils/backendEndpoint";
@@ -9,10 +14,7 @@ export type InteractiveTTSProfile =
 
 export type InteractiveTTSDoneStatus = "completed" | "interrupted" | "failed";
 export type InteractiveTTSConnectionState =
-  | "disconnected"
-  | "connecting"
-  | "ready"
-  | "closing";
+  "disconnected" | "connecting" | "ready" | "closing";
 
 export interface InteractiveTTSErrorEvent {
   type: "error";
@@ -66,6 +68,11 @@ const INTERACTIVE_TTS_WS_PATH = "/api/voice/synthesis/interactive/ws";
 const INTERACTIVE_TTS_PROFILES_PATH =
   "/api/voice/synthesis/interactive/profiles";
 
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
 export async function fetchInteractiveTTSProfiles(): Promise<InteractiveTTSProfileCatalog> {
   return apiGet<InteractiveTTSProfileCatalog>(INTERACTIVE_TTS_PROFILES_PATH);
 }
@@ -91,8 +98,7 @@ export class InteractiveTTSClient {
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private resolveConnect:
-    | ((event: InteractiveTTSSessionReadyEvent) => void)
-    | null = null;
+    ((event: InteractiveTTSSessionReadyEvent) => void) | null = null;
   private rejectConnect: ((error: Error) => void) | null = null;
   private resolveClose: (() => void) | null = null;
 
@@ -320,11 +326,15 @@ export class InteractiveTTSClient {
 
     const type = message.type;
     if (type === "session.ready") {
-      const ready = message as unknown as InteractiveTTSSessionReadyEvent;
+      const audio = asRecord(message.audio);
+      const sessionId = getSafeVoiceProtocolId(message.session_id);
+      const profileId = getSafeVoiceProtocolId(message.profile_id);
       if (
-        ready.audio?.encoding !== "pcm_s16le" ||
-        ready.audio.sample_rate_hz !== 24_000 ||
-        ready.audio.channels !== 1
+        !sessionId ||
+        !profileId ||
+        audio?.encoding !== "pcm_s16le" ||
+        audio.sample_rate_hz !== 24_000 ||
+        audio.channels !== 1
       ) {
         this.failConnection(
           new InteractiveTTSClientError(
@@ -334,7 +344,17 @@ export class InteractiveTTSClient {
         );
         return;
       }
-      this.sessionId = ready.session_id;
+      const ready: InteractiveTTSSessionReadyEvent = {
+        type: "session.ready",
+        session_id: sessionId,
+        profile_id: profileId,
+        audio: {
+          encoding: "pcm_s16le",
+          sample_rate_hz: 24_000,
+          channels: 1,
+        },
+      };
+      this.sessionId = sessionId;
       this.clearConnectTimer();
       this.setState("ready");
       this.resolveConnect?.(ready);
@@ -350,9 +370,18 @@ export class InteractiveTTSClient {
       return;
     }
     if (type === "utterance.done") {
-      const done = message as unknown as InteractiveTTSUtteranceDoneEvent;
-      if (done.utterance_id !== this.activeUtteranceId) return;
-      if (done.status !== "completed") this.callbacks.onPlaybackReset?.();
+      const utteranceId = getSafeVoiceProtocolId(message.utterance_id);
+      if (!utteranceId || utteranceId !== this.activeUtteranceId) return;
+      const status: InteractiveTTSDoneStatus =
+        message.status === "completed" || message.status === "interrupted"
+          ? message.status
+          : "failed";
+      const done: InteractiveTTSUtteranceDoneEvent = {
+        type: "utterance.done",
+        utterance_id: utteranceId,
+        status,
+      };
+      if (status !== "completed") this.callbacks.onPlaybackReset?.();
       this.activeUtteranceId = null;
       this.inputEnded = false;
       this.suppressActiveAudio = false;
@@ -360,11 +389,20 @@ export class InteractiveTTSClient {
       return;
     }
     if (type === "error") {
-      const error = message as unknown as InteractiveTTSErrorEvent;
-      this.callbacks.onError?.(error);
+      const code = getSafeVoiceErrorCode(message.code);
+      const utteranceId = getSafeVoiceProtocolId(message.utterance_id);
+      const safeError: InteractiveTTSErrorEvent = {
+        type: "error",
+        code,
+        message: "The speech service reported an error.",
+        scope: message.scope === "utterance" ? "utterance" : "session",
+        retryable: message.retryable === true,
+        ...(utteranceId ? { utterance_id: utteranceId } : {}),
+      };
+      this.callbacks.onError?.(safeError);
       if (this.state === "connecting") {
         this.failConnection(
-          new InteractiveTTSClientError(error.message, error.code),
+          new InteractiveTTSClientError(safeError.message, code),
         );
       }
       return;

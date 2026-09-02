@@ -35,11 +35,10 @@ export function TTSPanelSurface({
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      <Card title="Configuration">
+      <Card title="Speech Settings">
         <div className="space-y-4">
           <p className="font-mono text-xs text-text-muted">
-            Uses the backend-configured Speech Synthesis provider and its
-            default voice. Product requests never select a vendor or model.
+            Uses the speech service and default voice selected in settings.
           </p>
 
           <div className="space-y-1">
@@ -47,7 +46,7 @@ export function TTSPanelSurface({
               htmlFor={textId}
               className="font-mono text-xs font-bold uppercase text-text-muted"
             >
-              Input Text
+              Text to speak
             </label>
             <textarea
               id={textId}
@@ -65,13 +64,13 @@ export function TTSPanelSurface({
             isLoading={isGenerating}
             disabled={isGenerating}
           >
-            {isGenerating ? "Synthesizing..." : "Generate Audio"}
+            {isGenerating ? "Generating speech…" : "Generate speech"}
           </Button>
         </div>
       </Card>
 
       <Card
-        title="Output Preview"
+        title="Playback"
         className="flex min-h-[300px] flex-col items-center justify-center"
       >
         {state.phase === "ready" ? (
@@ -84,6 +83,7 @@ export function TTSPanelSurface({
               ref={audioRef}
               controls
               src={state.audioUrl}
+              aria-label="Generated speech"
               className="mb-6 w-full"
             />
 
@@ -91,17 +91,19 @@ export function TTSPanelSurface({
               <Button size="sm" variant="outline" onClick={actions.replay}>
                 <Play size={14} className="mr-2" /> Replay
               </Button>
-              <a href={state.audioUrl} download={downloadName}>
-                <Button size="sm" variant="ghost">
-                  <Download size={14} className="mr-2" /> Download
-                </Button>
+              <a
+                href={state.audioUrl}
+                download={downloadName}
+                className="inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+              >
+                <Download size={14} className="mr-2" /> Download
               </a>
             </div>
           </div>
         ) : (
           <div className="text-center text-text-muted/30">
             <Volume2 size={48} className="mx-auto mb-2" />
-            <p className="font-mono text-sm">Waiting for generation...</p>
+            <p className="font-mono text-sm">Ready to generate speech.</p>
           </div>
         )}
       </Card>

@@ -26,7 +26,12 @@ import { useAuth } from "../../context/AuthContext";
 import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
 import { ConfirmDialog } from "../ui";
 import { MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
+import { getServerHostLabel, isLocalServerAddress } from "@lumoralingo/shared";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 type AccountMenuMode = "menu" | "settings";
 
@@ -58,6 +63,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [avatarMessage, setAvatarMessage] = useState("");
+  const [accountMessage, setAccountMessage] = useState("");
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const userName = user?.username || user?.email?.split("@")[0] || "Learner";
@@ -69,15 +75,8 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     setActiveAccountId(registry.activeAccountId);
   };
 
-  const getBackendTag = (backendBaseUrl: string): "Local" | "Remote" => {
-    if (
-      backendBaseUrl.includes("127.0.0.1") ||
-      backendBaseUrl.includes("localhost")
-    ) {
-      return "Local";
-    }
-    return "Remote";
-  };
+  const getServerTag = (serverAddress: string): "Local" | "Remote" =>
+    isLocalServerAddress(serverAddress) ? "Local" : "Remote";
 
   useEffect(() => {
     refreshAccounts();
@@ -95,12 +94,17 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const menuUserEmail = userEmail || activeAccount?.email || "";
   const showMenuUserEmail =
     Boolean(menuUserEmail) && menuUserEmail !== menuUserName;
-  const profileInitial = (
-    activeAccount?.email || userName || userEmail || "L"
-  )[0].toUpperCase();
-  const activeBackendLabel = activeAccount?.backendBaseUrl || "No backend selected";
+  const profileInitial = (activeAccount?.email ||
+    userName ||
+    userEmail ||
+    "L")[0].toUpperCase();
+  const activeServerLabel = activeAccount
+    ? getServerHostLabel(activeAccount.backendBaseUrl, "Unknown server")
+    : "No server selected";
   const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, { accessTokenFallback: "never" })
+    ? resolveBackendResourceUrl(user.avatar_url, {
+        accessTokenFallback: "never",
+      })
     : "";
   const canEditAvatar = user?.isLocalProfile !== true;
 
@@ -114,10 +118,19 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     }
 
     setIsLoggingOut(true);
+    setAccountMessage("");
     try {
       await logout();
     } catch (error) {
-      console.error("Logout failed:", error);
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Couldn't log out",
+          message: "We couldn't log you out. Your session is still active.",
+        },
+        { operation: "account.logout" },
+      );
+      setAccountMessage(feedback.message);
     } finally {
       setIsLoggingOut(false);
     }
@@ -130,6 +143,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
     const previousActiveAccountId = activeAccountId;
     setIsSwitchingAccount(true);
+    setAccountMessage("");
     try {
       activateAccountById(account.id);
       const nextUser = await getCurrentUser();
@@ -143,7 +157,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       refreshAccounts();
       navigate(0);
     } catch (error) {
-      console.error("Switch account failed:", error);
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Account not switched",
+          message:
+            "We couldn't switch accounts. Your previous account is still active.",
+        },
+        { operation: "account.switch" },
+      );
+      setAccountMessage(feedback.message);
       if (previousActiveAccountId) {
         activateAccountById(previousActiveAccountId);
       }
@@ -160,6 +183,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
     const deletingActive = account.id === activeAccountId;
     setRemovingAccountId(account.id);
+    setAccountMessage("");
     if (deletingActive) {
       setIsLoggingOut(true);
     }
@@ -169,7 +193,10 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         try {
           await logout();
         } catch (error) {
-          console.error("Logout failed:", error);
+          reportWebActionFailure(error, {
+            operation: "account.remove.logout",
+            severity: "warning",
+          });
         }
       }
 
@@ -197,7 +224,15 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       setUser(nextUser);
       navigate(0);
     } catch (error) {
-      console.error("Remove account failed:", error);
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Account not removed",
+          message: "We couldn't remove this saved account. Try again.",
+        },
+        { operation: "account.remove" },
+      );
+      setAccountMessage(feedback.message);
       refreshAccounts();
     } finally {
       setRemovingAccountId(null);
@@ -222,20 +257,28 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     setPasswordMessage("");
     try {
       await changePassword(currentPassword, newPassword);
-      setPasswordMessage("Password updated.");
+      setAccountMessage("Password updated.");
       setCurrentPassword("");
       setNewPassword("");
       setPasswordDialogOpen(false);
     } catch (error) {
-      setPasswordMessage(
-        error instanceof Error ? error.message : "Password change failed.",
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Password not updated",
+          message: "We couldn't update your password. Check it and try again.",
+        },
+        { operation: "account.password.change" },
       );
+      setPasswordMessage(feedback.message);
     } finally {
       setIsChangingPassword(false);
     }
   };
 
-  const handleAvatarFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || isUploadingAvatar || !canEditAvatar) return;
@@ -252,9 +295,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       const nextUser = await uploadAvatar(formData);
       setUser(nextUser);
     } catch (error) {
-      setAvatarMessage(
-        error instanceof Error ? error.message : "Avatar update failed.",
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Profile picture not updated",
+          message:
+            "We couldn't update your profile picture. Try another image.",
+        },
+        { operation: "account.avatar.update" },
       );
+      setAvatarMessage(feedback.message);
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -309,7 +359,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               {userName || activeAccount?.email || "No active session"}
             </p>
             <p className="mt-1 max-w-full truncate text-sm text-text-muted">
-              {activeBackendLabel}
+              {activeServerLabel}
             </p>
             {canEditAvatar && isUploadingAvatar ? (
               <p className="mt-2 text-xs text-text-muted md:mt-1">
@@ -317,53 +367,72 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               </p>
             ) : null}
             {avatarMessage ? (
-              <p role="alert" className="mt-2 text-xs text-status-error-fg md:mt-1">
+              <p
+                role="alert"
+                className="mt-2 text-xs text-status-error-fg md:mt-1"
+              >
                 {avatarMessage}
               </p>
             ) : null}
           </div>
         </div>
 
+        {accountMessage ? (
+          <p
+            role="status"
+            className="rounded-xl border border-border-default bg-surface-raised px-3 py-2 text-sm text-text-secondary"
+          >
+            {accountMessage}
+          </p>
+        ) : null}
+
         {switchableAccounts.length > 0 ? (
-        <section>
-          <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
-            Saved Accounts
-          </h3>
-          <div className="overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
-            <div className="divide-y divide-border-default">
-              {switchableAccounts.map((account) => {
-                const isRemovingThis = removingAccountId === account.id;
-                const switching = isSwitchingAccount;
-                return (
-                  <div
-                    key={account.id}
-                    className="flex items-center gap-3 px-3 py-4"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void handleSwitchAccount(account)}
-                      disabled={isSwitchingAccount || Boolean(removingAccountId)}
-                      className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-not-allowed disabled:opacity-60"
-                      aria-label={`Switch to ${account.email}`}
+          <section>
+            <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
+              Saved Accounts
+            </h3>
+            <div className="overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
+              <div className="divide-y divide-border-default">
+                {switchableAccounts.map((account) => {
+                  const isRemovingThis = removingAccountId === account.id;
+                  const switching = isSwitchingAccount;
+                  return (
+                    <div
+                      key={account.id}
+                      className="flex items-center gap-3 px-3 py-4"
                     >
-                      <p className="truncate text-sm font-semibold text-text-primary">
-                        {account.email}
-                      </p>
-                      <p className="mt-1 truncate text-xs text-text-muted">
-                        {switching ? "Switching..." : account.backendBaseUrl}
-                      </p>
-                      <p className="mt-1 truncate text-xs text-text-muted">
-                        Tap to switch account
-                      </p>
-                    </button>
-                    <ArrowLeftRight className="h-4 w-4 shrink-0 text-text-muted" />
+                      <button
+                        type="button"
+                        onClick={() => void handleSwitchAccount(account)}
+                        disabled={
+                          isSwitchingAccount || Boolean(removingAccountId)
+                        }
+                        className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-not-allowed disabled:opacity-60"
+                        aria-label={`Switch to ${account.email}`}
+                      >
+                        <p className="truncate text-sm font-semibold text-text-primary">
+                          {account.email}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-text-muted">
+                          {switching
+                            ? "Switching..."
+                            : getServerHostLabel(
+                                account.backendBaseUrl,
+                                "Unknown server",
+                              )}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-text-muted">
+                          Tap to switch account
+                        </p>
+                      </button>
+                      <ArrowLeftRight className="h-4 w-4 shrink-0 text-text-muted" />
                       <button
                         type="button"
                         onClick={() => setAccountPendingRemoval(account)}
                         disabled={Boolean(removingAccountId)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label={`Delete ${account.email}`}
-                        title="Delete account"
+                        aria-label={`Remove ${account.email} from this device`}
+                        title="Remove account from this device"
                       >
                         {isRemovingThis ? (
                           <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -371,12 +440,12 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                           <Trash2 className="h-4 w-4" />
                         )}
                       </button>
-                  </div>
-                );
-              })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
         ) : null}
 
         <section>
@@ -391,7 +460,9 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Key className="h-4 w-4 shrink-0 text-text-muted" />
-                <span className="truncate text-sm font-medium">Change Password</span>
+                <span className="truncate text-sm font-medium">
+                  Change Password
+                </span>
               </span>
             </button>
             <button
@@ -404,7 +475,9 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             >
               <span className="flex min-w-0 items-center gap-3">
                 <UserPlus className="h-4 w-4 shrink-0 text-text-muted" />
-                <span className="truncate text-sm font-medium">Add Account</span>
+                <span className="truncate text-sm font-medium">
+                  Add Account
+                </span>
               </span>
             </button>
             <button
@@ -458,17 +531,18 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <ConfirmDialog
           isOpen={accountPendingRemoval !== null}
           onClose={() => setAccountPendingRemoval(null)}
-          title="Delete saved account?"
+          title="Remove account from this device?"
           message={
             <p>
-              Delete account{" "}
+              The saved session for{" "}
               <span className="font-semibold text-text-primary">
                 {accountPendingRemoval?.email}
-              </span>
-              ? This removes its saved session on this device.
+              </span>{" "}
+              will be removed. Your LumoraLingo account and synced learning data
+              will not be deleted.
             </p>
           }
-          confirmText="Delete"
+          confirmText="Remove"
           confirmVariant="danger"
           confirmDisabled={Boolean(removingAccountId)}
           onConfirm={() => {
@@ -491,7 +565,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse">
             {avatarUrl ? (
-              <img alt="" src={avatarUrl} className="h-full w-full object-cover" />
+              <img
+                alt=""
+                src={avatarUrl}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <User className="h-4 w-4" />
             )}
@@ -507,8 +585,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             ) : null}
             {activeAccount ? (
               <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
-                {getBackendTag(activeAccount.backendBaseUrl)} -{" "}
-                {activeAccount.backendBaseUrl}
+                {getServerTag(activeAccount.backendBaseUrl)} -{" "}
+                {getServerHostLabel(
+                  activeAccount.backendBaseUrl,
+                  "Unknown server",
+                )}
               </p>
             ) : null}
           </div>
@@ -516,11 +597,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             <button
               type="button"
               role="menuitem"
-              onClick={() => void handleRemoveAccount(activeAccount)}
+              onClick={() => setAccountPendingRemoval(activeAccount)}
               disabled={isLoggingOut || Boolean(removingAccountId)}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label="Log out and remove account"
-              title="Log out and remove account"
+              aria-label="Remove active account from this device"
+              title="Remove account from this device"
             >
               {isLoggingOut || removingAccountId === activeAccount.id ? (
                 <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -531,6 +612,12 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
           ) : null}
         </div>
       </div>
+
+      {accountMessage ? (
+        <p role="alert" className="px-3 py-2 text-xs text-status-error-fg">
+          {accountMessage}
+        </p>
+      ) : null}
 
       {switchableAccounts.length > 0 ? (
         <div className="mt-2 border-t border-border-default pt-2">
@@ -559,8 +646,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                         {account.email}
                       </span>
                       <span className="block truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
-                        {getBackendTag(account.backendBaseUrl)} -{" "}
-                        {account.backendBaseUrl}
+                        {getServerTag(account.backendBaseUrl)} -{" "}
+                        {getServerHostLabel(
+                          account.backendBaseUrl,
+                          "Unknown server",
+                        )}
                       </span>
                     </span>
                   </button>
@@ -570,8 +660,8 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     onClick={() => setAccountPendingRemoval(account)}
                     disabled={Boolean(removingAccountId)}
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label={`Delete ${account.email}`}
-                    title="Delete account"
+                    aria-label={`Remove ${account.email} from this device`}
+                    title="Remove account from this device"
                   >
                     {isRemovingThis ? (
                       <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -590,7 +680,9 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         type="button"
         role="menuitem"
         onClick={handleAddAccount}
-        disabled={isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)}
+        disabled={
+          isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
+        }
         className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
       >
         <UserPlus className="h-4 w-4" />
@@ -599,17 +691,18 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       <ConfirmDialog
         isOpen={accountPendingRemoval !== null}
         onClose={() => setAccountPendingRemoval(null)}
-        title="Delete saved account?"
+        title="Remove account from this device?"
         message={
           <p>
-            Delete account{" "}
+            The saved session for{" "}
             <span className="font-semibold text-text-primary">
               {accountPendingRemoval?.email}
-            </span>
-            ? This removes its saved session on this device.
+            </span>{" "}
+            will be removed. Your LumoraLingo account and synced learning data
+            will not be deleted.
           </p>
         }
-        confirmText="Delete"
+        confirmText="Remove"
         confirmVariant="danger"
         confirmDisabled={Boolean(removingAccountId)}
         onConfirm={() => {

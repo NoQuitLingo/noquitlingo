@@ -196,8 +196,8 @@ export const DictionaryImportPanel = ({
             </div>
             <div className="mt-2 leading-relaxed">
               {isDesktopApp && !desktopBackendIsLocal
-                ? "This Desktop session is connected to a remote backend. Local paths on this computer are not readable by that backend. Put dictionary files on the server-side allowed roots, or switch Desktop back to local mode."
-                : "Custom dictionary builds run only in Desktop local mode or on a self-hosted dictionary service with local import enabled. This client can still enable and query registered runtime dictionary sources."}
+                ? "This Desktop session is connected to another server, which cannot read folders on this computer. Add dictionary files to a folder allowed by that server, or switch Desktop to device-only mode."
+                : "Custom dictionary builds are available in Desktop device-only mode or on a self-hosted server with local import enabled. You can still enable and use dictionaries already registered on this server."}
             </div>
             {dictionaryImportCapabilities?.reason_code ? (
               <div className="mt-2 font-mono text-xs text-text-muted">

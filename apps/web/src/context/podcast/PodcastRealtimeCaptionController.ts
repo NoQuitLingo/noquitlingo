@@ -14,6 +14,7 @@ import {
   type RealtimeCaptionConnectionState,
 } from "../../api/realtime-captions";
 import type { LiveCaptionStatus } from "./realtimeCaptionState";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type AudioChunkHandler = (chunk: Float32Array, sampleRate: number) => void;
 
@@ -333,8 +334,17 @@ export class PodcastRealtimeCaptionController {
       },
       onError: (event) => {
         if (this.disposed || this.captionClient !== client) return;
+        reportWebActionFailure(
+          { code: event.code },
+          {
+            operation: "podcast.live_captions.stream",
+            severity: event.retryable ? "warning" : "error",
+          },
+        );
         this.options.onError(
-          event.message || "Realtime caption server unavailable.",
+          event.retryable
+            ? "Live captions stopped. Try again."
+            : "Live captions aren't available for this audio.",
         );
         void this.dispose();
       },

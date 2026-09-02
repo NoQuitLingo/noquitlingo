@@ -98,6 +98,7 @@ import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PodcastFeed {
   id: number;
@@ -179,6 +180,7 @@ export default function PodcastDownloadsView() {
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
@@ -311,6 +313,7 @@ export default function PodcastDownloadsView() {
     }
 
     setLoading(true);
+    setLoadError(null);
     try {
       const episodesData = localOnlyMode
         ? await getLocalPodcastEpisodesBatch(allIds)
@@ -364,7 +367,13 @@ export default function PodcastDownloadsView() {
         }));
       }
     } catch (e: unknown) {
-      console.error("Failed to load episodes:", e);
+      setLoadError(
+        getErrorMessage(
+          e,
+          "We couldn't load your downloads. Try again.",
+          "podcast.downloads.load",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -424,7 +433,14 @@ export default function PodcastDownloadsView() {
       },
       onFailed: (episodeId, error) => {
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
-        addToast(getErrorMessage(error), "error");
+        addToast(
+          getErrorMessage(
+            error,
+            "Transcription couldn't be completed. Try again.",
+            "podcast.transcription.complete",
+          ),
+          "error",
+        );
       },
     });
   }, [addToast, desktopRuntime, offlineEpisodes]);
@@ -484,10 +500,24 @@ export default function PodcastDownloadsView() {
         setSwipedEpisodeId(null);
         addToast("Episode removed", "success");
       } else {
-        addToast("Failed to remove episode", "error");
+        addToast(
+          getErrorMessage(
+            { code: "podcast_download_remove_failed" },
+            "We couldn't remove this download. It is still available offline.",
+            "podcast.download.remove",
+          ),
+          "error",
+        );
       }
     } catch (e: unknown) {
-      addToast("Failed to remove: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          "We couldn't remove this download. It is still available offline.",
+          "podcast.download.remove",
+        ),
+        "error",
+      );
     } finally {
       setDeleting((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -683,7 +713,14 @@ export default function PodcastDownloadsView() {
       }
       setSwipedEpisodeId(null);
     } catch (e: unknown) {
-      addToast("Favorite update failed: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          "We couldn't update this favorite. Try again.",
+          "podcast.favorite.update",
+        ),
+        "error",
+      );
     } finally {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -826,7 +863,14 @@ export default function PodcastDownloadsView() {
           { ...episode, transcript_status: "failed" },
           feed,
         );
-        addToast(getErrorMessage(e), "error");
+        addToast(
+          getErrorMessage(
+            e,
+            "Transcription couldn't be started. Check your settings and try again.",
+            "podcast.transcription.start",
+          ),
+          "error",
+        );
       }
     },
     [
@@ -951,8 +995,17 @@ export default function PodcastDownloadsView() {
             // Continue polling
             setTimeout(poll, 5000);
           }
-        } catch (e: unknown) {
-          console.error("Failed to poll transcript status:", e);
+        } catch (error: unknown) {
+          reportWebActionFailure(error, {
+            operation: "podcast.transcript.status_poll",
+            severity: "warning",
+          });
+          addToast(
+            "We couldn't check the transcript status. Try again.",
+            "warning",
+            undefined,
+            { label: "Try again", onClick: () => void poll() },
+          );
         }
       };
 
@@ -1071,14 +1124,50 @@ export default function PodcastDownloadsView() {
           </div>
         </div>
 
+        {loadError && episodes.length > 0 ? (
+          <section
+            role="status"
+            className="rounded-2xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
+          >
+            <p>{loadError} Your current list is still shown.</p>
+            <button
+              type="button"
+              onClick={() => void loadEpisodes()}
+              className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
+            >
+              Try again
+            </button>
+          </section>
+        ) : null}
+
         {/* Episode list */}
         {loading && episodes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4 opacity-50">
-            <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg" />
+          <div
+            role="status"
+            className="flex flex-col items-center justify-center gap-4 py-24 opacity-50"
+          >
+            <Loader2
+              aria-hidden="true"
+              className="h-10 w-10 animate-spin text-action-primary-bg"
+            />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              Loading Downloads...
+              Loading downloads...
             </span>
           </div>
+        ) : loadError && episodes.length === 0 ? (
+          <section
+            role="alert"
+            className="mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
+          >
+            <p>{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadEpisodes()}
+              className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
+            >
+              Try again
+            </button>
+          </section>
         ) : episodes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-6">
             <div className="p-6 bg-surface-raised/60 border border-border/60 rounded-full">

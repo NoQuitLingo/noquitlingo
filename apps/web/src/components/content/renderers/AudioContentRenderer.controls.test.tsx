@@ -42,6 +42,7 @@ const state = {
   loopMode: "off" as const,
   loopStart: 10,
   loopEnd: 20,
+  error: null,
 };
 
 const segmentLoopState = {
@@ -62,9 +63,32 @@ const actions = {
   setABEnd: noop,
   clearABLoop: noop,
   toggleABLoop: noop,
+  retry: noop,
 };
 
 describe("AudioPlayerUI controls", () => {
+  it("shows safe playback recovery copy and retries", () => {
+    const retry = vi.fn();
+    render(
+      <AudioPlayerUI
+        bundle={{
+          id: "audiobook-failure",
+          source_type: "audiobook",
+          title: "Audio failure",
+          blocks: [],
+        }}
+        segments={[]}
+        state={{ ...state, error: "source_unavailable" }}
+        actions={{ ...actions, retry }}
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't play this audio. Try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
   it("uses the production Podcast action dock with shortcuts and saved state", () => {
     const onPodcastMark = vi.fn();
     const onToggleSentenceBookmark = vi.fn();

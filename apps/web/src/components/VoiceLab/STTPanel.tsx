@@ -2,6 +2,7 @@ import { useState, useRef, useId } from "react";
 import { Card, Button, useToast } from "../ui";
 import { Mic, StopCircle, Upload, FileAudio, RefreshCw } from "lucide-react";
 import { authFetch } from "../../api/auth";
+import { getVoiceLabFailureMessage } from "./voiceLabFailure";
 
 interface STTProviderConfig {
   [key: string]: unknown;
@@ -51,9 +52,16 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
 
       mediaRecorderRef.current.start();
       setIsRecording(true);
-    } catch (err) {
-      console.error("Mic Access Error:", err);
-      addToast("Could not access microphone", "error");
+    } catch (error) {
+      const message = getVoiceLabFailureMessage(
+        error,
+        "voice_lab.microphone.start",
+        "Microphone access is unavailable. Check browser permissions and try again.",
+      );
+      addToast(message, "error", undefined, {
+        label: "Try again",
+        onClick: () => void startRecording(),
+      });
     }
   };
 
@@ -81,9 +89,16 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
 
       const data = (await response.json()) as STTResponse;
       setTranscript(data.text || "");
-    } catch (err) {
-      console.error(err);
-      addToast("Transcription Failed", "error");
+    } catch (error) {
+      const message = getVoiceLabFailureMessage(
+        error,
+        "voice_lab.transcription.create",
+        "The recording couldn't be transcribed. Your recording is still available; try again.",
+      );
+      addToast(message, "error", undefined, {
+        label: "Try again",
+        onClick: () => void handleTranscribe(),
+      });
     } finally {
       setLoading(false);
     }
@@ -91,7 +106,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <Card title="Input Source">
+      <Card title="Recorded Speech">
         <div className="space-y-6">
           {/* Provider Select */}
           {!fixedProvider && (
@@ -100,10 +115,11 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                 htmlFor={providerId}
                 className="text-xs font-mono font-bold text-text-muted uppercase"
               >
-                Provider
+                Transcription service
               </label>
               <select
                 id={providerId}
+                aria-label="Transcription service"
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
                 className="w-full bg-surface-raised border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-status-info-fg focus:outline-none"
@@ -127,7 +143,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     <Mic className="text-status-error-fg w-8 h-8" />
                   </div>
                   <p className="font-mono text-sm text-status-error-fg font-bold">
-                    Recording...
+                    Recording…
                   </p>
                   <Button
                     variant="danger"
@@ -143,7 +159,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     <Mic className="text-text-muted w-8 h-8" />
                   </div>
                   <p className="font-mono text-sm text-text-muted">
-                    Click to start recording
+                    Start when you're ready to record
                   </p>
                   <Button variant="outline" onClick={startRecording}>
                     <Mic className="mr-2 h-4 w-4" /> Start Microphone
@@ -164,7 +180,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     size="sm"
                     onClick={() => setAudioBlob(null)}
                   >
-                    <RefreshCw size={14} className="mr-2" /> Reset
+                    <RefreshCw size={14} className="mr-2" /> Record again
                   </Button>
                   <Button
                     variant="primary"
@@ -180,17 +196,14 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
         </div>
       </Card>
 
-      <Card
-        title="Transcription Result"
-        className="min-h-[300px] flex flex-col"
-      >
+      <Card title="Transcription" className="min-h-[300px] flex flex-col">
         {transcript ? (
           <div className="flex-grow bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap animate-in fade-in slide-in-from-bottom-2">
             {transcript}
           </div>
         ) : (
           <div className="flex-grow flex items-center justify-center text-text-muted/30 font-mono text-sm">
-            No transcription yet...
+            No transcription yet…
           </div>
         )}
       </Card>

@@ -13,9 +13,12 @@ import {
   BookOpen,
   Languages,
 } from "lucide-react";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
-  TtsPlaybackSession,
-} from "../../utils/ttsAudio";
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import { getSafeResourceLabel } from "../../utils/safeResourceLabel";
 
 type ContextStatus = "unseen" | "learning" | "mastered";
 
@@ -44,7 +47,8 @@ const STATUS_STYLES: Record<ContextStatus, string> = {
   unseen: "bg-text-muted/20 text-text-muted border-text-muted/30",
   learning:
     "bg-status-warning-fg/20 text-status-warning-fg border-status-warning-fg/30",
-  mastered: "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
+  mastered:
+    "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
 };
 
 const STATUS_LABELS: Record<ContextStatus, string> = {
@@ -118,10 +122,12 @@ const ContextCard = ({
 }: ContextCardProps) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
   // Local state for status - allows UI updates without backend
   const [localStatus, setLocalStatus] = useState<ContextStatus>(status);
   const [showTranslation, setShowTranslation] = useState(false);
   const audioSessionRef = useRef(new TtsPlaybackSession());
+  const sourceLabel = getSafeResourceLabel(source) || "Source";
 
   useEffect(() => {
     const audioSession = audioSessionRef.current;
@@ -139,6 +145,7 @@ const ContextCard = ({
     }
 
     setIsLoadingAudio(true);
+    setAudioError(null);
     try {
       const playback = await audioSessionRef.current!.play(text_content);
 
@@ -152,9 +159,13 @@ const ContextCard = ({
       };
       playback.audio.onerror = () => {
         playback.release();
+        reportWebActionFailure(
+          { code: "context_card_media_error" },
+          { operation: "aui.context_card.audio.play" },
+        );
+        setAudioError("We couldn't play this audio. Try again.");
         setIsPlaying(false);
         setIsLoadingAudio(false);
-        console.error("Failed to play audio");
       };
       setIsPlaying(!playback.audio.paused);
       setIsLoadingAudio(false);
@@ -163,7 +174,18 @@ const ContextCard = ({
       onAction?.("audio_played", { context_id: id, word });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      console.error("Audio playback error:", error);
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "Audio unavailable",
+          message:
+            error instanceof Error && error.name === "NotAllowedError"
+              ? "Your browser blocked audio. Check audio permissions and try again."
+              : "We couldn't play this audio. Try again.",
+        },
+        { operation: "aui.context_card.audio.play" },
+      );
+      setAudioError(feedback.message);
       setIsLoadingAudio(false);
     }
   };
@@ -187,8 +209,6 @@ const ContextCard = ({
   const handleViewDictionary = () => {
     onViewDictionary?.(word);
     onAction?.("view_dictionary", { word, source });
-    // Log for testing purposes
-    console.log("[ContextCard] View Dictionary clicked:", word);
   };
 
   // Get next status in cycle
@@ -211,7 +231,7 @@ const ContextCard = ({
       <div className="flex items-center justify-between mb-2 gap-2">
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono text-text-muted uppercase tracking-wider">
-            {source.replace(".mdx", "")}
+            {sourceLabel}
           </span>
           {grammar_pattern && (
             <span className="text-xs px-1.5 py-0.5 rounded bg-status-info-fg/10 text-status-info-fg/70 font-mono">
@@ -266,6 +286,12 @@ const ContextCard = ({
           )}
         </div>
       )}
+
+      {audioError ? (
+        <p role="alert" className="mt-3 text-sm text-status-error-fg">
+          {audioError}
+        </p>
+      ) : null}
 
       {/* Actions */}
       {show_actions && (

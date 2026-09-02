@@ -25,6 +25,7 @@ import {
 import { getActiveWordbookEntries } from "../api/userSettings";
 import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
@@ -202,8 +203,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           }
         : null;
       return saved ? { ...DEFAULT_SETTINGS, ...normalized } : DEFAULT_SETTINGS;
-    } catch (e) {
-      console.warn("Failed to load settings:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "settings.local.load",
+        severity: "warning",
+      });
       return DEFAULT_SETTINGS;
     }
   });
@@ -223,8 +227,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           }),
         );
       }
-    } catch (e) {
-      console.warn("Failed to save settings:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "settings.local.save",
+        severity: "warning",
+      });
     }
   }, [settings, wordbookCacheKey]);
 
@@ -272,8 +279,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
           return merged;
         });
-      } catch (e) {
-        console.warn("Failed to load desktop settings snapshot:", e);
+      } catch (error) {
+        reportWebActionFailure(error, {
+          operation: "settings.desktop_snapshot.load",
+          severity: "warning",
+        });
       }
     })();
 

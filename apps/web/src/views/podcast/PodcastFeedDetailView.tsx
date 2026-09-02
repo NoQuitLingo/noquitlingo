@@ -100,6 +100,7 @@ import {
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import PodcastEpisodeListItem from "./PodcastEpisodeListItem";
 import { getEmptyEpisodeMessage, getErrorMessage } from "./podcastFeedFormat";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 interface PodcastFeed {
@@ -369,7 +370,14 @@ export default function PodcastFeedDetailView() {
       },
       onFailed: (episodeId, error) => {
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
-        addToast(getErrorMessage(error), "error");
+        addToast(
+          getErrorMessage(
+            error,
+            "Transcription couldn't be completed. Try again.",
+            "podcast.transcription.complete",
+          ),
+          "error",
+        );
       },
     });
   }, [addToast, desktopRuntime, offlineEpisodes]);
@@ -464,8 +472,15 @@ export default function PodcastFeedDetailView() {
               break;
             }
           }
-        } catch (e: unknown) {
-          console.error("Failed to locate resume episode in feed", e);
+        } catch (error: unknown) {
+          reportWebActionFailure(error, {
+            operation: "podcast.feed.resume_episode_load",
+            severity: "warning",
+          });
+          addToast(
+            "We couldn't find the saved episode. Choose it from the list to continue.",
+            "warning",
+          );
         } finally {
           resumeResolveInFlightRef.current = null;
         }
@@ -524,6 +539,7 @@ export default function PodcastFeedDetailView() {
     nextParams.delete("source_name");
     setSearchParams(nextParams, { replace: true });
   }, [
+    addToast,
     episodes,
     feed,
     feedId,
@@ -563,8 +579,11 @@ export default function PodcastFeedDetailView() {
               ),
             );
           }
-        } catch (e: unknown) {
-          console.error("Failed to check file sizes", e);
+        } catch (error: unknown) {
+          reportWebActionFailure(error, {
+            operation: "podcast.episode_sizes.load",
+            severity: "warning",
+          });
         }
       }, 1000); // 1s delay to prioritize initial render
 
@@ -581,6 +600,7 @@ export default function PodcastFeedDetailView() {
       if (reset) {
         window.scrollTo(0, 0);
         setLoading(true);
+        setError(null);
         setOffset(0);
         setEpisodes([]);
       }
@@ -620,7 +640,13 @@ export default function PodcastFeedDetailView() {
       // Record access count for sorting in library
       incrementPodcastAccess(Number(feedId));
     } catch (e: unknown) {
-      setError(getErrorMessage(e));
+      setError(
+        getErrorMessage(
+          e,
+          "We couldn't load this podcast. Try again.",
+          "podcast.feed.load",
+        ),
+      );
     } finally {
       if (reset) setLoading(false);
     }
@@ -673,7 +699,14 @@ export default function PodcastFeedDetailView() {
       // Optionally update total in case it changed
       if (result.total_episodes) setTotalEpisodes(result.total_episodes);
     } catch (e: unknown) {
-      addToast("Failed to load more episodes: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          "We couldn't load more episodes. Try again.",
+          "podcast.feed.load_more",
+        ),
+        "error",
+      );
     } finally {
       setLoadingMore(false);
     }
@@ -706,7 +739,14 @@ export default function PodcastFeedDetailView() {
       }
       addToast(`Found ${result.new_episodes} new episodes`, "success");
     } catch (e: unknown) {
-      addToast("Refresh failed: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          "We couldn't refresh this podcast. Existing episodes are still available.",
+          "podcast.feed.refresh",
+        ),
+        "error",
+      );
     } finally {
       setRefreshing(false);
     }
@@ -732,7 +772,14 @@ export default function PodcastFeedDetailView() {
       // Refresh data to update is_subscribed status
       setIsSubscribed(true);
     } catch (e: unknown) {
-      addToast("Subscribe failed: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          "We couldn't subscribe to this podcast. Try again.",
+          "podcast.subscription.add",
+        ),
+        "error",
+      );
     } finally {
       setSubscribing(false);
     }
@@ -853,7 +900,14 @@ export default function PodcastFeedDetailView() {
         addToast("Added to favorites", "success");
       }
     } catch (e: unknown) {
-      addToast("Favorite update failed: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          "We couldn't update this favorite. Try again.",
+          "podcast.favorite.update",
+        ),
+        "error",
+      );
     } finally {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -1038,7 +1092,14 @@ export default function PodcastFeedDetailView() {
           { ...episode, transcript_status: "failed" },
           feed,
         );
-        addToast(getErrorMessage(e), "error");
+        addToast(
+          getErrorMessage(
+            e,
+            "Transcription couldn't be started. Check your settings and try again.",
+            "podcast.transcription.start",
+          ),
+          "error",
+        );
       }
     },
     [
@@ -1097,8 +1158,17 @@ export default function PodcastFeedDetailView() {
             // Continue polling
             setTimeout(poll, 5000);
           }
-        } catch (e: unknown) {
-          console.error("Failed to poll transcript status:", e);
+        } catch (error: unknown) {
+          reportWebActionFailure(error, {
+            operation: "podcast.transcript.status_poll",
+            severity: "warning",
+          });
+          addToast(
+            "We couldn't check the transcript status. Try again.",
+            "warning",
+            undefined,
+            { label: "Try again", onClick: () => void poll() },
+          );
         }
       };
 
@@ -1320,7 +1390,7 @@ export default function PodcastFeedDetailView() {
             handleDownloadClick(episode);
           }}
           className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-error-fg hover:border-status-error-fg/30 hover:bg-status-error-fg/10`}
-          title={state.error || "Download failed. Click to retry."}
+          title="Download failed. Click to retry."
         >
           <AlertCircle className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         </button>
@@ -1415,17 +1485,32 @@ export default function PodcastFeedDetailView() {
 
   if (error || !feed) {
     return (
-      <div className="flex h-safe-viewport items-center justify-center bg-surface-canvas">
-        <div className="text-center space-y-4">
-          <p className="text-status-error-fg font-mono">
-            {error || "Feed not found"}
-          </p>
-          <button
-            onClick={() => navigate("/podcast")}
-            className="text-action-primary-bg hover:underline font-mono text-sm uppercase tracking-wider"
-          >
-            Back to Library
-          </button>
+      <div className="flex h-safe-viewport items-center justify-center bg-surface-canvas px-6">
+        <div className="max-w-md space-y-4 text-center">
+          <div>
+            <h1 className="text-lg font-semibold text-text-primary">
+              Podcast unavailable
+            </h1>
+            <p className="mt-2 text-sm text-text-secondary">
+              {error || "This podcast feed is no longer available."}
+            </p>
+          </div>
+          <div className="flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void loadFeed(true)}
+              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/podcast")}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            >
+              Back to library
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -1619,10 +1704,10 @@ export default function PodcastFeedDetailView() {
             </h2>
             <div
               className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono uppercase tracking-widest cursor-help"
-              title="RSS feeds typically only include recent episodes. The full archive may be available on the podcast's website or streaming platforms."
+              title="Podcast feeds may include only recent episodes. The full archive may be available on the podcast's website or streaming platforms."
             >
               <Info className="w-3 h-3" />
-              <span className="hidden sm:inline">RSS Limit Applied</span>
+              <span className="hidden sm:inline">Feed Archive Limit</span>
             </div>
           </div>
 

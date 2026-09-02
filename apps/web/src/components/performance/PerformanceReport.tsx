@@ -26,6 +26,10 @@ import {
 import { apiGet } from "../../api/auth";
 import AppTopNav from "../layout/AppTopNav";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 interface StudyTimeSummary {
   total_minutes: number;
@@ -104,12 +108,16 @@ const PerformanceReport = () => {
     [],
   );
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
   const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   useEffect(() => {
-    // Don't setLoading(true) here - it's either initial true or set by onClick
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     Promise.all([
       apiGet(`/api/performance?days=${days}&granularity=${granularity}`),
       apiGet("/api/sentence-study/profile"),
@@ -118,16 +126,32 @@ const PerformanceReport = () => {
       ),
     ])
       .then(([performanceData, profileData, studyTimeData]) => {
+        if (cancelled) return;
         setData(performanceData as PerformanceData);
         setProfile(profileData as SentenceProfile);
         setStudyTimeDetail(studyTimeData as StudyTimeDetailData);
-        setLoading(false);
       })
-      .catch((err: unknown) => {
-        console.error("Fetch error:", err);
-        setLoading(false);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setLoadError(
+          resolveWebActionFailure(
+            error,
+            {
+              title: "Learning insights unavailable",
+              message:
+                "We couldn't load your learning insights. Check your connection and try again.",
+            },
+            { operation: "performance.insights.load" },
+          ).message,
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-  }, [days, granularity, userTimezone]);
+    return () => {
+      cancelled = true;
+    };
+  }, [days, granularity, reloadVersion, userTimezone]);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,8 +164,12 @@ const PerformanceReport = () => {
         const payload = studyTimeData as StudyTimeDetailData;
         setContributionDaily(payload.daily || []);
       })
-      .catch((err: unknown) => {
-        console.error("Fetch contribution data error:", err);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        reportWebActionFailure(error, {
+          operation: "performance.contribution.load",
+          severity: "warning",
+        });
       });
 
     return () => {
@@ -216,16 +244,44 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
+          {loadError && data ? (
+            <div
+              role="alert"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
+            >
+              <span>{loadError} Your previous insights are still shown.</span>
+              <button
+                type="button"
+                className="font-semibold underline underline-offset-2"
+                onClick={() => setReloadVersion((version) => version + 1)}
+              >
+                Try again
+              </button>
+            </div>
+          ) : null}
           {loading ? (
             <PerformanceReportSkeleton />
           ) : !data ? (
             <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
-              <div className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/5 p-6 shadow-card backdrop-blur-xl">
+              <div
+                role="alert"
+                className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/5 p-6 shadow-card backdrop-blur-xl"
+              >
                 <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
-                <div className="mb-2 text-lg font-bold">DATA_FETCH_ERROR</div>
-                <div className="text-xs opacity-70">
-                  Please check your network connection.
+                <div className="mb-2 text-lg font-bold">
+                  Learning insights unavailable
                 </div>
+                <div className="text-sm opacity-80">
+                  {loadError ||
+                    "We couldn't load your learning insights. Check your connection and try again."}
+                </div>
+                <button
+                  type="button"
+                  className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg"
+                  onClick={() => setReloadVersion((version) => version + 1)}
+                >
+                  Try Again
+                </button>
               </div>
             </div>
           ) : (

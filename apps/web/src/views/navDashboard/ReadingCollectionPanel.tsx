@@ -10,7 +10,6 @@ import {
   selectSentenceStudyResumeSourceId,
 } from "@lumoralingo/shared";
 
-import { ApiError } from "../../api/auth";
 import { getEpubUnitsWithStatus } from "../../api/navDashboard";
 import { readingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
@@ -20,6 +19,7 @@ import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
 import type { EpubDetail, SourceCard, UnitItem } from "./types";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 const WEB_READING_PAGE_SIZE = 36;
 const WEB_READING_SOURCE_ID = "builtin:reading:local";
@@ -46,32 +46,23 @@ const isAbortError = (error: unknown): boolean =>
   "name" in error &&
   error.name === "AbortError";
 
-const getRequestErrorMessage = (error: unknown, fallback: string): string => {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim();
-  }
-  return fallback;
-};
+const getRequestErrorMessage = (
+  error: unknown,
+  fallback: string,
+  operation: string,
+): string =>
+  resolveWebActionFailure(
+    error,
+    { title: "Reading source unavailable", message: fallback },
+    { operation },
+  ).message;
 
-const getEpubDetailErrorMessage = (error: unknown) => {
-  if (error instanceof ApiError) {
-    const details = error.details;
-    if (details && typeof details === "object") {
-      const detailRecord = details as Record<string, unknown>;
-      if (
-        typeof detailRecord.message === "string" &&
-        detailRecord.message.trim()
-      ) {
-        return detailRecord.message.trim();
-      }
-      if (typeof detailRecord.error === "string" && detailRecord.error.trim()) {
-        return detailRecord.error.trim();
-      }
-    }
-    return error.message;
-  }
-  return getRequestErrorMessage(error, "This source couldn't be opened.");
-};
+const getEpubDetailErrorMessage = (error: unknown) =>
+  getRequestErrorMessage(
+    error,
+    "We couldn't load this book's details. Try again.",
+    "home.reading_source.details.load",
+  );
 
 const selectReadingSource = (
   sources: LocalSourceLibrarySource[] | undefined,
@@ -239,7 +230,11 @@ export function ReadingCollectionPanel({
         return;
       }
       setError(
-        getRequestErrorMessage(requestError, "Failed to load reading sources."),
+        getRequestErrorMessage(
+          requestError,
+          "We couldn't load your reading sources. Try again.",
+          "home.reading_sources.load",
+        ),
       );
     } finally {
       if (requestVersion === initialRequestVersionRef.current) {
@@ -292,7 +287,8 @@ export function ReadingCollectionPanel({
       setLoadMoreError(
         getRequestErrorMessage(
           requestError,
-          "Couldn't load more reading sources.",
+          "We couldn't load more reading sources. Try again.",
+          "home.reading_sources.load_more",
         ),
       );
     } finally {
@@ -402,7 +398,8 @@ export function ReadingCollectionPanel({
         setTargetLookup({
           error: getRequestErrorMessage(
             requestError,
-            "Failed to load this reading source.",
+            "We couldn't load this reading source. Try again.",
+            "home.reading_source.load",
           ),
           item: null,
           loading: false,

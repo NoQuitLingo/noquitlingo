@@ -149,6 +149,34 @@ describe("InteractiveTTSClient", () => {
     ]);
   });
 
+  it("keeps provider messages and unknown payload fields behind the transport boundary", async () => {
+    const onError = vi.fn();
+    const { socket } = await createConnectedClient({ onError });
+
+    socket.receive(
+      JSON.stringify({
+        type: "error",
+        code: "provider_timeout",
+        message: "https://private.test?token=secret C:/private/audio.wav",
+        scope: "utterance",
+        utterance_id: "C:/private/audio.wav",
+        retryable: true,
+        provider_payload: { token: "secret" },
+      }),
+    );
+
+    expect(onError).toHaveBeenCalledWith({
+      type: "error",
+      code: "provider_timeout",
+      message: "The speech service reported an error.",
+      scope: "utterance",
+      retryable: true,
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("audio.wav");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
+  });
+
   it("stops local playback and suppresses late audio before interruption completes", async () => {
     const onPlaybackReset = vi.fn();
     const onAudioChunk = vi.fn();

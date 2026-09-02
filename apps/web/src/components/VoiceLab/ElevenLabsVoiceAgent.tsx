@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Select } from "../ui";
 import { Mic, MicOff, Bot, User } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -64,7 +68,9 @@ const ElevenLabsVoiceAgent = () => {
       audioContextRef.current = new AudioContextCtor({ sampleRate: 24000 });
     }
     if (audioContextRef.current.state === "suspended") {
-      void audioContextRef.current.resume();
+      void audioContextRef.current.resume().catch((error) => {
+        reportVoiceLabFailure(error, "voice_lab.alternate_agent.audio_resume");
+      });
     }
 
     const ctx = audioContextRef.current;
@@ -119,7 +125,6 @@ const ElevenLabsVoiceAgent = () => {
   const interruptAudio = () => {
     // Stop all scheduled sources
     if (audioQueueRef.current.length > 0) {
-      console.log("Interrupting audio playback...");
       audioQueueRef.current.forEach((source) => {
         try {
           source.stop();
@@ -162,7 +167,6 @@ const ElevenLabsVoiceAgent = () => {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("ElevenLabs Agent Connected");
         setConnectionState("connected");
         // ElevenLabs STT expects PCM 16000
         startPCMAudio(stream, ws);
@@ -170,41 +174,64 @@ const ElevenLabsVoiceAgent = () => {
       };
 
       ws.onmessage = (event) => {
-        if (typeof event.data === "string") {
-          const msg = JSON.parse(event.data) as AgentMessage;
-          if (msg.type === "transcript") {
-            if (msg.is_final) {
-              // Final result: add to messages and clear pending
-              addMessage("user", msg.text || "");
-              setPendingTranscript("");
-            } else {
-              // Interim result: update pending transcript for live display
-              setPendingTranscript(msg.text || "");
-              // BARGE-IN: User is speaking -> Stop AI audio
-              interruptAudio();
+        try {
+          if (typeof event.data === "string") {
+            const msg = JSON.parse(event.data) as AgentMessage;
+            if (msg.type === "transcript") {
+              if (msg.is_final) {
+                addMessage("user", msg.text || "");
+                setPendingTranscript("");
+              } else {
+                setPendingTranscript(msg.text || "");
+                interruptAudio();
+              }
+            } else if (msg.type === "llm_response") {
+              addMessage("ai", msg.text || "");
+            } else if (msg.type === "error") {
+              setError(
+                getVoiceLabFailureMessage(
+                  msg,
+                  "voice_lab.alternate_agent.stream",
+                  "The voice conversation was interrupted. Stop and start it again.",
+                ),
+              );
             }
-          } else if (msg.type === "llm_response") {
-            addMessage("ai", msg.text || "");
-          } else if (msg.type === "error") {
-            setError(msg.message || "Unknown ElevenLabs agent error");
+          } else if (event.data instanceof ArrayBuffer) {
+            playAudioChunk(event.data);
           }
-        } else if (event.data instanceof ArrayBuffer) {
-          playAudioChunk(event.data);
+        } catch (error) {
+          reportVoiceLabFailure(
+            error,
+            "voice_lab.alternate_agent.message_process",
+          );
+          setError(
+            "The voice conversation was interrupted. Stop and start it again.",
+          );
         }
       };
 
-      ws.onerror = (e) => {
-        console.error(e);
-        setError("WebSocket Error");
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureMessage(
+            errorEvent,
+            "voice_lab.alternate_agent.connection",
+            "The voice conversation couldn't connect. Check your connection and try again.",
+          ),
+        );
         setConnectionState("error");
       };
 
       ws.onclose = () => {
         stopAgent();
       };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setError(message);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.alternate_agent.start",
+          "The voice conversation couldn't start. Check microphone permissions and try again.",
+        ),
+      );
       setConnectionState("error");
     }
   };
@@ -305,13 +332,14 @@ const ElevenLabsVoiceAgent = () => {
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[600px] overflow-hidden">
       {/* Configuration Column */}
       <div className="lg:col-span-1 space-y-6 overflow-y-auto pr-2">
-        <Card title="Agent Settings">
+        <Card title="Conversation Settings">
           <div className="space-y-4">
             <div>
               <label className="text-xs font-mono text-text-muted">
-                Voice ID
+                Voice identifier
               </label>
               <input
+                aria-label="Voice identifier"
                 type="text"
                 className="w-full text-xs p-2 bg-surface-canvas border border-border rounded font-mono"
                 value={config.voice_id}
@@ -326,9 +354,10 @@ const ElevenLabsVoiceAgent = () => {
             </div>
             <div>
               <label className="text-xs font-mono text-text-muted">
-                LLM Provider
+                Assistant service
               </label>
               <Select
+                aria-label="Assistant service"
                 value={config.llm_provider}
                 onChange={(e) =>
                   setConfig({ ...config, llm_provider: e.target.value })
@@ -343,9 +372,10 @@ const ElevenLabsVoiceAgent = () => {
             </div>
             <div>
               <label className="text-xs font-mono text-text-muted">
-                Prompt
+                Conversation instructions
               </label>
               <textarea
+                aria-label="Conversation instructions"
                 className="w-full text-xs p-2 bg-surface-canvas border border-border rounded"
                 value={config.system_prompt}
                 onChange={(e) =>
@@ -370,13 +400,15 @@ const ElevenLabsVoiceAgent = () => {
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" /> Start Voice Agent{" "}
+                  <Mic size={16} className="mr-2" /> Start conversation{" "}
                 </>
               )}
             </Button>
 
             {error && (
-              <div className="text-status-error-fg text-xs mt-2">{error}</div>
+              <div role="alert" className="text-status-error-fg text-xs mt-2">
+                {error}
+              </div>
             )}
           </div>
         </Card>
@@ -389,7 +421,7 @@ const ElevenLabsVoiceAgent = () => {
           <div className="p-4 border-b border-border bg-surface-raised/30">
             <h3 className="text-xl font-serif font-bold text-text-primary flex items-center gap-2">
               <Bot size={20} className="text-status-info-fg" />
-              ElevenLabs Voice Agent
+              ElevenLabs Live Conversation
             </h3>
           </div>
 
@@ -423,7 +455,7 @@ const ElevenLabsVoiceAgent = () => {
                       ) : (
                         <Bot size={12} />
                       )}
-                      <span>{msg.role.toUpperCase()}</span>
+                      <span>{msg.role === "user" ? "YOU" : "COACH"}</span>
                     </div>
                     <p className="text-sm leading-relaxed whitespace-pre-wrap">
                       {msg.text}
@@ -438,7 +470,7 @@ const ElevenLabsVoiceAgent = () => {
                   <div className="max-w-[80%] rounded-lg p-3 bg-surface-raised/50 border border-border border-dashed text-text-primary/70 animate-pulse">
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
                       <User size={12} />
-                      <span>SPEAKING...</span>
+                      <span>YOU · SPEAKING…</span>
                     </div>
                     <p className="text-sm leading-relaxed italic">
                       {pendingTranscript}

@@ -45,6 +45,10 @@ import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
   COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS,
@@ -204,6 +208,7 @@ export interface ComicReaderShellProps {
   getPageImageUrl?: ComicPageImageUrlResolver;
   onBack: () => void;
   onBackToLibrary: () => void;
+  onRetryLoad?: () => void;
   onChangeReaderMode: (mode: ComicReaderMode) => void;
   onChangeFitMode: (mode: FitMode) => void;
   onGoToPage: (pageIndex: number) => void;
@@ -296,11 +301,18 @@ const mapContentOcrResultToComicOverlay = (
   };
 };
 
-const getOcrRequestErrorMessage = (error: unknown) => {
-  if (error instanceof ApiError && error.message.trim()) return error.message;
-  if (error instanceof Error && error.message.trim()) return error.message;
-  return "Content OCR request failed.";
-};
+const getOcrRequestErrorMessage = (error: unknown) =>
+  resolveWebActionFailure(
+    error,
+    {
+      title: "OCR unavailable",
+      message:
+        error instanceof ApiError && error.status === 503
+          ? "OCR isn't available on this server."
+          : "We couldn't scan this page. Try again.",
+    },
+    { operation: "comic.ocr.page.scan" },
+  ).message;
 
 function ComicOcrOverlay({
   result,
@@ -649,6 +661,7 @@ export default function ComicReaderView() {
   const [fitMode, setFitMode] = useState<FitMode>("page");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadVersion, setLoadVersion] = useState(0);
   const [imageError, setImageError] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
 
@@ -854,7 +867,10 @@ export default function ComicReaderView() {
         ) {
           return;
         }
-        console.warn("[ComicReader] OCR status check failed", error);
+        reportWebActionFailure(error, {
+          operation: "comic.ocr.status.load",
+          severity: "warning",
+        });
         setCurrentOcrResult(null);
         setOcrStatus("idle");
         setOcrStatusMessage(null);
@@ -895,7 +911,10 @@ export default function ComicReaderView() {
       await postComicActivity(sourceId, seconds);
     } catch (err) {
       pendingActivityMsRef.current += seconds * 1000;
-      console.error("[ComicReader] Activity save failed", err);
+      reportWebActionFailure(err, {
+        operation: "comic.activity.save",
+        severity: "warning",
+      });
     }
   }, [sourceId]);
 
@@ -950,7 +969,10 @@ export default function ComicReaderView() {
         });
       } catch (err) {
         dirtyProgressRef.current = true;
-        console.error("[ComicReader] Progress save failed", err);
+        reportWebActionFailure(err, {
+          operation: "comic.progress.save",
+          severity: "warning",
+        });
       } finally {
         progressSaveInFlightRef.current = false;
       }
@@ -1312,9 +1334,15 @@ export default function ComicReaderView() {
         });
       } catch (err: unknown) {
         if (!cancelled) {
-          setError(
-            err instanceof Error ? err.message : "Comic could not be opened",
+          const feedback = resolveWebActionFailure(
+            err,
+            {
+              title: "Comic unavailable",
+              message: "We couldn't open this comic. Try again.",
+            },
+            { operation: "comic.reader.load" },
           );
+          setError(feedback.message);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -1342,7 +1370,14 @@ export default function ComicReaderView() {
       void flushProgress(currentPageRef.current, true);
       void flushActivity();
     };
-  }, [flushActivity, flushProgress, itemId, readerModeStorageKey, sourceId]);
+  }, [
+    flushActivity,
+    flushProgress,
+    itemId,
+    loadVersion,
+    readerModeStorageKey,
+    sourceId,
+  ]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -1524,7 +1559,10 @@ export default function ComicReaderView() {
       await ttsSessionRef.current!.play(text);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      console.error("[ComicReaderView] Failed to play OCR TTS audio:", error);
+      reportWebActionFailure(error, {
+        operation: "comic.ocr.pronunciation.play",
+        severity: "warning",
+      });
     }
   }, []);
 
@@ -1550,10 +1588,15 @@ export default function ComicReaderView() {
           mastered: true,
         });
       } catch (error) {
-        console.error(
-          "[ComicReaderView] Failed to mark OCR word known:",
+        const feedback = resolveWebActionFailure(
           error,
+          {
+            title: "Status not saved",
+            message: "We couldn't save this word as known. Try again.",
+          },
+          { operation: "comic.ocr.word.mark_known" },
         );
+        setOcrStatusMessage(feedback.message);
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -1584,6 +1627,7 @@ export default function ComicReaderView() {
           navigateBackOr(navigate, "/nav?collection=visual-reading")
         }
         onBackToLibrary={() => navigate("/comic")}
+        onRetryLoad={() => setLoadVersion((version) => version + 1)}
         onChangeReaderMode={changeReaderMode}
         onChangeFitMode={changeFitMode}
         onGoToPage={goToPage}
@@ -1653,6 +1697,7 @@ export function ComicReaderShell({
   getPageImageUrl,
   onBack,
   onBackToLibrary,
+  onRetryLoad,
   onChangeReaderMode,
   onChangeFitMode,
   onGoToPage,
@@ -1945,10 +1990,28 @@ export function ComicReaderShell({
           ) : error ? (
             <div className="flex h-full items-center justify-center px-5">
               <div className="max-w-md text-center">
-                <p className="text-lg font-bold text-text-primary">
-                  Comic could not be opened
-                </p>
+                <h1 className="text-lg font-bold text-text-primary">
+                  Comic unavailable
+                </h1>
                 <p className="mt-2 text-sm text-text-muted">{error}</p>
+                <div className="mt-5 flex justify-center gap-3">
+                  {onRetryLoad ? (
+                    <button
+                      type="button"
+                      onClick={onRetryLoad}
+                      className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+                    >
+                      Try again
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={onBackToLibrary}
+                    className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+                  >
+                    Back to comics
+                  </button>
+                </div>
               </div>
             </div>
           ) : pageCount === 0 || !currentPageData ? (

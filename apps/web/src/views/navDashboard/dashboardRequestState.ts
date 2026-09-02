@@ -1,3 +1,5 @@
+import { getActionFailureFeedback } from "@lumoralingo/shared";
+
 export const isCurrentDashboardRequest = (
   requestVersion: number,
   currentVersion: number,
@@ -18,7 +20,12 @@ export const applyDashboardRequestError = ({
     return;
   }
 
-  setError(error instanceof Error ? error.message : "Failed to load dashboard");
+  setError(
+    getActionFailureFeedback(error, {
+      title: "Home unavailable",
+      message: "We couldn't load your home screen. Try again.",
+    }).message,
+  );
 };
 
 export const finishDashboardRequestLoading = ({

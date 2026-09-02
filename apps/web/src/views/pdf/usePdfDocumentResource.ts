@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PdfLoadPolicy } from "../../api/pdf";
 import type { PdfDocumentProxyLike } from "./PdfJsPage";
 import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type UsePdfDocumentResourceOptions = {
   sourceId: string | null;
@@ -23,11 +24,11 @@ export const usePdfDocumentResource = ({
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
 
   const reportPdfRenderError = useCallback((renderError: unknown) => {
-    setPdfLoadError(
-      renderError instanceof Error
-        ? renderError.message
-        : "PDF page render failed.",
-    );
+    reportWebActionFailure(renderError, {
+      operation: "pdf.page.render",
+      severity: "warning",
+    });
+    setPdfLoadError("PDF rendering unavailable.");
   }, []);
 
   useEffect(() => {
@@ -59,15 +60,11 @@ export const usePdfDocumentResource = ({
       .catch((loadError) => {
         if (!cancelled && !abortController.signal.aborted) {
           setPdfDocument(null);
-          setPdfLoadError(
-            loadError instanceof Error
-              ? loadError.message
-              : "PDF.js document load failed.",
-          );
-          console.error(
-            "[PdfReaderView] Failed to load PDF.js document:",
-            loadError,
-          );
+          setPdfLoadError("PDF rendering unavailable.");
+          reportWebActionFailure(loadError, {
+            operation: "pdf.document.render_load",
+            severity: "warning",
+          });
         }
       });
 
@@ -79,10 +76,10 @@ export const usePdfDocumentResource = ({
       void Promise.resolve()
         .then(() => destroyPdfDocument(documentToDestroy))
         .catch((destroyError) => {
-          console.warn(
-            "[PdfReaderView] Failed to destroy PDF.js document:",
-            destroyError,
-          );
+          reportWebActionFailure(destroyError, {
+            operation: "pdf.document.destroy",
+            severity: "warning",
+          });
         });
     };
   }, [documentAssetPath, documentRevision, loadPolicy, sourceId]);

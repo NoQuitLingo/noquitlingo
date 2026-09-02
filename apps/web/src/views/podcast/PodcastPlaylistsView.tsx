@@ -23,6 +23,7 @@ import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface EpisodeBatchItem {
   episode: {
@@ -56,6 +57,7 @@ export default function PodcastPlaylistsView() {
   const { playEpisode } = usePodcast();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [playlistCoverUrls, setPlaylistCoverUrls] = useState<
     Record<string, string[]>
   >({});
@@ -76,9 +78,16 @@ export default function PodcastPlaylistsView() {
   const loadPlaylists = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       setPlaylists(await getPlaylists());
     } catch (error: unknown) {
-      addToast("Failed to load playlists: " + getErrorMessage(error), "error");
+      setLoadError(
+        getErrorMessage(
+          error,
+          "We couldn't load your playlists. Try again.",
+          "podcast.playlists.load",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -106,8 +115,14 @@ export default function PodcastPlaylistsView() {
         if (!cancelled) {
           setPlaylistCoverUrls(buildPodcastPlaylistCoverMap(playlists, data));
         }
-      } catch {
-        if (!cancelled) setPlaylistCoverUrls({});
+      } catch (error) {
+        if (!cancelled) {
+          reportWebActionFailure(error, {
+            operation: "podcast.playlists.covers.load",
+            severity: "warning",
+          });
+          setPlaylistCoverUrls({});
+        }
       }
     }
 
@@ -128,7 +143,14 @@ export default function PodcastPlaylistsView() {
       setNewPlaylistName("");
       navigate(`/podcast/playlist/${playlist.id}`);
     } catch (error: unknown) {
-      addToast("Failed to create playlist: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          "We couldn't create this playlist. Try another name.",
+          "podcast.playlist.create",
+        ),
+        "error",
+      );
     }
   }
 
@@ -143,7 +165,14 @@ export default function PodcastPlaylistsView() {
       );
       addToast("Playlist deleted", "info");
     } catch (error: unknown) {
-      addToast("Failed to delete playlist: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          "We couldn't delete this playlist. It is still available.",
+          "podcast.playlist.delete",
+        ),
+        "error",
+      );
     } finally {
       setDeletingPlaylistId(null);
     }
@@ -159,7 +188,14 @@ export default function PodcastPlaylistsView() {
       );
       addToast("Playlist renamed", "success");
     } catch (error: unknown) {
-      addToast("Rename failed: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          "We couldn't rename this playlist. Try another name.",
+          "podcast.playlist.rename",
+        ),
+        "error",
+      );
       throw error;
     }
   }
@@ -198,7 +234,14 @@ export default function PodcastPlaylistsView() {
         },
       );
     } catch (error: unknown) {
-      addToast("Failed to play playlist: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          "We couldn't start this playlist. Try again.",
+          "podcast.playlist.play",
+        ),
+        "error",
+      );
     } finally {
       setPlayingPlaylistId(null);
     }
@@ -244,6 +287,23 @@ export default function PodcastPlaylistsView() {
           {showLoading ? (
             <span className="text-text-muted">Loading...</span>
           ) : null}
+        </div>
+      ) : loadError && playlists.length === 0 ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-6 text-center"
+        >
+          <h2 className="font-semibold text-text-primary">
+            Playlists unavailable
+          </h2>
+          <p className="mt-2 text-sm text-text-secondary">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadPlaylists()}
+            className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+          >
+            Try again
+          </button>
         </div>
       ) : playlists.length === 0 ? (
         <div className="text-center py-16 space-y-4">

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Cloud, HardDrive, Server } from "lucide-react";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 export default function DesktopFirstRun() {
   const {
@@ -8,7 +9,6 @@ export default function DesktopFirstRun() {
     chooseLocalOnly,
     chooseSelfHosted,
     cloudChoiceAvailable,
-    officialCloudApiOrigin,
   } = useDesktopRuntime();
   const [selfHostedOrigin, setSelfHostedOrigin] = useState("");
   const [error, setError] = useState("");
@@ -22,8 +22,19 @@ export default function DesktopFirstRun() {
     try {
       const ok = await chooseCloud();
       if (!ok) {
-        setError("Cloud is not configured in this desktop build.");
+        setError("LumoraLingo Cloud isn't available in this desktop build.");
       }
+    } catch (error) {
+      setError(
+        resolveWebActionFailure(
+          error,
+          {
+            title: "Cloud setup unavailable",
+            message: "We couldn't start Cloud setup. Try again.",
+          },
+          { operation: "desktop.first_run.cloud" },
+        ).message,
+      );
     } finally {
       setSubmitting(null);
     }
@@ -34,6 +45,17 @@ export default function DesktopFirstRun() {
     setSubmitting("local-only");
     try {
       await chooseLocalOnly();
+    } catch (error) {
+      setError(
+        resolveWebActionFailure(
+          error,
+          {
+            title: "Device-only setup unavailable",
+            message: "We couldn't finish device-only setup. Try again.",
+          },
+          { operation: "desktop.first_run.local_only" },
+        ).message,
+      );
     } finally {
       setSubmitting(null);
     }
@@ -45,8 +67,22 @@ export default function DesktopFirstRun() {
     try {
       const ok = await chooseSelfHosted(selfHostedOrigin);
       if (!ok) {
-        setError("Enter a valid http or https server origin.");
+        setError(
+          "Enter a complete server address that starts with http:// or https://.",
+        );
       }
+    } catch (error) {
+      setError(
+        resolveWebActionFailure(
+          error,
+          {
+            title: "Server not connected",
+            message:
+              "We couldn't connect this server. Check the address and try again.",
+          },
+          { operation: "desktop.first_run.self_hosted" },
+        ).message,
+      );
     } finally {
       setSubmitting(null);
     }
@@ -64,14 +100,17 @@ export default function DesktopFirstRun() {
           </h1>
           <p className="max-w-3xl text-base leading-7 text-text-secondary">
             You can use the hosted service, connect your own server, or start
-            with a local profile on this computer. Provider-backed AI, OCR,
-            transcription, and voice features run only after you configure a
-            provider.
+            with a profile on this computer. AI, image reading, transcription,
+            and voice features become available after you set up their services
+            in Settings.
           </p>
         </div>
 
         {error ? (
-          <div className="rounded-md border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error-fg">
+          <div
+            role="alert"
+            className="rounded-md border border-status-error-border bg-status-error-bg px-4 py-3 text-sm text-status-error-fg"
+          >
             {error}
           </div>
         ) : null}
@@ -80,6 +119,7 @@ export default function DesktopFirstRun() {
           <button
             type="button"
             onClick={handleCloud}
+            aria-busy={submitting === "cloud" || undefined}
             disabled={!cloudChoiceAvailable || submitting !== null}
             className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-action-primary-bg bg-surface-card p-5 text-left shadow-sm transition hover:border-action-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -99,13 +139,14 @@ export default function DesktopFirstRun() {
               downloaded media stay local unless a separate upload is confirmed.
             </span>
             <span className="mt-auto text-xs text-text-muted">
-              {officialCloudApiOrigin || "Cloud origin is not configured"}
+              Sign in to sync across devices
             </span>
           </button>
 
           <button
             type="button"
             onClick={handleLocalOnly}
+            aria-busy={submitting === "local-only" || undefined}
             disabled={submitting !== null}
             className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-border-subtle bg-surface-card p-5 text-left shadow-sm transition hover:border-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -116,9 +157,8 @@ export default function DesktopFirstRun() {
               Keep everything on this computer
             </span>
             <span className="text-sm leading-6 text-text-secondary">
-              Start with a local profile. Supported local features write to the
-              local backend database immediately, and cloud sync stays off until
-              you explicitly choose it.
+              Start with a profile stored on this computer. Supported features
+              save here, and Cloud sync stays off until you choose it.
             </span>
             <span className="mt-auto text-xs text-text-muted">
               No cloud account required
@@ -134,12 +174,12 @@ export default function DesktopFirstRun() {
                 Connect to my server
               </span>
               <p className="mt-2 text-sm leading-6 text-text-secondary">
-                Use a self-hosted backend while keeping a local outbox and cache
-                for offline resilience.
+                Use your self-hosted LumoraLingo server while keeping supported
+                content available offline.
               </p>
             </div>
             <label className="mt-auto block text-sm font-medium text-text-secondary">
-              Server origin
+              Server address
               <input
                 value={selfHostedOrigin}
                 onChange={(event) => setSelfHostedOrigin(event.target.value)}
@@ -150,6 +190,7 @@ export default function DesktopFirstRun() {
             <button
               type="button"
               onClick={handleSelfHosted}
+              aria-busy={submitting === "self-hosted" || undefined}
               disabled={submitting !== null || !selfHostedOrigin.trim()}
               className="rounded-md bg-action-primary-bg px-4 py-2 text-sm font-medium text-action-primary-fg transition hover:bg-action-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-60"
             >

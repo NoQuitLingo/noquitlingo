@@ -27,6 +27,7 @@ import {
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
 import { recordDesktopLocalLookupEvent } from "../utils/localLearningEvents";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const {
@@ -96,7 +97,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         sourceTitle: payload.sourceTitle,
         chapterTitle: payload.chapterTitle,
       }).catch((error) => {
-        console.error("Failed to record local dictionary lookup:", error);
+        reportWebActionFailure(error, {
+          operation: "dictionary.local_lookup.record",
+          severity: "warning",
+        });
       });
       callerLookupObserver?.(payload);
     };

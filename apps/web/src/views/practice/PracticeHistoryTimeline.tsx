@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { continuePracticeSession, getPracticeDays } from "../../api/practice";
 import type { PracticeDay, PracticeSession, PracticeStep } from "./types";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PracticeHistoryTimelineProps {
   onRestoreSession: (sessionId: number) => void;
@@ -25,7 +26,8 @@ const getFeedbackPreview = (session: PracticeSession) => {
     .reverse()
     .find((step) => step.step_type === "assistant_message");
   if (latestAssistant) {
-    const message = latestAssistant.ai_response?.assistant_message || latestAssistant.prompt;
+    const message =
+      latestAssistant.ai_response?.assistant_message || latestAssistant.prompt;
     if (typeof message === "string" && message.trim()) return message.trim();
   }
   const feedback = findStep(session.steps, "ai_feedback");
@@ -43,7 +45,9 @@ const getFeedbackLabels = (session: PracticeSession) => {
 };
 
 const getRestoreLabel = (session: PracticeSession) =>
-  session.status === "completed" ? "Continue conversation" : "Resume conversation";
+  session.status === "completed"
+    ? "Continue conversation"
+    : "Resume conversation";
 
 const hasWrittenSentence = (session: PracticeSession) =>
   session.steps.some(
@@ -72,6 +76,8 @@ export default function PracticeHistoryTimeline({
   const [days, setDays] = useState<PracticeDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [continueError, setContinueError] = useState<string | null>(null);
+  const [loadRetryKey, setLoadRetryKey] = useState(0);
   const [continuingSessionId, setContinuingSessionId] = useState<number | null>(
     null,
   );
@@ -85,8 +91,15 @@ export default function PracticeHistoryTimeline({
         if (!cancelled) setDays(response.items || []);
       })
       .catch((err) => {
-        console.error("Failed to load practice history", err);
-        if (!cancelled) setError("Could not load practice history.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Practice history unavailable",
+            message: "We couldn't load your practice history. Try again.",
+          },
+          { operation: "practice.history.load" },
+        );
+        if (!cancelled) setError(feedback.message);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -94,10 +107,11 @@ export default function PracticeHistoryTimeline({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadRetryKey]);
 
   const handleContinue = async (sessionId: number) => {
     setContinuingSessionId(sessionId);
+    setContinueError(null);
     try {
       if (onContinueSession) {
         await onContinueSession(sessionId);
@@ -105,8 +119,15 @@ export default function PracticeHistoryTimeline({
         await continuePracticeSession(sessionId);
       }
     } catch (err) {
-      console.error("Failed to continue practice session", err);
-      setError("Could not continue that session yet.");
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Conversation not continued",
+          message: "We couldn't continue that conversation. Try again.",
+        },
+        { operation: "practice.session.continue" },
+      );
+      setContinueError(feedback.message);
     } finally {
       setContinuingSessionId(null);
     }
@@ -124,17 +145,17 @@ export default function PracticeHistoryTimeline({
       <div className="rounded-[1.75rem] border border-border bg-surface-card/90 p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                Practice history
-              </p>
-              <h2 className="mt-2 text-lg font-semibold text-text-primary">
-                Conversations
-              </h2>
-            </div>
-            <p className="max-w-md text-sm leading-6 text-text-secondary">
-              Reopen a previous Practice conversation and keep talking in the
-              same session.
+            <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
+              Practice history
             </p>
+            <h2 className="mt-2 text-lg font-semibold text-text-primary">
+              Conversations
+            </h2>
+          </div>
+          <p className="max-w-md text-sm leading-6 text-text-secondary">
+            Reopen a previous Practice conversation and keep talking in the same
+            session.
+          </p>
         </div>
       </div>
 
@@ -144,9 +165,27 @@ export default function PracticeHistoryTimeline({
         </div>
       ) : null}
       {error ? (
-        <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-          {error}
+        <div
+          role="alert"
+          className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
+        >
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={() => setLoadRetryKey((value) => value + 1)}
+            className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
+          >
+            Try again
+          </button>
         </div>
+      ) : null}
+      {continueError ? (
+        <p
+          role="alert"
+          className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-4 text-sm text-status-error-fg"
+        >
+          {continueError}
+        </p>
       ) : null}
       {!loading && !error && visibleDays.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
@@ -162,7 +201,8 @@ export default function PracticeHistoryTimeline({
           <div className="flex flex-col gap-1 border-b border-border pb-4 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                {day.local_date} · {day.session_count} conversations · {day.total_minutes} min
+                {day.local_date} · {day.session_count} conversations ·{" "}
+                {day.total_minutes} min
               </p>
               <h2 className="mt-2 text-lg font-semibold text-text-primary">
                 {day.daily_summary || "Practice day"}
@@ -191,10 +231,13 @@ export default function PracticeHistoryTimeline({
                     className="block w-full cursor-pointer rounded-[1.25rem] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-action-primary-bg/40"
                   >
                     <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                      {formatSessionTime(session.started_at)} · {session.difficulty || "core"}
+                      {formatSessionTime(session.started_at)} ·{" "}
+                      {session.difficulty || "core"}
                     </p>
                     <h3 className="mt-3 text-sm font-semibold text-text-primary">
-                      {session.ai_recommended_goal || session.title || "Practice conversation"}
+                      {session.ai_recommended_goal ||
+                        session.title ||
+                        "Practice conversation"}
                     </h3>
                     {displaySentence ? (
                       <p className="mt-3 line-clamp-3 rounded-2xl bg-surface-raised px-4 py-3 text-base leading-7 text-text-primary">

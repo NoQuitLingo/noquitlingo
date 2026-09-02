@@ -14,6 +14,7 @@ import {
 } from "react";
 import { getAccessToken } from "../api/auth";
 import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface UseAUITransportConfig {
   url: string;
@@ -174,9 +175,12 @@ export function useAUITransport({
         }
       };
 
-      ws.onerror = (event) => {
+      ws.onerror = () => {
         if (connectionRef.current !== thisConnection) return;
-        console.error("[AUI] WebSocket Error:", event);
+        reportWebActionFailure(
+          { code: "aui_websocket_error", message: "failed to connect" },
+          { operation: "aui.transport.socket" },
+        );
       };
 
       ws.onclose = (event) => {
@@ -193,8 +197,15 @@ export function useAUITransport({
         const maxRetries = 5;
         if (retryCountRef.current < maxRetries) {
           const delay = 2 ** retryCountRef.current * 1000;
-          console.log(
-            `[AUI] WebSocket disconnected (Code: ${event.code}). Reconnecting in ${delay}ms... (Attempt ${retryCountRef.current + 1}/${maxRetries})`,
+          reportWebActionFailure(
+            {
+              code: `aui_websocket_disconnected_${event.code}`,
+              message: "failed to connect",
+            },
+            {
+              operation: "aui.transport.reconnect",
+              severity: "warning",
+            },
           );
 
           retryTimeoutRef.current = setTimeout(() => {
@@ -202,15 +213,22 @@ export function useAUITransport({
             connectWebSocket();
           }, delay);
         } else {
-          console.error("[AUI] WebSocket max reconnections reached.");
-          callbacksRef.current.onError?.(
-            "Connection lost. Max retries reached.",
+          reportWebActionFailure(
+            {
+              code: "aui_websocket_retry_exhausted",
+              message: "failed to connect",
+            },
+            { operation: "aui.transport.reconnect" },
           );
+          callbacksRef.current.onError?.("Connection unavailable");
           callbacksRef.current.onComplete?.();
         }
       };
     } catch (error) {
-      console.error("WebSocket creation failed", error);
+      reportWebActionFailure(error, {
+        operation: "aui.transport.create_socket",
+      });
+      callbacksRef.current.onError?.("Connection unavailable");
     }
   }, [connectWebSocket, getWebSocketUrl]);
 
@@ -269,7 +287,6 @@ export function useAUITransport({
           !connectionRef.current &&
           !isIntentionalDisconnectRef.current
         ) {
-          console.log("[AUI] Tab became visible. Attempting reconnection...");
           retryCountRef.current = 0;
           connect();
         }

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import type {
   UnclearMark,
 } from "./useStudyBasket";
 import type { QuickJumpBadge } from "./useQuickJump";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
@@ -1252,6 +1253,15 @@ export function HotkeyHelpModal({
   setShowHotkeyHelp,
   keymapMode,
 }: HotkeyHelpModalProps) {
+  const handleClose = useCallback(
+    () => setShowHotkeyHelp(false),
+    [setShowHotkeyHelp],
+  );
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: showHotkeyHelp,
+    onClose: handleClose,
+  });
+
   if (!showHotkeyHelp) {
     return null;
   }
@@ -1259,18 +1269,28 @@ export function HotkeyHelpModal({
   return (
     <div
       className="fixed inset-0 z-50 bg-text-primary/20 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onClick={() => setShowHotkeyHelp(false)}
+      onClick={handleClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="player-keyboard-help-title"
+        tabIndex={-1}
         className="w-full max-w-md rounded-xl border border-border bg-surface-card shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-          <div className="text-sm font-semibold text-text-primary">
-            Keyboard Help
-          </div>
+          <h2
+            id="player-keyboard-help-title"
+            className="text-sm font-semibold text-text-primary"
+          >
+            Keyboard help
+          </h2>
           <button
-            onClick={() => setShowHotkeyHelp(false)}
+            type="button"
+            aria-label="Close keyboard help"
+            onClick={handleClose}
             className="text-xs px-2 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary"
           >
             Esc
@@ -1314,7 +1334,7 @@ export function HotkeyHelpModal({
             <div className="text-text-muted">Mark unclear</div>
             <div className="font-mono">M</div>
             <div className="text-text-muted">Close panel</div>
-            <div className="font-mono">Esc</div>
+            <div className="font-mono">Escape</div>
             <div className="text-text-muted">Subtitle offset</div>
             <div className="font-mono">[ / ] / \\</div>
             <div className="text-text-muted">Help</div>

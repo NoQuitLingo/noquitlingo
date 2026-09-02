@@ -8,6 +8,10 @@ import {
   type ConversationLoopLogType,
   type ConversationLoopStatus,
 } from "./ConversationLoopSurface";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 interface STTResponse {
   text?: string;
@@ -124,12 +128,15 @@ const ConversationLoop = () => {
       setStatus("recording");
       setTranscript("");
       setResponse("");
-      addLog("Started recording...", "info");
+      addLog("Recording started.", "info");
     } catch (error) {
       if (!isCurrentPipeline(controller, generation)) return;
-      console.error("Mic Error:", error);
       addLog(
-        `Microphone Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.conversation.microphone_start",
+          "Microphone access is unavailable. Check browser permissions and try recording again.",
+        ),
         "error",
       );
       setStatus("error");
@@ -157,7 +164,7 @@ const ConversationLoop = () => {
 
     try {
       setStatus("transcribing");
-      addLog(`Transcribing audio via ${sttProvider}...`, "process");
+      addLog("Transcribing recording…", "process");
 
       const formData = new FormData();
       formData.append("file", audioBlob);
@@ -176,7 +183,7 @@ const ConversationLoop = () => {
       const text = sttData.text || "";
 
       setTranscript(text);
-      addLog(`Transcript: "${text}"`, "success");
+      addLog("Transcription ready.", "success");
 
       if (!text || text.trim().length === 0) {
         addLog("No speech detected.", "warning");
@@ -189,7 +196,7 @@ const ConversationLoop = () => {
       }
 
       setStatus("thinking");
-      addLog("Sending to LLM...", "process");
+      addLog("Preparing a response…", "process");
 
       const llmFormData = new FormData();
       llmFormData.append("text", text);
@@ -208,13 +215,10 @@ const ConversationLoop = () => {
       const reply = llmData.text || "";
 
       setResponse(reply);
-      addLog(`AI Response: "${reply}"`, "success");
+      addLog("Assistant response ready.", "success");
 
       setStatus("synthesizing");
-      addLog(
-        "Synthesizing audio via the configured product provider...",
-        "process",
-      );
+      addLog("Generating response audio…", "process");
 
       const audioBlobRes = await requestAuthenticatedTtsAudio(
         reply,
@@ -227,7 +231,7 @@ const ConversationLoop = () => {
       audioUrlRef.current = url;
 
       setStatus("playing");
-      addLog("Playing response...", "info");
+      addLog("Playing the response…", "info");
       const player = audioPlayerRef.current;
       if (player) {
         player.src = url;
@@ -236,17 +240,24 @@ const ConversationLoop = () => {
           releaseAudio();
           setStatus("idle");
           setIsProcessing(false);
-          addLog("Loop complete.", "success");
+          addLog("Conversation complete.", "success");
           if (pipelineControllerRef.current === controller) {
             pipelineControllerRef.current = null;
           }
         };
         player.onerror = () => {
           if (!isCurrentPipeline(controller, generation)) return;
+          reportVoiceLabFailure(
+            { code: "audio_playback_error" },
+            "voice_lab.conversation.audio_playback",
+          );
           releaseAudio();
           setStatus("error");
           setIsProcessing(false);
-          addLog("Audio playback failed.", "error");
+          addLog(
+            "Response audio couldn't play. Check browser audio permissions and record again.",
+            "error",
+          );
           if (pipelineControllerRef.current === controller) {
             pipelineControllerRef.current = null;
           }
@@ -260,9 +271,12 @@ const ConversationLoop = () => {
     } catch (error) {
       if (!isCurrentPipeline(controller, generation)) return;
       releaseAudio();
-      console.error("Loop Error:", error);
       addLog(
-        `Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.conversation.run",
+          "The conversation couldn't continue. Your transcript is still available; try recording again.",
+        ),
         "error",
       );
       setStatus("error");

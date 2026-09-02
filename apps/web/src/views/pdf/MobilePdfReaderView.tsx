@@ -54,6 +54,7 @@ import { classifyPdfReaderError } from "./pdfReaderErrors";
 import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
 import { pdfActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const PAGE_RENDER_BUFFER = 1;
 const FALLBACK_PAGE_HEIGHT = 900;
@@ -303,7 +304,8 @@ export default function MobilePdfReaderView() {
               return { items: [] };
             reportPdfReaderError(annotationError, {
               operation: "annotations",
-              fallbackMessage: "Failed to load highlights.",
+              fallbackMessage:
+                "We couldn't load your highlights. You can still read this PDF.",
               fatal: false,
             });
             return { items: [] };
@@ -331,7 +333,7 @@ export default function MobilePdfReaderView() {
         if (cancelled) return;
         const details = reportPdfReaderError(nextError, {
           operation: "bundle",
-          fallbackMessage: "Failed to load PDF.",
+          fallbackMessage: "We couldn't open this PDF. Try again.",
           fatal: true,
         });
         setError(details.message);
@@ -393,7 +395,7 @@ export default function MobilePdfReaderView() {
           return;
         reportPdfReaderError(loadError, {
           operation: "page",
-          fallbackMessage: "PDF text layer load failed.",
+          fallbackMessage: "Selectable text isn't available on this page.",
           fatal: false,
         });
       })
@@ -447,7 +449,7 @@ export default function MobilePdfReaderView() {
         if (cancelled || abortController.signal.aborted) return;
         const details = reportPdfReaderError(loadError, {
           operation: "document",
-          fallbackMessage: "PDF.js document load failed.",
+          fallbackMessage: "We couldn't display this PDF. Try again.",
           fatal: true,
         });
         setPdfDocument(null);
@@ -461,10 +463,10 @@ export default function MobilePdfReaderView() {
       void Promise.resolve()
         .then(() => destroyPdfDocument(documentToDestroy))
         .catch((destroyError) => {
-          console.warn(
-            "[MobilePdfReaderView] Failed to destroy PDF.js document:",
-            destroyError,
-          );
+          reportWebActionFailure(destroyError, {
+            operation: "pdf.document.destroy",
+            severity: "warning",
+          });
         });
     };
   }, [
@@ -583,7 +585,8 @@ export default function MobilePdfReaderView() {
         (progressError) => {
           reportPdfReaderError(progressError, {
             operation: "progress",
-            fallbackMessage: "Progress save failed.",
+            fallbackMessage:
+              "Your reading position couldn't be saved. Try again.",
             fatal: false,
           });
         },
@@ -626,7 +629,7 @@ export default function MobilePdfReaderView() {
         return;
       const details = reportPdfReaderError(annotationError, {
         operation: "annotations",
-        fallbackMessage: "Refresh highlights failed.",
+        fallbackMessage: "We couldn't refresh your highlights. Try again.",
         fatal: false,
       });
       setSelectionError(details.message);
@@ -663,7 +666,8 @@ export default function MobilePdfReaderView() {
       } catch (authError) {
         const details = reportPdfReaderError(authError, {
           operation: "bundle",
-          fallbackMessage: "Could not apply refreshed authentication.",
+          fallbackMessage:
+            "We couldn't refresh access to this PDF. Sign in again and retry.",
           fatal: true,
         });
         setError(details.message);
@@ -893,7 +897,7 @@ export default function MobilePdfReaderView() {
           return;
         const details = reportPdfReaderError(createError, {
           operation: "annotations",
-          fallbackMessage: "Highlight failed.",
+          fallbackMessage: "We couldn't save this highlight. Try again.",
           fatal: false,
         });
         setSelectionError(details.message);
@@ -952,7 +956,7 @@ export default function MobilePdfReaderView() {
           return;
         const details = reportPdfReaderError(deleteError, {
           operation: "annotations",
-          fallbackMessage: "Remove highlight failed.",
+          fallbackMessage: "We couldn't remove this highlight. Try again.",
           fatal: false,
         });
         setAnnotations((items) =>
@@ -1253,7 +1257,8 @@ export default function MobilePdfReaderView() {
                       onRenderError={(renderError) => {
                         reportPdfReaderError(renderError, {
                           operation: "page",
-                          fallbackMessage: "PDF page render failed.",
+                          fallbackMessage:
+                            "We couldn't display this page. Try reloading it.",
                           fatal: false,
                         });
                       }}

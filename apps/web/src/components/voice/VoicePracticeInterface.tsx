@@ -18,6 +18,7 @@ import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 
@@ -122,6 +123,7 @@ const VoicePracticeInterface = () => {
   const [step, setStep] = useState<StepType>("original");
   const [isLoading, setIsLoading] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
   // Scaffolding tracking
   const [scaffoldUsed, setScaffoldUsed] = useState(false);
@@ -167,17 +169,19 @@ const VoicePracticeInterface = () => {
   const [rssSentenceIdx, setRssSentenceIdx] = useState(0);
   const [rssTotalSentences, setRssTotalSentences] = useState(0);
   const [rssHasNext, setRssHasNext] = useState(false);
-  // Debug: raw article content
-  const [rawContent, setRawContent] = useState("");
-
   // Session Tracker
   const trackerRef = useRef<VoiceSessionTracker | null>(null);
 
-  const { isSpeaking, playbackSpeed, speak, toggleSpeed } = useVoiceTtsPlayback(
-    {
-      onAudioPlay: () => trackerRef.current?.onAudioPlay(),
-    },
-  );
+  const {
+    isSpeaking,
+    playbackSpeed,
+    playbackError,
+    clearPlaybackError,
+    speak,
+    toggleSpeed,
+  } = useVoiceTtsPlayback({
+    onAudioPlay: () => trackerRef.current?.onAudioPlay(),
+  });
 
   // Initialize the session tracker on mount. Legacy built-in word lists are disabled.
   useEffect(() => {
@@ -242,6 +246,7 @@ const VoicePracticeInterface = () => {
   const handleStart = async () => {
     setHasStarted(true);
     setIsLoading(true);
+    setActionFeedback(null);
 
     try {
       // Start tracking session
@@ -261,12 +266,21 @@ const VoicePracticeInterface = () => {
       }
 
       // Fetch real content from dictionary
-      const content = await apiGet(getContentUrl()).catch(() => ({
-        text: "The ubiquity of smartphones has changed how we communicate.",
-        source_word: "ubiquity",
-        definition: "",
-        translation: "",
-      }));
+      const content = await apiGet(getContentUrl()).catch((error) => {
+        reportWebActionFailure(error, {
+          operation: "voice.practice.content_load",
+          severity: "warning",
+        });
+        setActionFeedback(
+          "New practice content isn't available, so an offline example was opened instead.",
+        );
+        return {
+          text: "The ubiquity of smartphones has changed how we communicate.",
+          source_word: "ubiquity",
+          definition: "",
+          translation: "",
+        };
+      });
 
       setCurrentText(content.text);
       setSourceWord(content.source_word || "");
@@ -283,9 +297,6 @@ const VoicePracticeInterface = () => {
         setRssTotalSentences(content.total_sentences || 0);
         setRssHasNext(content.has_next || false);
       }
-
-      // Store raw content for debugging
-      setRawContent(content.raw_content || "");
 
       // Also fetch all examples for this word (only in Dictionary mode or when clicked)
       if (content.source_word && !isRssMode) {
@@ -307,9 +318,14 @@ const VoicePracticeInterface = () => {
           content.text,
         );
       }
-    } catch (e) {
-      console.error(e);
-      // Fallback: speak the initial text anyway
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.start",
+      });
+      setActionFeedback(
+        "Voice practice couldn't start. Check your connection and try again.",
+      );
+      // Keep the starter example available instead of clearing the session.
       speak(currentText);
     }
     setIsLoading(false);
@@ -317,6 +333,7 @@ const VoicePracticeInterface = () => {
 
   const handleInteraction = async (intention: string) => {
     setIsLoading(true);
+    setActionFeedback(null);
     try {
       // Log word inspection when user clicks HUH? (Source-Aware Drill-down)
       if (intention === "huh") {
@@ -371,8 +388,13 @@ const VoicePracticeInterface = () => {
         sourceWord,
       });
       handleResponse(data);
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.interaction",
+      });
+      setActionFeedback(
+        "Your response wasn't updated. Your current practice step is still here; try the action again.",
+      );
     }
     setIsLoading(false);
   };
@@ -536,6 +558,7 @@ const VoicePracticeInterface = () => {
     excludeWord: string | null = null,
     customIndices: CustomIndices | null = null,
   ) => {
+    setActionFeedback(null);
     try {
       const data = (await apiGet(
         getContentUrl(excludeWord, customIndices),
@@ -556,9 +579,6 @@ const VoicePracticeInterface = () => {
         setRssHasNext(data.has_next || false);
       }
 
-      // Store raw content for debugging
-      setRawContent(data.raw_content || "");
-
       // Reset scaffold visibility
       setShowDefinition(false);
       setShowTranslation(false);
@@ -576,10 +596,13 @@ const VoicePracticeInterface = () => {
       if (data.source_word && data.definition) {
         fetchContextScenario(data.source_word, data.definition, data.text);
       }
-    } catch (e) {
-      console.error("Failed to fetch next content:", e);
-      // Fallback
-      setCurrentText("She has been studying all day.");
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.next_content",
+      });
+      setActionFeedback(
+        "The next practice item couldn't be loaded. Your current item is still here; use Next to try again.",
+      );
     }
   };
 
@@ -599,8 +622,11 @@ const VoicePracticeInterface = () => {
         target_sentence: sentence,
       });
       setContextScenario(data.scenario);
-    } catch (e) {
-      console.error("Context fetch failed:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.context_load",
+        severity: "warning",
+      });
     }
     setIsContextLoading(false);
   };
@@ -614,8 +640,11 @@ const VoicePracticeInterface = () => {
       setWordExamples(data);
       setCurrentSenseIndex(0);
       setCurrentExampleIndex(0);
-    } catch (e) {
-      console.error("Failed to fetch word examples:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.examples_load",
+        severity: "warning",
+      });
       setWordExamples(null);
     }
   };
@@ -648,11 +677,17 @@ const VoicePracticeInterface = () => {
       if (sourceId) params.append("source_id", sourceId);
 
       // Non-blocking: fire and forget (don't await)
-      apiGet(`/api/inspect?${params.toString()}`).catch((e: unknown) => {
-        console.warn("Failed to log word inspection:", e);
+      apiGet(`/api/inspect?${params.toString()}`).catch((error: unknown) => {
+        reportWebActionFailure(error, {
+          operation: "voice.practice.lookup_record",
+          severity: "warning",
+        });
       });
-    } catch (e) {
-      console.warn("Word inspection logging error:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.lookup_record",
+        severity: "warning",
+      });
     }
   };
 
@@ -859,8 +894,13 @@ const VoicePracticeInterface = () => {
             // Also store examples for navigation
             setWordExamples(data);
           }
-        } catch (e) {
-          console.error("Failed to fetch definition:", e);
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "voice.practice.definition_load",
+          });
+          setActionFeedback(
+            "The definition couldn't be loaded. Close Definition and open it again to retry.",
+          );
         }
       }
     }
@@ -952,6 +992,35 @@ const VoicePracticeInterface = () => {
 
   return (
     <div className="flex flex-col min-h-full bg-transparent text-text-primary p-4 sm:p-6 lg:p-8 max-w-md md:max-w-lg lg:max-w-xl mx-auto lg:justify-center">
+      {actionFeedback || playbackError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
+        >
+          <p>{playbackError || actionFeedback}</p>
+          <div className="mt-3 flex gap-3">
+            {playbackError ? (
+              <button
+                type="button"
+                className="font-semibold underline underline-offset-2"
+                onClick={handleReplay}
+              >
+                Try audio again
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-2"
+              onClick={() => {
+                setActionFeedback(null);
+                clearPlaybackError();
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       {/* Source Context Badge - Show Article for RSS, Word for Dictionary */}
       {isRssMode && articleTitle ? (
         <div className="mb-3 flex flex-col items-center gap-1">
@@ -1303,23 +1372,6 @@ const VoicePracticeInterface = () => {
           )}
         </div>
       </div>
-      {/* === DEBUG PANEL: Raw Article Content === */}
-      {(isRssMode || isEpubMode) && (
-        <div className="mt-6 p-4 rounded-xl bg-surface-card/50 border border-status-warning-fg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-mono text-status-warning-fg">
-              🐛 DEBUG: Raw Article Content
-            </span>
-            <span className="text-xs text-text-muted font-mono">
-              {rawContent ? `${rawContent.length} chars` : "NO DATA"}
-            </span>
-          </div>
-          <div className="max-h-48 overflow-y-auto text-xs text-text-muted font-mono whitespace-pre-wrap leading-relaxed">
-            {rawContent ||
-              "⚠️ rawContent is empty or undefined. Check backend response."}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

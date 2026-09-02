@@ -121,8 +121,8 @@ export default function LoginPage() {
     if ("reason" in validation) {
       throw new SignInConfigurationError(
         validation.reason === "empty"
-          ? "Enter the URL for your self-hosted server."
-          : "Enter an origin such as https://learn.example.com — without /api.",
+          ? "Enter the address for your self-hosted server."
+          : "Enter a server address such as https://learn.example.com, without /api.",
       );
     }
 
@@ -142,8 +142,8 @@ export default function LoginPage() {
       if ("reason" in validation) {
         setConnectionError(
           validation.reason === "empty"
-            ? "Enter the URL for your self-hosted server."
-            : "Enter an origin such as https://learn.example.com — without /api.",
+            ? "Enter the address for your self-hosted server."
+            : "Enter a server address such as https://learn.example.com, without /api.",
         );
         return;
       }

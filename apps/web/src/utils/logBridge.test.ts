@@ -1,16 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const {
-  fetchMock,
-  resolveApiUrlMock,
-  sendBeaconMock,
-  writeRendererLogMock,
-} = vi.hoisted(() => ({
-  fetchMock: vi.fn(async () => ({ ok: true })),
-  resolveApiUrlMock: vi.fn(() => "http://203.0.113.10/api/logs"),
-  sendBeaconMock: vi.fn(() => true),
-  writeRendererLogMock: vi.fn(async () => true),
-}));
+const { fetchMock, resolveApiUrlMock, sendBeaconMock, writeRendererLogMock } =
+  vi.hoisted(() => ({
+    fetchMock: vi.fn(async () => ({ ok: true })),
+    resolveApiUrlMock: vi.fn(() => "http://203.0.113.10/api/logs"),
+    sendBeaconMock: vi.fn(() => true),
+    writeRendererLogMock: vi.fn(async () => true),
+  }));
 
 vi.mock("./backendEndpoint", () => ({
   resolveApiUrl: resolveApiUrlMock,
@@ -71,7 +67,12 @@ describe("logBridge", () => {
     fetchMock.mockClear();
     sendBeaconMock.mockClear();
 
-    console.error("remote log to production backend");
+    console.error("[client.action_failure:error]", {
+      event: "client.action_failure",
+      operation: "podcast.download",
+      severity: "error",
+      category: "connection",
+    });
     await Promise.resolve();
 
     expect(sendBeaconMock).not.toHaveBeenCalled();
@@ -88,13 +89,28 @@ describe("logBridge", () => {
     sendBeaconMock.mockClear();
     writeRendererLogMock.mockClear();
 
-    console.error("desktop renderer log");
-    await vi.waitFor(() => expect(writeRendererLogMock).toHaveBeenCalledTimes(1));
+    console.error("[client.action_failure:error]", {
+      event: "client.action_failure",
+      operation: "podcast.download",
+      severity: "error",
+      category: "connection",
+      status: 503,
+      code: "service_unavailable",
+    });
+    await vi.waitFor(() =>
+      expect(writeRendererLogMock).toHaveBeenCalledTimes(1),
+    );
 
     expect(writeRendererLogMock).toHaveBeenCalledWith(
       expect.objectContaining({
         level: "error",
-        message: "desktop renderer log",
+        message: "client.action_failure",
+        data: expect.objectContaining({
+          operation: "podcast.download",
+          failureCategory: "connection",
+          status: "503",
+          code: "service_unavailable",
+        }),
       }),
     );
     expect(sendBeaconMock).not.toHaveBeenCalled();
@@ -108,10 +124,34 @@ describe("logBridge", () => {
     fetchMock.mockClear();
     sendBeaconMock.mockClear();
 
-    console.error("loopback log");
+    console.error("[client.action_failure:error]", {
+      event: "client.action_failure",
+      operation: "podcast.download",
+      severity: "error",
+      category: "connection",
+    });
     await Promise.resolve();
 
     expect(sendBeaconMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not persist arbitrary console text or exception details", async () => {
+    window.lumoraDesktop = {
+      writeRendererLog: writeRendererLogMock,
+    };
+    initLogBridge();
+    await Promise.resolve();
+    writeRendererLogMock.mockClear();
+
+    console.error(
+      "Provider failed at https://private.example.test?token=secret",
+      Object.assign(new Error("native provider detail"), {
+        stack: "C:/private/path/file.ts:12",
+      }),
+    );
+    await Promise.resolve();
+
+    expect(writeRendererLogMock).not.toHaveBeenCalled();
   });
 });

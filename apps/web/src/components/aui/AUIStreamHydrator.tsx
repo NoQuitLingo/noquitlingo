@@ -3,6 +3,10 @@ import { applyPatch, type Operation } from "fast-json-patch";
 import { useAUITransport } from "../../hooks/useAUITransport";
 import { AUIProvider } from "./AUIContext";
 import { authFetch } from "../../api/auth";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+
+const AUI_CONNECTION_ERROR_MESSAGE =
+  "We couldn't continue this live update. Try again.";
 
 type JsonObject = Record<string, unknown>;
 
@@ -228,8 +232,12 @@ const AUIStreamHydrator = ({
           // Apply JSON Patch
           setComponentSpec((prev) => {
             if (!prev) {
-              console.warn(
-                "[AUIStreamHydrator] Received state delta but no component spec exists",
+              reportWebActionFailure(
+                { code: "state_delta_without_component" },
+                {
+                  operation: "aui.stream.state_delta",
+                  severity: "warning",
+                },
               );
               return null;
             }
@@ -255,21 +263,24 @@ const AUIStreamHydrator = ({
                 intention: newDoc.intention,
                 targetLevel: newDoc.target_level,
               };
-            } catch (err) {
-              console.error("[AUIStreamHydrator] JSON Patch failed:", err);
+            } catch (error) {
+              reportWebActionFailure(error, {
+                operation: "aui.stream.state_patch",
+              });
               return prev;
             }
           });
           break;
 
         case "aui_stream_end":
-          console.log("[AUIStreamHydrator] Stream ended");
           break;
 
         case "aui_error":
-          console.error("[AUIStreamHydrator] Stream error:", auiEvent.message);
-          setError(auiEvent.message);
-          if (onError) onError(auiEvent.message);
+          reportWebActionFailure(auiEvent, {
+            operation: "aui.stream.event",
+          });
+          setError(AUI_CONNECTION_ERROR_MESSAGE);
+          onError?.(AUI_CONNECTION_ERROR_MESSAGE);
           break;
 
         // TEXT_MESSAGE Lifecycle Events
@@ -323,9 +334,12 @@ const AUIStreamHydrator = ({
           setActivities((prev) => {
             const activity = prev[auiEvent.activity_id];
             if (!activity) {
-              console.warn(
-                "[AUIStreamHydrator] Activity delta for unknown activity:",
-                auiEvent.activity_id,
+              reportWebActionFailure(
+                { code: "activity_delta_without_snapshot" },
+                {
+                  operation: "aui.stream.activity_delta",
+                  severity: "warning",
+                },
               );
               return prev;
             }
@@ -343,8 +357,10 @@ const AUIStreamHydrator = ({
                 ...prev,
                 [auiEvent.activity_id]: newActivity,
               };
-            } catch (err) {
-              console.error("[AUIStreamHydrator] Activity patch failed:", err);
+            } catch (error) {
+              reportWebActionFailure(error, {
+                operation: "aui.stream.activity_patch",
+              });
               return prev;
             }
           });
@@ -361,7 +377,13 @@ const AUIStreamHydrator = ({
         // Run Lifecycle Events
         case "aui_run_started":
         case "aui_run_finished":
+          setRunState(auiEvent);
+          break;
+
         case "aui_run_error":
+          reportWebActionFailure(auiEvent, {
+            operation: "aui.run",
+          });
           setRunState(auiEvent);
           break;
 
@@ -376,9 +398,9 @@ const AUIStreamHydrator = ({
           break;
 
         default:
-          console.warn(
-            "[AUIStreamHydrator] Unknown event type:",
-            auiEvent.type,
+          reportWebActionFailure(
+            { code: "unknown_event_type" },
+            { operation: "aui.stream.event", severity: "warning" },
           );
       }
     },
@@ -390,9 +412,13 @@ const AUIStreamHydrator = ({
     url: streamUrl,
     params,
     onMessage: (data: unknown) => handleEvent(data as AUIEvent),
-    onError: () => {
-      setError("Connection error");
-      if (onError) onError("Connection error");
+    onError: (transportError) => {
+      reportWebActionFailure(
+        { code: "aui_transport_error", message: transportError },
+        { operation: "aui.transport.connect" },
+      );
+      setError(AUI_CONNECTION_ERROR_MESSAGE);
+      onError?.(AUI_CONNECTION_ERROR_MESSAGE);
     },
     onComplete: () => {
       if (onComplete) onComplete();
@@ -422,6 +448,12 @@ const AUIStreamHydrator = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrl]);
 
+  const retryConnection = useCallback(() => {
+    setError(null);
+    disconnect();
+    connect();
+  }, [connect, disconnect]);
+
   // Handle interrupt action with WebSocket support
   const handleInterruptAction = useCallback(
     async (action: { action: string; label?: string }) => {
@@ -447,8 +479,6 @@ const AUIStreamHydrator = ({
   // Generic action handler for child components
   const handleComponentAction = useCallback(
     (action: string, payload?: JsonObject) => {
-      console.log("[AUI] Component Action:", action, payload);
-
       if (isConnected && send) {
         // WebSocket path - send directly
         send({
@@ -465,9 +495,20 @@ const AUIStreamHydrator = ({
 
   if (error) {
     return (
-      <div className="bg-status-error-fg/20 border border-status-error-fg/50 rounded-lg p-4 text-status-error-fg">
-        <strong>Stream Error:</strong> {error}
-      </div>
+      <section
+        role="alert"
+        className="rounded-lg border border-status-error-fg/50 bg-status-error-fg/10 p-4 text-status-error-fg"
+      >
+        <h2 className="font-semibold">Live update paused</h2>
+        <p className="mt-1 text-sm">{error}</p>
+        <button
+          type="button"
+          onClick={retryConnection}
+          className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold transition-colors hover:bg-status-error-fg/10"
+        >
+          Try again
+        </button>
+      </section>
     );
   }
 
@@ -641,7 +682,9 @@ const MessageList = ({ messages }: MessageListProps) => (
         </div>
         <div className="text-text-primary text-base sm:text-sm whitespace-pre-wrap leading-relaxed">
           {msg.content || (
-            <span className="text-text-muted/80 italic">waiting for content...</span>
+            <span className="text-text-muted/80 italic">
+              waiting for content...
+            </span>
           )}
         </div>
       </div>
@@ -706,9 +749,6 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
       </div>
       <div className="space-y-3">
         {Object.entries(groupedCalls).map(([id, events]) => {
-          const startEvent = events.find(
-            (event) => event.type === "aui_tool_call_start",
-          );
           const endEvent = events.find(
             (event) => event.type === "aui_tool_call_end",
           );
@@ -722,18 +762,17 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
               className="border-l-2 border-action-info-bg/50 pl-3 sm:pl-2"
             >
               <div className="text-text-primary text-base sm:text-sm">
-                🔧 {startEvent?.tool_name || "Tool"}
+                Helper action
               </div>
               {endEvent && (
                 <div className="text-sm sm:text-xs text-text-secondary mt-1">
-                  Status: {endEvent.status} ({endEvent.duration_ms?.toFixed(0)}
-                  ms)
+                  {endEvent.status === "success" ? "Completed" : "Stopped"} (
+                  {endEvent.duration_ms?.toFixed(0)}ms)
                 </div>
               )}
-              {resultEvent && Boolean(resultEvent.result) && (
-                <div className="text-sm sm:text-xs text-action-info-bg mt-1 truncate sm:whitespace-normal">
-                  Result: {JSON.stringify(resultEvent.result).substring(0, 50)}
-                  ...
+              {resultEvent && (
+                <div className="text-sm sm:text-xs text-action-info-bg mt-1">
+                  Result received
                 </div>
               )}
             </div>
@@ -771,10 +810,10 @@ const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
       {runState.type === "aui_run_error" && (
         <>
           <span className="text-status-error-fg text-base sm:text-sm">
-            ❌ Error
+            Couldn't finish
           </span>
           <span className="text-sm sm:text-xs text-status-error-fg/80">
-            {runState.error_message}
+            This task couldn't be completed. Try it again.
           </span>
         </>
       )}
@@ -919,7 +958,9 @@ const InterruptBanner = ({
               )}
               {interrupt.payload.expected_improvement && (
                 <div>
-                  <span className="text-text-secondary">Expected Improvement: </span>
+                  <span className="text-text-secondary">
+                    Expected Improvement:{" "}
+                  </span>
                   <span className="text-status-success-fg">
                     {interrupt.payload.expected_improvement}
                   </span>
@@ -978,37 +1019,59 @@ const DynamicComponentRenderer = ({
     Record<string, unknown>
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+    setComponent(null);
+    setError(null);
     // Load component from registry
     import(`./registry.js`)
       .then((module) => {
+        if (cancelled) return;
         const ComponentClass = module.getComponent(component);
         if (ComponentClass) {
           setComponent(() => ComponentClass);
         } else {
-          console.error(`Component "${component}" not found in AUI registry`);
-          setError(`Component "${component}" not found`);
+          reportWebActionFailure(
+            { code: "aui_component_not_registered" },
+            { operation: "aui.component.load" },
+          );
+          setError("This content couldn't be displayed.");
         }
       })
       .catch((err) => {
-        console.error("Failed to load AUI registry:", err);
-        setError("Failed to load registry");
+        if (cancelled) return;
+        reportWebActionFailure(err, { operation: "aui.registry.load" });
+        setError("This content couldn't be displayed.");
       });
-  }, [component]);
+    return () => {
+      cancelled = true;
+    };
+  }, [component, retryKey]);
 
   if (error) {
     return (
-      <div className="text-status-error-fg font-mono text-sm p-4 border border-status-error-fg/50 rounded">
-        Error: {error}
-      </div>
+      <section
+        role="alert"
+        className="rounded border border-status-error-fg/50 p-4 text-sm text-status-error-fg"
+      >
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => setRetryKey((value) => value + 1)}
+          className="mt-3 rounded border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
+        >
+          Try again
+        </button>
+      </section>
     );
   }
 
   if (!Component) {
     return (
-      <div className="text-text-muted font-mono text-sm">
-        Loading component: {component}...
+      <div role="status" className="font-mono text-sm text-text-muted">
+        Loading content...
       </div>
     );
   }
