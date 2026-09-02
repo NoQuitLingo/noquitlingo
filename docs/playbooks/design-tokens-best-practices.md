@@ -68,6 +68,30 @@ Do not add new product-facing color namespaces that conflict with this target wi
 
 Target-specific differences are allowed only when they are real product decisions. Use `$extensions.lumoralingo.targets` inside canonical token files. Do not hide product decisions inside generator code.
 
+## Named Theme Contract
+
+`light` is the default theme and `dark` is the first alternate theme. Theme preference and platform color scheme are separate concepts so future themes such as sepia can still identify as a light color scheme.
+
+Keep the canonical light value in `$value`. A semantic token may declare alternate values through `$extensions.com.lumoralingo.themes`:
+
+```json
+{
+  "$value": "{color.neutral.100}",
+  "$type": "color",
+  "$extensions": {
+    "com.lumoralingo": {
+      "themes": {
+        "dark": "{color.neutral.950}"
+      }
+    }
+  }
+}
+```
+
+Theme overrides are product decisions and must remain in canonical token source. Semantic theme overrides must alias primitive tokens; component and engineering aliases inherit the resolved semantic value for each theme. Do not branch on theme names inside product components or maintain app-local dark palettes.
+
+Generated compatibility exports such as `colorTokens`, `surfaceStyles`, and `statusStyles` remain aliases of the default light theme while Mobile migration is incomplete. New theme-aware code consumes the corresponding `*ByTheme` map through the Mobile theme scope rather than capturing compatibility values in module-level `StyleSheet.create` calls.
+
 ## Generated Outputs
 
 The token build produces committed outputs for all consumers:
@@ -99,6 +123,8 @@ packages/ui-tokens/generated/nativewind/preset.mjs
 packages/ui-tokens/generated/nativewind/preset.d.ts
 packages/ui-tokens/generated/nativewind/fallbacks.js
 packages/ui-tokens/generated/nativewind/fallbacks.d.ts
+packages/ui-tokens/generated/nativewind/theme-vars.js
+packages/ui-tokens/generated/nativewind/theme-vars.d.ts
 packages/ui-tokens/generated/docs/tokens.table.json
 packages/ui-tokens/generated/docs/tokens.manifest.json
 ```
@@ -143,7 +169,9 @@ apps/mobile/src/styles/status.ts
 apps/mobile/src/styles/nativeWindFallbacks.ts
 ```
 
-Critical shell visuals should keep RN `StyleSheet` fallback styles when NativeWind behavior is unreliable. Use generated `colorTokens`, `rgbaToken`, `surfaceStyles`, `statusStyles`, and `nativeWindFallbacks` instead of hardcoded values.
+Critical shell visuals should keep RN `StyleSheet` fallback styles when NativeWind behavior is unreliable. Use generated theme maps exposed through `apps/mobile/src/theme/`, rather than hardcoded values or direct generated-output imports. The compatibility `colorTokens`, `surfaceStyles`, `statusStyles`, and `nativeWindFallbacks` exports are light-only migration seams and must not be used by newly theme-aware surfaces.
+
+Theme-dependent module styles must be built once per supported theme and selected through the Mobile theme scope. Do not allocate replacement color objects on every render, especially in virtualized lists.
 
 Do not use NativeWind alpha slash classes such as `bg-.../10` or `border-.../30` in high-risk surfaces. Use a module-level RN `StyleSheet` or generated `nativeWindFallbacks`; there is no migration bypass.
 
@@ -154,6 +182,8 @@ Do not import generated token packages directly in Mobile product UI. Use the ap
 ## Storybook Review Surfaces
 
 Web and Mobile Storybook stories are design review surfaces, not token sources. Stories must import real app components and generated token outputs. Do not copy production styles into stories or create local palettes. If a visual issue appears in Storybook, fix the real component or token source first.
+
+Theme stories use the same platform theme scopes as production code. Web may switch a scoped `data-theme`; Mobile must inject generated NativeWind variables and generated RN theme maps. Keep explicit Light and Dark story IDs for deterministic batch capture even when an interactive Web toolbar is available.
 
 Color token documentation should distinguish designer-facing decisions from generated artifacts. Main color pages should prioritize semantic colors and primitive palette references; engineering-generated aliases such as NativeWind fallback colors should live under engineering token output documentation.
 
@@ -174,8 +204,10 @@ Important checks include:
 - Reject `tokens/platform/**`.
 - Reject root `tokens/*.json`.
 - Reject unexpected token directories.
-- Reject semantic tokens that do not alias primitives.
-- Reject component color tokens that do not alias semantic tokens.
+- Reject semantic tokens and semantic theme overrides that do not alias primitives.
+- Reject component color tokens and component theme overrides that do not alias semantic tokens.
+- Reject unknown theme IDs and theme values that cannot resolve through canonical aliases.
+- Reject required text/action contrast failures in every generated theme.
 - Reject `rem` RN numeric outputs.
 - Reject CSS-string shadow tokens.
 - Reject stale generated outputs.

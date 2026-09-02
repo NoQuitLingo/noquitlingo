@@ -450,6 +450,9 @@ importers:
       "@lumoralingo/api":
         specifier: workspace:*
         version: link:../api
+      "@lumoralingo/shared":
+        specifier: workspace:*
+        version: link:../shared
       react:
         specifier: 19.2.3
         version: 19.2.3

@@ -89,6 +89,10 @@ test("ui-tokens package exposes generated entrypoints", async () => {
     "./generated/nativewind/fallbacks.js",
   );
   assert.equal(
+    packageJson.exports["./generated/nativewind/theme-vars"].import,
+    "./generated/nativewind/theme-vars.js",
+  );
+  assert.equal(
     packageJson.exports["./generated/nativewind/preset"].require,
     "./generated/nativewind/preset.cjs",
   );
@@ -165,6 +169,7 @@ test("ui-tokens turbo lint depends on validation and freshness", async () => {
 
 test("ui-tokens package includes Style Dictionary pipeline files", async () => {
   const requiredConfigFiles = [
+    "config/themes.mjs",
     "config/style-dictionary.config.mjs",
     "config/transforms/rgb-triplet.mjs",
     "config/transforms/rn-number.mjs",
@@ -413,6 +418,77 @@ test("token validation rejects component aliases to primitive color ramps", asyn
   await assert.rejects(
     () => validateTokenRoot(root),
     /component color tokens must alias semantic tokens/,
+  );
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("named themes resolve through semantic, component, and engineering aliases", async () => {
+  const root = await createFixtureTokenRoot({
+    semanticCanvasThemes: { dark: "{color.core.black}" },
+    semanticCardThemes: { dark: "{color.core.black}" },
+    semanticTextThemes: { dark: "{color.core.white}" },
+  });
+  await writeJson(join(root, "tokens", "engineering", "surface.json"), {
+    engineering: {
+      rn: {
+        surfaceStyles: {
+          card: {
+            background: token("{color.surface.card}", "color"),
+          },
+        },
+      },
+    },
+  });
+
+  const model = await loadTokenModel(root);
+
+  assert.deepEqual(model.themeIds, ["light", "dark"]);
+  assert.equal(model.defaultThemeId, "light");
+  assert.equal(
+    model.tokens.find((entry) => entry.path.join(".") === "color.surface.card")
+      ?.resolvedValues.dark,
+    "#000000",
+  );
+  assert.equal(
+    model.tokens.find(
+      (entry) => entry.path.join(".") === "component.surface.card",
+    )?.resolvedValues.dark,
+    "#000000",
+  );
+  assert.equal(
+    model.tokens.find(
+      (entry) =>
+        entry.path.join(".") === "engineering.rn.surfaceStyles.card.background",
+    )?.resolvedValues.dark,
+    "#000000",
+  );
+  await assert.doesNotReject(() => validateTokenRoot(root));
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("token validation rejects unknown theme IDs", async () => {
+  const root = await createFixtureTokenRoot({
+    semanticCanvasThemes: { night: "{color.core.black}" },
+  });
+
+  await assert.rejects(
+    () => validateTokenRoot(root),
+    /unknown theme ID "night"/,
+  );
+
+  await rm(root, { recursive: true, force: true });
+});
+
+test("semantic theme overrides must alias primitive tokens", async () => {
+  const root = await createFixtureTokenRoot({
+    semanticCanvasThemes: { dark: "#000000" },
+  });
+
+  await assert.rejects(
+    () => validateTokenRoot(root),
+    /semantic theme overrides must alias primitive tokens/,
   );
 
   await rm(root, { recursive: true, force: true });
@@ -725,7 +801,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     tokenUtilsSource,
-    /buildComponentStyleObject\(\s*model,\s*"engineering\.rn\.surfaceStyles",?\s*\)/,
+    /buildComponentStyleObject\(\s*model,\s*"engineering\.rn\.surfaceStyles",\s*themeId,?\s*\)/,
   );
   assert.ok(
     model.tokens.some(
@@ -741,6 +817,14 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(
     generatedFiles.get("css/variables.css"),
     /--color-surface-canvas: #f4f5f7;/,
+  );
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #111827;/,
+  );
+  assert.match(
+    generatedFiles.get("css/variables.css"),
+    /\[data-theme="dark"\] \{[\s\S]*color-scheme: dark;/,
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
@@ -794,6 +878,11 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     /export const tokenPaths/,
   );
   assert.match(generatedFiles.get("rn/index.js"), /colorTokens/);
+  assert.match(generatedFiles.get("rn/index.js"), /colorTokensByTheme/);
+  assert.match(
+    generatedFiles.get("rn/index.js"),
+    /dark:\s*\{[\s\S]*canvas: "#111827"/,
+  );
   assert.match(generatedFiles.get("rn/index.d.ts"), /blackRgb/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /whiteRgb/);
   assert.match(generatedFiles.get("rn/index.js"), /wordHighlightBg/);
@@ -839,8 +928,28 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     /nativeWindFallbackObjects/,
   );
   assert.match(
+    generatedFiles.get("nativewind/fallbacks.js"),
+    /nativeWindFallbackObjectsByTheme/,
+  );
+  assert.match(
+    generatedFiles.get("nativewind/theme-vars.js"),
+    /"--color-surface-canvas": "#111827"/,
+  );
+  assert.match(
     generatedFiles.get("nativewind/fallbacks.d.ts"),
     /NativeWindFallbackStyle/,
+  );
+  assert.match(
+    generatedFiles.get("nativewind/fallbacks.d.ts"),
+    /defaultThemeId/,
+  );
+  assert.doesNotMatch(
+    generatedFiles.get("nativewind/fallbacks.d.ts"),
+    /themeVariablesByTheme/,
+  );
+  assert.match(
+    generatedFiles.get("nativewind/index.d.ts"),
+    /themeVariablesByTheme/,
   );
   assert.doesNotMatch(
     generatedFiles.get("nativewind/fallbacks.d.ts"),
@@ -869,8 +978,11 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     "type",
     "canonicalValue",
     "resolvedValue",
+    "resolvedValues",
     "webValue",
     "rnValue",
+    "webValuesByTheme",
+    "rnValuesByTheme",
     "webCssVar",
     "webRgbVar",
     "source",
@@ -913,6 +1025,8 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
     "outputs",
     "legacyExcluded",
     "editableRoots",
+    "defaultThemeId",
+    "themes",
   ]) {
     assert.ok(Object.hasOwn(manifest, field), field);
   }
@@ -922,8 +1036,52 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
 });
 
-function token($value, $type = "color") {
-  return { $value, $type };
+test("generated declarations derive theme IDs from the registry model", async () => {
+  const model = await loadTokenModel();
+  const extendedThemeId = "dim";
+  const extendedModel = {
+    ...model,
+    themeIds: [...model.themeIds, extendedThemeId],
+    themes: [...model.themes, { id: extendedThemeId, colorScheme: "dark" }],
+    tokens: model.tokens.map((tokenEntry) => ({
+      ...tokenEntry,
+      resolvedValues: {
+        ...tokenEntry.resolvedValues,
+        [extendedThemeId]: tokenEntry.resolvedValues.dark,
+      },
+      rgbTriplets: {
+        ...tokenEntry.rgbTriplets,
+        [extendedThemeId]: tokenEntry.rgbTriplets.dark,
+      },
+    })),
+  };
+  const generatedFiles = buildGeneratedFiles(extendedModel);
+
+  assert.match(
+    generatedFiles.get("rn/index.d.ts"),
+    /readonly \["light", "dark", "dim"\]/,
+  );
+  for (const output of [
+    "rn/shadows.d.ts",
+    "rn/status.d.ts",
+    "rn/surfaces.d.ts",
+    "nativewind/index.d.ts",
+    "nativewind/theme-vars.d.ts",
+  ]) {
+    assert.match(
+      generatedFiles.get(output),
+      /"light" \| "dark" \| "dim"/,
+      output,
+    );
+  }
+});
+
+function token($value, $type = "color", themes = undefined) {
+  const result = { $value, $type };
+  if (themes) {
+    result.$extensions = { "com.lumoralingo": { themes } };
+  }
+  return result;
 }
 
 function contrastRatio(foreground, background) {
@@ -985,11 +1143,19 @@ async function createFixtureTokenRoot(options = {}) {
   await writeJson(join(root, "tokens", "semantic", "color.json"), {
     color: {
       surface: {
-        canvas: token("{color.core.white}", "color"),
-        card: token("{color.core.white}", "color"),
+        canvas: token(
+          "{color.core.white}",
+          "color",
+          options.semanticCanvasThemes,
+        ),
+        card: token("{color.core.white}", "color", options.semanticCardThemes),
       },
       text: {
-        primary: token("{color.core.black}", "color"),
+        primary: token(
+          "{color.core.black}",
+          "color",
+          options.semanticTextThemes,
+        ),
       },
       action: {
         primary: {

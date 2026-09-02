@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { defaultThemeId, themeIds, themes } from "../config/themes.mjs";
 import { hexToRgbTriplet as transformHexToRgbTriplet } from "../config/transforms/rgb-triplet.mjs";
 import { toRnShadow as transformToRnShadow } from "../config/transforms/rn-shadow.mjs";
 
@@ -15,8 +16,15 @@ const EDITABLE_TOKEN_ROOTS = [
   "engineering",
 ];
 const ALIAS_RE = /^\{([^}]+)\}$/;
+const REQUIRED_THEME_CONTRAST_PAIRS = [
+  ["color.text.primary", "color.surface.canvas", 4.5],
+  ["color.text.secondary", "color.surface.canvas", 4.5],
+  ["color.text.primary", "color.surface.card", 4.5],
+  ["color.action.primary.fg", "color.action.primary.bg", 4.5],
+];
 
 export const hexToRgbTriplet = transformHexToRgbTriplet;
+export { defaultThemeId, themeIds, themes };
 
 export async function validateTokenRoot(root = PACKAGE_ROOT) {
   assertMigrationAllowlistRetired(root);
@@ -49,31 +57,37 @@ export async function validateTokenRoot(root = PACKAGE_ROOT) {
         `semantic tokens must alias primitive tokens: ${token.path.join(".")}`,
       );
     }
-    if (!isComponentColorToken(token)) continue;
-    if (!aliasPath || !isSemanticAlias(aliasPath, model.byName)) {
-      throw new Error(
-        `component color tokens must alias semantic tokens: ${token.path.join(".")}`,
-      );
+    if (isComponentColorToken(token)) {
+      if (!aliasPath || !isSemanticAlias(aliasPath, model.byName)) {
+        throw new Error(
+          `component color tokens must alias semantic tokens: ${token.path.join(".")}`,
+        );
+      }
     }
+    validateThemeOverrides(token, model.byName);
   }
 
   for (const token of model.tokens) {
-    if (
-      token.type === "dimension" &&
-      typeof token.resolvedValue === "string" &&
-      token.resolvedValue.endsWith("rem")
-    ) {
-      throw new Error(
-        `RN numeric tokens do not support rem values: ${token.path.join(".")}`,
-      );
-    }
-    if (token.type === "shadow" && !isShadowObject(token.resolvedValue)) {
-      throw new Error(
-        `shadow tokens must use structured object values: ${token.path.join(".")}`,
-      );
+    for (const themeId of model.themeIds) {
+      const resolvedValue = token.resolvedValues[themeId];
+      if (
+        token.type === "dimension" &&
+        typeof resolvedValue === "string" &&
+        resolvedValue.endsWith("rem")
+      ) {
+        throw new Error(
+          `RN numeric tokens do not support rem values: ${token.path.join(".")} (${themeId})`,
+        );
+      }
+      if (token.type === "shadow" && !isShadowObject(resolvedValue)) {
+        throw new Error(
+          `shadow tokens must use structured object values: ${token.path.join(".")} (${themeId})`,
+        );
+      }
     }
   }
 
+  validateRequiredThemeContrast(model);
   return true;
 }
 
@@ -92,17 +106,38 @@ export async function loadTokenModel(root = PACKAGE_ROOT) {
     rawTokens.map((token) => [token.path.join("."), token]),
   );
   const tokens = rawTokens.map((token) => {
-    const resolvedValue = resolveTokenValue(token, byName);
+    const resolvedValues = Object.fromEntries(
+      themeIds.map((themeId) => [
+        themeId,
+        resolveTokenValue(token, byName, [], themeId),
+      ]),
+    );
+    const rgbTriplets = Object.fromEntries(
+      themeIds.map((themeId) => [
+        themeId,
+        token.type === "color"
+          ? hexToRgbTriplet(resolvedValues[themeId])
+          : null,
+      ]),
+    );
     return {
       ...token,
       name: token.path.join("-"),
-      resolvedValue,
-      rgbTriplet:
-        token.type === "color" ? hexToRgbTriplet(resolvedValue) : null,
+      resolvedValue: resolvedValues[defaultThemeId],
+      resolvedValues,
+      rgbTriplet: rgbTriplets[defaultThemeId],
+      rgbTriplets,
     };
   });
 
-  return { root, tokens, byName };
+  return {
+    root,
+    tokens,
+    byName,
+    defaultThemeId,
+    themeIds: [...themeIds],
+    themes: themes.map((theme) => ({ ...theme })),
+  };
 }
 
 export function buildGeneratedFiles(model) {
@@ -113,26 +148,28 @@ export function buildGeneratedFiles(model) {
   files.set("tailwind/preset.mjs", buildTailwindPresetMjs(model));
   files.set("tailwind/preset.d.ts", buildTailwindTypes());
   files.set("ts/tokens.js", buildTsTokens(model));
-  files.set("ts/tokens.d.ts", buildTsTypes());
+  files.set("ts/tokens.d.ts", buildTsTypes(model));
   files.set("ts/token-paths.js", buildTokenPaths(model));
   files.set("ts/token-paths.d.ts", buildTokenPathTypes());
   files.set("js/index.js", buildJsIndex(model));
-  files.set("js/index.d.ts", buildJsTypes());
+  files.set("js/index.d.ts", buildJsTypes(model));
   files.set("rn/index.js", buildRnIndex(model));
-  files.set("rn/index.d.ts", buildRnTypes());
+  files.set("rn/index.d.ts", buildRnTypes(model));
   files.set("rn/shadows.js", buildRnShadows(model));
-  files.set("rn/shadows.d.ts", buildRnShadowTypes());
+  files.set("rn/shadows.d.ts", buildRnShadowTypes(model));
   files.set("rn/status.js", buildRnStatus(model));
-  files.set("rn/status.d.ts", buildRnStatusTypes());
+  files.set("rn/status.d.ts", buildRnStatusTypes(model));
   files.set("rn/surfaces.js", buildRnSurfaces(model));
-  files.set("rn/surfaces.d.ts", buildRnSurfacesTypes());
+  files.set("rn/surfaces.d.ts", buildRnSurfacesTypes(model));
   files.set("nativewind/index.js", buildNativeWindIndex(model));
-  files.set("nativewind/index.d.ts", buildNativeWindTypes());
+  files.set("nativewind/index.d.ts", buildNativeWindTypes(model));
   files.set("nativewind/preset.cjs", buildNativeWindPreset(model));
   files.set("nativewind/preset.mjs", buildNativeWindPresetMjs(model));
   files.set("nativewind/preset.d.ts", buildTailwindTypes());
   files.set("nativewind/fallbacks.js", buildNativeWindFallbacks(model));
-  files.set("nativewind/fallbacks.d.ts", buildNativeWindFallbackTypes());
+  files.set("nativewind/fallbacks.d.ts", buildNativeWindFallbackTypes(model));
+  files.set("nativewind/theme-vars.js", buildNativeWindThemeVars(model));
+  files.set("nativewind/theme-vars.d.ts", buildNativeWindThemeVarTypes(model));
   files.set("docs/tokens.table.json", buildDocsTable(model));
   files.set("docs/tokens.manifest.json", buildDocsManifest(model, files));
   return files;
@@ -164,31 +201,44 @@ function buildCssVariables(model) {
   const lines = [
     "/* Generated by @lumoralingo/ui-tokens. Do not edit directly. */",
     '@import "./variables.rgb.css";',
-    ':root, [data-theme="light"] {',
   ];
 
-  for (const token of model.tokens) {
-    const value = formatCssValue(token.resolvedValue);
-    lines.push(`  --${token.name}: ${value};`);
+  for (const theme of model.themes) {
+    const selector =
+      theme.id === model.defaultThemeId
+        ? `:root, [data-theme="${theme.id}"]`
+        : `[data-theme="${theme.id}"]`;
+    lines.push(`${selector} {`, `  color-scheme: ${theme.colorScheme};`);
+    for (const token of model.tokens) {
+      const value = formatCssValue(token.resolvedValues[theme.id]);
+      lines.push(`  --${token.name}: ${value};`);
+    }
+    lines.push("}", "");
   }
 
-  lines.push("}", "");
   return lines.join("\n");
 }
 
 function buildCssRgbVariables(model) {
   const lines = [
     "/* Generated by @lumoralingo/ui-tokens. Do not edit directly. */",
-    ':root, [data-theme="light"] {',
   ];
 
-  for (const token of model.tokens) {
-    if (token.rgbTriplet) {
-      lines.push(`  --${token.name}-rgb: ${token.rgbTriplet};`);
+  for (const theme of model.themes) {
+    const selector =
+      theme.id === model.defaultThemeId
+        ? `:root, [data-theme="${theme.id}"]`
+        : `[data-theme="${theme.id}"]`;
+    lines.push(`${selector} {`);
+    for (const token of model.tokens) {
+      const rgbTriplet = token.rgbTriplets[theme.id];
+      if (rgbTriplet) {
+        lines.push(`  --${token.name}-rgb: ${rgbTriplet};`);
+      }
     }
+    lines.push("}", "");
   }
 
-  lines.push("}", "");
   return lines.join("\n");
 }
 
@@ -462,22 +512,31 @@ function buildJsIndex(model) {
     type: token.type,
     value: token.value,
     resolvedValue: token.resolvedValue,
+    resolvedValues: token.resolvedValues,
     description: token.description ?? "",
     extensions: token.extensions ?? {},
   }));
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const tokens = ${stringifyForJs(tokens)};\nexport default tokens;\n`;
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const themeIds = ${stringifyForJs(model.themeIds)};\nexport const defaultThemeId = ${JSON.stringify(model.defaultThemeId)};\nexport const themeDescriptors = ${stringifyForJs(model.themes)};\nexport const tokens = ${stringifyForJs(tokens)};\nexport default tokens;\n`;
 }
 
-function buildJsTypes() {
-  return `export interface GeneratedToken {\n  name: string;\n  path: string[];\n  type: string;\n  value: unknown;\n  resolvedValue: unknown;\n  description: string;\n  extensions: Record<string, unknown>;\n}\nexport declare const tokens: GeneratedToken[];\nexport default tokens;\n`;
+function buildThemeIdTuple(model) {
+  return `[${model.themeIds.map((themeId) => JSON.stringify(themeId)).join(", ")}]`;
+}
+
+function buildThemeIdUnion(model) {
+  return model.themeIds.map((themeId) => JSON.stringify(themeId)).join(" | ");
+}
+
+function buildJsTypes(model) {
+  return `export declare const themeIds: readonly ${buildThemeIdTuple(model)};\nexport type TokenThemeId = (typeof themeIds)[number];\nexport declare const defaultThemeId: TokenThemeId;\nexport interface ThemeDescriptor {\n  id: TokenThemeId;\n  colorScheme: "light" | "dark";\n}\nexport declare const themeDescriptors: readonly ThemeDescriptor[];\nexport interface GeneratedToken {\n  name: string;\n  path: string[];\n  type: string;\n  value: unknown;\n  resolvedValue: unknown;\n  resolvedValues: Record<TokenThemeId, unknown>;\n  description: string;\n  extensions: Record<string, unknown>;\n}\nexport declare const tokens: GeneratedToken[];\nexport default tokens;\n`;
 }
 
 function buildTsTokens(model) {
   return buildJsIndex(model);
 }
 
-function buildTsTypes() {
-  return buildJsTypes();
+function buildTsTypes(model) {
+  return buildJsTypes(model);
 }
 
 function buildTokenPaths(model) {
@@ -490,61 +549,83 @@ function buildTokenPathTypes() {
 }
 
 function buildRnIndex(model) {
-  const rn = buildRnTokenObject(model);
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const colorTokens = ${stringifyForJs(rn.colorTokens)};\nexport const primitiveColorTokens = ${stringifyForJs(rn.primitiveColorTokens)};\nexport const spacingTokens = ${stringifyForJs(rn.spacingTokens)};\nexport const radiusTokens = ${stringifyForJs(rn.radiusTokens)};\nexport const motionTokens = ${stringifyForJs(rn.motionTokens)};\nexport const rgbaToken = (rgb, opacity) => \`rgba(${"${rgb}"}, ${"${opacity}"})\`;\nexport default { colorTokens, primitiveColorTokens, spacingTokens, radiusTokens, motionTokens, rgbaToken };\n`;
+  const rnByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => [
+      themeId,
+      buildRnTokenObject(model, themeId),
+    ]),
+  );
+  const rn = rnByTheme[model.defaultThemeId];
+  const colorTokensByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => [themeId, rnByTheme[themeId].colorTokens]),
+  );
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const themeIds = ${stringifyForJs(model.themeIds)};\nexport const defaultThemeId = ${JSON.stringify(model.defaultThemeId)};\nexport const colorTokensByTheme = ${stringifyForJs(colorTokensByTheme)};\nexport const colorTokens = colorTokensByTheme[defaultThemeId];\nexport const primitiveColorTokens = ${stringifyForJs(rn.primitiveColorTokens)};\nexport const spacingTokens = ${stringifyForJs(rn.spacingTokens)};\nexport const radiusTokens = ${stringifyForJs(rn.radiusTokens)};\nexport const motionTokens = ${stringifyForJs(rn.motionTokens)};\nexport const rgbaToken = (rgb, opacity) => \`rgba(${"${rgb}"}, ${"${opacity}"})\`;\nexport default { themeIds, defaultThemeId, colorTokensByTheme, colorTokens, primitiveColorTokens, spacingTokens, radiusTokens, motionTokens, rgbaToken };\n`;
 }
 
-function buildRnTypes() {
-  return `export declare const colorTokens: {\n  readonly text: Record<string, string>;\n  readonly surface: Record<string, string>;\n  readonly border: Record<string, string>;\n  readonly action: Record<string, string>;\n  readonly status: Record<string, string>;\n  readonly learning: Record<string, string>;\n  readonly overlay: Record<string, string>;\n  readonly focus: Record<string, string>;\n  readonly data: Record<string, string>;\n  readonly category: Record<string, string>;\n};\nexport declare const primitiveColorTokens: {\n  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string; readonly transparent: string };\n  readonly neutral: Record<string, string>;\n  readonly brand: Record<string, Record<string, string>>;\n  readonly hue: Record<string, Record<string, string>>;\n  readonly alpha: Record<string, Record<string, string>>;\n};\nexport declare const spacingTokens: Record<string, number>;\nexport declare const radiusTokens: Record<string, number>;\nexport declare const motionTokens: {\n  readonly duration: { readonly standard: number; readonly splash: number };\n  readonly distance: { readonly entrance: number };\n  readonly stagger: { readonly section: number };\n};\nexport declare const rgbaToken: (rgb: string, opacity: number) => string;\ndeclare const _default: { colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; motionTokens: typeof motionTokens; rgbaToken: typeof rgbaToken };\nexport default _default;\n`;
+function buildRnTypes(model) {
+  return `export declare const themeIds: readonly ${buildThemeIdTuple(model)};\nexport type TokenThemeId = (typeof themeIds)[number];\nexport declare const defaultThemeId: TokenThemeId;\nexport declare const colorTokens: {\n  readonly text: Record<string, string>;\n  readonly surface: Record<string, string>;\n  readonly border: Record<string, string>;\n  readonly action: Record<string, string>;\n  readonly status: Record<string, string>;\n  readonly learning: Record<string, string>;\n  readonly overlay: Record<string, string>;\n  readonly focus: Record<string, string>;\n  readonly data: Record<string, string>;\n  readonly category: Record<string, string>;\n};\nexport declare const colorTokensByTheme: Record<TokenThemeId, typeof colorTokens>;\nexport declare const primitiveColorTokens: {\n  readonly core: { readonly black: string; readonly blackRgb: string; readonly white: string; readonly whiteRgb: string; readonly transparent: string };\n  readonly neutral: Record<string, string>;\n  readonly brand: Record<string, Record<string, string>>;\n  readonly hue: Record<string, Record<string, string>>;\n  readonly alpha: Record<string, Record<string, string>>;\n};\nexport declare const spacingTokens: Record<string, number>;\nexport declare const radiusTokens: Record<string, number>;\nexport declare const motionTokens: {\n  readonly duration: { readonly standard: number; readonly splash: number };\n  readonly distance: { readonly entrance: number };\n  readonly stagger: { readonly section: number };\n};\nexport declare const rgbaToken: (rgb: string, opacity: number) => string;\ndeclare const _default: { themeIds: typeof themeIds; defaultThemeId: typeof defaultThemeId; colorTokensByTheme: typeof colorTokensByTheme; colorTokens: typeof colorTokens; primitiveColorTokens: typeof primitiveColorTokens; spacingTokens: typeof spacingTokens; radiusTokens: typeof radiusTokens; motionTokens: typeof motionTokens; rgbaToken: typeof rgbaToken };\nexport default _default;\n`;
 }
 
 function buildRnShadows(model) {
-  const shadowTokens = Object.fromEntries(
-    model.tokens
-      .filter((token) => token.path[0] === "shadow")
-      .map((token) => [
-        token.path.slice(1).join("."),
-        transformToRnShadow(token.resolvedValue),
-      ]),
+  const shadowTokensByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => [
+      themeId,
+      Object.fromEntries(
+        model.tokens
+          .filter((token) => token.path[0] === "shadow")
+          .map((token) => [
+            token.path.slice(1).join("."),
+            transformToRnShadow(token.resolvedValues[themeId]),
+          ]),
+      ),
+    ]),
   );
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const shadowTokens = ${stringifyForJs(shadowTokens)};\nexport default shadowTokens;\n`;
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const defaultThemeId = ${JSON.stringify(model.defaultThemeId)};\nexport const shadowTokensByTheme = ${stringifyForJs(shadowTokensByTheme)};\nexport const shadowTokens = shadowTokensByTheme[defaultThemeId];\nexport default shadowTokens;\n`;
 }
 
-function buildRnShadowTypes() {
-  return `export declare const shadowTokens: Record<string, unknown>;\nexport default shadowTokens;\n`;
+function buildRnShadowTypes(model) {
+  return `export type TokenThemeId = ${buildThemeIdUnion(model)};\nexport declare const defaultThemeId: TokenThemeId;\nexport declare const shadowTokens: Record<string, unknown>;\nexport declare const shadowTokensByTheme: Record<TokenThemeId, typeof shadowTokens>;\nexport default shadowTokens;\n`;
 }
 
 function buildRnSurfaces(model) {
-  const surfaceStyles = buildComponentStyleObject(
-    model,
-    "engineering.rn.surfaceStyles",
+  const surfaceStylesByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => {
+      const styles = buildComponentStyleObject(
+        model,
+        "engineering.rn.surfaceStyles",
+        themeId,
+      );
+      normalizeShadowOffsets(styles);
+      return [themeId, styles];
+    }),
   );
-  normalizeShadowOffsets(surfaceStyles);
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const surfaceStyles = ${stringifyForJs(surfaceStyles)};\nexport default surfaceStyles;\n`;
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const defaultThemeId = ${JSON.stringify(model.defaultThemeId)};\nexport const surfaceStylesByTheme = ${stringifyForJs(surfaceStylesByTheme)};\nexport const surfaceStyles = surfaceStylesByTheme[defaultThemeId];\nexport default surfaceStyles;\n`;
 }
 
-function buildRnSurfacesTypes() {
-  return `export declare const surfaceStyles: Record<string, Record<string, unknown>>;\nexport default surfaceStyles;\n`;
+function buildRnSurfacesTypes(model) {
+  return `export type TokenThemeId = ${buildThemeIdUnion(model)};\nexport declare const defaultThemeId: TokenThemeId;\nexport declare const surfaceStyles: Record<string, Record<string, unknown>>;\nexport declare const surfaceStylesByTheme: Record<TokenThemeId, typeof surfaceStyles>;\nexport default surfaceStyles;\n`;
 }
 
 function buildRnStatus(model) {
-  const statusStyles = buildComponentStyleObject(
-    model,
-    "engineering.rn.statusStyles",
+  const statusStylesByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => [
+      themeId,
+      buildComponentStyleObject(model, "engineering.rn.statusStyles", themeId),
+    ]),
   );
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const statusStyles = ${stringifyForJs(statusStyles)};\nexport const statusToViewStyle = (key) => {\n  const style = statusStyles[key];\n  return { borderColor: style.borderColor, backgroundColor: style.backgroundColor };\n};\nexport const statusToTextStyle = (key) => ({ color: statusStyles[key].textColor });\nexport default { statusStyles, statusToViewStyle, statusToTextStyle };\n`;
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const defaultThemeId = ${JSON.stringify(model.defaultThemeId)};\nexport const statusStylesByTheme = ${stringifyForJs(statusStylesByTheme)};\nexport const statusStyles = statusStylesByTheme[defaultThemeId];\nexport const statusToViewStyle = (key, themeId = defaultThemeId) => {\n  const style = statusStylesByTheme[themeId][key];\n  return { borderColor: style.borderColor, backgroundColor: style.backgroundColor };\n};\nexport const statusToTextStyle = (key, themeId = defaultThemeId) => ({ color: statusStylesByTheme[themeId][key].textColor });\nexport default { statusStylesByTheme, statusStyles, statusToViewStyle, statusToTextStyle };\n`;
 }
 
-function buildRnStatusTypes() {
-  return `export declare const statusStyles: Record<string, { borderColor: string; backgroundColor: string; textColor: string }>;\nexport declare const statusToViewStyle: (key: keyof typeof statusStyles) => { borderColor: string; backgroundColor: string };\nexport declare const statusToTextStyle: (key: keyof typeof statusStyles) => { color: string };\ndeclare const _default: { statusStyles: typeof statusStyles; statusToViewStyle: typeof statusToViewStyle; statusToTextStyle: typeof statusToTextStyle };\nexport default _default;\n`;
+function buildRnStatusTypes(model) {
+  return `export type TokenThemeId = ${buildThemeIdUnion(model)};\nexport declare const defaultThemeId: TokenThemeId;\nexport declare const statusStyles: Record<string, { borderColor: string; backgroundColor: string; textColor: string }>;\nexport declare const statusStylesByTheme: Record<TokenThemeId, typeof statusStyles>;\nexport declare const statusToViewStyle: (key: keyof typeof statusStyles, themeId?: TokenThemeId) => { borderColor: string; backgroundColor: string };\nexport declare const statusToTextStyle: (key: keyof typeof statusStyles, themeId?: TokenThemeId) => { color: string };\ndeclare const _default: { statusStylesByTheme: typeof statusStylesByTheme; statusStyles: typeof statusStyles; statusToViewStyle: typeof statusToViewStyle; statusToTextStyle: typeof statusToTextStyle };\nexport default _default;\n`;
 }
 
 function buildNativeWindIndex(model) {
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport { nativeWindFallbackObjects } from "./fallbacks.js";\nexport { default } from "./fallbacks.js";\n`;
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport { nativeWindFallbackObjects, nativeWindFallbackObjectsByTheme } from "./fallbacks.js";\nexport { themeVariablesByTheme } from "./theme-vars.js";\nexport { default } from "./fallbacks.js";\n`;
 }
 
-function buildNativeWindTypes() {
-  return `export type NativeWindFallbackStyle = {\n  readonly backgroundColor?: string;\n  readonly borderColor?: string;\n  readonly borderTopColor?: string;\n  readonly borderRightColor?: string;\n  readonly borderBottomColor?: string;\n  readonly borderLeftColor?: string;\n  readonly color?: string;\n};\nexport declare const nativeWindFallbackObjects: Record<string, NativeWindFallbackStyle>;\nexport default nativeWindFallbackObjects;\n`;
+function buildNativeWindTypes(model) {
+  return `export type TokenThemeId = ${buildThemeIdUnion(model)};\nexport type NativeWindFallbackStyle = {\n  readonly backgroundColor?: string;\n  readonly borderColor?: string;\n  readonly borderTopColor?: string;\n  readonly borderRightColor?: string;\n  readonly borderBottomColor?: string;\n  readonly borderLeftColor?: string;\n  readonly color?: string;\n};\nexport declare const nativeWindFallbackObjects: Record<string, NativeWindFallbackStyle>;\nexport declare const nativeWindFallbackObjectsByTheme: Record<TokenThemeId, typeof nativeWindFallbackObjects>;\nexport declare const themeVariablesByTheme: Record<TokenThemeId, Record<string, string | number>>;\nexport default nativeWindFallbackObjects;\n`;
 }
 
 function buildNativeWindPreset(model) {
@@ -558,12 +639,41 @@ function buildNativeWindPresetMjs(model) {
 }
 
 function buildNativeWindFallbacks(model) {
-  const fallbackObjects = buildNativeWindFallbackObject(model);
-  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const nativeWindFallbackObjects = ${stringifyForJs(fallbackObjects)};\nexport default nativeWindFallbackObjects;\n`;
+  const fallbackObjectsByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => [
+      themeId,
+      buildNativeWindFallbackObject(model, themeId),
+    ]),
+  );
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const defaultThemeId = ${JSON.stringify(model.defaultThemeId)};\nexport const nativeWindFallbackObjectsByTheme = ${stringifyForJs(fallbackObjectsByTheme)};\nexport const nativeWindFallbackObjects = nativeWindFallbackObjectsByTheme[defaultThemeId];\nexport default nativeWindFallbackObjects;\n`;
 }
 
-function buildNativeWindFallbackTypes() {
-  return buildNativeWindTypes();
+function buildNativeWindFallbackTypes(model) {
+  return `export type TokenThemeId = ${buildThemeIdUnion(model)};\nexport type NativeWindFallbackStyle = {\n  readonly backgroundColor?: string;\n  readonly borderColor?: string;\n  readonly borderTopColor?: string;\n  readonly borderRightColor?: string;\n  readonly borderBottomColor?: string;\n  readonly borderLeftColor?: string;\n  readonly color?: string;\n};\nexport declare const defaultThemeId: TokenThemeId;\nexport declare const nativeWindFallbackObjects: Record<string, NativeWindFallbackStyle>;\nexport declare const nativeWindFallbackObjectsByTheme: Record<TokenThemeId, typeof nativeWindFallbackObjects>;\nexport default nativeWindFallbackObjects;\n`;
+}
+
+function buildNativeWindThemeVars(model) {
+  const variablesByTheme = Object.fromEntries(
+    model.themeIds.map((themeId) => {
+      const variables = {};
+      for (const token of model.tokens) {
+        if (token.type !== "color") continue;
+        variables[`--${token.name}`] = formatCssValue(
+          token.resolvedValues[themeId],
+        );
+        const rgbTriplet = token.rgbTriplets[themeId];
+        if (rgbTriplet) {
+          variables[`--${token.name}-rgb`] = rgbTriplet;
+        }
+      }
+      return [themeId, variables];
+    }),
+  );
+  return `// Generated by @lumoralingo/ui-tokens. Do not edit directly.\nexport const themeVariablesByTheme = ${stringifyForJs(variablesByTheme)};\nexport default themeVariablesByTheme;\n`;
+}
+
+function buildNativeWindThemeVarTypes(model) {
+  return `export type TokenThemeId = ${buildThemeIdUnion(model)};\nexport declare const themeVariablesByTheme: Record<TokenThemeId, Record<string, string | number>>;\nexport default themeVariablesByTheme;\n`;
 }
 
 function buildDocsTable(model) {
@@ -576,8 +686,21 @@ function buildDocsTable(model) {
     canonicalValue: token.value,
     value: token.value,
     resolvedValue: token.resolvedValue,
+    resolvedValues: token.resolvedValues,
     webValue: getResolvedValueForTarget(token, "web"),
     rnValue: getResolvedValueForTarget(token, "rn"),
+    webValuesByTheme: Object.fromEntries(
+      model.themeIds.map((themeId) => [
+        themeId,
+        getResolvedValueForTarget(token, "web", themeId),
+      ]),
+    ),
+    rnValuesByTheme: Object.fromEntries(
+      model.themeIds.map((themeId) => [
+        themeId,
+        getResolvedValueForTarget(token, "rn", themeId),
+      ]),
+    ),
     webCssVar: `--${token.name}`,
     webRgbVar: token.rgbTriplet ? `--${token.name}-rgb` : null,
     description: token.description ?? "",
@@ -622,12 +745,14 @@ function buildDocsManifest(model, files) {
     outputs: [...files.keys()].sort(),
     legacyExcluded: true,
     editableRoots: EDITABLE_TOKEN_ROOTS,
+    defaultThemeId: model.defaultThemeId,
+    themes: model.themes,
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
-function buildRnTokenObject(model) {
-  const get = createTokenGetter(model);
+function buildRnTokenObject(model, themeId = model.defaultThemeId) {
+  const get = createTokenGetter(model, null, themeId);
   const rgbComma = (path) => hexToRgbTriplet(get(path))?.replaceAll(" ", ", ");
   const numberPx = (path) =>
     Number.parseFloat(String(get(path)).replace("px", ""));
@@ -882,8 +1007,12 @@ function buildRnTokenObject(model) {
   };
 }
 
-function buildNativeWindFallbackObject(model) {
-  return buildComponentStyleObject(model, "engineering.nativeWindFallbacks");
+function buildNativeWindFallbackObject(model, themeId = model.defaultThemeId) {
+  return buildComponentStyleObject(
+    model,
+    "engineering.nativeWindFallbacks",
+    themeId,
+  );
 }
 
 function mapColorGroup(get, prefix, keys) {
@@ -941,11 +1070,15 @@ function isShadowObject(value) {
   );
 }
 
-function createTokenGetter(model, target = null) {
+function createTokenGetter(
+  model,
+  target = null,
+  themeId = model.defaultThemeId,
+) {
   const values = new Map(
     model.tokens.map((token) => [
       token.path.join("."),
-      getResolvedValueForTarget(token, target),
+      getResolvedValueForTarget(token, target, themeId),
     ]),
   );
   return (path) => {
@@ -954,11 +1087,12 @@ function createTokenGetter(model, target = null) {
   };
 }
 
-function getResolvedValueForTarget(token, target) {
-  if (!target) return token.resolvedValue;
-  const targets = getLumoralingoExtensions(token.extensions)?.targets;
-  if (targets && Object.hasOwn(targets, target)) return targets[target];
-  return token.resolvedValue;
+function getResolvedValueForTarget(token, target, themeId = defaultThemeId) {
+  if (target) {
+    const targets = getLumoralingoExtensions(token.extensions)?.targets;
+    if (targets && Object.hasOwn(targets, target)) return targets[target];
+  }
+  return token.resolvedValues?.[themeId] ?? token.resolvedValue;
 }
 
 function createTokenLookup(model) {
@@ -972,7 +1106,11 @@ function createTokenLookup(model) {
   };
 }
 
-function buildComponentStyleObject(model, prefix) {
+function buildComponentStyleObject(
+  model,
+  prefix,
+  themeId = model.defaultThemeId,
+) {
   const prefixParts = prefix.split(".");
   const styles = {};
   for (const token of model.tokens) {
@@ -982,19 +1120,20 @@ function buildComponentStyleObject(model, prefix) {
     const [styleName, rawProperty] = rest;
     const property = normalizeStyleProperty(rawProperty);
     styles[styleName] ??= {};
-    styles[styleName][property] = formatStyleToken(token);
+    styles[styleName][property] = formatStyleToken(token, themeId);
   }
   return styles;
 }
 
-function formatStyleToken(token) {
+function formatStyleToken(token, themeId = defaultThemeId) {
+  const resolvedValue = token.resolvedValues?.[themeId] ?? token.resolvedValue;
   const opacity = getLumoralingoExtensions(token.extensions)?.opacity;
   if (token.type === "color" && typeof opacity === "number") {
-    const rgb = hexToRgbTriplet(token.resolvedValue)?.replaceAll(" ", ", ");
-    if (!rgb) return formatCssValue(token.resolvedValue);
+    const rgb = hexToRgbTriplet(resolvedValue)?.replaceAll(" ", ", ");
+    if (!rgb) return formatCssValue(resolvedValue);
     return `rgba(${rgb}, ${opacity})`;
   }
-  return token.resolvedValue;
+  return resolvedValue;
 }
 
 function normalizeStyleProperty(property) {
@@ -1038,9 +1177,17 @@ function assertNoDuplicateTokenPaths(tokens) {
   }
 }
 
-function resolveTokenValue(token, byName, stack = []) {
-  const aliasPath = getAliasPath(token.value);
-  if (!aliasPath) return resolveCompositeTokenValue(token.value, byName, stack);
+function resolveTokenValue(
+  token,
+  byName,
+  stack = [],
+  themeId = defaultThemeId,
+) {
+  const sourceValue = getTokenValueForTheme(token, themeId);
+  const aliasPath = getAliasPath(sourceValue);
+  if (!aliasPath) {
+    return resolveCompositeTokenValue(sourceValue, byName, stack, themeId);
+  }
   if (stack.includes(aliasPath)) {
     throw new Error(
       `Circular token alias: ${[...stack, aliasPath].join(" -> ")}`,
@@ -1048,10 +1195,15 @@ function resolveTokenValue(token, byName, stack = []) {
   }
   const target = byName.get(aliasPath);
   if (!target) throw new Error(`Missing token alias target: ${aliasPath}`);
-  return resolveTokenValue(target, byName, [...stack, token.path.join(".")]);
+  return resolveTokenValue(
+    target,
+    byName,
+    [...stack, token.path.join(".")],
+    themeId,
+  );
 }
 
-function resolveCompositeTokenValue(value, byName, stack) {
+function resolveCompositeTokenValue(value, byName, stack, themeId) {
   const aliasPath = getAliasPath(value);
   if (aliasPath) {
     if (stack.includes(aliasPath)) {
@@ -1061,20 +1213,30 @@ function resolveCompositeTokenValue(value, byName, stack) {
     }
     const target = byName.get(aliasPath);
     if (!target) throw new Error(`Missing token alias target: ${aliasPath}`);
-    return resolveTokenValue(target, byName, stack);
+    return resolveTokenValue(target, byName, stack, themeId);
   }
   if (Array.isArray(value)) {
-    return value.map((item) => resolveCompositeTokenValue(item, byName, stack));
+    return value.map((item) =>
+      resolveCompositeTokenValue(item, byName, stack, themeId),
+    );
   }
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        resolveCompositeTokenValue(item, byName, stack),
+        resolveCompositeTokenValue(item, byName, stack, themeId),
       ]),
     );
   }
   return value;
+}
+
+function getTokenValueForTheme(token, themeId) {
+  const themeValues = getLumoralingoExtensions(token.extensions)?.themes;
+  if (themeValues && Object.hasOwn(themeValues, themeId)) {
+    return themeValues[themeId];
+  }
+  return token.value;
 }
 
 function getAliasPath(value) {
@@ -1101,6 +1263,109 @@ function isSemanticAlias(aliasPath, byName) {
   if (!aliasPath) return false;
   const target = byName.get(aliasPath);
   return Boolean(target?.source?.startsWith("tokens/semantic/"));
+}
+
+function validateThemeOverrides(token, byName) {
+  const overrides = getLumoralingoExtensions(token.extensions)?.themes;
+  if (overrides === undefined) return;
+  if (!isPlainObject(overrides)) {
+    throw new Error(
+      `theme overrides must be an object: ${token.path.join(".")}`,
+    );
+  }
+
+  for (const [themeId, value] of Object.entries(overrides)) {
+    if (!themeIds.includes(themeId)) {
+      throw new Error(
+        `unknown theme ID "${themeId}" on token: ${token.path.join(".")}`,
+      );
+    }
+    const aliasPath = getAliasPath(value);
+    if (isSemanticToken(token) && !isPrimitiveAlias(aliasPath, byName)) {
+      throw new Error(
+        `semantic theme overrides must alias primitive tokens: ${token.path.join(".")} (${themeId})`,
+      );
+    }
+    if (
+      isComponentColorToken(token) &&
+      (!aliasPath || !isSemanticAlias(aliasPath, byName))
+    ) {
+      throw new Error(
+        `component theme overrides must alias semantic tokens: ${token.path.join(".")} (${themeId})`,
+      );
+    }
+  }
+}
+
+function validateRequiredThemeContrast(model) {
+  const tokenByPath = new Map(
+    model.tokens.map((token) => [token.path.join("."), token]),
+  );
+  for (const themeId of model.themeIds) {
+    for (const [
+      foregroundPath,
+      backgroundPath,
+      minimum,
+    ] of REQUIRED_THEME_CONTRAST_PAIRS) {
+      const foreground =
+        tokenByPath.get(foregroundPath)?.resolvedValues[themeId];
+      const background =
+        tokenByPath.get(backgroundPath)?.resolvedValues[themeId];
+      if (foreground === undefined || background === undefined) continue;
+      const ratio = colorContrastRatio(foreground, background);
+      if (ratio === null) {
+        throw new Error(
+          `theme contrast tokens must resolve to hex colors: ${foregroundPath} on ${backgroundPath} (${themeId})`,
+        );
+      }
+      if (ratio < minimum) {
+        throw new Error(
+          `theme contrast ${foregroundPath} on ${backgroundPath} is ${ratio.toFixed(2)}; expected at least ${minimum} (${themeId})`,
+        );
+      }
+    }
+  }
+}
+
+function colorContrastRatio(foreground, background) {
+  const foregroundRgb = hexColorToRgb(foreground);
+  const backgroundRgb = hexColorToRgb(background);
+  if (!foregroundRgb || !backgroundRgb) return null;
+  const foregroundLuminance = colorRelativeLuminance(foregroundRgb);
+  const backgroundLuminance = colorRelativeLuminance(backgroundRgb);
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function hexColorToRgb(value) {
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+  if (!match) return null;
+  const hex =
+    match[1].length === 3
+      ? match[1]
+          .split("")
+          .map((character) => `${character}${character}`)
+          .join("")
+      : match[1];
+  return [0, 2, 4].map((offset) =>
+    Number.parseInt(hex.slice(offset, offset + 2), 16),
+  );
+}
+
+function colorRelativeLuminance(rgb) {
+  return rgb
+    .map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    })
+    .reduce(
+      (sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index],
+      0,
+    );
 }
 
 function assertMigrationAllowlistRetired(root) {

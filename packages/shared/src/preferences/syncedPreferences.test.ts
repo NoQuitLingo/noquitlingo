@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SYNCED_PREFERENCE_DEFAULTS,
   buildSyncedPreferencesStorageKey,
   extractSyncableSettings,
   normalizeSyncedPreferencePatch,
 } from "./syncedPreferences";
 
 describe("synced preference primitives", () => {
+  it("uses the shared light theme default", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("light");
+  });
+
   it("builds account and backend scoped keys", () => {
     expect(
       buildSyncedPreferencesStorageKey({
@@ -77,6 +82,9 @@ describe("synced preference primitives", () => {
     expect(() =>
       normalizeSyncedPreferencePatch({ collocationDisplayLevel: "expert" }),
     ).toThrow();
+    expect(() => normalizeSyncedPreferencePatch({ theme: "system" })).toThrow(
+      "Invalid theme",
+    );
   });
 
   it("accepts only integer contextual lookup limits from 1 through 10", () => {
