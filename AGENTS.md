@@ -94,6 +94,11 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Before web multi-account login, bind runtime to the target account with `setActiveAccount` or `activateAccountById` so base URL and token storage scope match.
 - After switching or removing the active account, reinitialize auth routing with `activateAccountById` or `initializeAuthBaseUrlFromStorage`.
 
+### User-Facing Feedback
+
+- Never render unknown backend/native `Error.message`, `detail`, paths, URLs, or stack traces as product copy. Map known codes/statuses and use a domain-specific fallback.
+- Recoverable failures need a direct action; destructive confirmations must name the exact scope and retained data. See `docs/playbooks/user-facing-feedback.md`.
+
 ### Backend Boundaries
 
 - `app/app_factory.py` builds the FastAPI app and includes the composed router from `app/api/router.py`.
@@ -259,6 +264,7 @@ Load these on demand before touching the matching area:
 | Storybook                                | `docs/playbooks/storybook.md`                                |
 | Unified unfamiliar highlights            | `docs/playbooks/unified-unfamiliar-highlights.md`            |
 | User administration                      | `docs/playbooks/user-administration.md`                      |
+| User-facing feedback                      | `docs/playbooks/user-facing-feedback.md`                     |
 | Visual automation verification           | `docs/playbooks/visual-automation-verification.md`           |
 | Voice integrations                       | `docs/playbooks/voice-integrations.md`                       |
 | Web nav/home/theme v2                    | `docs/playbooks/web-nav-home-theme-v2.md`                    |

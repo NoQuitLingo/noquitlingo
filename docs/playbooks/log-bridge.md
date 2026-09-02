@@ -63,9 +63,12 @@ lumora compose logs --since 30m app | grep 'COLLOCATION_PROVIDER_OUTPUT_INVALID'
 
 ## Development frontend bridge
 
-`logs/unified.log` exists only to collect frontend logs during development:
+`logs/unified.log` exists only to collect bounded frontend diagnostics during development:
 
 - Web initializes the bridge only under `import.meta.env.DEV`.
+- The bridge forwards structured `client.action_failure` records and bounded lifecycle defects only. Arbitrary console text is not persisted.
+- Frontend bridge records never include exception messages, stack traces, URLs, paths, request bodies, transcripts, provider payloads, or function arguments/results.
+- Electron development uses the same bounded payload when writing renderer diagnostics to local desktop logs.
 - The backend registers `POST /api/logs` only when `DEBUG=true`.
 - `app/services/core/log_collector.py` accepts frontend entries only.
 - The file is cleared when a development backend session starts.
@@ -83,15 +86,12 @@ Get-Content logs/unified.log -Tail 50
 
 ## Frontend categories
 
-| Category        | Description                     | Color  |
-| --------------- | ------------------------------- | ------ |
-| `user_input`    | User speech/text and STT events | Blue   |
-| `agent_output`  | AI responses and TTS            | Green  |
-| `function_call` | Tool/function execution         | Violet |
-| `audio`         | Audio processing                | Cyan   |
-| `network`       | API, WebSocket, and latency     | Yellow |
-| `lifecycle`     | Connect/disconnect/init         | White  |
-| `general`       | Default                         | White  |
+| Category    | Description                                       | Color |
+| ----------- | ------------------------------------------------- | ----- |
+| `lifecycle` | Bridge initialization and bounded runtime defects | White |
+| `general`   | Structured client action failures                 | White |
+
+Use the diagnostic `operation`, `category`, `status`, and stable `code` fields to filter action failures. Never add a category that requires forwarding learning content or transport payloads.
 
 Runtime census, event-loop lag, and cache pressure are backend stdout events.
 Their field definitions and triage flow live in
