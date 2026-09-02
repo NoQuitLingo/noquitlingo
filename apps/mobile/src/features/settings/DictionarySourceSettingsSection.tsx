@@ -7,7 +7,15 @@ import {
   DICTIONARY_UNAVAILABLE_TITLE,
 } from "@lumoralingo/shared";
 import { BookOpen, Check, GripVertical } from "lucide-react-native";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Sortable, {
   type SortableGridDragEndCallback,
   type SortableGridRenderItem,
@@ -21,6 +29,7 @@ import {
 } from "react-native";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../styles/tokens";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import {
   areDictionarySourceSelectionsEqual,
   normalizeDictionarySourceSelection,
@@ -215,6 +224,7 @@ export function DictionarySourceSettingsSection({
   >([]);
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const activeDictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceOrderRef = useRef<string[]>([]);
@@ -228,6 +238,7 @@ export function DictionarySourceSettingsSection({
   const releaseSettledFrameRef = useRef<number | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
+  const failedSaveSourceIdsRef = useRef<string[] | null>(null);
   const saveRunIdRef = useRef(0);
 
   const readyDictionarySourceIds = useMemo(
@@ -362,7 +373,14 @@ export function DictionarySourceSettingsSection({
       if (pendingSourceIds) {
         pendingSaveSourceIdsRef.current = null;
         setSavePending(false);
-        void onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds);
+        void Promise.resolve(
+          onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds),
+        ).catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "settings.dictionary_sources.flush",
+            severity: "warning",
+          });
+        });
       }
     },
     [],
@@ -370,6 +388,8 @@ export function DictionarySourceSettingsSection({
 
   const scheduleSaveDictionarySources = useCallback((sourceIds: string[]) => {
     pendingSaveSourceIdsRef.current = sourceIds;
+    failedSaveSourceIdsRef.current = null;
+    setSaveError(null);
     setSavePending(true);
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -389,7 +409,15 @@ export function DictionarySourceSettingsSection({
         onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds),
       )
         .catch((error) => {
-          console.warn("Failed to save dictionary source preferences", error);
+          reportMobileActionFailure(error, {
+            operation: "settings.dictionary_sources.save",
+          });
+          if (saveRunIdRef.current === saveRunId) {
+            failedSaveSourceIdsRef.current = pendingSourceIds;
+            setSaveError(
+              "Dictionary source changes weren't saved. Your choices remain here so you can try again.",
+            );
+          }
         })
         .finally(() => {
           if (saveRunIdRef.current === saveRunId) {
@@ -398,6 +426,13 @@ export function DictionarySourceSettingsSection({
         });
     }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
   }, []);
+
+  const retryDictionarySourceSave = useCallback(() => {
+    const failedSourceIds = failedSaveSourceIdsRef.current;
+    if (failedSourceIds) {
+      scheduleSaveDictionarySources(failedSourceIds);
+    }
+  }, [scheduleSaveDictionarySources]);
 
   const getCurrentDictionarySourceIds = useCallback(
     () =>
@@ -487,7 +522,11 @@ export function DictionarySourceSettingsSection({
         }, 0);
       }
     });
-  }, [onDragActiveChange, runAfterReleaseSettles, scheduleSaveDictionarySources]);
+  }, [
+    onDragActiveChange,
+    runAfterReleaseSettles,
+    scheduleSaveDictionarySources,
+  ]);
 
   const handleDictionaryDragEnd = useCallback<
     SortableGridDragEndCallback<DictionarySourceSummary>
@@ -605,6 +644,28 @@ export function DictionarySourceSettingsSection({
           </>
         )}
       </View>
+
+      {saveError ? (
+        <View
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          className="rounded-xl border border-border-default bg-surface-canvas p-3"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-sm leading-5 text-text-secondary">
+            {saveError}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-2 self-start rounded-lg bg-action-primary-bg px-3 py-2"
+            onPress={retryDictionarySourceSave}
+          >
+            <Text className="text-xs font-semibold text-text-inverse">
+              Try again
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {dictionaryMessage && !dictionaryUnavailable ? (
         <Text className="text-action-primary-bg text-xs leading-5">

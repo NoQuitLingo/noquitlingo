@@ -883,7 +883,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Shared Wordbooks")).toBeTruthy();
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
-    expect(screen.queryByText("TTS Speed")).toBeNull();
+    expect(screen.queryByText("Speech Speed")).toBeNull();
 
     fireEvent.press(screen.getByText("Preferences"));
 
@@ -1078,8 +1078,8 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
-    expect(screen.getAllByText("Backend")).toHaveLength(1);
-    expect(screen.getAllByText("Backend Connection")).toHaveLength(1);
+    expect(screen.getAllByText("Server Connection")).toHaveLength(1);
+    expect(screen.getAllByText("Server")).toHaveLength(1);
   });
 
   it("shows a current podcast speed that is outside the presets", async () => {
@@ -1167,7 +1167,7 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("reader@test.com")).toBeTruthy();
     });
 
-    expect(screen.getByText("http://127.0.0.1:8000")).toBeTruthy();
+    expect(screen.getByText("127.0.0.1")).toBeTruthy();
     expect(screen.getByText("Change Password")).toBeTruthy();
 
     expect(screen.queryByText("Loading saved accounts...")).toBeNull();
@@ -1295,10 +1295,10 @@ describe("SettingsScreen saved accounts", () => {
       await flushMicrotasks();
     });
     expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
-      title: "Remove Account",
+      title: "Remove account from this device?",
       message:
-        "Delete second@test.com from this device? Its saved session will be removed.",
-      confirmLabel: "Delete",
+        "The saved session for second@test.com will be removed. Your LumoraLingo account and synced learning data will not be deleted.",
+      confirmLabel: "Remove",
       role: "destructive",
     });
 
@@ -1507,7 +1507,7 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<PreferencesSettingsScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("TTS Speed")).toBeTruthy();
+      expect(screen.getByText("Speech Speed")).toBeTruthy();
     });
 
     fireEvent.press(screen.getAllByText("1x")[0]);
@@ -1665,7 +1665,7 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<PreferencesSettingsScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("TTS Speed")).toBeTruthy();
+      expect(screen.getByText("Speech Speed")).toBeTruthy();
     });
 
     const initialMounts = expoUiMockState.pickerItemMounts.get("1.25x");

@@ -192,9 +192,7 @@ describe("mobile unified player layout", () => {
         contentLoading: false,
         hasPlaybackUrl: true,
       }),
-    ).toBe(
-      "Audio is still loading. If playback does not start, reopen the content and try again.",
-    );
+    ).toBe("We couldn't load the audio. Try again.");
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
@@ -211,7 +209,7 @@ describe("mobile unified player layout", () => {
         hasPlaybackUrl: false,
       }),
     ).toBe(
-      "Audio source unavailable in this player. Reopen the content and try again.",
+      "Audio isn't available in this player. Go back and open the content again.",
     );
   });
 

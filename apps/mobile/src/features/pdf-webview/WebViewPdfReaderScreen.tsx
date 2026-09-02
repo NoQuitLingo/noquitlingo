@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Constants from "expo-constants";
+import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { authService, lexicalMasteryApi } from "@lumoralingo/api";
@@ -17,12 +24,16 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { colorTokens } from "../../styles/tokens";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
-import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../utils/mobileActionFailure";
 import { loadFreshPdfAccessToken } from "./pdfAuth";
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
   getPdfReaderErrorAction,
+  getPdfReaderFailureMessage,
   getPdfReaderShellFailureAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
@@ -59,6 +70,7 @@ export function WebViewPdfReaderScreen({
   itemId,
   onReaderUnavailable,
 }: WebViewPdfReaderScreenProps) {
+  const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   const readerGenerationRef = useRef(0);
@@ -184,8 +196,22 @@ export function WebViewPdfReaderScreen({
           return;
         setAccessToken(token);
         if (!token) {
-          setError("Authentication is required to open this PDF.");
+          setError("Sign in to open this PDF, then try again.");
         }
+      })
+      .catch((tokenError) => {
+        if (!mounted || readerGenerationRef.current !== readerGeneration)
+          return;
+        setError(
+          getMobileActionFailureFeedback(
+            tokenError,
+            {
+              title: "PDF unavailable",
+              message: "We couldn't prepare this PDF. Try again.",
+            },
+            { operation: "pdf.reader.authentication.load" },
+          ).message,
+        );
       })
       .finally(() => {
         if (mounted && readerGenerationRef.current === readerGeneration) {
@@ -223,7 +249,10 @@ export function WebViewPdfReaderScreen({
   }, [onReaderUnavailable]);
 
   const handleReaderShellFailure = useCallback(
-    (fallbackMessage: string) => {
+    (failure: unknown) => {
+      reportMobileActionFailure(failure, {
+        operation: "pdf.reader.shell.load",
+      });
       const action = getPdfReaderShellFailureAction({
         isDevelopment: isDevelopmentBuild,
         visualFallbackAvailable: Boolean(onReaderUnavailable),
@@ -231,13 +260,13 @@ export function WebViewPdfReaderScreen({
       if (action === "fallback_visual" && requestVisualFallback()) return;
 
       setError(
-        isDevelopmentBuild
-          ? `PDF web reader is unavailable at ${webOrigin}. Start it with "pnpm --filter @lumoralingo/web dev", then reopen this PDF.`
-          : fallbackMessage,
+        onReaderUnavailable
+          ? "We couldn't open this PDF here. Try again or use the visual reader."
+          : "We couldn't open this PDF. Try again.",
       );
       setReaderReady(true);
     },
-    [isDevelopmentBuild, onReaderUnavailable, requestVisualFallback, webOrigin],
+    [isDevelopmentBuild, onReaderUnavailable, requestVisualFallback],
   );
 
   const recoverReaderAuthentication = useCallback(async () => {
@@ -277,12 +306,17 @@ export function WebViewPdfReaderScreen({
         baseUrl: apiBaseUrl,
         retry: true,
       });
-    } catch {
+    } catch (authError) {
       if (
         readerGenerationRef.current === readerGeneration &&
         authRecoveryOwnerRef.current === recoveryOwner
       ) {
-        setError("Authentication could not be refreshed.");
+        reportMobileActionFailure(authError, {
+          operation: "pdf.reader.authentication.refresh",
+        });
+        setError(
+          "We couldn't refresh your session. Sign in again, then retry.",
+        );
         setReaderReady(true);
       }
     } finally {
@@ -307,6 +341,16 @@ export function WebViewPdfReaderScreen({
     });
   }, [accessToken, apiBaseUrl, recoverReaderAuthentication, sendToReader]);
 
+  const retryReader = useCallback(() => {
+    setError(null);
+    setReaderReady(false);
+    if (!accessToken) {
+      void recoverReaderAuthentication();
+      return;
+    }
+    webViewRef.current?.reload();
+  }, [accessToken, recoverReaderAuthentication]);
+
   const playDictionaryAudio = useCallback(async (text: string) => {
     try {
       await ttsSessionRef.current!.play(text);
@@ -314,8 +358,11 @@ export function WebViewPdfReaderScreen({
       if (audioError instanceof Error && audioError.name === "AbortError") {
         return;
       }
+      reportMobileActionFailure(audioError, {
+        operation: "pdf.dictionary_audio.play",
+      });
       showNativeNotice({
-        message: "Pronunciation audio could not be played.",
+        message: "We couldn't play the pronunciation. Try again.",
         tone: "warning",
         dedupeKey: "pdf-dictionary-audio-failed",
       });
@@ -333,10 +380,14 @@ export function WebViewPdfReaderScreen({
         closeInspector();
       } catch (masteryError) {
         void showNativeAlert(
-          getMobileActionFailureFeedback(masteryError, {
-            title: "Word update failed",
-            message: "Failed to mark this word as known.",
-          }),
+          getMobileActionFailureFeedback(
+            masteryError,
+            {
+              title: "Word not marked as known",
+              message: "We couldn't save this change. Try again.",
+            },
+            { operation: "pdf.lexical_mastery.mark_known" },
+          ),
         );
       }
     },
@@ -433,7 +484,11 @@ export function WebViewPdfReaderScreen({
             break;
           }
           if (errorAction === "ignore") break;
-          setError(message.message || "PDF reader failed.");
+          reportMobileActionFailure(
+            { status: message.status, code: message.code },
+            { operation: `pdf.reader.${message.operation || "unknown"}` },
+          );
+          setError(getPdfReaderFailureMessage(message));
           setReaderReady(true);
           break;
         }
@@ -453,7 +508,16 @@ export function WebViewPdfReaderScreen({
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingOverlay}>
-          <Text style={styles.errorText}>Missing PDF item.</Text>
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            This PDF is unavailable.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.back()}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>Back</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -473,7 +537,17 @@ export function WebViewPdfReaderScreen({
           onMessage={handleMessage}
           onShouldStartLoadWithRequest={(request) => {
             const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
-            if (!allowed) setError("Blocked unexpected PDF reader navigation.");
+            if (!allowed) {
+              reportMobileActionFailure(
+                { code: "pdf_reader_navigation_blocked" },
+                {
+                  operation: "pdf.reader.navigation",
+                  severity: "warning",
+                },
+              );
+              setError("The PDF tried to open an unsupported page. Try again.");
+              setReaderReady(true);
+            }
             return allowed;
           }}
           onLoadEnd={(event) => {
@@ -490,22 +564,30 @@ export function WebViewPdfReaderScreen({
           javaScriptEnabled
           domStorageEnabled
           onError={(event) => {
-            const message =
-              event.nativeEvent.description || "WebView failed to load.";
             if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
-              handleReaderShellFailure(message);
+              handleReaderShellFailure(event.nativeEvent);
               return;
             }
-            setError(message);
+            reportMobileActionFailure(
+              { code: "pdf_webview_load_failed" },
+              { operation: "pdf.reader.webview.load" },
+            );
+            setError("We couldn't open this PDF. Try again.");
             setReaderReady(true);
           }}
           onHttpError={(event) => {
-            const message = `HTTP ${event.nativeEvent.statusCode}`;
             if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
-              handleReaderShellFailure(message);
+              handleReaderShellFailure(event.nativeEvent);
               return;
             }
-            setError(message);
+            reportMobileActionFailure(
+              {
+                code: "pdf_webview_http_error",
+                status: event.nativeEvent.statusCode,
+              },
+              { operation: "pdf.reader.webview.load" },
+            );
+            setError("We couldn't open this PDF. Try again.");
             setReaderReady(true);
           }}
         />
@@ -518,7 +600,40 @@ export function WebViewPdfReaderScreen({
       ) : null}
       {error ? (
         <View style={styles.loadingOverlay} pointerEvents="auto">
-          <Text style={styles.errorText}>{error}</Text>
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            style={styles.errorText}
+          >
+            {error}
+          </Text>
+          <View style={styles.errorActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={retryReader}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryButtonText}>Try again</Text>
+            </Pressable>
+            {onReaderUnavailable ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={requestVisualFallback}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  Use visual reader
+                </Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.back()}
+              style={styles.secondaryButton}
+            >
+              <Text style={styles.secondaryButtonText}>Back</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
       <DictionaryModal
@@ -579,5 +694,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     textAlign: "center",
+  },
+  errorActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    justifyContent: "center",
+    marginTop: 18,
+  },
+  primaryButton: {
+    backgroundColor: colorTokens.action.primaryBg,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  primaryButtonText: {
+    color: colorTokens.text.inverse,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  secondaryButton: {
+    borderColor: colorTokens.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  secondaryButtonText: {
+    color: colorTokens.text.primary,
+    fontSize: 13,
+    fontWeight: "700",
   },
 });

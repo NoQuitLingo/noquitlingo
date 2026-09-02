@@ -40,7 +40,10 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
-import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
 import { flushPendingPodcastClipUploads } from "../../podcast/podcastClipUploadQueue";
@@ -245,6 +248,7 @@ export default function ReviewHubScreen() {
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<ReviewModeId | null>(null);
   const [panelWidth, setPanelWidth] = useState(0);
   const appliedUrlModeRef = useRef<ReviewModeId | null>(null);
@@ -266,6 +270,7 @@ export default function ReviewHubScreen() {
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     setError(null);
+    setWarning(null);
     try {
       const [sentenceResult, readingResult, podcastResult] =
         await Promise.allSettled([
@@ -286,9 +291,12 @@ export default function ReviewHubScreen() {
         throw failedResults[0]?.reason;
       }
       if (failedResults.length > 0) {
-        console.info(
-          "Some mobile review queues could not be refreshed",
-          failedResults[0]?.reason,
+        reportMobileActionFailure(failedResults[0]?.reason, {
+          operation: "review_hub.queues.refresh_partial",
+          severity: "warning",
+        });
+        setWarning(
+          "Some review queues couldn't be refreshed. Existing items are still shown.",
         );
       }
 
@@ -330,10 +338,13 @@ export default function ReviewHubScreen() {
         };
       });
     } catch (err) {
+      reportMobileActionFailure(err, {
+        operation: "review_hub.queues.load",
+      });
       setError(
         getMobileActionFailureFeedback(err, {
           title: "Review unavailable",
-          message: "Review queues could not be loaded.",
+          message: "We couldn't load your review queues. Try again.",
         }).message,
       );
     } finally {
@@ -450,7 +461,14 @@ export default function ReviewHubScreen() {
     if (!podcastScopeKey) return;
     void flushPendingPodcastClipUploads(podcastScopeKey)
       .then(() => loadData(true))
-      .catch(() => setError("Clip sync could not be retried."));
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "podcast.review_clips.sync_retry",
+        });
+        setWarning(
+          "Clip sync wasn't completed. Your saved clips remain queued so you can try again.",
+        );
+      });
   }, [loadData, podcastScopeKey]);
 
   const modeCards = useMemo<ReviewModeCardData[]>(() => {
@@ -659,11 +677,52 @@ export default function ReviewHubScreen() {
 
         {error ? (
           <View
-            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4 flex-row gap-3"
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
             style={nativeWindFallbacks.borderDefault}
           >
-            <AlertTriangle size={18} color={colorTokens.status.warning} />
-            <Text className="flex-1 text-sm text-text-secondary">{error}</Text>
+            <View className="flex-row gap-3">
+              <AlertTriangle size={18} color={colorTokens.status.warning} />
+              <Text className="flex-1 text-sm text-text-secondary">
+                {error}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              className="mt-3 self-start rounded-xl bg-action-primary-bg px-4 py-2"
+              onPress={() => void loadData()}
+            >
+              <Text className="text-sm font-semibold text-text-inverse">
+                Try again
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {warning ? (
+          <View
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <View className="flex-row gap-3">
+              <AlertTriangle size={18} color={colorTokens.status.warning} />
+              <Text className="flex-1 text-sm text-text-secondary">
+                {warning}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              className="mt-3 self-start rounded-xl border border-border-default px-4 py-2"
+              onPress={() => void loadData(true)}
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-sm font-semibold text-text-primary">
+                Try again
+              </Text>
+            </Pressable>
           </View>
         ) : null}
 

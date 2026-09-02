@@ -44,15 +44,29 @@ export function PodcastPlayerMoreActionsModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 justify-end px-4 pb-6" style={STYLE_MODAL_BACKDROP}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View
+        accessibilityViewIsModal
+        className="flex-1 justify-end px-4 pb-6"
+        style={STYLE_MODAL_BACKDROP}
+      >
         <View
           className="rounded-3xl border bg-surface-card p-4"
           style={STYLE_PLAYER_FLOATING_SURFACE}
         >
           <View className="mb-4 flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <Text className="text-text-primary text-lg font-bold">More</Text>
+              <Text
+                accessibilityRole="header"
+                className="text-text-primary text-lg font-bold"
+              >
+                More actions
+              </Text>
               <Text className="mt-1 text-text-muted text-sm leading-5">
                 Download and playlist actions.
               </Text>
@@ -97,7 +111,7 @@ export function PodcastPlayerMoreActionsModal({
                   Add to playlist
                 </Text>
                 <Text className="text-text-muted mt-0.5 text-xs">
-                  Save this episode to a user playlist.
+                  Save this episode to one of your playlists.
                 </Text>
               </View>
             </TouchableOpacity>

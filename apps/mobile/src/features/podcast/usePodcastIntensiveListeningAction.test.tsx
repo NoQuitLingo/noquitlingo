@@ -172,7 +172,7 @@ describe("usePodcastIntensiveListeningAction", () => {
     expect(mocks.showNativeAlert).toHaveBeenCalledWith({
       title: "Transcription unavailable",
       message:
-        "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
+        "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
       dedupeKey: "podcast-transcription-failed:42:start",
     });
     expect(consoleError).not.toHaveBeenCalled();
@@ -195,7 +195,7 @@ describe("usePodcastIntensiveListeningAction", () => {
       expect(mocks.showNativeAlert).toHaveBeenCalledWith({
         title: "Transcription unavailable",
         message:
-          "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
+          "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
         dedupeKey: "podcast-transcription-failed:42:job-42",
       });
     });

@@ -12,6 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState("");
@@ -45,8 +46,18 @@ export default function RegisterScreen() {
     try {
       await register(email, password, username || undefined);
       // Navigation is handled by RootLayout listening to auth state
-    } catch (err: any) {
-      setError(err.message || "Registration failed");
+    } catch (error) {
+      setError(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Account not created",
+            message:
+              "We couldn't create your account. Check the details and try again.",
+          },
+          { operation: "auth.register" },
+        ).message,
+      );
     } finally {
       setLoading(false);
     }
@@ -137,7 +148,13 @@ export default function RegisterScreen() {
         </View>
 
         {error && (
-          <Text className="text-action-destructive-bg text-sm mt-2">{error}</Text>
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="text-action-destructive-bg text-sm mt-2"
+          >
+            {error}
+          </Text>
         )}
 
         <TouchableOpacity

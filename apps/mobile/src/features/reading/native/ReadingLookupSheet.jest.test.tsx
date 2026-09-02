@@ -78,7 +78,7 @@ describe("ReadingLookupSheet under Jest", () => {
     );
 
     expect(
-      screen.getByText("Could not load lookup history right now."),
+      screen.getByText("We couldn't load your lookups. Try again."),
     ).toBeTruthy();
     fireEvent.press(screen.getByTestId("lookup-retry"));
     expect(onRetry).toHaveBeenCalledTimes(1);

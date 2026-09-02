@@ -24,10 +24,7 @@ jest.mock("../../components/ui/NativeDialogRenderer", () => {
         <View accessibilityRole="alert">
           <Text>{request.title}</Text>
           <Text>{request.message}</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => onResolve(true)}
-          >
+          <Pressable accessibilityRole="button" onPress={() => onResolve(true)}>
             <Text>{request.confirmLabel}</Text>
           </Pressable>
           {request.kind === "confirm" ? (
@@ -171,8 +168,12 @@ describe("PodcastPlaybackErrorAlert", () => {
       }),
     );
 
-    expect(screen.getByText("Unable to play this audio")).toBeTruthy();
-    expect(screen.getByText("This audio source is unavailable.")).toBeTruthy();
+    expect(screen.getByText("Audio unavailable")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "This episode's audio is unavailable. Refresh the podcast or choose another episode.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText("Retry")).toBeNull();
     expect(screen.getByText("OK")).toBeTruthy();
   });

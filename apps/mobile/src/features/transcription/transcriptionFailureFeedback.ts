@@ -1,3 +1,5 @@
+import { getActionFailureFeedback } from "@lumoralingo/shared";
+
 export interface TranscriptionFailureFeedback {
   title: string;
   message: string;
@@ -43,9 +45,6 @@ const getFailureCode = (failure: unknown) => {
   return typeof code === "string" ? code.trim().toLowerCase() : "";
 };
 
-const truncateMessage = (message: string) =>
-  message.length > 280 ? `${message.slice(0, 277).trimEnd()}...` : message;
-
 export function getTranscriptionFailureFeedback(
   failure: unknown,
   source: TranscriptionFailureSource,
@@ -63,7 +62,7 @@ export function getTranscriptionFailureFeedback(
     return {
       title: "Mobile transcription unavailable",
       message:
-        "This server cannot accept podcast audio from the mobile app. Ask the server administrator to configure mobile transcription uploads.",
+        "This server isn't ready to receive podcast audio from mobile. Ask its administrator to enable mobile transcription, then try again.",
     };
   }
 
@@ -77,7 +76,7 @@ export function getTranscriptionFailureFeedback(
     return {
       title: "Transcription unavailable",
       message:
-        "This server does not have a working transcription provider. Ask the server administrator to configure one, then try again.",
+        "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
     };
   }
 
@@ -144,22 +143,28 @@ export function getTranscriptionFailureFeedback(
     };
   }
 
-  if (
-    message &&
-    !/^(failed to start (mobile )?transcription|could not start transcription\.?|request failed( with status \d+)?)$/i.test(
-      message,
-    )
-  ) {
+  if (/unsupported audio format|not a supported audio format/i.test(message)) {
     return {
-      title: "Transcription failed",
-      message: truncateMessage(message),
+      title: "Audio format not supported",
+      message:
+        source === "podcast"
+          ? "This episode's audio format isn't supported for transcription."
+          : source === "audiobook"
+            ? "This audiobook's audio format isn't supported for transcription."
+            : "This recording format isn't supported. Record it again and try once more.",
     };
   }
 
-  return {
-    title: "Transcription failed",
-    message: "The server could not start transcription. Please try again.",
-  };
+  const fallbackMessage =
+    source === "podcast"
+      ? "We couldn't start transcription for this episode. Try again."
+      : source === "audiobook"
+        ? "We couldn't start transcription for this audiobook. Try again."
+        : "We couldn't transcribe this recording. Try again.";
+  return getActionFailureFeedback(failure, {
+    title: "Transcription not started",
+    message: fallbackMessage,
+  });
 }
 
 export const getAudiobookTranscriptionFailureFeedback = (failure: unknown) =>

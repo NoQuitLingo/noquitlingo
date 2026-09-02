@@ -36,6 +36,7 @@ import {
 } from "./sseAuthCache";
 import { mobileStorageAsync } from "./mmkvStorage";
 import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -140,7 +141,10 @@ async function writeMobileSyncedPreferencesPatch(
     await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
     applySyncedPreferencesToSettingsStore(snapshot.preferences);
   } catch (error) {
-    console.warn("[Platform] Failed to sync account preferences", error);
+    reportMobileActionFailure(error, {
+      operation: "settings.preferences.sync",
+      severity: "warning",
+    });
   }
 }
 
@@ -203,7 +207,10 @@ async function refreshMobilePreferencesFromNetwork() {
         applySyncedPreferencesToSettingsStore(snapshot.preferences);
       }
     } catch (error) {
-      console.warn("[Platform] Failed to sync account preferences", error);
+      reportMobileActionFailure(error, {
+        operation: "settings.preferences.refresh",
+        severity: "warning",
+      });
     }
   })().finally(() => {
     if (mobilePreferencesRefreshPromises.get(scopeKey) === refreshPromise) {
@@ -248,7 +255,6 @@ function resolveApiBaseUrlFromSettings(
   try {
     return normalizeBackendOrigin(override);
   } catch {
-    console.warn("[Platform] Invalid backend override URL, using fallback.");
     return fallbackApiBaseUrl;
   }
 }
@@ -344,10 +350,10 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
   // network refresh shares one in-flight request with platform initialization.
   void refreshMobilePreferencesFromNetwork();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn(
-      "[Platform] Failed to refresh native podcast sync scope:",
-      error,
-    );
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.initialize",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
   return resolvedApiBaseUrl;
@@ -366,10 +372,10 @@ export async function activateMobileAccountById(
   await syncApiBaseUrlFromRuntime();
   await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn(
-      "[Platform] Failed to refresh native podcast sync scope:",
-      error,
-    );
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.activate_account",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
   return registry;
@@ -384,10 +390,10 @@ export async function removeMobileAccountById(
   await syncApiBaseUrlFromRuntime();
   await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn(
-      "[Platform] Failed to refresh native podcast sync scope:",
-      error,
-    );
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.remove_account",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
   return registry;
@@ -405,10 +411,10 @@ export async function beginMobileLoginAccountAttempt(input: {
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn(
-      "[Platform] Failed to refresh native podcast sync scope:",
-      error,
-    );
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.begin_login",
+      severity: "warning",
+    });
   });
   return attempt;
 }
@@ -421,10 +427,10 @@ export async function rollbackMobileLoginAccountAttempt(
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn(
-      "[Platform] Failed to refresh native podcast sync scope:",
-      error,
-    );
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.rollback_login",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
 }
@@ -461,8 +467,6 @@ export function initializePlatformAdapters() {
     },
     storage: mobileStorageAdapter,
   });
-
-  console.log("[Platform] Adapters initialized for React Native");
 
   // 3. Resolve API base URL from account-aware runtime state.
   void syncApiBaseUrlFromRuntime()
@@ -510,7 +514,6 @@ export function setApiBaseUrl(url: string) {
   const normalizedUrl = normalizeApiBaseUrl(url);
   currentApiBaseUrl = normalizedUrl;
   authService.setBaseUrl(normalizedUrl);
-  console.log("[Platform] API base URL set to:", normalizedUrl);
 }
 
 function detectApiUrl() {
@@ -520,7 +523,6 @@ function detectApiUrl() {
     (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined);
   if (configuredUrl) {
     const normalized = normalizeApiBaseUrl(configuredUrl);
-    console.log(`[Platform] Using configured API URL: ${normalized}`);
     return normalized;
   }
 
@@ -528,14 +530,10 @@ function detectApiUrl() {
   if (Constants.expoConfig?.hostUri) {
     const ip = Constants.expoConfig.hostUri.split(":")[0];
     const url = normalizeApiBaseUrl(`http://${ip}:8000`);
-    console.log(
-      `[Platform] Auto-detected host: ${url} (from ${Constants.expoConfig.hostUri})`,
-    );
     return url;
   }
 
   // 3. Fallback for simulators and local web
   const fallbackUrl = normalizeApiBaseUrl("http://localhost:8000");
-  console.log(`[Platform] Using fallback URL: ${fallbackUrl}`);
   return fallbackUrl;
 }

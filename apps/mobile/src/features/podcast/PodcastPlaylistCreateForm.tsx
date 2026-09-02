@@ -24,7 +24,7 @@ export function PodcastPlaylistCreateForm({
   onSubmit,
   isSaving = false,
   submitLabel = "Create",
-  savingLabel = "Creating...",
+  savingLabel = "Creating…",
   errorMessage,
   inputTestID = "playlist-name-input",
   buttonTestID = "playlist-create-button",
@@ -39,6 +39,9 @@ export function PodcastPlaylistCreateForm({
     <View className="gap-2">
       <TextInput
         testID={inputTestID}
+        accessibilityLabel="Playlist name"
+        accessibilityHint="Enter a name for this playlist"
+        accessibilityState={{ disabled: isSaving }}
         value={name}
         onChangeText={onNameChange}
         editable={!isSaving}
@@ -51,6 +54,7 @@ export function PodcastPlaylistCreateForm({
       />
       {errorMessage ? (
         <Text
+          accessibilityRole="alert"
           accessibilityLiveRegion="polite"
           className="text-xs text-action-destructive-bg"
         >
@@ -60,7 +64,10 @@ export function PodcastPlaylistCreateForm({
       <TouchableOpacity
         testID={buttonTestID}
         accessibilityRole="button"
-        accessibilityState={{ disabled: !trimmedName || isSaving }}
+        accessibilityState={{
+          busy: isSaving,
+          disabled: !trimmedName || isSaving,
+        }}
         disabled={!trimmedName || isSaving}
         onPress={handleSubmit}
         className="items-center rounded-2xl border px-4 py-3"

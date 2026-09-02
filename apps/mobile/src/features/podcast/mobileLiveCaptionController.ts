@@ -7,6 +7,10 @@ import {
   type RealtimeCaptionClientCallbacks,
   type RealtimeCaptionConnectionState,
 } from "../../services/voice/RealtimeCaptionClient";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../utils/mobileActionFailure";
 import type { MobileLiveCaptionStatus } from "./liveCaptions";
 
 const TARGET_SAMPLE_RATE_HZ = 16_000;
@@ -255,15 +259,26 @@ export class MobileLiveCaptionController {
       },
       onDisconnect: () => {
         if (!this.isCurrentClient(client, generation)) return;
+        reportMobileActionFailure(
+          { code: "caption_connection_closed" },
+          { operation: "podcast.live_captions.connection" },
+        );
         this.options.onError(
-          "Realtime caption connection closed unexpectedly.",
+          "The live caption connection closed unexpectedly. Try again.",
         );
         void this.dispose();
       },
       onError: (event) => {
         if (!this.isCurrentClient(client, generation)) return;
         this.options.onError(
-          event.message || "Realtime caption server unavailable.",
+          getMobileActionFailureFeedback(
+            { code: event.code },
+            {
+              title: "Live captions unavailable",
+              message: "Live captions stopped unexpectedly. Try again.",
+            },
+            { operation: "podcast.live_captions.stream" },
+          ).message,
         );
         void this.dispose();
       },
@@ -311,9 +326,14 @@ export class MobileLiveCaptionController {
     } catch (error) {
       if (!this.disposed) {
         this.options.onError(
-          error instanceof Error
-            ? error.message
-            : "Realtime caption server unavailable.",
+          getMobileActionFailureFeedback(
+            error,
+            {
+              title: "Live captions unavailable",
+              message: "We couldn't restart live captions. Try again.",
+            },
+            { operation: "podcast.live_captions.restart" },
+          ).message,
         );
         await this.dispose();
       }

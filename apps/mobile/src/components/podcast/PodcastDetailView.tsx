@@ -958,7 +958,7 @@ export const PodcastDetailView = ({
         <View className="flex-row items-center">
           <Info size={12} color={ICON_MUTED} />
           <Text className="ml-1 text-text-muted text-[10px] font-mono uppercase">
-            RSS limit
+            Feed limit
           </Text>
         </View>
       </View>

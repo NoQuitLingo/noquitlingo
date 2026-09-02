@@ -18,6 +18,10 @@ import {
 
 import { mobileRoutes } from "../../../navigation/routes";
 import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
+import {
   LibraryCollectionOrganizerSurface,
   type LibraryCollectionOrganizerError,
   type LibraryCollectionOrganizerSurfaceState,
@@ -53,56 +57,44 @@ const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
 const isAbortError = (error: unknown) =>
   error instanceof Error && error.name === "AbortError";
 
-const detailMessage = (details: unknown): string | null => {
-  if (typeof details === "string" && details.trim()) return details.trim();
-  if (!details || typeof details !== "object") return null;
-  const record = details as Record<string, unknown>;
-  if (typeof record.detail === "string" && record.detail.trim()) {
-    return record.detail.trim();
-  }
-  if (typeof record.message === "string" && record.message.trim()) {
-    return record.message.trim();
-  }
-  return null;
-};
+const organizerError = (
+  error: unknown,
+  operation: string,
+): LibraryCollectionOrganizerError => {
+  const status = error instanceof ApiError ? error.status : null;
+  reportMobileActionFailure(error, {
+    operation,
+    severity: status === 409 ? "warning" : "error",
+  });
 
-const organizerError = (error: unknown): LibraryCollectionOrganizerError => {
-  if (error instanceof ApiError) {
-    if (error.status === 409) {
-      return {
-        message:
-          "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
-        openSettings: false,
-      };
-    }
-    if (error.status === 503) {
-      return {
-        message:
-          "The configured AI is unavailable. Check the AI provider in Settings, then try again.",
-        openSettings: true,
-      };
-    }
-    if (error.status === 413) {
-      return {
-        message:
-          detailMessage(error.details) ??
-          "This shelf is too large for one AI organization preview.",
-        openSettings: false,
-      };
-    }
+  if (status === 409) {
     return {
       message:
-        detailMessage(error.details) ||
-        error.message ||
-        "The AI organization request failed.",
+        "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
       openSettings: false,
     };
   }
+  if (status === 503) {
+    return {
+      message:
+        "AI organization isn't available right now. Check AI settings, then try again.",
+      openSettings: true,
+    };
+  }
+  if (status === 413) {
+    return {
+      message:
+        "This shelf is too large for one AI organization preview. Organize a smaller shelf and try again.",
+      openSettings: false,
+    };
+  }
+
   return {
-    message:
-      error instanceof Error && error.message.trim()
-        ? error.message
-        : "The AI organization request failed.",
+    message: getMobileActionFailureFeedback(error, {
+      title: "Books not organized",
+      message:
+        "We couldn't organize these books. No collection changes were applied. Try again.",
+    }).message,
     openSettings: false,
   };
 };
@@ -207,7 +199,9 @@ export function LibraryCollectionOrganizer({
       setStep("initial-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(requestError, "sources.collection_ai.preview_initial"),
+      );
       setStep("prompt");
     } finally {
       if (requestControllerRef.current === controller) {
@@ -231,7 +225,9 @@ export function LibraryCollectionOrganizer({
       setStep("pending-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(requestError, "sources.collection_ai.preview_pending"),
+      );
       setStep("pending-error");
     } finally {
       if (requestControllerRef.current === controller) {
@@ -284,7 +280,9 @@ export function LibraryCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(requestError, "sources.collection_ai.apply_initial"),
+      );
       setInitialPreview(null);
       setStep("prompt");
     } finally {
@@ -333,7 +331,9 @@ export function LibraryCollectionOrganizer({
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(requestError, "sources.collection_ai.apply_pending"),
+      );
       setPendingPreview(null);
       setStep("pending-error");
     } finally {

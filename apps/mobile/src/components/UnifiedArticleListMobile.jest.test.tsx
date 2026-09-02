@@ -422,9 +422,9 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     expect(screen.queryByText("Chapter A")).toBeNull();
   });
 
-  it("shows a helpful message when local book conversion fails", async () => {
-    const consoleInfo = jest
-      .spyOn(console, "info")
+  it("shows safe recovery guidance when local book conversion fails", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
       .mockImplementation(() => {});
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "local-book-drm", title: "DRM Book", article_count: 0 }],
@@ -444,15 +444,15 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     expect(await screen.findByText("Unable to open this book")).toBeTruthy();
     expect(
       screen.getByText(
-        /This local book can't be opened because Calibre couldn't convert it to EPUB/,
+        "This book couldn't be prepared for reading. Import a DRM-free EPUB and try again.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText(/DRM-protected AZW3\/MOBI files/)).toBeTruthy();
-    expect(consoleInfo).toHaveBeenCalledWith(
-      "Failed to load articles:",
-      expect.objectContaining({ status: 422 }),
+    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(consoleWarn).toHaveBeenCalled();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain(
+      "ebook-convert",
     );
-    consoleInfo.mockRestore();
+    consoleWarn.mockRestore();
   });
 
   it("does not request chapters for books already marked as failed in the catalog", async () => {

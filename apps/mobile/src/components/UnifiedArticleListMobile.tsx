@@ -32,7 +32,10 @@ import { surfaceStyles } from "../styles/surfaces";
 import { colorTokens, rgbaToken } from "../styles/tokens";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import { showNativeNotice } from "./ui/nativeNotice";
-import { getMobileActionFailureFeedback } from "../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../utils/mobileActionFailure";
 
 type ArticleStatus = "completed" | "in_progress" | "not_started";
 
@@ -300,13 +303,12 @@ export const getMobileArticleLoadErrorMessage = (error: unknown) => {
     (detailMessage === "Local book conversion failed" ||
       message === "Local book conversion failed")
   ) {
-    const drmHint = /drm/i.test(`${detailError || ""} ${String(message || "")}`)
-      ? " Calibre reported DRM protection."
-      : " This often happens with DRM-protected AZW3/MOBI files. Import a DRM-free EPUB instead.";
-    return `This local book can't be opened because Calibre couldn't convert it to EPUB.${drmHint}`;
+    return /drm/i.test(`${detailError || ""} ${String(message || "")}`)
+      ? "This book appears to be DRM-protected. Import a DRM-free EPUB and try again."
+      : "This book couldn't be prepared for reading. Import a DRM-free EPUB and try again.";
   }
 
-  return "Failed to load chapters. Please try again.";
+  return "We couldn't load the chapters. Try again.";
 };
 
 export const mobileBookDropdownStyles = {
@@ -490,6 +492,7 @@ export default function UnifiedArticleListMobile({
   const [articleCountsByBookKey, setArticleCountsByBookKey] =
     useState<BookArticleCountMap>({});
   const [isLoadingBooks, setIsLoadingBooks] = useState(true);
+  const [bookLoadFailed, setBookLoadFailed] = useState(false);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
   const [articleLoadError, setArticleLoadError] = useState<string | null>(null);
@@ -529,39 +532,45 @@ export default function UnifiedArticleListMobile({
     loadedArticleCountRef.current = articles.length;
   }, [articles.length]);
 
-  useEffect(() => {
-    const loadBooks = async () => {
-      try {
-        const data = await articleDataSource.getBooks();
-        const items = (data.items || data.books || []) as BookItem[];
-        booksRef.current = items;
-        setBooks(items);
-        setArticleCountsByBookKey((prev) => {
-          const next = { ...prev };
-          items.forEach((item) => {
-            const count = getBookInlineArticleCount(item);
-            if (count !== null) {
-              setBookArticleCountAliases(next, item, count);
-            }
-          });
-          return next;
+  const loadBooks = useCallback(async () => {
+    setIsLoadingBooks(true);
+    setBookLoadFailed(false);
+    try {
+      const data = await articleDataSource.getBooks();
+      const items = (data.items || data.books || []) as BookItem[];
+      booksRef.current = items;
+      setBooks(items);
+      setArticleCountsByBookKey((prev) => {
+        const next = { ...prev };
+        items.forEach((item) => {
+          const count = getBookInlineArticleCount(item);
+          if (count !== null) {
+            setBookArticleCountAliases(next, item, count);
+          }
         });
-        setSelectedBookId((prev) => {
-          return resolveMobileSelectedBookId(
-            items,
-            initialBookId,
-            prev,
-            metricType,
-          );
-        });
-      } catch (error) {
-        console.info("Failed to load books:", error);
-      } finally {
-        setIsLoadingBooks(false);
-      }
-    };
-    void loadBooks();
+        return next;
+      });
+      setSelectedBookId((prev) => {
+        return resolveMobileSelectedBookId(
+          items,
+          initialBookId,
+          prev,
+          metricType,
+        );
+      });
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "reading.book_catalog.load",
+      });
+      setBookLoadFailed(true);
+    } finally {
+      setIsLoadingBooks(false);
+    }
   }, [articleDataSource, initialBookId, metricType]);
+
+  useEffect(() => {
+    void loadBooks();
+  }, [loadBooks]);
 
   useEffect(() => {
     if (!initialBookId || books.length === 0) return;
@@ -596,7 +605,10 @@ export default function UnifiedArticleListMobile({
             const count = resolveArticleCountFromResponse(data);
             return count === null ? null : { book, count };
           } catch (error) {
-            console.info("Failed to load book article count:", error);
+            reportMobileActionFailure(error, {
+              operation: "reading.book_article_count.load",
+              severity: "warning",
+            });
             return null;
           }
         }),
@@ -810,7 +822,12 @@ export default function UnifiedArticleListMobile({
         setArticleLoadError(null);
       } catch (error) {
         if (!isCurrentRequest()) return;
-        console.info("Failed to load articles:", error);
+        reportMobileActionFailure(error, {
+          operation: append
+            ? "reading.chapter_list.load_more"
+            : "reading.chapter_list.load",
+          severity: append ? "warning" : "error",
+        });
         if (!append && showLoading) {
           setArticles([]);
           setLoadedArticlesBookId(requestBookId);
@@ -1014,10 +1031,15 @@ export default function UnifiedArticleListMobile({
           origin: "mobile",
         });
       } catch (error) {
-        const feedback = getMobileActionFailureFeedback(error, {
-          title: "Progress update failed",
-          message: "Could not mark this chapter as read. Please try again.",
-        });
+        const feedback = getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Chapter not marked as read",
+            message:
+              "We couldn't save this update. The chapter is still marked unread. Try again.",
+          },
+          { operation: "reading.chapter.mark_read" },
+        );
         showNativeNotice({
           ...feedback,
           tone: "warning",
@@ -1270,6 +1292,50 @@ export default function UnifiedArticleListMobile({
     );
   }
 
+  if (bookLoadFailed) {
+    return (
+      <SafeAreaView
+        className="flex-1 items-center justify-center bg-surface-canvas px-6"
+        style={surfaceStyles.page}
+      >
+        <BookOpen size={48} color={colorTokens.text.secondary} />
+        <Text className="mt-4 text-center text-lg font-semibold text-text-primary">
+          Books unavailable
+        </Text>
+        <Text
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          className="mt-2 text-center leading-5 text-text-muted"
+        >
+          We couldn't load your books. Try again.
+        </Text>
+        <View className="mt-5 flex-row gap-3">
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="rounded-lg bg-action-primary-bg px-5 py-3"
+            onPress={() => void loadBooks()}
+          >
+            <Text className="text-sm font-semibold text-text-inverse">
+              Try again
+            </Text>
+          </TouchableOpacity>
+          {onBackPress ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="rounded-lg border border-border-default bg-surface-card px-5 py-3"
+              onPress={onBackPress}
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-sm font-semibold text-text-primary">
+                Back
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
@@ -1315,6 +1381,8 @@ export default function UnifiedArticleListMobile({
           </View>
           {showSettings && onSettingsPress && (
             <TouchableOpacity
+              accessibilityLabel="Open reading settings"
+              accessibilityRole="button"
               className="bg-surface-card p-2 rounded-full border border-border"
               style={nativeWindFallbacks.borderDefault}
               onPress={onSettingsPress}
@@ -1330,9 +1398,23 @@ export default function UnifiedArticleListMobile({
             <Text className="text-text-primary mt-4 text-center text-lg font-semibold">
               Unable to open this book
             </Text>
-            <Text className="text-text-muted mt-2 text-center leading-5">
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+              className="text-text-muted mt-2 text-center leading-5"
+            >
               {articleLoadError}
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="mt-5 rounded-lg border border-border-default bg-surface-card px-5 py-3"
+              onPress={() => void loadArticles()}
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-primary text-sm font-semibold">
+                Try again
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : articles.length === 0 ? (
           <View className="items-center py-20">

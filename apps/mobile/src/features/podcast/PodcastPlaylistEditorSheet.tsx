@@ -21,10 +21,14 @@ const getPlaylistCreationErrorMessage = (error: unknown) => {
     return "A playlist with this name already exists.";
   }
 
-  return getMobileActionFailureFeedback(error, {
-    title: "Playlist creation failed",
-    message: "Could not create the playlist.",
-  }).message;
+  return getMobileActionFailureFeedback(
+    error,
+    {
+      title: "Playlist not created",
+      message: "The playlist wasn't created. Try again.",
+    },
+    { operation: "podcast.playlist.create" },
+  ).message;
 };
 
 export function PodcastPlaylistEditorSheet({
@@ -68,7 +72,10 @@ export function PodcastPlaylistEditorSheet({
       <View className="bg-surface-card p-4 pb-6">
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
-            <Text className="text-text-primary text-lg font-bold">
+            <Text
+              accessibilityRole="header"
+              className="text-text-primary text-lg font-bold"
+            >
               Create playlist
             </Text>
             <Text className="mt-1 text-text-muted text-sm">

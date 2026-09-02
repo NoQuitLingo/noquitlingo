@@ -296,7 +296,7 @@ export default function ComicLibraryScreen() {
             </Text>
             <Text className="text-text-muted mt-2 text-sm leading-6">
               Add CBZ, ZIP, CBR, RAR, or image-page EPUB files to the local
-              Visual Reading library on your backend, then refresh to scan them.
+              Visual Reading library on your server, then refresh to scan them.
             </Text>
           </View>
         ) : (

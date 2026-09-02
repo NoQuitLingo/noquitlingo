@@ -3,10 +3,12 @@ import type * as ExpoNotifications from "expo-notifications";
 import { Platform } from "react-native";
 import { mobileRoutes } from "../navigation/routes";
 import { colorTokens } from "../styles/tokens";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 type NotificationsModule = typeof ExpoNotifications;
 
-let notificationsModulePromise: Promise<NotificationsModule | null> | null = null;
+let notificationsModulePromise: Promise<NotificationsModule | null> | null =
+  null;
 let notificationHandlerConfigured = false;
 
 const configureNotificationHandler = (Notifications: NotificationsModule) => {
@@ -25,7 +27,10 @@ const configureNotificationHandler = (Notifications: NotificationsModule) => {
       }),
     });
   } catch (error) {
-    console.warn("Failed to configure notification handler", error);
+    reportMobileActionFailure(error, {
+      operation: "notifications.handler.configure",
+      severity: "warning",
+    });
   }
 };
 
@@ -37,10 +42,10 @@ const getNotificationsModule = async () => {
         return Notifications;
       })
       .catch((error) => {
-        console.warn(
-          "expo-notifications is unavailable in this environment",
-          error,
-        );
+        reportMobileActionFailure(error, {
+          operation: "notifications.module.load",
+          severity: "warning",
+        });
         return null;
       });
   }
@@ -76,7 +81,6 @@ class NotificationService {
       }
 
       if (!Device.isDevice) {
-        console.warn("Push notifications require a physical device");
         return false;
       }
 
@@ -91,10 +95,10 @@ class NotificationService {
 
       return finalStatus === "granted";
     } catch (error) {
-      console.warn(
-        "Push notifications are unavailable in this environment",
-        error,
-      );
+      reportMobileActionFailure(error, {
+        operation: "notifications.permission.request",
+        severity: "warning",
+      });
       return false;
     }
   }
@@ -111,7 +115,10 @@ class NotificationService {
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
     } catch (error) {
-      console.warn("Failed to clear existing notification schedule", error);
+      reportMobileActionFailure(error, {
+        operation: "notifications.schedule.clear",
+        severity: "warning",
+      });
       return false;
     }
 
@@ -139,22 +146,13 @@ class NotificationService {
         trigger,
       });
       return true;
-    } catch (e) {
-      console.warn("Failed to schedule notification", e);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "notifications.schedule.create",
+        severity: "warning",
+      });
       return false;
     }
-  }
-
-  // Debugging helper
-  async checkScheduled() {
-    const Notifications = await getNotificationsModule();
-    if (!Notifications) return;
-
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    console.log(
-      "Scheduled Notifications:",
-      scheduled.map((n) => n.trigger),
-    );
   }
 
   async syncDailyReminder(reminderTime: string, isEnabled: boolean) {

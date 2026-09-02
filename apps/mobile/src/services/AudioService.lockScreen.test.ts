@@ -93,6 +93,12 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  getActionFailureDiagnostics: vi.fn((_failure, context) => ({
+    category: "unknown",
+    event: "client.action_failure",
+    operation: context.operation,
+    severity: context.severity ?? "error",
+  })),
   notifyContentProgressChanged: vi.fn(),
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
@@ -684,8 +690,7 @@ describe("AudioService lock screen", () => {
   });
   it("ignores a late Media3 metadata result after playback generation changes", async () => {
     let resolveUpdate:
-      | ((result: { updated: boolean; reason?: string }) => void)
-      | undefined;
+      ((result: { updated: boolean; reason?: string }) => void) | undefined;
     const updateCurrentMetadata = vi.fn(
       () =>
         new Promise<{ updated: boolean; reason?: string }>((resolve) => {

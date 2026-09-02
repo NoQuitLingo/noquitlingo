@@ -44,7 +44,10 @@ import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import { getTranscriptionFailureFeedback } from "../../transcription/transcriptionFailureFeedback";
-import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 import { playAuthenticatedTts, stopTtsPlayback } from "../../../utils/ttsAudio";
 import MobileInteractiveTTSPanel from "../components/MobileInteractiveTTSPanel";
 import MobileRealtimeConversationPanel from "../components/MobileRealtimeConversationPanel";
@@ -140,7 +143,7 @@ export default function VoiceLabScreen() {
   const [activeTab, setActiveTab] = useState<VoiceLabTab>("loop");
   const [deepgramSubTab, setDeepgramSubTab] = useState<DeepgramSubTab>("live");
   const [loopSttProvider, setLoopSttProvider] = useState<Provider>("deepgram");
-  const [ttsText, setTtsText] = useState("Hello, this is a TTS test.");
+  const [ttsText, setTtsText] = useState("Hello, this is a speech test.");
   const [ttsValidationMessage, setTtsValidationMessage] = useState("");
   const [llmOutput, setLlmOutput] = useState("");
   const [loadingTts, setLoadingTts] = useState(false);
@@ -169,10 +172,24 @@ export default function VoiceLabScreen() {
   const ttsGenerationRef = useRef(0);
   const liveSocketRef = useRef<WebSocket | null>(null);
 
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const {
+    data,
+    error: configFailure,
+    isLoading,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["voice-lab", "config"],
     queryFn: () => apiGet("/api/voice-lab/config") as Promise<VoiceLabConfig>,
   });
+
+  useEffect(() => {
+    if (configFailure) {
+      reportMobileActionFailure(configFailure, {
+        operation: "voice_lab.service_options.load",
+      });
+    }
+  }, [configFailure]);
 
   const availableProviders = useMemo(() => {
     const keys = Object.keys(data || {}).filter((key): key is Provider =>
@@ -270,7 +287,7 @@ export default function VoiceLabScreen() {
 
   const handleTtsTest = async () => {
     if (!ttsText.trim()) {
-      setTtsValidationMessage("Enter some text for the TTS check.");
+      setTtsValidationMessage("Enter some text to generate speech.");
       return;
     }
 
@@ -301,10 +318,14 @@ export default function VoiceLabScreen() {
     } catch (error) {
       if (controller.signal.aborted) return;
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "TTS failed",
-          message: "Speech audio could not be generated. Please try again.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Speech not generated",
+            message: "We couldn't generate speech audio. Try again.",
+          },
+          { operation: "voice_lab.speech.generate" },
+        ),
       );
     } finally {
       if (ttsRequestRef.current === controller) ttsRequestRef.current = null;
@@ -338,11 +359,15 @@ export default function VoiceLabScreen() {
       return true;
     } catch (error) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Recording failed",
-          message:
-            "The microphone could not start. Check permission and try again.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Microphone unavailable",
+            message:
+              "We couldn't start the microphone. Check permission and try again.",
+          },
+          { operation: "voice_lab.recording.start" },
+        ),
       );
       return false;
     }
@@ -370,10 +395,14 @@ export default function VoiceLabScreen() {
       recordingRef.current = null;
       setRecordingState("idle");
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Recording failed",
-          message: "The recording could not be completed. Please try again.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Recording not saved",
+            message: "We couldn't finish the recording. Try again.",
+          },
+          { operation: "voice_lab.recording.stop" },
+        ),
       );
       return false;
     }
@@ -409,10 +438,13 @@ export default function VoiceLabScreen() {
 
       const result = (await response.json()) as { text?: string };
       if (sttRequestRef.current === controller && !controller.signal.aborted) {
-        setTranscript(result?.text || "(empty transcript)");
+        setTranscript(result?.text || "No speech was detected.");
       }
     } catch (error) {
       if (!controller.signal.aborted) {
+        reportMobileActionFailure(error, {
+          operation: "voice_lab.transcription.run",
+        });
         void showNativeAlert(getTranscriptionFailureFeedback(error, "voice"));
       }
     } finally {
@@ -434,7 +466,7 @@ export default function VoiceLabScreen() {
 
     if (await startRecording()) {
       setLoopStatus("recording");
-      appendLoopLog("Started native recording.");
+      appendLoopLog("Recording started.");
     }
   };
 
@@ -467,7 +499,7 @@ export default function VoiceLabScreen() {
 
     try {
       setLoopStatus("transcribing");
-      appendLoopLog(`Transcribing with ${sttProvider}.`);
+      appendLoopLog("Converting speech to text.");
       const sttForm = new FormData();
       sttForm.append("provider", sttProvider);
       sttForm.append("file", new File(recordingUri));
@@ -489,10 +521,10 @@ export default function VoiceLabScreen() {
         throw new Error("No speech was detected.");
       }
       setTranscript(userText);
-      appendLoopLog("Transcript received.");
+      appendLoopLog("Transcription ready.");
 
       setLoopStatus("thinking");
-      appendLoopLog("Sending transcript to the LLM.");
+      appendLoopLog("Preparing an assistant reply.");
       const llmForm = new FormData();
       llmForm.append("text", userText);
       const llmResponse = await authFetch("/api/voice-lab/llm", {
@@ -513,10 +545,10 @@ export default function VoiceLabScreen() {
         throw new Error("The LLM returned an empty response.");
       }
       setLlmOutput(reply);
-      appendLoopLog("LLM response received.");
+      appendLoopLog("Assistant reply ready.");
 
       setLoopStatus("synthesizing");
-      appendLoopLog("Synthesizing with the configured product voice.");
+      appendLoopLog("Preparing speech audio.");
       await setAudioModeAsync({
         allowsRecording: false,
         playsInSilentMode: true,
@@ -534,13 +566,17 @@ export default function VoiceLabScreen() {
       }
       playbackSoundRef.current = sound;
       setLoopStatus("playing");
-      appendLoopLog("Playing the synthesized response.");
+      appendLoopLog("Playing the assistant reply.");
     } catch (error) {
       if (controller.signal.aborted || !isCurrent()) return;
-      const message = getMobileActionFailureFeedback(error, {
-        title: "Voice loop failed",
-        message: "The voice loop could not continue. Please try again.",
-      }).message;
+      const message = getMobileActionFailureFeedback(
+        error,
+        {
+          title: "Voice turn not completed",
+          message: "The voice turn couldn't continue. Try again.",
+        },
+        { operation: "voice_lab.conversation_turn.run" },
+      ).message;
       if (!isCurrent()) return;
       setLoopStatus("error");
       appendLoopLog(message);
@@ -556,7 +592,7 @@ export default function VoiceLabScreen() {
 
   const toggleLiveProbe = async () => {
     if (liveSocketRef.current) {
-      appendLiveLog("Disconnected probe.");
+      appendLiveLog("Connection closed.");
       disconnectLiveProbe();
       return;
     }
@@ -579,41 +615,38 @@ export default function VoiceLabScreen() {
 
       socket.onopen = () => {
         setLiveStatus("connected");
-        appendLiveLog(`Connected to ${provider} live probe.`);
+        appendLiveLog("Secure connection established.");
         socket.send(`mobile-lab-ping:${provider}`);
       };
 
-      socket.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data as string) as {
-            type?: string;
-            content?: string;
-          };
-          appendLiveLog(
-            `${payload.type || "message"}: ${payload.content || ""}`,
-          );
-        } catch {
-          appendLiveLog(`message: ${String(event.data)}`);
-        }
+      socket.onmessage = () => {
+        appendLiveLog("Received a live service response.");
       };
 
       socket.onerror = () => {
         setLiveStatus("error");
-        appendLiveLog("WebSocket error.");
+        appendLiveLog(
+          "The live connection was interrupted. Reconnect to try again.",
+        );
       };
 
       socket.onclose = () => {
         liveSocketRef.current = null;
         setLiveStatus("offline");
-        appendLiveLog("Socket closed.");
+        appendLiveLog("Connection closed.");
       };
     } catch (error) {
       setLiveStatus("error");
       appendLiveLog(
-        getMobileActionFailureFeedback(error, {
-          title: "Live probe failed",
-          message: "The live voice probe could not connect.",
-        }).message,
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Live connection unavailable",
+            message:
+              "We couldn't connect to the live voice service. Try again.",
+          },
+          { operation: "voice_lab.live.connect" },
+        ).message,
       );
     }
   };
@@ -627,7 +660,7 @@ export default function VoiceLabScreen() {
     }
     const message = `ping:${provider}:${Date.now()}`;
     liveSocketRef.current.send(message);
-    appendLiveLog(`sent: ${message}`);
+    appendLiveLog("Connection check sent.");
   };
 
   const resetDiagnosticSession = () => {
@@ -682,18 +715,20 @@ export default function VoiceLabScreen() {
       <View style={styles.cardHeadingRow}>
         <Zap size={17} color={getProviderAccent(provider)} />
         <Text style={styles.cardHeading}>{providerLabel}</Text>
-        <Text style={styles.cardBadge}>{isLoading ? "LOADING" : "READY"}</Text>
+        <Text style={styles.cardBadge}>
+          {isLoading ? "LOADING" : configFailure ? "UNAVAILABLE" : "READY"}
+        </Text>
       </View>
       <Text style={styles.cardCopy}>
-        Voices: {availableVoices.length || 0} · Models:{" "}
+        Available voices: {availableVoices.length || 0} · Available models:{" "}
         {availableModels.length || 0}
       </Text>
       <Text style={styles.cardCopy}>
-        Catalog default voice: {getVoiceLabel(availableVoices[0])}
+        Default voice: {getVoiceLabel(availableVoices[0])}
       </Text>
       {previewModels.length > 0 ? (
         <Text style={styles.cardMuted}>
-          Model preview: {previewModels.join(", ")}
+          Example models: {previewModels.join(", ")}
         </Text>
       ) : null}
     </View>
@@ -705,14 +740,13 @@ export default function VoiceLabScreen() {
       <View style={styles.labCard} testID="voice-lab-request-tts">
         <View style={styles.cardHeadingRow}>
           <Volume2 size={17} color={colorTokens.action.primaryBg} />
-          <Text style={styles.cardHeading}>Request TTS Check</Text>
+          <Text style={styles.cardHeading}>Speech Playback Check</Text>
         </View>
         <Text style={styles.cardMuted}>
-          Uses the backend-configured product synthesis provider and default
-          voice, matching Web Request Speech Synthesis.
+          Uses the currently configured speech service and default voice.
         </Text>
         <TextInput
-          accessibilityLabel="Request TTS text"
+          accessibilityLabel="Text to speak"
           multiline
           onChangeText={(value) => {
             setTtsText(value);
@@ -762,12 +796,12 @@ export default function VoiceLabScreen() {
       <View style={styles.labCard} testID="voice-lab-stt-check">
         <View style={styles.cardHeadingRow}>
           <Mic size={17} color={getProviderAccent(provider)} />
-          <Text style={styles.cardHeading}>Input Source</Text>
-          <Text style={styles.cardBadge}>{provider.toUpperCase()}</Text>
+          <Text style={styles.cardHeading}>Recorded Speech</Text>
+          <Text style={styles.cardBadge}>{providerLabel}</Text>
         </View>
         <Text style={styles.cardMuted}>
-          Record a native audio clip, then send it through the selected
-          provider&apos;s Voice Lab STT adapter.
+          Record a short audio sample, then transcribe it with the selected
+          speech service.
         </Text>
         <View style={styles.buttonRow}>
           <TouchableOpacity
@@ -831,12 +865,11 @@ export default function VoiceLabScreen() {
       <View style={styles.labCard} testID="voice-lab-connectivity-check">
         <View style={styles.cardHeadingRow}>
           <Radio size={17} color={getProviderAccent(provider)} />
-          <Text style={styles.cardHeading}>Socket Control</Text>
+          <Text style={styles.cardHeading}>Live Connection</Text>
           <Text style={styles.cardBadge}>{liveStatus.toUpperCase()}</Text>
         </View>
         <Text style={styles.cardMuted}>
-          Authenticated echo check for the {providerLabel} experimental route.
-          Native realtime audio remains on Protocol V1.
+          Check whether the {providerLabel} live voice service can connect.
         </Text>
         <View style={styles.buttonRow}>
           <TouchableOpacity
@@ -854,7 +887,7 @@ export default function VoiceLabScreen() {
                 connected ? styles.dangerButtonText : styles.primaryButtonText
               }
             >
-              {connected ? "Disconnect" : "Connect WebSocket"}
+              {connected ? "Disconnect" : "Connect"}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -867,7 +900,7 @@ export default function VoiceLabScreen() {
             ]}
           >
             <Send size={14} color={colorTokens.text.primary} />
-            <Text style={styles.secondaryButtonText}>Send ping</Text>
+            <Text style={styles.secondaryButtonText}>Send test</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.logBox}>
@@ -878,7 +911,9 @@ export default function VoiceLabScreen() {
               </Text>
             ))
           ) : (
-            <Text style={styles.emptyResultText}>No socket events yet…</Text>
+            <Text style={styles.emptyResultText}>
+              No connection events yet…
+            </Text>
           )}
         </View>
       </View>
@@ -898,13 +933,13 @@ export default function VoiceLabScreen() {
         <View style={styles.cardHeadingRow}>
           <Bot size={18} color={colorTokens.action.primaryBg} />
           <View style={styles.cardHeadingCopy}>
-            <Text style={styles.cardHeading}>Voice Agent Test</Text>
-            <Text style={styles.cardMuted}>STT → LLM → Request TTS</Text>
+            <Text style={styles.cardHeading}>Voice Conversation Test</Text>
+            <Text style={styles.cardMuted}>Listen → prepare reply → speak</Text>
           </View>
           <Text style={styles.cardBadge}>{loopStatus.toUpperCase()}</Text>
         </View>
 
-        <Text style={styles.fieldLabel}>Speech-to-text provider</Text>
+        <Text style={styles.fieldLabel}>Transcription service</Text>
         {fixedProvider ? (
           <View style={styles.fixedProviderRow}>
             <Zap size={14} color={getProviderAccent(fixedProvider)} />
@@ -1000,7 +1035,7 @@ export default function VoiceLabScreen() {
 
         <View style={styles.loopResults}>
           <View style={styles.loopResultColumn}>
-            <Text style={styles.fieldLabel}>User transcript</Text>
+            <Text style={styles.fieldLabel}>What you said</Text>
             <View style={styles.resultBox}>
               <Text
                 style={transcript ? styles.resultText : styles.emptyResultText}
@@ -1021,7 +1056,7 @@ export default function VoiceLabScreen() {
           </View>
         </View>
 
-        <Text style={styles.fieldLabel}>Pipeline log</Text>
+        <Text style={styles.fieldLabel}>Session progress</Text>
         <View style={styles.logBox}>
           {loopLogs.length ? (
             loopLogs.map((line, index) => (
@@ -1030,9 +1065,7 @@ export default function VoiceLabScreen() {
               </Text>
             ))
           ) : (
-            <Text style={styles.emptyResultText}>
-              Record a turn to begin the pipeline.
-            </Text>
+            <Text style={styles.emptyResultText}>Record a turn to begin.</Text>
           )}
         </View>
       </View>
@@ -1048,7 +1081,12 @@ export default function VoiceLabScreen() {
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => router.back()}
+          className="p-2 -ml-2"
+        >
           <ChevronLeft color={colorTokens.text.primary} size={24} />
         </TouchableOpacity>
         <View className="flex-row items-center">
@@ -1058,6 +1096,9 @@ export default function VoiceLabScreen() {
           </Text>
         </View>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Reload voice service options"
+          accessibilityState={{ busy: isFetching, disabled: isFetching }}
           onPress={() => void refetch()}
           disabled={isFetching}
           className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default"
@@ -1077,13 +1118,34 @@ export default function VoiceLabScreen() {
             <Beaker size={22} color={colorTokens.text.inverse} />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>Voice Vendor Lab</Text>
+            <Text style={styles.heroTitle}>Voice Service Lab</Text>
             <Text style={styles.heroSubtitle}>
-              Vendor-specific integration testing for TTS, STT, streaming, and
-              agent-loop capabilities.
+              Test transcription, speech playback, live audio, and complete
+              voice conversations.
             </Text>
           </View>
         </View>
+
+        {configFailure ? (
+          <View accessibilityRole="alert" style={styles.infoNotice}>
+            <Info size={16} color={colorTokens.status.warning} />
+            <View style={styles.heroCopy}>
+              <Text style={styles.infoNoticeText}>
+                Voice service options couldn't be loaded. Existing options are
+                still available to try.
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ busy: isFetching, disabled: isFetching }}
+                disabled={isFetching}
+                onPress={() => void refetch()}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
 
         <View style={styles.tabRailShell}>
           <ScrollView
@@ -1096,7 +1158,7 @@ export default function VoiceLabScreen() {
               activeTab={activeTab}
               disabled={activeRealtimePanel != null}
               id="loop"
-              label="Conversation Loop"
+              label="Conversation Flow"
               onSelect={selectLabTab}
             />
             <VoiceLabTabButton
@@ -1133,41 +1195,32 @@ export default function VoiceLabScreen() {
         <View style={styles.contentSurface}>
           {activeTab === "loop" ? (
             <>
-              <LabSectionHeader icon="loop" title="Conversation Loop" />
+              <LabSectionHeader icon="loop" title="Conversation Flow" />
               {renderConversationLoop()}
 
-              <LabSectionHeader
-                icon="live"
-                title="Interactive Speech Synthesis"
-              />
+              <LabSectionHeader icon="live" title="Interactive Speech" />
               <MobileInteractiveTTSPanel
                 disabled={loopRunning || recordingState === "recording"}
                 onConnectionStateChange={handleInteractiveStateChange}
               />
 
-              <LabSectionHeader icon="tts" title="Request Speech Synthesis" />
+              <LabSectionHeader icon="tts" title="Generate Speech" />
               {renderRequestTtsCheck()}
             </>
           ) : null}
 
           {activeTab === "google" ? (
             <>
-              <LabSectionHeader
-                icon="stt"
-                title="Speech-to-Text (Multimodal)"
-              />
+              <LabSectionHeader icon="stt" title="Transcribe Recorded Speech" />
               {renderSttCheck()}
 
-              <LabSectionHeader
-                icon="live"
-                title="Live Streaming (Native Audio)"
-              />
+              <LabSectionHeader icon="live" title="Live Conversation" />
               <MobileRealtimeConversationPanel
-                caption="Protocol V1 · native PCM · transcripts · barge-in"
+                caption="Speak naturally, hear replies, and interrupt at any time"
                 disabled={recordingState === "recording"}
                 onConnectionStateChange={handleConversationStateChange}
                 showAudioEngineSelector
-                title="Realtime Conversation V1"
+                title="Live Conversation"
               />
             </>
           ) : null}
@@ -1177,9 +1230,9 @@ export default function VoiceLabScreen() {
               <View style={styles.subTabRail}>
                 {(
                   [
-                    ["live", "🎙️ Live STT"],
-                    ["agent", "🤖 Voice Agent"],
-                    ["tools", "🛠️ Tools & REST"],
+                    ["live", "🎙️ Live Transcription"],
+                    ["agent", "🤖 Live Conversation"],
+                    ["tools", "🛠️ More Tools"],
                   ] as const
                 ).map(([id, label]) => {
                   const selected = deepgramSubTab === id;
@@ -1227,15 +1280,14 @@ export default function VoiceLabScreen() {
                 <>
                   <LabSectionHeader
                     icon="loop"
-                    title="Voice Agent API (End-to-End)"
+                    title="Live Voice Conversation"
                   />
                   {renderConversationLoop("deepgram")}
                   <View style={styles.infoNotice}>
                     <Info size={16} color={colorTokens.status.warning} />
                     <Text style={styles.infoNoticeText}>
-                      Mobile composes the agent turn through backend-owned
-                      Deepgram STT, the shared LLM, and request TTS. It does not
-                      expose a raw vendor agent socket.
+                      The app combines Deepgram transcription with the shared
+                      assistant and speech service for each voice turn.
                     </Text>
                   </View>
                 </>
@@ -1245,12 +1297,12 @@ export default function VoiceLabScreen() {
                 <>
                   <LabSectionHeader
                     icon="tts"
-                    title="Developer Tools & REST APIs"
+                    title="Additional Speech Tools"
                   />
                   {renderProviderOverview()}
-                  <Text style={styles.toolLabel}>REST: Speech-to-Text</Text>
+                  <Text style={styles.toolLabel}>Transcribe Recording</Text>
                   {renderSttCheck()}
-                  <Text style={styles.toolLabel}>Streaming TTS Test</Text>
+                  <Text style={styles.toolLabel}>Streaming Speech</Text>
                   <MobileInteractiveTTSPanel
                     disabled={recordingState === "recording"}
                     onConnectionStateChange={handleInteractiveStateChange}
@@ -1263,18 +1315,15 @@ export default function VoiceLabScreen() {
           {activeTab === "elevenlabs" ? (
             <>
               {renderProviderOverview()}
-              <LabSectionHeader
-                icon="loop"
-                title="Voice Agent (STT + LLM + TTS)"
-              />
+              <LabSectionHeader icon="loop" title="Live Voice Conversation" />
               {renderConversationLoop("elevenlabs")}
 
-              <LabSectionHeader icon="live" title="Real-time STT (WebSocket)" />
+              <LabSectionHeader icon="live" title="Live Transcription" />
               {renderConnectivityCheck()}
 
               <LabSectionHeader
                 icon="stt"
-                title="REST: Speech-to-Text (Scribe v1)"
+                title="Transcribe Recording (Scribe v1)"
               />
               {renderSttCheck()}
             </>
@@ -1283,13 +1332,16 @@ export default function VoiceLabScreen() {
           {activeTab === "dashscope" ? (
             <>
               {renderProviderOverview()}
-              <LabSectionHeader icon="stt" title="Speech-to-Text (Qwen3-ASR)" />
+              <LabSectionHeader
+                icon="stt"
+                title="Transcribe Recording (Qwen3)"
+              />
               {renderSttCheck()}
               <View style={styles.infoNotice}>
                 <Info size={16} color={colorTokens.status.warning} />
                 <Text style={styles.infoNoticeText}>
-                  Dashscope diagnostics use the models exposed by the backend
-                  catalog; provider credentials remain backend-only.
+                  This check uses the Qwen3 voice models configured for this
+                  server. Account credentials remain protected.
                 </Text>
               </View>
             </>
@@ -1297,7 +1349,7 @@ export default function VoiceLabScreen() {
 
           {activeRealtimePanel ? (
             <Text style={styles.audioOwnershipNotice}>
-              Provider tabs stay locked while a realtime session owns the
+              Voice service tabs stay locked while a live session uses the
               microphone or speaker.
             </Text>
           ) : null}
@@ -1306,8 +1358,14 @@ export default function VoiceLabScreen() {
         <View style={styles.configFooter}>
           <Info size={14} color={colorTokens.text.muted} />
           <Text style={styles.configFooterText}>
-            Available configs:{" "}
-            {isLoading ? "loading…" : availableProviders.join(", ")}
+            Available voice services:{" "}
+            {isLoading
+              ? "loading…"
+              : configFailure
+                ? "couldn't be refreshed"
+                : availableProviders
+                    .map((item) => PROVIDER_LABELS[item])
+                    .join(", ")}
           </Text>
         </View>
       </ScrollView>

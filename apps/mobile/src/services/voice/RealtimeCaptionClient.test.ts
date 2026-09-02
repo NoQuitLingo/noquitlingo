@@ -85,4 +85,55 @@ describe("mobile RealtimeCaptionClient", () => {
       text: "replacement snapshot",
     });
   });
+
+  it("keeps transcription service error details behind the transport boundary", async () => {
+    let socket: FakeWebSocket | null = null;
+    const onError = vi.fn();
+    const client = new RealtimeCaptionClient(
+      { onError },
+      {
+        createWebSocket: () => {
+          socket = new FakeWebSocket();
+          return socket as unknown as WebSocket;
+        },
+        resolveUrl: vi.fn(async () => "wss://api.example/voice"),
+      },
+    );
+
+    const connecting = client.connect("dictation");
+    await vi.waitFor(() => expect(socket).not.toBeNull());
+    const activeSocket = socket as unknown as FakeWebSocket;
+    activeSocket.open();
+    activeSocket.receive({
+      type: "session.ready",
+      protocol_version: 1,
+      session_id: "caption-session-1",
+      mode: "dictation",
+      input_audio: {
+        encoding: "pcm_s16le",
+        sample_rate_hz: 16_000,
+        channels: 1,
+      },
+      limits: { max_seconds: 60 },
+    });
+    await connecting;
+
+    activeSocket.receive({
+      type: "error",
+      code: "provider_timeout",
+      message: "https://private.test?token=secret C:/private/audio.wav",
+      retryable: true,
+      provider_payload: { token: "secret" },
+    });
+
+    expect(onError).toHaveBeenCalledWith({
+      type: "error",
+      code: "provider_timeout",
+      message: "The live transcription service reported an error.",
+      retryable: true,
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("audio.wav");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
+  });
 });

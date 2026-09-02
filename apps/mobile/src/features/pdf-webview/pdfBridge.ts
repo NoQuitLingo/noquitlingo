@@ -324,6 +324,32 @@ export function getPdfReaderErrorAction(
   return "show_error";
 }
 
+export function getPdfReaderFailureMessage(
+  message: Extract<PdfReaderBridgeMessage, { type: "PDF_ERROR" }>,
+): string {
+  switch (message.code) {
+    case "access_denied":
+      return "This account doesn't have access to this PDF.";
+    case "document_too_large":
+      return "This PDF is too large to open here. Try the visual reader instead.";
+    case "network_error":
+      return "We couldn't load this PDF. Check your connection and try again.";
+    case "ocr_unavailable":
+      return "Text recognition isn't available right now. Try again later.";
+    case "service_unavailable":
+      return "The PDF service is unavailable. Try again later.";
+    case "document_revision_changed":
+      return "This PDF changed while it was open. Try loading it again.";
+    case "auth_required":
+      return "Your session expired. Sign in again, then retry.";
+    case "invalid_request":
+    case "request_cancelled":
+    case "unknown_error":
+    default:
+      return "We couldn't open this PDF. Try again.";
+  }
+}
+
 export function getPdfReaderShellFailureAction(options: {
   isDevelopment: boolean;
   visualFallbackAvailable: boolean;

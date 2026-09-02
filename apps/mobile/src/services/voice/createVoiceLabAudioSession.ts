@@ -15,13 +15,13 @@ export const VOICE_LAB_AUDIO_ENGINES: ReadonlyArray<{
 }> = [
   {
     id: "expo-wav",
-    label: "Expo WAV",
-    detail: "working baseline · temporary files",
+    label: "Compatible playback",
+    detail: "stable · uses temporary audio files",
   },
   {
     id: "rnaa-pcm",
-    label: "RNAA PCM",
-    detail: "experimental · direct PCM",
+    label: "Low-delay playback",
+    detail: "experimental · plays audio directly",
   },
 ];
 

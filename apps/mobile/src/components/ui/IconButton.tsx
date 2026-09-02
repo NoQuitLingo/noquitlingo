@@ -4,7 +4,7 @@ import type { ViewStyle } from "react-native";
 import { surfaceStyles } from "../../styles/surfaces";
 
 interface IconButtonProps {
-  accessibilityLabel?: string;
+  accessibilityLabel: string;
   icon: ReactNode;
   onPress: () => void;
   disabled?: boolean;
@@ -22,7 +22,9 @@ export function IconButton({
 }: IconButtonProps) {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: Boolean(disabled) }}
       onPress={onPress}
       disabled={disabled}
       className={`h-9 w-9 items-center justify-center rounded-lg border bg-surface-raised ${

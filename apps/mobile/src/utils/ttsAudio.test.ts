@@ -164,7 +164,7 @@ describe("mobile ttsAudio", () => {
     });
 
     await expect(playAuthenticatedTts("hello", null)).rejects.toThrow(
-      "Invalid or missing x-lumora-audio-sample-rate-hz response header",
+      "The speech service returned invalid audio metadata.",
     );
 
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -208,11 +208,13 @@ describe("mobile ttsAudio", () => {
     synthesizeMock.mockResolvedValue({
       headers: {
         get(name: string) {
-          return {
-            "content-type": "audio/x-pcm",
-            "x-lumora-audio-sample-rate-hz": "24000",
-            "x-lumora-audio-channels": "1",
-          }[name.toLowerCase()] ?? null;
+          return (
+            {
+              "content-type": "audio/x-pcm",
+              "x-lumora-audio-sample-rate-hz": "24000",
+              "x-lumora-audio-channels": "1",
+            }[name.toLowerCase()] ?? null
+          );
         },
       },
       body: new ReadableStream({

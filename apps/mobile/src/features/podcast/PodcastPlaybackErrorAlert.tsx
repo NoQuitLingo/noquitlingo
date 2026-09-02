@@ -23,7 +23,7 @@ export function PodcastPlaybackErrorAlert() {
     const controller = new AbortController();
     const title = playbackError.recoverable
       ? "Playback interrupted"
-      : "Unable to play this audio";
+      : "Audio unavailable";
     const message = getPodcastPlaybackErrorMessage(playbackError.category);
 
     if (playbackError.recoverable) {

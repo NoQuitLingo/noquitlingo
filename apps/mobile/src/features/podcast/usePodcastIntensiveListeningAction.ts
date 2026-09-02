@@ -22,6 +22,7 @@ import {
   resolveCanonicalPodcastTranscriptAction,
 } from "./transcriptionAction";
 import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 
 type TranscriptStatusByEpisodeId = Record<number, string>;
 
@@ -145,6 +146,9 @@ export function usePodcastIntensiveListeningAction({
             mobileRoutes.unifiedPlayer("podcast", episodeId) as never,
           );
         } else if (status === "failed") {
+          reportMobileActionFailure(activeJob, {
+            operation: "podcast.transcription.status",
+          });
           if (activityRef) {
             podcastTaskActivity.transcriptionFailed({
               ...activityRef,
@@ -157,10 +161,14 @@ export function usePodcastIntensiveListeningAction({
             dedupeKey: `podcast-transcription-failed:${episodeId}:${activeJob?.id || "current"}`,
           });
         }
-      } catch {
+      } catch (pollError) {
         if (!isStillActive(episodeId)) {
           return;
         }
+        reportMobileActionFailure(pollError, {
+          operation: "podcast.transcription.status_poll",
+          severity: "warning",
+        });
         clearTranscriptPollTimer(episodeId);
         transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
           void pollTranscriptStatus(episodeId, jobId);
@@ -190,22 +198,35 @@ export function usePodcastIntensiveListeningAction({
     async (episode: PodcastEpisode) => {
       const actionEpisodeId = episode.id;
       transcriptEpisodeTargetsRef.current[actionEpisodeId] = episode;
-      const action = await resolveCanonicalPodcastTranscriptAction({
-        episodeId: actionEpisodeId,
-        localStatus:
-          transcriptStatusByEpisodeId?.[actionEpisodeId] ||
-          episode.transcript_status,
-        fetchEpisodeStatus: async (episodeId) => {
-          const activeJob =
-            await podcastApi.getCurrentTranscriptionJob(episodeId);
-          if (activeJob) {
-            return activeJob.status;
-          }
-          const items = await podcastApi.getEpisodesBatch([episodeId]);
-          return items?.[0]?.episode?.transcript_status;
-        },
-        upsertEpisodeTranscriptStatus,
-      });
+      let action: Awaited<
+        ReturnType<typeof resolveCanonicalPodcastTranscriptAction>
+      >;
+      try {
+        action = await resolveCanonicalPodcastTranscriptAction({
+          episodeId: actionEpisodeId,
+          localStatus:
+            transcriptStatusByEpisodeId?.[actionEpisodeId] ||
+            episode.transcript_status,
+          fetchEpisodeStatus: async (episodeId) => {
+            const activeJob =
+              await podcastApi.getCurrentTranscriptionJob(episodeId);
+            if (activeJob) {
+              return activeJob.status;
+            }
+            const items = await podcastApi.getEpisodesBatch([episodeId]);
+            return items?.[0]?.episode?.transcript_status;
+          },
+          upsertEpisodeTranscriptStatus,
+        });
+      } catch (statusError) {
+        reportMobileActionFailure(statusError, {
+          operation: "podcast.transcription.resolve_action",
+        });
+        void showNativeAlert(
+          getPodcastTranscriptionFailureFeedback(statusError),
+        );
+        return;
+      }
 
       if (action.kind === "open") {
         router.push(
@@ -337,6 +358,9 @@ export function usePodcastIntensiveListeningAction({
         }
 
         if (nextStatus === "failed") {
+          reportMobileActionFailure(response, {
+            operation: "podcast.transcription.start",
+          });
           podcastTaskActivity.transcriptionFailed({
             ...activityRef,
             errorCode: "transcription_failed",
@@ -367,7 +391,9 @@ export function usePodcastIntensiveListeningAction({
         if (!isStillActive(actionEpisodeId)) {
           return;
         }
-        console.info("[Podcast] Transcription failed", error);
+        reportMobileActionFailure(error, {
+          operation: "podcast.transcription.start",
+        });
         const activityRef = transcriptActivityRefsRef.current[actionEpisodeId];
         if (activityRef) {
           podcastTaskActivity.transcriptionFailed({

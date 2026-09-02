@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
-import { validateBackendOriginInput } from "@lumoralingo/shared";
+import {
+  getServerHostLabel,
+  validateBackendOriginInput,
+} from "@lumoralingo/shared";
 import {
   ActivityIndicator,
   AccessibilityInfo,
@@ -100,15 +103,6 @@ function usePoliteAnnouncement(message: string | null) {
   }, [message]);
 }
 
-function getServerHost(value: string): string {
-  const trimmed = value.trim();
-  try {
-    return new URL(trimmed).hostname || trimmed;
-  } catch {
-    return trimmed;
-  }
-}
-
 function ServerOption({
   description,
   isLast = false,
@@ -166,8 +160,8 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
   const draftValidationError =
     draftBackendOverrideEnabled && "reason" in backendOriginResult
       ? backendOriginResult.reason === "empty"
-        ? "Enter the URL for your self-hosted server."
-        : "Enter an origin such as https://learn.example.com — without /api."
+        ? "Enter the address for your self-hosted server."
+        : "Enter a server address such as https://learn.example.com, without /api."
       : null;
   const draftError = serverUrlTouched ? draftValidationError : null;
   const canSaveServer =
@@ -273,8 +267,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                         const isLast = index === state.savedAccounts.length - 1;
                         const isDisabled =
                           Boolean(state.switchingAccountId) || state.loading;
-                        const accountHost = getServerHost(
+                        const accountHost = getServerHostLabel(
                           account.backendBaseUrl,
+                          "Saved server",
                         );
                         const accountAction = isSwitching
                           ? "Switching to"
@@ -393,7 +388,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
 
                 {draftBackendOverrideEnabled ? (
                   <View style={styles.backendInputBlock}>
-                    <Text style={styles.fieldLabel}>Server URL</Text>
+                    <Text style={styles.fieldLabel}>Server address</Text>
                     <View
                       style={[
                         styles.inputShell,
@@ -402,7 +397,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                       ]}
                     >
                       <TextInput
-                        accessibilityLabel="Server URL"
+                        accessibilityLabel="Server address"
                         autoCapitalize="none"
                         autoCorrect={false}
                         keyboardType="url"
@@ -525,7 +520,10 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   let configuredServerHost: string | null = null;
   if (state.backendOverrideEnabled && state.backendBaseUrl.trim()) {
-    configuredServerHost = getServerHost(state.backendBaseUrl);
+    configuredServerHost = getServerHostLabel(
+      state.backendBaseUrl,
+      "Custom server",
+    );
   }
 
   return (

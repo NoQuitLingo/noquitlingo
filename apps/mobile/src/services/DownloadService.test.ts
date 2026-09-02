@@ -861,7 +861,7 @@ describe("DownloadService", () => {
         expect.objectContaining({
           episodeId: episode.id,
           status: "error",
-          error: "Download failed",
+          error: "Download stopped. Check your connection and try again.",
           scopeId: "scope-a",
         }),
       ]);

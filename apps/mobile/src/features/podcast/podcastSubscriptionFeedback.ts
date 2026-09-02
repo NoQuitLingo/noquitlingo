@@ -39,11 +39,23 @@ export const getPodcastSubscriptionErrorMessage = (
     return "This podcast is no longer in your subscriptions.";
   }
 
-  if (message && !/^request failed with status \d+$/i.test(message)) {
-    return message;
+  if (
+    action === "subscribe" &&
+    (status === 409 || /already subscribed|already exists/i.test(message))
+  ) {
+    return "You're already subscribed to this podcast.";
+  }
+
+  if (
+    action === "subscribe" &&
+    (status === 400 ||
+      status === 422 ||
+      /rss|feed.*(?:parse|invalid)|(?:parse|invalid).*feed/i.test(message))
+  ) {
+    return "This podcast feed couldn't be read. Check the feed and try again.";
   }
 
   return action === "subscribe"
-    ? "We couldn't subscribe to this podcast. Please try again."
-    : "We couldn't unsubscribe from this podcast. Please try again.";
+    ? "We couldn't subscribe to this podcast. Try again."
+    : "We couldn't unsubscribe from this podcast. Try again.";
 };

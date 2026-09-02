@@ -280,7 +280,7 @@ export const DictionaryConversationSection = memo(
                 ) : null}
 
                 {message.role === "assistant" && message.status === "error" ? (
-                  <View style={styles.error}>
+                  <View accessibilityRole="alert" style={styles.error}>
                     <Text style={styles.errorText}>
                       {message.error?.message || "The follow-up answer failed."}
                     </Text>
@@ -305,7 +305,9 @@ export const DictionaryConversationSection = memo(
           );
         })}
         {error && messages.length === 0 ? (
-          <Text style={styles.errorText}>{error.message}</Text>
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {error.message}
+          </Text>
         ) : null}
       </View>
     );

@@ -1053,7 +1053,7 @@ describe("DictionaryModal contextual conversation", () => {
       <DictionaryModal {...contextualModalProps} onClose={onClose} />,
     );
 
-    fireEvent.press(screen.getByLabelText("Close dictionary popup"));
+    fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
     UNSAFE_getByType(Modal).props.onRequestClose();
     expect(onClose).toHaveBeenCalledTimes(2);
   });

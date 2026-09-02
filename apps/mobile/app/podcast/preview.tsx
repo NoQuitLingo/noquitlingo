@@ -1,14 +1,9 @@
-import {
-  View,
-  ActivityIndicator,
-  Text,
-  TouchableOpacity,
-} from "react-native";
+import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
 import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
 import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
@@ -18,6 +13,7 @@ import {
   getPlaylists,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
@@ -25,6 +21,10 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -46,11 +46,18 @@ export default function PodcastPreviewScreen() {
     [podcastScopeKey],
   );
 
-  const { data, isLoading, error } = usePodcastPreview(
+  const { data, isLoading, error, failure, refetch } = usePodcastPreview(
     rss_url as string,
     podcastQueryOptions,
   );
   const { subscribe, isSubscribing } = usePodcastMutations(podcastQueryOptions);
+
+  useEffect(() => {
+    if (!failure) return;
+    reportMobileActionFailure(failure, {
+      operation: "podcast.preview.load",
+    });
+  }, [failure]);
 
   if (error) {
     return (
@@ -58,7 +65,34 @@ export default function PodcastPreviewScreen() {
         className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
-        <Text className="text-action-destructive-bg">{error}</Text>
+        <Text
+          accessibilityRole="header"
+          className="text-text-primary text-lg font-semibold"
+        >
+          Podcast unavailable
+        </Text>
+        <Text className="text-text-secondary mt-2 mb-4 text-center px-6">
+          We couldn't open this podcast. Check your connection and try again.
+        </Text>
+        <View className="flex-row gap-3">
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => void refetch()}
+            className="rounded-xl bg-action-primary-bg px-4 py-3"
+          >
+            <Text className="text-action-primary-fg font-semibold">
+              Try Again
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => router.back()}
+            className="rounded-xl border border-border-default bg-surface-card px-4 py-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="text-text-primary font-semibold">Back</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -69,7 +103,13 @@ export default function PodcastPreviewScreen() {
         className="flex-1 justify-center items-center bg-surface-canvas"
         style={surfaceStyles.page}
       >
-        <ActivityIndicator color={ICON_PRIMARY} size="large" />
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Opening podcast"
+        >
+          <ActivityIndicator color={ICON_PRIMARY} size="large" />
+        </View>
       </View>
     );
   }
@@ -81,8 +121,11 @@ export default function PodcastPreviewScreen() {
         mobileRoutes.podcastFeed(feed.id, { title: feed.title }) as never,
       );
     } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.subscription.subscribe",
+      });
       void showNativeAlert({
-        title: "Couldn't subscribe",
+        title: "Subscription not added",
         message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
       });
     }
@@ -91,8 +134,21 @@ export default function PodcastPreviewScreen() {
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
-    setPlaylists(await getPlaylists());
-    setPlaylistModalOpen(true);
+    try {
+      setPlaylists(await getPlaylists());
+      setPlaylistModalOpen(true);
+    } catch (playlistError) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            title: "Playlists unavailable",
+            message: "We couldn't load your playlists. Try again.",
+          },
+          { operation: "podcast.playlists.load_for_episode" },
+        ),
+      );
+    }
   };
 
   const handleSelectPlaylist = async (playlistId: string) => {
@@ -102,8 +158,17 @@ export default function PodcastPreviewScreen() {
       await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
-    } catch {
-      setPlaylistFeedback("Could not add this episode. Try again.");
+    } catch (playlistError) {
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            title: "Episode not added",
+            message: "We couldn't add this episode to the playlist. Try again.",
+          },
+          { operation: "podcast.playlist.episode_add" },
+        ).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -116,15 +181,27 @@ export default function PodcastPreviewScreen() {
       await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
-    } catch {
-      setPlaylistFeedback("Could not create the playlist. Try again.");
+    } catch (playlistError) {
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            title: "Playlist not created",
+            message: "The playlist wasn't created. Try again.",
+          },
+          { operation: "podcast.playlist.create_with_episode" },
+        ).message,
+      );
     } finally {
       setPlaylistSaving(false);
     }
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
@@ -132,7 +209,12 @@ export default function PodcastPreviewScreen() {
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
-        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
+        <TouchableOpacity
+          accessibilityLabel="Back to podcast search"
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          className="p-2 -ml-2"
+        >
           <ChevronLeft color={ICON_PRIMARY} size={24} />
         </TouchableOpacity>
         <Text

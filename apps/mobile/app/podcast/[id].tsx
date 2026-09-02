@@ -35,18 +35,17 @@ import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
 export default function PodcastDetailScreen() {
-  const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
-  const loadingFeedTitle = useMemo(() => {
-    const trimmed = typeof title === "string" ? title.trim() : "";
-    return trimmed || "podcast";
-  }, [title]);
   const PAGE_SIZE = 50;
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
@@ -112,6 +111,7 @@ export default function PodcastDetailScreen() {
     isFetchingNextPage,
     hasNextPage,
     error,
+    failure,
     refetch,
     fetchNextPage,
   } = usePodcastFeedDetailQuery(
@@ -136,18 +136,37 @@ export default function PodcastDetailScreen() {
 
     refreshInFlightRef.current = true;
     setRefreshBusy(true);
+    let refreshFailureShown = false;
     try {
       await podcastApi.refreshFeed(feedId);
     } catch (error) {
+      refreshFailureShown = true;
       void showNativeAlert(
-        getMobileActionFailureFeedback(error, {
-          title: "Refresh failed",
-          message: "Could not refresh this podcast feed.",
-        }),
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: "Podcast not refreshed",
+            message:
+              "We couldn't refresh this podcast. The current episode list is still available. Try again.",
+          },
+          { operation: "podcast.feed.refresh" },
+        ),
       );
     } finally {
       try {
         await refetch();
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.feed.reload_after_refresh",
+          severity: "warning",
+        });
+        if (!refreshFailureShown) {
+          void showNativeAlert({
+            title: "Podcast not reloaded",
+            message:
+              "The podcast was refreshed, but the latest episodes couldn't be loaded. Try again.",
+          });
+        }
       } finally {
         refreshInFlightRef.current = false;
         setRefreshBusy(false);
@@ -217,6 +236,13 @@ export default function PodcastDetailScreen() {
     };
   }, [query]);
 
+  useEffect(() => {
+    if (!failure) return;
+    reportMobileActionFailure(failure, {
+      operation: "podcast.feed.load",
+    });
+  }, [failure]);
+
   if (error) {
     return (
       <SafeAreaView
@@ -227,23 +253,49 @@ export default function PodcastDetailScreen() {
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
-          <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
+          <TouchableOpacity
+            accessibilityLabel="Back to podcasts"
+            accessibilityRole="button"
+            onPress={handleBack}
+            className="p-2 -ml-2"
+          >
             <ChevronLeft color={ICON_PRIMARY} size={24} />
           </TouchableOpacity>
-          <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary font-bold ml-2 text-sm flex-1"
+          >
             Podcast
           </Text>
         </View>
-        <View className="flex-1 justify-center items-center px-4">
-          <Text className="text-action-destructive-bg text-center mb-4">
-            {error}
-          </Text>
-          <TouchableOpacity
-            onPress={handleBack}
-            className="bg-surface-card px-6 py-3 rounded-lg"
+        <View className="flex-1 justify-center items-center px-6">
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary text-lg font-semibold text-center"
           >
-            <Text className="text-text-primary">Go Back</Text>
-          </TouchableOpacity>
+            Podcast unavailable
+          </Text>
+          <Text className="text-text-secondary text-center mt-2 mb-4">
+            We couldn't load this podcast. Check your connection and try again.
+          </Text>
+          <View className="flex-row gap-3">
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void refetch()}
+              className="bg-action-primary-bg px-4 py-3 rounded-xl"
+            >
+              <Text className="text-action-primary-fg font-semibold">
+                Try Again
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={handleBack}
+              className="bg-surface-card px-4 py-3 rounded-xl"
+            >
+              <Text className="text-text-primary font-semibold">Back</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -259,17 +311,30 @@ export default function PodcastDetailScreen() {
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
-          <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
+          <TouchableOpacity
+            accessibilityLabel="Back to podcasts"
+            accessibilityRole="button"
+            onPress={handleBack}
+            className="p-2 -ml-2"
+          >
             <ChevronLeft color={ICON_PRIMARY} size={24} />
           </TouchableOpacity>
-          <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary font-bold ml-2 text-sm flex-1"
+          >
             Podcast
           </Text>
         </View>
-        <View className="flex-1 justify-center items-center">
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Loading podcast"
+          className="flex-1 justify-center items-center"
+        >
           <ActivityIndicator color={ICON_PRIMARY} size="large" />
           <Text className="text-text-muted mt-4 text-center px-6">
-            Loading {loadingFeedTitle}...
+            Loading podcast…
           </Text>
         </View>
       </SafeAreaView>
@@ -281,8 +346,11 @@ export default function PodcastDetailScreen() {
       await subscribe(data.feed.rss_url);
       await refetch();
     } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.subscription.subscribe",
+      });
       void showNativeAlert({
-        title: "Couldn't subscribe",
+        title: "Subscription not added",
         message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
       });
     }
@@ -291,8 +359,21 @@ export default function PodcastDetailScreen() {
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
-    setPlaylists(await getPlaylists());
-    setPlaylistModalOpen(true);
+    try {
+      setPlaylists(await getPlaylists());
+      setPlaylistModalOpen(true);
+    } catch (playlistError) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            title: "Playlists unavailable",
+            message: "We couldn't load your playlists. Try again.",
+          },
+          { operation: "podcast.playlists.load_for_episode" },
+        ),
+      );
+    }
   };
 
   const handleClosePlaylistModal = () => {
@@ -332,10 +413,14 @@ export default function PodcastDetailScreen() {
     } catch (e) {
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
-        getMobileActionFailureFeedback(e, {
-          title: "Playlist update failed",
-          message: "Could not add this episode. Try again.",
-        }).message,
+        getMobileActionFailureFeedback(
+          e,
+          {
+            title: "Episode not added",
+            message: "We couldn't add this episode to the playlist. Try again.",
+          },
+          { operation: "podcast.playlist.episode_add" },
+        ).message,
       );
     } finally {
       setPlaylistSaving(false);
@@ -353,10 +438,14 @@ export default function PodcastDetailScreen() {
     } catch (e) {
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
-        getMobileActionFailureFeedback(e, {
-          title: "Playlist creation failed",
-          message: "Could not create the playlist. Try again.",
-        }).message,
+        getMobileActionFailureFeedback(
+          e,
+          {
+            title: "Playlist not created",
+            message: "The playlist wasn't created. Try again.",
+          },
+          { operation: "podcast.playlist.create_with_episode" },
+        ).message,
       );
     } finally {
       setPlaylistSaving(false);
@@ -382,12 +471,16 @@ export default function PodcastDetailScreen() {
       }
     } catch (e) {
       void showNativeAlert(
-        getMobileActionFailureFeedback(e, {
-          title: "Favorite update failed",
-          message: nextFavorite
-            ? "Could not add this episode to favorites."
-            : "Could not remove this episode from favorites.",
-        }),
+        getMobileActionFailureFeedback(
+          e,
+          {
+            title: "Favorite not updated",
+            message: nextFavorite
+              ? "We couldn't add this episode to favorites. Try again."
+              : "We couldn't remove this episode from favorites. Try again.",
+          },
+          { operation: "podcast.favorite.update" },
+        ),
       );
     } finally {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
