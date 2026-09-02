@@ -12,6 +12,7 @@ import {
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   podcastLibraryAdapter,
   type PodcastRecentlyPlayedItem,
@@ -60,6 +61,7 @@ export default function RecentlyPlayed({
   const desktopRuntime = useOptionalDesktopRuntime();
   const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     onContextChange?.({
@@ -87,6 +89,7 @@ export default function RecentlyPlayed({
   async function loadRecentlyPlayed() {
     try {
       setLoading(true);
+      setError(null);
       const data = (await podcastLibraryAdapter.getRecentlyPlayed(
         5,
         desktopRuntime?.settings,
@@ -101,8 +104,16 @@ export default function RecentlyPlayed({
       });
 
       setItems(filtered);
-    } catch (error) {
-      console.error("Failed to load recently played:", error);
+    } catch (loadError) {
+      const feedback = resolveWebActionFailure(
+        loadError,
+        {
+          title: "Continue Listening unavailable",
+          message: "We couldn't load Continue Listening. Try again.",
+        },
+        { operation: "podcast.recently_played.load" },
+      );
+      setError(feedback.message);
     } finally {
       setLoading(false);
     }
@@ -143,9 +154,34 @@ export default function RecentlyPlayed({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="w-5 h-5 animate-spin text-text-muted" />
+      <div
+        role="status"
+        aria-label="Loading Continue Listening"
+        className="flex items-center justify-center py-8"
+      >
+        <Loader2
+          aria-hidden="true"
+          className="h-5 w-5 animate-spin text-text-muted"
+        />
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <section
+        role="status"
+        className="rounded-xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
+      >
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => void loadRecentlyPlayed()}
+          className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
+        >
+          Try again
+        </button>
+      </section>
     );
   }
 

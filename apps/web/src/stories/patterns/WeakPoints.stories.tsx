@@ -125,6 +125,7 @@ const StatefulSurface = ({
       loading={loading}
       loadingMore={loadingMore}
       error={error}
+      loadMoreError={null}
       items={items}
       total={loading ? 0 : Math.max(items.length, 18)}
       hasMore={hasMore}
@@ -151,6 +152,7 @@ const StatefulSurface = ({
           return next;
         });
       }}
+      onRetry={() => {}}
       onToggleExpandAll={() => {
         const allExpanded =
           items.length > 0 &&

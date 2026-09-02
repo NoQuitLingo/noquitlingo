@@ -30,9 +30,9 @@ describe("OfflineRequirementState", () => {
           sendsContentOffDevice: true,
         },
       ],
-      title: "Local adapter not ready yet",
+      title: "Not available in device-only mode",
       description:
-        "A provider is configured, but voice practice still needs a local domain adapter before it can run in Local-Only mode.",
+        "Voice practice isn't available with device-only storage yet, even after voice services are set up.",
     };
 
     render(
@@ -42,16 +42,18 @@ describe("OfflineRequirementState", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Local adapter not ready yet" }),
+      screen.getByRole("heading", {
+        name: "Not available in device-only mode",
+      }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "Provider status" }),
+      screen.getByRole("region", { name: "Service status" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Voice")).toBeInTheDocument();
-    expect(screen.getByText("Remote endpoint configured")).toBeInTheDocument();
+    expect(screen.getByText("Connected service")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Requires network and may send selected content outside this device when invoked.",
+        "Uses an internet connection and may send only the content you choose to the configured service.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(

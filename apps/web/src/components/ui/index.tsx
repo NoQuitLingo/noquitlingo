@@ -8,17 +8,12 @@ import type {
   SelectHTMLAttributes,
 } from "react";
 import { Loader2 } from "lucide-react";
-export { ToastProvider, useToast } from "./Toast";
+export { ToastProvider, useOptionalToast, useToast } from "./Toast";
 export { ConfirmDialog, Dialog, DialogButton } from "./Dialog";
 export { BackIconButton, type BackIconButtonProps } from "./BackIconButton";
 
 type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "outline"
-  | "ghost"
-  | "danger"
-  | "text";
+  "primary" | "secondary" | "outline" | "ghost" | "danger" | "text";
 type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

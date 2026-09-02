@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -62,7 +66,7 @@ const ElevenLabsLive = () => {
       // 2. Connect to Backend Proxy
       const wsUrl = resolveWsUrl("/api/voice-lab/elevenlabs/live-stt");
 
-      addEvent("info", `Connecting to: ${wsUrl}`);
+      addEvent("info", "Connecting securely");
       const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
@@ -74,15 +78,21 @@ const ElevenLabsLive = () => {
 
       ws.onclose = () => {
         setConnectionState("disconnected");
+        setIsListening(false);
         addEvent("info", "Connection closed");
         stopMicrophone();
       };
 
-      ws.onerror = (err) => {
-        console.error("WS Error", err);
-        setError("WebSocket Connection Error");
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureMessage(
+            errorEvent,
+            "voice_lab.alternate_transcription.connection",
+            "Live transcription couldn't connect. Check your connection and try again.",
+          ),
+        );
         setConnectionState("error");
-        addEvent("error", "WebSocket Error");
+        addEvent("error", "Connection interrupted");
       };
 
       ws.onmessage = (event) => {
@@ -90,7 +100,7 @@ const ElevenLabsLive = () => {
           const msg = JSON.parse(event.data) as ProxyMessage;
 
           if (msg.type === "ready") {
-            addEvent("success", "Backend Proxy Ready");
+            addEvent("success", "Ready");
           } else if (msg.type === "transcript") {
             const text = msg.text || "";
             if (msg.is_final) {
@@ -100,21 +110,35 @@ const ElevenLabsLive = () => {
               setInterimTranscript(text);
             }
           } else if (msg.type === "error") {
-            addEvent("error", msg.message || "Unknown ElevenLabs proxy error");
+            setError(
+              getVoiceLabFailureMessage(
+                msg,
+                "voice_lab.alternate_transcription.stream",
+                "Live transcription was interrupted. Start it again to retry.",
+              ),
+            );
+            addEvent("error", "Transcription interrupted");
           }
-        } catch (e) {
-          console.error("Parse Error", e);
+        } catch (error) {
+          reportVoiceLabFailure(
+            error,
+            "voice_lab.alternate_transcription.message_parse",
+          );
         }
       };
 
       connectionRef.current = ws;
       setIsListening(true);
-    } catch (err) {
-      console.error("Failed to start:", err);
-      const message = err instanceof Error ? err.message : String(err);
-      setError(message);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.alternate_transcription.start",
+          "Live transcription couldn't start. Check microphone permissions and try again.",
+        ),
+      );
       setConnectionState("error");
-      addEvent("error", message);
+      addEvent("error", "Transcription did not start");
       stopMicrophone();
     }
   };
@@ -137,7 +161,7 @@ const ElevenLabsLive = () => {
   };
 
   const startPCMAudio = (stream: MediaStream, ws: WebSocket) => {
-    addEvent("info", "Using PCM Capture (16kHz)");
+    addEvent("info", "Microphone audio started");
 
     const AudioContextCtor =
       window.AudioContext ||
@@ -233,7 +257,7 @@ const ElevenLabsLive = () => {
 
   return (
     <div className="space-y-6">
-      <Card title="ElevenLabs Realtime STT (Scribe)">
+      <Card title="ElevenLabs Live Transcription">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
             <Button
@@ -244,19 +268,19 @@ const ElevenLabsLive = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" /> Stop Scribe{" "}
+                  <MicOff size={16} className="mr-2" /> Stop transcription{" "}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" /> Start Scribe{" "}
+                  <Mic size={16} className="mr-2" /> Start transcription{" "}
                 </>
               )}
             </Button>
 
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
-                State
+                Status
               </span>
               <Tag
                 color={
@@ -274,7 +298,10 @@ const ElevenLabsLive = () => {
         </div>
 
         {error && (
-          <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
+          <div
+            role="alert"
+            className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2"
+          >
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -283,12 +310,12 @@ const ElevenLabsLive = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-text-muted font-mono uppercase">
-              Live Transcript
+              Live transcription
             </h3>
             <div className="min-h-[200px] bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap">
               {transcript || (
                 <span className="text-text-muted/30 font-mono text-sm">
-                  Listening...
+                  Listening…
                 </span>
               )}
               {interimTranscript && (
@@ -301,7 +328,7 @@ const ElevenLabsLive = () => {
 
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-text-muted font-mono uppercase">
-              Event Log
+              Connection details
             </h3>
             <div
               ref={eventLogRef}

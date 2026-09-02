@@ -127,10 +127,8 @@ describe("WordInspector known-state action", () => {
       name: /add to review/i,
     });
 
-    await waitFor(() => expect(document.activeElement).toBe(dialog));
-
-    await user.tab();
-    expect(document.activeElement).toBe(playButton);
+    await waitFor(() => expect(document.activeElement).toBe(playButton));
+    expect(dialog.contains(document.activeElement)).toBe(true);
 
     addToReviewButton.focus();
     await user.tab();

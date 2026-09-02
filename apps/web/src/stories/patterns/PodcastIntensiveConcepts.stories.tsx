@@ -290,6 +290,7 @@ function PodcastIntensiveFixture({
     loopMode: "off",
     loopStart: null,
     loopEnd: null,
+    error: null,
   });
   const replayTimersRef = useRef<number[]>([]);
 
@@ -382,6 +383,9 @@ function PodcastIntensiveFixture({
           ...value,
           loopMode: value.loopMode === "ab" ? "off" : "ab",
         }));
+      },
+      retry: () => {
+        setPlayback((value) => ({ ...value, error: null }));
       },
     }),
     [seekTo],

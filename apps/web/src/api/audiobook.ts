@@ -30,8 +30,7 @@ export interface AudiobookLibraryItem {
 }
 
 type RemoteCatalogResult =
-  | { ok: true; payload: unknown }
-  | { ok: false; error: unknown };
+  { ok: true; payload: unknown } | { ok: false; error: unknown };
 
 function normalizeCanonicalId(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -238,7 +237,7 @@ export const transcribeAudiobook = async (
     !(await desktopLocalAudiobookSharesActiveBackend())
   ) {
     throw new Error(
-      "Transcription for a device-local audiobook is unavailable while using a remote account backend.",
+      "Transcription isn't available for a book stored on this device while the active account uses another server.",
     );
   }
 

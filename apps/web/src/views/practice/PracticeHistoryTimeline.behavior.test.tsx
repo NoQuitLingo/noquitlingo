@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   getPracticeDays: vi.fn(),
@@ -104,19 +105,49 @@ describe("PracticeHistoryTimeline", () => {
     });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("offers a safe retry when history cannot load", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    api.getPracticeDays.mockRejectedValue(
+      new Error("GET C:\\private\\history.json?token=secret failed"),
+    );
+
+    render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't load your practice history. Try again.",
+    );
+    expect(screen.queryByText(/private|token=secret/i)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.getPracticeDays).toHaveBeenCalledTimes(2));
+  });
+
   it("shows day summaries and enough session content while scrolling", async () => {
     render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
 
     expect(await screen.findByText(/Practiced reasons/i)).toBeVisible();
     expect(screen.getByText("I am tired today.")).toBeVisible();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
-    expect(screen.getByText(/2026-05-11 · 1 conversations · 6 min/i)).toBeVisible();
-    expect(screen.queryByText("Continue from the saved sentence")).not.toBeInTheDocument();
-    expect(screen.queryByText("No feedback summary yet.")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/2026-05-11 · 1 conversations · 6 min/i),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Continue from the saved sentence"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No feedback summary yet."),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /continue conversation/i }),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: /start new from this/i })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /start new from this/i }),
+    ).toBeVisible();
   });
 
   it("does not show empty placeholder days as history", async () => {

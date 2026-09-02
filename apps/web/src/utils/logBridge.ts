@@ -1,20 +1,16 @@
 /**
- * Log Bridge
- * Intercepts console logs and sends them to the backend.
+ * Development-only log bridge.
+ *
+ * The bridge forwards only bounded structured diagnostics. Arbitrary console
+ * text, exception messages, stack traces, URLs, paths, and content are never
+ * copied into desktop or HTTP logs.
  */
 
 import { resolveApiUrl } from "./backendEndpoint";
 import { getRuntimeOrigin } from "./runtimeOrigin";
 
 type ConsoleLevel = "log" | "warn" | "error" | "info" | "debug";
-type LogCategory =
-  | "user_input"
-  | "agent_output"
-  | "function_call"
-  | "audio"
-  | "network"
-  | "lifecycle"
-  | "general";
+type LogCategory = "lifecycle" | "general";
 
 interface LogPayload {
   level: ConsoleLevel;
@@ -24,6 +20,10 @@ interface LogPayload {
   timestamp: string;
 }
 
+type DiagnosticRecord = Record<string, unknown> & {
+  event?: unknown;
+};
+
 const originalConsole: Pick<Console, ConsoleLevel> = {
   log: console.log,
   warn: console.warn,
@@ -32,100 +32,80 @@ const originalConsole: Pick<Console, ConsoleLevel> = {
   debug: console.debug,
 };
 
-function formatError(error: unknown) {
-  if (error instanceof Error) {
-    return {
-      message: error.message,
-      name: error.name,
-      stack: error.stack,
-    };
-  }
-  return error;
+const DIAGNOSTIC_TOKEN_PATTERN = /[^a-zA-Z0-9_.:-]+/g;
+
+function asRecord(value: unknown): DiagnosticRecord | null {
+  return value && typeof value === "object"
+    ? (value as DiagnosticRecord)
+    : null;
 }
 
-function detectCategory(message: string): LogCategory {
-  const msg = String(message).toLowerCase();
+function sanitizeDiagnosticToken(
+  value: unknown,
+  fallback?: string,
+): string | undefined {
+  if (typeof value !== "string") return fallback;
+  const token = value.trim().replace(DIAGNOSTIC_TOKEN_PATTERN, "_");
+  return token ? token.slice(0, 120) : fallback;
+}
 
+function safeErrorName(value: unknown): string {
+  const record = asRecord(value);
+  return (
+    sanitizeDiagnosticToken(
+      value instanceof Error ? value.name : record?.name,
+      "Error",
+    ) || "Error"
+  );
+}
+
+function createPayload(
+  level: ConsoleLevel,
+  message: string,
+  category: LogCategory,
+  data: Record<string, string | undefined> = {},
+): LogPayload {
+  return {
+    level,
+    message,
+    data,
+    category,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function getBoundedConsolePayload(
+  level: ConsoleLevel,
+  message: unknown,
+  args: unknown[],
+): LogPayload | null {
   if (
-    [
-      "connected",
-      "disconnected",
-      "initialized",
-      "closed",
-      "started",
-      "stopped",
-      "ready",
-      "session",
-    ].some((kw) => msg.includes(kw))
+    typeof message !== "string" ||
+    (message !== "[client.action_failure]" &&
+      !message.startsWith("[client.action_failure:"))
   ) {
-    return "lifecycle";
+    return null;
   }
 
-  if (
-    [
-      "transcript",
-      "user said",
-      "user input",
-      "speech-to-text",
-      "stt",
-      "recognition",
-    ].some((kw) => msg.includes(kw))
-  ) {
-    return "user_input";
+  const diagnostics = asRecord(args[0]);
+  if (diagnostics?.event !== "client.action_failure") {
+    return null;
   }
 
-  if (
-    [
-      "agent",
-      "assistant",
-      "response",
-      "text-to-speech",
-      "tts",
-      "speaking",
-    ].some((kw) => msg.includes(kw))
-  ) {
-    return "agent_output";
-  }
-
-  if (
-    [
-      "audio",
-      "playback",
-      "chunk",
-      "sample rate",
-      "buffer",
-      "pcm",
-      "mp3",
-      "wav",
-    ].some((kw) => msg.includes(kw))
-  ) {
-    return "audio";
-  }
-
-  if (
-    ["function", "tool", "calling", "invoke", "execute"].some((kw) =>
-      msg.includes(kw),
-    )
-  ) {
-    return "function_call";
-  }
-
-  if (
-    ["websocket", "api", "fetch", "request", "latency", "timeout"].some((kw) =>
-      msg.includes(kw),
-    )
-  ) {
-    return "network";
-  }
-
-  return "general";
+  const status = Number(diagnostics.status);
+  return createPayload(level, "client.action_failure", "general", {
+    operation: sanitizeDiagnosticToken(diagnostics.operation, "unknown"),
+    severity: sanitizeDiagnosticToken(diagnostics.severity, "warning"),
+    failureCategory: sanitizeDiagnosticToken(diagnostics.category, "unknown"),
+    status: Number.isFinite(status) ? String(status) : undefined,
+    code: sanitizeDiagnosticToken(diagnostics.code),
+    errorName: sanitizeDiagnosticToken(diagnostics.errorName),
+    supportCode: sanitizeDiagnosticToken(diagnostics.supportCode),
+  });
 }
 
 function isLoopbackHost(hostname: string | null): boolean {
-  if (!hostname) {
-    return false;
-  }
-
+  if (!hostname) return false;
   return (
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
@@ -135,19 +115,14 @@ function isLoopbackHost(hostname: string | null): boolean {
 }
 
 function canUseUnauthenticatedLogIngress(bridgeEndpoint: string): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
+  if (typeof window === "undefined") return false;
 
   try {
     const currentOrigin = getRuntimeOrigin();
     const targetUrl = new URL(bridgeEndpoint, currentOrigin);
     const currentUrl = new URL(currentOrigin);
 
-    if (targetUrl.origin === currentUrl.origin) {
-      return true;
-    }
-
+    if (targetUrl.origin === currentUrl.origin) return true;
     return (
       isLoopbackHost(targetUrl.hostname) && isLoopbackHost(currentUrl.hostname)
     );
@@ -156,153 +131,56 @@ function canUseUnauthenticatedLogIngress(bridgeEndpoint: string): boolean {
   }
 }
 
+function reportBridgeTransportFailure(
+  operation: "desktop_write" | "http_write",
+  error: unknown,
+): void {
+  originalConsole.warn("[LogBridge] Transport unavailable", {
+    event: "client.log_bridge_failure",
+    operation,
+    errorName: safeErrorName(error),
+  });
+}
+
 function postLogToDesktop(payload: LogPayload): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
+  if (typeof window === "undefined") return false;
 
   const desktopApi = window.lumoraDesktop;
-  if (!desktopApi?.writeRendererLog) {
-    return false;
-  }
+  if (!desktopApi?.writeRendererLog) return false;
 
-  void desktopApi.writeRendererLog(payload).catch((error) => {
-    originalConsole.error("[LogBridge] Failed to write desktop log:", error);
-  });
+  void desktopApi
+    .writeRendererLog(payload)
+    .catch((error) => reportBridgeTransportFailure("desktop_write", error));
   return true;
 }
 
-function postLogPayload(
-  bridgeEndpoint: string,
-  payload: LogPayload,
-) {
+function postLogPayload(bridgeEndpoint: string, payload: LogPayload) {
   return fetch(bridgeEndpoint, {
     method: "POST",
     keepalive: true,
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
 }
 
-function sendToBackend(
-  level: ConsoleLevel,
-  message: unknown,
-  ...args: unknown[]
-) {
-  const timestamp = new Date().toISOString();
-
-  let data: Record<string, string | undefined> = {};
-  let finalMessage = "";
-  let stackTrace: string | undefined;
-  let errName: string | undefined;
-
-  if (message instanceof Error) {
-    const formatted = formatError(message) as {
-      message: string;
-      name: string;
-      stack?: string;
-    };
-    finalMessage = formatted.message;
-    stackTrace = formatted.stack;
-    errName = formatted.name;
-  } else {
-    finalMessage = String(message);
-  }
-
-  args.forEach((arg) => {
-    if (!stackTrace && arg instanceof Error) {
-      const formatted = formatError(arg) as {
-        name: string;
-        stack?: string;
-      };
-      stackTrace = formatted.stack;
-      errName = formatted.name;
-    }
-
-    if (
-      !stackTrace &&
-      typeof arg === "object" &&
-      arg !== null &&
-      "stack" in arg &&
-      typeof (arg as { stack?: unknown }).stack === "string"
-    ) {
-      stackTrace = (arg as { stack: string }).stack;
-      if (
-        "name" in arg &&
-        typeof (arg as { name?: unknown }).name === "string"
-      ) {
-        errName = (arg as { name: string }).name;
-      } else if (
-        "errorName" in arg &&
-        typeof (arg as { errorName?: unknown }).errorName === "string"
-      ) {
-        errName = (arg as { errorName: string }).errorName;
-      } else {
-        errName = "Error";
-      }
-    }
-  });
-
-  if (stackTrace) {
-    data.stack = stackTrace;
-    data.errorName = errName;
-  }
-
-  if (args.length > 0) {
-    try {
-      const argsData = args.reduce<Record<string, string>>(
-        (acc, arg, index) => {
-          const value = arg instanceof Error ? formatError(arg) : arg;
-
-          try {
-            acc[`arg${index}`] =
-              typeof value === "object" ? JSON.stringify(value) : String(value);
-          } catch {
-            acc[`arg${index}`] = "[Circular/Unserializable]";
-          }
-
-          return acc;
-        },
-        {},
-      );
-
-      data = { ...data, ...argsData };
-    } catch {
-      data = { ...data, serializationError: "Could not serialize args" };
-    }
-  }
-
-  const payload: LogPayload = {
-    level,
-    message: finalMessage,
-    data,
-    category: detectCategory(finalMessage),
-    timestamp,
-  };
-
+function sendBoundedPayload(payload: LogPayload): void {
   const bridgeEndpoint = resolveApiUrl("/api/logs");
 
-  if (postLogToDesktop(payload)) {
-    return;
-  }
+  if (postLogToDesktop(payload)) return;
+  if (!canUseUnauthenticatedLogIngress(bridgeEndpoint)) return;
 
-  if (canUseUnauthenticatedLogIngress(bridgeEndpoint)) {
-    if (navigator.sendBeacon) {
-      const blob = new Blob([JSON.stringify(payload)], {
-        type: "application/json",
-      });
-      navigator.sendBeacon(bridgeEndpoint, blob);
-      return;
-    }
-
-    postLogPayload(bridgeEndpoint, payload).catch((error) => {
-      originalConsole.error("[LogBridge] Failed to send log:", error);
+  if (navigator.sendBeacon) {
+    const blob = new Blob([JSON.stringify(payload)], {
+      type: "application/json",
     });
+    navigator.sendBeacon(bridgeEndpoint, blob);
     return;
   }
+
+  void postLogPayload(bridgeEndpoint, payload).catch((error) =>
+    reportBridgeTransportFailure("http_write", error),
+  );
 }
 
 export function initLogBridge() {
@@ -311,41 +189,31 @@ export function initLogBridge() {
   };
   if (windowWithFlag.__LOG_BRIDGE_INITIALIZED__) return;
   windowWithFlag.__LOG_BRIDGE_INITIALIZED__ = true;
+
   (["log", "warn", "error", "info", "debug"] as ConsoleLevel[]).forEach(
     (level) => {
       console[level] = (...args: unknown[]) => {
         originalConsole[level].apply(console, args);
-
-        try {
-          sendToBackend(level, args[0], ...args.slice(1));
-        } catch {
-          // ignore
-        }
+        const payload = getBoundedConsolePayload(level, args[0], args.slice(1));
+        if (payload) sendBoundedPayload(payload);
       };
     },
   );
 
   window.addEventListener("error", (event) => {
-    try {
-      sendToBackend("error", `[Uncaught] ${event.message}`, event.error);
-    } catch {
-      // ignore
-    }
+    sendBoundedPayload(
+      createPayload("error", "client.unhandled_error", "lifecycle", {
+        errorName: safeErrorName(event.error),
+      }),
+    );
   });
 
   window.addEventListener("unhandledrejection", (event) => {
-    try {
-      const reason = event.reason as { message?: string } | string | undefined;
-      const reasonText =
-        typeof reason === "string" ? reason : reason?.message || String(reason);
-      sendToBackend(
-        "error",
-        `[Unhandled Rejection] ${reasonText}`,
-        event.reason,
-      );
-    } catch {
-      // ignore
-    }
+    sendBoundedPayload(
+      createPayload("error", "client.unhandled_rejection", "lifecycle", {
+        errorName: safeErrorName(event.reason),
+      }),
+    );
   });
 
   if (import.meta.env.DEV) {
@@ -353,67 +221,32 @@ export function initLogBridge() {
       mutations.forEach((mutation) => {
         mutation.addedNodes.forEach((node) => {
           if (!(node instanceof HTMLElement)) return;
-
           if (
             node.id === "vite-error-overlay" ||
             node.shadowRoot?.querySelector(".message-body")
           ) {
-            try {
-              const errorBody =
-                node.shadowRoot?.querySelector(".message-body")?.textContent ||
-                node.shadowRoot?.querySelector("pre")?.textContent ||
-                node.textContent;
-
-              const errorTitle =
-                node.shadowRoot?.querySelector(".message")?.textContent ||
-                "Vite Build Error";
-
-              if (errorBody) {
-                sendToBackend("error", `[Vite] ${errorTitle}`, {
-                  stack: errorBody,
-                  source: "vite-overlay",
-                  timestamp: new Date().toISOString(),
-                });
-              }
-            } catch (error) {
-              originalConsole.error(
-                "[LogBridge] Failed to capture Vite error:",
-                error,
-              );
-            }
+            sendBoundedPayload(
+              createPayload("error", "client.build_error", "lifecycle"),
+            );
           }
         });
       });
     });
-
     observer.observe(document.body, { childList: true, subtree: false });
 
     window.addEventListener("vite:error", (event: Event) => {
-      try {
-        const detail =
-          (event as CustomEvent<Record<string, unknown>>).detail || {};
-        sendToBackend(
-          "error",
-          `[Vite Event] ${String(detail.message || "Build Error")}`,
-          {
-            stack:
-              typeof detail.stack === "string"
-                ? detail.stack
-                : String(
-                    (detail.error as { stack?: string } | undefined)?.stack ||
-                      "",
-                  ),
-            file:
-              typeof detail.filename === "string" ? detail.filename : undefined,
-            source: "vite-event",
-          },
-        );
-      } catch {
-        // ignore
-      }
+      const detail = asRecord(
+        (event as CustomEvent<Record<string, unknown>>).detail,
+      );
+      sendBoundedPayload(
+        createPayload("error", "client.build_error", "lifecycle", {
+          errorName: safeErrorName(detail?.error),
+        }),
+      );
     });
   }
 
-  console.log("Log Bridge initialized. Logs are now streaming to backend.");
-  sendToBackend("info", "LogBridge Connection Test: Initialized successfully");
+  sendBoundedPayload(
+    createPayload("info", "client.log_bridge_initialized", "lifecycle"),
+  );
 }

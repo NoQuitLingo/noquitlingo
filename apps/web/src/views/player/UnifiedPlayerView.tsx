@@ -126,6 +126,10 @@ import {
   materializePodcastClipUploads,
   type PodcastClipUploadProgress,
 } from "../../utils/podcastClipUploadQueue";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 interface AudioSegment {
   index: number;
@@ -482,6 +486,7 @@ export default function UnifiedPlayerView() {
     audioUrl,
     audioSourcePending,
     podcastAudioSource,
+    retry: retryBundleLoad,
   } = useUnifiedPlayerBundle({
     sourceType,
     contentId,
@@ -613,7 +618,10 @@ export default function UnifiedPlayerView() {
         second.start(now + 0.08);
         second.stop(now + 0.18);
       } catch (error) {
-        console.warn("[UnifiedPlayer] Focus replay cue failed:", error);
+        reportWebActionFailure(error, {
+          operation: "unified_player.focus_replay_cue.play",
+          severity: "warning",
+        });
       }
     }
 
@@ -918,7 +926,10 @@ export default function UnifiedPlayerView() {
       })
       .catch((clipError: unknown) => {
         if (!cancelled) {
-          console.warn("Could not restore Podcast Clip markers:", clipError);
+          reportWebActionFailure(clipError, {
+            operation: "podcast.clip_markers.restore",
+            severity: "warning",
+          });
         }
       });
     return () => {
@@ -987,8 +998,15 @@ export default function UnifiedPlayerView() {
           else next.delete(segmentIndex);
           return next;
         });
-        console.error("Failed to update Podcast Clip:", clipError);
-        addToast("Could not mark Clip", "error");
+        const feedback = resolveWebActionFailure(
+          clipError,
+          {
+            title: "Clip marker not saved",
+            message: "We couldn't update this clip marker. Try again.",
+          },
+          { operation: "podcast.clip_marker.update" },
+        );
+        addToast(feedback.message, "error");
       });
   }, [
     addToast,
@@ -1372,7 +1390,10 @@ export default function UnifiedPlayerView() {
         },
         audiobookOrigin,
       ).catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Audiobook progress sync failed:", error);
+        reportWebActionFailure(error, {
+          operation: "unified_player.audiobook_progress.sync",
+          severity: "warning",
+        });
       });
     }, 5000);
 
@@ -1407,7 +1428,10 @@ export default function UnifiedPlayerView() {
       },
       audiobookOrigin,
     ).catch((error: unknown) => {
-      console.warn("[UnifiedPlayer] Audiobook pause sync failed:", error);
+      reportWebActionFailure(error, {
+        operation: "unified_player.audiobook_progress.pause_sync",
+        severity: "warning",
+      });
     });
   }, [
     sourceType,
@@ -1425,7 +1449,10 @@ export default function UnifiedPlayerView() {
       if (!text) return;
       inspectorAudioSessionRef.current!.play(text).catch((error) => {
         if (error instanceof Error && error.name === "AbortError") return;
-        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
+        reportWebActionFailure(error, {
+          operation: "unified_player.pronunciation.play",
+          severity: "warning",
+        });
       });
     },
     [markPodcastInteraction],
@@ -1623,8 +1650,15 @@ export default function UnifiedPlayerView() {
         addToast(`Marked "${word}" as known`, "success");
         closeInspector();
       } catch (error) {
-        console.error("[UnifiedPlayer] Failed to mark word as known:", error);
-        addToast("Failed to sync status to server", "error");
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Status not saved",
+            message: "We couldn't save this word as known. Try again.",
+          },
+          { operation: "unified_player.word.mark_known" },
+        );
+        addToast(feedback.message, "error");
       }
     },
     [
@@ -2715,15 +2749,30 @@ export default function UnifiedPlayerView() {
   if (error) {
     return (
       <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
-        <div className="text-center space-y-4 max-w-md px-6">
-          <AlertCircle className="w-12 h-12 text-status-error-fg mx-auto" />
-          <p className="text-status-error-fg font-mono">{error}</p>
-          <button
-            onClick={() => navigate(-1)}
-            className="text-action-primary-bg hover:underline font-mono text-sm uppercase tracking-wider"
-          >
-            Go Back
-          </button>
+        <div className="max-w-md space-y-4 px-6 text-center">
+          <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
+          <div>
+            <h1 className="text-lg font-semibold text-text-primary">
+              Content unavailable
+            </h1>
+            <p className="mt-2 text-sm text-text-secondary">{error}</p>
+          </div>
+          <div className="flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={retryBundleLoad}
+              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            >
+              Go back
+            </button>
+          </div>
         </div>
       </div>
     );

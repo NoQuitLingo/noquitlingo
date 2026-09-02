@@ -26,6 +26,7 @@ import {
 } from "../navDashboard/coverCard";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 const getComicItemId = (item: ComicCatalogItem, index: number) =>
   String(item.id || item.filename || `comic-${index}`).trim();
@@ -42,22 +43,9 @@ const formatLastRead = (value?: string | null) => {
   }).format(date);
 };
 
-const getProblemCopy = (item: ComicCatalogItem) => {
-  const metadata =
-    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-  const parts = [
-    getVisualReadingProblemText(item),
-    typeof metadata.problem_detail === "string"
-      ? metadata.problem_detail
-      : null,
-    typeof metadata.recommended_action === "string"
-      ? metadata.recommended_action
-      : null,
-  ];
-  return [
-    ...new Set(parts.filter((part): part is string => Boolean(part?.trim()))),
-  ].join(" · ");
-};
+const getProblemCopy = (item: ComicCatalogItem) =>
+  getVisualReadingProblemText(item) ||
+  "This comic couldn't be read. Check the file and refresh the library.";
 
 const stateLabel: Record<VisualReadingCardState, string> = {
   continue: "Continue",
@@ -114,7 +102,15 @@ export default function ComicLibraryView() {
         const payload = await listComics();
         setItems(Array.isArray(payload.items) ? payload.items : []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load comics");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Comic library unavailable",
+            message: "We couldn't load your comics. Try again.",
+          },
+          { operation: "comic.library.load" },
+        );
+        setError(feedback.message);
       } finally {
         setLoading(false);
       }
@@ -274,7 +270,7 @@ export default function ComicLibraryView() {
                 className="mt-4 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
                 <RefreshCw className="h-4 w-4" />
-                Retry catalog load
+                Try again
               </button>
             </div>
           ) : items.length === 0 ? (

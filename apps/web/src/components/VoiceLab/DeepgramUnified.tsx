@@ -3,15 +3,17 @@ import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle, Zap, Activity } from "lucide-react";
 import { getAccessToken } from "../../api/auth";
 import { resolveAuthedWsUrl } from "../../utils/backendEndpoint";
+import { getVoiceLabFailureMessage } from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 type ModelType = "nova-3" | "flux";
 
+type EventType = "info" | "success" | "error";
+
 interface EventItem {
   timestamp: string;
-  type: string;
+  type: EventType;
   message: string;
-  data?: unknown;
 }
 
 interface ProxyMessage {
@@ -60,11 +62,9 @@ const DeepgramUnified = () => {
   const connectionRef = useRef<WebSocket | null>(null);
   const eventLogRef = useRef<HTMLDivElement | null>(null);
 
-  const addEvent = (type: string, message: string, data: unknown = null) => {
+  const addEvent = (type: EventType, message: string) => {
     const timestamp = new Date().toLocaleTimeString();
-    setEventLog((prev) =>
-      [...prev, { timestamp, type, message, data }].slice(-50),
-    );
+    setEventLog((prev) => [...prev, { timestamp, type, message }].slice(-50));
   };
 
   const startDeepgram = async () => {
@@ -85,7 +85,7 @@ const DeepgramUnified = () => {
         token,
       );
 
-      addEvent("info", `Connecting to Proxy: ${wsUrl}`);
+      addEvent("info", "Connecting securely");
       const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
@@ -102,11 +102,17 @@ const DeepgramUnified = () => {
         stopMicrophone();
       };
 
-      ws.onerror = (err) => {
-        console.error("WS Error", err);
-        setError("WebSocket Connection Error");
+      ws.onerror = (errorEvent) => {
+        const message = getVoiceLabFailureMessage(
+          errorEvent,
+          "voice_lab.transcription.connection",
+          "Live transcription couldn't connect. Check your connection and try again.",
+        );
+        setError(message);
         setConnectionState("error");
-        addEvent("error", "WebSocket Error");
+        setIsListening(false);
+        stopMicrophone();
+        addEvent("error", "Connection interrupted");
       };
 
       ws.onmessage = (event) => {
@@ -114,7 +120,7 @@ const DeepgramUnified = () => {
           const msg = JSON.parse(event.data) as ProxyMessage;
 
           if (msg.type === "ready") {
-            addEvent("success", `Ready: ${msg.model}`);
+            addEvent("success", "Ready");
           } else if (msg.type === "transcript") {
             const text = msg.text || "";
             if (msg.is_final) {
@@ -124,9 +130,13 @@ const DeepgramUnified = () => {
               setInterimTranscript(text);
             }
           } else if (msg.type === "error") {
-            addEvent("error", msg.message || "Unknown proxy error");
-          } else {
-            // console.log("Unknown msg", msg);
+            const message = getVoiceLabFailureMessage(
+              msg,
+              "voice_lab.transcription.stream",
+              "Live transcription was interrupted. Start it again to retry.",
+            );
+            setError(message);
+            addEvent("error", "Transcription interrupted");
           }
         } catch {
           // ignore
@@ -135,12 +145,15 @@ const DeepgramUnified = () => {
 
       connectionRef.current = ws;
       setIsListening(true);
-    } catch (err) {
-      console.error("Failed to start:", err);
-      const message = err instanceof Error ? err.message : String(err);
+    } catch (error) {
+      const message = getVoiceLabFailureMessage(
+        error,
+        "voice_lab.transcription.start",
+        "Live transcription couldn't start. Check microphone permissions and try again.",
+      );
       setError(message);
       setConnectionState("error");
-      addEvent("error", `Failed to start: ${message}`);
+      addEvent("error", "Transcription did not start");
       stopMicrophone();
     }
   };
@@ -157,7 +170,7 @@ const DeepgramUnified = () => {
   };
 
   const startPCMAudio = (stream: MediaStream, ws: WebSocket) => {
-    addEvent("info", "Using PCM audio (linear16) for Flux");
+    addEvent("info", "Preparing microphone audio");
 
     const AudioContextCtor =
       window.AudioContext ||
@@ -194,10 +207,7 @@ const DeepgramUnified = () => {
       source,
     };
 
-    addEvent(
-      "success",
-      `Microphone started (PCM @ ${audioContext.sampleRate}Hz)`,
-    );
+    addEvent("success", "Microphone started");
   };
 
   const floatTo16BitPCM = (float32Array: Float32Array) => {
@@ -212,7 +222,7 @@ const DeepgramUnified = () => {
 
   const startMediaRecorder = (stream: MediaStream, ws: WebSocket) => {
     const mimeType = "audio/webm;codecs=opus";
-    addEvent("info", `Using MIME type: ${mimeType}`);
+    addEvent("info", "Preparing microphone audio");
 
     const mediaRecorder = new MediaRecorder(stream, { mimeType });
     microphoneRef.current = {
@@ -228,7 +238,7 @@ const DeepgramUnified = () => {
     };
 
     mediaRecorder.start(250); // 250ms chunks
-    addEvent("success", "Microphone started (MediaRecorder)");
+    addEvent("success", "Microphone started");
   };
 
   const stopDeepgram = () => {
@@ -292,16 +302,18 @@ const DeepgramUnified = () => {
 
   return (
     <div className="space-y-6">
-      <Card title="Deepgram Unified (Proxy Mode)">
+      <Card title="Deepgram Live Transcription">
         <div className="space-y-6">
           {/* Model Selection */}
           <div className="space-y-2">
             <label className="text-xs font-mono font-bold text-text-muted uppercase flex items-center gap-2">
               <Zap size={14} />
-              Model Selection
+              Transcription mode
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
+                aria-pressed={model === "nova-3"}
                 onClick={() => setModel("nova-3")}
                 disabled={isListening}
                 className={`p-4 border-2 rounded-lg font-mono text-sm transition-all ${
@@ -311,11 +323,11 @@ const DeepgramUnified = () => {
                 } ${isListening ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
               >
                 <div className="font-bold">Nova-3</div>
-                <div className="text-xs mt-1 opacity-70">
-                  General Transcription
-                </div>
+                <div className="text-xs mt-1 opacity-70">General speech</div>
               </button>
               <button
+                type="button"
+                aria-pressed={model === "flux"}
                 onClick={() => setModel("flux")}
                 disabled={isListening}
                 className={`p-4 border-2 rounded-lg font-mono text-sm transition-all ${
@@ -325,7 +337,7 @@ const DeepgramUnified = () => {
                 } ${isListening ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
               >
                 <div className="font-bold">Flux</div>
-                <div className="text-xs mt-1 opacity-70">Conversational AI</div>
+                <div className="text-xs mt-1 opacity-70">Conversation</div>
               </button>
             </div>
           </div>
@@ -334,7 +346,7 @@ const DeepgramUnified = () => {
           <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
-                State
+                Status
               </span>
               <Tag
                 color={
@@ -352,7 +364,10 @@ const DeepgramUnified = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
+              <div
+                role="alert"
+                className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2"
+              >
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -401,7 +416,7 @@ const DeepgramUnified = () => {
               <div className="p-3 bg-status-info-fg/5 border border-status-info-fg/30 rounded">
                 <div className="text-xs font-mono text-status-info-fg mb-1 flex items-center gap-2">
                   <Activity size={12} className="animate-pulse" />
-                  INTERIM
+                  IN PROGRESS
                 </div>
                 <div className="font-serif text-base text-status-info-fg/80 italic">
                   {interimTranscript}
@@ -419,7 +434,7 @@ const DeepgramUnified = () => {
                   // setLastResult(null);
                 }}
               >
-                Clear Transcript
+                Clear transcription
               </Button>
             )}
           </div>

@@ -8,6 +8,7 @@ import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
 import type { SourceCard, SourceSummaryResponse } from "./types";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
 
@@ -55,7 +56,15 @@ export function AudiobookCollectionPanel({
         setLoaded(true);
       } catch (e: unknown) {
         if (requestVersion !== requestVersionRef.current) return;
-        setError(e instanceof Error ? e.message : "Failed to load sources");
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: "Audiobooks unavailable",
+            message: "We couldn't load your audiobook sources. Try again.",
+          },
+          { operation: "home.audiobook_sources.load" },
+        );
+        setError(feedback.message);
       } finally {
         if (requestVersion === requestVersionRef.current) {
           setLoading(false);

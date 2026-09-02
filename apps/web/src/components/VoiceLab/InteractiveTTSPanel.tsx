@@ -12,6 +12,10 @@ import {
   type InteractivePcmPlayer,
 } from "../../api/interactive-tts-audio";
 import { Button, Card, Select, Tag } from "../ui";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type PanelPhase =
   | "loading"
@@ -69,6 +73,7 @@ export default function InteractiveTTSPanel({
   const [error, setError] = useState<string | null>(null);
   const [chunksSent, setChunksSent] = useState(0);
   const [audioBytes, setAudioBytes] = useState(0);
+  const [profileReloadVersion, setProfileReloadVersion] = useState(0);
   const clientRef = useRef<InteractiveTTSClient | null>(null);
   const playerRef = useRef<InteractivePcmPlayer | null>(null);
   const streamGenerationRef = useRef(0);
@@ -87,17 +92,25 @@ export default function InteractiveTTSPanel({
         setProfileId(defaultProfile);
         if (!defaultProfile) {
           setPhase("disabled");
-          setStatusMessage("Interactive TTS is disabled on this backend.");
+          setStatusMessage(
+            "Interactive speech isn't available with the current server.",
+          );
         } else {
           setPhase("disconnected");
           setStatusMessage("Ready to connect.");
         }
       })
-      .catch(() => {
+      .catch((profileError) => {
         if (cancelled) return;
         setPhase("error");
-        setError("Interactive voice profiles could not be loaded.");
-        setStatusMessage("Profile discovery failed.");
+        setError(
+          getVoiceLabFailureMessage(
+            profileError,
+            "voice_lab.interactive_tts.profiles_load",
+            "Available voices couldn't be loaded. Check your connection and try again.",
+          ),
+        );
+        setStatusMessage("Available voices couldn't be loaded.");
       });
 
     return () => {
@@ -106,10 +119,15 @@ export default function InteractiveTTSPanel({
       streamGenerationRef.current += 1;
       clientRef.current?.disconnect();
       clientRef.current = null;
-      void playerRef.current?.close();
+      void playerRef.current?.close().catch((closeError) => {
+        reportVoiceLabFailure(
+          closeError,
+          "voice_lab.interactive_tts.player_close",
+        );
+      });
       playerRef.current = null;
     };
-  }, [loadProfiles]);
+  }, [loadProfiles, profileReloadVersion]);
 
   const getPlayer = () => {
     if (!playerRef.current) playerRef.current = createPlayer();
@@ -120,7 +138,7 @@ export default function InteractiveTTSPanel({
     if (!profileId || clientRef.current) return;
     setError(null);
     setPhase("connecting");
-    setStatusMessage("Opening an authenticated synthesis session...");
+    setStatusMessage("Opening a secure voice session…");
     const player = getPlayer();
     try {
       await player.resume();
@@ -134,18 +152,22 @@ export default function InteractiveTTSPanel({
         onPlaybackReset: () => player.stop(),
         onError: (event) => {
           if (!mountedRef.current) return;
-          setError(event.message);
-          setStatusMessage(event.message);
+          const message = getVoiceLabFailureMessage(
+            event,
+            "voice_lab.interactive_tts.stream",
+            "Speech was interrupted. Disconnect and try again.",
+          );
+          setError(message);
+          setStatusMessage(message);
         },
         onUtteranceStarted: () => {
-          if (mountedRef.current)
-            setStatusMessage("Provider accepted the utterance.");
+          if (mountedRef.current) setStatusMessage("Speech is starting…");
         },
-        onUtteranceDone: (event) => {
+        onUtteranceDone: () => {
           streamGenerationRef.current += 1;
           if (!mountedRef.current) return;
           setPhase("ready");
-          setStatusMessage(`Utterance ${event.status}.`);
+          setStatusMessage("Speech complete.");
         },
         onDisconnect: () => {
           if (!mountedRef.current) return;
@@ -159,18 +181,20 @@ export default function InteractiveTTSPanel({
       await client.connect(profileId);
       if (!mountedRef.current || clientRef.current !== client) return;
       setPhase("ready");
-      setStatusMessage("Connected. Text can now stream incrementally.");
+      setStatusMessage("Connected. Ready to speak.");
     } catch (cause) {
       clientRef.current?.disconnect();
       clientRef.current = null;
       if (!mountedRef.current) return;
       setPhase("error");
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "Interactive speech synthesis could not connect.",
+        getVoiceLabFailureMessage(
+          cause,
+          "voice_lab.interactive_tts.connect",
+          "The voice session couldn't connect. Check your connection and try again.",
+        ),
       );
-      setStatusMessage("Connection failed.");
+      setStatusMessage("The voice session couldn't connect.");
     }
   };
 
@@ -178,7 +202,16 @@ export default function InteractiveTTSPanel({
     streamGenerationRef.current += 1;
     const client = clientRef.current;
     clientRef.current = null;
-    if (client) await client.close();
+    if (client) {
+      try {
+        await client.close();
+      } catch (closeError) {
+        reportVoiceLabFailure(
+          closeError,
+          "voice_lab.interactive_tts.disconnect",
+        );
+      }
+    }
     if (!mountedRef.current) return;
     setPhase("disconnected");
     setStatusMessage("Disconnected.");
@@ -195,7 +228,7 @@ export default function InteractiveTTSPanel({
     setChunksSent(0);
     setAudioBytes(0);
     setPhase("streaming");
-    setStatusMessage("Sending text while audio begins...");
+    setStatusMessage("Starting speech…");
     try {
       await getPlayer().resume();
       const utteranceId = client.startUtterance("en-US");
@@ -209,7 +242,7 @@ export default function InteractiveTTSPanel({
       if (streamGenerationRef.current !== generation) return;
       client.endText(utteranceId);
       setPhase("finalizing");
-      setStatusMessage("Text ended; waiting for final provider audio.");
+      setStatusMessage("Finishing the audio…");
     } catch (cause) {
       streamGenerationRef.current += 1;
       client.disconnect();
@@ -217,11 +250,13 @@ export default function InteractiveTTSPanel({
       if (!mountedRef.current) return;
       setPhase("error");
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "The utterance could not be streamed.",
+        getVoiceLabFailureMessage(
+          cause,
+          "voice_lab.interactive_tts.speak",
+          "Speech couldn't be generated. Reconnect and try again.",
+        ),
       );
-      setStatusMessage("Utterance failed; the session was disconnected.");
+      setStatusMessage("Speech stopped and the session disconnected.");
     }
   };
 
@@ -229,7 +264,7 @@ export default function InteractiveTTSPanel({
     streamGenerationRef.current += 1;
     clientRef.current?.interrupt("voice_lab_interrupt");
     setPhase("interrupting");
-    setStatusMessage("Playback stopped; cleaning up provider output...");
+    setStatusMessage("Stopping playback…");
   };
 
   const isConnected = [
@@ -240,6 +275,17 @@ export default function InteractiveTTSPanel({
   ].includes(phase);
   const canStream = phase === "ready" && Boolean(text.trim());
   const canInterrupt = ["streaming", "finalizing"].includes(phase);
+  const phaseLabel: Record<PanelPhase, string> = {
+    loading: "Loading voices",
+    disabled: "Unavailable",
+    disconnected: "Not connected",
+    connecting: "Connecting",
+    ready: "Ready",
+    streaming: "Speaking",
+    finalizing: "Finishing",
+    interrupting: "Stopping",
+    error: "Needs attention",
+  };
   const statusColor =
     phase === "ready"
       ? "green"
@@ -251,11 +297,11 @@ export default function InteractiveTTSPanel({
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      <Card title="Interactive TTS Session">
+      <Card title="Interactive speech session">
         <div className="space-y-5">
-          <p className="font-mono text-xs text-text-muted">
-            Text fragments continue arriving after synthesis starts. The backend
-            resolves an authorized profile and emits fixed 24 kHz mono PCM.
+          <p className="text-xs text-text-muted">
+            Speech can begin while a longer response is still arriving, so you
+            hear the first words sooner.
           </p>
 
           <Select
@@ -274,7 +320,7 @@ export default function InteractiveTTSPanel({
             <span className="font-mono text-xs uppercase text-text-muted">
               Status
             </span>
-            <Tag color={statusColor}>{phase.toUpperCase()}</Tag>
+            <Tag color={statusColor}>{phaseLabel[phase]}</Tag>
           </div>
 
           {isConnected ? (
@@ -295,13 +341,13 @@ export default function InteractiveTTSPanel({
                 !profileId || phase === "loading" || phase === "disabled"
               }
             >
-              <Radio size={16} className="mr-2" /> Connect Interactive TTS
+              <Radio size={16} className="mr-2" /> Connect voice
             </Button>
           )}
         </div>
       </Card>
 
-      <Card title="Incremental Text & PCM Output" className="min-h-[320px]">
+      <Card title="Streaming speech" className="min-h-[320px]">
         <div className="flex h-full flex-col gap-4">
           <div className="space-y-1">
             <label
@@ -320,9 +366,9 @@ export default function InteractiveTTSPanel({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2 font-mono text-xs text-text-muted">
-            <span>Text chunks: {chunksSent}</span>
-            <span>PCM bytes: {audioBytes}</span>
+          <div className="grid grid-cols-2 gap-2 text-xs text-text-muted">
+            <span>Text parts sent: {chunksSent}</span>
+            <span>Audio received: {audioBytes > 0 ? "Yes" : "Waiting"}</span>
           </div>
 
           <div className="flex gap-2">
@@ -347,9 +393,20 @@ export default function InteractiveTTSPanel({
             {statusMessage}
           </p>
           {error && (
-            <p role="alert" className="text-xs text-status-error-fg">
-              {error}
-            </p>
+            <div role="alert" className="text-xs text-status-error-fg">
+              <p>{error}</p>
+              {!catalog ? (
+                <button
+                  type="button"
+                  className="mt-2 font-semibold underline underline-offset-2"
+                  onClick={() =>
+                    setProfileReloadVersion((version) => version + 1)
+                  }
+                >
+                  Reload voices
+                </button>
+              ) : null}
+            </div>
           )}
         </div>
       </Card>

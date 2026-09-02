@@ -34,13 +34,8 @@ const readDetailCode = (value: unknown): string | null => {
   return readDetailCode(value.detail);
 };
 
-const safeMessage = (error: unknown, fallback: string) => {
-  const message =
-    isRecord(error) && typeof error.message === "string"
-      ? error.message.trim()
-      : "";
-  return (message || fallback).slice(0, 240);
-};
+const safeMessage = (_error: unknown, fallback: string) =>
+  fallback.trim().slice(0, 240);
 
 export const classifyPdfReaderError = (
   error: unknown,

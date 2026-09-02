@@ -11,6 +11,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 type AgentState = "idle" | "listening" | "thinking" | "speaking";
@@ -28,9 +32,6 @@ type ChatMessage =
   | {
       role: "function";
       type: "call" | "result";
-      name: string;
-      parameters?: unknown;
-      result?: Record<string, unknown>;
       timestamp: string;
     };
 
@@ -110,7 +111,9 @@ const DeepgramVoiceAgent = () => {
     }
 
     if (audioContextRef.current.state === "suspended") {
-      audioContextRef.current.resume();
+      void audioContextRef.current.resume().catch((error) => {
+        reportVoiceLabFailure(error, "voice_lab.agent.audio_resume");
+      });
     }
 
     const ctx = audioContextRef.current;
@@ -137,7 +140,9 @@ const DeepgramVoiceAgent = () => {
   // Stop audio playback immediately (for barge-in)
   const stopAudioPlayback = () => {
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
-      audioContextRef.current.close();
+      void audioContextRef.current.close().catch((error) => {
+        reportVoiceLabFailure(error, "voice_lab.agent.audio_close");
+      });
       audioContextRef.current = null;
     }
     nextStartTimeRef.current = 0;
@@ -169,53 +174,60 @@ const DeepgramVoiceAgent = () => {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("[Agent] WebSocket connected");
         setConnectionState("connected");
         startMicrophone(stream, ws);
         setIsActive(true);
       };
 
       ws.onmessage = (event) => {
-        if (typeof event.data === "string") {
-          const msg = JSON.parse(event.data) as AgentMessage;
-          handleAgentMessage(msg);
-        } else if (event.data instanceof ArrayBuffer) {
-          // Binary audio from agent
-          playAudioChunk(event.data);
+        try {
+          if (typeof event.data === "string") {
+            const msg = JSON.parse(event.data) as AgentMessage;
+            handleAgentMessage(msg);
+          } else if (event.data instanceof ArrayBuffer) {
+            playAudioChunk(event.data);
+          }
+        } catch (error) {
+          reportVoiceLabFailure(error, "voice_lab.agent.message_process");
+          setError(
+            "The voice conversation was interrupted. Stop and start it again.",
+          );
         }
       };
 
-      ws.onerror = (e) => {
-        console.error("[Agent] WebSocket error:", e);
-        setError("WebSocket connection failed");
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureMessage(
+            errorEvent,
+            "voice_lab.agent.connection",
+            "The voice conversation couldn't connect. Check your connection and try again.",
+          ),
+        );
         setConnectionState("error");
       };
 
       ws.onclose = () => {
-        console.log("[Agent] WebSocket closed");
         stopAgent();
       };
-    } catch (err) {
-      console.error("[Agent] Start error:", err);
-      const message = err instanceof Error ? err.message : String(err);
-      setError(message);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.agent.start",
+          "The voice conversation couldn't start. Check microphone permissions and try again.",
+        ),
+      );
       setConnectionState("error");
     }
   };
 
   const handleAgentMessage = (msg: AgentMessage) => {
-    console.log("[Agent] Message:", msg);
-
     switch (msg.type) {
       case "ready":
-        console.log(
-          `[Agent] Ready: voice=${msg.voice}, llm=${msg.llm_provider}`,
-        );
         setAgentState("listening");
         break;
 
       case "connected":
-        console.log(`[Agent] Session: ${msg.session_id}`);
         break;
 
       case "user_started_speaking":
@@ -318,41 +330,29 @@ const DeepgramVoiceAgent = () => {
       }
 
       case "agent_thinking":
-        // Optional: show thinking content
-        console.log("[Agent] Thinking:", msg.content);
         break;
 
       case "function_calling":
-        // LLM is deciding to call a function
-        console.log("[Agent] Function calling initiated");
         setAgentState("thinking");
         break;
 
       case "function_call":
-        // Function is being executed
-        console.log("[Agent] Function call:", msg.name, msg.parameters);
         setMessages((prev) => [
           ...prev,
           {
             role: "function",
             type: "call",
-            name: msg.name || "unknown_function",
-            parameters: msg.parameters,
             timestamp: new Date().toISOString(),
           },
         ]);
         break;
 
       case "function_result":
-        // Function returned a result
-        console.log("[Agent] Function result:", msg.name, msg.result);
         setMessages((prev) => [
           ...prev,
           {
             role: "function",
             type: "result",
-            name: msg.name || "unknown_function",
-            result: msg.result,
             timestamp: new Date().toISOString(),
           },
         ]);
@@ -366,7 +366,13 @@ const DeepgramVoiceAgent = () => {
         break;
 
       case "error":
-        setError(msg.message || "Unknown agent error");
+        setError(
+          getVoiceLabFailureMessage(
+            msg,
+            "voice_lab.agent.stream",
+            "The voice conversation was interrupted. Stop and start it again.",
+          ),
+        );
         break;
     }
   };
@@ -472,13 +478,14 @@ const DeepgramVoiceAgent = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Configuration Column - Left Side */}
         <div className="lg:col-span-4 xl:col-span-3 space-y-4">
-          <Card title="Agent Settings">
+          <Card title="Conversation Settings">
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-mono text-text-muted">
-                  LLM Provider
+                  Assistant service
                 </label>
                 <Select
+                  aria-label="Assistant service"
                   value={config.llm_provider}
                   onChange={(e) =>
                     setConfig({ ...config, llm_provider: e.target.value })
@@ -496,6 +503,7 @@ const DeepgramVoiceAgent = () => {
                   Voice
                 </label>
                 <Select
+                  aria-label="Voice"
                   value={config.voice}
                   onChange={(e) =>
                     setConfig({ ...config, voice: e.target.value })
@@ -512,9 +520,10 @@ const DeepgramVoiceAgent = () => {
               </div>
               <div>
                 <label className="text-xs font-mono text-text-muted">
-                  System Prompt
+                  Conversation instructions
                 </label>
                 <textarea
+                  aria-label="Conversation instructions"
                   className="w-full text-xs p-2 bg-surface-canvas border border-border rounded resize-none"
                   value={config.system_prompt}
                   onChange={(e) =>
@@ -529,6 +538,7 @@ const DeepgramVoiceAgent = () => {
                   Greeting
                 </label>
                 <input
+                  aria-label="Greeting"
                   type="text"
                   className="w-full text-xs p-2 bg-surface-canvas border border-border rounded"
                   value={config.greeting}
@@ -541,14 +551,16 @@ const DeepgramVoiceAgent = () => {
               <div className="flex items-center justify-between py-1">
                 <div>
                   <label className="text-xs font-mono text-text-muted">
-                    Function Calling
+                    Learning tools
                   </label>
                   <p className="text-[10px] text-text-muted/60">
-                    lookup, examples, end_call
+                    Definitions and examples
                   </p>
                 </div>
                 <button
                   type="button"
+                  aria-label="Use learning tools"
+                  aria-pressed={config.functions_enabled}
                   className={`relative w-10 h-5 rounded-full transition-colors ${config.functions_enabled ? "bg-status-info-fg" : "bg-surface-raised/50"}`}
                   onClick={() =>
                     setConfig({
@@ -578,7 +590,7 @@ const DeepgramVoiceAgent = () => {
                 ) : (
                   <>
                     {" "}
-                    <Mic size={16} className="mr-2" /> Start Voice Agent{" "}
+                    <Mic size={16} className="mr-2" /> Start conversation{" "}
                   </>
                 )}
               </Button>
@@ -589,7 +601,10 @@ const DeepgramVoiceAgent = () => {
               )}
 
               {error && (
-                <div className="text-status-error-fg text-xs p-2 bg-status-error-fg/10 rounded">
+                <div
+                  role="alert"
+                  className="text-status-error-fg text-xs p-2 bg-status-error-fg/10 rounded"
+                >
                   {error}
                 </div>
               )}
@@ -598,18 +613,15 @@ const DeepgramVoiceAgent = () => {
 
           {/* Info Card - Collapsible on smaller screens */}
           <div className="hidden lg:block">
-            <Card title="ℹ️ Voice Agent">
+            <Card title="ℹ️ Live Conversation">
               <p className="text-xs text-text-muted leading-relaxed">
-                Using Deepgram's Agent API for lowest latency (~300ms).
-                <br />
-                <br />
-                <strong>Barge-in:</strong> Speak anytime to interrupt.
+                Speak naturally and interrupt the reply at any time.
                 {config.functions_enabled && (
                   <>
                     <br />
                     <br />
-                    <strong>Functions:</strong> "Define [word]" or "Examples of
-                    [word]"
+                    <strong>Learning tools:</strong> Ask for a definition or
+                    examples of a word.
                   </>
                 )}
               </p>
@@ -628,7 +640,9 @@ const DeepgramVoiceAgent = () => {
                 <div className="text-center text-text-muted/30 py-10">
                   <Bot size={48} className="mx-auto mb-2" />
                   <p>Start speaking to begin</p>
-                  <p className="text-xs mt-2">The agent will greet you first</p>
+                  <p className="text-xs mt-2">
+                    The assistant will greet you first
+                  </p>
                 </div>
               )}
 
@@ -642,8 +656,8 @@ const DeepgramVoiceAgent = () => {
                           <Wrench size={12} />
                           <span className="font-mono truncate">
                             {msg.type === "call"
-                              ? `⚡ ${msg.name}(${JSON.stringify(msg.parameters)})`
-                              : `✓ ${msg.name}: ${msg.result?.message || (msg.result?.found !== undefined ? (msg.result.found ? "Found" : "Not found") : "Done")}`}
+                              ? "Looking up learning support…"
+                              : "Learning support ready"}
                           </span>
                         </div>
                       </div>

@@ -7,7 +7,6 @@ import {
   Search,
   Filter,
   BookOpen,
-  Link2,
   Clock,
   Brain,
   Calendar,
@@ -23,6 +22,7 @@ import {
 } from "../api/client";
 import { navigateBackOr } from "../utils/navigation";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
+import { resolveWebActionFailure } from "../utils/actionFailureReporting";
 
 export type WeakPointsOpenMenu = "type" | "sort" | null;
 
@@ -43,6 +43,7 @@ export interface WeakPointsSurfaceProps {
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
+  loadMoreError: string | null;
   items: UnfamiliarItem[];
   total: number;
   hasMore: boolean;
@@ -61,6 +62,7 @@ export interface WeakPointsSurfaceProps {
   onToggleItemExpanded: (itemKey: string) => void;
   onToggleContextExpanded: (contextKey: string) => void;
   onToggleExpandAll: () => void;
+  onRetry: () => void;
   onLoadMore: () => void;
 }
 
@@ -72,6 +74,7 @@ const WeakPointsView = () => {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [items, setItems] = useState<UnfamiliarItem[]>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -113,9 +116,11 @@ const WeakPointsView = () => {
 
     if (append) {
       setLoadingMore(true);
+      setLoadMoreError(null);
     } else {
       setLoading(true);
       setError(null);
+      setLoadMoreError(null);
     }
 
     try {
@@ -135,10 +140,25 @@ const WeakPointsView = () => {
       setTotal(data.total || 0);
       setHasMore(merged.length < (data.total || 0));
     } catch (e) {
-      console.error("Failed to load unfamiliar items:", e);
+      const feedback = resolveWebActionFailure(
+        e,
+        {
+          title: append
+            ? "More weak points unavailable"
+            : "Weak points unavailable",
+          message: append
+            ? "We couldn't load more weak points. Try again."
+            : "We couldn't load your weak points. Try again.",
+        },
+        {
+          operation: append ? "weak_points.load_more" : "weak_points.load",
+        },
+      );
       if (requestIdRef.current === requestId) {
-        setError("Failed to load weak points. Please refresh.");
-        if (!append) {
+        if (append) {
+          setLoadMoreError(feedback.message);
+        } else {
+          setError(feedback.message);
           setItems([]);
           setTotal(0);
           setHasMore(false);
@@ -203,6 +223,7 @@ const WeakPointsView = () => {
       loading={loading}
       loadingMore={loadingMore}
       error={error}
+      loadMoreError={loadMoreError}
       items={items}
       total={total}
       hasMore={hasMore}
@@ -231,6 +252,7 @@ const WeakPointsView = () => {
         });
       }}
       onToggleExpandAll={toggleExpandAll}
+      onRetry={() => loadItems({ append: false })}
       onLoadMore={() => loadItems({ append: true })}
     />
   );
@@ -240,6 +262,7 @@ export const WeakPointsSurface = ({
   loading,
   loadingMore,
   error,
+  loadMoreError,
   items,
   total,
   hasMore,
@@ -258,6 +281,7 @@ export const WeakPointsSurface = ({
   onToggleItemExpanded,
   onToggleContextExpanded,
   onToggleExpandAll,
+  onRetry,
   onLoadMore,
 }: WeakPointsSurfaceProps) => {
   const filteredItems = items;
@@ -452,8 +476,18 @@ export const WeakPointsSurface = ({
             <span>Building your weak-point map...</span>
           </div>
         ) : error ? (
-          <div className="p-6 rounded-xl border border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg">
-            {error}
+          <div
+            role="alert"
+            className="rounded-xl border border-status-error-fg/30 bg-status-error-fg/10 p-6 text-status-error-fg"
+          >
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
+            >
+              Try again
+            </button>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="p-10 rounded-2xl border border-border bg-surface-card text-center text-text-secondary">
@@ -557,14 +591,6 @@ export const WeakPointsSurface = ({
                               <div className="text-[10px] uppercase tracking-widest text-text-muted mb-1 flex items-center gap-1.5 flex-wrap">
                                 <BookOpen className="w-3 h-3" />
                                 {ctx.source_type}
-                                {ctx.source_id && (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Link2 className="w-3 h-3" />
-                                    <span className="truncate max-w-[240px]">
-                                      {ctx.source_id}
-                                    </span>
-                                  </span>
-                                )}
                               </div>
                               <p className="text-[13px] md:text-sm text-text-secondary leading-relaxed">
                                 {!isExpanded && needsTruncation
@@ -593,7 +619,23 @@ export const WeakPointsSurface = ({
               </article>
             ))}
 
-            {hasMore && (
+            {loadMoreError ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-status-error-fg/30 bg-status-error-fg/10 p-4 text-center text-sm text-status-error-fg"
+              >
+                <p>{loadMoreError}</p>
+                <button
+                  type="button"
+                  onClick={onLoadMore}
+                  className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
+
+            {hasMore && !loadMoreError && (
               <div className="pt-3 flex justify-center">
                 <button
                   onClick={onLoadMore}

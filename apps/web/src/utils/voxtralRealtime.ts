@@ -17,7 +17,13 @@ export type VoxtralRealtimeEvent =
   | { type: "transcription.delta"; delta: string }
   | { type: "transcription.done"; text?: string }
   | { type: "error"; message: string; code?: string }
-  | { type: string; [key: string]: unknown };
+  | { type: "other"; eventType: string };
+
+function sanitizeRealtimeEventToken(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const token = value.trim().replace(/[^a-zA-Z0-9_.:-]+/g, "_");
+  return token ? token.slice(0, 80) : undefined;
+}
 
 export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
   try {
@@ -39,20 +45,19 @@ export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
         { message?: string; code?: string } | undefined;
       return {
         type: "error",
-        message:
-          error?.message ||
-          (typeof payload.message === "string"
-            ? payload.message
-            : "Realtime server error"),
-        code: error?.code,
+        message: "The live transcription service reported an error.",
+        code: sanitizeRealtimeEventToken(error?.code),
       };
     }
     return {
-      type: typeof payload.type === "string" ? payload.type : "unknown",
-      ...payload,
+      type: "other",
+      eventType: sanitizeRealtimeEventToken(payload.type) || "unknown",
     };
   } catch {
-    return { type: "error", message: "Received non-JSON realtime event" };
+    return {
+      type: "error",
+      message: "The live transcription response couldn't be read.",
+    };
   }
 }
 

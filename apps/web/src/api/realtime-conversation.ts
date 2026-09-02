@@ -1,3 +1,8 @@
+import {
+  getSafeVoiceErrorCode,
+  getSafeVoiceProtocolId,
+} from "@lumoralingo/shared";
+
 import { getAccessToken } from "./auth";
 import { Pcm16StreamPlayer } from "./interactive-tts-audio";
 import { resolveAuthedWsUrl } from "../utils/backendEndpoint";
@@ -5,13 +10,6 @@ import { resolveAuthedWsUrl } from "../utils/backendEndpoint";
 interface ConnectOptions {
   systemInstruction: string;
   profileId?: string;
-}
-
-interface ConversationErrorEvent {
-  type: "error";
-  code: string;
-  message: string;
-  retryable: boolean;
 }
 
 interface ConversationControlEvent {
@@ -30,6 +28,11 @@ interface ConversationControlEvent {
 }
 
 type AudioContextLike = AudioContext;
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 
 const getAudioContextCtor = (): typeof AudioContext => {
   const maybeWebkit = (
@@ -239,35 +242,99 @@ export class RealtimeConversationClient {
     }
     if (typeof data !== "string") return null;
 
-    let message: ConversationControlEvent;
+    let message: Record<string, unknown>;
     try {
-      message = JSON.parse(data) as ConversationControlEvent;
+      const parsed = JSON.parse(data) as unknown;
+      const record = asRecord(parsed);
+      if (!record) return null;
+      message = record;
     } catch {
       return null;
     }
+    if (message.type === "session.ready") {
+      const outputAudio = asRecord(message.output_audio);
+      return {
+        type: "session.ready",
+        output_audio: {
+          encoding:
+            typeof outputAudio?.encoding === "string"
+              ? outputAudio.encoding
+              : undefined,
+          sample_rate_hz:
+            typeof outputAudio?.sample_rate_hz === "number"
+              ? outputAudio.sample_rate_hz
+              : undefined,
+          channels:
+            typeof outputAudio?.channels === "number"
+              ? outputAudio.channels
+              : undefined,
+        },
+      };
+    }
     if (message.type === "input.ready") {
-      this.currentTurnId = message.turn_id ?? null;
-    } else if (message.type === "response.started") {
-      this.activeResponseId = message.response_id ?? null;
-    } else if (
-      message.type === "transcript.delta" &&
-      typeof message.text === "string"
-    ) {
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
+      if (!turnId) return null;
+      this.currentTurnId = turnId;
+      return { type: "input.ready", turn_id: turnId };
+    }
+    if (message.type === "response.started") {
+      const responseId = getSafeVoiceProtocolId(message.response_id);
+      if (!responseId) return null;
+      this.activeResponseId = responseId;
+      return { type: "response.started", response_id: responseId };
+    }
+    if (message.type === "transcript.delta") {
+      const transcriptId = getSafeVoiceProtocolId(message.transcript_id);
+      const turnId = getSafeVoiceProtocolId(message.turn_id);
+      if (
+        !transcriptId ||
+        !turnId ||
+        typeof message.text !== "string" ||
+        (message.role !== "user" && message.role !== "assistant")
+      ) {
+        return null;
+      }
       this.onTranscript(message.text, message.role === "user");
-    } else if (message.type === "response.done") {
-      if (message.status !== "completed") this.output.stop();
-      if (message.response_id === this.activeResponseId) {
+      return {
+        type: "transcript.delta",
+        transcript_id: transcriptId,
+        turn_id: turnId,
+        role: message.role,
+      };
+    }
+    if (message.type === "response.done") {
+      const responseId = getSafeVoiceProtocolId(message.response_id);
+      const status =
+        message.status === "completed" ||
+        message.status === "cancelled" ||
+        message.status === "interrupted"
+          ? message.status
+          : "failed";
+      if (status !== "completed") this.output.stop();
+      if (responseId && responseId === this.activeResponseId) {
         this.activeResponseId = null;
       }
-    } else if (message.type === "error") {
-      const error = message as ConversationErrorEvent;
-      this.onError(
-        Object.assign(new Error(error.message), { code: error.code }),
-      );
-    } else if (message.type === "session.closed") {
-      this.finishDisconnect({ sendSessionClose: false });
+      return {
+        type: "response.done",
+        ...(responseId ? { response_id: responseId } : {}),
+        status,
+      };
     }
-    return message;
+    if (message.type === "error") {
+      const code = getSafeVoiceErrorCode(message.code);
+      this.onError(
+        Object.assign(
+          new Error("The live conversation service reported an error."),
+          { code },
+        ),
+      );
+      return { type: "error" };
+    }
+    if (message.type === "session.closed") {
+      this.finishDisconnect({ sendSessionClose: false });
+      return { type: "session.closed" };
+    }
+    return null;
   }
 
   private finishDisconnect({

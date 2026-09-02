@@ -64,6 +64,7 @@ import { resolveListCoverImageUrl } from "../utils/coverResource";
 import { buildPodcastPlaybackActivityContribution } from "../currentActivity/buildPodcastPlaybackActivityContribution";
 import { getActivityPlatform } from "../currentActivity/platform";
 import { useActivitySource } from "../utils/currentActivity";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface PodcastEpisode {
   id: number;
@@ -109,18 +110,6 @@ function podcastActivityResource(
     sourceId: feed ? String(feed.id) : undefined,
     sourceTitle: feed?.title,
   };
-}
-
-function sanitizeMediaSourceForLogging(source: string): string {
-  if (!source) return "";
-  try {
-    const url = new URL(source);
-    url.search = "";
-    url.hash = "";
-    return url.toString();
-  } catch {
-    return source.split(/[?#]/, 1)[0] || "";
-  }
 }
 
 function isRecoverablePodcastMediaError(code: number | null): boolean {
@@ -537,7 +526,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = createPodcastPlaybackRecoveryController({
       onRecoveryRequested: (request) => {
-        console.info("[PodcastRecovery] recovery_requested", request);
         void Promise.resolve().then(() => {
           retryCurrentPlaybackRef.current?.(request);
         });
@@ -551,10 +539,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         setPlaybackPhase(visiblePhase);
       },
       onRecoveryFailed: (snapshot) => {
-        console.warn("[PodcastRecovery] playback_failed", {
-          automaticAttemptsUsed: snapshot.automaticAttemptsUsed,
-          reason: snapshot.failureReason,
-        });
+        reportWebActionFailure(
+          { code: snapshot.failureReason ?? "recovery_exhausted" },
+          { operation: "podcast.playback.recovery" },
+        );
         void Promise.resolve().then(() => {
           playbackRecoveryFailureRef.current?.(snapshot.failureReason);
         });
@@ -596,7 +584,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     try {
       URL.revokeObjectURL(objectUrl);
     } catch (error) {
-      console.warn("[Podcast] Failed to revoke audio object URL:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.audio_object_url.revoke",
+        severity: "warning",
+      });
     }
   }, []);
 
@@ -779,7 +770,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, [playbackRate]);
 
   const finalizeEpisodePlayback = useCallback(
-    async (reason: "ended" | "near-end") => {
+    async (_reason: "ended" | "near-end") => {
       const audio = audioRef.current;
       const episode = currentEpisodeRef.current;
       if (!audio || !episode) return false;
@@ -827,7 +818,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         playbackRateRef.current,
         true,
         { desktopLocal: localOnlyMode, durationSeconds: dur || finalPosition },
-      ).catch(console.error);
+      ).catch((error) => {
+        reportWebActionFailure(error, {
+          operation: "podcast.progress.local_completion_save",
+          severity: "warning",
+        });
+      });
       if (localOnlyMode) {
         notifyFinishedProgress();
       }
@@ -843,9 +839,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           }
           tracker.dispose();
           notifyFinishedProgress();
-          console.log(`[Podcast] Episode marked completed (${reason})`);
         } catch (error) {
-          console.error("Failed to mark episode finished:", error);
+          reportWebActionFailure(error, {
+            operation: "podcast.session.complete",
+            severity: "warning",
+          });
         }
       }
 
@@ -859,7 +857,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             });
             notifyFinishedProgress();
           } catch (error) {
-            console.warn("Failed to sync final position/duration:", error);
+            reportWebActionFailure(error, {
+              operation: "podcast.progress.final_sync",
+              severity: "warning",
+            });
           }
         }
       }
@@ -873,7 +874,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, [finalizeEpisodePlayback]);
 
   const failCurrentPlayback = useCallback(
-    (failureReason: string | null) => {
+    (_failureReason: string | null) => {
       const audio = audioRef.current;
       const wasActive = playbackActiveRef.current;
       playbackActiveRef.current = false;
@@ -905,14 +906,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const tracker = sessionTrackerRef.current;
         if (tracker) {
           void tracker.ingest("pause").catch((error) => {
-            console.warn("[Podcast] Failure session update failed:", error);
+            reportWebActionFailure(error, {
+              operation: "podcast.session.failure_pause",
+              severity: "warning",
+            });
           });
         }
       }
-
-      console.warn("[PodcastRecovery] playback_stopped", {
-        reason: failureReason,
-      });
     },
     [clearLiveCaptionAudioSource, releaseOwnedAudioObjectUrl],
   );
@@ -974,16 +974,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           });
         }
 
-        if (wasRecovering) {
-          console.info("[PodcastRecovery] recovery_completed", {
-            positionSeconds: audio.currentTime || 0,
-          });
-        }
-
         const tracker = sessionTrackerRef.current;
         if (tracker) {
           void tracker.ingest("manual").catch((error) => {
-            console.warn("[Podcast] Play session update failed:", error);
+            reportWebActionFailure(error, {
+              operation: "podcast.session.play",
+              severity: "warning",
+            });
           });
         }
       });
@@ -1054,10 +1051,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const tracker = sessionTrackerRef.current;
         if (tracker) {
           void tracker.ingest("manual").catch((error) => {
-            console.warn(
-              `[Podcast] ${eventName} session update failed:`,
-              error,
-            );
+            reportWebActionFailure(error, {
+              operation:
+                eventName === "waiting"
+                  ? "podcast.session.buffering_wait"
+                  : "podcast.session.buffering_stall",
+              severity: "warning",
+            });
           });
         }
       };
@@ -1109,13 +1109,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           // Some browsers/devices can miss 'ended' in edge cases.
           // Do NOT pause early; only finalize very close to the end.
           if (dur > 0 && time >= dur - 0.5 && !isFinishingRef.current) {
-            console.log(
-              "[Podcast] Near end detected (time:",
-              time,
-              ", duration:",
-              dur,
-              "), finalizing (no auto-pause)",
-            );
             const didFinalize =
               await finalizeEpisodePlaybackRef.current?.("near-end");
             if (didFinalize) {
@@ -1127,7 +1120,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       audioRef.current.addEventListener("ended", () => {
         void (async () => {
-          console.log("[Podcast] Ended event fired");
           intendedPlayingRef.current = false;
           playbackActiveRef.current = false;
           automaticRecoveryInFlightRef.current = false;
@@ -1150,14 +1142,15 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (!audio.src || audio.src === window.location.href) return;
         const wasActive = playbackActiveRef.current;
         const mediaErrorCode = audio.error?.code ?? null;
-        console.error("[Podcast] Audio error", {
-          code: mediaErrorCode,
-          message: audio.error?.message ?? "",
-          networkState: audio.networkState,
-          readyState: audio.readyState,
-          currentTime: audio.currentTime || 0,
-          source: sanitizeMediaSourceForLogging(audio.currentSrc || audio.src),
-        });
+        reportWebActionFailure(
+          {
+            code:
+              mediaErrorCode === null
+                ? "media_error_unknown"
+                : `media_error_${mediaErrorCode}`,
+          },
+          { operation: "podcast.audio.playback" },
+        );
 
         const recoverySnapshotBefore = getPlaybackRecoverySnapshot();
         const recoverySnapshot = dispatchPlaybackRecovery({
@@ -1167,10 +1160,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           positionSeconds: audio.currentTime || 0,
         });
         if (recoverySnapshot === recoverySnapshotBefore) {
-          console.info("[PodcastRecovery] duplicate_source_error_ignored", {
-            code: mediaErrorCode,
-            positionSeconds: audio.currentTime || 0,
-          });
           return;
         }
 
@@ -1206,7 +1195,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           const tracker = sessionTrackerRef.current;
           if (tracker) {
             void tracker.ingest("pause").catch((error) => {
-              console.warn("[Podcast] Error session update failed:", error);
+              reportWebActionFailure(error, {
+                operation: "podcast.session.error_pause",
+                severity: "warning",
+              });
             });
           }
         }
@@ -1256,9 +1248,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       await audio.play();
       resumePendingRef.current = false;
       setIsLoading(false);
-      console.log("[Podcast] Auto-resumed after background interruption");
     } catch (error) {
-      console.warn("[Podcast] Auto-resume attempt failed:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.audio.auto_resume",
+        severity: "warning",
+      });
     }
   }, []);
 
@@ -1362,7 +1356,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           type: "media-error",
           positionSeconds: audio.currentTime || 0,
         });
-        console.warn("[Podcast] MediaSession play failed:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.audio.media_session_play",
+        });
       });
     });
 
@@ -1439,7 +1435,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           durationSeconds: Number.isFinite(audioRef.current.duration)
             ? audioRef.current.duration
             : null,
-        }).catch((e) => console.warn("[Podcast] Local save failed:", e));
+        }).catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "podcast.progress.local_save",
+            severity: "warning",
+          });
+        });
       }
     }, 1000);
 
@@ -1449,9 +1450,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (isPlaying && sessionTrackerRef.current) {
-        void sessionTrackerRef.current
-          .ingest("heartbeat")
-          .catch((e) => console.warn("[Podcast] Session update failed:", e));
+        void sessionTrackerRef.current.ingest("heartbeat").catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "podcast.session.heartbeat",
+            severity: "warning",
+          });
+        });
       }
     }, PODCAST_SESSION_HEARTBEAT_MS);
 
@@ -1461,26 +1465,37 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (isPlaying) {
-        const localPos = await getLocalPosition(currentEpisode.id);
-        if (localPos) {
-          podcastApi
-            .syncPosition(currentEpisode.id, {
-              position: localPos.position,
-              timestamp: localPos.timestamp,
-              deviceId: localPos.deviceId,
-              deviceType: localPos.deviceType,
-              playbackRate: localPos.playbackRate,
-              isFinished: localPos.isFinished || false,
-              duration: Math.round(audioRef.current?.duration || 0),
-            })
-            .catch((e) => console.warn("[Podcast] Cloud sync failed:", e));
+        try {
+          const localPos = await getLocalPosition(currentEpisode.id);
+          if (localPos) {
+            podcastApi
+              .syncPosition(currentEpisode.id, {
+                position: localPos.position,
+                timestamp: localPos.timestamp,
+                deviceId: localPos.deviceId,
+                deviceType: localPos.deviceType,
+                playbackRate: localPos.playbackRate,
+                isFinished: localPos.isFinished || false,
+                duration: Math.round(audioRef.current?.duration || 0),
+              })
+              .catch((error) => {
+                reportWebActionFailure(error, {
+                  operation: "podcast.progress.cloud_sync",
+                  severity: "warning",
+                });
+              });
+          }
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "podcast.progress.local_read_for_sync",
+            severity: "warning",
+          });
         }
       }
     }, 5_000);
 
     // Save on pause (Immediate Local + Sync)
     const handlePause = async () => {
-      console.log("[Podcast] Paused, saving position");
       if (audioRef.current) {
         const pos = audioRef.current.currentTime;
         const isFinishing = isFinishingRef.current;
@@ -1489,30 +1504,53 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (sessionTrackerRef.current) {
           void sessionTrackerRef.current
             .ingest("pause", isFinishing)
-            .catch((e) =>
-              console.warn("[Podcast] Pause session update failed:", e),
-            );
+            .catch((error) => {
+              reportWebActionFailure(error, {
+                operation: "podcast.session.pause",
+                severity: "warning",
+              });
+            });
         }
 
-        await savePositionLocal(
-          currentEpisode.id,
-          pos,
-          playbackRate,
-          isFinishing,
-          {
-            desktopLocal: localOnlyMode,
-            durationSeconds: Number.isFinite(dur) ? dur : null,
-          },
-        );
+        try {
+          await savePositionLocal(
+            currentEpisode.id,
+            pos,
+            playbackRate,
+            isFinishing,
+            {
+              desktopLocal: localOnlyMode,
+              durationSeconds: Number.isFinite(dur) ? dur : null,
+            },
+          );
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "podcast.progress.pause_local_save",
+            severity: "warning",
+          });
+          return;
+        }
         if (!localOnlyMode) {
-          const localPos = await getLocalPosition(currentEpisode.id);
-          if (localPos) {
-            podcastApi
-              .syncPosition(currentEpisode.id, {
-                ...localPos,
-                duration: Math.round(dur),
-              })
-              .catch(console.error);
+          try {
+            const localPos = await getLocalPosition(currentEpisode.id);
+            if (localPos) {
+              podcastApi
+                .syncPosition(currentEpisode.id, {
+                  ...localPos,
+                  duration: Math.round(dur),
+                })
+                .catch((error) => {
+                  reportWebActionFailure(error, {
+                    operation: "podcast.progress.pause_sync",
+                    severity: "warning",
+                  });
+                });
+            }
+          } catch (error) {
+            reportWebActionFailure(error, {
+              operation: "podcast.progress.pause_local_read",
+              severity: "warning",
+            });
           }
         }
       }
@@ -1605,8 +1643,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (sessionTrackerRef.current && !options.preserveRecoveryAttempt) {
         try {
           await sessionTrackerRef.current.end(false);
-        } catch (e) {
-          console.error("Failed to end previous session:", e);
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "podcast.session.previous_end",
+            severity: "warning",
+          });
         }
         sessionTrackerRef.current.dispose();
         sessionTrackerRef.current = null;
@@ -1650,8 +1691,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           });
           resumePosition = position || 0;
           resumeIsFinished = Boolean(isFinished || episode.is_finished);
-        } catch (e) {
-          console.error("Failed to get position:", e);
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "podcast.progress.resume_load",
+            severity: "warning",
+          });
           resumePosition = 0;
         }
       }
@@ -1692,19 +1736,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         ) {
           resumePosition = 0;
         }
-        console.log(
-          "[Podcast] loadedmetadata fired, resumePosition:",
-          resumePosition,
-        );
-
         // Seek to resume position
         if (resumePosition > 0) {
-          console.log("[Podcast] Seeking to:", resumePosition);
           audio.currentTime = resumePosition;
           publishCurrentTimeImmediate(audio.currentTime || resumePosition);
           // Wait a tick for seek to complete
           await new Promise((resolve) => setTimeout(resolve, 100));
-          console.log("[Podcast] After seek, currentTime:", audio.currentTime);
         } else {
           publishCurrentTimeImmediate(audio.currentTime || 0);
         }
@@ -1732,10 +1769,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
             const started = await tracker.start();
             setSessionId(started.session_id);
-          } catch (e) {
+          } catch (error) {
             sessionTrackerRef.current = null;
             setSessionId(null);
-            console.error("Failed to start session:", e);
+            reportWebActionFailure(error, {
+              operation: "podcast.session.start",
+              severity: "warning",
+            });
           }
         } else if (localOnlyMode) {
           sessionTrackerRef.current = null;
@@ -1744,7 +1784,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
         // Apply playback rate
         if (playbackRate !== 1) {
-          console.log("[Podcast] Applying playbackRate:", playbackRate);
           audio.playbackRate = playbackRate;
         }
 
@@ -1757,13 +1796,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         try {
           await audio.play();
           trackEvent(buildPodcastPlayPauseEvent(episode.id, "play"));
-          console.log(
-            "[Podcast] Playing from:",
-            audio.currentTime,
-            "at rate:",
-            audio.playbackRate,
-          );
-        } catch (e) {
+        } catch (error) {
           intendedPlayingRef.current = false;
           automaticRecoveryInFlightRef.current = false;
           resumePendingRef.current = false;
@@ -1774,7 +1807,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             type: "media-error",
             positionSeconds: audio.currentTime || resumePosition,
           });
-          console.error("Playback failed:", e);
+          reportWebActionFailure(error, {
+            operation: "podcast.audio.play",
+          });
         }
       };
 
@@ -1828,12 +1863,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
         audio.src = audioSrc;
         audio.load();
-        console.log(
-          "[Podcast] Set audio src, source:",
-          resolvedSource.source,
-          "resumePosition:",
-          resumePosition,
-        );
       } catch (error) {
         if (audioSourceRequestId !== audioSourceRequestIdRef.current) return;
         if (pendingLoadedMetadataHandlerRef.current) {
@@ -1856,7 +1885,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           type: "media-error",
           positionSeconds: resumePosition,
         });
-        console.error("Failed to resolve podcast audio source:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.audio.source_resolve",
+        });
       }
     },
     [
@@ -1898,7 +1929,18 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           );
         }
       } catch (error) {
-        console.warn("Failed to resolve next podcast source item:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.queue.next",
+        });
+        addToast(
+          "The next episode couldn't be loaded. Choose an episode or try again.",
+          "warning",
+          undefined,
+          {
+            label: "Try again",
+            onClick: () => void playNextInQueueRef.current?.(),
+          },
+        );
       }
       return;
     }
@@ -1935,10 +1977,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
       await playEpisode(nextItem.episode, nextItem.feed, null, null, context);
     } catch (error) {
-      console.warn("Failed to resolve next podcast source item:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.queue.next",
+      });
+      addToast(
+        "The next episode couldn't be loaded. Choose an episode or try again.",
+        "warning",
+        undefined,
+        {
+          label: "Try again",
+          onClick: () => void playNextInQueueRef.current?.(),
+        },
+      );
       clearPlaybackQueue();
     }
-  }, [clearPlaybackQueue, localOnlyMode, playEpisode]);
+  }, [addToast, clearPlaybackQueue, localOnlyMode, playEpisode]);
 
   useEffect(() => {
     playNextInQueueRef.current = playNextInQueue;
@@ -1991,7 +2044,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           type: "media-error",
           positionSeconds: resumePosition,
         });
-        console.error("[Podcast] Playback retry failed:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.playback.retry",
+        });
       });
     },
     [
@@ -2075,7 +2130,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             type: "media-error",
             positionSeconds: audio.currentTime || 0,
           });
-          console.error(error);
+          reportWebActionFailure(error, {
+            operation: "podcast.playback.toggle",
+          });
         });
     }
   }, [
@@ -2211,8 +2268,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     if (sessionTrackerRef.current) {
       try {
         await sessionTrackerRef.current.end(false);
-      } catch (e) {
-        console.error("Failed to end session:", e);
+      } catch (error) {
+        reportWebActionFailure(error, {
+          operation: "podcast.session.stop",
+          severity: "warning",
+        });
       }
       sessionTrackerRef.current.dispose();
       sessionTrackerRef.current = null;

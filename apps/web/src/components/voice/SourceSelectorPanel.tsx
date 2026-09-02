@@ -63,7 +63,7 @@ export function SourceSelectorPanel({
             aria-pressed={isRssMode}
             className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isRssMode ? "bg-surface-raised text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
-            🌐 RSS
+            🌐 Feed link
           </button>
         </div>
 
@@ -87,7 +87,7 @@ export function SourceSelectorPanel({
               htmlFor="rss-url-input"
               className="block text-xs text-text-muted mb-1"
             >
-              RSS URL
+              Feed link
             </label>
             <input
               id="rss-url-input"

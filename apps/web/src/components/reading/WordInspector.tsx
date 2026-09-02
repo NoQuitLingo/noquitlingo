@@ -1,5 +1,5 @@
 import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
-import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   Volume2,
   X,
@@ -36,31 +36,10 @@ import {
   type ContextualLookupConversationHandle,
 } from "./ContextualLookupConversation";
 import { StreamingMarkdown } from "./StreamingMarkdown";
+import { useModalFocus } from "../../hooks/useModalFocus";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type ActiveTab = string;
-
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
-
-const getFocusableElements = (container: HTMLElement): HTMLElement[] =>
-  Array.from(
-    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-  ).filter((element) => {
-    const style = window.getComputedStyle(element);
-    return (
-      !element.hasAttribute("disabled") &&
-      element.getAttribute("aria-hidden") !== "true" &&
-      element.tabIndex >= 0 &&
-      style.display !== "none" &&
-      style.visibility !== "hidden"
-    );
-  });
 
 interface DictionarySourcePayload {
   found?: boolean;
@@ -227,7 +206,10 @@ const WordInspector = ({
   contextualLookupSessionKey = null,
   conversation,
 }: WordInspectorProps) => {
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useModalFocus<HTMLDivElement>({
+    open: Boolean(selectedWord),
+    onClose,
+  });
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);
   const conversationHandleRef =
@@ -353,58 +335,6 @@ const WordInspector = ({
     scrollContentToLatestUserTurn,
   ]);
 
-  const handleCardKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      onUserActivity?.();
-
-      if (event.key === "Escape") {
-        if (!event.defaultPrevented) {
-          event.preventDefault();
-          onClose();
-        }
-        return;
-      }
-
-      if (event.key !== "Tab") {
-        return;
-      }
-
-      const card = cardRef.current;
-      if (!card) {
-        return;
-      }
-
-      const focusableElements = getFocusableElements(card);
-      if (focusableElements.length === 0) {
-        event.preventDefault();
-        card.focus();
-        return;
-      }
-
-      const firstFocusable = focusableElements[0];
-      const lastFocusable = focusableElements[focusableElements.length - 1];
-      const activeElement = document.activeElement;
-
-      if (activeElement === card || !card.contains(activeElement)) {
-        event.preventDefault();
-        (event.shiftKey ? lastFocusable : firstFocusable).focus();
-        return;
-      }
-
-      if (event.shiftKey && activeElement === firstFocusable) {
-        event.preventDefault();
-        lastFocusable.focus();
-        return;
-      }
-
-      if (!event.shiftKey && activeElement === lastFocusable) {
-        event.preventDefault();
-        firstFocusable.focus();
-      }
-    },
-    [onClose, onUserActivity],
-  );
-
   const sourceBuckets = useMemo(() => {
     const buckets = new Map<string, { label: string; count: number }>();
 
@@ -499,25 +429,6 @@ const WordInspector = ({
   }, [selectedWord, currentSentenceContext, lookupSourceKey]);
 
   useEffect(() => {
-    if (!selectedWord) {
-      return;
-    }
-
-    const animationFrameId = window.requestAnimationFrame(() => {
-      const card = cardRef.current;
-      if (!card) {
-        return;
-      }
-
-      if (!card.contains(document.activeElement)) {
-        card.focus();
-      }
-    });
-
-    return () => window.cancelAnimationFrame(animationFrameId);
-  }, [selectedWord]);
-
-  useEffect(() => {
     const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}::${lookupSourceKey}`;
     if (
       !shouldStartWordInspectorBackgroundFetch({
@@ -546,7 +457,12 @@ const WordInspector = ({
             setHistory(res as HistoryItem[]);
           }
         })
-        .catch(console.error)
+        .catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "dictionary.lookup_history.load",
+            severity: "warning",
+          });
+        })
         .finally(() => {
           if (!cancelled) {
             setIsHistoryLoading(false);
@@ -592,7 +508,12 @@ const WordInspector = ({
           setUsages(res as HistoryItem[]);
         }
       })
-      .catch(console.error)
+      .catch((error) => {
+        reportWebActionFailure(error, {
+          operation: "dictionary.word_usages.load",
+          severity: "warning",
+        });
+      })
       .finally(() => {
         if (!cancelled) {
           setIsUsagesLoading(false);
@@ -621,6 +542,7 @@ const WordInspector = ({
     >
       {/* Backdrop for mobile only - blurred */}
       <div
+        aria-hidden="true"
         className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
         onClick={onClose}
       ></div>
@@ -636,7 +558,7 @@ const WordInspector = ({
         className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
-        onKeyDown={handleCardKeyDown}
+        onKeyDown={onUserActivity}
       >
         {/* Glow Effects */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />

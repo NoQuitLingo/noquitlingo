@@ -50,6 +50,9 @@ import {
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { getReadingBundle } from "../../api/reading";
 import type { SentenceRange } from "./readingNodes";
+import { getReaderSourceLabel } from "./readerSourceLabel";
+import { useOptionalToast } from "../ui";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface SentenceItem {
   text: string;
@@ -177,6 +180,7 @@ const ReaderView = ({
   interactiveLookupScope = "all",
 }: ReaderViewProps) => {
   const navigate = useNavigate();
+  const toast = useOptionalToast();
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
@@ -187,6 +191,7 @@ const ReaderView = ({
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
+  const sourceLabel = getReaderSourceLabel(article.metadata?.filename);
   const blocksForDisplay = useMemo(
     () =>
       removeLeadingDuplicateTitleHeading(article.blocks || [], article.title),
@@ -381,7 +386,9 @@ const ReaderView = ({
         setPageSectionCache(pageSectionCacheRef.current);
         return section;
       } catch (error) {
-        console.error("Failed to load adjacent image section", error);
+        reportWebActionFailure(error, {
+          operation: "reading.image_section.load",
+        });
         return null;
       } finally {
         pageSectionLoadingRef.current.delete(sourceId);
@@ -398,6 +405,15 @@ const ReaderView = ({
       }
       const section = await loadPageSection(neighbor.sourceId);
       if (!section) {
+        toast?.addToast(
+          "We couldn't load that section. Try again.",
+          "error",
+          undefined,
+          {
+            label: "Try again",
+            onClick: () => void loadAdjacentPageSection(direction),
+          },
+        );
         return;
       }
 
@@ -410,7 +426,7 @@ const ReaderView = ({
           : [...prev, section];
       });
     },
-    [getPageSectionNeighbor, loadPageSection],
+    [getPageSectionNeighbor, loadPageSection, toast],
   );
 
   useEffect(() => {
@@ -1296,13 +1312,12 @@ const ReaderView = ({
                 </h1>
                 <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
                   <span>{article.sentence_count} SENTENCES</span>
-                  <span className="text-text-muted/40">/</span>
-                  <span>
-                    {(article.metadata?.filename || "")
-                      .split(".")
-                      .slice(0, 2)
-                      .join(" ")}
-                  </span>
+                  {sourceLabel && (
+                    <>
+                      <span className="text-text-muted/40">/</span>
+                      <span>{sourceLabel}</span>
+                    </>
+                  )}
                 </div>
               </header>
 

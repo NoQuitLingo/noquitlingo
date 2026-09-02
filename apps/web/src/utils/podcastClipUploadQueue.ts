@@ -6,6 +6,7 @@ import {
 import { createStore, del, entries, set } from "idb-keyval";
 
 import { buildScopedStorageKey } from "./podcastOfflineScope";
+import { reportWebActionFailure } from "./actionFailureReporting";
 import {
   createPodcastClipCutter,
   PodcastClipAudioError,
@@ -100,9 +101,31 @@ function pendingKey(scopePrefix: string, clipId: number): string {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message
-    ? error.message
-    : "Clip sync failed";
+  reportWebActionFailure(error, { operation: "podcast.clip_sync" });
+  if (error instanceof PodcastClipAudioError) {
+    if (error.code === "encoder_init_failed") {
+      return "The clip audio encoder couldn't start. Restart the app and try again.";
+    }
+    if (error.code === "source_unreadable") {
+      return "The downloaded episode audio couldn't be read. Download it again and retry.";
+    }
+    return "This review clip couldn't be prepared. Try again.";
+  }
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) {
+      return "Sign in again to continue syncing review clips.";
+    }
+    if (error.status === 429) {
+      return "Clip sync is paused. Wait a moment, then try again.";
+    }
+    if (error.status >= 500) {
+      return "Clip sync is paused because the service is unavailable. Try again later.";
+    }
+  }
+  if (error instanceof Error && error.name === "QuotaExceededError") {
+    return "Clip sync is paused because local storage is full. Free up space and try again.";
+  }
+  return "Clip sync is paused. Check your connection and try again.";
 }
 
 function isOffline(): boolean {
@@ -192,7 +215,7 @@ async function uploadPendingRecord(
     return {
       outcome: "paused",
       pauseReason: "scope_changed",
-      message: "The active Podcast account or backend changed.",
+      message: "The active podcast account or server changed.",
     };
   }
   if (isOffline()) {
@@ -289,7 +312,7 @@ async function flushPendingPodcastClipUploadsNow(
   if (currentOutboxPrefix() !== scopePrefix) {
     progress.phase = "paused";
     progress.pauseReason = "scope_changed";
-    progress.message = "The active Podcast account or backend changed.";
+    progress.message = "The active podcast account or server changed.";
     emitProgress(onProgress, progress);
     return {
       uploaded: 0,
@@ -455,7 +478,7 @@ async function materializePodcastClipUploadsNow({
       if (currentOutboxPrefix() !== scopePrefix) {
         progress.phase = "paused";
         progress.pauseReason = "scope_changed";
-        progress.message = "The active Podcast account or backend changed.";
+        progress.message = "The active podcast account or server changed.";
         break;
       }
       if (isOffline()) {
@@ -482,7 +505,7 @@ async function materializePodcastClipUploadsNow({
           if (pauseReason) {
             progress.phase = "paused";
             progress.pauseReason = pauseReason;
-            progress.message = error.message;
+            progress.message = errorMessage(error);
             break;
           }
         }
@@ -499,7 +522,7 @@ async function materializePodcastClipUploadsNow({
         if (currentOutboxPrefix() !== scopePrefix) {
           progress.phase = "paused";
           progress.pauseReason = "scope_changed";
-          progress.message = "The active Podcast account or backend changed.";
+          progress.message = "The active podcast account or server changed.";
           break;
         }
         progress.phase = "persisting";

@@ -44,6 +44,7 @@ import type {
 } from "../../api/podcast";
 import { getCurrentPodcastListItems } from "./playerBarCurrentList";
 import type { PodcastPlaybackRecoveryPhase } from "../../context/podcast/playbackRecovery";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -507,6 +508,7 @@ export function CurrentPodcastListPanel({
   items,
   currentEpisodeId,
   onClose,
+  onRetry,
   onSelect,
 }: {
   className: string;
@@ -516,6 +518,7 @@ export function CurrentPodcastListPanel({
   items: PodcastCurrentListItem[];
   currentEpisodeId: number;
   onClose: () => void;
+  onRetry?: () => void;
   onSelect: (item: PodcastCurrentListItem) => void;
 }) {
   return (
@@ -544,7 +547,18 @@ export function CurrentPodcastListPanel({
             Loading current list...
           </div>
         ) : error ? (
-          <p className="px-3 py-4 text-xs text-status-error-fg">{error}</p>
+          <div role="alert" className="px-3 py-4 text-xs text-status-error-fg">
+            <p>{error}</p>
+            {onRetry ? (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-2 font-semibold underline underline-offset-2"
+              >
+                Try again
+              </button>
+            ) : null}
+          </div>
         ) : items.length > 0 ? (
           items.map((item) => {
             const isCurrent = item.episode.id === currentEpisodeId;
@@ -849,11 +863,15 @@ export function PlayerBarSurface({
     } catch (error: unknown) {
       if (currentListLoadSeqRef.current !== requestSeq) return;
       if (showLoading || !currentList) {
-        setCurrentListError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load current list",
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Current list unavailable",
+            message: "We couldn't load the current podcast list. Try again.",
+          },
+          { operation: "podcast.current_list.load" },
         );
+        setCurrentListError(feedback.message);
       }
       if (openAfterLoad) {
         setIsCurrentListOpen(true);
@@ -1385,6 +1403,12 @@ export function PlayerBarSurface({
           items={currentListItems}
           currentEpisodeId={episode.id}
           onClose={() => setIsCurrentListOpen(false)}
+          onRetry={() =>
+            void loadCurrentListForPanel({
+              openAfterLoad: true,
+              showLoading: true,
+            })
+          }
           onSelect={(item) => void handleSelectCurrentListItem(item)}
         />
       ) : null}
@@ -1685,6 +1709,12 @@ export function PlayerBarSurface({
               items={currentListItems}
               currentEpisodeId={episode.id}
               onClose={() => setIsCurrentListOpen(false)}
+              onRetry={() =>
+                void loadCurrentListForPanel({
+                  openAfterLoad: true,
+                  showLoading: true,
+                })
+              }
               onSelect={(item) => void handleSelectCurrentListItem(item)}
             />
           ) : null}

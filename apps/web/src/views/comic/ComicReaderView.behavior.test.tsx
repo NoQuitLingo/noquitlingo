@@ -117,7 +117,8 @@ describe("ComicReaderView OCR behavior", () => {
     expect(
       screen.queryByRole("button", { name: /^Back$/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Comic could not be opened")).toBeVisible();
+    expect(screen.getByText("Comic unavailable")).toBeVisible();
+    expect(screen.getByText("The comic archive is missing.")).toBeVisible();
 
     await user.click(backButton);
 

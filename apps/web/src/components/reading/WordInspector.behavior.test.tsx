@@ -677,7 +677,7 @@ describe("WordInspector behavior", () => {
 
     expect(screen.getByText("Can I replace it?")).toBeInTheDocument();
     expect(getRenderedParagraph("Only in")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /retry/i }));
+    await user.click(screen.getByRole("button", { name: /try again/i }));
     expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
   });
 

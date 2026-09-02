@@ -23,6 +23,10 @@ import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
 import type { SourceCard, SourceSummaryResponse } from "./types";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
 
@@ -68,6 +72,9 @@ export function VisualReadingCollectionPanel({
   const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<
     Record<string, boolean>
   >({});
+  const [ocrErrorsBySourceId, setOcrErrorsBySourceId] = useState<
+    Record<string, string>
+  >({});
   const requestVersionRef = useRef(0);
   const ocrJobRequestsInFlightRef = useRef(new Set<string>());
 
@@ -91,7 +98,15 @@ export function VisualReadingCollectionPanel({
         setLoaded(true);
       } catch (e: unknown) {
         if (requestVersion !== requestVersionRef.current) return;
-        setError(e instanceof Error ? e.message : "Failed to load sources");
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: "Visual reading unavailable",
+            message: "We couldn't load your visual reading sources. Try again.",
+          },
+          { operation: "home.visual_reading_sources.load" },
+        );
+        setError(feedback.message);
       } finally {
         if (requestVersion === requestVersionRef.current) {
           setLoading(false);
@@ -147,6 +162,10 @@ export function VisualReadingCollectionPanel({
         (error) => {
           if (error instanceof DOMException && error.name === "AbortError")
             return;
+          reportWebActionFailure(error, {
+            operation: "comic.ocr.status.load",
+            severity: "warning",
+          });
         },
       );
     }
@@ -177,10 +196,28 @@ export function VisualReadingCollectionPanel({
   const startOcrJob = useCallback(async (source: SourceCard) => {
     const ocrSourceId = `comic:${source.itemId}:0`;
     setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: true }));
+    setOcrErrorsBySourceId((current) => {
+      const next = { ...current };
+      delete next[ocrSourceId];
+      return next;
+    });
     try {
       const job = await startComicOcrItemJob(ocrSourceId, source.title);
       setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
       setOpenOcrMenuSourceId(null);
+    } catch (error) {
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          title: "OCR couldn't start",
+          message: "OCR couldn't start for this comic. Try again.",
+        },
+        { operation: "comic.ocr.start" },
+      );
+      setOcrErrorsBySourceId((current) => ({
+        ...current,
+        [ocrSourceId]: feedback.message,
+      }));
     } finally {
       setStartingOcrSourceIds((current) => ({
         ...current,
@@ -318,6 +355,17 @@ export function VisualReadingCollectionPanel({
 
         const ocrSourceId = `comic:${source.itemId}:0`;
         const job = ocrJobsBySourceId[ocrSourceId];
+        const ocrError = ocrErrorsBySourceId[ocrSourceId];
+        if (ocrError) {
+          return (
+            <div
+              role="alert"
+              className="absolute inset-x-3 bottom-3 rounded-lg bg-status-danger-bg/95 p-2 text-[11px] font-semibold text-status-danger-fg shadow-soft backdrop-blur"
+            >
+              {ocrError}
+            </div>
+          );
+        }
         if (!job) return null;
 
         if (isEffectivelyFailedOcrJob(job)) {

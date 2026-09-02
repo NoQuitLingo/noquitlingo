@@ -10,7 +10,11 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { validateBackendOriginInput } from "@lumoralingo/shared";
+import {
+  getServerHostLabel,
+  validateBackendOriginInput,
+} from "@lumoralingo/shared";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 export type LoginSurfaceMode = "normal" | "add-account";
 
@@ -67,18 +71,6 @@ type ServerOptionProps = {
   selected: boolean;
 };
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function getServerHost(value: string): string {
-  const trimmed = value.trim();
-  try {
-    return new URL(trimmed).hostname || trimmed;
-  } catch {
-    return trimmed;
-  }
-}
-
 function ErrorNotice({
   children,
   compact = false,
@@ -88,6 +80,7 @@ function ErrorNotice({
 }) {
   return (
     <div
+      role="alert"
       aria-live="polite"
       className={`flex items-start gap-2.5 border border-status-error-border bg-status-error-bg text-status-error-fg ${
         compact ? "rounded-xl px-3 py-2.5" : "rounded-[14px] px-3.5 py-3"
@@ -141,69 +134,6 @@ function ServerOption({
   );
 }
 
-function useDialogFocus(open: boolean, onClose: () => void) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-
-  useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const focusTimer = window.setTimeout(() => {
-      const firstFocusable =
-        dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (firstFocusable ?? dialogRef.current)?.focus();
-    }, 0);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRef.current();
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-
-      const focusable = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ??
-          [],
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current?.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
-      previousFocus?.focus();
-    };
-  }, [open]);
-
-  return dialogRef;
-}
-
 function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -213,7 +143,10 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   const [draftBackendOverrideEnabled, setDraftBackendOverrideEnabled] =
     useState(state.backendOverrideEnabled);
   const [serverUrlTouched, setServerUrlTouched] = useState(false);
-  const dialogRef = useDialogFocus(state.advancedOpen, actions.closeAdvanced);
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: state.advancedOpen,
+    onClose: actions.closeAdvanced,
+  });
 
   useEffect(() => {
     if (!state.advancedOpen) return;
@@ -232,8 +165,8 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   const validationError =
     draftBackendOverrideEnabled && "reason" in backendOriginResult
       ? backendOriginResult.reason === "empty"
-        ? "Enter the URL for your self-hosted server."
-        : "Enter an origin such as https://learn.example.com — without /api."
+        ? "Enter the address for your self-hosted server."
+        : "Enter a server address such as https://learn.example.com, without /api."
       : null;
   const draftError = serverUrlTouched ? validationError : null;
   const visibleConnectionError =
@@ -323,7 +256,10 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                     const isSwitching = state.switchingAccountId === account.id;
                     const isDisabled =
                       Boolean(state.switchingAccountId) || state.loading;
-                    const accountHost = getServerHost(account.backendBaseUrl);
+                    const accountHost = getServerHostLabel(
+                      account.backendBaseUrl,
+                      "Saved server",
+                    );
                     const accountAction = isSwitching
                       ? "Switching to"
                       : isActive
@@ -423,7 +359,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                   htmlFor={`${titleId}-server-url`}
                   className="block text-[13px] font-bold leading-[18px] text-text-primary"
                 >
-                  Server URL
+                  Server address
                 </label>
                 <div
                   className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
@@ -432,7 +368,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                 >
                   <input
                     id={`${titleId}-server-url`}
-                    aria-label="Server URL"
+                    aria-label="Server address"
                     aria-invalid={Boolean(draftError)}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -513,7 +449,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   const configuredServerHost =
     state.backendOverrideEnabled && state.backendBaseUrl.trim()
-      ? getServerHost(state.backendBaseUrl)
+      ? getServerHostLabel(state.backendBaseUrl, "Custom server")
       : null;
 
   return (

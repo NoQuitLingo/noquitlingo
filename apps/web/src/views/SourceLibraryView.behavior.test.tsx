@@ -215,6 +215,33 @@ describe("SourceLibraryView", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("hides private load details and offers an inline retry", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sourcesApiMocks.getLocalSourceLibrary.mockRejectedValueOnce(
+      new Error("GET https://private.example/sources?token=secret failed"),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't load your sources. Try again.",
+    );
+    expect(screen.queryByText(/private\.example|token=secret/i)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Local Library" }),
+    ).toBeVisible();
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
   });
 
   it("shows a builtin source selector and switches between builtin item shelves", async () => {

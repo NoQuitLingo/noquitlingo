@@ -42,6 +42,7 @@ const actions: AudioPlayerActions = {
   setABEnd: vi.fn(),
   clearABLoop: vi.fn(),
   toggleABLoop: vi.fn(),
+  retry: vi.fn(),
 };
 
 const state = (currentTime: number): AudioPlayerState => ({
@@ -55,6 +56,7 @@ const state = (currentTime: number): AudioPlayerState => ({
   loopMode: "off",
   loopStart: null,
   loopEnd: null,
+  error: null,
 });
 
 describe("AudioPlayerUI transcript render isolation", () => {

@@ -3,6 +3,7 @@ import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
 import { getAccessToken } from "../../api/auth";
 import { resolveAuthedWsUrl } from "../../utils/backendEndpoint";
+import { getVoiceLabFailureMessage } from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -44,13 +45,11 @@ const DeepgramLive = () => {
 
       ws.onopen = () => {
         setConnectionState("connected");
-        console.log("Deepgram: Connected via Proxy");
         startMicrophone(stream, ws);
       };
 
       ws.onclose = () => {
         setConnectionState("disconnected");
-        console.log("Deepgram: Disconnected");
         stopMicrophone(); // Ensure mic stops
       };
 
@@ -62,23 +61,39 @@ const DeepgramLive = () => {
               setTranscript((prev) => prev + (prev ? " " : "") + msg.text);
             }
           } else if (msg.type === "error") {
-            setError(msg.message || "Unknown stream error");
+            setError(
+              getVoiceLabFailureMessage(
+                msg,
+                "voice_lab.live_transcription.stream",
+                "Live transcription was interrupted. Start it again to retry.",
+              ),
+            );
           }
         } catch {
           // ignore
         }
       };
 
-      ws.onerror = (err) => {
-        console.error("Deepgram Error:", err);
-        setError("Connection Error");
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureMessage(
+            errorEvent,
+            "voice_lab.live_transcription.connection",
+            "Live transcription couldn't connect. Check your connection and try again.",
+          ),
+        );
         setConnectionState("error");
       };
 
       setIsListening(true);
-    } catch (err) {
-      console.error("Failed to start Deepgram:", err);
-      setError(err instanceof Error ? err.message : "Failed to start Deepgram");
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.live_transcription.start",
+          "Live transcription couldn't start. Check microphone permissions and try again.",
+        ),
+      );
       setConnectionState("error");
       stopMicrophone();
     }
@@ -150,7 +165,10 @@ const DeepgramLive = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
+              <div
+                role="alert"
+                className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2"
+              >
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>

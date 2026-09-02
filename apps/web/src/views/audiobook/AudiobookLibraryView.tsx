@@ -20,6 +20,7 @@ import {
   type AudiobookLibraryItem,
 } from "../../api/audiobook";
 import { navigateBackOr } from "../../utils/navigation";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
   shouldShowSwipeHint,
@@ -32,6 +33,7 @@ export default function AudiobookLibraryView() {
   const [audiobooks, setAudiobooks] = useState<AudiobookLibraryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   // Swipe state
   const [swipedBookId, setSwipedBookId] = useState<number | string | null>(
@@ -45,23 +47,35 @@ export default function AudiobookLibraryView() {
   );
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchAudiobooks = async () => {
+      setIsLoading(true);
+      setError(null);
       try {
         const data = await listAudiobooks();
-        setAudiobooks(data);
+        if (!cancelled) setAudiobooks(data);
       } catch (err: unknown) {
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError("Unknown error");
-        }
+        if (cancelled) return;
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Audiobooks unavailable",
+            message: "We couldn't load your audiobooks. Try again.",
+          },
+          { operation: "audiobook.library.load" },
+        );
+        setError(feedback.message);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
-    fetchAudiobooks();
-  }, []);
+    void fetchAudiobooks();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadVersion]);
 
   useDetailedActivitySource({
     ownerId: "web:audiobook-library",
@@ -111,20 +125,35 @@ export default function AudiobookLibraryView() {
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
           </div>
         ) : error ? (
-          <div className="text-center py-20 text-text-muted px-4">
-            <p className="text-base sm:text-lg mb-2">
-              Failed to load audiobooks
-            </p>
+          <div className="px-4 py-20 text-center text-text-muted">
+            <h2 className="mb-2 text-base font-semibold text-text-primary sm:text-lg">
+              Audiobooks unavailable
+            </h2>
             <p className="text-sm">{error}</p>
+            <button
+              type="button"
+              onClick={() => setReloadVersion((version) => version + 1)}
+              className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Try again
+            </button>
           </div>
         ) : audiobooks.length === 0 ? (
-          <div className="text-center py-20 text-text-muted px-4">
-            <Book className="w-12 h-12 mx-auto mb-4 opacity-50" />
-            <p className="text-base sm:text-lg mb-2">No audiobooks found</p>
-            <p className="text-sm break-all">
-              Add audiobooks to your configured{" "}
-              <code className="text-xs">library/audiobooks/</code> folder.
+          <div className="px-4 py-20 text-center text-text-muted">
+            <Book className="mx-auto mb-4 h-12 w-12 opacity-50" />
+            <h2 className="mb-2 text-base font-semibold text-text-primary sm:text-lg">
+              No audiobooks yet
+            </h2>
+            <p className="text-sm">
+              Add an audiobook from Sources to start listening.
             </p>
+            <button
+              type="button"
+              onClick={() => navigate("/sources")}
+              className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Open Sources
+            </button>
           </div>
         ) : (
           <>

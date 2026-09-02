@@ -57,7 +57,30 @@ describe("voxtralRealtime helpers", () => {
   it("returns an error event for invalid JSON", () => {
     expect(parseVoxtralRealtimeEvent("not json")).toEqual({
       type: "error",
-      message: "Received non-JSON realtime event",
+      message: "The live transcription response couldn't be read.",
     });
+  });
+
+  it("does not expose provider error messages or unknown event payloads", () => {
+    const privateValue =
+      "https://private.example.test/audio?token=secret C:/private/file.wav";
+
+    expect(
+      parseVoxtralRealtimeEvent(
+        JSON.stringify({
+          type: "error",
+          error: { message: privateValue, code: "provider_timeout" },
+        }),
+      ),
+    ).toEqual({
+      type: "error",
+      message: "The live transcription service reported an error.",
+      code: "provider_timeout",
+    });
+    expect(
+      parseVoxtralRealtimeEvent(
+        JSON.stringify({ type: "vendor.debug", payload: privateValue }),
+      ),
+    ).toEqual({ type: "other", eventType: "vendor.debug" });
   });
 });

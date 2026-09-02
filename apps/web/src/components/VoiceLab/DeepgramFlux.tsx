@@ -3,6 +3,10 @@ import { Card, Button, Tag, Select } from "../ui";
 import { Mic, MicOff, AlertCircle, Activity } from "lucide-react";
 import { getAccessToken } from "../../api/auth";
 import { resolveAuthedWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -67,7 +71,6 @@ const DeepgramFlux = () => {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("WebSocket Connected");
         setConnectionState("connected");
 
         // Start recording/sending audio
@@ -75,47 +78,68 @@ const DeepgramFlux = () => {
       };
 
       ws.onmessage = (event) => {
-        const data = JSON.parse(event.data) as TranscriptEvent;
+        try {
+          const data = JSON.parse(event.data) as TranscriptEvent;
 
-        if (data.type === "transcript") {
-          if (data.is_final) {
-            setTranscript((prev) => {
-              const newText = prev + (prev ? " " : "") + data.text;
-              transcriptRef.current = newText;
-              return newText;
-            });
-            setInterimTranscript("");
+          if (data.type === "transcript") {
+            if (data.is_final) {
+              setTranscript((prev) => {
+                const newText = prev + (prev ? " " : "") + data.text;
+                transcriptRef.current = newText;
+                return newText;
+              });
+              setInterimTranscript("");
 
-            // Update metrics
-            setMetrics((prev) => ({
-              confidence: data.confidence ?? null,
-              finality: prev.finality + 1,
-            }));
-          } else {
-            setInterimTranscript(data.text || "");
+              setMetrics((prev) => ({
+                confidence: data.confidence ?? null,
+                finality: prev.finality + 1,
+              }));
+            } else {
+              setInterimTranscript(data.text || "");
+            }
+          } else if (data.type === "error") {
+            setError(
+              getVoiceLabFailureMessage(
+                data,
+                "voice_lab.streaming_transcription.stream",
+                "Live transcription was interrupted. Start it again to retry.",
+              ),
+            );
           }
-        } else if (data.type === "error") {
-          setError(data.message || "Unknown Deepgram error");
-        } else if (data.type === "ready") {
-          console.log(`Deepgram Ready: ${data.model}`);
+        } catch (error) {
+          reportVoiceLabFailure(
+            error,
+            "voice_lab.streaming_transcription.message_parse",
+          );
         }
       };
 
-      ws.onerror = (e) => {
-        console.error("WebSocket Error:", e);
-        setError("WebSocket connection error");
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureMessage(
+            errorEvent,
+            "voice_lab.streaming_transcription.connection",
+            "Live transcription couldn't connect. Check your connection and try again.",
+          ),
+        );
         setConnectionState("error");
       };
 
       ws.onclose = () => {
-        console.log("WebSocket Closed");
-        if (isListening) stopStreaming();
+        wsRef.current = null;
+        microphoneRef.current?.stop();
+        microphoneRef.current = null;
+        setIsListening(false);
         setConnectionState("disconnected");
       };
-    } catch (err) {
-      console.error("Failed to start:", err);
-      const message = err instanceof Error ? err.message : String(err);
-      setError(message);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.streaming_transcription.start",
+          "Live transcription couldn't start. Check microphone permissions and try again.",
+        ),
+      );
       setConnectionState("error");
       setInterimTranscript("");
       setIsListening(false);
@@ -197,7 +221,7 @@ const DeepgramFlux = () => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <Card title="Configuration">
+      <Card title="Live Transcription">
         <div className="space-y-6">
           <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
@@ -224,6 +248,7 @@ const DeepgramFlux = () => {
                 Model
               </label>
               <Select
+                aria-label="Transcription model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 disabled={isListening}
@@ -236,7 +261,10 @@ const DeepgramFlux = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
+              <div
+                role="alert"
+                className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2"
+              >
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -251,12 +279,12 @@ const DeepgramFlux = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" /> Stop Live STT{" "}
+                  <MicOff size={16} className="mr-2" /> Stop transcription{" "}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" /> Start Live STT{" "}
+                  <Mic size={16} className="mr-2" /> Start transcription{" "}
                 </>
               )}
             </Button>
@@ -264,7 +292,7 @@ const DeepgramFlux = () => {
             {metrics.confidence && (
               <div className="mt-4 pt-4 border-t border-border">
                 <div className="flex justify-between text-xs font-mono mb-1">
-                  <span className="text-text-muted">Last Confidence</span>
+                  <span className="text-text-muted">Confidence</span>
                   <span
                     className={
                       metrics.confidence > 0.8
@@ -276,7 +304,7 @@ const DeepgramFlux = () => {
                   </span>
                 </div>
                 <div className="flex justify-between text-xs font-mono">
-                  <span className="text-text-muted">Utterances</span>
+                  <span className="text-text-muted">Completed phrases</span>
                   <span>{metrics.finality}</span>
                 </div>
               </div>
@@ -286,7 +314,7 @@ const DeepgramFlux = () => {
       </Card>
 
       <Card
-        title="Real-time Transcript"
+        title="Live Transcription"
         className="min-h-[300px] flex flex-col relative"
       >
         <div className="flex-grow bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap h-64 overflow-y-auto">
@@ -300,7 +328,7 @@ const DeepgramFlux = () => {
         <div className="absolute top-4 right-4 flex gap-2">
           <span className="text-xs font-mono bg-surface-canvas px-2 py-1 rounded border border-border text-text-muted flex items-center gap-1">
             <Activity size={12} />
-            WebSocket
+            Live
           </span>
         </div>
 

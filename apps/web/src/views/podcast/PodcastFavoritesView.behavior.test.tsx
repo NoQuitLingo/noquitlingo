@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
@@ -142,6 +142,33 @@ describe("PodcastFavoritesView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getPodcastFavorites.mockResolvedValue(favoriteItems);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows safe retryable copy when favorites cannot load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.getPodcastFavorites.mockRejectedValue(
+      new Error("GET /favorites?token=secret failed"),
+    );
+
+    render(
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't load your favorites. Try again.",
+    );
+    expect(screen.queryByText(/token=secret/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(mocks.getPodcastFavorites).toHaveBeenCalledTimes(2),
+    );
   });
 
   it("uses lightweight desktop rows and keeps transcript state on the book action", async () => {

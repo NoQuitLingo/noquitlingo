@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { useToast } from "../ui";
 import { TTSPanelSurface, type TTSPanelSurfaceState } from "./TTSPanelSurface";
+import { getVoiceLabFailureMessage } from "./voiceLabFailure";
 
 const TTSPanel = () => {
   const [text, setText] = useState(
@@ -69,14 +70,30 @@ const TTSPanel = () => {
 
       autoplayTimerRef.current = setTimeout(() => {
         if (generationRef.current === generation && audioRef.current) {
-          void audioRef.current.play();
+          void audioRef.current.play().catch((error) => {
+            addToast(
+              getVoiceLabFailureMessage(
+                error,
+                "voice_lab.tts.autoplay",
+                "Your browser blocked audio. Use the play button to continue.",
+              ),
+              "warning",
+            );
+          });
         }
         autoplayTimerRef.current = null;
       }, 100);
     } catch (error) {
       if (controller.signal.aborted) return;
-      console.error(error);
-      addToast("Generation Failed", "error");
+      const message = getVoiceLabFailureMessage(
+        error,
+        "voice_lab.tts.generate",
+        "Audio couldn't be generated. Check your connection and try again.",
+      );
+      addToast(message, "error", undefined, {
+        label: "Try again",
+        onClick: () => void handleGenerate(),
+      });
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (generationRef.current === generation) setLoading(false);
@@ -94,7 +111,18 @@ const TTSPanel = () => {
       actions={{
         changeText: setText,
         generate: () => void handleGenerate(),
-        replay: () => void audioRef.current?.play(),
+        replay: () => {
+          void audioRef.current?.play().catch((error) => {
+            addToast(
+              getVoiceLabFailureMessage(
+                error,
+                "voice_lab.tts.replay",
+                "Audio couldn't play. Check your browser audio permissions and try again.",
+              ),
+              "error",
+            );
+          });
+        },
       }}
       audioRef={audioRef}
       downloadName={`speech-${Date.now()}`}

@@ -68,7 +68,7 @@ const localAvailable = (
 });
 
 const requiresCloudOrSelfHosted = (
-  description = "This route has not been connected to the local backend data source yet. Local-Only mode keeps you in supported local surfaces instead of sending you to cloud login.",
+  description = "This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_cloud_or_self_hosted",
   dataSource: "unavailable",
@@ -80,7 +80,7 @@ const requiresCloudOrSelfHosted = (
   requiresConfiguredProvider: false,
   supportsMobileContract: true,
   reason: "cloud-account-required",
-  title: "This feature needs Cloud or a self-hosted server",
+  title: "Connect to a server to use this feature",
   description,
 });
 
@@ -95,7 +95,7 @@ const networkBackedLocalAvailable = (
   });
 
 const requiresProviderSetup = (
-  description = "AI, voice, OCR, and transcription features are disabled in Local-Only mode until you configure a supported local or remote provider.",
+  description = "Set up the required AI, speech, image-reading, or transcription service in Desktop Settings to use this feature.",
   providerDomains: DesktopProviderDomain[] = [],
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_provider_setup",
@@ -109,12 +109,12 @@ const requiresProviderSetup = (
   supportsMobileContract: true,
   providerDomains,
   reason: "provider-required",
-  title: "Provider setup required",
+  title: "Service setup required",
   description,
 });
 
 const providerConfiguredAdapterPending = (
-  description = "A provider is configured, but this feature still needs a local domain adapter before it can run in Local-Only mode.",
+  description = "This feature isn't available with device-only storage yet, even though its service is configured.",
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "not_supported_yet",
   dataSource: "unavailable",
@@ -126,7 +126,7 @@ const providerConfiguredAdapterPending = (
   requiresConfiguredProvider: false,
   supportsMobileContract: true,
   reason: "not-implemented",
-  title: "Local adapter not ready yet",
+  title: "Not available in device-only mode",
   description,
 });
 
@@ -165,7 +165,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: isExact("/podcast"),
     capability: localAvailable({
       description:
-        "Local-Only podcast library reads saved feeds and supports OPML import/export through the local backend database. Search, RSS refresh, and new discovery remain available when the device has a network connection.",
+        "Saved subscriptions and subscription list imports and exports work on this device. Searching for new podcasts and refreshing subscriptions needs an internet connection.",
     }),
   },
   {
@@ -173,7 +173,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: isPrefix("/podcast/feed"),
     capability: localAvailable({
       description:
-        "Local-Only podcast feed detail reads saved feed and episode metadata from the local backend database. RSS refresh remains available when the device has a network connection.",
+        "Saved podcast and episode details work on this device. Refreshing a subscription needs an internet connection.",
     }),
   },
   {
@@ -197,7 +197,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     featureId: "podcast_discovery",
     match: isExact("/podcast/search"),
     capability: networkBackedLocalAvailable(
-      "Podcast search, preview, and new subscription discovery run through the local backend, but need an internet connection for iTunes and RSS feeds. Imported OPML feeds, local playlists, favorites, and downloaded episodes remain usable without network.",
+      "Searching for and previewing new podcasts needs an internet connection. Imported subscriptions, playlists, favorites, and downloads remain available offline.",
     ),
   },
   {
@@ -205,7 +205,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: isExact("/review"),
     capability: localAvailable({
       description:
-        "Local-Only review workspace reads and writes local backend sentence review plus Reading content review queues. Podcast content review still needs the local player/transcript adapter before it is enabled.",
+        "Sentence and Reading reviews are stored on this device. Podcast review isn't available with device-only storage yet.",
     }),
   },
   {
@@ -218,11 +218,11 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
       pathname === "/aui-stream-demo",
     providerDomains: ["ai", "voice", "realtime_caption"],
     capability: requiresProviderSetup(
-      "Voice practice, voice labs, and realtime demos are disabled in Local-Only mode until a supported AI, voice, or realtime caption provider is configured.",
+      "Voice practice needs AI, speech, or live-caption services to be set up in Desktop Settings.",
       ["ai", "voice", "realtime_caption"],
     ),
     providerConfiguredCapability: providerConfiguredAdapterPending(
-      "A local or remote provider is configured, but voice practice still uses remote API route contracts. Add the voice domain adapter before enabling this route in Local-Only mode.",
+      "Voice practice isn't available with device-only storage yet, even after voice services are set up.",
     ),
   },
   {
@@ -230,7 +230,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: isExact("/sources"),
     capability: localAvailable({
       description:
-        "Local-Only source library shows imported local reading items and local podcast feeds through the local content API. It can import local text content and queue metadata mutations; cloud/self-hosted catalogs and discovery remain unavailable.",
+        "Imported reading content and podcast subscriptions are available on this device. Online catalogs and discovery need a server connection.",
     }),
   },
   {
@@ -238,21 +238,21 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: (pathname) =>
       isPrefix("/pdf")(pathname) || isPrefix("/mobile-pdf")(pathname),
     capability: requiresCloudOrSelfHosted(
-      "PDF and visual reading still need local file, asset, and OCR/provider adapters before this route is enabled in Local-Only mode. Highlight annotations already use the shared local annotation contract.",
+      "PDF and visual reading aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
     ),
   },
   {
     featureId: "audiobook",
     match: isPrefix("/audiobook"),
     capability: requiresCloudOrSelfHosted(
-      "Audiobook routes still depend on the remote content catalog. Local audiobook playback needs the shared local content bundle adapter before it is enabled here.",
+      "Audiobooks aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
     ),
   },
   {
     featureId: "comic",
     match: isPrefix("/comic"),
     capability: requiresCloudOrSelfHosted(
-      "Comic routes still depend on the remote content catalog and asset resolver. Local comic support needs the local bundle and asset contract before it is enabled here.",
+      "Comics aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
     ),
   },
   {
@@ -265,19 +265,19 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     capability: localAvailable({
       providerDomains: ["transcription"],
       description:
-        "Local-Only podcast intensive listening reads local episode bundles, persists playback/session progress through the local backend, and uses local transcript artifacts when present. Generating new transcripts remains gated by the configured transcription provider.",
+        "Saved episodes, listening progress, and existing transcripts remain on this device. Creating a new transcript needs a transcription service.",
     }),
     providerConfiguredCapability: localAvailable({
       providerDomains: ["transcription"],
       description:
-        "Local-Only podcast intensive listening can use the configured transcription provider for transcript generation while keeping playback/session state in the local backend.",
+        "Podcast listening, progress, and transcript creation are available with your configured transcription service.",
     }),
   },
   {
     featureId: "unified_player",
     match: isPrefix("/player"),
     capability: requiresCloudOrSelfHosted(
-      "The unified player still needs a local content/player adapter for this source before it can run in Local-Only mode.",
+      "This content source isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
     ),
   },
   {
@@ -287,14 +287,14 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
       canWrite: false,
       canQueueMutation: false,
       description:
-        "Local-Only Stats reads learning activity, review, podcast, and content progress aggregates from the local backend database.",
+        "Stats are calculated from learning activity, reviews, podcasts, and content progress stored on this device.",
     }),
   },
   {
     featureId: "debug",
     match: isPrefix("/debug"),
     capability: requiresCloudOrSelfHosted(
-      "Debug tools are not part of the Local-Only user surface unless the specific tool declares a local capability.",
+      "This debug tool isn't available with device-only storage.",
     ),
   },
   {
@@ -302,7 +302,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: isExact("/sentence-study"),
     capability: localAvailable({
       description:
-        "Local-Only Sentence Study reads local content, stores sentence progress, queues learning records, and can seed local review items. AI overview, simplification, explanations, and collocation detection remain gated by the configured provider contract.",
+        "Sentence Study content, progress, and reviews are stored on this device. AI explanations and collocation help require an AI service configured in Settings.",
     }),
   },
 ];

@@ -12,38 +12,40 @@ type OfflineRequirementStateProps = {
 const PROVIDER_LABELS: Record<string, string> = {
   ai: "AI",
   voice: "Voice",
-  ocr: "OCR",
+  ocr: "Image reading",
   transcription: "Transcription",
   realtime_caption: "Live captions",
 };
 
 function getProviderStatusLabel(status: DesktopProviderRuntimeCapability) {
   if (!status.configured) {
-    return "Not configured";
+    return "Not set up";
   }
   if (status.mode === "local") {
-    return "Local endpoint configured";
+    return "Available on this device";
   }
   if (status.mode === "remote") {
-    return "Remote endpoint configured";
+    return "Connected service";
   }
   return "Configured";
 }
 
-function getProviderStatusDescription(status: DesktopProviderRuntimeCapability) {
+function getProviderStatusDescription(
+  status: DesktopProviderRuntimeCapability,
+) {
   if (!status.configured) {
-    return "Configure this provider in Settings before supported adapters can use it.";
+    return "Set up this service in Desktop Settings to use supported features.";
   }
   if (status.sendsContentOffDevice) {
-    return "Requires network and may send selected content outside this device when invoked.";
+    return "Uses an internet connection and may send only the content you choose to the configured service.";
   }
-  return "Can remain local-first when this feature's adapter is available.";
+  return "Configured to process supported content on this device.";
 }
 
 export default function OfflineRequirementState({
   capability,
-  title = "This feature needs Cloud or a self-hosted server",
-  description = "This route has not been connected to the local backend data source yet. Local-Only mode keeps you in supported local surfaces instead of sending you to cloud login.",
+  title = "Connect to a server to use this feature",
+  description = "This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
 }: OfflineRequirementStateProps) {
   const resolvedTitle = capability?.title || title;
   const resolvedDescription = capability?.description || description;
@@ -67,11 +69,11 @@ export default function OfflineRequirementState({
         </div>
         {providerStatus?.length ? (
           <section
-            aria-label="Provider status"
+            aria-label="Service status"
             className="rounded-md border border-border-subtle bg-surface-raised p-4"
           >
             <h2 className="text-sm font-semibold text-text-primary">
-              Provider status
+              Service status
             </h2>
             <div className="mt-3 space-y-3">
               {providerStatus.map((status) => (

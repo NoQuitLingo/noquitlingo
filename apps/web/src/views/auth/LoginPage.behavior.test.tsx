@@ -388,7 +388,7 @@ describe("LoginPage behavior", () => {
     );
     await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
     await user.type(
-      screen.getByLabelText("Server URL"),
+      screen.getByLabelText("Server address"),
       "https://learn.example.com/",
     );
     await user.click(screen.getByRole("button", { name: "Save server" }));
@@ -427,14 +427,14 @@ describe("LoginPage behavior", () => {
     );
     await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
     await user.type(
-      screen.getByLabelText("Server URL"),
+      screen.getByLabelText("Server address"),
       "https://learn.example.com/api",
     );
     await user.tab();
 
     expect(
       screen.getByText(
-        "Enter an origin such as https://learn.example.com — without /api.",
+        "Enter a server address such as https://learn.example.com, without /api.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save server" })).toBeDisabled();

@@ -13,11 +13,7 @@ import {
 import { Button, Card } from "../ui";
 
 export type ConversationLoopLogType =
-  | "info"
-  | "success"
-  | "process"
-  | "warning"
-  | "error";
+  "info" | "success" | "process" | "warning" | "error";
 
 export type ConversationLoopStatus =
   | "idle"
@@ -65,6 +61,16 @@ interface ArrowProps {
   active: boolean;
 }
 
+const STATUS_LABELS: Record<ConversationLoopStatus, string> = {
+  idle: "Ready",
+  recording: "Recording",
+  transcribing: "Transcribing",
+  thinking: "Preparing reply",
+  synthesizing: "Preparing speech",
+  playing: "Playing reply",
+  error: "Needs attention",
+};
+
 export function ConversationLoopSurface({
   actions,
   audioPlayerRef,
@@ -76,15 +82,16 @@ export function ConversationLoopSurface({
         <Card className="border-l-4 border-l-action-primary-bg bg-surface-raised p-6">
           <h2 className="mb-6 flex items-center gap-2 font-serif text-xl font-bold text-text-primary">
             <RefreshCw className="animate-spin-slow text-action-primary-bg" />
-            Loop Control
+            Conversation Practice
           </h2>
 
           <div className="mb-8 space-y-4">
             <div>
               <label className="mb-1 block font-mono text-xs text-text-muted">
-                STT Provider (Incubator)
+                Transcription service
               </label>
               <select
+                aria-label="Transcription service"
                 value={state.sttProvider}
                 onChange={(event) =>
                   actions.changeSttProvider(event.target.value)
@@ -97,7 +104,7 @@ export function ConversationLoopSurface({
             </div>
 
             <p className="font-mono text-xs text-text-muted">
-              TTS uses the backend-configured Speech Synthesis provider.
+              Speech playback uses the voice selected in service settings.
             </p>
           </div>
 
@@ -113,7 +120,7 @@ export function ConversationLoopSurface({
             >
               <div className="z-10 flex items-center gap-3">
                 {state.isRecording ? <Square fill="currentColor" /> : <Mic />}
-                {state.isRecording ? "STOP RECORDING" : "START LOOP"}
+                {state.isRecording ? "STOP RECORDING" : "START CONVERSATION"}
               </div>
 
               {state.isRecording ? (
@@ -124,6 +131,7 @@ export function ConversationLoopSurface({
 
           <div className="mt-6 flex items-center justify-center gap-2 font-mono text-sm">
             <div
+              aria-hidden="true"
               className={`h-3 w-3 rounded-full ${
                 state.status === "idle"
                   ? "bg-category-audiobook-bg"
@@ -134,7 +142,9 @@ export function ConversationLoopSurface({
                       : "animate-bounce bg-action-primary-bg"
               }`}
             />
-            <span className="uppercase text-text-muted">{state.status}</span>
+            <span className="uppercase text-text-muted">
+              {STATUS_LABELS[state.status]}
+            </span>
           </div>
         </Card>
 
@@ -147,19 +157,19 @@ export function ConversationLoopSurface({
 
           <FlowStep
             icon={Mic}
-            label="Input"
+            label="Listen"
             active={state.status === "recording"}
           />
           <Arrow active={state.status === "transcribing"} />
           <FlowStep
             icon={Bot}
-            label="LLM Processing"
+            label="Prepare Reply"
             active={state.status === "thinking"}
           />
           <Arrow active={state.status === "synthesizing"} />
           <FlowStep
             icon={Volume2}
-            label="Output"
+            label="Speak"
             active={state.status === "playing"}
           />
         </div>
@@ -169,7 +179,7 @@ export function ConversationLoopSurface({
             {state.logs.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-text-muted opacity-30">
                 <MessageSquare size={48} className="mb-4" />
-                <p>Ready to start conversation loop...</p>
+                <p>Ready to start a conversation…</p>
               </div>
             ) : null}
 
@@ -214,7 +224,7 @@ export function ConversationLoopSurface({
               {state.response ? (
                 <div className="rounded border-l-2 border-action-primary-bg bg-surface-raised p-3">
                   <div className="mb-1 text-xs font-bold text-action-primary-bg">
-                    AI
+                    COACH
                   </div>
                   <p className="text-text-primary">{state.response}</p>
                 </div>

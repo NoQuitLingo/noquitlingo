@@ -1,3 +1,5 @@
+import { reportWebActionFailure } from "./actionFailureReporting";
+
 const IDLE_THRESHOLD_MS = 60000;
 const HEARTBEAT_INTERVAL_MS = 10000;
 
@@ -49,12 +51,14 @@ export default class VoiceSessionTracker {
           this.handleVisibilityChange,
         );
         this.resetIdleTimer();
-        console.log("[VoiceTracker] Session started:", this.sessionId);
       }
 
       return this.sessionId;
     } catch (error) {
-      console.error("[VoiceTracker] Failed to start session:", error);
+      reportWebActionFailure(error, {
+        operation: "voice.session.start",
+        severity: "warning",
+      });
       return null;
     }
   }
@@ -141,7 +145,10 @@ export default class VoiceSessionTracker {
         audio_play_count: this.audioPlayCount,
       });
     } catch (error) {
-      console.error("[VoiceTracker] Heartbeat failed:", error);
+      reportWebActionFailure(error, {
+        operation: "voice.session.heartbeat",
+        severity: "warning",
+      });
     }
   }
 
@@ -170,11 +177,13 @@ export default class VoiceSessionTracker {
         total_active_seconds: Math.round(this.totalActiveMs / 1000),
       });
 
-      console.log("[VoiceTracker] Session ended");
       this.sessionId = null;
       return response;
     } catch (error) {
-      console.error("[VoiceTracker] Failed to end session:", error);
+      reportWebActionFailure(error, {
+        operation: "voice.session.end",
+        severity: "warning",
+      });
       return null;
     }
   }

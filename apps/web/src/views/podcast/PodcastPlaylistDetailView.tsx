@@ -221,8 +221,11 @@ export default function PodcastPlaylistDetailView() {
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [itemsError, setItemsError] = useState<string | null>(null);
+  const [itemsReloadVersion, setItemsReloadVersion] = useState(0);
   const [isReordering, setIsReordering] = useState(false);
   const showLoading = useDelayedLoading(!playlistLoaded || loading);
   const loadedEpisodeDataKeyRef = useRef<string | null>(null);
@@ -252,12 +255,19 @@ export default function PodcastPlaylistDetailView() {
   );
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
+    setLoadError(null);
     try {
       const current = await getPlaylistById(playlistId);
       setPlaylist(current);
     } catch (error: unknown) {
       setPlaylist(null);
-      addToast("Failed to load playlist: " + getErrorMessage(error), "error");
+      setLoadError(
+        getErrorMessage(
+          error,
+          "We couldn't load this playlist. Try again.",
+          "podcast.playlist.load",
+        ),
+      );
     } finally {
       setPlaylistLoaded(true);
     }
@@ -283,6 +293,7 @@ export default function PodcastPlaylistDetailView() {
 
       try {
         setLoading(true);
+        setItemsError(null);
         const data = localOnlyMode
           ? await getLocalPodcastEpisodesBatch(episodeIds)
           : ((await podcastApi.getEpisodesBatch(
@@ -313,9 +324,12 @@ export default function PodcastPlaylistDetailView() {
         );
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error: unknown) {
-        addToast(
-          "Failed to load playlist episodes: " + getErrorMessage(error),
-          "error",
+        setItemsError(
+          getErrorMessage(
+            error,
+            "We couldn't load this playlist's episodes. Try again.",
+            "podcast.playlist.episodes.load",
+          ),
         );
       } finally {
         setLoading(false);
@@ -330,21 +344,33 @@ export default function PodcastPlaylistDetailView() {
     episodeDataKey,
     addToast,
     localOnlyMode,
+    itemsReloadVersion,
   ]);
 
   async function handleRemoveEpisode(episodeId: number) {
     if (!playlist || reorderInFlightRef.current) return;
-    const updatedPlaylist = await removeEpisodeFromPlaylist(
-      playlist.id,
-      episodeId,
-    );
-    loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
-      localOnlyMode,
-      updatedPlaylist.items.map((item) => item.episodeId),
-    );
-    setPlaylist(updatedPlaylist);
-    setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
-    addToast("Episode removed", "info");
+    try {
+      const updatedPlaylist = await removeEpisodeFromPlaylist(
+        playlist.id,
+        episodeId,
+      );
+      loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
+        localOnlyMode,
+        updatedPlaylist.items.map((item) => item.episodeId),
+      );
+      setPlaylist(updatedPlaylist);
+      setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
+      addToast("Episode removed", "info");
+    } catch (error) {
+      addToast(
+        getErrorMessage(
+          error,
+          "We couldn't remove this episode. It is still in the playlist.",
+          "podcast.playlist.episode.remove",
+        ),
+        "error",
+      );
+    }
   }
 
   const handleEpisodeDragEnd = useCallback(
@@ -408,7 +434,11 @@ export default function PodcastPlaylistDetailView() {
         setPlaylist(restoredPlaylist);
         setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
         addToast(
-          "Failed to reorder episode: " + getErrorMessage(error),
+          getErrorMessage(
+            error,
+            "We couldn't reorder this episode. The previous order was restored.",
+            "podcast.playlist.episode.reorder",
+          ),
           "error",
         );
       } finally {
@@ -483,14 +513,31 @@ export default function PodcastPlaylistDetailView() {
   if (!playlist) {
     return (
       <PodcastLayout title="Playlist">
-        <div className="text-center py-20 space-y-4">
-          <p className="text-text-muted">Playlist not found</p>
-          <button
-            onClick={() => navigate("/podcast/playlists")}
-            className="rounded-lg border border-border-default px-4 py-2 text-text-muted"
-          >
-            Back to Playlists
-          </button>
+        <div className="space-y-4 py-20 text-center">
+          <h1 className="text-lg font-semibold text-text-primary">
+            {loadError ? "Playlist unavailable" : "Playlist not found"}
+          </h1>
+          <p className="text-sm text-text-secondary">
+            {loadError || "This playlist may have been removed."}
+          </p>
+          <div className="flex justify-center gap-3">
+            {loadError ? (
+              <button
+                type="button"
+                onClick={() => void loadPlaylist()}
+                className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+              >
+                Try again
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => navigate("/podcast/playlists")}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            >
+              Back to playlists
+            </button>
+          </div>
         </div>
       </PodcastLayout>
     );
@@ -508,17 +555,33 @@ export default function PodcastPlaylistDetailView() {
         </button>
       </div>
 
+      {itemsError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-4"
+        >
+          <p className="text-sm text-text-secondary">{itemsError}</p>
+          <button
+            type="button"
+            onClick={() => setItemsReloadVersion((version) => version + 1)}
+            className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+          >
+            Try again
+          </button>
+        </div>
+      ) : null}
+
       {loading && items.length === 0 ? (
         <div className="min-h-5" aria-live="polite">
           {showLoading ? (
             <span className="text-text-muted">Loading...</span>
           ) : null}
         </div>
-      ) : items.length === 0 ? (
+      ) : !itemsError && items.length === 0 ? (
         <div className="py-16 text-center text-text-muted">
           This playlist is empty.
         </div>
-      ) : (
+      ) : items.length > 0 ? (
         <DndContext
           sensors={playlistSortSensors}
           collisionDetection={closestCenter}
@@ -548,7 +611,7 @@ export default function PodcastPlaylistDetailView() {
             </div>
           </SortableContext>
         </DndContext>
-      )}
+      ) : null}
     </PodcastLayout>
   );
 }

@@ -12,6 +12,10 @@ import AppTopNav from "../../components/layout/AppTopNav";
 import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
 import PracticeSettingsPanel from "./PracticeSettingsPanel";
 import PracticeToday from "./PracticeToday";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import type {
   PracticeContextRead,
   PracticeRecommendResponse,
@@ -31,16 +35,19 @@ export default function PracticeView() {
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
   const [activePractice, setActivePractice] =
     useState<PracticeRecommendResponse | null>(null);
-  const [restoredSession, setRestoredSession] = useState<PracticeSession | null>(
+  const [restoredSession, setRestoredSession] =
+    useState<PracticeSession | null>(null);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextData, setContextData] = useState<PracticeContextRead | null>(
     null,
   );
-  const [contextOpen, setContextOpen] = useState(false);
-  const [contextData, setContextData] = useState<PracticeContextRead | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadRetryKey, setLoadRetryKey] = useState(0);
+  const [contextRetryKey, setContextRetryKey] = useState(0);
   const initialQuickAction = searchParams.get("quick");
   const sessionIdParam = searchParams.get("session_id");
   const tabParam = searchParams.get("tab");
@@ -57,8 +64,15 @@ export default function PracticeView() {
         }
       })
       .catch((err) => {
-        console.error("Failed to load practice today", err);
-        if (!cancelled) setError("Practice is temporarily unavailable.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Practice unavailable",
+            message: "We couldn't load Practice. Try again.",
+          },
+          { operation: "practice.today.load" },
+        );
+        if (!cancelled) setError(feedback.message);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -66,7 +80,7 @@ export default function PracticeView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadRetryKey]);
 
   useEffect(() => {
     if (
@@ -95,8 +109,16 @@ export default function PracticeView() {
         if (!cancelled) setRestoredSession(session);
       })
       .catch((err) => {
-        console.error("Failed to restore practice session", err);
-        if (!cancelled) setError("Could not restore that practice session.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Conversation unavailable",
+            message:
+              "We couldn't restore that practice conversation. Try again.",
+          },
+          { operation: "practice.session.restore" },
+        );
+        if (!cancelled) setError(feedback.message);
       })
       .finally(() => {
         if (!cancelled) setRestoreLoading(false);
@@ -127,8 +149,16 @@ export default function PracticeView() {
       setSearchParams({});
       setActiveTab("today");
     } catch (err) {
-      console.error("Failed to continue practice variation", err);
-      setError("Could not continue that practice session yet.");
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Conversation not continued",
+          message:
+            "We couldn't continue that practice conversation. Try again.",
+        },
+        { operation: "practice.session.continue" },
+      );
+      setError(feedback.message);
     }
   };
 
@@ -144,7 +174,9 @@ export default function PracticeView() {
 
   const handleSessionUpdated = (session: PracticeSession) => {
     setActivePractice((current) =>
-      current && current.session.id === session.id ? { ...current, session } : current,
+      current && current.session.id === session.id
+        ? { ...current, session }
+        : current,
     );
     setRestoredSession((current) =>
       current && current.id === session.id ? session : current,
@@ -170,7 +202,10 @@ export default function PracticeView() {
         current ? { ...current, active_session: session } : current,
       );
     } catch (err) {
-      console.error("Failed to refresh active practice session", err);
+      reportWebActionFailure(err, {
+        operation: "practice.session.refresh",
+        severity: "warning",
+      });
     }
   };
 
@@ -179,8 +214,15 @@ export default function PracticeView() {
       const settings = await updatePracticeSettings(changes);
       setToday((current) => (current ? { ...current, settings } : current));
     } catch (err) {
-      console.error("Failed to update practice settings", err);
-      setError("Could not update practice settings yet.");
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Preferences not updated",
+          message: "We couldn't update your practice preferences. Try again.",
+        },
+        { operation: "practice.settings.update" },
+      );
+      setError(feedback.message);
     }
   };
 
@@ -203,9 +245,10 @@ export default function PracticeView() {
     setActiveTab("settings");
   };
 
-  const todayForPractice = restoredSession && today
-    ? { ...today, active_session: restoredSession }
-    : today;
+  const todayForPractice =
+    restoredSession && today
+      ? { ...today, active_session: restoredSession }
+      : today;
   const currentSession =
     restoredSession || activePractice?.session || today?.active_session || null;
   const currentSessionId = currentSession?.id ?? null;
@@ -221,8 +264,15 @@ export default function PracticeView() {
         if (!cancelled) setContextData(data);
       })
       .catch((err) => {
-        console.error("Failed to load practice context", err);
-        if (!cancelled) setContextError("Could not load context yet.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Context unavailable",
+            message: "We couldn't load this practice context. Try again.",
+          },
+          { operation: "practice.context.load" },
+        );
+        if (!cancelled) setContextError(feedback.message);
       })
       .finally(() => {
         if (!cancelled) setContextLoading(false);
@@ -230,7 +280,7 @@ export default function PracticeView() {
     return () => {
       cancelled = true;
     };
-  }, [contextOpen, currentSessionId, currentSessionStepCount]);
+  }, [contextOpen, contextRetryKey, currentSessionId, currentSessionStepCount]);
 
   return (
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary">
@@ -300,15 +350,26 @@ export default function PracticeView() {
                   </h2>
                 </div>
                 <p className="max-w-md text-sm leading-6 text-text-secondary">
-                  This is a readable summary of the injected context, not the raw
-                  hidden prompt.
+                  This is a readable summary of the injected context, not the
+                  raw hidden prompt.
                 </p>
               </div>
               {contextLoading ? (
-                <p className="mt-4 text-sm text-text-secondary">Loading context...</p>
+                <p className="mt-4 text-sm text-text-secondary">
+                  Loading context...
+                </p>
               ) : null}
               {contextError ? (
-                <p className="mt-4 text-sm text-status-error-fg">{contextError}</p>
+                <div role="alert" className="mt-4 text-sm text-status-error-fg">
+                  <p>{contextError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setContextRetryKey((value) => value + 1)}
+                    className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
+                  >
+                    Try again
+                  </button>
+                </div>
               ) : null}
               {contextData && !contextLoading ? (
                 <div className="mt-5 grid gap-3 md:grid-cols-2">
@@ -341,16 +402,35 @@ export default function PracticeView() {
           ) : null}
 
           {loading ? (
-            <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
+            <div
+              role="status"
+              className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
+            >
               Loading practice...
             </div>
           ) : null}
           {error ? (
-            <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-              {error}
+            <div
+              role="alert"
+              className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
+            >
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (today) {
+                    setError(null);
+                    return;
+                  }
+                  setLoadRetryKey((value) => value + 1);
+                }}
+                className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
+              >
+                {today ? "Dismiss" : "Try again"}
+              </button>
             </div>
           ) : null}
-          {!loading && !error && activeTab === "today" ? (
+          {!loading && (!error || today) && activeTab === "today" ? (
             <>
               {restoreLoading ? (
                 <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
@@ -361,7 +441,9 @@ export default function PracticeView() {
                 <PracticeToday
                   today={todayForPractice}
                   activePractice={restoredSession ? null : activePractice}
-                  initialQuickAction={sessionIdParam ? null : initialQuickAction}
+                  initialQuickAction={
+                    sessionIdParam ? null : initialQuickAction
+                  }
                   restoredSessionId={restoredSession?.id ?? null}
                   onSessionStarted={handleSessionStarted}
                   onSessionUpdated={handleSessionUpdated}
@@ -369,13 +451,15 @@ export default function PracticeView() {
               ) : null}
             </>
           ) : null}
-          {!loading && !error && activeTab === "history" ? (
+          {!loading && (!error || today) && activeTab === "history" ? (
             <PracticeHistoryTimeline
               onRestoreSession={restoreSession}
-              onContinueSession={(sessionId) => void continueVariation(sessionId)}
+              onContinueSession={(sessionId) =>
+                void continueVariation(sessionId)
+              }
             />
           ) : null}
-          {!loading && !error && activeTab === "settings" ? (
+          {!loading && (!error || today) && activeTab === "settings" ? (
             today?.settings ? (
               <PracticeSettingsPanel
                 settings={today.settings}

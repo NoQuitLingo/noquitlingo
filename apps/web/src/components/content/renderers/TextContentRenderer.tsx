@@ -401,7 +401,20 @@ function TextContentRendererComponent({
       );
     }
 
-    return null;
+    return (
+      <section
+        role="status"
+        className="rounded-xl border border-border bg-surface-card px-5 py-6 text-center not-prose"
+      >
+        <h2 className="text-base font-semibold text-text-primary">
+          No readable text found
+        </h2>
+        <p className="mt-2 text-sm text-text-secondary">
+          This chapter doesn't contain readable text. Choose another chapter to
+          continue.
+        </p>
+      </section>
+    );
   };
 
   return (

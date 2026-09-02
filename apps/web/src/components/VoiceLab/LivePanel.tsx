@@ -2,6 +2,10 @@ import { useState, useRef, useEffect } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Radio, Activity, XCircle, Terminal } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 interface LiveProviderConfig {
   [key: string]: unknown;
@@ -74,7 +78,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
     } else {
       // Connect
       setIsConnected(true);
-      setStatus("Initializing...");
+      setStatus("Connecting…");
       setTranscript([]); // Clear previous transcript
 
       if (provider === "google") {
@@ -87,7 +91,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
           client.onDisconnect = () => {
             setIsConnected(false);
             setStatus("");
-            appendLog("Gemini Client Disconnected.");
+            appendLog("Connection closed.");
             voiceClientRef.current = null;
           };
 
@@ -109,13 +113,17 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
               }
               return [...prev, { isUser, text }];
             });
-            appendLog(
-              `TRX (${isUser ? "User" : "AI"}): ${text.substring(0, 20)}...`,
-            );
           };
 
-          client.onError = (err) => {
-            appendLog(`Error: ${err}`);
+          client.onError = (errorMessage) => {
+            appendLog(
+              getVoiceLabFailureMessage(
+                { message: errorMessage },
+                "voice_lab.live_conversation.stream",
+                "The live conversation was interrupted. Disconnect and try again.",
+              ),
+            );
+            setStatus("Connection interrupted");
           };
 
           await client.connect({
@@ -123,15 +131,18 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
           });
 
           voiceClientRef.current = client;
-          setStatus("Listening...");
-          appendLog("Connected to Gemini Live (Real)");
-        } catch (e) {
-          console.error(e);
+          setStatus("Listening…");
+          appendLog("Live conversation connected.");
+        } catch (error) {
           appendLog(
-            `Failed to connect: ${e instanceof Error ? e.message : "Unknown error"}`,
+            getVoiceLabFailureMessage(
+              error,
+              "voice_lab.live_conversation.connect",
+              "The live conversation couldn't connect. Check microphone permissions and try again.",
+            ),
           );
           setIsConnected(false);
-          setStatus("Error");
+          setStatus("Connection unavailable");
         }
       } else {
         // Fallback Echo / Other Providers
@@ -140,27 +151,38 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
         const ws = new WebSocket(url);
 
         ws.onopen = () => {
-          appendLog(`Connected to ${url} (Echo)`);
+          appendLog("Connected.");
           ws.send("Hello from Frontend!");
-          setStatus("Connected (Echo)");
+          setStatus("Connected");
         };
 
         ws.onmessage = (event) => {
-          const data = JSON.parse(event.data);
-          appendLog(`RX: ${data.content}`);
-        };
-
-        ws.onclose = () => {
-          if (isConnected) {
-            setIsConnected(false);
-            setStatus("");
-            appendLog("Connection closed.");
+          try {
+            JSON.parse(event.data);
+            appendLog("Message received.");
+          } catch (error) {
+            reportVoiceLabFailure(
+              error,
+              "voice_lab.live_conversation.message_parse",
+            );
           }
         };
 
-        ws.onerror = (err) => {
-          console.error(err);
-          appendLog("Socket Error!");
+        ws.onclose = () => {
+          setIsConnected(false);
+          setStatus("");
+          appendLog("Connection closed.");
+        };
+
+        ws.onerror = (errorEvent) => {
+          appendLog(
+            getVoiceLabFailureMessage(
+              errorEvent,
+              "voice_lab.live_conversation.socket",
+              "The connection was interrupted. Disconnect and try again.",
+            ),
+          );
+          setStatus("Connection interrupted");
         };
 
         wsRef.current = ws;
@@ -179,20 +201,21 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
   const sendTestMessage = () => {
     if (wsRef.current && isConnected) {
       wsRef.current.send("Ping " + Date.now());
-      appendLog("TX: Ping");
+      appendLog("Connection test sent.");
     }
   };
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <Card title="Socket Control">
+      <Card title="Live Connection">
         <div className="space-y-6">
           {!fixedProvider && (
             <div className="space-y-1">
               <label className="text-xs font-mono font-bold text-text-muted uppercase">
-                Provider Target
+                Voice service
               </label>
               <select
+                aria-label="Voice service"
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
                 disabled={isConnected}
@@ -214,7 +237,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
                 Status
               </span>
               <Tag color={isConnected ? "green" : "gray"}>
-                {isConnected ? "LIVE" : "OFFLINE"}
+                {isConnected ? "CONNECTED" : "NOT CONNECTED"}
               </Tag>
             </div>
 
@@ -231,7 +254,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
               ) : (
                 <>
                   {" "}
-                  <Radio size={16} className="mr-2" /> Connect Websocket{" "}
+                  <Radio size={16} className="mr-2" /> Connect live voice{" "}
                 </>
               )}
             </Button>
@@ -243,7 +266,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
             disabled={!isConnected}
             onClick={sendTestMessage}
           >
-            <Activity size={16} className="mr-2" /> Send Ping
+            <Activity size={16} className="mr-2" /> Test connection
           </Button>
         </div>
       </Card>
@@ -252,9 +275,12 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
         <div className="bg-surface-raised px-4 py-2 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Terminal size={12} className="text-status-info-fg" />
-            <span className="font-bold text-text-muted">LIVE LOGS</span>
+            <span className="font-bold text-text-muted">CONNECTION EVENTS</span>
           </div>
-          <span className="text-xs font-mono text-status-error-fg animate-pulse">
+          <span
+            aria-live="polite"
+            className="text-xs font-mono text-status-error-fg animate-pulse"
+          >
             {status}
           </span>
         </div>
@@ -274,12 +300,12 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
         <div className="flex-1 flex flex-col min-h-0 bg-surface-card">
           <div className="bg-surface-raised px-4 py-2 border-b border-border flex items-center gap-2">
             <Radio size={12} className="text-status-error-fg" />
-            <span className="font-bold text-text-muted">TRANSCRIPT STREAM</span>
+            <span className="font-bold text-text-muted">LIVE TRANSCRIPT</span>
           </div>
           <div className="p-4 overflow-y-auto space-y-4 flex-1">
             {transcript.length === 0 && (
               <div className="text-text-muted/30 italic text-center mt-10">
-                Waiting for speech...
+                Waiting for speech…
               </div>
             )}
             {transcript.map((msg, i) => (

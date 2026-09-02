@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   postPracticeTurn: vi.fn(),
@@ -11,7 +11,9 @@ vi.mock("../../api/practice", () => api);
 import PracticeStepper from "./PracticeStepper";
 import type { PracticeSession } from "./types";
 
-const session = (overrides: Partial<PracticeSession> = {}): PracticeSession => ({
+const session = (
+  overrides: Partial<PracticeSession> = {},
+): PracticeSession => ({
   id: 2,
   day_id: 1,
   origin: "practice_page",
@@ -45,6 +47,29 @@ const session = (overrides: Partial<PracticeSession> = {}): PracticeSession => (
 describe("PracticeStepper", () => {
   beforeEach(() => {
     api.postPracticeTurn.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("restores the draft and hides transport details when sending fails", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    api.postPracticeTurn.mockRejectedValueOnce(
+      new Error("POST /practice?token=secret failed"),
+    );
+    render(<PracticeStepper session={session()} />);
+
+    const textbox = screen.getByRole("textbox", { name: /message/i });
+    await user.type(textbox, "Please keep this draft.");
+    await user.click(screen.getByRole("button", { name: /^send$/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't send that message. Your draft was restored; try again.",
+    );
+    expect(textbox).toHaveValue("Please keep this draft.");
+    expect(screen.queryByText(/token=secret/i)).toBeNull();
   });
 
   it("sends natural language as a conversation turn", async () => {
@@ -97,9 +122,7 @@ describe("PracticeStepper", () => {
       screen.getByRole("log", { name: /practice conversation/i }),
     ).toBeVisible();
     expect(screen.getByRole("textbox", { name: /message/i })).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: /^send$/i }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^send$/i })).toBeDisabled();
 
     await user.type(
       screen.getByRole("textbox", { name: /message/i }),

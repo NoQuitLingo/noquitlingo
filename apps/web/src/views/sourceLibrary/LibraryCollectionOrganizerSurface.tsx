@@ -353,7 +353,7 @@ function ErrorMessage({
   return (
     <div className="mb-5 border-y border-border-default py-3" role="alert">
       <p className="text-sm font-semibold text-text-primary">
-        AI organization was not completed
+        Shelf not organized
       </p>
       <p className="mt-1 text-sm text-text-muted">{error.message}</p>
       {error.openSettings ? (

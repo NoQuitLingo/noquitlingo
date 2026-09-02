@@ -4,6 +4,7 @@
  */
 
 import * as podcastApi from "../api/podcast";
+import { reportWebActionFailure } from "./actionFailureReporting";
 
 const DB_NAME = "podcast_progress_db";
 const DB_VERSION = 1;
@@ -88,7 +89,6 @@ function openDB() {
     };
 
     request.onerror = () => {
-      console.error("IndexedDB error:", request.error);
       reject(request.error);
     };
   });
@@ -140,8 +140,7 @@ export async function savePositionLocal(
 
         existingRequest.onsuccess = () => {
           const existing = existingRequest.result as
-            | LocalPositionRecord
-            | undefined;
+            LocalPositionRecord | undefined;
           const data: LocalPositionRecord = {
             episodeId,
             position,
@@ -160,7 +159,10 @@ export async function savePositionLocal(
       });
     }
   } catch (error) {
-    console.error("Failed to save IndexedDB position:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.progress.indexed_db_save",
+      severity: "warning",
+    });
   }
 
   const progressRecord =
@@ -189,7 +191,10 @@ export async function savePositionLocal(
       });
       desktopSaved = true;
     } catch (error) {
-      console.error("Failed to save Local-Only sidecar position:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.progress.desktop_local_save",
+        severity: "warning",
+      });
     }
   }
 
@@ -219,7 +224,10 @@ export async function getLocalPosition(
       request.onerror = () => reject(request.error);
     });
   } catch (error) {
-    console.error("Failed to get local position:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.progress.local_read",
+      severity: "warning",
+    });
     return null;
   }
 }
@@ -237,12 +245,18 @@ export async function getLatestPosition(
         episodeId,
       )) as ServerPosition;
     } catch (error) {
-      console.warn("Failed to fetch server position:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.progress.server_read",
+        severity: "warning",
+      });
     }
 
     return resolveLatestPositionFromSources({ local, server });
   } catch (error) {
-    console.error("getLatestPosition error:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.progress.latest_resolve",
+      severity: "warning",
+    });
     return { position: 0, isFinished: false };
   }
 }

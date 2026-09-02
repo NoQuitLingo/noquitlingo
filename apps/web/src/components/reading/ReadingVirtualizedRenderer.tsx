@@ -20,6 +20,7 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
+import { getReaderSourceLabel } from "./readerSourceLabel";
 import {
   getNodeIndexForFragment,
   getSentenceRangeForNodes,
@@ -169,28 +170,32 @@ const ArticleHeader = ({
   title: string;
   sentenceCount?: number;
   filename?: string;
-}) => (
-  <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
-    <div className="flex items-center gap-3 mb-6">
-      <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
-        Reading Mode
-      </span>
-      <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1" />
-    </div>
-    <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
-      {title}
-    </h1>
-    <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
-      <span>{sentenceCount || 0} SENTENCES</span>
-      {filename && (
-        <>
-          <span className="text-text-muted/40">/</span>
-          <span>{filename.split(".").slice(0, 2).join(" ")}</span>
-        </>
-      )}
-    </div>
-  </header>
-);
+}) => {
+  const sourceLabel = getReaderSourceLabel(filename);
+
+  return (
+    <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
+      <div className="flex items-center gap-3 mb-6">
+        <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
+          Reading Mode
+        </span>
+        <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1" />
+      </div>
+      <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
+        {title}
+      </h1>
+      <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
+        <span>{sentenceCount || 0} SENTENCES</span>
+        {sourceLabel && (
+          <>
+            <span className="text-text-muted/40">/</span>
+            <span>{sourceLabel}</span>
+          </>
+        )}
+      </div>
+    </header>
+  );
+};
 
 const Footer = () => <div className="h-32" />;
 

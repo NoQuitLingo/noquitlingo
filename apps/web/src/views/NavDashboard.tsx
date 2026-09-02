@@ -55,6 +55,10 @@ import { groupContinueItems } from "./navDashboard/continueItems";
 import { buildSourceSummaryPreviewSources } from "./navDashboard/sourceCards";
 import { buildNavActivityContribution } from "../currentActivity/buildNavActivityContribution";
 import { useActivitySource } from "../utils/currentActivity";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
 import type {
   CollectionId,
   ContinueApiItem,
@@ -303,9 +307,15 @@ export default function NavDashboard() {
             return;
           }
 
-          setSourcesError(
-            e instanceof Error ? e.message : "Failed to load source summary",
+          const feedback = resolveWebActionFailure(
+            e,
+            {
+              title: "Sources unavailable",
+              message: "We couldn't load your sources. Try again.",
+            },
+            { operation: "home.sources.load" },
           );
+          setSourcesError(feedback.message);
         })
         .finally(() => {
           if (
@@ -331,6 +341,7 @@ export default function NavDashboard() {
 
       setContinueRecords(continueItems);
     } catch (e: unknown) {
+      reportWebActionFailure(e, { operation: "home.continue.load" });
       applyDashboardRequestError({
         requestVersion,
         currentVersion: dashboardRequestVersionRef.current,
@@ -909,16 +920,16 @@ export default function NavDashboard() {
             <div
               className={`${elevatedCardClass} rounded-[2rem] p-6 text-center`}
             >
-              <p className="text-lg font-semibold text-text-primary">
-                Dashboard load failed
-              </p>
+              <h1 className="text-lg font-semibold text-text-primary">
+                Home unavailable
+              </h1>
               <p className="mt-2 text-sm text-text-muted">{error}</p>
               <button
                 type="button"
                 onClick={() => void loadDashboard()}
                 className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
-                Retry
+                Try again
               </button>
             </div>
           </main>
@@ -1016,7 +1027,7 @@ export default function NavDashboard() {
                       onClick={() => void loadDashboard({ silent: true })}
                       className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
                     >
-                      Retry Sources
+                      Try again
                     </button>
                   </div>
                 ) : (

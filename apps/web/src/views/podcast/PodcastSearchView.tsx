@@ -23,7 +23,7 @@ export default function PodcastSearchView() {
 
   async function handlePreview(podcast: PodcastDiscoveryEntry) {
     if (!podcast.rss_url) {
-      throw new Error("Cannot preview this podcast (missing RSS)");
+      throw new Error("This podcast doesn't provide a feed link.");
     }
     await openFeedFromRss(podcast.rss_url, podcast.title);
   }

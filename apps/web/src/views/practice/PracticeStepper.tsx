@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { postPracticeTurn } from "../../api/practice";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import type {
   PracticeRecommendation,
   PracticeSession,
@@ -29,7 +30,10 @@ const asString = (value: unknown, fallback = "") =>
   typeof value === "string" ? value.trim() : fallback;
 
 const joinParts = (parts: Array<string | null | undefined>) =>
-  parts.map((part) => part?.trim()).filter(Boolean).join("\n\n");
+  parts
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join("\n\n");
 
 const feedbackMessage = (step: PracticeStep) => {
   const response = step.ai_response || {};
@@ -60,7 +64,9 @@ const taskMessage = (
   const response = step?.ai_response || {};
   return joinParts([
     recommendation?.why_this_task || asString(response.why_this_task),
-    recommendation?.starter_prompt || asString(response.starter_prompt) || step?.prompt,
+    recommendation?.starter_prompt ||
+      asString(response.starter_prompt) ||
+      step?.prompt,
   ]);
 };
 
@@ -94,7 +100,9 @@ const buildMessages = (
       }
       continue;
     }
-    if (["assistant_message", "ai_feedback", "summary"].includes(step.step_type)) {
+    if (
+      ["assistant_message", "ai_feedback", "summary"].includes(step.step_type)
+    ) {
       const content = assistantMessage(step);
       if (content) {
         messages.push({
@@ -166,9 +174,17 @@ export default function PracticeStepper({
       setCurrentSession(response.session);
       onSessionUpdated?.(response.session);
     } catch (err) {
-      console.error("Failed to send practice turn", err);
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Message not sent",
+          message:
+            "We couldn't send that message. Your draft was restored; try again.",
+        },
+        { operation: "practice.turn.send" },
+      );
       setMessage(trimmed);
-      setError("Could not send that message yet. Try again in a moment.");
+      setError(feedback.message);
     } finally {
       setBusy(false);
     }
@@ -204,7 +220,9 @@ export default function PracticeStepper({
               >
                 <p
                   className={`mb-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${
-                    item.role === "user" ? "text-text-inverse/75" : "text-text-muted"
+                    item.role === "user"
+                      ? "text-text-inverse/75"
+                      : "text-text-muted"
                   }`}
                 >
                   {item.label}
@@ -223,7 +241,11 @@ export default function PracticeStepper({
               </div>
             </div>
           ) : null}
-          {error ? <p className="text-sm text-status-error-fg">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-status-error-fg">
+              {error}
+            </p>
+          ) : null}
           <div ref={endRef} />
         </div>
 
@@ -232,7 +254,10 @@ export default function PracticeStepper({
           onSubmit={handleSubmit}
           className="border-t border-border bg-surface-card/95 p-4 md:p-5"
         >
-          <label className="sr-only" htmlFor={`practice-message-${currentSession.id}`}>
+          <label
+            className="sr-only"
+            htmlFor={`practice-message-${currentSession.id}`}
+          >
             Message
           </label>
           <div className="flex flex-col gap-3 rounded-[1.5rem] border border-border bg-surface-raised p-3 shadow-sm md:flex-row md:items-end">

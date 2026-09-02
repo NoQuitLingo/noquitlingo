@@ -704,7 +704,7 @@ test("podcast search subscribes and previews a discovered feed", async ({
   await page.goto("/podcast/search");
 
   const searchInput = page.getByPlaceholder(
-    "Search podcasts or paste an RSS URL...",
+    "Search podcasts or paste a feed link…",
   );
   await expect(searchInput).toBeVisible();
   await searchInput.fill("context");

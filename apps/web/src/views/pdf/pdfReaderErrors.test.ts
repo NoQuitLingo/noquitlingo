@@ -53,7 +53,7 @@ describe("classifyPdfReaderError", () => {
     ).toEqual({
       code: "ocr_unavailable",
       operation: "ocr_scan",
-      message: "OCR provider is disabled",
+      message: "OCR is unavailable on this server.",
       status: 503,
       retryable: false,
       fatal: false,

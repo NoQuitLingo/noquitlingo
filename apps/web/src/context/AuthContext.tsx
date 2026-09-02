@@ -18,6 +18,10 @@ import {
 } from "../api/auth";
 import { readAccountRegistry } from "../auth/accountProfiles";
 import { useDesktopRuntime } from "./DesktopRuntimeContext";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
 
 interface AuthUser {
   id?: number | string;
@@ -40,11 +44,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Authentication failed";
-};
 
 const getActiveAuthScope = () => ({
   accountId: readAccountRegistry().activeAccountId,
@@ -109,8 +108,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) {
           return;
         }
-        console.error("Auth check failed:", err);
-        setError(getErrorMessage(err));
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            title: "Session check unavailable",
+            message: "We couldn't verify your session. Try signing in again.",
+          },
+          { operation: "auth.session.check" },
+        );
+        setError(feedback.message);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -162,7 +168,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUserState(nextUser);
       setError(null);
     } catch (err: unknown) {
-      console.warn("User profile revalidation failed:", err);
+      reportWebActionFailure(err, {
+        operation: "auth.profile.revalidate",
+        severity: "warning",
+      });
     }
   }, [
     desktopRuntime.desktopRuntimeMode,
@@ -173,7 +182,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Listen for session expiration events from axios client
   useEffect(() => {
     const handleSessionExpired = () => {
-      console.warn("Session expired, logging out...");
       setUser(null);
       setError("Your session has expired. Please log in again.");
     };
@@ -192,7 +200,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userData = await getCurrentUser();
         setUser(userData as AuthUser | null);
       } catch (err: unknown) {
-        setError(getErrorMessage(err));
+        reportWebActionFailure(err, { operation: "auth.login" });
+        setError(
+          "Sign-in couldn't be completed. Check your details and try again.",
+        );
         throw err;
       }
     },
@@ -210,6 +221,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       await apiLogout();
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "auth.logout.remote",
+        severity: "warning",
+      });
     } finally {
       setUser(null);
     }

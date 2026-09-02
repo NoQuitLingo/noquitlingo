@@ -27,7 +27,7 @@ type SaveFileRequest = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed";
+  errorCode?: "invalid_request" | "write_failed" | "cancelled";
   errorMessage?: string;
 };
 
@@ -75,11 +75,7 @@ export type DesktopSettingsSnapshot = Record<string, unknown> & {
 };
 
 export type DesktopProviderDomain =
-  | "ai"
-  | "voice"
-  | "ocr"
-  | "transcription"
-  | "realtime_caption";
+  "ai" | "voice" | "ocr" | "transcription" | "realtime_caption";
 
 export type DesktopProviderMode = "disabled" | "local" | "remote";
 
@@ -111,10 +107,7 @@ export type DesktopLocalProfile = {
   displayName: string;
   cloudAccountId: string | null;
   bindingState:
-    | "local_only"
-    | "cloud_login_no_merge"
-    | "merge_pending"
-    | "merged";
+    "local_only" | "cloud_login_no_merge" | "merge_pending" | "merged";
   createdAt: string;
   updatedAt: string;
 };
@@ -158,12 +151,7 @@ export type DesktopProfileStoreStatus = {
 };
 
 type NativePathName =
-  | "home"
-  | "downloads"
-  | "documents"
-  | "desktop"
-  | "temp"
-  | "appData";
+  "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
   platform?: string;
@@ -407,8 +395,8 @@ export async function openDesktopLogDirectory(): Promise<boolean> {
   if (!desktopApi?.openLogDir) {
     return false;
   }
-  await desktopApi.openLogDir();
-  return true;
+  const result = await desktopApi.openLogDir();
+  return result === "";
 }
 
 export async function writeDesktopClipboardText(
@@ -528,7 +516,7 @@ export async function saveBlobToDesktopPath(
     return {
       ok: false,
       errorCode: "write_failed",
-      errorMessage: "Desktop runtime unavailable.",
+      errorMessage: "Desktop services are unavailable.",
     };
   }
 
@@ -553,7 +541,7 @@ export async function downloadPodcastEpisodeToDesktopPath(
     return {
       ok: false,
       errorCode: "write_failed",
-      errorMessage: "Desktop runtime unavailable.",
+      errorMessage: "Desktop services are unavailable.",
     };
   }
 
@@ -567,8 +555,8 @@ export async function downloadPodcastEpisodeToDesktopPath(
     abortDownload();
     return {
       ok: false,
-      errorCode: "write_failed",
-      errorMessage: "Download aborted.",
+      errorCode: "cancelled",
+      errorMessage: "Download cancelled.",
     };
   }
 

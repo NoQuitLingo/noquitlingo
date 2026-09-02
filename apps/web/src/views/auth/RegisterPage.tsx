@@ -6,6 +6,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { register, checkRegistrationStatus } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -32,13 +33,41 @@ export default function RegisterPage() {
   const [passwordStrength, setPasswordStrength] = useState(0);
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
+  const [statusError, setStatusError] = useState("");
+  const [statusReloadVersion, setStatusReloadVersion] = useState(0);
 
   useEffect(() => {
-    checkRegistrationStatus().then((status) => {
-      setRegistrationClosed(!status.registration_allowed);
-      setCheckingStatus(false);
-    });
-  }, []);
+    let cancelled = false;
+    setCheckingStatus(true);
+    setStatusError("");
+
+    void checkRegistrationStatus()
+      .then((status) => {
+        if (!cancelled) {
+          setRegistrationClosed(!status.registration_allowed);
+        }
+      })
+      .catch((caughtError) => {
+        if (cancelled) return;
+        const feedback = resolveWebActionFailure(
+          caughtError,
+          {
+            title: "Registration unavailable",
+            message:
+              "We couldn't check whether registration is open. Try again.",
+          },
+          { operation: "auth.registration_status.load" },
+        );
+        setStatusError(feedback.message);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingStatus(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [statusReloadVersion]);
 
   const checkPasswordStrength = (password: string) => {
     let strength = 0;
@@ -93,11 +122,16 @@ export default function RegisterPage() {
       await login(formData.email, formData.password);
       navigate("/nav");
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message || "Registration failed");
-      } else {
-        setError("Registration failed");
-      }
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: "Account not created",
+          message:
+            "We couldn't create your account. Check your details and try again.",
+        },
+        { operation: "auth.register" },
+      );
+      setError(feedback.message);
     } finally {
       setLoading(false);
     }
@@ -117,6 +151,35 @@ export default function RegisterPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
         <div className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (statusError) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center bg-surface-canvas p-4">
+        <div role="alert" className="w-full max-w-md space-y-4 text-center">
+          <h1 className="text-xl font-semibold text-text-primary">
+            Registration unavailable
+          </h1>
+          <p className="text-sm text-text-secondary">{statusError}</p>
+          <div className="flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setStatusReloadVersion((version) => version + 1)}
+              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/login")}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            >
+              Back to sign in
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

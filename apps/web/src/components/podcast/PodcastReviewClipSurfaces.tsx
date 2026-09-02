@@ -1,6 +1,7 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { PodcastClipPlanResponse } from "@lumoralingo/api";
 import {
+  getActionFailureFeedback,
   usePodcastClipPlan,
   type UsePodcastClipPlanResult,
 } from "@lumoralingo/shared";
@@ -23,6 +24,7 @@ import {
 
 import { Button } from "../ui";
 import type { PodcastClipUploadProgress } from "../../utils/podcastClipUploadQueue";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   PODCAST_CLIP_COVERAGE_STEPS,
   getPodcastClipPlanSnapshot,
@@ -134,7 +136,7 @@ function materializationStatusText(
               progress.pauseReason === "server"
             ? "The server is temporarily unavailable. Retry later."
             : progress.pauseReason === "scope_changed"
-              ? "Return to the original account and backend to continue."
+              ? "Return to the original account and server to continue."
               : progress.pauseReason === "encoder_init_failed"
                 ? "The built-in audio processor could not start. Retry or restart the app."
                 : progress.pauseReason === "source_unreadable"
@@ -381,16 +383,34 @@ export function PodcastClipPlanControllerView({
 }) {
   const { data, actions } = controller;
   const errorMessage = data.error
-    ? data.error instanceof Error
-      ? data.error.message
-      : "Could not build Clip Plan"
+    ? getActionFailureFeedback(data.error, {
+        title: "Clip plan unavailable",
+        message: "We couldn't prepare these review clips. Try again.",
+      }).message
     : null;
+
+  useEffect(() => {
+    if (!data.error) return;
+    reportWebActionFailure(data.error, {
+      operation: "podcast.clip_plan.prepare",
+    });
+  }, [data.error]);
 
   if (errorMessage && !data.plan) {
     return (
       <>
-        <div className="rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-3 py-2 text-[11px] leading-5 text-status-error-fg">
-          {errorMessage}
+        <div
+          role="alert"
+          className="rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-3 py-2 text-[11px] leading-5 text-status-error-fg"
+        >
+          <p>{errorMessage}</p>
+          <button
+            type="button"
+            onClick={() => void actions.load()}
+            className="mt-2 font-semibold underline underline-offset-2"
+          >
+            Try again
+          </button>
         </div>
         <PodcastClipMaterializationStatus progress={materializationProgress} />
       </>

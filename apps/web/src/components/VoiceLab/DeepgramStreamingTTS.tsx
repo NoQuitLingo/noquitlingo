@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag, Select } from "../ui";
 import { Play } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureMessage,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -12,7 +16,7 @@ interface ServerMessage {
 
 const DeepgramStreamingTTS = () => {
   const [textInput, setTextInput] = useState(
-    "Hello! This is a streaming Text to Speech test.",
+    "Hello! This is a streaming speech test.",
   );
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("disconnected");
@@ -34,7 +38,9 @@ const DeepgramStreamingTTS = () => {
           .webkitAudioContext as typeof AudioContext);
       audioContextRef.current = new AudioContextCtor({ sampleRate: 24000 });
     } else if (audioContextRef.current.state === "suspended") {
-      void audioContextRef.current.resume();
+      void audioContextRef.current.resume().catch((error) => {
+        reportVoiceLabFailure(error, "voice_lab.streaming_tts.audio_resume");
+      });
     }
     return audioContextRef.current;
   };
@@ -97,14 +103,20 @@ const DeepgramStreamingTTS = () => {
         source.start(startTime);
         nextStartTimeRef.current = startTime + buffer.duration;
       }
-    } catch (err) {
-      console.error("Audio processing error:", err);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.streaming_tts.audio_process",
+          "The generated audio couldn't play. Try speaking the text again.",
+        ),
+      );
     }
 
     isProcessingRef.current = false;
 
     // Check if more arrived
-    if (audioQueueRef.current.length > 0) processAudioQueue();
+    if (audioQueueRef.current.length > 0) void processAudioQueue();
   };
 
   const connectWebSocket = () => {
@@ -123,43 +135,68 @@ const DeepgramStreamingTTS = () => {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("TTS WebSocket Connected");
         setConnectionState("connected");
-        // Allow user to click "Speak" now
       };
 
-      ws.onmessage = async (event) => {
-        if (typeof event.data === "string") {
-          const msg = JSON.parse(event.data) as ServerMessage;
-          if (msg.type === "error")
-            setError(msg.message || "Unknown server error");
-          if (msg.type === "flushed") console.log("Flushed");
-        } else if (event.data instanceof ArrayBuffer) {
-          // Audio Data received
-          // Skip WAV header if present (first 44 bytes usually)
-          // Simple check: RIFF header
-          let data = event.data;
-          const view = new DataView(data);
+      ws.onmessage = (event) => {
+        try {
+          if (typeof event.data === "string") {
+            const msg = JSON.parse(event.data) as ServerMessage;
+            if (msg.type === "error") {
+              setError(
+                getVoiceLabFailureMessage(
+                  msg,
+                  "voice_lab.streaming_tts.stream",
+                  "Audio generation was interrupted. Try speaking the text again.",
+                ),
+              );
+            }
+          } else if (event.data instanceof ArrayBuffer) {
+            let data = event.data;
+            const view = new DataView(data);
 
-          // Rudimentary header skip if RIFF present
-          if (data.byteLength > 44 && view.getUint32(0) === 0x52494646) {
-            // RIFF
-            data = data.slice(44);
+            if (data.byteLength > 44 && view.getUint32(0) === 0x52494646) {
+              data = data.slice(44);
+            }
+
+            audioQueueRef.current.push(new Int16Array(data));
+            setBufferStatus((prev) => prev + 1);
+            void processAudioQueue();
           }
-
-          audioQueueRef.current.push(new Int16Array(data));
-          setBufferStatus((prev) => prev + 1);
-          processAudioQueue();
+        } catch (error) {
+          reportVoiceLabFailure(
+            error,
+            "voice_lab.streaming_tts.message_process",
+          );
+          setError(
+            "Audio generation was interrupted. Disconnect and try again.",
+          );
         }
+      };
+
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureMessage(
+            errorEvent,
+            "voice_lab.streaming_tts.connection",
+            "Audio generation couldn't connect. Check your connection and try again.",
+          ),
+        );
+        setConnectionState("error");
       };
 
       ws.onclose = () => {
         setConnectionState("disconnected");
         wsRef.current = null;
       };
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(message);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureMessage(
+          error,
+          "voice_lab.streaming_tts.connect",
+          "Audio generation couldn't connect. Check your connection and try again.",
+        ),
+      );
       setConnectionState("error");
     }
   };
@@ -203,7 +240,7 @@ const DeepgramStreamingTTS = () => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <Card title="Streaming TTS Config">
+      <Card title="Streaming Speech">
         <div className="space-y-6">
           <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
@@ -211,6 +248,7 @@ const DeepgramStreamingTTS = () => {
                 Status
               </span>
               <Tag
+                aria-live="polite"
                 color={
                   connectionState === "connected"
                     ? "green"
@@ -226,10 +264,9 @@ const DeepgramStreamingTTS = () => {
             </div>
 
             <div className="mb-4">
-              <label className="block text-xs font-mono text-text-muted mb-2">
-                Voice
-              </label>
               <Select
+                label="Voice"
+                aria-label="Voice"
                 value={voice}
                 onChange={(e) => setVoice(e.target.value)}
                 disabled={connectionState === "connected"}
@@ -248,7 +285,7 @@ const DeepgramStreamingTTS = () => {
                 onClick={connectWebSocket}
                 isLoading={connectionState === "connecting"}
               >
-                Connect Server
+                Connect voice service
               </Button>
             ) : (
               <Button fullWidth variant="danger" onClick={disconnect}>
@@ -257,19 +294,20 @@ const DeepgramStreamingTTS = () => {
             )}
 
             <div className="mt-4 text-xs font-mono text-text-muted">
-              Buffer Chunks: {bufferStatus}
+              Audio queued: {bufferStatus > 0 ? `${bufferStatus} parts` : "No"}
             </div>
           </div>
         </div>
       </Card>
 
-      <Card title="Streaming Input">
+      <Card title="Text to Speak">
         <div className="flex flex-col h-full space-y-4">
           <textarea
+            aria-label="Text to speak"
             className="w-full flex-grow p-3 bg-surface-canvas border border-border rounded font-serif text-lg focus:border-status-info-fg outline-none resize-none min-h-[150px]"
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
-            placeholder="Type text to stream..."
+            placeholder="Type what you want to hear…"
           />
 
           <div className="flex gap-2">
@@ -279,7 +317,7 @@ const DeepgramStreamingTTS = () => {
               onClick={speakText}
               disabled={connectionState !== "connected" || !textInput}
             >
-              <Play size={16} className="mr-2" /> Speak Stream
+              <Play size={16} className="mr-2" /> Speak text
             </Button>
             <Button variant="ghost" onClick={() => setTextInput("")}>
               Clear
@@ -287,7 +325,10 @@ const DeepgramStreamingTTS = () => {
           </div>
 
           {error && (
-            <div className="p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded">
+            <div
+              role="alert"
+              className="p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded"
+            >
               {error}
             </div>
           )}

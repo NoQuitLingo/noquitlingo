@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   getAudiobookProgress,
@@ -8,6 +8,10 @@ import { getContentPlayerBundle } from "../../api/contentPlayer";
 import type { ContentBundle } from "../../components/content/types";
 import { getLatestPosition } from "../../utils/localProgress";
 import { mergePodcastResumePosition } from "./podcastResumePosition";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import {
   resolvePodcastAudioSource,
   type PodcastAudioUrlSource,
@@ -37,7 +41,12 @@ export function useUnifiedPlayerBundle({
   const [podcastAudioSource, setPodcastAudioSource] =
     useState<PodcastAudioUrlSource | null>(null);
   const [audioSourcePending, setAudioSourcePending] = useState(false);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const ownedObjectUrlRef = useRef<string | null>(null);
+
+  const retry = useCallback(() => {
+    setReloadVersion((version) => version + 1);
+  }, []);
 
   const replaceOwnedObjectUrl = (nextUrl: string | null) => {
     const previousUrl = ownedObjectUrlRef.current;
@@ -53,7 +62,9 @@ export function useUnifiedPlayerBundle({
 
     async function loadContent() {
       if (!sourceType || !contentId) {
-        setError("Invalid player route parameters");
+        setError(
+          "This content link is incomplete. Go back and choose the item again.",
+        );
         setLoading(false);
         setAudioUrl("");
         setPodcastAudioSource(null);
@@ -156,10 +167,10 @@ export function useUnifiedPlayerBundle({
             })
             .catch((progressError) => {
               if (!cancelled) {
-                console.warn(
-                  "[UnifiedPlayer] Failed to load audiobook progress:",
-                  progressError,
-                );
+                reportWebActionFailure(progressError, {
+                  operation: "unified_player.audiobook_progress.load",
+                  severity: "warning",
+                });
               }
             });
         }
@@ -189,10 +200,10 @@ export function useUnifiedPlayerBundle({
               })
               .catch((progressError) => {
                 if (!cancelled) {
-                  console.warn(
-                    "[UnifiedPlayer] Failed to load latest podcast position:",
-                    progressError,
-                  );
+                  reportWebActionFailure(progressError, {
+                    operation: "unified_player.podcast_progress.load",
+                    severity: "warning",
+                  });
                 }
               });
           }
@@ -205,7 +216,6 @@ export function useUnifiedPlayerBundle({
           return;
         }
 
-        const audioSourceStartedAt = performance.now();
         try {
           const episodeId = Number(contentId);
           const resolvedAudio = await resolvePodcastAudioSource(
@@ -228,20 +238,14 @@ export function useUnifiedPlayerBundle({
           replaceOwnedObjectUrl(resolvedOwnedObjectUrl);
           setAudioUrl(resolvedAudio.audioUrl);
           setPodcastAudioSource(resolvedAudio.source);
-          console.log(
-            "[UnifiedPlayer] Podcast audio source:",
-            resolvedAudio.source,
-            resolvedAudio.reason || "unspecified",
-            `${Math.round(performance.now() - audioSourceStartedAt)}ms`,
-          );
         } catch (audioSourceError) {
           if (cancelled) return;
           setAudioUrl(enrichedData.audio_url);
           setPodcastAudioSource("remote");
-          console.warn(
-            "[UnifiedPlayer] Failed to resolve preferred podcast audio source; using remote audio:",
-            audioSourceError,
-          );
+          reportWebActionFailure(audioSourceError, {
+            operation: "unified_player.podcast_audio.resolve_local",
+            severity: "warning",
+          });
         } finally {
           if (!cancelled) {
             setAudioSourcePending(false);
@@ -250,11 +254,15 @@ export function useUnifiedPlayerBundle({
       } catch (e: unknown) {
         if (cancelled) return;
         setAudioSourcePending(false);
-        if (e instanceof Error) {
-          setError(e.message);
-        } else {
-          setError("Unknown error");
-        }
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: "Content unavailable",
+            message: "We couldn't open this content. Try again.",
+          },
+          { operation: "unified_player.bundle.load" },
+        );
+        setError(feedback.message);
       } finally {
         if (cancelled) return;
         setLoading(false);
@@ -274,6 +282,7 @@ export function useUnifiedPlayerBundle({
     audiobookOrigin,
     podcastProxyPlaybackEnabled,
     desktopLocal,
+    reloadVersion,
   ]);
 
   useEffect(() => {
@@ -289,5 +298,6 @@ export function useUnifiedPlayerBundle({
     audioUrl,
     podcastAudioSource,
     audioSourcePending,
+    retry,
   };
 }

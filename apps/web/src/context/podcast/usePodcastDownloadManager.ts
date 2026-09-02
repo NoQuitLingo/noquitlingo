@@ -21,6 +21,7 @@ import {
 } from "../../utils/podcastOfflineStorage";
 import { getPodcastOfflineScope } from "../../utils/podcastOfflineScope";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 export interface PodcastDownloadEpisode {
   id: number;
@@ -51,11 +52,6 @@ export interface StorageInfo {
   usedMB: string;
   quotaMB: string;
 }
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
 
 const PENDING_DESKTOP_DOWNLOADS_KEY =
   "lumoralingo.podcast.pendingDesktopDownloads.v1";
@@ -509,7 +505,6 @@ export const usePodcastDownloadManager = ({
       const episodeId = episode.id;
 
       if (offlineEpisodes.has(episodeId)) {
-        console.warn("[Podcast] Episode already downloaded:", episodeId);
         return;
       }
 
@@ -605,14 +600,23 @@ export const usePodcastDownloadManager = ({
           return;
         }
 
-        let errorMsg = getErrorMessage(error);
-        if (
+        const rawErrorMessage =
+          error instanceof Error ? error.message.toLowerCase() : "";
+        const storageFull =
           error instanceof Error &&
           (error.name === "QuotaExceededError" ||
-            errorMsg.toLowerCase().includes("quota"))
-        ) {
-          errorMsg = "Storage full. Please free up space.";
-        }
+            rawErrorMessage.includes("quota"));
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: "Download not saved",
+            message: "We couldn't download this episode. Try again.",
+          },
+          { operation: "podcast.download.save" },
+        );
+        const errorMsg = storageFull
+          ? "Not enough storage is available. Free up space and try again."
+          : feedback.message;
 
         setDownloadState((prev) => ({
           ...prev,
@@ -623,15 +627,11 @@ export const usePodcastDownloadManager = ({
         }
         podcastTaskActivity.downloadFailed({
           ...activityRef,
-          errorCode:
-            errorMsg === "Storage full. Please free up space."
-              ? "storage_quota_exceeded"
-              : "download_failed",
+          errorCode: storageFull ? "storage_quota_exceeded" : "download_failed",
         });
         delete downloadActivityRefs.current[episodeId];
         delete downloadActivityProgressRef.current[episodeId];
-        addToast(`Download failed: ${errorMsg}`, "error");
-        console.error("[Download] Failed:", error);
+        addToast(errorMsg, "error");
       } finally {
         delete abortControllersRef.current[episodeId];
       }

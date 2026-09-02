@@ -13,6 +13,7 @@ import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared"
 import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";
 import { StreamingMarkdown } from "./StreamingMarkdown";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const MAX_QUESTION_CHARS = 1000;
 const COUNT_HINT_CHARS = 800;
@@ -54,6 +55,7 @@ export const ContextualLookupConversation = forwardRef<
   const { addToast } = useToast();
   const previousStatusRef = useRef(status);
   const latestUserRowRef = useRef<HTMLDivElement | null>(null);
+  const reportedErrorKeysRef = useRef(new Set<string>());
   const latestUserMessageId = [...messages]
     .reverse()
     .find((message) => message.role === "user")?.id;
@@ -63,6 +65,35 @@ export const ContextualLookupConversation = forwardRef<
     () => ({ getLatestUserRow: () => latestUserRowRef.current }),
     [],
   );
+
+  useEffect(() => {
+    for (const message of messages) {
+      if (message.status !== "error" || !message.error) continue;
+      const key = `${message.id}:${message.error.code}`;
+      if (reportedErrorKeysRef.current.has(key)) continue;
+      reportedErrorKeysRef.current.add(key);
+      reportWebActionFailure(
+        { code: message.error.code },
+        {
+          operation: "contextual_lookup.follow_up",
+          severity: message.error.retryable ? "warning" : "error",
+        },
+      );
+    }
+    if (error && messages.length === 0) {
+      const key = `conversation:${error.code}`;
+      if (!reportedErrorKeysRef.current.has(key)) {
+        reportedErrorKeysRef.current.add(key);
+        reportWebActionFailure(
+          { code: error.code },
+          {
+            operation: "contextual_lookup.conversation.start",
+            severity: error.retryable ? "warning" : "error",
+          },
+        );
+      }
+    }
+  }, [error, messages]);
 
   useEffect(() => {
     if (
@@ -132,7 +163,10 @@ export const ContextualLookupConversation = forwardRef<
               ) : null}
 
               {message.role === "assistant" && message.status === "error" ? (
-                <div className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg">
+                <div
+                  role="alert"
+                  className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg"
+                >
                   <p>
                     {message.error?.message || "The follow-up answer failed."}
                   </p>
@@ -142,7 +176,7 @@ export const ContextualLookupConversation = forwardRef<
                       onClick={() => conversation.actions.retry(message.id)}
                       className="mt-2 inline-flex items-center gap-1 rounded-lg border border-status-error-fg/30 px-2 py-1 font-semibold hover:bg-status-error-fg/10"
                     >
-                      <RefreshCw className="h-3 w-3" /> Retry
+                      <RefreshCw className="h-3 w-3" /> Try again
                     </button>
                   ) : null}
                 </div>
@@ -153,7 +187,9 @@ export const ContextualLookupConversation = forwardRef<
       })}
 
       {error && messages.length === 0 ? (
-        <p className="text-xs text-status-error-fg">{error.message}</p>
+        <p role="alert" className="text-xs text-status-error-fg">
+          {error.message || "We couldn't start this conversation. Try again."}
+        </p>
       ) : null}
     </section>
   );
