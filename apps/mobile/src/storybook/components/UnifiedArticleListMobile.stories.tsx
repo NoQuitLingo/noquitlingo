@@ -12,7 +12,7 @@ export default meta;
 
 const noop = () => {};
 
-type StoryArticleState = "progress" | "empty" | "loading";
+type StoryArticleState = "progress" | "empty" | "loading" | "error";
 
 const booksFixture = [
   {
@@ -82,6 +82,9 @@ const createStoryDataSource = (
     if (state === "loading") {
       return neverResolve();
     }
+    if (state === "error") {
+      throw new Error("private service detail");
+    }
     return { items: booksFixture };
   },
   getArticles: async () => {
@@ -108,6 +111,7 @@ const storyDataSources: Record<
   progress: createStoryDataSource("progress"),
   empty: createStoryDataSource("empty"),
   loading: createStoryDataSource("loading"),
+  error: createStoryDataSource("error"),
 };
 
 function ArticleListStory({ state }: { state: StoryArticleState }) {
@@ -139,4 +143,8 @@ export const EmptyBook = {
 
 export const Loading = {
   render: () => <ArticleListStory state="loading" />,
+};
+
+export const BooksUnavailable = {
+  render: () => <ArticleListStory state="error" />,
 };

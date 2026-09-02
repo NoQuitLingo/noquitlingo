@@ -165,7 +165,7 @@ export function SettingsAccountsSurface({
   );
 }
 
-export function SettingsBackendSurface({
+export function SettingsServerConnectionSurface({
   enabled = true,
   backendBaseUrl = "https://api.lumoralingo.local",
 }: {

@@ -25,6 +25,25 @@ export type PodcastSubscriptionImportOutcome =
       refreshFailure?: unknown;
     };
 
+export const PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK = {
+  title: "Subscriptions not imported",
+  message:
+    "We couldn't import your subscriptions. Your existing library was not changed.",
+} as const;
+
+export const PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK = {
+  title: "Import interrupted",
+  message:
+    "We couldn't finish the import. Refresh your library before trying again.",
+} as const;
+
+export const PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE = {
+  title: "Subscriptions imported",
+  message: "Refresh the podcast library to see all changes.",
+  tone: "warning",
+  durationMs: 6000,
+} as const;
+
 interface PodcastSubscriptionImportDependencies {
   asset: PodcastSubscriptionImportAsset;
   importFile: (uri: string, name: string) => Promise<unknown>;

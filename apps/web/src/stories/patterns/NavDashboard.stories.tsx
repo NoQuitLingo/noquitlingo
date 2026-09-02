@@ -122,7 +122,7 @@ export const SourceGridLoadingAndError: Story = {
       <CollectionSourceGrid
         collectionTitle="Unavailable Sources"
         collectionDescription="Error state when source summaries cannot be loaded."
-        error="Could not load source summary."
+        error="We couldn't load your reading sources. Try again."
         loading={false}
         onBack={noop}
         onOpenSource={noop}

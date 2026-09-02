@@ -34,6 +34,12 @@ export const LearningMigrationBlockedNarrow: Story = {
   },
 };
 
+export const ServiceFailure: Story = {
+  args: {
+    message: "We couldn't load this book. Try again.",
+  },
+};
+
 export const StillPreparing: Story = {
   args: {
     message: "This book is still being prepared. Please try again shortly.",

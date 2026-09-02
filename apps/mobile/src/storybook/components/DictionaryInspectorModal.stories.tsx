@@ -336,7 +336,7 @@ export const SentenceInspectorError = {
     <SentenceInspectorFixture
       currentStage={1}
       explanations={{}}
-      error="Could not load this explanation. Try again after reconnecting."
+      error="We couldn't load this help. Try again."
     />
   ),
 };

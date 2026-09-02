@@ -51,51 +51,57 @@ const conversationLogs: Record<
   ConversationLoopLog[]
 > = {
   recording: [
-    { time: "10:14:02", message: "Started recording...", type: "info" },
+    { time: "10:14:02", message: "Recording started.", type: "info" },
   ],
   transcribing: [
-    { time: "10:14:02", message: "Started recording...", type: "info" },
+    { time: "10:14:02", message: "Recording started.", type: "info" },
     {
       time: "10:14:08",
-      message: "Transcribing audio via deepgram...",
+      message: "Transcribing recording…",
       type: "process",
     },
   ],
   thinking: [
     {
       time: "10:14:08",
-      message:
-        'Transcript: "How can I follow fast speech without translating every word?"',
+      message: "Transcription ready.",
       type: "success",
     },
-    { time: "10:14:09", message: "Sending to LLM...", type: "process" },
+    {
+      time: "10:14:09",
+      message: "Preparing a response…",
+      type: "process",
+    },
   ],
   synthesizing: [
     {
       time: "10:14:09",
-      message:
-        'AI Response: "Listen for stressed content words first, then use context to recover the reduced words."',
+      message: "Assistant response ready.",
       type: "success",
     },
     {
       time: "10:14:10",
-      message: "Synthesizing audio via the configured product provider...",
+      message: "Generating response audio…",
       type: "process",
     },
   ],
   playing: [
     {
       time: "10:14:09",
-      message:
-        'AI Response: "Listen for stressed content words first, then use context to recover the reduced words."',
+      message: "Assistant response ready.",
       type: "success",
     },
-    { time: "10:14:12", message: "Playing response...", type: "info" },
+    {
+      time: "10:14:12",
+      message: "Playing the response…",
+      type: "info",
+    },
   ],
   error: [
     {
       time: "10:14:08",
-      message: "Error: Speech transcription is temporarily unavailable",
+      message:
+        "The conversation couldn't continue. Your transcript is still available; try recording again.",
       type: "error",
     },
   ],

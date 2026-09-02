@@ -17,10 +17,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
   classifyPodcastSearchInput,
-  formatPodcastImportSummary,
-  getPodcastFeedHost,
-  getPodcastImportIssueLabel,
-  getPodcastImportIssueMessage,
   PODCAST_FEED_URL_INVALID_MESSAGE,
   usePodcastCategories,
   usePodcastSearch,
@@ -75,9 +71,13 @@ import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
 import { PodcastPlaylistModal } from "../PodcastPlaylistModal";
 import { PodcastPlaylistEditorSheet } from "../PodcastPlaylistEditorSheet";
+import { PodcastImportReportSurface } from "../PodcastImportReportSurface";
 import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import {
   performPodcastSubscriptionImport,
+  PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
+  PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK,
+  PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE,
   type PodcastSubscriptionImportReport,
 } from "../podcastSubscriptionImportFlow";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
@@ -99,7 +99,6 @@ import {
   Search,
   Trash2,
   Upload,
-  X,
   XCircle,
   Pause,
 } from "lucide-react-native";
@@ -173,10 +172,6 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.card,
     borderColor: colorTokens.border.default,
   },
-  elevatedBorder: {
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
-  },
   activeDownloadItem: {
     borderColor: colorTokens.action.primaryBg,
   },
@@ -220,12 +215,6 @@ const styles = StyleSheet.create({
     borderColor: colorTokens.border.default,
     borderStyle: "dashed",
     borderWidth: 1,
-  },
-  bottomBorderDefault: {
-    borderBottomColor: colorTokens.border.default,
-  },
-  topBorderDefault: {
-    borderTopColor: colorTokens.border.default,
   },
   tabActiveBorder: {
     borderBottomColor: colorTokens.action.primaryBg,
@@ -1174,11 +1163,7 @@ export function PodcastHomeScreen() {
         void showNativeAlert(
           getMobileActionFailureFeedback(
             outcome.failure,
-            {
-              title: "Subscriptions not imported",
-              message:
-                "We couldn't import your subscriptions. Your existing library was not changed.",
-            },
+            PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
             { operation: "podcast.subscriptions.import" },
           ),
         );
@@ -1213,23 +1198,14 @@ export function PodcastHomeScreen() {
           operation: "podcast.subscriptions.refresh_after_import",
           severity: "warning",
         });
-        showNativeNotice({
-          title: "Subscriptions imported",
-          message: "Refresh the podcast library to see all changes.",
-          tone: "warning",
-          durationMs: 6000,
-        });
+        showNativeNotice(PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE);
       }
       setImportStatusText("Import complete");
     } catch (error) {
       void showNativeAlert(
         getMobileActionFailureFeedback(
           error,
-          {
-            title: "Import interrupted",
-            message:
-              "We couldn't finish the import. Refresh your library before trying again.",
-          },
+          PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK,
           { operation: "podcast.subscriptions.import" },
         ),
       );
@@ -2263,99 +2239,12 @@ export function PodcastHomeScreen() {
         backdropTestID="opml-import-report-backdrop"
         testID="opml-import-report-sheet"
       >
-        <View className="flex-1 bg-surface-card">
-          <View
-            className="flex-row items-center justify-between border-b border-border-default px-4 py-3"
-            style={styles.bottomBorderDefault}
-          >
-            <Text
-              accessibilityRole="header"
-              className="text-text-primary text-base font-bold"
-            >
-              Subscription import results
-            </Text>
-            <TouchableOpacity
-              accessibilityLabel="Close subscription import results"
-              accessibilityRole="button"
-              onPress={() => setImportReport(null)}
-            >
-              <X size={16} color={colorTokens.text.muted} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView className="flex-1 px-4 py-3">
-            {importReport ? (
-              <Text className="text-text-secondary text-sm">
-                {formatPodcastImportSummary(importReport)}
-              </Text>
-            ) : null}
-
-            {(importReport?.failed ?? 0) > 0 ? (
-              <View className="mt-3">
-                <Text
-                  accessibilityLiveRegion="polite"
-                  accessibilityRole="alert"
-                  className="mb-3 text-text-muted text-xs leading-5"
-                >
-                  Some subscriptions couldn't be imported. Your existing
-                  subscriptions were kept.
-                </Text>
-                {(importReport?.errors || []).map((issue, index) => {
-                  const feedHost = getPodcastFeedHost(issue.rss_url);
-                  const issueLabel = getPodcastImportIssueLabel(issue.title);
-                  return (
-                    <View
-                      key={`${feedHost ?? issueLabel}-${index}`}
-                      className="mb-2 rounded-xl border p-3"
-                      style={nativeWindFallbacks.warningSoft}
-                    >
-                      <Text
-                        className="text-text-primary text-sm font-semibold"
-                        numberOfLines={1}
-                      >
-                        {issueLabel}
-                      </Text>
-                      {feedHost ? (
-                        <Text
-                          className="mt-1 text-text-muted text-xs"
-                          numberOfLines={1}
-                        >
-                          {feedHost}
-                        </Text>
-                      ) : null}
-                      <Text className="mt-1 text-text-secondary text-xs leading-5">
-                        {getPodcastImportIssueMessage(issue.error)}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text
-                accessibilityLiveRegion="polite"
-                className="mt-3 text-text-muted text-xs"
-              >
-                Your subscriptions are ready.
-              </Text>
-            )}
-          </ScrollView>
-
-          <View
-            className="border-t border-border-default px-4 py-3"
-            style={styles.topBorderDefault}
-          >
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => setImportReport(null)}
-              className="items-center rounded-lg border border-border-default bg-surface-raised py-2"
-              style={styles.elevatedBorder}
-            >
-              <Text className="text-text-primary text-xs font-semibold uppercase">
-                Close
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        {importReport ? (
+          <PodcastImportReportSurface
+            report={importReport}
+            onClose={() => setImportReport(null)}
+          />
+        ) : null}
       </NativeBottomSheet>
 
       <PodcastPlaylistEditorSheet
