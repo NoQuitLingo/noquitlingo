@@ -119,6 +119,7 @@ const LINUX_SANDBOX_NAMESPACE_NAMES = [
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
 const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
+  IPC_CHANNELS.exportDiagnosticsBundle,
   IPC_CHANNELS.openLogDir,
   IPC_CHANNELS.retryLoad,
 ]);
@@ -508,6 +509,33 @@ function logDesktop(message: string): void {
     });
 }
 
+const ALLOWED_RENDERER_LOG_MESSAGES = new Set([
+  "client.action_failure",
+  "client.build_error",
+  "client.log_bridge_initialized",
+  "client.unhandled_error",
+  "client.unhandled_rejection",
+]);
+const ALLOWED_RENDERER_LOG_DATA_KEYS = new Set([
+  "operation",
+  "severity",
+  "failureCategory",
+  "status",
+  "code",
+  "errorName",
+  "supportCode",
+]);
+const UNSAFE_RENDERER_LOG_VALUE =
+  /https?:\/\/|file:|[a-zA-Z]:[\\/]|[\\/]|(?:authorization|bearer|password|secret|token)\s*[=:]/i;
+
+function sanitizeRendererLogToken(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || UNSAFE_RENDERER_LOG_VALUE.test(trimmed)) return undefined;
+  const token = trimmed.replace(/[^a-zA-Z0-9_.:-]+/g, "_");
+  return token ? token.slice(0, 120) : undefined;
+}
+
 function sanitizeRendererLogPayload(
   rawPayload: unknown,
 ): DesktopRendererLogPayload | null {
@@ -517,28 +545,28 @@ function sanitizeRendererLogPayload(
 
   const candidate = rawPayload as Record<string, unknown>;
   const message =
-    typeof candidate.message === "string" ? candidate.message : "";
+    typeof candidate.message === "string" ? candidate.message.trim() : "";
+  if (!ALLOWED_RENDERER_LOG_MESSAGES.has(message)) return null;
+
   const level = typeof candidate.level === "string" ? candidate.level : "info";
-  const category =
-    typeof candidate.category === "string" ? candidate.category : "general";
-  const timestamp =
+  const category = candidate.category === "lifecycle" ? "lifecycle" : "general";
+  const parsedTimestamp =
     typeof candidate.timestamp === "string"
-      ? candidate.timestamp
-      : new Date().toISOString();
+      ? Date.parse(candidate.timestamp)
+      : Number.NaN;
+  const timestamp = new Date(
+    Number.isFinite(parsedTimestamp) ? parsedTimestamp : Date.now(),
+  ).toISOString();
   const data: Record<string, string | undefined> = {};
 
   if (candidate.data && typeof candidate.data === "object") {
     for (const [key, value] of Object.entries(
       candidate.data as Record<string, unknown>,
     )) {
-      if (typeof value === "string") {
-        data[key] = value;
-      }
+      if (!ALLOWED_RENDERER_LOG_DATA_KEYS.has(key)) continue;
+      const token = sanitizeRendererLogToken(value);
+      if (token) data[key] = token;
     }
-  }
-
-  if (!message.trim()) {
-    return null;
   }
 
   return {
@@ -552,16 +580,7 @@ function sanitizeRendererLogPayload(
         : "info",
     message,
     data,
-    category:
-      category === "user_input" ||
-      category === "agent_output" ||
-      category === "function_call" ||
-      category === "audio" ||
-      category === "network" ||
-      category === "lifecycle" ||
-      category === "general"
-        ? category
-        : "general",
+    category,
     timestamp,
   };
 }
@@ -1142,13 +1161,14 @@ function sendRendererKey(keyCode: string): void {
   });
 }
 
-async function promptRelaunch(title: string, detail: string): Promise<void> {
+async function promptRelaunch(): Promise<void> {
   const response = await dialog.showMessageBox({
     type: "error",
-    title,
-    message: "Desktop runtime encountered a failure.",
-    detail,
-    buttons: ["Relaunch", "Close"],
+    title: "LumoraLingo needs to restart",
+    message: "LumoraLingo ran into a problem.",
+    detail:
+      "Relaunch to continue. Changes that were not saved on the current screen may need to be entered again.",
+    buttons: ["Relaunch", "Close App"],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -1165,10 +1185,7 @@ function attachWindowCrashHandlers(win: BrowserWindow): void {
     logDesktop(
       `Renderer process gone reason=${details.reason} exitCode=${details.exitCode}`,
     );
-    void promptRelaunch(
-      "Renderer Process Exited",
-      `Reason: ${details.reason}\nExit code: ${details.exitCode}\nLog: ${getDesktopLogPath()}`,
-    );
+    void promptRelaunch();
   });
 
   win.on("unresponsive", () => {
@@ -1177,16 +1194,13 @@ function attachWindowCrashHandlers(win: BrowserWindow): void {
 }
 
 async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
-  logDesktop(`Showing startup diagnostics: ${issue.title}`);
+  logDesktop(
+    `Desktop startup failure operation=desktop.runtime.start code=${issue.code}: ${issue.diagnosticDetail}`,
+  );
   await win.loadFile(join(__dirname, "../renderer/index.html"), {
     query: {
       title: issue.title,
       message: issue.message,
-      detail: issue.detail,
-      appUrl: resolveAppUrl(),
-      backendMode: managedBackendController.getBackendMode(),
-      healthUrl: managedBackendController.getBackendHealthUrl(),
-      logPath: getDesktopLogPath(),
     },
   });
 }
@@ -1233,10 +1247,11 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
     logDesktop(`Failed to load URL ${url}: ${message}`);
     if (retries <= 0) {
       await showStartupIssue(win, {
-        title: "Web app unreachable",
+        code: "web_app_unreachable",
+        title: "LumoraLingo couldn't start",
         message:
-          "Could not connect to the web app after repeated retries. Check backend/web services and retry.",
-        detail: `Target URL: ${url}`,
+          "LumoraLingo couldn't connect. Check your connection, then try again. Your local learning data remains on this device.",
+        diagnosticDetail: `Target URL: ${url}`,
       });
       return;
     }
@@ -1437,6 +1452,11 @@ registerActivityIpcHandlers({
 ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
   assertTrustedDiagnosticsIpcSender(event, IPC_CHANNELS.openLogDir);
   const result = await shell.openPath(getDesktopLogDir());
+  if (result) {
+    logDesktop(
+      "Desktop operation failed operation=desktop.logs.open code=open_failed",
+    );
+  }
   return result || "";
 });
 
@@ -1505,7 +1525,7 @@ ipcMain.handle(IPC_CHANNELS.profileStoreGetStatus, (event) => {
       schemaVersion: 1,
       profileCount: 0,
       pendingSyncCount: 0,
-      lastError: message,
+      lastError: "Local profile storage is unavailable.",
     };
   }
 });
@@ -1606,7 +1626,10 @@ ipcMain.handle(
 );
 
 ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
-  assertTrustedIpcSender(event, IPC_CHANNELS.exportDiagnosticsBundle);
+  assertTrustedDiagnosticsIpcSender(
+    event,
+    IPC_CHANNELS.exportDiagnosticsBundle,
+  );
   const iso = new Date().toISOString().replace(/[:.]/g, "-");
   const defaultFileName = `lumoralingo-diagnostics-${iso}.zip`;
 
@@ -1867,7 +1890,7 @@ app.on("child-process-gone", (_event, details) => {
 
 process.on("uncaughtException", (error) => {
   logDesktop(`Uncaught exception: ${error.stack || error.message}`);
-  void promptRelaunch("Main Process Exception", error.stack || error.message);
+  void promptRelaunch();
 });
 
 process.on("unhandledRejection", (reason) => {

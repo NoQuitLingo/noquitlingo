@@ -232,7 +232,8 @@ export function registerFileSystemIpcHandlers({
         return {
           ok: false,
           errorCode: "invalid_request",
-          errorMessage: "Invalid save request payload.",
+          errorMessage:
+            "The file request wasn't valid. Choose a folder and try again.",
         } satisfies SaveFileToPathResult;
       }
 
@@ -243,7 +244,8 @@ export function registerFileSystemIpcHandlers({
           return {
             ok: false,
             errorCode: "invalid_request",
-            errorMessage: "Directory path is outside allowed desktop roots.",
+            errorMessage:
+              "This folder can't be used. Choose another folder and try again.",
           } satisfies SaveFileToPathResult;
         }
 
@@ -272,12 +274,15 @@ export function registerFileSystemIpcHandlers({
           }
         }
 
-        const message = error instanceof Error ? error.message : String(error);
-        logDesktop(`Failed to save file to path: ${message}`);
+        const errorName = error instanceof Error ? error.name : "UnknownError";
+        logDesktop(
+          `Desktop operation failed operation=desktop.file.save code=write_failed errorName=${errorName}`,
+        );
         return {
           ok: false,
           errorCode: "write_failed",
-          errorMessage: message,
+          errorMessage:
+            "The file couldn't be saved. Check folder access and try again.",
         } satisfies SaveFileToPathResult;
       }
     },
@@ -292,7 +297,7 @@ export function registerFileSystemIpcHandlers({
         return {
           ok: false,
           errorCode: "invalid_request",
-          errorMessage: "Invalid podcast download request payload.",
+          errorMessage: "The download couldn't start. Try again.",
         } satisfies SaveFileToPathResult;
       }
 
@@ -305,7 +310,8 @@ export function registerFileSystemIpcHandlers({
           return {
             ok: false,
             errorCode: "invalid_request",
-            errorMessage: "Directory path is outside allowed desktop roots.",
+            errorMessage:
+              "This folder can't be used. Choose another folder and try again.",
           } satisfies SaveFileToPathResult;
         }
 
@@ -315,8 +321,11 @@ export function registerFileSystemIpcHandlers({
           request.directoryPath,
           request.fileName,
         );
-        tempPath = [`${targetPath}.tmp`, request.transferId, String(Date.now())]
-          .join("-");
+        tempPath = [
+          `${targetPath}.tmp`,
+          request.transferId,
+          String(Date.now()),
+        ].join("-");
 
         const response = await fetch(request.url, {
           headers: request.headers,
@@ -340,9 +349,10 @@ export function registerFileSystemIpcHandlers({
         const sendProgress = (force = false): void => {
           const now = Date.now();
           const progressTotal = total > 0 ? total : received;
-          const progressPercent = progressTotal > 0
-            ? Math.round((received / progressTotal) * 100)
-            : 0;
+          const progressPercent =
+            progressTotal > 0
+              ? Math.round((received / progressTotal) * 100)
+              : 0;
           if (
             !force &&
             progressPercent === lastProgressPercent &&
@@ -394,12 +404,23 @@ export function registerFileSystemIpcHandlers({
           await unlinkAsync(tempPath).catch(() => undefined);
         }
 
-        const message = error instanceof Error ? error.message : String(error);
-        logDesktop(`Failed to download podcast episode to path: ${message}`);
+        if (controller.signal.aborted) {
+          return {
+            ok: false,
+            errorCode: "cancelled",
+            errorMessage: "Download cancelled.",
+          } satisfies SaveFileToPathResult;
+        }
+
+        const errorName = error instanceof Error ? error.name : "UnknownError";
+        logDesktop(
+          `Desktop operation failed operation=desktop.podcast.download code=download_failed errorName=${errorName}`,
+        );
         return {
           ok: false,
           errorCode: "write_failed",
-          errorMessage: message,
+          errorMessage:
+            "The episode couldn't be downloaded. Check your connection and folder access, then try again.",
         } satisfies SaveFileToPathResult;
       } finally {
         activePodcastDownloads.delete(request.transferId);
@@ -414,9 +435,8 @@ export function registerFileSystemIpcHandlers({
         _event,
         IPC_CHANNELS.cancelPodcastEpisodeDownloadToPath,
       );
-      const request = sanitizeCancelPodcastEpisodeDownloadToPathRequest(
-        rawRequest,
-      );
+      const request =
+        sanitizeCancelPodcastEpisodeDownloadToPathRequest(rawRequest);
       if (!request) {
         return false;
       }
@@ -506,24 +526,27 @@ export function registerFileSystemIpcHandlers({
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.createLocalMediaUrl, async (_event, rawFilePath) => {
-    assertTrustedIpcSender(_event, IPC_CHANNELS.createLocalMediaUrl);
-    if (typeof rawFilePath !== "string") {
-      return null;
-    }
+  ipcMain.handle(
+    IPC_CHANNELS.createLocalMediaUrl,
+    async (_event, rawFilePath) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.createLocalMediaUrl);
+      if (typeof rawFilePath !== "string") {
+        return null;
+      }
 
-    try {
-      return await createDesktopLocalMediaUrl(
-        rawFilePath,
-        isDesktopPathAllowed,
-      );
-    } catch (error) {
-      logDesktop(
-        `Failed to create local media URL: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return null;
-    }
-  });
+      try {
+        return await createDesktopLocalMediaUrl(
+          rawFilePath,
+          isDesktopPathAllowed,
+        );
+      } catch (error) {
+        logDesktop(
+          `Failed to create local media URL: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return null;
+      }
+    },
+  );
 
   ipcMain.handle(IPC_CHANNELS.writeTextFile, async (_event, rawRequest) => {
     assertTrustedIpcSender(_event, IPC_CHANNELS.writeTextFile);
@@ -648,7 +671,9 @@ export function registerFileSystemIpcHandlers({
     }
 
     try {
-      const dirents = await readdirAsync(directoryPath, { withFileTypes: true });
+      const dirents = await readdirAsync(directoryPath, {
+        withFileTypes: true,
+      });
       const entries = await Promise.all(
         dirents.slice(0, MAX_LIST_DIRECTORY_ENTRIES).map(async (dirent) => {
           const name = dirent.name;

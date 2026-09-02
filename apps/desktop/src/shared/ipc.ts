@@ -31,11 +31,7 @@ export type LumoraContextInspectorApi = {
 };
 
 export type DesktopRendererLogLevel =
-  | "log"
-  | "warn"
-  | "error"
-  | "info"
-  | "debug";
+  "log" | "warn" | "error" | "info" | "debug";
 
 export type DesktopRendererLogCategory =
   | "user_input"
@@ -55,17 +51,10 @@ export type DesktopRendererLogPayload = {
 };
 
 export type DesktopRuntimeMode =
-  | "unset"
-  | "cloud"
-  | "local-only"
-  | "self-hosted";
+  "unset" | "cloud" | "local-only" | "self-hosted";
 
 export type DesktopProviderDomain =
-  | "ai"
-  | "voice"
-  | "ocr"
-  | "transcription"
-  | "realtime_caption";
+  "ai" | "voice" | "ocr" | "transcription" | "realtime_caption";
 
 export type DesktopProviderMode = "disabled" | "local" | "remote";
 
@@ -127,10 +116,7 @@ export type RuntimeInfo = {
 };
 
 export type LocalProfileBindingState =
-  | "local_only"
-  | "cloud_login_no_merge"
-  | "merge_pending"
-  | "merged";
+  "local_only" | "cloud_login_no_merge" | "merge_pending" | "merged";
 
 export type DesktopLocalProfile = {
   localProfileId: string;
@@ -181,12 +167,7 @@ export type DesktopTaskInput = {
 };
 
 export type NativePathName =
-  | "home"
-  | "downloads"
-  | "documents"
-  | "desktop"
-  | "temp"
-  | "appData";
+  "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DialogFileFilter = {
   name: string;
@@ -258,7 +239,7 @@ export type PodcastDownloadProgressPayload = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed";
+  errorCode?: "invalid_request" | "write_failed" | "cancelled";
   errorMessage?: string;
 };
 

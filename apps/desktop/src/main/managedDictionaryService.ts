@@ -175,9 +175,11 @@ export function createManagedDictionaryServiceController({
     const command = getDictionaryCommandForMode(mode);
     if (!command) {
       return {
-        title: "Dictionary launcher missing",
-        message: `Dictionary mode '${mode}' is enabled, but no launcher command was resolved.`,
-        detail:
+        code: "dictionary_launcher_missing",
+        title: "LumoraLingo couldn't start",
+        message:
+          "A required local service is missing. Reinstall LumoraLingo, then try again. Your learning data remains on this device.",
+        diagnosticDetail:
           "Provide a dictionary sidecar binary/script in resources/backend or set LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
       };
     }
@@ -203,10 +205,11 @@ export function createManagedDictionaryServiceController({
     if (!ready) {
       await stop();
       return {
-        title: "Dictionary startup timeout",
+        code: "dictionary_start_timeout",
+        title: "LumoraLingo couldn't start",
         message:
-          "Dictionary process started but readiness probe did not pass in time.",
-        detail: `Probe URL: ${getDictionaryHealthUrl()}`,
+          "A local service took too long to start. Try again. If it keeps happening, restart LumoraLingo.",
+        diagnosticDetail: `Probe URL: ${getDictionaryHealthUrl()}`,
       };
     }
 
