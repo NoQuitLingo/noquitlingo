@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from "electron";
+import type { MessageKey, MessageValues } from "@lumoralingo/i18n";
 import type { DesktopTaskSummary } from "../shared/ipc";
 
 export const TRAY_CONTEXT_INSPECTOR_MENU_ID = "tray-context-inspector";
@@ -13,6 +14,7 @@ export interface TrayContextInspectorControls {
 
 interface BuildTrayMenuTemplateOptions {
   summary: DesktopTaskSummary;
+  translate: (id: MessageKey, values?: MessageValues) => string;
   contextInspector?: TrayContextInspectorControls;
   showMainWindow: () => void;
   openTaskCenter: () => void;
@@ -22,6 +24,7 @@ interface BuildTrayMenuTemplateOptions {
 
 export function buildTrayMenuTemplate({
   summary,
+  translate,
   contextInspector,
   showMainWindow,
   openTaskCenter,
@@ -36,11 +39,11 @@ export function buildTrayMenuTemplate({
   if (inspectorAvailable && contextInspector) {
     const label = inspectorLocked
       ? inspectorEnabled
-        ? "Show Context Inspector"
-        : "Context Inspector Disabled"
+        ? translate("desktop:tray.inspector.show")
+        : translate("desktop:tray.inspector.disabled")
       : inspectorEnabled
-        ? "Close Context Inspector"
-        : "Open Context Inspector";
+        ? translate("desktop:tray.inspector.close")
+        : translate("desktop:tray.inspector.open");
 
     inspectorItems.push(
       { type: "separator" },
@@ -65,26 +68,29 @@ export function buildTrayMenuTemplate({
 
   return [
     {
-      label: `Tasks: ${summary.running} running, ${summary.failed} failed`,
+      label: translate("desktop:tray.summary", {
+        running: summary.running,
+        failed: summary.failed,
+      }),
       enabled: false,
     },
     { type: "separator" },
     {
-      label: "Show App",
+      label: translate("desktop:tray.showApp"),
       click: showMainWindow,
     },
     {
-      label: "Open Task Center",
+      label: translate("desktop:tray.openTaskCenter"),
       click: openTaskCenter,
     },
     ...inspectorItems,
     { type: "separator" },
     {
-      label: "Retry Load",
+      label: translate("desktop:tray.retryLoad"),
       click: retryLoad,
     },
     {
-      label: "Quit",
+      label: translate("desktop:tray.quit"),
       click: quitApp,
     },
   ];

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import vm from "node:vm";
+
+import { initializeRecoveryController } from "../src/renderer/recoveryController.ts";
 
 const desktopRoot = resolve(import.meta.dirname, "..");
 
@@ -9,13 +10,31 @@ function readSource(relativePath) {
   return readFileSync(resolve(desktopRoot, relativePath), "utf8");
 }
 
+function resolveCatalogValue(catalog, dottedKey) {
+  return dottedKey
+    .split(".")
+    .reduce((value, segment) => value?.[segment], catalog);
+}
+
 const recoveryMarkup = readSource("src/renderer/index.html");
+const recoverySource = readSource("src/renderer/recovery.ts");
 const mainSource = readSource("src/main/index.ts");
 const autoUpdaterSource = readSource("src/main/autoUpdater.ts");
 const fileSystemIpcSource = readSource("src/main/fileSystemIpc.ts");
-const rendererScript = recoveryMarkup.match(
-  /<script>([\s\S]*?)<\/script>/,
-)?.[1];
+const desktopCatalog = JSON.parse(
+  readSource("../../packages/i18n/src/locales/en-US/desktop.json"),
+);
+const runtime = {
+  locale: "en-US",
+  direction: "ltr",
+  t(id) {
+    const [namespace, key] = id.split(":", 2);
+    assert.equal(namespace, "desktop");
+    const value = resolveCatalogValue(desktopCatalog, key);
+    assert.equal(typeof value, "string", `missing desktop catalog key ${id}`);
+    return value;
+  },
+};
 const showStartupIssueSource = mainSource.match(
   /async function showStartupIssue[\s\S]*?\r?\n}\r?\n\r?\nfunction isSameOriginNavigationAbort/,
 )?.[0];
@@ -26,7 +45,6 @@ const rendererLogBoundarySource = mainSource.match(
   /const ALLOWED_RENDERER_LOG_MESSAGES[\s\S]*?\r?\n}\r?\n\r?\nfunction formatRendererLogMessage/,
 )?.[0];
 
-assert.ok(rendererScript, "startup recovery script should be extractable");
 assert.ok(
   showStartupIssueSource,
   "startup issue boundary should be extractable",
@@ -39,17 +57,14 @@ assert.ok(
 
 assert.match(recoveryMarkup, /role="status"/);
 assert.match(recoveryMarkup, /aria-live="polite"/);
-assert.match(recoveryMarkup, /aria-label="Startup recovery actions"/);
-assert.match(recoveryMarkup, />Try Again</);
-assert.match(
-  recoveryMarkup,
-  /<button id="exportDiagnostics"[\s\S]*?Export Diagnostics/,
-);
-assert.match(recoveryMarkup, />Open Local Logs</);
-assert.match(recoveryMarkup, />Close Window</);
-assert.match(recoveryMarkup, /LumoraLingo does not upload it\s+automatically/);
+assert.match(recoveryMarkup, /id="actions"/);
+assert.match(recoveryMarkup, /src="\.\/recovery\.ts"/);
+assert.match(recoveryMarkup, /data-i18n-ready/);
+assert.doesNotMatch(recoveryMarkup, />\s*Try Again\s*</);
+assert.match(recoverySource, /createI18nRuntime/);
+assert.match(recoverySource, /params\.get\("locale"\)/);
 assert.doesNotMatch(
-  recoveryMarkup,
+  recoverySource,
   /params\.get\(["'](?:detail|appUrl|backendMode|healthUrl|logPath)["']\)/,
   "startup recovery must not render runtime internals from query parameters",
 );
@@ -58,6 +73,10 @@ assert.match(
   showStartupIssueSource,
   /operation=desktop\.runtime\.start code=\$\{issue\.code}/,
   "startup failures should retain bounded operation metadata in local logs",
+);
+assert.match(
+  showStartupIssueSource,
+  /locale: getDesktopLocaleResolution\(\)\.locale/,
 );
 assert.match(showStartupIssueSource, /title: issue\.title/);
 assert.match(showStartupIssueSource, /message: issue\.message/);
@@ -74,22 +93,22 @@ assert.match(
 assert.doesNotMatch(
   showStartupIssueSource.match(/query:\s*\{[\s\S]*?\}/)?.[0] ?? "",
   /detail|diagnosticDetail|appUrl|backendMode|healthUrl|logPath/,
-  "startup issue query should contain product copy only",
+  "startup issue query should contain product copy and locale only",
 );
 
-assert.match(promptRelaunchSource, /LumoraLingo needs to restart/);
-assert.match(promptRelaunchSource, /Changes that were not saved/);
+assert.match(promptRelaunchSource, /desktop:startup\.restart\.title/);
+assert.match(promptRelaunchSource, /desktop:startup\.restart\.detail/);
 assert.doesNotMatch(
   promptRelaunchSource,
   /error\.message|error\.stack|getDesktopLogPath|Reason:|Exit code:/,
   "relaunch product copy must not contain raw crash diagnostics",
 );
 
-assert.match(autoUpdaterSource, /title: "Couldn't check for updates"/);
-assert.match(autoUpdaterSource, /buttons: \["Try Again", "Close"\]/);
+assert.match(autoUpdaterSource, /desktop:updater\.checkFailedTitle/);
+assert.match(autoUpdaterSource, /desktop:updater\.actions\.tryAgain/);
 assert.match(autoUpdaterSource, /await checkForUpdatesFromMenu\(\)/);
-assert.match(autoUpdaterSource, /title: "LumoraLingo is up to date"/);
-assert.match(autoUpdaterSource, /buttons: \["Restart Now", "Later"\]/);
+assert.match(autoUpdaterSource, /desktop:updater\.upToDateTitle/);
+assert.match(autoUpdaterSource, /desktop:updater\.actions\.restartNow/);
 assert.match(autoUpdaterSource, /autoUpdater\.quitAndInstall\(\)/);
 assert.doesNotMatch(
   autoUpdaterSource,
@@ -108,7 +127,12 @@ assert.doesNotMatch(
   "desktop file IPC must not return native error messages to product UI",
 );
 assert.match(fileSystemIpcSource, /errorCode: "cancelled"/);
-assert.match(fileSystemIpcSource, /Check folder access and try again/);
+assert.match(fileSystemIpcSource, /errorCode: "write_failed"/);
+assert.doesNotMatch(
+  fileSystemIpcSource,
+  /Check folder access and try again/,
+  "desktop file IPC should return stable codes instead of English product copy",
+);
 
 assert.match(rendererLogBoundarySource, /"client\.action_failure"/);
 assert.match(rendererLogBoundarySource, /ALLOWED_RENDERER_LOG_DATA_KEYS/);
@@ -122,6 +146,7 @@ assert.doesNotMatch(
 class FakeElement {
   constructor(id) {
     this.id = id;
+    this.attributes = new Map();
     this.dataset = {};
     this.disabled = false;
     this.hidden = true;
@@ -132,6 +157,10 @@ class FakeElement {
 
   addEventListener(type, listener) {
     this.listeners.set(type, listener);
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, value);
   }
 
   async click() {
@@ -147,41 +176,52 @@ class FakeElement {
 
 function runRecoveryRenderer({ api = {}, search = "" } = {}) {
   const ids = [
+    "eyebrow",
     "title",
     "message",
+    "data-safe",
+    "guidance",
+    "actions",
     "retry",
     "exportDiagnostics",
     "openLogs",
     "status",
     "close",
+    "privacy",
   ];
   const elements = new Map(ids.map((id) => [id, new FakeElement(id)]));
   let reloadCalls = 0;
   let closeCalls = 0;
-
-  const context = {
-    URLSearchParams,
-    document: {
-      getElementById(id) {
-        return elements.get(id) ?? null;
+  const params = new URLSearchParams(search);
+  const documentElement = { dataset: {}, dir: "", lang: "" };
+  const documentRef = {
+    documentElement,
+    title: "",
+    getElementById(id) {
+      return elements.get(id) ?? null;
+    },
+  };
+  const windowRef = {
+    location: {
+      reload() {
+        reloadCalls += 1;
       },
     },
-    window: {
-      location: {
-        search,
-        reload() {
-          reloadCalls += 1;
-        },
-      },
-      lumoraDesktop: api,
-      close() {
-        closeCalls += 1;
-      },
+    lumoraDesktop: api,
+    close() {
+      closeCalls += 1;
     },
   };
 
-  vm.runInNewContext(rendererScript, context);
+  initializeRecoveryController({
+    runtime,
+    documentRef,
+    windowRef,
+    title: params.get("title"),
+    message: params.get("message"),
+  });
   return {
+    documentRef,
     elements,
     get closeCalls() {
       return closeCalls;
@@ -212,6 +252,12 @@ const successful = runRecoveryRenderer({
 assert.equal(successful.elements.get("title").textContent, "Safe title");
 assert.equal(successful.elements.get("message").textContent, "Safe message");
 assert.equal(successful.elements.get("retry").focused, true);
+assert.equal(successful.documentRef.documentElement.lang, "en-US");
+assert.equal(successful.documentRef.documentElement.dataset.i18nReady, "true");
+assert.equal(
+  successful.elements.get("actions").attributes.get("aria-label"),
+  "Startup recovery actions",
+);
 
 await successful.elements.get("retry").click();
 assert.equal(retryCalls, 1);

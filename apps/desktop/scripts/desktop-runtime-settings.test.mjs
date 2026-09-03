@@ -15,12 +15,16 @@ const settingsPath = join(tempRoot, "desktop-settings.json");
 try {
   const fresh = readDesktopSettingsSnapshotFromPath(settingsPath);
   assert.equal(fresh.desktopRuntimeMode, "unset");
+  assert.equal(fresh.uiLocalePreference, "system");
+  assert.equal(fresh.resolvedUiLocale, "en-US");
   assert.equal(fresh.backendBaseUrl, "");
   assert.equal(fresh.cloudSyncEnabled, false);
   assert.equal(fresh.localMergeRequired, false);
 
   const invalid = normalizeDesktopSettingsSnapshot({
     desktopRuntimeMode: "invalid",
+    uiLocalePreference: "zh-TW",
+    resolvedUiLocale: "zh-TW",
     backendBaseUrl: " https://api.example.com/ ",
     cloudSyncEnabled: "yes",
     localMergeRequired: 1,
@@ -37,6 +41,8 @@ try {
     },
   });
   assert.equal(invalid.desktopRuntimeMode, "unset");
+  assert.equal(invalid.uiLocalePreference, "system");
+  assert.equal(invalid.resolvedUiLocale, "en-US");
   assert.equal(invalid.backendBaseUrl, "https://api.example.com/");
   assert.equal(invalid.cloudSyncEnabled, false);
   assert.equal(invalid.localMergeRequired, false);
@@ -52,6 +58,8 @@ try {
 
   await writeDesktopSettingsSnapshotToPath(settingsPath, {
     desktopRuntimeMode: "local-only",
+    uiLocalePreference: "zh-CN",
+    resolvedUiLocale: "zh-CN",
     backendBaseUrl: " http://127.0.0.1:8000 ",
     cloudSyncEnabled: false,
     localMergeRequired: true,
@@ -89,6 +97,8 @@ try {
     localMergeRequired: false,
   });
   assert.equal(runtimePatch.backendBaseUrl, "https://cloud.example.test/api");
+  assert.equal(runtimePatch.uiLocalePreference, "zh-CN");
+  assert.equal(runtimePatch.resolvedUiLocale, "zh-CN");
   assert.equal(
     runtimePatch.dictionaryArtifactDir,
     "C:\\Users\\Ada\\Dictionaries\\runtime-artifacts",

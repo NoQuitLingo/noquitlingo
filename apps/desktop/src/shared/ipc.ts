@@ -1,3 +1,4 @@
+import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 import type {
   ActivityHubSnapshotV1,
@@ -12,8 +13,12 @@ export const IPC_CHANNELS = {
   ...CONTEXT_INSPECTOR_IPC_CHANNELS,
 } as const;
 
-export type CurrentActivityInspectorStateV1 = ActivityHubSnapshotV1 & {
+export type CurrentActivityHubStateV1 = ActivityHubSnapshotV1 & {
   narration?: ActivityNarrationItemV1;
+};
+
+export type CurrentActivityInspectorStateV1 = CurrentActivityHubStateV1 & {
+  uiLocale: SupportedUiLocale;
 };
 
 export type ContextInspectorPointerMode = "interactive" | "passthrough";
@@ -76,6 +81,8 @@ export type DesktopProviderSettingsPatch = Partial<
 
 export type DesktopSettingsPatch = Record<string, unknown> & {
   desktopRuntimeMode?: DesktopRuntimeMode;
+  uiLocalePreference?: UiLocalePreference;
+  resolvedUiLocale?: SupportedUiLocale;
   backendBaseUrl?: string;
   backendOverrideEnabled?: boolean;
   cloudSyncEnabled?: boolean;
@@ -87,6 +94,8 @@ export type DesktopSettingsPatch = Record<string, unknown> & {
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode: DesktopRuntimeMode;
+  uiLocalePreference: UiLocalePreference;
+  resolvedUiLocale: SupportedUiLocale;
   backendBaseUrl: string;
   backendOverrideEnabled?: boolean;
   cloudSyncEnabled: boolean;
@@ -241,7 +250,6 @@ export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
   errorCode?: "invalid_request" | "write_failed" | "cancelled";
-  errorMessage?: string;
 };
 
 export type DesktopNotificationRequest = {

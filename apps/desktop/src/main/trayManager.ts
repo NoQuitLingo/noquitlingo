@@ -4,6 +4,7 @@ import {
   buildTrayMenuTemplate,
   type TrayContextInspectorControls,
 } from "./trayMenu";
+import { translateDesktopMessage } from "./i18n";
 
 interface TrayManagerOptions {
   shouldEnableTray: () => boolean;
@@ -147,12 +148,16 @@ export function createTrayManager({
 
     const summary = getDesktopTaskSummary();
     tray.setToolTip(
-      `LumoraLingo (${summary.running} running, ${summary.failed} failed)`,
+      translateDesktopMessage("desktop:tray.tooltip", {
+        running: summary.running,
+        failed: summary.failed,
+      }),
     );
 
     const menu = Menu.buildFromTemplate(
       buildTrayMenuTemplate({
         summary,
+        translate: translateDesktopMessage,
         contextInspector,
         showMainWindow,
         openTaskCenter,

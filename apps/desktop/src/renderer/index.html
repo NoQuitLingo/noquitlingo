@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LumoraLingo Startup Recovery</title>
+    <title></title>
     <style>
       :root {
         --bg-1: #09203f;
@@ -140,6 +140,10 @@
         font-size: 13px;
       }
 
+      html:not([data-i18n-ready="true"]) body {
+        visibility: hidden;
+      }
+
       [hidden] {
         display: none !important;
       }
@@ -158,140 +162,24 @@
   </head>
   <body>
     <main class="card" aria-labelledby="title">
-      <p class="eyebrow">Startup recovery</p>
-      <h1 id="title">LumoraLingo couldn't start</h1>
-      <p class="subtitle" id="message">
-        LumoraLingo couldn't finish starting. Try again to continue.
-      </p>
+      <p id="eyebrow" class="eyebrow"></p>
+      <h1 id="title"></h1>
+      <p class="subtitle" id="message"></p>
       <p class="guidance">
-        <strong>Your local learning data remains on this device.</strong> Retry
-        first. If the problem continues, you can open local logs or export a
-        diagnostics bundle for support.
+        <strong id="data-safe"></strong> <span id="guidance"></span>
       </p>
 
-      <div class="actions" aria-label="Startup recovery actions">
-        <button id="retry" class="primary" type="button">Try Again</button>
-        <button id="exportDiagnostics" type="button">Export Diagnostics</button>
-        <button id="openLogs" type="button">Open Local Logs</button>
-        <button id="close" type="button">Close Window</button>
+      <div id="actions" class="actions">
+        <button id="retry" class="primary" type="button"></button>
+        <button id="exportDiagnostics" type="button"></button>
+        <button id="openLogs" type="button"></button>
+        <button id="close" type="button"></button>
       </div>
 
       <p id="status" class="status" role="status" aria-live="polite" hidden></p>
-      <p class="privacy">
-        Exporting creates a file on your device. LumoraLingo does not upload it
-        automatically.
-      </p>
+      <p id="privacy" class="privacy"></p>
     </main>
 
-    <script>
-      const params = new URLSearchParams(window.location.search);
-      const title = params.get("title") || "LumoraLingo couldn't start";
-      const message =
-        params.get("message") ||
-        "LumoraLingo couldn't finish starting. Try again to continue.";
-      const desktopApi = window.lumoraDesktop || {};
-      const retryButton = document.getElementById("retry");
-      const exportButton = document.getElementById("exportDiagnostics");
-      const openLogsButton = document.getElementById("openLogs");
-      const status = document.getElementById("status");
-
-      document.getElementById("title").textContent = title;
-      document.getElementById("message").textContent = message;
-
-      const setStatus = (text, tone = "info") => {
-        status.textContent = text;
-        status.dataset.tone = tone;
-        status.hidden = false;
-      };
-
-      retryButton.addEventListener("click", () => {
-        retryButton.disabled = true;
-        retryButton.textContent = "Trying Again…";
-        setStatus("Trying to start LumoraLingo again. This may take a moment.");
-
-        try {
-          if (desktopApi.retryLoad) {
-            desktopApi.retryLoad();
-          } else {
-            window.location.reload();
-          }
-        } catch {
-          retryButton.disabled = false;
-          retryButton.textContent = "Try Again";
-          setStatus(
-            "LumoraLingo couldn't retry. Close the app, reopen it, and try once more.",
-            "warning",
-          );
-        }
-      });
-
-      exportButton.addEventListener("click", async () => {
-        if (!desktopApi.exportDiagnosticsBundle) {
-          setStatus(
-            "Diagnostics aren't available in this installation. Open local logs instead.",
-            "warning",
-          );
-          return;
-        }
-
-        exportButton.disabled = true;
-        exportButton.textContent = "Exporting…";
-        try {
-          const exportedPath = await desktopApi.exportDiagnosticsBundle();
-          if (exportedPath) {
-            setStatus(
-              "Diagnostics were saved to the folder you chose. Nothing was uploaded.",
-            );
-          } else {
-            setStatus(
-              "No diagnostics bundle was saved. Try again or open local logs.",
-              "warning",
-            );
-          }
-        } catch {
-          setStatus(
-            "Diagnostics couldn't be exported. Try again or open local logs.",
-            "warning",
-          );
-        } finally {
-          exportButton.disabled = false;
-          exportButton.textContent = "Export Diagnostics";
-        }
-      });
-
-      openLogsButton.addEventListener("click", async () => {
-        if (!desktopApi.openLogDir) {
-          setStatus(
-            "Local logs aren't available in this installation.",
-            "warning",
-          );
-          return;
-        }
-
-        openLogsButton.disabled = true;
-        try {
-          const result = await desktopApi.openLogDir();
-          setStatus(
-            result
-              ? "The log folder couldn't be opened. Export diagnostics instead."
-              : "The local log folder was opened. No files were uploaded.",
-            result ? "warning" : "info",
-          );
-        } catch {
-          setStatus(
-            "The log folder couldn't be opened. Export diagnostics instead.",
-            "warning",
-          );
-        } finally {
-          openLogsButton.disabled = false;
-        }
-      });
-
-      document.getElementById("close").addEventListener("click", () => {
-        window.close();
-      });
-
-      retryButton.focus();
-    </script>
+    <script type="module" src="./recovery.ts"></script>
   </body>
 </html>

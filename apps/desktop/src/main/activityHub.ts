@@ -5,7 +5,7 @@ import {
   type ActivityHubIngestResult,
   type ActivityProducerFrameRejectionReason,
 } from "@lumoralingo/shared/current-activity";
-import type { CurrentActivityInspectorStateV1 } from "../shared/ipc";
+import type { CurrentActivityHubStateV1 } from "../shared/ipc";
 
 const DESKTOP_RENDERER_PRODUCER_ID = "desktop-renderer";
 const DESKTOP_RENDERER_PRODUCER_PLATFORM = "desktop";
@@ -26,9 +26,9 @@ export interface DesktopActivityHub {
     instanceId?: string,
     receivedAtMs?: number,
   ) => void;
-  getState: (nowMs?: number) => CurrentActivityInspectorStateV1;
+  getState: (nowMs?: number) => CurrentActivityHubStateV1;
   subscribe: (
-    listener: (state: CurrentActivityInspectorStateV1) => void,
+    listener: (state: CurrentActivityHubStateV1) => void,
   ) => () => void;
   tick: (nowMs?: number) => void;
   reset: () => void;
@@ -37,11 +37,11 @@ export interface DesktopActivityHub {
 export function createDesktopActivityHub(): DesktopActivityHub {
   const hub = createActivityHub();
   const narration = createActivityNarrationProjector();
-  const listeners = new Set<(state: CurrentActivityInspectorStateV1) => void>();
-  let currentState: CurrentActivityInspectorStateV1 = hub.getSnapshot();
+  const listeners = new Set<(state: CurrentActivityHubStateV1) => void>();
+  let currentState: CurrentActivityHubStateV1 = hub.getSnapshot();
 
   const updateState = (
-    snapshot: Omit<CurrentActivityInspectorStateV1, "narration">,
+    snapshot: Omit<CurrentActivityHubStateV1, "narration">,
     nowMs: number,
   ) => {
     const nextNarration = narration.project(snapshot, nowMs);
