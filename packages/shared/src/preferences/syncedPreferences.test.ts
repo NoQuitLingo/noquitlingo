@@ -8,8 +8,9 @@ import {
 } from "./syncedPreferences";
 
 describe("synced preference primitives", () => {
-  it("uses the shared system theme preference default", () => {
+  it("uses system defaults for theme and UI locale", () => {
     expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("system");
+    expect(SYNCED_PREFERENCE_DEFAULTS.uiLocalePreference).toBe("system");
   });
 
   it("builds account and backend scoped keys", () => {
@@ -88,6 +89,12 @@ describe("synced preference primitives", () => {
     expect(() => normalizeSyncedPreferencePatch({ theme: "auto" })).toThrow(
       "Invalid theme",
     );
+    expect(
+      normalizeSyncedPreferencePatch({ uiLocalePreference: "zh-CN" }),
+    ).toEqual({ uiLocalePreference: "zh-CN" });
+    expect(() =>
+      normalizeSyncedPreferencePatch({ uiLocalePreference: "zh-TW" }),
+    ).toThrow("Invalid uiLocalePreference");
   });
 
   it("accepts only integer contextual lookup limits from 1 through 10", () => {

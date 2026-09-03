@@ -42,6 +42,7 @@ export * from "./utils/readingLookup";
 export * from "./preferences/syncedPreferences";
 export * from "./theme";
 export * from "./language/learningLanguage";
+export * from "./language/explanationLanguage";
 export * from "./contextualLookup";
 export * from "./voice/realtimeCaption";
 export * from "./voice/realtimeCaptionTranscript";

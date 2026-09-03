@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildVisualReadingActivityRequest,
   deriveVisualReadingCardState,
-  getVisualReadingProblemText,
+  getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
   normalizeVisualPages,
   sortVisualReadingItems,
@@ -23,7 +23,6 @@ describe("visualReadingState", () => {
 
     expect(deriveVisualReadingCardState(item)).toBe("continue");
     expect(getVisualReadingProgressInfo(item)).toEqual({
-      label: "Page 2/4",
       percent: 50,
       index: 1,
       pageCount: 4,
@@ -65,14 +64,14 @@ describe("visualReadingState", () => {
         thumbnailAssetPath: "canonical/page-thumbnails/v1/0",
         width: 1200,
         height: 1800,
-        alt: "Page 1",
+        alt: null,
       },
       {
         index: 1,
         assetPath: "canonical/pages/1",
         width: 1200,
         height: 1800,
-        alt: "Page 2",
+        alt: null,
       },
     ]);
   });
@@ -144,7 +143,7 @@ describe("visualReadingState", () => {
 
   it("does not expose archive or provider details in problem copy", () => {
     expect(
-      getVisualReadingProblemText({
+      getVisualReadingProblemReason({
         id: "bad",
         page_count: 0,
         metadata: {
@@ -152,7 +151,7 @@ describe("visualReadingState", () => {
           error: "secret implementation detail",
         },
       }),
-    ).toBe("This file couldn't be read.");
+    ).toBe("generic_unreadable");
   });
 
   it("sorts resume-first, then new, completed, and problem items", () => {

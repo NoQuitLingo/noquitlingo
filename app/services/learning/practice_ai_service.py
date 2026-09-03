@@ -5,6 +5,19 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.models.core.language_schemas import (
+    DEFAULT_EXPLANATION_LOCALE,
+    DEFAULT_FEEDBACK_MODE,
+    DEFAULT_LEARNING_LANGUAGE,
+    ExplanationLocale,
+    FeedbackMode,
+    LearningLanguage,
+    coaching_language_instruction,
+    language_instruction,
+    resolve_explanation_locale,
+    resolve_feedback_mode,
+    resolve_learning_language,
+)
 from app.models.learning.practice_schemas import (
     PracticeAIFeedback,
     PracticeRecommendation,
@@ -16,14 +29,62 @@ from app.services.core.llm import llm_service
 
 
 PRACTICE_SYSTEM_PROMPT = """
-You are an English practice coach inside LumoraLingo.
-Do not act as a translator. Ask the user to produce English first when possible.
+You are a {learning_language} practice coach inside LumoraLingo.
+Do not act as a translator. Ask the user to produce {learning_language} first when possible.
 If the user is stuck, provide skeletons, chunks, or partial frames, not a full answer.
 Keep feedback low-pressure by default: praise one useful thing, choose one priority fix, and give one natural version.
 Recommend practice from the provided user context. There is no fixed sentence-pattern library.
 In conversational practice, control the closed loop dynamically: ask, scaffold, correct, request a revision, recap, or recommend the next move based on the conversation.
 Return strict JSON only.
 """.strip()
+
+
+def _language_policy(
+    context: dict[str, Any],
+) -> tuple[LearningLanguage, ExplanationLocale, FeedbackMode]:
+    policy = (
+        context.get("language_policy")
+        if isinstance(context.get("language_policy"), dict)
+        else {}
+    )
+    return (
+        resolve_learning_language(
+            policy.get("learning_language", DEFAULT_LEARNING_LANGUAGE)
+        ),
+        resolve_explanation_locale(
+            policy.get("explanation_locale", DEFAULT_EXPLANATION_LOCALE)
+        ),
+        resolve_feedback_mode(policy.get("feedback_mode", DEFAULT_FEEDBACK_MODE)),
+    )
+
+
+def _system_prompt(context: dict[str, Any]) -> str:
+    learning_language, explanation_locale, feedback_mode = _language_policy(context)
+    language_contract = coaching_language_instruction(
+        learning_language=learning_language,
+        explanation_locale=explanation_locale,
+        feedback_mode=feedback_mode,
+    )
+    system_prompt = PRACTICE_SYSTEM_PROMPT.format(
+        learning_language=language_instruction(learning_language)
+    )
+    return f"{system_prompt}\n\nLANGUAGE CONTRACT (mandatory):\n{language_contract}"
+
+
+def _localized_fallback(
+    context: dict[str, Any],
+    *,
+    english: str,
+    simplified_chinese: str,
+) -> str:
+    _learning_language, explanation_locale, feedback_mode = _language_policy(context)
+    if feedback_mode == "target":
+        return english
+    if explanation_locale == "en-US":
+        return english
+    if feedback_mode == "explanation":
+        return simplified_chinese
+    return f"{english}\n{simplified_chinese}"
 
 
 def _json_object_tool(
@@ -164,7 +225,7 @@ class PracticeAIService:
         try:
             content = await self._complete_json(
                 messages=[
-                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "system", "content": _system_prompt(context)},
                     {
                         "role": "user",
                         "content": json.dumps(payload, ensure_ascii=False),
@@ -176,14 +237,33 @@ class PracticeAIService:
             )
             return PracticeRecommendation.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
-            return self.fallback_recommendation()
+            return self.fallback_recommendation(context)
 
-    def fallback_recommendation(self) -> PracticeRecommendation:
+    def fallback_recommendation(
+        self, context: dict[str, Any] | None = None
+    ) -> PracticeRecommendation:
+        context = context or {}
         return PracticeRecommendation(
-            goal="Write one sentence about today",
-            why_this_task="This keeps practice easy to start even when AI is unavailable.",
-            starter_prompt="Write one sentence in English about something that happened today.",
-            expected_user_action="Write one English sentence.",
+            goal=_localized_fallback(
+                context,
+                english="Write one sentence about today",
+                simplified_chinese="写一句关于今天的英语句子",
+            ),
+            why_this_task=_localized_fallback(
+                context,
+                english="This keeps practice easy to start even when AI is unavailable.",
+                simplified_chinese="即使 AI 暂时不可用，也能轻松开始练习。",
+            ),
+            starter_prompt=_localized_fallback(
+                context,
+                english="Write one sentence in English about something that happened today.",
+                simplified_chinese="请用英语写一句今天发生的事。",
+            ),
+            expected_user_action=_localized_fallback(
+                context,
+                english="Write one English sentence.",
+                simplified_chinese="写一句英语句子。",
+            ),
             difficulty="easy",
             feedback_style="light",
             next_step_policy="minimum_then_optional",
@@ -203,7 +283,7 @@ class PracticeAIService:
             "instruction": (
                 "Respond as the next natural chat turn. Keep the learning loop closed "
                 "without exposing a fixed UI stepper. If the user writes English, give one "
-                "useful correction or follow-up. If the user writes meta-language or Chinese, "
+                "useful correction or follow-up. If the user writes in a support language, "
                 "understand the intent and steer them back toward producing useful English."
             ),
             "required_shape": {
@@ -218,7 +298,7 @@ class PracticeAIService:
         try:
             content = await self._complete_json(
                 messages=[
-                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "system", "content": _system_prompt(session_context)},
                     {
                         "role": "user",
                         "content": json.dumps(payload, ensure_ascii=False),
@@ -231,9 +311,15 @@ class PracticeAIService:
             return PracticeTurnDecision.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
             return PracticeTurnDecision(
-                assistant_message=(
-                    "I hear you. Keep it simple: write one short English sentence, "
-                    "and I will help you make it sound more natural."
+                assistant_message=_localized_fallback(
+                    session_context,
+                    english=(
+                        "I hear you. Keep it simple: write one short English sentence, "
+                        "and I will help you make it sound more natural."
+                    ),
+                    simplified_chinese=(
+                        "明白。先简单写一句英语短句，我会帮你把它改得更自然。"
+                    ),
                 ),
                 next_action="ask_user",
                 context_used=[],
@@ -265,7 +351,7 @@ class PracticeAIService:
         try:
             content = await self._complete_json(
                 messages=[
-                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "system", "content": _system_prompt(context)},
                     {
                         "role": "user",
                         "content": json.dumps(payload, ensure_ascii=False),
@@ -278,10 +364,22 @@ class PracticeAIService:
             return PracticeAIFeedback.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
             return PracticeAIFeedback(
-                positive_note="You wrote a complete practice attempt.",
-                one_priority_fix="Try making the sentence clearer and more complete.",
+                positive_note=_localized_fallback(
+                    context,
+                    english="You wrote a complete practice attempt.",
+                    simplified_chinese="你完成了一次完整的表达练习。",
+                ),
+                one_priority_fix=_localized_fallback(
+                    context,
+                    english="Try making the sentence clearer and more complete.",
+                    simplified_chinese="优先把句子表达得更清楚、更完整。",
+                ),
                 natural_version=user_input,
-                revision_prompt="Rewrite it once in a clearer way.",
+                revision_prompt=_localized_fallback(
+                    context,
+                    english="Rewrite it once in a clearer way.",
+                    simplified_chinese="请用更清楚的方式再写一遍。",
+                ),
                 optional_deep_dive=None,
                 suggested_memory_candidates=[],
             )
@@ -304,7 +402,7 @@ class PracticeAIService:
         try:
             content = await self._complete_json(
                 messages=[
-                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "system", "content": _system_prompt(session_context)},
                     {
                         "role": "user",
                         "content": json.dumps(payload, ensure_ascii=False),
@@ -332,11 +430,18 @@ class PracticeAIService:
             )
             return parsed
         except (RuntimeError, json.JSONDecodeError, ValueError, TypeError):
-            return self.fallback_completion_summary()
+            return self.fallback_completion_summary(session_context)
 
-    def fallback_completion_summary(self) -> dict[str, Any]:
+    def fallback_completion_summary(
+        self, session_context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        session_context = session_context or {}
         return {
-            "session_summary": "Completed a short English practice loop.",
+            "session_summary": _localized_fallback(
+                session_context,
+                english="Completed a short English practice loop.",
+                simplified_chinese="完成了一轮简短的英语练习。",
+            ),
             "skills_practiced": [],
             "usable_expressions": [],
             "suggested_review_points": [],
@@ -358,7 +463,7 @@ class PracticeAIService:
         try:
             content = await self._complete_json(
                 messages=[
-                    {"role": "system", "content": PRACTICE_SYSTEM_PROMPT},
+                    {"role": "system", "content": _system_prompt(session_context)},
                     {
                         "role": "user",
                         "content": json.dumps(payload, ensure_ascii=False),

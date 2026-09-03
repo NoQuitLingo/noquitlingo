@@ -8,7 +8,6 @@ export interface VocabularyHighlightOption {
 
 export interface LearningLanguageProfile {
   code: string;
-  label: string;
   vocabularyHighlightOptions: readonly VocabularyHighlightOption[];
   readingVocabularyHighlightOptions: readonly VocabularyHighlightOption[];
 }
@@ -16,7 +15,6 @@ export interface LearningLanguageProfile {
 const LANGUAGE_PROFILES: Record<string, LearningLanguageProfile> = {
   en: {
     code: "en",
-    label: "English",
     vocabularyHighlightOptions: [],
     readingVocabularyHighlightOptions: [],
   },
@@ -39,7 +37,6 @@ export function getLearningLanguageProfile(
     LANGUAGE_PROFILES[normalized] ||
     LANGUAGE_PROFILES[baseLanguage] || {
       code: normalized,
-      label: normalized,
       vocabularyHighlightOptions: [],
       readingVocabularyHighlightOptions: [],
     }

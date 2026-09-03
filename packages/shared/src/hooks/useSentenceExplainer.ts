@@ -1,18 +1,50 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { authFetch } from "@lumoralingo/api";
+import { message, type MessageDescriptor } from "@lumoralingo/i18n";
+import {
+  DEFAULT_EXPLANATION_LOCALE,
+  normalizeExplanationLocale,
+  type ExplanationLocale,
+} from "../language/explanationLanguage";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  normalizeLearningLanguage,
+} from "../language/learningLanguage";
+import {
+  getActionFailureFeedback,
+  reportSharedActionFailure,
+} from "../utils/actionFailureFeedback";
 
 export interface ExplanationState {
   [stage: number]: string;
 }
 
+export interface SentenceExplainerOptions {
+  type?: string;
+  workflow?: "reading";
+  learningLanguage?: string;
+  explanationLocale?: ExplanationLocale;
+}
+
 export function useSentenceExplainer(
   sentence: string | null,
-  type: string = "both",
+  {
+    type = "both",
+    workflow = "reading",
+    learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+    explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
+  }: SentenceExplainerOptions = {},
 ) {
+  const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
+  const explanationLocale = normalizeExplanationLocale(
+    requestedExplanationLocale,
+  );
   const [currentStage, setCurrentStage] = useState(1);
   const [explanations, setExplanations] = useState<ExplanationState>({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDescriptor, setErrorDescriptor] =
+    useState<MessageDescriptor | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const fetchExplanation = useCallback(
@@ -22,6 +54,7 @@ export function useSentenceExplainer(
 
       setIsLoading(true);
       setError(null);
+      setErrorDescriptor(null);
 
       // Abort previous request
       if (abortControllerRef.current) {
@@ -36,7 +69,10 @@ export function useSentenceExplainer(
           body: JSON.stringify({
             sentence: sentence,
             simplify_type: type,
-            stage: stage,
+            workflow,
+            stage,
+            learning_language: learningLanguage,
+            explanation_locale: explanationLocale,
           }),
           signal: abortControllerRef.current.signal,
         });
@@ -82,15 +118,37 @@ export function useSentenceExplainer(
         }
 
         setExplanations((prev) => ({ ...prev, [stage]: accumulated }));
-      } catch (e: any) {
-        if (e.name !== "AbortError") {
-          setError(e.message);
+      } catch (errorValue: unknown) {
+        if (
+          !(errorValue instanceof Error) ||
+          errorValue.name !== "AbortError"
+        ) {
+          reportSharedActionFailure(errorValue, {
+            operation: "sentence.explanation.generate",
+          });
+          const feedback = getActionFailureFeedback(errorValue, {
+            titleDescriptor: message(
+              "learning:sentenceAssistance.errors.title",
+            ),
+            messageDescriptor: message(
+              "learning:sentenceAssistance.errors.message",
+            ),
+          });
+          setError(null);
+          setErrorDescriptor(feedback.messageDescriptor);
         }
       } finally {
         setIsLoading(false);
       }
     },
-    [sentence, type, explanations],
+    [
+      sentence,
+      type,
+      workflow,
+      learningLanguage,
+      explanationLocale,
+      explanations,
+    ],
   );
 
   // Reset when sentence changes
@@ -98,6 +156,7 @@ export function useSentenceExplainer(
     setExplanations({});
     setCurrentStage(1);
     setError(null);
+    setErrorDescriptor(null);
   }, [sentence]);
 
   return {
@@ -106,6 +165,7 @@ export function useSentenceExplainer(
     explanations,
     isLoading,
     error,
+    errorDescriptor,
     fetchExplanation,
   };
 }

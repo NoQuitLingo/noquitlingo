@@ -38,35 +38,19 @@ const isQueryEnabled = (options?: PodcastQueryScopeOptions) =>
   options?.enabled ?? true;
 
 function getPodcastDiscoveryError(error: unknown): {
-  message: string;
   code: string | null;
   retryAfter: number | null;
 } | null {
   if (!error) return null;
   if (!(error instanceof ApiError)) {
-    return {
-      message:
-        "We couldn't load podcasts. Check your connection and try again.",
-      code: null,
-      retryAfter: null,
-    };
+    return { code: null, retryAfter: null };
   }
   const details =
     error.details && typeof error.details === "object"
       ? (error.details as Record<string, unknown>)
       : null;
-  const code = typeof details?.code === "string" ? details.code : null;
-  const message =
-    code === "discovery_rate_limited" || error.status === 429
-      ? "Podcast discovery is temporarily busy. Try again shortly."
-      : error.status === 401 || error.status === 403
-        ? "Sign in again to browse podcasts."
-        : error.status === 408 || error.status === 502 || error.status === 503
-          ? "Podcast discovery is temporarily unavailable. Try again shortly."
-          : "We couldn't load podcasts. Check your connection and try again.";
   return {
-    message,
-    code,
+    code: typeof details?.code === "string" ? details.code : null,
     retryAfter:
       typeof details?.retry_after === "number" ? details.retry_after : null,
   };
@@ -145,7 +129,7 @@ export function usePodcastSearch(
   return {
     results: q.data || [],
     isLoading: q.isLoading,
-    error: error?.message ?? null,
+    hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
     failure: q.error ?? null,
@@ -171,7 +155,7 @@ export function useTrendingPodcasts(
   return {
     trending: q.data || [],
     isLoading: q.isLoading,
-    error: error?.message ?? null,
+    hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
     failure: q.error ?? null,
@@ -190,7 +174,7 @@ export function usePodcastCategories(options: PodcastQueryScopeOptions = {}) {
   return {
     categories: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? "Podcast categories are unavailable. Try again." : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
   };
 }
@@ -205,9 +189,7 @@ export function useSubscriptions(options: PodcastQueryScopeOptions = {}) {
   return {
     feeds: q.data || [],
     isLoading: q.isLoading,
-    error: q.error
-      ? "We couldn't load your podcast subscriptions. Try again."
-      : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,
   };
@@ -228,7 +210,7 @@ export function usePodcastFeed(
     data: q.data,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
-    error: q.error ? "We couldn't load this podcast. Try again." : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,
   };
@@ -293,7 +275,7 @@ export function usePodcastFeedDetailQuery(
     isFetching: q.isFetching,
     isFetchingNextPage: q.isFetchingNextPage,
     hasNextPage: q.hasNextPage,
-    error: q.error ? "We couldn't load this podcast. Try again." : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,
     fetchNextPage: q.fetchNextPage,
@@ -310,9 +292,7 @@ export function useFavoriteEpisodeIds(options: PodcastQueryScopeOptions = {}) {
   return {
     ids: q.data || [],
     isLoading: q.isLoading,
-    error: q.error
-      ? "We couldn't load your podcast favorites. Try again."
-      : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,
   };
@@ -332,9 +312,7 @@ export function usePodcastFavorites(
   return {
     items: q.data || [],
     isLoading: q.isLoading,
-    error: q.error
-      ? "We couldn't load your podcast favorites. Try again."
-      : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,
   };
@@ -353,7 +331,7 @@ export function usePodcastPreview(
   return {
     data: q.data,
     isLoading: q.isLoading,
-    error: q.error ? "We couldn't open this podcast. Try again." : null,
+    hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,
   };

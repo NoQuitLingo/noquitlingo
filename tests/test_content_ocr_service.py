@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from fastapi import HTTPException
+from app.services.core.observability import ApplicationError
 from sqlalchemy import select
 
 from app.models.content.content_schemas import (
@@ -455,12 +455,11 @@ async def test_pdf_ocr_revalidates_revision_after_provider_work_before_persistin
     )
 
     async def _stale_revision(*_args, **_kwargs):
-        raise HTTPException(
+        raise ApplicationError(
+            code="pdf.revision_changed",
             status_code=409,
-            detail={
-                "code": "pdf_revision_changed",
-                "current_document_revision": PDF_REVISION_B,
-            },
+            safe_message="The PDF changed and must be reloaded.",
+            safe_params={"current_document_revision": PDF_REVISION_B},
         )
 
     monkeypatch.setattr(

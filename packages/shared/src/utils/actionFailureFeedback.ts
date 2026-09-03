@@ -1,10 +1,27 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+
 export interface ActionFailureFeedback {
+  /** @deprecated Resolve titleDescriptor at the presentation boundary. */
   title: string;
+  /** @deprecated Resolve messageDescriptor at the presentation boundary. */
   message: string;
+  titleDescriptor: MessageDescriptor;
+  messageDescriptor: MessageDescriptor;
+  category: ActionFailureCategory;
   supportCode?: string;
 }
 
-export type ActionFailureFallback = Omit<ActionFailureFeedback, "supportCode">;
+export interface ActionFailureFallback {
+  /** @deprecated Supply titleDescriptor for locale-neutral product copy. */
+  title?: string;
+  /** @deprecated Supply messageDescriptor for locale-neutral product copy. */
+  message?: string;
+  titleDescriptor?: MessageDescriptor;
+  messageDescriptor?: MessageDescriptor;
+}
 
 export type ActionFailureSeverity = "warning" | "error";
 
@@ -141,9 +158,14 @@ const getFailureCategory = (failure: unknown): ActionFailureCategory => {
 const getSupportCode = (failure: unknown): string | undefined => {
   const record = asRecord(failure);
   const details = asRecord(record?.details);
+  const params = asRecord(record?.params);
   const nestedDetail = asRecord(details?.detail);
   const directCode =
-    record?.request_id ?? details?.request_id ?? nestedDetail?.request_id;
+    record?.requestId ??
+    record?.request_id ??
+    params?.request_id ??
+    details?.request_id ??
+    nestedDetail?.request_id;
   if (typeof directCode === "string" && directCode.trim()) {
     return sanitizeDiagnosticToken(directCode);
   }
@@ -165,18 +187,61 @@ const getSupportCode = (failure: unknown): string | undefined => {
   return undefined;
 };
 
+const ERROR_DESCRIPTORS = {
+  authentication: {
+    title: describeMessage("errors:authentication.title"),
+    message: describeMessage("errors:authentication.message"),
+  },
+  authorization: {
+    title: describeMessage("errors:authorization.title"),
+    message: describeMessage("errors:authorization.message"),
+  },
+  connection: {
+    title: describeMessage("errors:connection.title"),
+    message: describeMessage("errors:connection.message"),
+  },
+  file_too_large: {
+    title: describeMessage("errors:fileTooLarge.title"),
+    message: describeMessage("errors:fileTooLarge.message"),
+  },
+  rate_limited: {
+    title: describeMessage("errors:rateLimited.title"),
+    message: describeMessage("errors:rateLimited.message"),
+  },
+  service: {
+    title: describeMessage("errors:service.title"),
+    message: describeMessage("errors:service.message"),
+  },
+  unknown: {
+    title: describeMessage("errors:generic.title"),
+    message: describeMessage("errors:generic.message"),
+  },
+} as const;
+
 const withSupportCode = (
   feedback: ActionFailureFallback,
   failure: unknown,
+  category: ActionFailureCategory,
 ): ActionFailureFeedback => {
+  const descriptors =
+    category in ERROR_DESCRIPTORS
+      ? ERROR_DESCRIPTORS[category as keyof typeof ERROR_DESCRIPTORS]
+      : ERROR_DESCRIPTORS.unknown;
+  const result: ActionFailureFeedback = {
+    title: feedback.title ?? "",
+    message: feedback.message ?? "",
+    titleDescriptor: feedback.titleDescriptor ?? descriptors.title,
+    messageDescriptor: feedback.messageDescriptor ?? descriptors.message,
+    category,
+  };
   const supportCode = getSupportCode(failure);
-  return supportCode ? { ...feedback, supportCode } : feedback;
+  return supportCode ? { ...result, supportCode } : result;
 };
 
 /**
- * Maps transport-level failures to stable product copy. Raw backend, provider,
- * native, path, and URL details are used only to classify a failure and are
- * never returned as user-facing text.
+ * Maps transport-level failures to stable locale-neutral descriptors. Raw
+ * backend, provider, native, path, and URL details are used only to classify a
+ * failure and are never returned as user-facing text.
  */
 export function getActionFailureFeedback(
   failure: unknown,
@@ -186,25 +251,11 @@ export function getActionFailureFeedback(
   const message = getFailureMessageForClassification(failure);
 
   if (status === 401) {
-    return withSupportCode(
-      {
-        title: "Sign-in required",
-        message:
-          "Your session has expired. Sign in again, then retry this action.",
-      },
-      failure,
-    );
+    return withSupportCode({}, failure, "authentication");
   }
 
   if (status === 403) {
-    return withSupportCode(
-      {
-        title: "Action not allowed",
-        message:
-          "This account does not have permission to complete this action.",
-      },
-      failure,
-    );
+    return withSupportCode({}, failure, "authorization");
   }
 
   if (
@@ -213,46 +264,22 @@ export function getActionFailureFeedback(
       message,
     )
   ) {
-    return withSupportCode(
-      {
-        title: "Connection problem",
-        message: "Check your connection and try again.",
-      },
-      failure,
-    );
+    return withSupportCode({}, failure, "connection");
   }
 
   if (status === 413) {
-    return withSupportCode(
-      {
-        title: "File too large",
-        message: "The selected file exceeds the server's upload limit.",
-      },
-      failure,
-    );
+    return withSupportCode({}, failure, "file_too_large");
   }
 
   if (status === 429) {
-    return withSupportCode(
-      {
-        title: "Please wait",
-        message: "The service is busy. Wait a moment, then try again.",
-      },
-      failure,
-    );
+    return withSupportCode({}, failure, "rate_limited");
   }
 
   if (status !== null && status >= 500) {
-    return withSupportCode(
-      {
-        title: "Service unavailable",
-        message: "The service could not complete this action. Try again later.",
-      },
-      failure,
-    );
+    return withSupportCode({}, failure, "service");
   }
 
-  return withSupportCode(fallback, failure);
+  return withSupportCode(fallback, failure, getFailureCategory(failure));
 }
 
 /**

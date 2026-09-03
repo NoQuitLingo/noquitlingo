@@ -355,7 +355,7 @@ async def test_transcribe_audiobook_rejects_unavailable_runtime(tmp_path, monkey
     )
 
     background_tasks = BackgroundTasks()
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.transcribe_audiobook(
             "book-1",
             background_tasks,
@@ -365,8 +365,5 @@ async def test_transcribe_audiobook_rejects_unavailable_runtime(tmp_path, monkey
         )
 
     assert exc.value.status_code == 503
-    assert exc.value.detail == {
-        "code": "transcription_runtime_unavailable",
-        "message": "Audiobook transcription is not configured on this server.",
-    }
+    assert exc.value.code == "audiobook.transcription.runtime.unavailable"
     assert background_tasks.tasks == []

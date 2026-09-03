@@ -15,37 +15,38 @@ describe("getActionFailureFeedback", () => {
   it.each([
     {
       failure: { status: 401 },
-      expected: {
-        title: "Sign-in required",
-        message:
-          "Your session has expired. Sign in again, then retry this action.",
-      },
+      category: "authentication",
+      titleId: "errors:authentication.title",
+      messageId: "errors:authentication.message",
     },
     {
       failure: new Error("Network request failed for https://secret.test"),
-      expected: {
-        title: "Connection problem",
-        message: "Check your connection and try again.",
-      },
+      category: "connection",
+      titleId: "errors:connection.title",
+      messageId: "errors:connection.message",
     },
     {
       failure: { status: 429 },
-      expected: {
-        title: "Please wait",
-        message: "The service is busy. Wait a moment, then try again.",
-      },
+      category: "rate_limited",
+      titleId: "errors:rateLimited.title",
+      messageId: "errors:rateLimited.message",
     },
     {
       failure: { status: 503 },
-      expected: {
-        title: "Service unavailable",
-        message: "The service could not complete this action. Try again later.",
-      },
+      category: "service",
+      titleId: "errors:service.title",
+      messageId: "errors:service.message",
     },
-  ])(
-    "maps transport failures to stable product copy",
-    ({ failure, expected }) => {
-      expect(getActionFailureFeedback(failure, fallback)).toEqual(expected);
+  ] as const)(
+    "maps transport failures to locale-neutral descriptors",
+    ({ failure, category, titleId, messageId }) => {
+      expect(getActionFailureFeedback(failure, fallback)).toMatchObject({
+        title: "",
+        message: "",
+        category,
+        titleDescriptor: { id: titleId },
+        messageDescriptor: { id: messageId },
+      });
     },
   );
 
@@ -57,7 +58,11 @@ describe("getActionFailureFeedback", () => {
       fallback,
     );
 
-    expect(feedback).toEqual(fallback);
+    expect(feedback).toMatchObject({ ...fallback, category: "unknown" });
+    expect(feedback.titleDescriptor).toEqual({ id: "errors:generic.title" });
+    expect(feedback.messageDescriptor).toEqual({
+      id: "errors:generic.message",
+    });
     expect(feedback.message).not.toContain("ENOENT");
     expect(feedback.message).not.toContain("secret.test");
   });
@@ -71,9 +76,12 @@ describe("getActionFailureFeedback", () => {
         },
         fallback,
       ),
-    ).toEqual({
-      title: "Service unavailable",
-      message: "The service could not complete this action. Try again later.",
+    ).toMatchObject({
+      title: "",
+      message: "",
+      category: "service",
+      titleDescriptor: { id: "errors:service.title" },
+      messageDescriptor: { id: "errors:service.message" },
       supportCode: "request-123",
     });
   });

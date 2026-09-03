@@ -63,10 +63,11 @@ describe("speechSynthesisApi", () => {
   it("parses the stable error envelope and retry metadata", async () => {
     const response = new Response(
       JSON.stringify({
-        error: {
-          code: "capacity_exhausted",
-          message: "Worker capacity is exhausted",
-        },
+        error: "speech.synthesis.capacity.exhausted",
+        message: "The speech service is busy.",
+        params: {},
+        retryable: true,
+        request_id: "request-123",
       }),
       {
         status: 429,
@@ -84,19 +85,19 @@ describe("speechSynthesisApi", () => {
     expect(error).toBeInstanceOf(SpeechSynthesisApiError);
     expect(error).toMatchObject({
       status: 429,
-      code: "capacity_exhausted",
+      code: "speech.synthesis.capacity.exhausted",
       message: "The speech service is busy. Wait a moment and try again.",
       retryAfterSeconds: 7,
+      retryable: true,
+      requestId: "request-123",
     });
   });
 
   it("does not expose unknown service error messages or codes", async () => {
     const response = new Response(
       JSON.stringify({
-        error: {
-          code: "secret-access-token",
-          message: "https://private.test?token=secret C:/private/audio.wav",
-        },
+        error: "secret-access-token",
+        message: "https://private.test?token=secret C:/private/audio.wav",
       }),
       {
         status: 502,
@@ -109,7 +110,7 @@ describe("speechSynthesisApi", () => {
     );
 
     expect(error).toMatchObject({
-      code: "synthesis_failed",
+      code: "speech.synthesis.failed",
       message: "The speech service couldn't generate audio. Try again.",
     });
     expect(JSON.stringify(error)).not.toContain("private.test");

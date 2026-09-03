@@ -28,6 +28,7 @@ from app.services.content_providers.comic.archive_reader import ComicArchiveErro
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.pdf.provider import PdfProvider
 from app.services.content_providers.pdf.runtime import PdfRuntimeBusyError
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_strict_source_id
 from app.services.transcription.job_limiter import BoundedJobLimiter
 
@@ -349,13 +350,27 @@ class ContentOcrService:
                     expected_revision=resolved.document_revision,
                 )
             except HTTPException as exc:
-                detail = exc.detail if isinstance(exc.detail, dict) else {}
-                current_revision = detail.get("current_document_revision")
-                if exc.status_code == 409 and isinstance(current_revision, str):
+                if isinstance(exc, ApplicationError):
+                    code = exc.code
+                    current_revision = exc.safe_params.get("current_document_revision")
+                else:
+                    detail = exc.detail if isinstance(exc.detail, dict) else {}
+                    raw_code = detail.get("code")
+                    code = (
+                        str(raw_code).replace("_", ".")
+                        if isinstance(raw_code, str)
+                        else ""
+                    )
+                    current_revision = detail.get("current_document_revision")
+                if (
+                    exc.status_code == 409
+                    and code == "pdf.revision.changed"
+                    and isinstance(current_revision, str)
+                ):
                     raise ContentOcrRevisionChanged(current_revision) from exc
                 if exc.status_code == 404:
                     raise ContentOcrNotFound("PDF not found or not accessible") from exc
-                raise ContentOcrBadRequest(str(exc.detail)) from exc
+                raise ContentOcrBadRequest("PDF revision validation failed") from exc
 
         result_status = "ready" if provider_result.regions else "no_text"
         result = ContentOcrResult(

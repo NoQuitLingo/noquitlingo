@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, ConfigDict
 import uuid
 
 from app.core.datetime_utils import utc_now
+from app.models.core.message_schemas import AUILocaleSnapshot, MessageDescriptor
 
 
 class AUIEventType(str, Enum):
@@ -77,6 +78,7 @@ class RenderSnapshotEvent(BaseAUIEvent):
     intention: str  # e.g. "show_vocabulary"
     ui: Dict[str, Any]  # AUIComponent as dict
     fallback_text: str
+    message: Optional[MessageDescriptor] = None
     target_level: Optional[int] = None  # i+1 Scaffolding
 
 
@@ -148,10 +150,11 @@ class StateDeltaEvent(BaseAUIEvent):
 
 
 class StreamStartEvent(BaseAUIEvent):
-    """Signals start of event stream."""
+    """Signals start of event stream and freezes its language contract."""
 
     type: AUIEventType = AUIEventType.STREAM_START
     session_id: str
+    locale: AUILocaleSnapshot = Field(default_factory=AUILocaleSnapshot)
     metadata: Optional[Dict[str, Any]] = None
 
 
@@ -163,12 +166,16 @@ class StreamEndEvent(BaseAUIEvent):
 
 
 class ErrorEvent(BaseAUIEvent):
-    """Error event."""
+    """Locale-neutral error event with safe compatibility text."""
 
     type: AUIEventType = AUIEventType.ERROR
     error_code: str
     message: str
-    details: Optional[Dict[str, Any]] = None
+    message_descriptor: MessageDescriptor = Field(
+        default_factory=lambda: MessageDescriptor(id="errors:generic.message")
+    )
+    params: Dict[str, Any] = Field(default_factory=dict)
+    retryable: bool = False
 
 
 class InterruptEvent(BaseAUIEvent):
@@ -308,15 +315,17 @@ class RunFinishedEvent(BaseAUIEvent):
 
 
 class RunErrorEvent(BaseAUIEvent):
-    """
-    Signals an agent run has failed.
-    """
+    """Signals an agent run failure without transporting provider diagnostics."""
 
     type: AUIEventType = AUIEventType.RUN_ERROR
     run_id: str
     error_message: str
-    error_code: Optional[str] = None
-    traceback: Optional[str] = None
+    error_code: str = "service.unavailable"
+    message_descriptor: MessageDescriptor = Field(
+        default_factory=lambda: MessageDescriptor(id="errors:service.message")
+    )
+    params: Dict[str, Any] = Field(default_factory=dict)
+    retryable: bool = True
 
 
 # Union type for all events
@@ -353,12 +362,14 @@ def create_snapshot_event(
     ui: Dict[str, Any],
     fallback_text: str,
     target_level: Optional[int] = None,
+    message: Optional[MessageDescriptor] = None,
 ) -> RenderSnapshotEvent:
     """Helper to create a snapshot event (backward compatible)."""
     return RenderSnapshotEvent(
         intention=intention,
         ui=ui,
         fallback_text=fallback_text,
+        message=message,
         target_level=target_level,
     )
 

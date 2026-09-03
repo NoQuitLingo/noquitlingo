@@ -368,7 +368,7 @@ async def test_batch_overload_returns_whole_batch_429_with_retry_after(
         )
 
     assert exc.value.status_code == 429
-    assert exc.value.code == "COLLOCATION_BUSY"
+    assert exc.value.code == "collocation.busy"
     assert exc.value.retryable is True
     assert exc.value.diagnostic_fields == {
         "failure_reason": "queue_full",

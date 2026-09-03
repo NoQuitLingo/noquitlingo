@@ -1307,7 +1307,14 @@ async def test_get_content_units_with_status_reports_failed_local_book_conversio
         )
 
     assert exc.value.status_code == 422
-    assert "ebook-convert failed: DRMError" in str(exc.value.detail)
+    assert exc.value.code == "content.local.book.conversion.failed"
+    assert exc.value.safe_message == "The local book could not be converted."
+    assert exc.value.safe_params == {"item_id": "local-book-drm"}
+    assert exc.value.diagnostic_fields == {
+        "item_id": "local-book-drm",
+        "index_error": "ebook-convert failed: DRMError",
+    }
+    assert "DRMError" not in exc.value.safe_message
 
 
 def test_list_epub_books_success_and_error(monkeypatch):

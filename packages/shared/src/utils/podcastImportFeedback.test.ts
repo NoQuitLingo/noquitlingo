@@ -1,11 +1,34 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 
 import {
-  formatPodcastImportSummary,
+  formatPodcastImportSummary as formatLocalizedPodcastImportSummary,
   getPodcastFeedHost,
-  getPodcastImportIssueLabel,
-  getPodcastImportIssueMessage,
+  getPodcastImportIssueLabel as getLocalizedPodcastImportIssueLabel,
+  getPodcastImportIssueMessage as getLocalizedPodcastImportIssueMessage,
+  type PodcastImportCounts,
+  type PodcastImportFeedbackLocalization,
 } from "./podcastImportFeedback";
+
+let localization: PodcastImportFeedbackLocalization;
+
+beforeAll(async () => {
+  const runtime = await createTestI18nRuntime("en-US");
+  localization = {
+    formatter: runtime.formatter,
+    t: runtime.t.bind(runtime),
+  };
+});
+
+const formatPodcastImportSummary = (counts: PodcastImportCounts) =>
+  formatLocalizedPodcastImportSummary(counts, localization);
+const getPodcastImportIssueMessage = (issue: unknown) =>
+  getLocalizedPodcastImportIssueMessage(issue, localization.t);
+const getPodcastImportIssueLabel = (title: unknown) =>
+  getLocalizedPodcastImportIssueLabel(
+    title,
+    localization.t("podcast:import.issueLabel"),
+  );
 
 describe("podcast import feedback", () => {
   it("formats counts without item(s) grammar", () => {

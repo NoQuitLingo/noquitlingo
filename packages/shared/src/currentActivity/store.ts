@@ -225,7 +225,7 @@ function rebuildContext(
     .sort(
       (left, right) =>
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
-        left.id.localeCompare(right.id),
+        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
     )
     .slice(0, DEFAULT_CURRENT_ACTIVITY_LIMITS.recentItems);
   const staleSourceIds = sources

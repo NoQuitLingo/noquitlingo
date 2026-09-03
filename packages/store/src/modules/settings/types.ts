@@ -1,7 +1,10 @@
+import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { ExplanationLocale } from "@lumoralingo/shared/language";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 
 export interface SettingsState {
   theme: ThemePreference;
+  uiLocalePreference: UiLocalePreference;
   ttsRate: number;
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
@@ -25,10 +28,12 @@ export interface SettingsState {
   enabledDictionarySourceIds: string[];
   contextualLookupMaxTurns: number;
   learningLanguage: string;
+  explanationLocale: ExplanationLocale | null;
   // Most recently active review workspace mode, used to restore the hub's
   // active mode on entry. Null until a mode has been opened.
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
   setTheme: (theme: ThemePreference) => void;
+  setUiLocalePreference: (preference: UiLocalePreference) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
@@ -52,5 +57,6 @@ export interface SettingsState {
   setEnabledDictionarySourceIds: (sourceIds: string[]) => void;
   setContextualLookupMaxTurns: (maxTurns: number) => void;
   setLearningLanguage: (language: string) => void;
+  setExplanationLocale: (locale: ExplanationLocale) => void;
   setLastReviewMode: (mode: "sentence" | "reading" | "podcast" | null) => void;
 }

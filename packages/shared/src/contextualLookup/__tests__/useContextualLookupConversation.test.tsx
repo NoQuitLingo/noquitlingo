@@ -68,6 +68,8 @@ function renderHarness(initialProps: HarnessProps) {
       streamClient: props.streamClient,
       initialExplanation: props.initialExplanation || "",
       initialExplanationSettled: props.settled ?? true,
+      learningLanguage: "en",
+      explanationLocale: "en-US",
       dictionarySourceIds: props.dictionarySourceIds,
       maxTurns: props.maxTurns,
       onTelemetry: props.onTelemetry,
@@ -353,7 +355,6 @@ describe("useContextualLookupConversation", () => {
       status: "error",
       error: {
         code: "provider_unavailable",
-        message: "Follow-up explanations aren't available right now.",
         retryable: false,
       },
     });
@@ -377,7 +378,6 @@ describe("useContextualLookupConversation", () => {
     act(() => {
       turns[1].handlers.onTransportError({
         code: "network_error",
-        message: "Network error",
         retryable: true,
       });
     });

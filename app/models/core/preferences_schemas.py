@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 
 DEFAULT_LEARNING_LANGUAGE = "en"
 SUPPORTED_LEARNING_LANGUAGES = frozenset({DEFAULT_LEARNING_LANGUAGE})
+DEFAULT_UI_LOCALE_PREFERENCE = "system"
+SUPPORTED_UI_LOCALE_PREFERENCES = frozenset({"system", "en-US", "zh-CN"})
+SUPPORTED_EXPLANATION_LOCALES = frozenset({"en-US", "zh-CN"})
 CONTEXTUAL_LOOKUP_MIN_TURNS = 1
 CONTEXTUAL_LOOKUP_MAX_TURNS = 10
 DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10
@@ -22,8 +25,31 @@ def normalize_learning_language(value: Any) -> str:
     return normalized
 
 
+def normalize_ui_locale_preference(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Invalid value for uiLocalePreference")
+    normalized = value.strip()
+    if normalized not in SUPPORTED_UI_LOCALE_PREFERENCES:
+        raise ValueError("Invalid value for uiLocalePreference")
+    return normalized
+
+
+def normalize_explanation_locale(value: Any) -> str | None:
+    # None is the persisted-protocol sentinel for an account whose independent
+    # support locale has not yet been initialized by a client system locale.
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Invalid value for explanationLocale")
+    normalized = value.strip()
+    if normalized not in SUPPORTED_EXPLANATION_LOCALES:
+        raise ValueError("Invalid value for explanationLocale")
+    return normalized
+
+
 PreferenceKey = Literal[
     "theme",
+    "uiLocalePreference",
     "ttsRate",
     "podcastSpeed",
     "podcastLiveCaptionLookaheadSeconds",
@@ -40,10 +66,12 @@ PreferenceKey = Literal[
     "enabledDictionarySourceIds",
     "contextualLookupMaxTurns",
     "learningLanguage",
+    "explanationLocale",
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "theme": "system",
+    "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,
     "podcastSpeed": 1.0,
     "podcastLiveCaptionLookaheadSeconds": 4,
@@ -60,6 +88,7 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "enabledDictionarySourceIds": [],
     "contextualLookupMaxTurns": DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     "learningLanguage": DEFAULT_LEARNING_LANGUAGE,
+    "explanationLocale": None,
 }
 
 DEPRECATED_SYNCED_PREFERENCE_KEYS = {
@@ -153,6 +182,10 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             normalized[key] = value
         elif key == "learningLanguage":
             normalized[key] = normalize_learning_language(value)
+        elif key == "uiLocalePreference":
+            normalized[key] = normalize_ui_locale_preference(value)
+        elif key == "explanationLocale":
+            normalized[key] = normalize_explanation_locale(value)
         elif key == "voiceId":
             if not isinstance(value, str):
                 raise ValueError(f"Invalid value for {key}")

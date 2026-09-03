@@ -590,6 +590,42 @@ def register_exception_handlers(app: FastAPI) -> None:
         route = request.scope.get("route")
         return str(getattr(route, "path", None) or "<unresolved>")
 
+    def _http_error_contract(status_code: int) -> tuple[str, str, bool]:
+        contracts = {
+            400: ("request.invalid", "The request could not be completed.", False),
+            401: ("auth.authentication_required", "Sign-in is required.", False),
+            403: ("auth.forbidden", "This action is not allowed.", False),
+            404: ("resource.not_found", "The requested resource was not found.", False),
+            405: (
+                "request.method_not_allowed",
+                "This request method is not allowed.",
+                False,
+            ),
+            408: ("network.timeout", "The request timed out.", True),
+            409: (
+                "resource.conflict",
+                "The request conflicts with current state.",
+                False,
+            ),
+            413: ("upload.too_large", "The upload is too large.", False),
+            422: ("request.validation", "Request validation failed.", False),
+            429: (
+                "service.rate_limited",
+                "The service is busy. Try again later.",
+                True,
+            ),
+        }
+        if status_code >= 500:
+            return (
+                "service.unavailable",
+                "The service could not complete this request. Try again later.",
+                True,
+            )
+        return contracts.get(
+            status_code,
+            ("request.failed", "The request could not be completed.", False),
+        )
+
     @app.exception_handler(ApplicationError)
     async def application_error_handler(request: Request, exc: ApplicationError):
         request_id = _resolve_request_id(request)
@@ -605,16 +641,14 @@ def register_exception_handlers(app: FastAPI) -> None:
             },
         )
 
-        detail = exc.safe_detail
-        if detail is None and exc.retryable:
-            detail = {"retryable": True}
         return JSONResponse(
             status_code=exc.status_code,
             headers={**exc.headers, "X-Request-ID": request_id},
             content=ErrorResponse(
                 error=exc.code,
                 message=exc.safe_message,
-                detail=detail,
+                params=exc.safe_params,
+                retryable=exc.retryable,
                 request_id=request_id,
             ).model_dump(mode="json"),
         )
@@ -634,10 +668,6 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "status_code": exc.status_code,
                 },
             )
-            response_message = (
-                "The service could not complete this request. Try again later."
-            )
-            response_detail = None
         else:
             log_event(
                 logger,
@@ -649,8 +679,9 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "status_code": exc.status_code,
                 },
             )
-            response_message = str(exc.detail)
-            response_detail = exc.detail
+        response_code, response_message, retryable = _http_error_contract(
+            exc.status_code
+        )
 
         return JSONResponse(
             status_code=exc.status_code,
@@ -659,9 +690,9 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "X-Request-ID": request_id,
             },
             content=ErrorResponse(
-                error=f"HTTP_{exc.status_code}",
+                error=response_code,
                 message=response_message,
-                detail=response_detail,
+                retryable=retryable,
                 request_id=request_id,
             ).model_dump(mode="json"),
         )
@@ -688,22 +719,16 @@ def register_exception_handlers(app: FastAPI) -> None:
             },
         )
 
-        detail = [
-            {
-                "field": ".".join(str(loc) for loc in err.get("loc", [])),
-                "message": err.get("msg", ""),
-                "type": err.get("type", ""),
-            }
-            for err in errors
-        ]
+        fields = [".".join(str(loc) for loc in err.get("loc", [])) for err in errors]
+        issue_types = [str(err.get("type", "")) for err in errors]
 
         return JSONResponse(
             status_code=422,
             headers={"X-Request-ID": request_id},
             content=ErrorResponse(
-                error="ValidationError",
-                message="Request validation failed",
-                detail=detail,
+                error="request.validation",
+                message="Request validation failed.",
+                params={"fields": fields, "issue_types": issue_types},
                 request_id=request_id,
             ).model_dump(mode="json"),
         )
@@ -741,11 +766,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=500,
             headers={"X-Request-ID": request_id},
             content=ErrorResponse(
-                error="InternalError",
+                error="service.unavailable",
                 message="The service could not complete this request. Try again later.",
-                detail={"request_id": request_id}
-                if not _is_debug_enabled()
-                else str(exc),
+                retryable=True,
                 request_id=request_id,
             ).model_dump(mode="json"),
         )

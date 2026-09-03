@@ -41,7 +41,7 @@ function refreshSnapshot(): void {
     Array.from(tasks.values()).sort(
       (left, right) =>
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
-        left.id.localeCompare(right.id),
+        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
     ),
   );
   for (const listener of Array.from(listeners)) {

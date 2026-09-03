@@ -1,24 +1,40 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+
 export type SignInErrorFeedback = {
   kind: "credentials" | "connection";
-  message: string;
+  messageDescriptor: MessageDescriptor;
   reviewOptions: boolean;
 };
 
 const CREDENTIAL_ERROR_PATTERN =
   /invalid (?:email or password|credentials)|incorrect (?:email or password|credentials)|unauthorized/i;
 
+function getErrorStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object") return null;
+  const status = Number((error as { status?: unknown }).status);
+  return Number.isFinite(status) ? status : null;
+}
+
 export function getSignInErrorFeedback(error: unknown): SignInErrorFeedback {
-  if (error instanceof Error && CREDENTIAL_ERROR_PATTERN.test(error.message)) {
+  if (
+    getErrorStatus(error) === 401 ||
+    (error instanceof Error && CREDENTIAL_ERROR_PATTERN.test(error.message))
+  ) {
     return {
       kind: "credentials",
-      message: "Email or password is incorrect.",
+      messageDescriptor: describeMessage(
+        "auth:login.errors.credentialsIncorrect",
+      ),
       reviewOptions: false,
     };
   }
 
   return {
     kind: "connection",
-    message: "Unable to sign in. Check your connection and try again.",
+    messageDescriptor: describeMessage("auth:login.errors.connection"),
     reviewOptions: true,
   };
 }

@@ -1,10 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import type { ContentMetricLocalization } from "./contentReaderMode";
 
 import {
   getEpubClientReaderMode,
-  getEpubUnitMetricLabel,
+  getEpubUnitMetricLabel as getLocalizedEpubUnitMetricLabel,
   parseResumeAnchor,
 } from "./contentReaderMode";
+
+let localization: ContentMetricLocalization;
+
+beforeAll(async () => {
+  const runtime = await createTestI18nRuntime("en-US");
+  localization = {
+    formatter: runtime.formatter,
+    t: runtime.t.bind(runtime),
+  };
+});
+
+const getEpubUnitMetricLabel = (
+  input: Parameters<typeof getLocalizedEpubUnitMetricLabel>[0],
+) => getLocalizedEpubUnitMetricLabel(input, localization);
 
 describe("getEpubClientReaderMode", () => {
   it("keeps missing metadata and prose units on the prose reader", () => {
@@ -22,7 +38,9 @@ describe("getEpubClientReaderMode", () => {
       getEpubClientReaderMode({ metadata: { content_profile: "image_pages" } }),
     ).toBe("page");
     expect(
-      getEpubClientReaderMode({ metadata: { content_profile: "fixed_layout" } }),
+      getEpubClientReaderMode({
+        metadata: { content_profile: "fixed_layout" },
+      }),
     ).toBe("page");
     expect(
       getEpubClientReaderMode({ metadata: { progress_unit: "region" } }),
@@ -48,10 +66,16 @@ describe("getEpubClientReaderMode", () => {
 describe("getEpubUnitMetricLabel", () => {
   it("uses profile-aware labels instead of reporting zero sentences for page content", () => {
     expect(
-      getEpubUnitMetricLabel({ content_profile: "image_pages", sentence_count: 0 }),
+      getEpubUnitMetricLabel({
+        content_profile: "image_pages",
+        sentence_count: 0,
+      }),
     ).toBe("Image pages");
     expect(
-      getEpubUnitMetricLabel({ content_profile: "fixed_layout", sentence_count: 0 }),
+      getEpubUnitMetricLabel({
+        content_profile: "fixed_layout",
+        sentence_count: 0,
+      }),
     ).toBe("Fixed layout");
     expect(
       getEpubUnitMetricLabel({ content_profile: "mixed", sentence_count: 4 }),
@@ -81,9 +105,13 @@ describe("parseResumeAnchor", () => {
     ).toEqual({ kind: "page", index: 4 });
 
     expect(parseResumeAnchor({ resume_anchor: { kind: "region" } })).toBeNull();
-    expect(parseResumeAnchor({ resume_anchor: { kind: "sentence", index: -1 } })).toBeNull();
     expect(
-      parseResumeAnchor({ resume_locator: { kind: "page", page_index: 4 } } as any),
+      parseResumeAnchor({ resume_anchor: { kind: "sentence", index: -1 } }),
+    ).toBeNull();
+    expect(
+      parseResumeAnchor({
+        resume_locator: { kind: "page", page_index: 4 },
+      } as any),
     ).toBeNull();
   });
 });

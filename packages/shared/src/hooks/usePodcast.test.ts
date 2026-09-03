@@ -135,7 +135,7 @@ describe("podcast discovery queries", () => {
     expect(podcastGetTrendingMock).toHaveBeenCalledWith(20, "1304");
   });
 
-  it("does not expose raw discovery errors", () => {
+  it("returns semantic discovery error state without product copy", () => {
     useQueryMock.mockReturnValue({
       data: [],
       isLoading: false,
@@ -146,11 +146,8 @@ describe("podcast discovery queries", () => {
 
     const result = usePodcastSearch("speech");
 
-    expect(result.error).toBe(
-      "We couldn't load podcasts. Check your connection and try again.",
-    );
-    expect(result.error).not.toContain("secret");
-    expect(result.error).not.toContain("https://");
+    expect(result.hasError).toBe(true);
+    expect(result).not.toHaveProperty("error");
   });
 
   it("keeps bounded discovery codes while replacing backend messages", () => {
@@ -166,11 +163,11 @@ describe("podcast discovery queries", () => {
     const result = useTrendingPodcasts();
 
     expect(result).toMatchObject({
-      error: "Podcast discovery is temporarily busy. Try again shortly.",
+      hasError: true,
       errorCode: "discovery_rate_limited",
       retryAfter: 30,
     });
-    expect(result.error).not.toContain("provider");
+    expect(result).not.toHaveProperty("error");
   });
 });
 
@@ -349,8 +346,6 @@ describe("podcast discovery query errors", () => {
     ]);
     expect(result.errorCode).toBe("discovery_rate_limited");
     expect(result.retryAfter).toBe(12);
-    expect(result.error).toBe(
-      "Podcast discovery is temporarily busy. Try again shortly.",
-    );
+    expect(result.hasError).toBe(true);
   });
 });

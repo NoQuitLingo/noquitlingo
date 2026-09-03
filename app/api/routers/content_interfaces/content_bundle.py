@@ -51,7 +51,7 @@ from app.services.content_providers.pdf.source_identity import (
     acquire_verified_pdf_snapshot,
 )
 from app.services.core.cache_service import cache_service
-from app.services.core.observability import report_exception
+from app.services.core.observability import ApplicationError, report_exception
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     parse_epub_source_id,
@@ -135,10 +135,12 @@ def _parse_pdf_range(range_header: str, *, size: int) -> tuple[int, int]:
     return start, min(end, size - 1)
 
 
-def _pdf_range_not_satisfiable(size: int) -> HTTPException:
-    return HTTPException(
+def _pdf_range_not_satisfiable(size: int) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.range_not_satisfiable",
         status_code=416,
-        detail="PDF byte range not satisfiable",
+        safe_message="The requested PDF byte range is not available.",
+        safe_params={"size_bytes": size},
         headers={"Accept-Ranges": "bytes", "Content-Range": f"bytes */{size}"},
     )
 
@@ -211,22 +213,22 @@ def _iter_pdf_file_range(
         cleanup()
 
 
-def _pdf_runtime_busy(exc: PdfRuntimeBusyError) -> HTTPException:
-    return HTTPException(
+def _pdf_runtime_busy(exc: PdfRuntimeBusyError) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.runtime_busy",
         status_code=503,
-        detail=exc.detail,
+        safe_message="PDF rendering is busy. Try again shortly.",
+        retryable=True,
         headers={"Retry-After": str(exc.retry_after_seconds)},
     )
 
 
-def _pdf_document_too_large() -> HTTPException:
-    return HTTPException(
+def _pdf_document_too_large() -> ApplicationError:
+    return ApplicationError(
+        code="pdf.document_too_large",
         status_code=413,
-        detail={
-            "code": "pdf_document_too_large",
-            "message": "PDF document exceeds the serving size limit.",
-            "max_bytes": _MAX_PDF_DOCUMENT_BYTES,
-        },
+        safe_message="The PDF exceeds the serving size limit.",
+        safe_params={"max_bytes": _MAX_PDF_DOCUMENT_BYTES},
     )
 
 
@@ -973,7 +975,20 @@ async def get_article_content(
                 item_reference=filename,
             )
             if migration_blocker is not None:
-                raise HTTPException(status_code=422, detail=migration_blocker)
+                raise ApplicationError(
+                    code="epub.migration_blocked",
+                    status_code=422,
+                    safe_message=(
+                        "Saved reading and review positions are being migrated. "
+                        "Learning data remains preserved."
+                    ),
+                    safe_params={
+                        "index_status": "migration_blocked",
+                        "policy_version": migration_blocker.get(
+                            "epub_reference_migration_policy_version"
+                        ),
+                    },
+                )
             await _trigger_epub_reindex("missing_active_epub_artifact")
             raise HTTPException(
                 status_code=409,
@@ -1143,7 +1158,7 @@ async def get_article_content(
 
         return result
 
-    except HTTPException:
+    except (ApplicationError, HTTPException):
         raise
     except EpubArtifactConsistencyError as exc:
         await _trigger_epub_reindex("epub_artifact_consistency_failure")

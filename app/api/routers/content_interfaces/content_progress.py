@@ -11,6 +11,7 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.core import content_progress_service
 from app.services.content.index import content_index_query_service
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_strict_source_id
 from app.services.learning.progress_activity import progress_activity_at
 from app.services.desktop_local_mutation_service import (
@@ -72,12 +73,10 @@ async def _resolve_pdf_progress_revision(
     if resource is None:
         raise HTTPException(status_code=404, detail="PDF source not found.")
     if require_revision and requested_revision is None:
-        raise HTTPException(
+        raise ApplicationError(
+            code="pdf.revision_required",
             status_code=422,
-            detail={
-                "code": "pdf_revision_required",
-                "message": "document_revision is required for PDF progress.",
-            },
+            safe_message="A PDF document revision is required.",
         )
     content_index_query_service.require_pdf_document_revision(
         resource,

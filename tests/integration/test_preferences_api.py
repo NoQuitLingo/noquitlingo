@@ -39,6 +39,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["schema_version"] == 1
     assert data["revision"] == 0
     assert data["preferences"]["theme"] == "system"
+    assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
     assert data["preferences"]["collocationDisplayLevel"] == "core"
     assert data["preferences"]["contextualLookupMaxTurns"] == 10
@@ -58,6 +59,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
             "base_revision": 0,
             "changes": {
                 "theme": "system",
+                "uiLocalePreference": "zh-CN",
                 "podcastSpeed": 1.25,
                 "collocationDisplayLevel": "full",
                 "contextualLookupMaxTurns": 7,
@@ -72,6 +74,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     data = response.json()
     assert data["revision"] == 1
     assert data["preferences"]["theme"] == "system"
+    assert data["preferences"]["uiLocalePreference"] == "zh-CN"
     assert data["preferences"]["podcastSpeed"] == 1.25
     assert data["preferences"]["collocationDisplayLevel"] == "full"
     assert data["preferences"]["contextualLookupMaxTurns"] == 7
@@ -122,6 +125,7 @@ async def test_preferences_reject_unknown_and_local_only_keys(
     "changes",
     [
         {"theme": "auto"},
+        {"uiLocalePreference": "zh-TW"},
         {"collocationDisplayLevel": "expert"},
         {"contextualLookupMaxTurns": 0},
         {"contextualLookupMaxTurns": 11},

@@ -193,7 +193,7 @@ def test_report_exception_preserves_chain_and_application_error_fields() -> None
     assert record.diagnostic_fields == {
         "rejection_reason": "unmatched_output",
         "route": "/api/example",
-        "error_code": "COLLOCATION_OUTPUT_INVALID",
+        "error_code": "collocation.output.invalid",
         "retryable": True,
         "status_code": 503,
     }

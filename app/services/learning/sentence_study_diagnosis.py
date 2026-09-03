@@ -115,7 +115,7 @@ async def perform_deep_diagnosis(
             patterns.append("slow_reading")
 
     deep_dive_count = sum(
-        1 for event in interactions if event.get("style") in ["chinese_deep", "simple"]
+        1 for event in interactions if event.get("style") in ["deep", "simple"]
     )
     if deep_dive_count > 0:
         if gap_type is None:

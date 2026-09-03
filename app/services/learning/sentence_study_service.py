@@ -22,16 +22,20 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.datetime_utils import utc_now
+from app.models.core.language_schemas import (
+    ExplanationLocale,
+    LearningLanguage,
+    language_instruction,
+)
 from app.models.orm import (
     ContextExplanationCache,
     SentenceCollocationCache,
 )
 
 from app.services.core.llm import llm_service
-from app.services.core.observability import fingerprint_text
+from app.services.core.observability import fingerprint_text, get_request_id
 from app.services.learning.sentence_study_prompts import (
     SUPPORTED_EXPLAIN_STYLES,
-    DEPRECATED_EXPLAIN_STYLES,
     EXPLAIN_PROMPT_VERSION,
     SIMPLIFY_PROMPTS,
     EXPLAIN_PROMPTS,
@@ -101,6 +105,8 @@ class _CollocationProviderResponse:
 class ExplanationCacheIdentity:
     cache_key: str
     style: str
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
     model_signature: str
     prompt_version: int
 
@@ -299,9 +305,33 @@ class SentenceStudyService:
     # -------------------------------------------------------------------------
 
     def get_simplify_cache_key(
-        self, sentence: str, simplify_type: str, stage: int
+        self,
+        sentence: str,
+        simplify_type: str,
+        workflow: str,
+        stage: int,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
+        prev_sentence: Optional[str] = None,
+        next_sentence: Optional[str] = None,
     ) -> str:
-        return hashlib.md5(f"{sentence}|{simplify_type}|{stage}".encode()).hexdigest()
+        payload = {
+            "sentence": sentence,
+            "simplify_type": simplify_type,
+            "workflow": workflow,
+            "stage": stage,
+            "learning_language": learning_language,
+            "explanation_locale": explanation_locale,
+            "prev_sentence": prev_sentence or "",
+            "next_sentence": next_sentence or "",
+        }
+        encoded = json.dumps(
+            payload,
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode()
+        return hashlib.md5(encoded).hexdigest()
 
     def get_explain_cache_key(
         self,
@@ -310,6 +340,8 @@ class SentenceStudyService:
         style: str,
         model_signature: str,
         prompt_version: int,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
         lookup_origin: Optional[Dict[str, str]] = None,
@@ -323,6 +355,8 @@ class SentenceStudyService:
             "style": style,
             "model_signature": model_signature,
             "prompt_version": prompt_version,
+            "learning_language": learning_language,
+            "explanation_locale": explanation_locale,
             "lookup_origin": self._normalize_lookup_origin(lookup_origin) or {},
         }
         encoded = json.dumps(
@@ -554,13 +588,6 @@ class SentenceStudyService:
         if not normalized:
             return "default"
 
-        if normalized in DEPRECATED_EXPLAIN_STYLES:
-            logger.warning(
-                "[explain_style] style='%s' is deprecated and kept for backward compatibility",
-                normalized,
-            )
-            return normalized
-
         if normalized in SUPPORTED_EXPLAIN_STYLES:
             return normalized
 
@@ -596,6 +623,8 @@ class SentenceStudyService:
         text: str,
         sentence: str,
         style: str,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
         lookup_origin: Optional[Dict[str, str]] = None,
@@ -610,11 +639,15 @@ class SentenceStudyService:
                 resolved_style,
                 model_signature,
                 prompt_version,
+                learning_language,
+                explanation_locale,
                 prev_sentence=prev_sentence,
                 next_sentence=next_sentence,
                 lookup_origin=lookup_origin,
             ),
             style=resolved_style,
+            learning_language=learning_language,
+            explanation_locale=explanation_locale,
             model_signature=model_signature,
             prompt_version=prompt_version,
         )
@@ -1216,51 +1249,30 @@ class SentenceStudyService:
         text: str,
         context: str,
         style: str,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
     ) -> tuple[str, int]:
         is_phrase = " " in text.strip()
-        item_type = "短语" if is_phrase else "单词"
-        item_type_en = "phrase" if is_phrase else "word"
+        item_type = "phrase" if is_phrase else "word"
+        output_language = language_instruction(
+            explanation_locale if style == "deep" else learning_language
+        )
+        template_values = {
+            "text": text,
+            "context": context,
+            "item_type": item_type,
+            "output_language": output_language,
+        }
 
         if style == "brief":
-            return EXPLAIN_PROMPTS["brief"].format(text=text, context=context), 300
-        if style == "detailed":
-            return (
-                EXPLAIN_PROMPTS["detailed"].format(
-                    text=text,
-                    context=context,
-                    item_type=item_type,
-                ),
-                2000,
-            )
+            return EXPLAIN_PROMPTS["brief"].format(**template_values), 300
         if style == "simple":
-            return (
-                EXPLAIN_PROMPTS["simple"].format(
-                    text=text,
-                    context=context,
-                    item_type=item_type_en,
-                ),
-                500,
-            )
-        if style == "chinese_deep":
-            return (
-                EXPLAIN_PROMPTS["chinese_deep"].format(
-                    text=text,
-                    context=context,
-                    item_type=item_type,
-                ),
-                2000,
-            )
-        if style == "english_structure":
-            return (
-                EXPLAIN_PROMPTS["english_structure"].format(
-                    text=text,
-                    context=context,
-                ),
-                1000,
-            )
+            return EXPLAIN_PROMPTS["simple"].format(**template_values), 500
+        if style == "deep":
+            return EXPLAIN_PROMPTS["deep"].format(**template_values), 2000
 
         template = "default_phrase" if is_phrase else "default_word"
-        return EXPLAIN_PROMPTS[template].format(text=text, context=context), 1000
+        return EXPLAIN_PROMPTS[template].format(**template_values), 1000
 
     # -------------------------------------------------------------------------
     # Simplify Streaming
@@ -1270,16 +1282,29 @@ class SentenceStudyService:
         self,
         sentence: str,
         simplify_type: str,
+        workflow: str,
         stage: int,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
     ):
-        """
-        Stream LLM simplification with caching support.
-        Yields SSE-formatted chunks.
-        """
-        stage = max(1, min(4, stage))  # Clamp to 1-4
-        cache_key = self.get_simplify_cache_key(sentence, simplify_type, stage)
+        """Stream workflow-specific sentence assistance with language-safe caching."""
+        if workflow not in {"sentence_study", "reading"}:
+            raise ValueError("unsupported sentence assistance workflow")
+        max_stage = 3 if workflow == "reading" else 4
+        if not 1 <= stage <= max_stage:
+            raise ValueError("unsupported sentence assistance stage")
+        cache_key = self.get_simplify_cache_key(
+            sentence,
+            simplify_type,
+            workflow,
+            stage,
+            learning_language,
+            explanation_locale,
+            prev_sentence,
+            next_sentence,
+        )
 
         # Check cache
         if cache_key in _simplify_cache:
@@ -1288,7 +1313,7 @@ class SentenceStudyService:
                 {
                     "type": "done",
                     "stage": stage,
-                    "has_next_stage": stage < 4,
+                    "has_next_stage": stage < max_stage,
                     "cached": True,
                 }
             )
@@ -1305,29 +1330,41 @@ class SentenceStudyService:
 
         # Select prompt based on stage
         if stage == 1:
-            prompt = SIMPLIFY_PROMPTS["stage1"].format(sentence=sentence)
+            prompt = SIMPLIFY_PROMPTS["stage1"].format(
+                sentence=sentence,
+                output_language=language_instruction(learning_language),
+            )
         elif stage == 2:
-            prompt = SIMPLIFY_PROMPTS["stage2"].format(sentence=sentence)
-        elif stage == 3:
+            prompt = SIMPLIFY_PROMPTS["stage2"].format(
+                sentence=sentence,
+                output_language=language_instruction(learning_language),
+            )
+        elif workflow == "sentence_study" and stage == 3:
             prompt = SIMPLIFY_PROMPTS["stage3"].format(
-                sentence=sentence, context=context
+                sentence=sentence,
+                context=context,
+                output_language=language_instruction(learning_language),
             )
         else:
-            prompt = SIMPLIFY_PROMPTS["stage4"].format(
-                sentence=sentence, context=context
+            prompt = SIMPLIFY_PROMPTS["deep"].format(
+                sentence=sentence,
+                context=context,
+                output_language=language_instruction(explanation_locale),
             )
 
         # Stream from LLM
         full_text = ""
         try:
-            # Determine max tokens based on stage
-            if stage == 4:  # Chinese deep dive needs more tokens
+            # Deep support-language stages need more room than target-language
+            # simplification and analysis.
+            is_deep_stage = (workflow == "reading" and stage == 3) or stage == 4
+            if is_deep_stage:
                 max_gen_tokens = 4000
-            elif stage == 3:  # English analysis
+            elif stage == 3:
                 max_gen_tokens = 2000
-            elif stage == 2:  # Grammar simplification
+            elif stage == 2:
                 max_gen_tokens = 500
-            else:  # Stage 1: Vocabulary simplification
+            else:
                 max_gen_tokens = 300
 
             stream = await self.llm.create_primary_chat_completion(
@@ -1347,12 +1384,25 @@ class SentenceStudyService:
             # Cache result
             _simplify_cache[cache_key] = full_text
             yield json.dumps(
-                {"type": "done", "stage": stage, "has_next_stage": stage < 4}
+                {
+                    "type": "done",
+                    "stage": stage,
+                    "has_next_stage": stage < max_stage,
+                }
             )
 
-        except Exception as e:
-            logger.error(f"Simplify stream error: {e}")
-            yield json.dumps({"type": "error", "message": str(e)})
+        except Exception as exc:
+            logger.error("Simplify stream error error_type=%s", type(exc).__name__)
+            yield json.dumps(
+                {
+                    "type": "error",
+                    "code": "sentence.assistance.generation_failed",
+                    "message": "Sentence assistance could not be generated. Please try again.",
+                    "params": {},
+                    "retryable": True,
+                    "request_id": get_request_id(),
+                }
+            )
 
     # -------------------------------------------------------------------------
     # Word Explanation Streaming
@@ -1362,7 +1412,9 @@ class SentenceStudyService:
         self,
         text: str,
         sentence: str,
-        style: str = "default",
+        style: str,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
         lookup_origin: Optional[Dict[str, str]] = None,
@@ -1380,6 +1432,8 @@ class SentenceStudyService:
             text=text,
             sentence=sentence,
             style=style,
+            learning_language=learning_language,
+            explanation_locale=explanation_locale,
             prev_sentence=prev_sentence,
             next_sentence=next_sentence,
             lookup_origin=lookup_origin,
@@ -1420,6 +1474,8 @@ class SentenceStudyService:
                     text=text,
                     context=context,
                     style=identity.style,
+                    learning_language=identity.learning_language,
+                    explanation_locale=identity.explanation_locale,
                 )
 
                 max_attempts = 2
@@ -1457,7 +1513,11 @@ class SentenceStudyService:
                             yield json.dumps(
                                 {
                                     "type": "error",
-                                    "message": "AI explanation returned no content. Please try again.",
+                                    "code": "word.explanation.empty",
+                                    "message": "The explanation returned no content. Please try again.",
+                                    "params": {},
+                                    "retryable": True,
+                                    "request_id": get_request_id(),
                                 }
                             )
                         else:
@@ -1495,7 +1555,16 @@ class SentenceStudyService:
                             "Stream word explanation error error_type=%s",
                             type(exc).__name__,
                         )
-                        yield json.dumps({"type": "error", "message": str(exc)})
+                        yield json.dumps(
+                            {
+                                "type": "error",
+                                "code": "word.explanation.generation_failed",
+                                "message": "The explanation could not be generated. Please try again.",
+                                "params": {},
+                                "retryable": True,
+                                "request_id": get_request_id(),
+                            }
+                        )
                         break
                     finally:
                         close_stream = getattr(stream, "aclose", None)
@@ -1531,7 +1600,9 @@ class SentenceStudyService:
         self,
         text: str,
         sentence: str,
-        style: str = "default",
+        style: str,
+        learning_language: LearningLanguage,
+        explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
         lookup_origin: Optional[Dict[str, str]] = None,
@@ -1548,6 +1619,8 @@ class SentenceStudyService:
             text=text,
             sentence=sentence,
             style=style,
+            learning_language=learning_language,
+            explanation_locale=explanation_locale,
             prev_sentence=prev_sentence,
             next_sentence=next_sentence,
             lookup_origin=lookup_origin,
@@ -1573,6 +1646,8 @@ class SentenceStudyService:
             text=text,
             context=context,
             style=identity.style,
+            learning_language=identity.learning_language,
+            explanation_locale=identity.explanation_locale,
         )
 
         # Get full response from LLM (non-streaming)

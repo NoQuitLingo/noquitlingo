@@ -5,7 +5,7 @@ import { setPlatformAdapter } from "../platform/adapter";
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../utils/accountRegistry";
 import {
   getArticleReaderErrorCode,
-  getArticleReaderErrorMessage,
+  getArticleReaderErrorDescriptor,
   getCollocationBootstrapAnchorHint,
   inferReadingSourceType,
   loadArticleReaderDetail,
@@ -35,10 +35,10 @@ describe("getCollocationBootstrapAnchorHint", () => {
 describe("article reader failures", () => {
   it("does not expose transport details in reader copy", () => {
     expect(
-      getArticleReaderErrorMessage(
+      getArticleReaderErrorDescriptor(
         new Error("GET https://private.example/book?token=secret failed"),
       ),
-    ).toBe("We couldn't load this book. Try again.");
+    ).toEqual({ id: "reading:errors.loadFailed" });
   });
 
   it("turns a migration blocker into a learning-data-safe message", () => {
@@ -47,15 +47,16 @@ describe("article reader failures", () => {
       "This book's learning positions could not be migrated safely.",
       undefined,
       {
-        code: "epub_migration_blocked",
-        index_status: "migration_blocked",
+        code: "epub.migration.blocked",
+        params: { index_status: "migration_blocked" },
+        retryable: false,
       },
     );
 
-    expect(getArticleReaderErrorMessage(error)).toBe(
-      "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.",
-    );
-    expect(getArticleReaderErrorCode(error)).toBe("epub_migration_blocked");
+    expect(getArticleReaderErrorDescriptor(error)).toEqual({
+      id: "reading:errors.migrationBlocked",
+    });
+    expect(getArticleReaderErrorCode(error)).toBe("epub.migration.blocked");
     expect(shouldRetryArticleReaderRequest(0, error)).toBe(false);
   });
 
@@ -68,9 +69,9 @@ describe("article reader failures", () => {
     expect(shouldRetryArticleReaderRequest(2, preparing)).toBe(false);
     expect(shouldRetryArticleReaderRequest(0, unavailable)).toBe(true);
     expect(shouldRetryArticleReaderRequest(2, unavailable)).toBe(false);
-    expect(getArticleReaderErrorMessage(preparing)).toBe(
-      "This book is still being prepared. Please try again shortly.",
-    );
+    expect(getArticleReaderErrorDescriptor(preparing)).toEqual({
+      id: "reading:errors.preparing",
+    });
   });
 });
 
