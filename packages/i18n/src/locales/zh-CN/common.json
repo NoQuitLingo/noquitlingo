@@ -1,0 +1,54 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "集阅读、听力、口语与词汇练习于一体的英语学习平台"
+  },
+  "actions": {
+    "back": "返回",
+    "cancel": "取消",
+    "clear": "清除",
+    "close": "关闭",
+    "confirm": "确认",
+    "continue": "继续",
+    "delete": "删除",
+    "notNow": "暂不",
+    "ok": "确定",
+    "openSettings": "打开设置",
+    "refresh": "刷新",
+    "retry": "重试",
+    "save": "保存",
+    "search": "搜索"
+  },
+  "status": {
+    "loading": "正在加载…",
+    "loadingApp": "正在加载 LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "对话框",
+    "closeDialog": "关闭对话框",
+    "notifications": "通知",
+    "dismissNotification": "关闭通知"
+  },
+  "recovery": {
+    "title": "LumoraLingo 需要重新加载",
+    "message": "发生了意外问题。请重新加载应用，并从最近保存的进度继续。",
+    "action": "重新加载 LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "桌面端尚未设置完成",
+    "unavailableMessage": "LumoraLingo 无法打开此设备上的本地档案。请前往设置检查桌面端配置，或导出诊断信息。"
+  },
+  "placeholders": {
+    "learn": "学习功能（即将推出）",
+    "drill": "专项练习（即将推出）",
+    "apply": "应用练习（即将推出）",
+    "stats": "统计功能（即将推出）"
+  },
+  "locale": {
+    "system": "跟随系统",
+    "enUS": "英语",
+    "zhCN": "简体中文"
+  },
+  "itemsSelected_other": "已选择 {{count}} 项"
+}

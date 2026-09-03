@@ -1,0 +1,183 @@
+{
+  "index": {
+    "backHome": "Back to home",
+    "eyebrow": "Development tools",
+    "title": "Debug workspace",
+    "tools": {
+      "analytics": {
+        "title": "Analytics tracker",
+        "description": "Inspect the frontend tracker queue, recent payloads, and flush attempts."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "Stream microphone audio to vLLM's realtime WebSocket transcription endpoint."
+      },
+      "voiceLab": {
+        "title": "Voice Lab",
+        "description": "Exercise voice provider integrations for TTS, STT, live audio, and agent loops."
+      },
+      "practice": {
+        "title": "Practice",
+        "description": "Exercise the one-sentence practice flow, history, settings, and feedback APIs."
+      }
+    }
+  },
+  "common": {
+    "back": "Back",
+    "clear": "Clear",
+    "apply": "Apply",
+    "previous": "Previous",
+    "next": "Next",
+    "yes": "Yes",
+    "no": "No",
+    "success": "Success",
+    "failed": "Failed"
+  },
+  "analytics": {
+    "back": "Back to diagnostics",
+    "eyebrow": "Frontend analytics",
+    "inspectorTitle": "Tracker inspector",
+    "mobileTitle": "Analytics debug",
+    "actions": {
+      "sample": "Sample",
+      "sampleEvent": "Sample event",
+      "flush": "Flush",
+      "flushNow": "Flush now",
+      "clear": "Clear",
+      "clearDebugState": "Clear debug state"
+    },
+    "state": {
+      "title": "Tracker state",
+      "initialized": "Initialized",
+      "queueLength": "Queue length",
+      "flushing": "Flushing"
+    },
+    "history": {
+      "tracked": "Tracked event history",
+      "recentQueue": "Recent queue events",
+      "flush": "Flush history",
+      "server": "Server events",
+      "filterModule": "Filter module (e.g. reading)",
+      "module": "Module",
+      "filterEventName": "Filter event name",
+      "eventName": "Event name",
+      "total": "Total: {{count}}",
+      "page": "Page {{page}}",
+      "loading": "Loading event history…",
+      "emptyFiltered": "No events match the current filters.",
+      "emptyQueue": "No locally queued events.",
+      "emptyFlush": "No flush attempts have been recorded yet.",
+      "emptyServer": "No server events found.",
+      "eventCount_one": "{{formattedCount}} event",
+      "eventCount_other": "{{formattedCount}} events",
+      "started": "Started: {{date}}",
+      "finished": "Finished: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "Back to diagnostics",
+    "eyebrow": "Realtime ASR debug",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "Idle",
+      "connecting": "Connecting",
+      "recording": "Recording",
+      "stopping": "Stopping",
+      "error": "Needs attention"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket URL",
+      "model": "Model",
+      "token": "Bearer token / API key protocol value (optional)",
+      "tokenPlaceholder": "Leave blank if vLLM has no API key"
+    },
+    "actions": {
+      "start": "Start microphone transcription",
+      "stop": "Stop",
+      "clear": "Clear"
+    },
+    "transcript": {
+      "partial": "Partial",
+      "partialEmpty": "Speak into the microphone to see live text…",
+      "final": "Final transcript",
+      "finalEmpty": "The final committed transcript appears here."
+    },
+    "events": {
+      "title": "Event log",
+      "a11y": "Bounded connection events",
+      "empty": "No events yet.",
+      "directions": {
+        "client": "client",
+        "server": "server",
+        "system": "system"
+      }
+    },
+    "logs": {
+      "connecting": "Connecting securely.",
+      "received": "Received {{event}} event.",
+      "interrupted": "The live connection was interrupted.",
+      "closed": "The live connection closed.",
+      "sessionSettingsSent": "Session settings sent.",
+      "audioPrepared": "Audio stream prepared.",
+      "chunksSent": "Sent {{count}} audio chunks.",
+      "recordingFormat": "Recording at {{sampleRate}} Hz → 16 kHz PCM16.",
+      "serviceError": "The live transcription service reported an error.",
+      "audioFinished": "Audio stream finished.",
+      "microphoneStopped": "Microphone stopped; waiting for transcription.done.",
+      "timeout": "Timed out waiting for transcription.done; closing the WebSocket."
+    }
+  },
+  "readingBenchmark": {
+    "title": "Reading benchmark",
+    "back": "Back",
+    "resetRun": "Reset run",
+    "milliseconds": "{{value}} ms",
+    "metrics": {
+      "corpus": "corpus",
+      "sentences": "sentences",
+      "nodes": "nodes",
+      "lookups": "lookups",
+      "collocations": "collocations",
+      "commits": "commits",
+      "mount": "mount",
+      "last": "last",
+      "max": "max",
+      "average": "avg",
+      "base": "base",
+      "initial": "initial",
+      "stress": "stress",
+      "visible": "visible",
+      "items": "items",
+      "capture": "capture",
+      "scrollRun": "scroll run",
+      "scrollMax": "scroll max",
+      "layoutShifts": "layout shifts",
+      "hydrate": "hydrate",
+      "tapCommitCancel": "tap c/c"
+    },
+    "states": {
+      "locked": "locked",
+      "capturing": "capturing"
+    },
+    "actions": {
+      "longX4": "Long ×4",
+      "baseline": "Baseline",
+      "static": "Static",
+      "asyncBurst": "Async burst",
+      "scrollDownLoading": "Scroll down loading",
+      "scrollUpLoading": "Scroll up loading",
+      "tapWhileLoading": "Tap while loading",
+      "realResume": "Real resume",
+      "pinnedChunks": "Pinned chunks",
+      "restoreProbe": "Restore probe",
+      "replayProbe": "Replay probe"
+    },
+    "hint": "Swipe after the initial lock to emit a scroll run; tap words to emit tap probes.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} chunks",
+    "chunkMarker": "chunk {{current}}/{{total}} · sentences {{range}}",
+    "resume": {
+      "title": "Real resume harness",
+      "bootstrapping": "Bootstrapping the fixture article…"
+    }
+  }
+}

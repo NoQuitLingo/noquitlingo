@@ -17,6 +17,10 @@
     "./theme": {
       "types": "./src/theme/index.ts",
       "default": "./src/theme/index.ts"
+    },
+    "./language": {
+      "types": "./src/language/index.ts",
+      "default": "./src/language/index.ts"
     }
   },
   "scripts": {
@@ -24,6 +28,7 @@
   },
   "dependencies": {
     "@lumoralingo/api": "workspace:*",
+    "@lumoralingo/i18n": "workspace:*",
     "@tanstack/react-query": "^5.102.4",
     "axios": "^1.19.0",
     "zustand": "^4.5.7"

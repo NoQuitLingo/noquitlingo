@@ -1,0 +1,277 @@
+{
+  "narration": {
+    "updated": "Current activity updated",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "Live CC idle",
+      "connecting": "Live CC connecting",
+      "listening": "Live CC listening",
+      "synced": "Live CC synced",
+      "paused": "Live CC paused",
+      "stopping": "Live CC stopping",
+      "error": "Live CC unavailable"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "the current entry",
+      "term": "“{{term}}”"
+    },
+    "podcast": {
+      "current": "this podcast",
+      "titled": "Podcast “{{title}}”"
+    },
+    "podcastChannel": {
+      "current": "this podcast channel",
+      "titled": "podcast channel “{{title}}”"
+    },
+    "playlist": {
+      "current": "the playlist",
+      "titled": "playlist “{{title}}”"
+    },
+    "episode": {
+      "current": "the current episode",
+      "titled": "“{{title}}”"
+    },
+    "visual": {
+      "content": "the current content",
+      "comic": "the current comic",
+      "pdf": "the current PDF",
+      "titled": "“{{title}}”"
+    },
+    "library": {
+      "content": "learning content",
+      "titled": "“{{title}}”"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "dictionary definition",
+      "usages": "other contexts",
+      "history": "lookup history",
+      "conversation": "follow-up history",
+      "content": "lookup content"
+    },
+    "styles": {
+      "default": "default explanation",
+      "simple": "simple explanation",
+      "deep": "deep explanation",
+      "explanation": "explanation"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "Searching podcasts",
+      "browsingView": "Browsing Podcast {{view}}",
+      "browsingSource": "Browsing {{source}}",
+      "browsing": "Browsing podcasts"
+    },
+    "lookup": {
+      "active": "Looking up {{target}}",
+      "activeWithDetails": "Looking up {{target}} ({{details}})"
+    },
+    "reading": {
+      "active": "Reading",
+      "withTitle": "Reading “{{title}}”"
+    },
+    "review": {
+      "choosing": "Choosing a review mode",
+      "active": "Reviewing"
+    },
+    "sentenceStudy": "Studying sentence by sentence",
+    "audiobook": {
+      "browsing": "Browsing audiobooks",
+      "listening": "Listening to an audiobook",
+      "withTitle": "Listening to “{{title}}”"
+    },
+    "comic": {
+      "browsing": "Browsing comics",
+      "reading": "Reading a comic",
+      "withTitle": "Reading “{{title}}”"
+    },
+    "pdf": {
+      "reading": "Reading a PDF",
+      "withTitle": "Reading “{{title}}”"
+    },
+    "media": {
+      "listening": "Listening",
+      "listeningWithTitle": "Listening to “{{title}}”",
+      "watching": "Watching",
+      "watchingWithTitle": "Watching “{{title}}”",
+      "learning": "Learning with media",
+      "learningWithTitle": "Learning with “{{title}}”"
+    },
+    "library": {
+      "browsing": "Browsing the content library",
+      "withTitle": "Browsing “{{title}}”"
+    },
+    "settings": "Adjusting learning settings",
+    "insights": "Viewing learning insights",
+    "account": "Managing an account",
+    "navigation": "Browsing LumoraLingo",
+    "voice": "Practicing speaking",
+    "generic": "A learning activity is active",
+    "genericWithTitle": "Active in “{{title}}”"
+  },
+  "companion": {
+    "generic": "Also: {{activity}}",
+    "podcast": {
+      "playing": "Also playing {{episode}}",
+      "playingWithDetails": "Also playing {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "Playback speed changed to {{rate}}×",
+      "liveCaptionsActivated": "Live CC turned on",
+      "playbackStarted": "Podcast playback started",
+      "playbackPaused": "Podcast paused",
+      "playbackCompleted": "Podcast playback completed",
+      "liveCaptionsPaused": "Live CC paused",
+      "liveCaptionsDeactivated": "Live CC turned off",
+      "favoriteAdded": "Added {{target}} to favorites",
+      "favoriteRemoved": "Removed {{target}} from favorites",
+      "episodeAddedToPlaylist": "Added {{target}} to {{playlist}}",
+      "episodeRemovedFromPlaylist": "Removed {{target}} from {{playlist}}",
+      "playlistCreated": "Created {{playlist}}",
+      "playlistRenamed": "Renamed the playlist",
+      "playlistRenamedTo": "Renamed the playlist to “{{name}}”",
+      "playlistRenamedFromTo": "Renamed playlist “{{previousName}}” to “{{name}}”",
+      "playlistDeleted": "Deleted {{playlist}}",
+      "playlistReordered": "Reordered episodes in {{playlist}}",
+      "playlistReorderedPositions": "Moved an episode in {{playlist}} from position {{from}} to {{to}}",
+      "feedSubscribed": "Subscribed to {{channel}}",
+      "feedUnsubscribed": "Unsubscribed from {{channel}}",
+      "subscriptionsImported_one": "Imported {{count}} podcast subscription",
+      "subscriptionsImported_other": "Imported {{count}} podcast subscriptions",
+      "subscriptionsImportedUnknown": "Imported podcast subscriptions",
+      "downloadStarted": "Started downloading {{target}}",
+      "downloadCompleted": "Finished downloading {{target}}",
+      "downloadCancelled": "Cancelled the download for {{target}}",
+      "downloadFailed": "Could not download {{target}}",
+      "downloadRemoved": "Deleted the offline file for {{target}}",
+      "downloadsCleared_one": "Cleared {{count}} podcast download",
+      "downloadsCleared_other": "Cleared {{count}} podcast downloads",
+      "downloadsClearedUnknown": "Cleared podcast downloads",
+      "transcriptionStarted": "Started transcribing {{target}}",
+      "retranscriptionStarted": "Started retranscribing {{target}}",
+      "transcriptionCompleted": "Finished transcribing {{target}}",
+      "transcriptionFailed": "Could not transcribe {{target}}"
+    },
+    "pdf": {
+      "highlightCreated": "Created a highlight in {{target}}",
+      "highlightCreatedOnPage": "Created a highlight on page {{page}} of {{target}}",
+      "highlightRemoved": "Removed a highlight from {{target}}",
+      "highlightRemovedOnPage": "Removed a highlight from page {{page}} of {{target}}"
+    },
+    "visual": {
+      "ocrStarted": "Started recognizing text in {{target}}",
+      "ocrCompleted": "Finished recognizing text in {{target}}",
+      "ocrCompletedWithProgress": "Finished recognizing text in {{target}} ({{processed}}/{{total}} items)",
+      "ocrFailed": "Could not recognize text in {{target}}"
+    },
+    "library": {
+      "indexRefreshStarted": "Started refreshing the content library index",
+      "indexRefreshStartedFor": "Started refreshing {{title}}",
+      "indexRefreshCompleted": "Finished refreshing the content library index",
+      "indexRefreshCompletedFor": "Finished refreshing {{title}}",
+      "indexRefreshCompletedWithCount": "Finished refreshing the content library index ({{count}} items)",
+      "indexRefreshCompletedForWithCount": "Finished refreshing {{title}} ({{count}} items)",
+      "indexRefreshFailed": "Could not refresh the content library index",
+      "indexRefreshFailedFor": "Could not refresh {{title}}",
+      "itemOpened": "Opened learning content",
+      "itemOpenedWithTitle": "Opened “{{title}}”"
+    },
+    "media": {
+      "segmentReplayed": "Replayed a segment",
+      "segmentReplayedNumbered": "Replayed segment {{segment}}",
+      "segmentRepeated": "Replayed the same segment {{count}} times within {{window}} seconds",
+      "rangeRepeated": "Replayed the section near {{start}} seconds {{count}} times within {{window}} seconds",
+      "playbackRewound": "Rewound from {{from}} seconds to {{to}} seconds",
+      "sentenceBookmarked": "Bookmarked a sentence",
+      "unclearMarked": "Marked content as unclear"
+    },
+    "lookup": {
+      "pronunciationRequested": "Played the lookup pronunciation",
+      "pronunciationRequestedFor": "Played the pronunciation of {{target}}",
+      "opened": "Opened contextual lookup",
+      "openedFor": "Looked up {{target}}",
+      "sectionViewed": "Viewed lookup content",
+      "sectionViewedNamed": "Viewed {{section}}",
+      "sectionViewedFor": "Viewed lookup content for {{target}}",
+      "sectionViewedNamedFor": "Viewed {{section}} for {{target}}",
+      "styleSelected": "Changed the lookup explanation style",
+      "styleSelectedNamed": "Changed the lookup explanation to {{style}}",
+      "styleSelectedFor": "Changed the explanation style for {{target}}",
+      "styleSelectedNamedFor": "Changed the explanation for {{target}} to {{style}}",
+      "relatedTermSelected": "Viewed a related term",
+      "relatedTermSelectedNamed": "Viewed related term {{selected}}",
+      "relatedTermSelectedFrom": "Switched from {{target}} to related term {{selected}}",
+      "visualizationRequested": "Requested a lookup visualization",
+      "visualizationRequestedFor": "Requested a visualization for {{target}}",
+      "visualizationCompleted": "Generated a lookup visualization",
+      "visualizationCompletedFor": "Generated a visualization for {{target}}",
+      "followUpSubmitted": "Submitted a contextual lookup follow-up",
+      "followUpSubmittedFor": "Submitted a follow-up about {{target}}",
+      "followUpCompleted": "Completed a contextual lookup follow-up",
+      "followUpCompletedFor": "Completed a follow-up about {{target}}"
+    },
+    "review": {
+      "helpRequested": "Requested review help",
+      "stillUnclear": "Still unclear after using help",
+      "continuedAfterHelp": "Continued reviewing after using help",
+      "helpSkipped": "Skipped review help",
+      "contextRevealed": "Viewed more context",
+      "audioPlayed": "Played review audio",
+      "responseRecorded": "Recorded a review response",
+      "itemAdvanced": "Moved to the next learning item",
+      "sessionStarted": "Started reviewing",
+      "sessionCompleted": "Completed the review",
+      "sessionExited": "Left the review"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "Recorded a sentence-study response",
+      "itemAdvanced": "Moved to the next learning item",
+      "itemRevisited": "Returned to the previous learning item",
+      "sessionStarted": "Started sentence study",
+      "sessionCompleted": "Completed sentence study",
+      "sessionExited": "Left sentence study",
+      "assistanceRequested": "Requested a further explanation"
+    },
+    "reading": {
+      "assistanceRequested": "Requested a further explanation"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "Added an item to vocabulary review",
+      "masteryChanged": "Updated vocabulary mastery"
+    },
+    "voice": {
+      "practiceResponseRecorded": "Completed a speaking-practice response"
+    },
+    "fallback": {
+      "pattern": "Detected a recent activity pattern",
+      "action": "Completed a recent activity"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "This page has not reported a domain activity yet",
+    "producerStale": "Activity producer {{producer}} is stale",
+    "producerDisconnected": "Activity producer {{producer}} disconnected",
+    "sequenceGap_one": "The activity stream is missing {{count}} frame",
+    "sequenceGap_other": "The activity stream is missing {{count}} frames"
+  },
+  "inspector": {
+    "current": "Current",
+    "background": "Background",
+    "noOngoing": "No learning activity is currently in progress",
+    "noRecent": "No recent learning activity",
+    "justNow": "Just now"
+  }
+}

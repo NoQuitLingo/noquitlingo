@@ -33,6 +33,7 @@
     "dist:desktop:win:signed": "pnpm --filter @lumoralingo/desktop dist:win:signed",
     "publish:desktop:win": "pnpm --filter @lumoralingo/desktop publish:win",
     "lint": "turbo lint",
+    "lint:i18n": "pnpm --filter @lumoralingo/i18n lint",
     "tokens:validate": "pnpm --filter @lumoralingo/ui-tokens tokens:validate",
     "tokens:build": "pnpm --filter @lumoralingo/ui-tokens tokens:build",
     "tokens:check-generated": "pnpm --filter @lumoralingo/ui-tokens tokens:check-generated",

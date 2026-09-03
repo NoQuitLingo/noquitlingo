@@ -1,0 +1,429 @@
+{
+  "notifications": {
+    "dailyReminder": "每日提醒",
+    "channelName": "每日学习提醒",
+    "title": "该练习啦！🧠",
+    "body": "保持学习连续记录，每天练习十五分钟，稳步向前。",
+    "unavailableTitle": "通知不可用",
+    "unavailableMessage": "此设备目前无法使用通知。请在系统设置中检查通知权限后重试。"
+  },
+  "screen": {
+    "title": "设置",
+    "groups": {
+      "appUi": "应用与界面",
+      "learning": "学习",
+      "contentPlayback": "内容与播放",
+      "system": "系统"
+    },
+    "categories": {
+      "preferences": "偏好设置",
+      "preferencesSummary": "主题、发音、语速与提醒",
+      "learning": "学习与精听播放器",
+      "learningSummary": "搭配词、复习收集与重播行为",
+      "wordbooks": "共享词书",
+      "dictionaries": "词典",
+      "podcast": "播客",
+      "server": "服务器连接"
+    },
+    "version": "Lumora Lingo v1.0.0（移动端）"
+  },
+  "theme": {
+    "title": "外观",
+    "system": "跟随系统",
+    "light": "浅色",
+    "dark": "深色"
+  },
+  "preferences": {
+    "autoPronounce": "自动发音",
+    "speechSpeed": "语音速度",
+    "speedValue": "{{speed}} 倍"
+  },
+  "learning": {
+    "sectionTitle": "学习与精听播放器",
+    "markerPrefetch": "标记模式预取讲解",
+    "collocationLevel": "搭配词显示级别",
+    "lookupLimit": "查询追问上限",
+    "podcastShortcutMode": "播客快捷键模式",
+    "replayAfterMark": "标记后重播",
+    "revealContext": "最后一次重播时显示上下文",
+    "levelHelp": "“基础”只显示较难搭配，“核心”会增加中等难度短语，“完整”则显示全部短语。此级别适用于所有学习模式，并与 Web 端同步。",
+    "collocation": {
+      "basic": "基础",
+      "core": "核心",
+      "full": "完整"
+    },
+    "shortcut": {
+      "standard": "标准",
+      "vim": "Vim"
+    },
+    "questions_other": "{{count}} 个问题",
+    "replayOff": "关闭",
+    "totalPlays_other": "共播放 {{count}} 次"
+  },
+  "account": {
+    "title": "账号",
+    "actionsTitle": "账号操作",
+    "savedTitle": "已保存账号",
+    "switching": "正在切换…",
+    "tapToSwitch": "点击切换账号",
+    "switchTo": "切换到 {{email}}",
+    "deleteNamed": "删除 {{email}}",
+    "password": {
+      "current": "当前密码",
+      "new": "新密码",
+      "changedTitle": "未能修改密码",
+      "changedMessage": "无法更新密码，请检查当前密码后重试。"
+    }
+  },
+  "wordbooks": {
+    "title": "共享词书",
+    "count_other": "{{formattedCount}} 本词书",
+    "entries_other": "{{formattedCount}} 个词条",
+    "working": "正在处理…",
+    "importFile": "导入文件",
+    "empty": "还没有词书，请导入文件来创建一本。",
+    "importedFileName": "导入的词书.txt",
+    "importSummary": "“{{name}}”导入完成：新增 {{importedCount}} 个词条；跳过 {{duplicateCount}} 个重复项和 {{skippedCount}} 行无效数据。",
+    "deleteTitle": "删除《{{name}}》？",
+    "deleteNamed": "删除 {{name}}",
+    "label": "词书“{{name}}”",
+    "refresh": "刷新词书",
+    "deleteMessage": "这会从你的账号中删除该词书及其高亮，且无法撤销。",
+    "unavailableTitle": "词书不可用",
+    "refreshError": "无法刷新词书，请重试。",
+    "loadError": "无法加载词书，请尝试刷新。",
+    "importErrorTitle": "未能导入词书",
+    "importErrorMessage": "无法导入此词书，现有词书未发生更改。",
+    "updateErrorTitle": "未能更新词书",
+    "updateErrorMessage": "无法保存此更改，已恢复之前的设置。",
+    "deleteErrorTitle": "未能删除词书",
+    "deleteErrorMessage": "无法删除此词书，它仍然可用。"
+  },
+  "dictionaries": {
+    "title": "词典",
+    "enabled": "已启用 {{formattedCount}} 个",
+    "unavailableTitle": "暂无可用词典",
+    "unavailableDescription": "完成词典配置后，即可查询单词释义、例句和发音。",
+    "source": {
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "reorder": "调整词典来源“{{name}}”的顺序",
+      "label": "词典来源“{{name}}”",
+      "entries_other": "{{formattedCount}} 个词条",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}} 个词条",
+      "saveError": "未能保存词典来源更改。你的选择会保留在此处，可以重试。"
+    }
+  },
+  "server": {
+    "title": "服务器连接",
+    "sectionTitle": "服务器",
+    "customToggle": "使用自定义服务器",
+    "address": "服务器地址",
+    "addressPlaceholder": "https://your-domain.com",
+    "addressHelp": "请输入服务器源地址，例如 https://your-domain.com；末尾不要添加 /api。",
+    "customEnabled": "已启用自定义服务器",
+    "default": "默认服务器"
+  },
+  "podcast": {
+    "title": "播客",
+    "speed": "默认播客速度",
+    "speedSummary": "{{speed}} 倍速播放",
+    "proxyAudio": "通过服务器播放播客音频",
+    "cache": {
+      "title": "播放缓存",
+      "description": "为流畅播放而临时保留的播客音频。已下载的单集会单独管理。",
+      "checking": "正在检查…",
+      "unavailable": "不可用",
+      "usage": "{{used}} / {{maximum}}",
+      "controlsUnavailable": "此设备无法使用播放缓存控制。",
+      "unavailableTitle": "播放缓存不可用",
+      "unavailableMessage": "无法读取播放缓存详情，请重试。",
+      "clearTitle": "清除播放缓存？",
+      "clearMessage": "要移除为播放而临时保留的播客音频吗？已下载的单集会保留在此设备上。",
+      "cleared": "播放缓存已清除，播客下载未发生更改。",
+      "clearErrorTitle": "未能清除播放缓存",
+      "clearErrorMessage": "无法清除播放缓存，播客下载未发生更改。请重试。"
+    }
+  },
+  "story": {
+    "learningHelp": "这些控件让移动端的搭配筛选、标记预取和精听行为与 Web 端默认设置保持一致。",
+    "accountManager": "账号管理",
+    "primaryLearner": "主要学习者",
+    "user": "用户",
+    "secure": "安全",
+    "active": "当前",
+    "switch": "切换",
+    "deleting": "正在删除",
+    "connection": "连接",
+    "podcastCache": "播客缓存",
+    "wordbooksDescription": "导入 TXT 或 CSV 词表。已启用词书中的匹配单词会在移动阅读和精听播放器中高亮。",
+    "activeWordbooks_other": "已启用 {{formattedCount}} 本词书：{{names}}",
+    "wordSummary_other": "{{formattedCount}} 个单词",
+    "wordSummaryActive_other": "{{formattedCount}} 个单词 — 已用于高亮",
+    "enabled": "已启用",
+    "enable": "启用",
+    "activeHighlightedWords": "已启用的高亮单词：{{formattedCount}}"
+  },
+  "developer": {
+    "designSystemTitle": "设计系统",
+    "designSystemDescription": "在此开发客户端中打开原生 Storybook。"
+  },
+  "web": {
+    "actionFailure": {
+      "title": "未能完成设置操作"
+    },
+    "accountSettings": "账号设置",
+    "preferences": {
+      "themeDescription": "跟随此设备的外观，或为 Web、桌面端和移动端选择固定的浅色或深色主题。",
+      "autoPronounceDescription": "在阅读模式或句子学习中点击单词时自动播放发音。"
+    },
+    "learning": {
+      "markerPrefetchDescription": "在阅读标记模式中，提前获取已标记单词和搭配的第一阶段语境讲解，让之后的点击学习更快打开。",
+      "collocationDescription": "选择阅读、句子学习、播客精听、有声书和复习中显示多少条已识别搭配。“基础”只显示较难短语，“核心”增加中等难度短语，“完整”显示全部短语。此设置会在 Web 端和移动端之间同步。",
+      "lookupDescription": "设置每次语境词典查询可进行的追问次数上限。此设置会在 Web 端和移动端之间同步。",
+      "shortcutTitle": "精听快捷键模式",
+      "shortcutDescription": "选择播客精听的键盘操作方式。“标准”使用常用按键；“Vim”支持 j/k 移动和快速跳转。",
+      "replayDescription": "选择按下 M 或“标记”后的总播放次数。“关闭”会记录听不清的位置，但不会重播。",
+      "revealDescription": "在遮罩模式中，仅在最后一次播放时显示与重播区间重叠的字幕。开始新的遮罩会话后，已显示的上下文会重置。",
+      "transcriptOnDemandTitle": "复习时按需显示文本",
+      "transcriptOnDemandDescription": "听不清标记复习默认隐藏文本，仅在需要时显示。"
+    },
+    "wordbooks": {
+      "importErrorMessage": "无法导入此词书，请检查文件后重试。",
+      "updateErrorMessage": "无法更新启用的词书，请重试。",
+      "deleteConfirmTitle": "删除词书？",
+      "deleteConfirmMessage": "将永久删除“{{name}}”，且无法撤销。",
+      "deleting": "正在删除…",
+      "deleteAction": "删除词书"
+    },
+    "dictionary": {
+      "unavailableTitle": "暂无可用词典",
+      "unavailableDescription": "完成词典配置后，即可查询单词释义、例句和发音。",
+      "activeTitle": "启用的词典",
+      "activeDescription": "开启或关闭可查询的词典来源。更改会自动保存，并且至少保留一个可用来源。",
+      "filesTitle": "词典文件夹",
+      "filesDescription": "从此文件夹加载已处理的 LumoraLingo 词典文件。词典源文件需先完成处理才能使用。",
+      "defaultFilesFolder": "默认词典文件夹",
+      "choose": "选择",
+      "chooseProcessedFolder": "选择已处理词典文件夹",
+      "folderLocalOnly": "仅当 LumoraLingo 桌面端使用本地词典服务时，才能设置已处理词典文件夹。",
+      "folderSaved": "词典文件夹已保存，新的查询会使用此文件夹中的已处理词典。",
+      "folderNotSaved": "未能保存词典文件夹。",
+      "folderSaveError": "无法保存词典文件夹，请重试。",
+      "source": {
+        "reorder": "调整词典来源“{{name}}”的顺序",
+        "dragToReorder": "拖动以调整顺序",
+        "label": "词典来源“{{name}}”",
+        "entries_other": "{{formattedCount}} 个词条",
+        "mustStayActive": "必须至少启用一个词典来源。",
+        "turnOff": "关闭词典来源",
+        "turnOn": "开启词典来源",
+        "notReady": "此词典来源尚未准备好用于查询。"
+      },
+      "import": {
+        "localRootPlaceholder": "可选的本地词典文件夹",
+        "serverRootPlaceholder": "可选的服务器词典文件夹",
+        "localTitle": "导入并构建",
+        "serverTitle": "在服务器导入并构建",
+        "customTitle": "自定义词典",
+        "localDescription": "扫描本地词典文件夹、准备查询文件，并在启用来源前检查每次构建。",
+        "serverDescription": "从已位于服务器端词典根目录中的源文件构建词典。",
+        "customDescription": "构建自定义词典需要桌面端本地模式，或已配置服务器端词典导入的自托管服务器。",
+        "unavailable": "当前配置无法使用词典导入。",
+        "notChecked": "尚未检查词典导入是否可用。",
+        "capabilityError": "无法检查词典导入是否可用，请重试。",
+        "jobsLoaded_other": "已加载 {{count}} 个词典构建任务。",
+        "noJobs": "还没有词典构建任务。",
+        "jobsLoadError": "无法加载词典构建任务，请重试。",
+        "localFolderOnly": "仅桌面端本地词典模式支持选择本地文件夹。",
+        "chooseFolder": "选择词典文件夹",
+        "folderSelected": "已选择词典文件夹。",
+        "blockingIssues_other": "扫描发现 {{count}} 个阻塞问题。",
+        "sourcesFound_other": "扫描发现 {{count}} 个词典来源。",
+        "scanError": "无法扫描该词典文件夹，请检查文件夹后重试。",
+        "selectSource": "请至少选择一个词典来源。",
+        "buildStarted": "词典构建任务已开始。",
+        "startError": "无法开始词典构建，请重试。",
+        "cancelRequested": "已请求取消词典构建。",
+        "cancelError": "无法取消此构建，请检查其状态后重试。",
+        "rebuildStarted": "词典重新构建任务已开始。",
+        "retryError": "无法重新开始此词典构建，请重试。",
+        "checkingCapability": "正在检查词典导入能力…",
+        "remoteDesktopHelp": "此桌面端会话连接到了其他服务器，该服务器无法读取这台电脑上的文件夹。请将词典文件放入该服务器允许的文件夹，或将桌面端切换为设备独享模式。",
+        "availabilityHelp": "桌面端设备独享模式，或已启用本地导入的自托管服务器，可构建自定义词典。你仍然可以启用并使用此服务器上已注册的词典。",
+        "serverEnabled": "已启用服务器端导入",
+        "serverHelp": "路径会在词典服务主机上解析。留空可扫描已配置的服务器根目录，也可以输入允许根目录下的路径。",
+        "choose": "选择",
+        "scan": "扫描",
+        "planSummary_other": "{{formattedCount}} 个来源 — {{size}}",
+        "selectAll": "全选",
+        "buildSelected": "构建所选项",
+        "noSources": "未发现词典来源。",
+        "mddCount": "{{formattedCount}} 个 MDD",
+        "noMdd": "无 MDD",
+        "buildJobs": "构建任务",
+        "noBuildJobs": "还没有构建任务。",
+        "rebuildOf": "重新构建自 {{jobId}}",
+        "progressEntries": "{{formattedCount}} 个词条",
+        "progressResources": "{{formattedCount}} 个资源",
+        "progressErrors": "{{formattedCount}} 个错误",
+        "progressRate": "{{rate}} 条/秒",
+        "progressSources": "{{compiled}}/{{selected}} 个来源",
+        "warnings_other": "{{formattedCount}} 条警告",
+        "rebuild": "重新构建",
+        "issue": "需要处理：{{subject}}",
+        "genericIssue": "有一个词典来源需要处理。",
+        "buildFailure": "此词典构建未完成。请查看本地服务日志了解详情。",
+        "skippedSource": "构建过程中跳过了“{{name}}”。",
+        "statuses": {
+          "queued": "等待中",
+          "running": "构建中",
+          "cancelling": "正在取消",
+          "succeeded": "已成功",
+          "completedWithErrors": "完成但有错误",
+          "failed": "失败",
+          "cancelled": "已取消",
+          "unknown": "未知"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "内容与播放",
+      "defaultSpeedTitle": "默认播放速度",
+      "defaultSpeedDescription": "设置所有播客单集的首选播放速度，开始播放新单集时会应用此设置。",
+      "proxyDescription": "通过当前服务器播放和下载播客音频。如果直接下载播客效果更好，请关闭此项。",
+      "transcriptionTitle": "转写服务器地址",
+      "transcriptionDescription": "可选的独立转写服务地址。留空则使用当前服务器。",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "系统",
+      "customDescription": "让 LumoraLingo 连接到其他服务器，而不是当前安装的默认服务器。",
+      "designSystemTitle": "设计系统",
+      "designSystemDescription": "打开本地 Storybook 检查界面。请先运行 pnpm --filter @lumoralingo/web storybook。",
+      "openDesignSystem": "打开设计系统"
+    },
+    "desktop": {
+      "loading": "正在加载桌面端详情…",
+      "appVersionTitle": "应用版本",
+      "appVersionDescription": "当前安装的 LumoraLingo 桌面端版本。",
+      "operatingSystemTitle": "操作系统",
+      "operatingSystemDescription": "运行 LumoraLingo 的操作系统。",
+      "serviceModeTitle": "服务模式",
+      "serviceModeDescription": "此桌面端安装连接应用服务的方式。",
+      "serviceModes": {
+        "sidecar": "内置本地服务",
+        "managed": "托管本地服务",
+        "external": "已连接服务器",
+        "off": "未运行",
+        "unknown": "未知"
+      },
+      "logs": {
+        "title": "打开日志文件夹",
+        "description": "打开本地桌面端日志，用于故障排查和支持。",
+        "opening": "正在打开…",
+        "open": "打开日志",
+        "opened": "已打开本地日志，没有上传任何内容。",
+        "openError": "无法打开日志文件夹，请改为导出诊断信息。"
+      },
+      "diagnostics": {
+        "title": "导出诊断信息",
+        "description": "创建包含桌面端详情和日志的本地支持包。不会自动上传任何内容。",
+        "copied": "已复制",
+        "copyFailed": "复制失败",
+        "copyDetails": "复制桌面端详情",
+        "exportBundle": "导出支持包",
+        "infoCopied": "环境信息已复制。",
+        "copyError": "未能复制环境信息，请重试。",
+        "exported": "诊断信息已导出。",
+        "notExported": "没有导出诊断包。如有需要，请重试。",
+        "exportError": "无法导出诊断信息，请重试。"
+      },
+      "backup": {
+        "title": "本地备份",
+        "description": "将仅本地学习数据、设置、元数据、离线更改和冲突状态导出为 JSON。",
+        "mediaNotice": "此 JSON 备份不包含媒体文件。除非另行提供媒体归档操作，否则导入和下载的文件会保留在此设备上。",
+        "loadingPreview": "正在加载预览…",
+        "noPreview": "没有可用的本地备份预览。",
+        "exporting": "正在导出…",
+        "export": "导出本地备份",
+        "refreshPreview": "刷新预览",
+        "pendingChanges": "待处理更改",
+        "mergeableMetadata": "可合并元数据",
+        "localOnlyMedia": "仅本地媒体",
+        "conflicts": "冲突",
+        "mediaExcluded": "未包含媒体",
+        "mediaValue": "{{count}} 个文件 / {{size}}",
+        "onlyLocalMode": "仅桌面端的“仅本地”模式支持导出本地备份。",
+        "dialogTitle": "导出本地备份",
+        "jsonFiles": "JSON 文件",
+        "exported": "本地备份已导出，未包含媒体文件。",
+        "canceled": "已取消导出备份。",
+        "exportError": "无法导出备份，请重试。",
+        "previewError": "无法刷新备份摘要，请重试。"
+      },
+      "providers": {
+        "title": "AI 与语音服务",
+        "description": "这些设置仅用于桌面端的设备独享模式，并优先于系统设置。此处不存储密码和访问密钥。保存后请重启桌面端。使用已连接服务时，所选内容可能会发送给这些服务。",
+        "unavailable": "仅当 LumoraLingo 桌面端使用设备独享模式时，才能设置本地服务。",
+        "saved": "本地服务设置已保存。请重启 LumoraLingo 桌面端以应用设置。",
+        "notSaved": "未能保存本地服务设置。",
+        "saveError": "无法保存本地服务设置，请重试。",
+        "saving": "正在保存服务设置…",
+        "mode": "模式",
+        "serviceName": "服务名称",
+        "serviceAddress": "服务地址",
+        "optional": "可选",
+        "modeA11y": "{{service}}服务模式",
+        "nameA11y": "{{service}}服务名称",
+        "addressA11y": "{{service}}服务地址",
+        "modes": {
+          "disabled": "已停用",
+          "local": "设备端服务",
+          "remote": "已连接服务"
+        },
+        "domains": {
+          "ai": {
+            "label": "AI",
+            "description": "AI 讲解、辅导和生成式学习内容。"
+          },
+          "voice": {
+            "label": "语音",
+            "description": "转写、语音播放和口语练习。"
+          },
+          "ocr": {
+            "label": "图像文字",
+            "description": "识别视觉阅读和图片内容中的文字。"
+          },
+          "transcription": {
+            "label": "转写",
+            "description": "生成播客和有声书文本。"
+          },
+          "realtimeCaption": {
+            "label": "实时字幕",
+            "description": "为支持的播放界面提供实时字幕。"
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "学习内容文件夹",
+        "description": "选择 LumoraLingo 在此设备上保存已下载学习内容的位置。资料库、缓存和临时文件会自动整理。",
+        "chooseDialog": "选择学习内容文件夹",
+        "choose": "选择文件夹",
+        "updated": "学习内容文件夹已更新。"
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "语言",
+    "uiTitle": "界面语言",
+    "uiDescription": "选择菜单、控件和提示信息所使用的语言。",
+    "explanationTitle": "辅助讲解语言",
+    "explanationDescription": "选择最深入学习辅助阶段所使用的讲解语言。",
+    "options": {
+      "system": "跟随系统",
+      "enUS": "英语（美国）",
+      "zhCN": "简体中文"
+    }
+  }
+}

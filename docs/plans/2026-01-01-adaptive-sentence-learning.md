@@ -1,28 +1,30 @@
-# Adaptive Sentence Learning (ASL) - 设计文档
+# Adaptive Sentence Learning (ASL) Design
 
-> **核心理念**: 通过行为推断 + 诊断式简化，精准定位用户的理解障碍
-
----
-
-## 1. 问题陈述
-
-### 现状
-- Reading Mode 呈现全文，用户被动浏览
-- Calibration 只收集 clear/confused，信息维度单一
-- 无法区分：词汇问题 vs 语法问题 vs 综合问题
-
-### 目标
-- 逐句学习，主动交互
-- 隐式行为推断 + 显式诊断验证
-- 构建多维用户画像，驱动个性化学习
+> **Core idea:** Combine behavioral inference with diagnostic simplification to identify the exact obstacle preventing sentence comprehension.
 
 ---
 
-## 2. 交互流程
+## 1. Problem Statement
 
-```
+### Current State
+
+- Reading Mode presents the complete text for passive browsing.
+- Calibration records only Clear or Confused, producing a single-dimensional signal.
+- The system cannot distinguish vocabulary problems from grammar problems or broader comprehension problems.
+
+### Goals
+
+- Support active, sentence-by-sentence study.
+- Combine implicit behavioral inference with explicit diagnostic confirmation.
+- Build a multidimensional learner profile that drives personalization.
+
+---
+
+## 2. Interaction Flow
+
+```text
 ┌─────────────────────────────────────────────────────────┐
-│  Sentence Study Mode                      [Exit]        │
+│  Sentence Study Mode                      [Exit]         │
 ├─────────────────────────────────────────────────────────┤
 │  Progress: ████████░░░░░░░░ 23/127                      │
 ├─────────────────────────────────────────────────────────┤
@@ -34,69 +36,69 @@
 │  [highlighted words are clickable]                      │
 │                                                         │
 ├─────────────────────────────────────────────────────────┤
-│  ┌─────────┐  ┌─────────────┐  ┌─────────────┐         │
-│  │ Clear ✓ │  │ Unclear ?   │  │ Next →      │         │
-│  └─────────┘  └─────────────┘  └─────────────┘         │
+│  ┌─────────┐  ┌─────────────┐  ┌─────────────┐          │
+│  │ Clear   │  │ Unclear     │  │ Next        │          │
+│  └─────────┘  └─────────────┘  └─────────────┘          │
 └─────────────────────────────────────────────────────────┘
 ```
 
-### 2.1 基本流程
+### 2.1 Primary Flow
 
 ```mermaid
 stateDiagram-v2
-    [*] --> ShowSentence: 加载句子
-    ShowSentence --> Clear: 用户点击Clear
-    ShowSentence --> WordClick: 用户点击单词
-    ShowSentence --> Unclear: 用户点击Unclear
-    
-    WordClick --> ShowSentence: 查看释义后返回
-    WordClick --> Clear: 标记已懂
-    WordClick --> Unclear: 仍不懂
-    
-    Clear --> NextSentence: 记录掌握
-    NextSentence --> ShowSentence: 有更多句子
-    NextSentence --> [*]: 学习完成
-    
-    Unclear --> ChooseDifficulty: 选择困难类型
-    ChooseDifficulty --> VocabSimplify: 选择"词汇"
-    ChooseDifficulty --> StructSimplify: 选择"语法"
-    ChooseDifficulty --> BothSimplify: 选择"都不懂"
-    
-    VocabSimplify --> DiagnoseResult: 生成词汇简化版
-    StructSimplify --> DiagnoseResult: 生成结构简化版
-    BothSimplify --> ContextMode: 提供上下文+完全简化
-    
-    DiagnoseResult --> RecordGap: 根据反馈记录gap
-    ContextMode --> RecordGap: 结合历史分析gap
-    RecordGap --> ScheduleReview: 加入SRS复习
+    [*] --> ShowSentence: Load sentence
+    ShowSentence --> Clear: User selects Clear
+    ShowSentence --> WordClick: User selects a word
+    ShowSentence --> Unclear: User selects Unclear
+
+    WordClick --> ShowSentence: Return after viewing definition
+    WordClick --> Clear: Mark as understood
+    WordClick --> Unclear: Still unclear
+
+    Clear --> NextSentence: Record mastery
+    NextSentence --> ShowSentence: More sentences remain
+    NextSentence --> [*]: Study complete
+
+    Unclear --> ChooseDifficulty: Choose difficulty category
+    ChooseDifficulty --> VocabSimplify: Choose Vocabulary
+    ChooseDifficulty --> StructSimplify: Choose Grammar
+    ChooseDifficulty --> BothSimplify: Choose Both / Not Sure
+
+    VocabSimplify --> DiagnoseResult: Generate vocabulary simplification
+    StructSimplify --> DiagnoseResult: Generate structure simplification
+    BothSimplify --> ContextMode: Show context and full simplification
+
+    DiagnoseResult --> RecordGap: Record gap from feedback
+    ContextMode --> RecordGap: Combine with historical gap analysis
+    RecordGap --> ScheduleReview: Add to spaced review
     ScheduleReview --> NextSentence
 ```
 
-### 2.2 诊断模式 (Diagnose Mode)
+### 2.2 Diagnose Mode
 
-当用户点击 `Unclear` 时，先让用户选择困难类型：
+After the user selects `Unclear`, ask which kind of difficulty they experienced:
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │  What's making this sentence tricky?                    │
 ├─────────────────────────────────────────────────────────┤
 │                                                         │
-│  ┌─────────────────┐  ┌─────────────────┐              │
-│  │ 📖 Vocabulary   │  │ 🔧 Grammar      │              │
-│  │ Hard words      │  │ Sentence struct │              │
-│  └─────────────────┘  └─────────────────┘              │
+│  ┌─────────────────┐  ┌─────────────────┐               │
+│  │ Vocabulary      │  │ Grammar         │               │
+│  │ Hard words      │  │ Sentence struct │               │
+│  └─────────────────┘  └─────────────────┘               │
 │                                                         │
-│  ┌─────────────────────────────────────────┐           │
-│  │ 🤷 Both / Not Sure                       │           │
-│  │ I don't understand anything              │           │
-│  └─────────────────────────────────────────┘           │
+│  ┌─────────────────────────────────────────┐            │
+│  │ Both / Not Sure                         │            │
+│  │ I don't understand anything             │            │
+│  └─────────────────────────────────────────┘            │
 │                                                         │
 └─────────────────────────────────────────────────────────┘
 ```
 
-#### 2.2.1 选择"词汇" → 生成词汇简化版
+#### 2.2.1 Vocabulary -> Vocabulary Simplification
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │  Version with Simpler Words:                            │
 ├─────────────────────────────────────────────────────────┤
@@ -104,18 +106,18 @@ stateDiagram-v2
 │  "The big increase in clean energy investment           │
 │   has caused a major change in world markets."          │
 │                                                         │
-│  ┌─────────────┐  ┌─────────────────┐                  │
-│  │ Got it! ✓   │  │ Still Unclear 😕 │                 │
-│  └─────────────┘  └─────────────────┘                  │
+│  ┌─────────────┐  ┌─────────────────┐                   │
+│  │ Got it!     │  │ Still Unclear   │                   │
+│  └─────────────┘  └─────────────────┘                   │
 ├─────────────────────────────────────────────────────────┤
-│  → Got it: 确认词汇是障碍，记录词汇gap                  │
-│  → Still Unclear: 可能还有结构问题，进入结构简化       │
+│  Got it: confirm a vocabulary obstacle and record it.   │
+│  Still Unclear: continue with structure simplification. │
 └─────────────────────────────────────────────────────────┘
 ```
 
-#### 2.2.2 选择"语法" → 生成结构简化版
+#### 2.2.2 Grammar -> Structure Simplification
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │  Version with Simpler Structure:                        │
 ├─────────────────────────────────────────────────────────┤
@@ -123,23 +125,23 @@ stateDiagram-v2
 │  "Renewable energy investment increased a lot.          │
 │   This changed global markets."                         │
 │                                                         │
-│  ┌─────────────┐  ┌─────────────────┐                  │
-│  │ Got it! ✓   │  │ Still Unclear 😕 │                 │
-│  └─────────────┘  └─────────────────┘                  │
+│  ┌─────────────┐  ┌─────────────────┐                   │
+│  │ Got it!     │  │ Still Unclear   │                   │
+│  └─────────────┘  └─────────────────┘                   │
 ├─────────────────────────────────────────────────────────┤
-│  → Got it: 确认结构是障碍，记录语法pattern             │
-│  → Still Unclear: 可能还有词汇问题，进入词汇简化       │
+│  Got it: confirm a structure obstacle and record it.    │
+│  Still Unclear: continue with vocabulary simplification.│
 └─────────────────────────────────────────────────────────┘
 ```
 
-#### 2.2.3 选择"都不懂" → 上下文模式
+#### 2.2.3 Both / Not Sure -> Context Mode
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │  Let's break it down with context:                      │
 ├─────────────────────────────────────────────────────────┤
 │  Previous: "Climate change has become a global          │
-│            priority for governments worldwide."         │
+│            priority for governments worldwide."        │
 │                                                         │
 │  Current (simplified):                                  │
 │  "Because of this, people are putting a lot of money    │
@@ -150,51 +152,54 @@ stateDiagram-v2
 │        carbon neutrality by 2050."                      │
 ├─────────────────────────────────────────────────────────┤
 │  Based on your history, you may struggle with:          │
-│  • Complex noun phrases ("unprecedented surge")         │
-│  • Causative verbs ("catalyzed")                       │
+│  • Complex noun phrases ("unprecedented surge")        │
+│  • Causative verbs ("catalyzed")                        │
 │                                                         │
-│  ┌─────────────────────────────────┐                   │
-│  │ I understand now ✓               │                   │
-│  └─────────────────────────────────┘                   │
+│  ┌─────────────────────────────────┐                    │
+│  │ I understand now               │                    │
+│  └─────────────────────────────────┘                    │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. 行为推断矩阵
+## 3. Behavioral Inference Matrix
 
-| 行为组合 | 推断 | 置信度 | 后续动作 |
-|---------|------|--------|---------|
-| Clear，无点词 | 完全理解 | 高 | 记录掌握 |
-| Clear，有点词 | 词汇补充后理解 | 高 | 记录词汇gap |
-| Unclear → 词汇 → Got it | 词汇障碍 | 高 | 记录词汇gap + SRS |
-| Unclear → 语法 → Got it | 结构障碍 | 高 | 记录语法pattern + SRS |
-| Unclear → 词汇 → Still → 语法 → Got it | 混合问题 | 高 | 记录两种gap + SRS |
-| Unclear → 都不懂 | 综合问题 | 中 | 上下文模式 + 历史分析 |
-| 长停留 + Clear | 处理困难但理解 | 中 | 标记为边界能力 |
+| Behavior sequence                                   | Inference                        | Confidence | Follow-up                                   |
+| --------------------------------------------------- | -------------------------------- | ---------- | ------------------------------------------- |
+| Clear without word lookup                           | Full comprehension               | High       | Record mastery                              |
+| Clear after word lookup                             | Understood after vocabulary help | High       | Record vocabulary gap                       |
+| Unclear -> Vocabulary -> Got it                     | Vocabulary obstacle              | High       | Record vocabulary gap and schedule review   |
+| Unclear -> Grammar -> Got it                        | Structure obstacle               | High       | Record grammar pattern and schedule review  |
+| Unclear -> Vocabulary -> Still -> Grammar -> Got it | Mixed obstacle                   | High       | Record both gaps and schedule review        |
+| Unclear -> Both / Not Sure                          | Broad comprehension obstacle     | Medium     | Context mode and historical analysis        |
+| Long dwell time followed by Clear                   | Difficult but comprehended       | Medium     | Mark as near the learner's ability boundary |
 
 ---
 
-## 4. 简化生成策略
+## 4. Simplification Generation Strategy
 
 ### 4.1 LLM Prompt Templates
 
-**词汇简化**:
-```
-Rewrite this sentence using simpler vocabulary (COCA 0-3000), 
+**Vocabulary simplification:**
+
+```text
+Rewrite this sentence using simpler vocabulary (COCA 0-3000),
 but keep the exact grammatical structure unchanged:
 "{original_sentence}"
 ```
 
-**结构简化**:
-```
-Break this sentence into 2-3 shorter, simpler sentences 
+**Structure simplification:**
+
+```text
+Break this sentence into 2-3 shorter, simpler sentences
 while keeping the same vocabulary words:
 "{original_sentence}"
 ```
 
-**上下文完全简化** (用于"都不懂"场景):
-```
+**Complete contextual simplification for Both / Not Sure:**
+
+```text
 Given this sentence and its context, explain it in the simplest English (A1 level).
 Also identify which vocabulary and grammar patterns might be causing difficulty
 for a learner at COCA band {user_vocab_band} with these weak patterns: {weak_patterns}.
@@ -211,247 +216,247 @@ Respond in JSON:
 }
 ```
 
-### 4.2 简化层级
+### 4.2 Simplification Levels
 
-```
-Level 0: 原句
-Level 1: 词汇简化 OR 结构简化 (用户选择)
-Level 2: 词汇+结构都简化 (Still Unclear时自动升级)
-Level 3: 上下文模式 + 核心意思提取 (都不懂时)
+```text
+Level 0: Original sentence
+Level 1: Vocabulary or structure simplification selected by the user
+Level 2: Vocabulary and structure both simplified after Still Unclear
+Level 3: Context mode plus extraction of the central meaning
 ```
 
 ---
 
-## 5. 诊断算法
+## 5. Diagnostic Algorithm
 
 ```python
 def diagnose_comprehension(
-    user_choice: str,  # "vocabulary", "grammar", "both"
-    simplified_response: str,  # "got_it", "still_unclear"
+    user_choice: str,  # "vocabulary", "grammar", or "both"
+    simplified_response: str,  # "got_it" or "still_unclear"
     word_clicks: List[str],
-    user_profile: UserComprehensionProfile
+    user_profile: UserComprehensionProfile,
 ) -> DiagnosisResult:
-    """
-    根据用户选择和对简化版本的反馈，诊断理解障碍
-    """
-    
+    """Diagnose the comprehension obstacle from explicit and implicit signals."""
+
     if user_choice == "vocabulary":
         if simplified_response == "got_it":
-            # 用户选词汇，简化后懂了 → 确认词汇问题
+            # Vocabulary was selected and simplification resolved the problem.
             return DiagnosisResult(
                 gap_type="vocabulary",
                 words=extract_difficult_words(original, word_clicks),
                 confidence=0.9,
-                needs_review=True
+                needs_review=True,
             )
-        else:
-            # 简化后还不懂 → 可能还有结构问题，让用户继续看结构简化版
-            return DiagnosisResult(
-                gap_type="vocabulary",
-                continue_to="grammar",
-                confidence=0.6
-            )
-    
-    elif user_choice == "grammar":
+
+        # A remaining problem may be structural; continue with that variant.
+        return DiagnosisResult(
+            gap_type="vocabulary",
+            continue_to="grammar",
+            confidence=0.6,
+        )
+
+    if user_choice == "grammar":
         if simplified_response == "got_it":
-            # 用户选语法，简化后懂了 → 确认结构问题
+            # Grammar was selected and structure simplification resolved it.
             return DiagnosisResult(
                 gap_type="structure",
                 pattern=detect_grammar_pattern(original),
                 confidence=0.9,
-                needs_review=True
+                needs_review=True,
             )
-        else:
-            # 简化后还不懂 → 可能还有词汇问题
-            return DiagnosisResult(
-                gap_type="structure",
-                continue_to="vocabulary",
-                confidence=0.6
-            )
-    
-    else:  # "both"
-        # 都不懂 → 上下文模式 + 结合历史分析
-        historical_gaps = analyze_user_history(user_profile)
+
+        # A remaining problem may involve vocabulary.
         return DiagnosisResult(
-            gap_type="fundamental",
-            likely_vocab_issues=historical_gaps.common_vocab_gaps,
-            likely_grammar_issues=historical_gaps.common_structure_gaps,
-            context_provided=True,
-            needs_review=True,
-            confidence=0.7
+            gap_type="structure",
+            continue_to="vocabulary",
+            confidence=0.6,
         )
 
+    # A broad problem needs context plus historical analysis.
+    historical_gaps = analyze_user_history(user_profile)
+    return DiagnosisResult(
+        gap_type="fundamental",
+        likely_vocab_issues=historical_gaps.common_vocab_gaps,
+        likely_grammar_issues=historical_gaps.common_structure_gaps,
+        context_provided=True,
+        needs_review=True,
+        confidence=0.7,
+    )
 
-def analyze_user_history(profile: UserComprehensionProfile) -> HistoricalAnalysis:
-    """
-    分析用户历史不懂的句子，找出规律
-    """
+
+def analyze_user_history(
+    profile: UserComprehensionProfile,
+) -> HistoricalAnalysis:
+    """Find recurring patterns in the learner's recent unclear sentences."""
     recent_unclear = get_recent_unclear_sentences(profile.user_id, limit=20)
-    
-    # 统计词汇gap频次
+
     vocab_gaps = Counter()
     for record in recent_unclear:
         vocab_gaps.update(record.word_clicks)
-    
-    # 统计语法pattern频次
+
     grammar_gaps = Counter()
     for record in recent_unclear:
         if record.diagnosed_gap_type == "structure":
             grammar_gaps.update(record.diagnosed_patterns)
-    
+
     return HistoricalAnalysis(
         common_vocab_gaps=vocab_gaps.most_common(5),
-        common_structure_gaps=grammar_gaps.most_common(3)
+        common_structure_gaps=grammar_gaps.most_common(3),
     )
 ```
 
 ---
 
-## 6. 数据模型
+## 6. Data Model
 
-### 6.1 句子学习记录
+### 6.1 Sentence Learning Record
 
 ```python
 class SentenceLearningRecord(Base):
     __tablename__ = "sentence_learning_records"
-    
+
     id: int
     user_id: str
-    
-    # 句子定位 (不存储原文，按需获取)
-    source_type: str          # epub, rss
+
+    # Sentence locator; retrieve source text on demand instead of storing it.
+    source_type: str  # epub or rss
     source_id: str
     sentence_index: int
-    
-    # 用户交互
-    initial_response: str     # clear, unclear
-    unclear_choice: str       # vocabulary, grammar, both (nullable)
-    simplified_response: str  # got_it, still_unclear (nullable)
-    word_clicks: List[str]    # 点击过的单词
-    dwell_time_ms: int        # 停留时间
-    
-    # 最终诊断
-    diagnosed_gap_type: str   # vocabulary, structure, fundamental
+
+    # User interaction
+    initial_response: str  # clear or unclear
+    unclear_choice: str  # vocabulary, grammar, or both; nullable
+    simplified_response: str  # got_it or still_unclear; nullable
+    word_clicks: List[str]
+    dwell_time_ms: int
+
+    # Final diagnosis
+    diagnosed_gap_type: str  # vocabulary, structure, or fundamental
     diagnosed_patterns: List[str]
     confidence: float
-    
-    # SRS 复习
-    scheduled_review: datetime  # 下次复习时间
-    review_count: int           # 复习次数
-    last_review_result: str     # clear, unclear
-    
+
+    # Spaced review
+    scheduled_review: datetime
+    review_count: int
+    last_review_result: str  # clear or unclear
+
     created_at: datetime
     updated_at: datetime
 ```
 
-### 6.2 用户理解画像
+### 6.2 Learner Comprehension Profile
 
 ```python
 class UserComprehensionProfile(Base):
     __tablename__ = "user_comprehension_profiles"
-    
+
     id: int
     user_id: str
-    
-    # 词汇维度
-    vocab_comfort_band: int       # COCA band用户舒适区
-    vocab_gap_words: JSON         # 明确不懂的词
-    
-    # 结构维度
-    structure_weak_patterns: JSON # 弱项语法模式
+
+    # Vocabulary dimension
+    vocab_comfort_band: int  # Highest comfortable COCA band
+    vocab_gap_words: JSON  # Explicitly unknown words
+
+    # Structure dimension
+    structure_weak_patterns: JSON
     structure_strong_patterns: JSON
-    
-    # 处理维度
-    avg_processing_speed: float   # 每词秒数
-    max_comfortable_length: int   # 最长舒适句子长度
-    
-    # 统计
+
+    # Processing dimension
+    avg_processing_speed: float  # Seconds per word
+    max_comfortable_length: int  # Longest comfortable sentence
+
+    # Aggregate statistics
     total_sentences_studied: int
-    clear_rate: float             # Clear比率
-    vocabulary_gap_count: int     # 词汇gap次数
-    structure_gap_count: int      # 结构gap次数
-    fundamental_gap_count: int    # 综合问题次数
-    
+    clear_rate: float
+    vocabulary_gap_count: int
+    structure_gap_count: int
+    fundamental_gap_count: int
+
     updated_at: datetime
 ```
 
 ---
 
-## 7. 与现有系统整合
+## 7. Integration with Existing Systems
 
-### 7.1 入口点
+### 7.1 Entry Points
 
-| 入口 | 说明 |
-|------|------|
-| Reading Mode | 新增 "Study This Article" 按钮 |
-| Navigation | 新增 "Sentence Study" 模式入口 |
-| Calibration 完成后 | 推荐进入 Sentence Study 模式 |
+| Entry point       | Behavior                                 |
+| ----------------- | ---------------------------------------- |
+| Reading Mode      | Add a Study This Article action          |
+| Navigation        | Add a Sentence Study mode entry          |
+| After Calibration | Recommend continuing into Sentence Study |
 
-### 7.2 学习流程
+### 7.2 Learning Flow
 
-1. 用户选择一篇文章 (epub/rss)
-2. 系统按顺序呈现句子
-3. 用户逐句学习，标记 Clear/Unclear
-4. 进度保存，支持断点续学
-5. 完成后显示学习报告
+1. The user selects an EPUB or RSS article.
+2. The system presents its sentences in order.
+3. The user studies each sentence and selects Clear or Unclear.
+4. Progress is persisted and can resume from the previous position.
+5. A learning report appears after completion.
 
-### 7.3 数据共享
+### 7.3 Shared Data
 
-- **词汇高亮**: ASL的词汇诊断 → 更新 COCA band 高亮范围
-- **用户画像**: ASL的结构诊断 → 影响未来句子难度评估
-- **Sweep功能**: ASL中Clear的词 → 自动标记mastered
-- **SRS系统**: Unclear的句子 → 自动加入复习队列
-
----
-
-## 8. 实现优先级
-
-### Phase 1: MVP ✅ (2026-01-01 Completed)
-- [x] 基本句子展示 + Clear/Unclear 交互
-- [x] 困难类型选择 UI (词汇/语法/都不懂)
-- [x] 词汇简化版本生成
-- [x] 基本行为记录
-- [x] 学习进度保存
-- [x] **Article Overview**: 文章上下文概览 + 中文翻译 (NEW)
-
-### Phase 2: 诊断增强
-- [x] 结构简化版本生成
-- [x] 上下文模式 (都不懂场景)
-- [ ] 诊断算法完善
-- [ ] 历史分析功能
-
-### Phase 3: SRS + 个性化
-- [ ] SRS复习调度
-- [ ] 用户画像构建与更新
-- [ ] 与Reading Mode整合
-- [ ] 学习报告生成
-
+- **Vocabulary highlights:** ASL vocabulary diagnoses adjust the learner's COCA-band highlight range.
+- **Learner profile:** ASL structure diagnoses influence future sentence-difficulty estimates.
+- **Sweep:** Words in Clear sentences can be marked mastered automatically.
+- **Spaced review:** Unclear sentences enter the review queue automatically.
 
 ---
 
-## 9. 技术考量
+## 8. Implementation Priority
 
-### 9.1 LLM调用优化
-- **按需生成**: 用户选择后才生成对应简化版本
-- **流式输出**: 使用流式生成减少等待感
-- **缓存策略**: 已生成的简化版本缓存，避免重复调用
+### Phase 1: MVP — Completed 2026-01-01
 
-### 9.2 性能
-- 句子预加载 (当前 + 下2句的元数据)
-- 进度本地缓存 + 定期同步
+- [x] Basic sentence display and Clear/Unclear interaction.
+- [x] Difficulty-category UI for Vocabulary, Grammar, and Both / Not Sure.
+- [x] Vocabulary-simplified generation.
+- [x] Basic behavioral recording.
+- [x] Learning-progress persistence.
+- [x] **Article Overview:** article context overview plus Chinese translation.
 
-### 9.3 数据存储
-- 只存句子索引引用，不存原文
-- 需要时从 Content Provider 获取
+### Phase 2: Improved Diagnosis
+
+- [x] Structure-simplified generation.
+- [x] Context mode for Both / Not Sure.
+- [ ] Complete the diagnostic algorithm.
+- [ ] Add historical analysis.
+
+### Phase 3: Spaced Review and Personalization
+
+- [ ] Review scheduling.
+- [ ] Learner-profile construction and updates.
+- [ ] Reading Mode integration.
+- [ ] Learning-report generation.
 
 ---
 
-## 10. 成功指标
+## 9. Technical Considerations
 
-| 指标 | 目标 | 测量方式 |
-|------|------|---------|
-| 学习完成率 | > 60% 开始的文章被完成 | 直接统计 |
-| 每session句数 | 平均 > 15句 | 直接统计 |
-| Clear比率 | 随使用增加而上升 | 趋势分析 |
-| 诊断触发率 | 20-40% (太低=太简单，太高=太难) | 直接统计 |
-| 复习通过率 | SRS复习时 Clear > 70% | 直接统计 |
+### 9.1 LLM Optimization
+
+- **Generate on demand:** Request a variant only after the user chooses it.
+- **Stream output:** Reduce perceived latency through streaming generation.
+- **Cache variants:** Reuse previously generated simplifications.
+
+### 9.2 Performance
+
+- Preload metadata for the current sentence and the next two sentences.
+- Cache progress locally and synchronize it periodically.
+
+### 9.3 Storage
+
+- Persist sentence-locator references rather than source text.
+- Retrieve content from the Content Provider when needed.
+
+---
+
+## 10. Success Metrics
+
+| Metric                   | Target                                        | Measurement        |
+| ------------------------ | --------------------------------------------- | ------------------ |
+| Learning completion rate | More than 60% of started articles completed   | Direct aggregation |
+| Sentences per session    | Average greater than 15                       | Direct aggregation |
+| Clear rate               | Increases with continued use                  | Trend analysis     |
+| Diagnosis trigger rate   | 20-40%; lower is too easy, higher is too hard | Direct aggregation |
+| Review pass rate         | Clear on more than 70% of scheduled reviews   | Direct aggregation |
