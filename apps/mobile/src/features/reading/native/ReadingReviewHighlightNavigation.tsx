@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -18,19 +19,20 @@ export function ReadingReviewHighlightNavigation({
   onJumpToSentence,
 }: ReadingReviewHighlightNavigationProps) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const previousDisabled = previousTarget === null;
   const nextDisabled = nextTarget === null;
 
   return (
     <View
-      accessibilityLabel="Article highlight navigation"
+      accessibilityLabel={t("reading:review.highlightNavigation")}
       style={themedStyles.container}
       testID="reading-review-highlight-navigation"
     >
       <Pressable
-        accessibilityHint="Jumps to the previous highlighted sentence"
-        accessibilityLabel="Previous article highlight"
+        accessibilityHint={t("reading:review.previousHighlightHint")}
+        accessibilityLabel={t("reading:review.previousHighlight")}
         accessibilityRole="button"
         accessibilityState={{ disabled: previousDisabled }}
         disabled={previousDisabled}
@@ -53,8 +55,8 @@ export function ReadingReviewHighlightNavigation({
         />
       </Pressable>
       <Pressable
-        accessibilityHint="Jumps to the next highlighted sentence"
-        accessibilityLabel="Next article highlight"
+        accessibilityHint={t("reading:review.nextHighlightHint")}
+        accessibilityLabel={t("reading:review.nextHighlight")}
         accessibilityRole="button"
         accessibilityState={{ disabled: nextDisabled }}
         disabled={nextDisabled}

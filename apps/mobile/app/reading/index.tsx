@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   contentProgressApi,
   readingApi,
@@ -22,12 +23,13 @@ const readingArticleListDataSource: UnifiedArticleListMobileDataSource = {
 
 export default function ReadingIndexRoute() {
   const router = useRouter();
+  const { t } = useI18n();
   const { book_id } = useLocalSearchParams<{ book_id?: string | string[] }>();
 
   return (
     <UnifiedArticleListMobile
-      title="Reading"
-      emptyText="No reading chapters available"
+      title={t("reading:title")}
+      emptyText={t("reading:library.emptyReading")}
       metricType="words"
       showMarkRead
       initialBookId={normalizeInitialReadingBookId(book_id)}

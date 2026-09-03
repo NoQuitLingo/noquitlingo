@@ -255,6 +255,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const contextualLookupMaxTurns = useSettingsStore(
     (state) => state.contextualLookupMaxTurns,
   );
+  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
+  const explanationLocale = useSettingsStore(
+    (state) => state.explanationLocale,
+  );
   const onContextualLookupTelemetry = useCallback(
     (event: ContextualLookupTelemetryEvent) => {
       trackEvent(buildContextualLookupAnalyticsPayload(event));
@@ -277,6 +281,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    learningLanguage: options.learningLanguage ?? learningLanguage,
+    explanationLocale:
+      options.explanationLocale ?? explanationLocale ?? "en-US",
     streamExplanation,
     prefetchExplanation:
       options.prefetchExplanation ?? prefetchMobileExplanation,
@@ -315,7 +322,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       platform: "mobile",
       domain: "lookup",
       activity: "inspecting_term",
-      title: "Lookup Inspector",
       priority: 60,
       updatedAt: new Date().toISOString(),
       resource: {

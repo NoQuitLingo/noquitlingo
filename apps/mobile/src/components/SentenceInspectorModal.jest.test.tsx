@@ -1,5 +1,7 @@
 import React from "react";
 import { fireEvent, render } from "@testing-library/react-native";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 
 const mockFetchExplanation = jest.fn();
 
@@ -54,6 +56,29 @@ describe("SentenceInspectorModalContent", () => {
 
     expect(onAssistanceRequested).toHaveBeenCalledWith(1, "inspector_opened");
     expect(mockFetchExplanation).toHaveBeenCalledWith(1);
+  });
+
+  it("renders stage controls from the active locale", async () => {
+    const runtime = await createI18nRuntime({ locale: "zh-CN" });
+    const view = render(
+      <I18nProvider runtime={runtime}>
+        <SentenceInspectorModalContent
+          visible
+          onClose={jest.fn()}
+          sentence="This sentence needs more explanation."
+          unclearType="meaning"
+          currentStage={3}
+          onSelectStage={jest.fn()}
+          explanations={{ 3: "讲解内容" }}
+          isLoading={false}
+          error={null}
+        />
+      </I18nProvider>,
+    );
+
+    expect(view.getByText("第 3 阶段")).toBeTruthy();
+    expect(view.getByText("深度讲解")).toBeTruthy();
+    expect(view.getByText("已到最深入讲解阶段")).toBeTruthy();
   });
 
   it("reports semantic stage selection and go-deeper transitions", () => {

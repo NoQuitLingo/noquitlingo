@@ -109,6 +109,9 @@ export function getMobileUnifiedAudioControlsState({
   };
 }
 
+export type MobileUnifiedAudioFallbackState =
+  "loading" | "load_failed" | "missing" | null;
+
 export function getMobileUnifiedAudioFallbackMessage({
   audioLoadFailed,
   contentLoading,
@@ -117,14 +120,10 @@ export function getMobileUnifiedAudioFallbackMessage({
   audioLoadFailed: boolean;
   contentLoading: boolean;
   hasPlaybackUrl: boolean;
-}) {
-  if (contentLoading) return "Loading audio...";
-  if (hasPlaybackUrl && audioLoadFailed) {
-    return "We couldn't load the audio. Try again.";
-  }
-  if (!hasPlaybackUrl) {
-    return "Audio isn't available in this player. Go back and open the content again.";
-  }
+}): MobileUnifiedAudioFallbackState {
+  if (contentLoading) return "loading";
+  if (hasPlaybackUrl && audioLoadFailed) return "load_failed";
+  if (!hasPlaybackUrl) return "missing";
   return null;
 }
 

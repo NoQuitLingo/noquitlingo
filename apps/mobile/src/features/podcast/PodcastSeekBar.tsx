@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 import { PlaybackSeekBar } from "../player/PlaybackSeekBar";
 
 type PodcastSeekBarProps = {
@@ -13,9 +15,10 @@ export function PodcastSeekBar({
   isBuffering = false,
   onSeek,
 }: PodcastSeekBarProps) {
+  const { t } = useI18n();
   return (
     <PlaybackSeekBar
-      accessibilityLabel="Seek podcast"
+      accessibilityLabel={t("podcast:player.seek")}
       durationMillis={durationMillis}
       onSeek={onSeek}
       positionMillis={positionMillis}

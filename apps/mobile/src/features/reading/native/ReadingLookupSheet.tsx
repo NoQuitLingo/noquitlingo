@@ -23,6 +23,7 @@ import Reanimated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { ReadingLookupItem } from "../lookupItems";
 import { rgbaToken } from "../../../styles/tokens";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -55,6 +56,7 @@ export function ReadingLookupSheet({
   onJumpToSentence,
   onDeleteItem,
 }: ReadingLookupSheetProps) {
+  const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const sheetMaxHeight = useMemo(
@@ -227,7 +229,7 @@ export function ReadingLookupSheet({
                       fontWeight: "700",
                     }}
                   >
-                    Lookups
+                    {t("dictionary:readingLookups.shortTitle")}
                   </Text>
                   <Text
                     style={{
@@ -237,12 +239,12 @@ export function ReadingLookupSheet({
                       lineHeight: 18,
                     }}
                   >
-                    Collected lookups for this reading.
+                    {t("dictionary:readingLookups.description")}
                   </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Close lookups"
+                  accessibilityLabel={t("dictionary:readingLookups.close")}
                   onPress={closeImmediately}
                   hitSlop={10}
                   style={{ padding: 4 }}
@@ -274,7 +276,10 @@ export function ReadingLookupSheet({
                     <Pressable
                       testID={`lookup-jump-${item.key}`}
                       accessibilityRole="button"
-                      accessibilityLabel={`Return to ${item.text} in the reading`}
+                      accessibilityLabel={t(
+                        "dictionary:readingLookups.returnTo",
+                        { term: item.text },
+                      )}
                       onPress={() =>
                         onJumpToSentence(item.sentenceIndex, item.sourceId)
                       }
@@ -305,7 +310,11 @@ export function ReadingLookupSheet({
                               fontWeight: "700",
                             }}
                           >
-                            {item.count}x
+                            {t("dictionary:context.sourceOccurrences", {
+                              formattedCount: formatter.formatNumber(
+                                item.count,
+                              ),
+                            })}
                           </Text>
                         ) : null}
                       </View>
@@ -318,14 +327,18 @@ export function ReadingLookupSheet({
                         }}
                         numberOfLines={2}
                       >
-                        {item.sentence || "Jump back to this sentence."}
+                        {item.sentence ||
+                          t("dictionary:readingLookups.jumpToSentence")}
                       </Text>
                     </Pressable>
 
                     <Pressable
                       testID={`lookup-delete-${item.key}`}
                       accessibilityRole="button"
-                      accessibilityLabel={`Remove ${item.text} from lookup history`}
+                      accessibilityLabel={t(
+                        "dictionary:readingLookups.remove",
+                        { term: item.text },
+                      )}
                       onPress={() => onDeleteItem(item)}
                       style={{
                         alignItems: "center",
@@ -343,7 +356,9 @@ export function ReadingLookupSheet({
                   <View
                     testID="lookup-loading-state"
                     accessible
-                    accessibilityLabel="Loading lookups"
+                    accessibilityLabel={t(
+                      "dictionary:readingLookups.loadingA11y",
+                    )}
                     accessibilityRole="progressbar"
                     style={{ alignItems: "center", paddingVertical: 24 }}
                   >
@@ -372,8 +387,8 @@ export function ReadingLookupSheet({
                       }}
                     >
                       {loadFailed
-                        ? "We couldn't load your lookups. Try again."
-                        : "No lookups yet for this article."}
+                        ? t("dictionary:readingLookups.loadFailedMobile")
+                        : t("dictionary:readingLookups.emptyArticle")}
                     </Text>
                     {loadFailed ? (
                       <Pressable
@@ -397,7 +412,7 @@ export function ReadingLookupSheet({
                             fontWeight: "700",
                           }}
                         >
-                          Retry
+                          {t("dictionary:readingLookups.retry")}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -433,7 +448,7 @@ export function ReadingLookupSheet({
                           fontWeight: "700",
                         }}
                       >
-                        Load more
+                        {t("dictionary:readingLookups.loadMore")}
                       </Text>
                     )}
                   </Pressable>

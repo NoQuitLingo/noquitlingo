@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
+import {
+  message as describeMessage,
+  type I18nRuntime,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { X } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
@@ -13,19 +18,22 @@ interface PodcastPlaylistEditorSheetProps {
   onCreate: (name: string) => Promise<void> | void;
 }
 
-const getPlaylistCreationErrorMessage = (error: unknown) => {
+const getPlaylistCreationErrorMessage = (
+  error: unknown,
+  t: I18nRuntime["t"],
+) => {
   if (
     error instanceof Error &&
     /\bname already exists\b/i.test(error.message)
   ) {
-    return "A playlist with this name already exists.";
+    return t("podcast:playlists.duplicateName");
   }
 
   return getMobileActionFailureFeedback(
     error,
     {
-      title: "Playlist not created",
-      message: "The playlist wasn't created. Try again.",
+      titleDescriptor: describeMessage("podcast:playlists.notCreatedTitle"),
+      messageDescriptor: describeMessage("podcast:playlists.notCreatedMessage"),
     },
     { operation: "podcast.playlist.create" },
   ).message;
@@ -37,6 +45,7 @@ export function PodcastPlaylistEditorSheet({
   onCreate,
 }: PodcastPlaylistEditorSheetProps) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -57,7 +66,7 @@ export function PodcastPlaylistEditorSheet({
       setName("");
       onClose();
     } catch (error) {
-      setErrorMessage(getPlaylistCreationErrorMessage(error));
+      setErrorMessage(getPlaylistCreationErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
@@ -77,14 +86,14 @@ export function PodcastPlaylistEditorSheet({
               accessibilityRole="header"
               className="text-text-primary text-lg font-bold"
             >
-              Create playlist
+              {t("podcast:playlists.createTitle")}
             </Text>
             <Text className="mt-1 text-text-muted text-sm">
-              Give this listening queue a memorable name.
+              {t("podcast:playlists.createDescription")}
             </Text>
           </View>
           <TouchableOpacity
-            accessibilityLabel="Close playlist editor"
+            accessibilityLabel={t("podcast:playlists.closeEditor")}
             accessibilityRole="button"
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             onPress={onClose}

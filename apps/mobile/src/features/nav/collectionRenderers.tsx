@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -27,20 +28,21 @@ export type MobileCollectionRenderer = {
 };
 
 function PodcastSourcesTransitionSkeleton() {
+  const { t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityLabel="Opening podcast sources"
+      accessibilityLabel={t("navigation:dashboard.openingPodcast.title")}
       accessibilityState={{ busy: true }}
       className="rounded-2xl border border-border-default bg-surface-card px-4 py-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-text-primary text-sm font-bold">
-        Opening Podcast Sources
+        {t("navigation:dashboard.openingPodcast.title")}
       </Text>
       <Text className="text-text-muted mt-1 text-xs leading-5">
-        Preparing the podcast workspace...
+        {t("navigation:dashboard.openingPodcast.message")}
       </Text>
     </View>
   );

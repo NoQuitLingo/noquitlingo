@@ -2,11 +2,15 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
-import type { NativeDialogRequest } from "../../components/ui/nativeDialog";
+import type { PresentedNativeDialogRequest } from "../../components/ui/NativeDialogRenderer.types";
 import { SurfaceCard } from "../../components/ui";
 import { getPodcastPlaybackErrorMessage } from "../../features/podcast/playerControls";
 import { getPodcastTranscriptionFailureFeedback } from "../../features/podcast/podcastTranscriptionFeedback";
-import { getAudiobookTranscriptionFailureFeedback } from "../../features/transcription/transcriptionFailureFeedback";
+import {
+  getAudiobookTranscriptionFailureFeedback,
+  type TranscriptionFailureFeedback,
+} from "../../features/transcription/transcriptionFailureFeedback";
+import { getMobileI18nRuntime } from "../../i18n/mobileI18n";
 
 const meta = {
   title: "Components/Mobile/Native Dialog",
@@ -14,10 +18,25 @@ const meta = {
 
 export default meta;
 
-const makeRequest = (id: number, failure: unknown): NativeDialogRequest => ({
+const localizeTranscriptionFeedback = (
+  feedback: TranscriptionFailureFeedback,
+) => {
+  const runtime = getMobileI18nRuntime();
+  return {
+    title: runtime.formatMessage(feedback.title),
+    message: runtime.formatMessage(feedback.message),
+  };
+};
+
+const makeRequest = (
+  id: number,
+  failure: unknown,
+): PresentedNativeDialogRequest => ({
   id,
   kind: "alert",
-  ...getPodcastTranscriptionFailureFeedback(failure),
+  ...localizeTranscriptionFeedback(
+    getPodcastTranscriptionFailureFeedback(failure),
+  ),
   confirmLabel: "OK",
   role: "default",
 });
@@ -26,7 +45,7 @@ function DialogReviewSurface({
   request,
   title = "Podcast transcription feedback",
 }: {
-  request: NativeDialogRequest;
+  request: PresentedNativeDialogRequest;
   title?: string;
 }) {
   const [visible, setVisible] = useState(true);
@@ -84,14 +103,16 @@ export const AudiobookTranscriptionUnavailable = {
       request={{
         id: 3,
         kind: "alert",
-        ...getAudiobookTranscriptionFailureFeedback({
-          status: 503,
-          details: {
-            code: "transcription_runtime_unavailable",
-            message:
-              "Audiobook transcription is not configured on this server.",
-          },
-        }),
+        ...localizeTranscriptionFeedback(
+          getAudiobookTranscriptionFailureFeedback({
+            status: 503,
+            details: {
+              code: "transcription_runtime_unavailable",
+              message:
+                "Audiobook transcription is not configured on this server.",
+            },
+          }),
+        ),
         confirmLabel: "OK",
         role: "default",
       }}
@@ -107,7 +128,9 @@ export const PodcastPlaybackInterrupted = {
         id: 4,
         kind: "confirm",
         title: "Playback interrupted",
-        message: getPodcastPlaybackErrorMessage("network_timeout"),
+        message: getMobileI18nRuntime().formatMessage(
+          getPodcastPlaybackErrorMessage("network_timeout"),
+        ),
         confirmLabel: "Retry",
         cancelLabel: "Not now",
         role: "default",
@@ -124,7 +147,9 @@ export const PodcastAudioUnavailable = {
         id: 5,
         kind: "alert",
         title: "Audio unavailable",
-        message: getPodcastPlaybackErrorMessage("source"),
+        message: getMobileI18nRuntime().formatMessage(
+          getPodcastPlaybackErrorMessage("source"),
+        ),
         confirmLabel: "OK",
         role: "default",
       }}

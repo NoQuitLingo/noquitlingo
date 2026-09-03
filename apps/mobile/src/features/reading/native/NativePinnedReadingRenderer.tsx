@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   forwardRef,
   useCallback,
@@ -309,6 +310,7 @@ const NativePinnedReadingRendererBase = forwardRef<
   ref,
 ) {
   const { themeId } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const plan = useMemo(
     () => buildPinnedChunkPlan(nodes, { maxParagraphsPerChunk }),
@@ -1213,7 +1215,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     if (node.kind === "article-header") {
       return (
         <View style={themedStyles.header}>
-          <Text style={themedStyles.eyebrow}>Reading Mode</Text>
+          <Text style={themedStyles.eyebrow}>{t("reading:modeTitle")}</Text>
           <Text style={themedStyles.title}>{node.title}</Text>
           {node.metaLine ? (
             <Text style={themedStyles.meta}>{node.metaLine}</Text>
@@ -1459,7 +1461,11 @@ const NativePinnedReadingRendererBase = forwardRef<
         {debugLabel ? (
           <View style={themedStyles.summaryPill}>
             <Text style={themedStyles.summaryText}>
-              {debugLabel} · {mountedChunks.length}/{plan.chunks.length} chunks
+              {t("diagnostics:readingBenchmark.chunkSummary", {
+                label: debugLabel,
+                current: mountedChunks.length,
+                total: plan.chunks.length,
+              })}
             </Text>
           </View>
         ) : null}
@@ -1471,8 +1477,11 @@ const NativePinnedReadingRendererBase = forwardRef<
           >
             {showChunkMarkers ? (
               <Text style={themedStyles.chunkMarker}>
-                chunk {chunk.chunkIndex + 1}/{plan.chunks.length} · sentences{" "}
-                {getChunkDisplayRange(chunk)}
+                {t("diagnostics:readingBenchmark.chunkMarker", {
+                  current: chunk.chunkIndex + 1,
+                  total: plan.chunks.length,
+                  range: getChunkDisplayRange(chunk),
+                })}
               </Text>
             ) : null}
             {chunk.nodes.map((node, offset) => {

@@ -9,35 +9,19 @@ const SOURCE_ID = "mobile:route";
 
 function routeIdentity(pathname: string) {
   if (pathname.startsWith("/settings")) {
-    return {
-      domain: "settings",
-      activity: "configuring_settings",
-      title: "Settings",
-    };
+    return { domain: "settings", activity: "configuring_settings" };
   }
   if (pathname.startsWith("/performance") || pathname.includes("stats")) {
-    return {
-      domain: "insights",
-      activity: "viewing_insights",
-      title: "Learning insights",
-    };
+    return { domain: "insights", activity: "viewing_insights" };
   }
   if (pathname.startsWith("/account") || pathname.startsWith("/login")) {
-    return {
-      domain: "account",
-      activity: "managing_account",
-      title: "Account",
-    };
+    return { domain: "account", activity: "managing_account" };
   }
   if (pathname.startsWith("/podcast")) {
-    return {
-      domain: "podcast",
-      activity: "browsing_podcasts",
-      title: "Podcasts",
-    };
+    return { domain: "podcast", activity: "browsing_podcasts" };
   }
   if (pathname.startsWith("/review")) {
-    return { domain: "review", activity: "browsing_review", title: "Review" };
+    return { domain: "review", activity: "browsing_review" };
   }
   if (
     pathname.startsWith("/sources") ||
@@ -45,27 +29,18 @@ function routeIdentity(pathname: string) {
     pathname.startsWith("/comic") ||
     pathname.startsWith("/audiobook")
   ) {
-    return {
-      domain: "library",
-      activity: "browsing_library",
-      title: "Library",
-    };
+    return { domain: "library", activity: "browsing_library" };
   }
   if (pathname.startsWith("/voice")) {
-    return {
-      domain: "voice",
-      activity: "preparing_voice_practice",
-      title: "Voice",
-    };
+    return { domain: "voice", activity: "preparing_voice_practice" };
   }
   if (pathname.startsWith("/study") || pathname.startsWith("/sentence-study")) {
     return {
       domain: "sentence_study",
       activity: "browsing_sentence_study",
-      title: "Sentence Study",
     };
   }
-  return { domain: "navigation", activity: "navigating", title: "Home" };
+  return { domain: "navigation", activity: "navigating" };
 }
 
 export function MobileRouteActivityBridge() {
@@ -77,13 +52,11 @@ export function MobileRouteActivityBridge() {
       platform: "mobile",
       domain: identity.domain,
       activity: identity.activity,
-      title: identity.title,
       priority: 10,
       updatedAt: new Date().toISOString(),
       resource: {
         type: "route",
         id: pathname,
-        title: identity.title,
       },
       state: {
         type: "generic",

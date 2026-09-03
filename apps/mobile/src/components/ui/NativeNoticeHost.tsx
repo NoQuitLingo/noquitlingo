@@ -8,6 +8,8 @@ import {
   type AppStateStatus,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isMessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { radiusTokens } from "../../styles/tokens";
 import {
@@ -26,6 +28,7 @@ export function NativeNoticeCard({
   notice: NativeNoticeRequest;
   onPress?: () => void;
 }) {
+  const { formatMessage } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const themedIndicatorStyles = useThemedStyles(indicatorStyles);
   return (
@@ -42,9 +45,17 @@ export function NativeNoticeCard({
       />
       <View style={themedStyles.copy}>
         {notice.title ? (
-          <Text style={themedStyles.title}>{notice.title}</Text>
+          <Text style={themedStyles.title}>
+            {isMessageDescriptor(notice.title)
+              ? formatMessage(notice.title)
+              : notice.title}
+          </Text>
         ) : null}
-        <Text style={themedStyles.message}>{notice.message}</Text>
+        <Text style={themedStyles.message}>
+          {isMessageDescriptor(notice.message)
+            ? formatMessage(notice.message)
+            : notice.message}
+        </Text>
       </View>
     </Pressable>
   );

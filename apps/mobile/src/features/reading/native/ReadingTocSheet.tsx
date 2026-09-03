@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,12 +53,16 @@ function scheduleFrame(callback: FrameRequestCallback): () => void {
   return () => clearTimeout(timeout);
 }
 
-function getTocProgressLabel(progress?: ReadingTocProgress | null) {
+function getTocProgressLabel(
+  progress: ReadingTocProgress | null | undefined,
+  doneLabel: string,
+  formatPercent: (value: number) => string,
+) {
   if (!progress) return null;
-  if (progress.status === "completed") return "Done";
+  if (progress.status === "completed") return doneLabel;
   const percent = Math.round(Number(progress.progressPercent) || 0);
   if (progress.status === "in_progress" || percent > 0) {
-    return `${Math.max(1, Math.min(99, percent))}%`;
+    return formatPercent(Math.max(1, Math.min(99, percent)) / 100);
   }
   return null;
 }
@@ -86,6 +91,7 @@ export function ReadingTocSheet({
   onSelectSourceId,
 }: ReadingTocSheetProps) {
   const { colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const flatItems = useMemo(() => flattenEpubToc(toc), [toc]);
@@ -116,7 +122,15 @@ export function ReadingTocSheet({
       const action = resolveReadingTocItemAction(item, currentSourceId);
       const isCurrent = activeItem?.id === item.id;
       const progressLabel = item.source_id
-        ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
+        ? getTocProgressLabel(
+            tocProgressBySourceId[item.source_id],
+            t("reading:toc.done"),
+            (value) =>
+              formatter.formatNumber(value, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+          )
         : null;
       return (
         <Pressable
@@ -152,7 +166,7 @@ export function ReadingTocSheet({
                 testID={`toc-current-${item.id}`}
                 style={themedStyles.badge}
               >
-                Current
+                {t("reading:toc.current")}
               </Text>
             ) : progressLabel ? (
               <Text
@@ -166,7 +180,7 @@ export function ReadingTocSheet({
                 testID={`toc-unavailable-${item.id}`}
                 style={themedStyles.mutedBadge}
               >
-                Unavailable
+                {t("reading:toc.unavailable")}
               </Text>
             ) : null}
           </View>
@@ -176,7 +190,9 @@ export function ReadingTocSheet({
     [
       activeItem?.id,
       currentSourceId,
+      formatter,
       onSelectSourceId,
+      t,
       themedStyles,
       tocProgressBySourceId,
     ],
@@ -198,9 +214,14 @@ export function ReadingTocSheet({
       <View style={themedStyles.sheet}>
         <View style={themedStyles.header}>
           <View style={themedStyles.headerTextBlock}>
-            <Text style={themedStyles.eyebrow}>Contents</Text>
+            <Text style={themedStyles.eyebrow}>
+              {t("reading:toc.contents")}
+            </Text>
             <Text style={themedStyles.title}>
-              {navigableCount} navigable entries
+              {t("reading:toc.entryCount", {
+                count: navigableCount,
+                formattedCount: formatter.formatNumber(navigableCount),
+              })}
             </Text>
           </View>
         </View>
@@ -230,7 +251,7 @@ export function ReadingTocSheet({
           ListEmptyComponent={
             <View testID="toc-empty-state" style={themedStyles.emptyState}>
               <Text style={themedStyles.emptyText}>
-                No table of contents available.
+                {t("reading:toc.empty")}
               </Text>
             </View>
           }
@@ -244,7 +265,11 @@ export function ReadingTocSheet({
                 style={themedStyles.loadMore}
               >
                 <Text style={themedStyles.loadMoreText}>
-                  {isLoadingMore ? "Loading more…" : "Load more chapters"}
+                  {t(
+                    isLoadingMore
+                      ? "reading:toc.loadingMore"
+                      : "reading:toc.loadMore",
+                  )}
                 </Text>
               </Pressable>
             ) : null

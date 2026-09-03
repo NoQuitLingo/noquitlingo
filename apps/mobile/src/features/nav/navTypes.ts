@@ -3,20 +3,10 @@ import type {
   EpubContinueStackTransition,
   EpubNextChapterHandoff,
 } from "@lumoralingo/shared";
-import {
-  BookOpen,
-  Headphones,
-  Radio,
-  Subtitles,
-  Target,
-} from "lucide-react-native";
 
 export type DashboardView = "home" | "collection" | "source";
 export type CollectionId =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading";
+  "reading" | "podcast" | "audiobook" | "visual-reading";
 export type SourceType = "epub" | "podcast" | "audiobook" | "comic" | "pdf";
 
 export type ContinueApiItem = {
@@ -134,47 +124,4 @@ export type LearningMode = {
   description: string;
   path: string;
   icon: ComponentType<{ size?: number; color?: string }>;
-};
-
-export const COLLECTION_META: Record<
-  CollectionId,
-  {
-    title: string;
-    subtitle: string;
-    description: string;
-    icon: ComponentType<{ size?: number; color?: string }>;
-  }
-> = {
-  reading: {
-    title: "Reading Sources",
-    subtitle: "EPUB and PDF books",
-    description: "Choose an EPUB or PDF, then open its reading workflow.",
-    icon: BookOpen,
-  },
-  podcast: {
-    title: "Podcast Sources",
-    subtitle: "Subscribed channels",
-    description: "Open channel feeds and enter intensive transcript sessions.",
-    icon: Radio,
-  },
-  audiobook: {
-    title: "Audiobook Sources",
-    subtitle: "Narrated books",
-    description: "Use one source for casual listening and timeline study.",
-    icon: Headphones,
-  },
-  "visual-reading": {
-    title: "Visual Reading",
-    subtitle: "Comics and image stories",
-    description: "Image-based stories with saved page progress.",
-    icon: BookOpen,
-  },
-};
-
-export const MODE_ICONS = {
-  BookOpen,
-  Headphones,
-  Radio,
-  Subtitles,
-  Target,
 };

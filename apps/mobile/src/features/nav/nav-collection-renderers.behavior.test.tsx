@@ -441,7 +441,7 @@ describe("mobile nav collection renderers", () => {
       });
 
       expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
-      expect(screen.getByLabelText("Back to Home")).toBeTruthy();
+      expect(screen.getByLabelText("Go home")).toBeTruthy();
       expect(
         screen.getByTestId("nav-collection-header").props.className,
       ).toContain("items-center");
@@ -541,7 +541,7 @@ describe("mobile nav collection renderers", () => {
 
     await renderNavScreen();
 
-    expect(screen.getByLabelText("Loading more reading sources")).toBeTruthy();
+    expect(screen.getByLabelText("Loading more sources...")).toBeTruthy();
     const sourceList = screen.UNSAFE_getByType(FlatList);
     await act(async () => {
       sourceList.props.onEndReached();

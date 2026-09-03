@@ -40,7 +40,7 @@ describe("PodcastImportReportSurface", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Some subscriptions couldn't be imported. Your existing subscriptions were kept.",
+        "Some subscriptions may be temporarily unavailable or require access. Your other subscriptions were kept.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("Podcast subscription")).toBeTruthy();

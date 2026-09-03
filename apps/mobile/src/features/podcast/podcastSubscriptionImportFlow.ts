@@ -1,3 +1,5 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+
 export interface PodcastSubscriptionImportAsset {
   uri: string;
   name?: string | null;
@@ -26,20 +28,18 @@ export type PodcastSubscriptionImportOutcome =
     };
 
 export const PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK = {
-  title: "Subscriptions not imported",
-  message:
-    "We couldn't import your subscriptions. Your existing library was not changed.",
+  titleDescriptor: describeMessage("podcast:import.failedTitle"),
+  messageDescriptor: describeMessage("podcast:import.failedMessage"),
 } as const;
 
 export const PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK = {
-  title: "Import interrupted",
-  message:
-    "We couldn't finish the import. Refresh your library before trying again.",
+  titleDescriptor: describeMessage("podcast:import.interruptedTitle"),
+  messageDescriptor: describeMessage("podcast:import.interruptedMessage"),
 } as const;
 
 export const PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE = {
-  title: "Subscriptions imported",
-  message: "Refresh the podcast library to see all changes.",
+  title: describeMessage("podcast:import.refreshTitle"),
+  message: describeMessage("podcast:import.refreshMessage"),
   tone: "warning",
   durationMs: 6000,
 } as const;

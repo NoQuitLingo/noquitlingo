@@ -7,11 +7,15 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSentenceExplainer } from "@lumoralingo/shared";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useSettingsStore } from "@lumoralingo/store";
 import { BookOpenText, ChevronRight, HelpCircle, X } from "lucide-react-native";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import {
+  getSentenceInspectorStageMessageId,
   getSentenceInspectorType,
-  SENTENCE_INSPECTOR_STAGE_LABELS,
+  getSentenceInspectorTypeMessageId,
   SENTENCE_INSPECTOR_STAGES,
 } from "./sentenceInspectorConfig";
 import { useMobileTheme } from "../theme/mobileThemeContext";
@@ -39,6 +43,7 @@ interface SentenceInspectorModalContentProps extends SentenceInspectorModalProps
   explanations: Record<number, string>;
   isLoading: boolean;
   error: string | null;
+  errorDescriptor?: MessageDescriptor | null;
 }
 
 export const SentenceInspectorModalContent = ({
@@ -51,9 +56,15 @@ export const SentenceInspectorModalContent = ({
   explanations,
   isLoading,
   error,
+  errorDescriptor,
 }: SentenceInspectorModalContentProps) => {
+  const { formatMessage, t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
   if (!sentence) return null;
+
+  const typeLabel = t(getSentenceInspectorTypeMessageId(unclearType));
+  const stageLabel = t(getSentenceInspectorStageMessageId(currentStage));
+  const errorMessage = errorDescriptor ? formatMessage(errorDescriptor) : error;
 
   return (
     <NativeBottomSheet
@@ -75,7 +86,9 @@ export const SentenceInspectorModalContent = ({
             <View className="flex-row items-center mb-2">
               <HelpCircle size={14} color={colors.status.warning} />
               <Text className="text-status-warning-fg text-xs font-mono font-bold ml-2 uppercase">
-                {unclearType || "SENTENCE"} ANALYSIS
+                {t("learning:sentenceAssistance.inspector.analysisTitle", {
+                  type: typeLabel,
+                })}
               </Text>
             </View>
             <Text
@@ -86,7 +99,9 @@ export const SentenceInspectorModalContent = ({
             </Text>
           </View>
           <TouchableOpacity
-            accessibilityLabel="Close sentence analysis"
+            accessibilityLabel={t(
+              "learning:sentenceAssistance.inspector.closeAnalysis",
+            )}
             accessibilityRole="button"
             onPress={onClose}
             className="p-2"
@@ -122,7 +137,7 @@ export const SentenceInspectorModalContent = ({
                     : "text-text-muted"
                 }`}
               >
-                Stage {stage}
+                {t("learning:sentenceAssistance.stage", { stage })}
               </Text>
             </TouchableOpacity>
           ))}
@@ -133,7 +148,7 @@ export const SentenceInspectorModalContent = ({
           <View className="flex-row items-center mb-4">
             <BookOpenText size={14} color={colors.text.primary} />
             <Text className="text-action-primary-bg text-xs font-bold uppercase ml-2">
-              {SENTENCE_INSPECTOR_STAGE_LABELS[currentStage]}
+              {stageLabel}
             </Text>
             {isLoading && (
               <ActivityIndicator
@@ -145,9 +160,9 @@ export const SentenceInspectorModalContent = ({
           </View>
 
           <ScrollView className="flex-1">
-            {error ? (
+            {errorMessage ? (
               <Text className="text-status-warning-fg text-center mt-4">
-                {error}
+                {errorMessage}
               </Text>
             ) : explanations[currentStage] ? (
               <Text className="text-text-primary text-base font-serif leading-8">
@@ -160,7 +175,7 @@ export const SentenceInspectorModalContent = ({
               </Text>
             ) : !isLoading ? (
               <Text className="text-text-muted text-center mt-8">
-                Tap a stage to analyze
+                {t("learning:sentenceAssistance.inspector.empty")}
               </Text>
             ) : null}
           </ScrollView>
@@ -178,13 +193,13 @@ export const SentenceInspectorModalContent = ({
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-secondary font-bold text-xs uppercase mr-2">
-                Still Unclear? Go Deeper
+                {t("learning:sentenceAssistance.inspector.goDeeper")}
               </Text>
               <ChevronRight size={16} color={colors.text.muted} />
             </TouchableOpacity>
           ) : (
             <Text className="text-center text-text-muted text-xs">
-              Deepest explanation level reached
+              {t("learning:sentenceAssistance.inspector.deepestReached")}
             </Text>
           )}
         </View>
@@ -200,14 +215,24 @@ export const SentenceInspectorModal = ({
   unclearType,
   onAssistanceRequested,
 }: SentenceInspectorModalProps) => {
+  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
+  const explanationLocale = useSettingsStore(
+    (state) => state.explanationLocale,
+  );
   const {
     currentStage,
     setCurrentStage,
     explanations,
     isLoading,
     error,
+    errorDescriptor,
     fetchExplanation,
-  } = useSentenceExplainer(sentence, getSentenceInspectorType(unclearType));
+  } = useSentenceExplainer(sentence, {
+    type: getSentenceInspectorType(unclearType),
+    workflow: "reading",
+    learningLanguage,
+    explanationLocale: explanationLocale ?? "en-US",
+  });
 
   const openedSentenceRef = React.useRef<string | null>(null);
   const selectStage = React.useCallback(
@@ -253,6 +278,7 @@ export const SentenceInspectorModal = ({
       explanations={explanations}
       isLoading={isLoading}
       error={error}
+      errorDescriptor={errorDescriptor}
     />
   );
 };

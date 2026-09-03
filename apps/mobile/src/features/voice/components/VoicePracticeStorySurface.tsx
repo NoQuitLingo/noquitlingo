@@ -8,6 +8,8 @@ import {
   X,
   Zap,
 } from "lucide-react-native";
+import type { MessageDescriptor, MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { rgbaToken } from "../../../styles/tokens";
 import {
@@ -25,6 +27,14 @@ export type VoicePracticeTranscript = {
   isUser: boolean;
 };
 
+const STATUS_MESSAGE_KEYS: Record<VoicePracticeStatus, MessageKey> = {
+  disconnected: "voice:practice.statuses.disconnected",
+  connecting: "voice:practice.statuses.connecting",
+  ready: "voice:practice.statuses.ready",
+  listening: "voice:practice.statuses.listening",
+  speaking: "voice:practice.statuses.speaking",
+};
+
 export type VoicePracticeStorySurfaceProps = {
   status?: VoicePracticeStatus;
   practiceMode?: "scenario" | "reading";
@@ -37,7 +47,7 @@ export type VoicePracticeStorySurfaceProps = {
     subtitle?: string;
     active?: boolean;
   }>;
-  errorMessage?: string;
+  errorMessage?: MessageDescriptor;
 };
 
 export function VoicePracticeStorySurface({
@@ -49,6 +59,7 @@ export function VoicePracticeStorySurface({
   readingSources = [],
   errorMessage,
 }: VoicePracticeStorySurfaceProps) {
+  const { formatMessage, t } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   return (
@@ -67,7 +78,7 @@ export function VoicePracticeStorySurface({
             fill={status === "disconnected" ? "none" : colors.text.primary}
           />
           <Text className="text-text-primary font-bold ml-2 font-mono">
-            NEURAL LINK
+            {t("voice:practice.neuralLink")}
           </Text>
         </View>
         <View className="flex-row items-center">
@@ -88,7 +99,7 @@ export function VoicePracticeStorySurface({
             ]}
           />
           <Text className="text-text-muted text-xs uppercase font-bold">
-            {status}
+            {t(STATUS_MESSAGE_KEYS[status])}
           </Text>
         </View>
       </View>
@@ -103,10 +114,10 @@ export function VoicePracticeStorySurface({
             style={nativeWindFallbacks.dangerSoft}
           >
             <Text className="text-action-destructive-bg font-bold mb-1">
-              Connection interrupted
+              {t("voice:practice.connectionInterrupted")}
             </Text>
             <Text className="text-action-destructive-bg text-xs leading-5">
-              {errorMessage}
+              {formatMessage(errorMessage)}
             </Text>
           </View>
         ) : null}
@@ -115,7 +126,7 @@ export function VoicePracticeStorySurface({
           <View style={themedStyles.emptyState}>
             <MessageSquare size={48} color={colors.text.muted} />
             <Text className="text-text-muted mt-4 text-center">
-              Start the session to practice speaking.
+              {t("voice:practice.emptyTranscript")}
             </Text>
           </View>
         ) : null}
@@ -162,7 +173,9 @@ export function VoicePracticeStorySurface({
           >
             <Mic size={24} color={colors.text.inverse} />
             <Text className="text-action-primary-fg font-bold text-lg ml-2">
-              {practiceMode === "reading" ? "START READING MODE" : "CONNECT"}
+              {practiceMode === "reading"
+                ? t("voice:practice.startReadingMode")
+                : t("voice:practice.connect")}
             </Text>
           </Pressable>
         ) : (
@@ -196,7 +209,9 @@ export function VoicePracticeStorySurface({
         )}
         {status !== "disconnected" ? (
           <Text className="text-text-muted text-xs mt-4 font-mono">
-            {status === "listening" ? "LISTENING..." : "HOLD TO SPEAK"}
+            {status === "listening"
+              ? t("voice:practice.listening")
+              : t("voice:practice.holdToSpeak")}
           </Text>
         ) : null}
       </View>
@@ -220,20 +235,21 @@ function DisconnectedControls({
     active?: boolean;
   }>;
 }) {
+  const { t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View className="w-full mb-5">
       <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-        Practice Mode
+        {t("voice:practice.mode")}
       </Text>
       <View className="flex-row gap-2 mb-4">
         <ModeChip
-          label="Scenario"
+          label={t("voice:practice.scenario")}
           active={practiceMode === "scenario"}
           tone="primary"
         />
         <ModeChip
-          label="Reading-Linked"
+          label={t("voice:practice.readingLinked")}
           active={practiceMode === "reading"}
           tone="info"
         />
@@ -244,13 +260,12 @@ function DisconnectedControls({
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-            Reading Source
+            {t("voice:practice.readingSource")}
           </Text>
           {readingSources.length === 0 ? (
             <View>
               <Text className="text-text-muted text-sm leading-6">
-                No recent reading source yet. Open a reading session first, then
-                come back for content-linked speaking practice.
+                {t("voice:practice.noReadingSourceLong")}
               </Text>
               <View
                 className="self-start mt-3 rounded-lg border border-border-default bg-surface-canvas px-3 py-2"
@@ -259,7 +274,7 @@ function DisconnectedControls({
                 <View className="flex-row items-center">
                   <BookOpen size={14} color={colors.text.primary} />
                   <Text className="text-text-primary text-xs font-bold uppercase ml-2">
-                    Open Reading
+                    {t("voice:practice.openReading")}
                   </Text>
                 </View>
               </View>
@@ -296,34 +311,40 @@ function DisconnectedControls({
       ) : (
         <>
           <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-            Scenario
+            {t("voice:practice.scenario")}
           </Text>
           <View className="flex-row gap-2 mb-3">
             {[
-              { key: "daily life", label: "Daily" },
-              { key: "travel", label: "Travel" },
-              { key: "work meeting", label: "Work" },
+              {
+                key: "daily life",
+                messageId: "voice:practice.scenarios.daily",
+              },
+              { key: "travel", messageId: "voice:practice.scenarios.travel" },
+              {
+                key: "work meeting",
+                messageId: "voice:practice.scenarios.work",
+              },
             ].map((option) => (
               <ModeChip
                 key={option.key}
-                label={option.label}
+                label={t(option.messageId as MessageKey)}
                 active={topic === option.key}
                 tone="primary"
               />
             ))}
           </View>
           <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-            Target Tense
+            {t("voice:practice.targetTense")}
           </Text>
           <View className="flex-row gap-2">
             {[
-              { key: "present", label: "Present" },
-              { key: "past", label: "Past" },
-              { key: "future", label: "Future" },
+              { key: "present", messageId: "voice:practice.tenses.present" },
+              { key: "past", messageId: "voice:practice.tenses.past" },
+              { key: "future", messageId: "voice:practice.tenses.future" },
             ].map((option) => (
               <ModeChip
                 key={option.key}
-                label={option.label}
+                label={t(option.messageId as MessageKey)}
                 active={tense === option.key}
                 tone="info"
               />

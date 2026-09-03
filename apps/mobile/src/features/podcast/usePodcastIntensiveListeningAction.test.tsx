@@ -170,9 +170,8 @@ describe("usePodcastIntensiveListeningAction", () => {
     await openEpisode(hook);
 
     expect(mocks.showNativeAlert).toHaveBeenCalledWith({
-      title: "Transcription unavailable",
-      message:
-        "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
+      title: { id: "errors:transcription.unavailableTitle" },
+      message: { id: "errors:transcription.unavailableMessage" },
       dedupeKey: "podcast-transcription-failed:42:start",
     });
     expect(consoleError).not.toHaveBeenCalled();
@@ -193,9 +192,8 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     await waitFor(() => {
       expect(mocks.showNativeAlert).toHaveBeenCalledWith({
-        title: "Transcription unavailable",
-        message:
-          "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
+        title: { id: "errors:transcription.unavailableTitle" },
+        message: { id: "errors:transcription.unavailableMessage" },
         dedupeKey: "podcast-transcription-failed:42:job-42",
       });
     });

@@ -31,6 +31,7 @@ describe("buildAuthenticatedSseOptions", () => {
     expect(result.headers).toEqual({
       "Content-Type": "application/json",
       Accept: "text/event-stream",
+      "Accept-Language": "en-US",
       Authorization: "Bearer secret-token",
     });
   });
@@ -47,6 +48,7 @@ describe("buildAuthenticatedSseOptions", () => {
 
     expect(result.headers).toEqual({
       Accept: "text/event-stream",
+      "Accept-Language": "en-US",
     });
   });
 
@@ -62,6 +64,7 @@ describe("buildAuthenticatedSseOptions", () => {
 
     expect(result.headers).toEqual({
       Accept: "text/event-stream",
+      "Accept-Language": "en-US",
       Authorization: "Bearer already-set",
     });
   });

@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { Pause, Play } from "lucide-react-native";
 import { formatDuration } from "@lumoralingo/shared";
 import { usePodcastStore } from "@lumoralingo/store";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -50,6 +51,7 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
 > & {
   isEpisodeLoading: boolean;
 }) {
+  const { t } = useI18n();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
   );
@@ -69,7 +71,7 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
 
   return (
     <Text className="text-text-muted text-xs font-bold tracking-widest">
-      {playerStatusLabel}
+      {t(`podcast:player.status.${playerStatusLabel}`)}
     </Text>
   );
 });
@@ -131,6 +133,7 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
 }) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
@@ -167,11 +170,11 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
       accessibilityLabel={
         activePlaybackError
           ? activePlaybackError.recoverable
-            ? "Retry podcast"
-            : "Podcast unavailable"
+            ? t("podcast:player.retryPlayback")
+            : t("podcast:player.unavailable")
           : isPlaying || isBuffering
-            ? "Pause podcast"
-            : "Resume podcast"
+            ? t("podcast:player.pause")
+            : t("podcast:player.resume")
       }
       className="w-20 h-20 rounded-full items-center justify-center"
       style={STYLE_PLAYER_PRIMARY_BUTTON}

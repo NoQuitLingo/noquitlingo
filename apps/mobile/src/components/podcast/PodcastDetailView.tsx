@@ -38,6 +38,7 @@ import {
   RefreshCw,
 } from "lucide-react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { downloadService } from "../../services/DownloadService";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import {
@@ -155,6 +156,7 @@ export function PodcastSubscriptionAction({
   onSubscribe,
 }: PodcastSubscriptionActionProps) {
   const { ACCENT_PRIMARY_HEX, STYLE_TINT_PRIMARY } = usePodcastStyles();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   if (isSubscribed || !onSubscribe) {
     return null;
@@ -165,7 +167,7 @@ export function PodcastSubscriptionAction({
       onPress={onSubscribe}
       disabled={isSubscribing}
       accessibilityRole="button"
-      accessibilityLabel={`Subscribe to ${title}`}
+      accessibilityLabel={t("podcast:actions.subscribeTo", { title })}
       accessibilityState={{
         busy: isSubscribing,
         disabled: isSubscribing,
@@ -183,30 +185,13 @@ export function PodcastSubscriptionAction({
         <>
           <Plus size={12} color={ACCENT_PRIMARY_HEX} />
           <Text className="ml-1 text-action-primary-bg text-[10px] font-bold uppercase">
-            Subscribe
+            {t("podcast:feed.subscribe")}
           </Text>
         </>
       )}
     </Pressable>
   );
 }
-
-const formatDurationLabel = (seconds?: number) => {
-  if (!seconds || seconds <= 0) return "";
-  const hours = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins} min`;
-};
-
-const formatDateLabel = (dateStr?: string) => {
-  if (!dateStr) return "";
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-};
 
 const getTranscriptMeta = (
   status: string | undefined,
@@ -216,11 +201,12 @@ const getTranscriptMeta = (
     muted: string;
     success: string;
   },
+  t: ReturnType<typeof useI18n>["t"],
 ): TranscriptMeta => {
   const normalized = resolveTranscriptStatus(status);
   if (normalized === "completed") {
     return {
-      label: "Transcript Ready",
+      label: t("podcast:feed.transcript.ready"),
       icon: CheckCircle2,
       iconColor: iconColors.success,
       labelColor: iconColors.success,
@@ -228,7 +214,7 @@ const getTranscriptMeta = (
   }
   if (normalized === "pending" || normalized === "processing") {
     return {
-      label: "Transcribing",
+      label: t("podcast:feed.transcript.transcribing"),
       icon: Info,
       iconColor: iconColors.accent,
       labelColor: iconColors.accent,
@@ -236,14 +222,14 @@ const getTranscriptMeta = (
   }
   if (normalized === "failed") {
     return {
-      label: "Transcript Failed",
+      label: t("podcast:feed.transcript.failed"),
       icon: AlertCircle,
       iconColor: iconColors.danger,
       labelColor: iconColors.danger,
     };
   }
   return {
-    label: "No Transcript",
+    label: t("podcast:feed.transcript.none"),
     icon: MinusCircle,
     iconColor: iconColors.muted,
     labelColor: iconColors.muted,
@@ -375,13 +361,10 @@ const episodePressRippleByTheme = createThemedValues(({ colors }) => ({
 const EPISODE_ACTION_HIT_SLOP = 7;
 const LIST_CONTENT_CONTAINER_STYLE = { paddingBottom: 24 };
 
-const PROGRESS_FILTER_OPTIONS: Array<{
-  value: PodcastEpisodeProgressFilter;
-  label: string;
-}> = [
-  { value: "all", label: "All" },
-  { value: "unfinished", label: "Unfinished" },
-  { value: "finished", label: "Finished" },
+const PROGRESS_FILTER_OPTIONS: PodcastEpisodeProgressFilter[] = [
+  "all",
+  "unfinished",
+  "finished",
 ];
 
 function EpisodeCoverPlayButton({
@@ -509,6 +492,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   onAddToPlaylist,
 }: PodcastEpisodeRowProps) {
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const {
     ACCENT_PRIMARY_HEX,
     STYLE_PODCAST_EPISODE_LIST_ROW,
@@ -521,12 +505,16 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     [feedImageSourceUrl, feedImageUrl, item],
   );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
-  const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus, {
-    accent: colors.action.primaryBg,
-    danger: colors.status.error,
-    muted: colors.text.muted,
-    success: colors.status.success,
-  });
+  const transcriptMeta = getTranscriptMeta(
+    mergedTranscriptStatus,
+    {
+      accent: colors.action.primaryBg,
+      danger: colors.status.error,
+      muted: colors.text.muted,
+      success: colors.status.success,
+    },
+    t,
+  );
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const TranscriptIcon = transcriptMeta.icon;
   const { effectivePosition, progressPercent, isFinished } =
@@ -540,37 +528,65 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   const isDownloading = activeDownload?.status === "downloading";
   const isDownloadError = activeDownload?.status === "error";
   const episodeStateLabel = isDownloading
-    ? `Downloading ${Math.round((activeDownload?.progress || 0) * 100)}%`
+    ? t("podcast:feed.episodeState.downloading", {
+        progress: formatter.formatNumber(activeDownload?.progress || 0, {
+          style: "percent",
+          maximumFractionDigits: 0,
+        }),
+      })
     : isDownloadError
-      ? "Download failed"
+      ? t("podcast:feed.episodeState.downloadFailed")
       : activeDownload?.status === "paused"
-        ? "Download paused"
+        ? t("podcast:feed.episodeState.downloadPaused")
         : isOffline
-          ? "Offline"
+          ? t("podcast:feed.episodeState.offline")
           : isFinished
-            ? "Completed"
+            ? t("podcast:feed.episodeState.completed")
             : effectivePosition > 0
-              ? `${progressPercent}% complete`
+              ? t("podcast:feed.episodeState.progress", {
+                  progress: formatter.formatNumber(progressPercent / 100, {
+                    style: "percent",
+                    maximumFractionDigits: 0,
+                  }),
+                })
               : "";
   const staticMetadataLabels = useMemo(
     () => [
-      formatDateLabel(item.published_at),
-      formatDurationLabel(item.duration_seconds),
+      item.published_at
+        ? formatter.formatInstant(item.published_at, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : "",
+      item.duration_seconds && item.duration_seconds > 0
+        ? formatter.formatDuration(item.duration_seconds, {
+            maxUnits: 2,
+            unitDisplay: "short",
+          })
+        : "",
     ],
-    [item.duration_seconds, item.published_at],
+    [formatter, item.duration_seconds, item.published_at],
   );
-  const metadataLabel = [...staticMetadataLabels, episodeStateLabel]
-    .filter(Boolean)
-    .join(" · ");
+  const metadataParts = [...staticMetadataLabels, episodeStateLabel].filter(
+    Boolean,
+  );
+  const metadataLabel = formatter.formatList(metadataParts, {
+    style: "short",
+    type: "unit",
+  });
   const rowTestID = `podcast-detail-episode-row-${item.id}`;
   const actions: SwipeActionItem[] = [];
 
   if (onToggleFavorite) {
     actions.push({
       key: "favorite",
-      accessibilityLabel: isFavorite
-        ? `Remove ${item.title} from favorites`
-        : `Add ${item.title} to favorites`,
+      accessibilityLabel: t(
+        isFavorite
+          ? "podcast:actions.removeNamedFromFavorites"
+          : "podcast:actions.addNamedToFavorites",
+        { title: item.title },
+      ),
       icon: isFavoriteLoading ? (
         <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
       ) : (
@@ -590,7 +606,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (onAddToPlaylist) {
     actions.push({
       key: "playlist",
-      accessibilityLabel: `Add ${item.title} to playlist`,
+      accessibilityLabel: t("podcast:actions.addNamedToPlaylist", {
+        title: item.title,
+      }),
       icon: <ListPlus size={15} color={colors.text.muted} />,
       onPress: () => {
         onAddToPlaylist(item.id);
@@ -601,7 +619,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (onIntensiveEpisode) {
     actions.push({
       key: "intensive",
-      accessibilityLabel: `Open ${item.title} in Intensive Listening`,
+      accessibilityLabel: t("podcast:actions.openNamedIntensive", {
+        title: item.title,
+      }),
       icon:
         mergedTranscriptStatus === "pending" ||
         mergedTranscriptStatus === "processing" ? (
@@ -619,7 +639,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (isOffline) {
     actions.push({
       key: "remove-download",
-      accessibilityLabel: `Delete download for ${item.title}`,
+      accessibilityLabel: t("podcast:actions.deleteNamedDownload", {
+        title: item.title,
+      }),
       icon: <CloudOff size={15} color={colors.status.success} />,
       onPress: () => {
         void downloadService.deleteDownload(item.id);
@@ -628,7 +650,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   } else if (isDownloading) {
     actions.push({
       key: "cancel-download",
-      accessibilityLabel: `Cancel download for ${item.title}`,
+      accessibilityLabel: t("podcast:actions.cancelDownload", {
+        title: item.title,
+      }),
       icon: <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />,
       onPress: () => {
         void downloadService.cancelDownload(item.id);
@@ -640,7 +664,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   ) {
     actions.push({
       key: "retry-download",
-      accessibilityLabel: `Retry download for ${item.title}`,
+      accessibilityLabel: t("podcast:actions.retryDownload", {
+        title: item.title,
+      }),
       icon: <RotateCcw size={15} color={colors.status.error} />,
       onPress: () => {
         void downloadService.retryDownload(item.id);
@@ -649,7 +675,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   } else {
     actions.push({
       key: "download",
-      accessibilityLabel: `Download ${item.title}`,
+      accessibilityLabel: t("podcast:actions.downloadNamed", {
+        title: item.title,
+      }),
       icon: <Download size={15} color={colors.text.muted} />,
       onPress: () => {
         void downloadService.downloadEpisode(playableEpisode);
@@ -679,7 +707,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
 
       <View style={themedStyles.episodeBody}>
         <Pressable
-          accessibilityLabel={`Play episode ${item.title}`}
+          accessibilityLabel={t("podcast:actions.playEpisode", {
+            title: item.title,
+          })}
           accessibilityRole="button"
           android_ripple={episodePressRipple}
           onPress={() => onPlayEpisode(playableEpisode)}
@@ -807,6 +837,7 @@ export const PodcastDetailView = ({
   currentDurationSeconds,
 }: Props) => {
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const {
     STYLE_BORDER_DEFAULT,
     STYLE_BORDER_PRIMARY,
@@ -855,12 +886,12 @@ export const PodcastDetailView = ({
 
   const totalCount = totalEpisodes || episodes.length;
   const emptyMessage = normalizedQuery
-    ? "No episodes match this keyword."
+    ? t("podcast:feed.empty.search")
     : progressFilter === "unfinished"
-      ? "No unfinished episodes in this feed."
+      ? t("podcast:feed.empty.unfinished")
       : progressFilter === "finished"
-        ? "No finished episodes in this feed."
-        : "No episodes available in this feed.";
+        ? t("podcast:feed.empty.finished")
+        : t("podcast:feed.empty.all");
 
   const renderHeader = () => (
     <View className="p-3 pb-2">
@@ -874,9 +905,9 @@ export const PodcastDetailView = ({
             disabled={!!isRefreshDisabled || !!isRefreshing}
             className="absolute right-3 top-3 z-10 h-9 w-9 items-center justify-center rounded-full border bg-surface-raised"
             style={STYLE_BORDER_DEFAULT}
-            accessibilityLabel={
-              isRefreshing ? "Refreshing podcast" : "Refresh podcast"
-            }
+            accessibilityLabel={t(
+              isRefreshing ? "podcast:feed.refreshing" : "podcast:feed.refresh",
+            )}
           >
             {isRefreshing ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
@@ -913,7 +944,10 @@ export const PodcastDetailView = ({
                 style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
               >
                 <Text className="text-action-primary-bg text-[10px] font-mono uppercase">
-                  {totalCount} episodes
+                  {t("podcast:counts.episode", {
+                    count: totalCount,
+                    formattedCount: formatter.formatNumber(totalCount),
+                  })}
                 </Text>
               </View>
               {offlineEpisodeIds.size > 0 ? (
@@ -923,7 +957,12 @@ export const PodcastDetailView = ({
                 >
                   <CloudOff size={11} color={colors.status.success} />
                   <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                    {offlineEpisodeIds.size} offline
+                    {t("podcast:feed.offlineCount", {
+                      count: offlineEpisodeIds.size,
+                      formattedCount: formatter.formatNumber(
+                        offlineEpisodeIds.size,
+                      ),
+                    })}
                   </Text>
                 </View>
               ) : null}
@@ -946,7 +985,7 @@ export const PodcastDetailView = ({
             >
               <ExternalLink size={13} color={colors.text.muted} />
               <Text className="ml-1.5 text-text-secondary text-[10px] font-bold uppercase">
-                Website
+                {t("podcast:feed.website")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -978,7 +1017,11 @@ export const PodcastDetailView = ({
                 onPress={() => setDescriptionExpanded((prev) => !prev)}
               >
                 <Text className="text-action-primary-bg text-[10px] font-bold uppercase tracking-wider">
-                  {descriptionExpanded ? "Show less" : "Show more"}
+                  {t(
+                    descriptionExpanded
+                      ? "podcast:feed.showLess"
+                      : "podcast:feed.showMore",
+                  )}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -991,12 +1034,15 @@ export const PodcastDetailView = ({
         style={STYLE_BORDER_SUBTLE}
       >
         <Text className="text-text-primary font-bold uppercase text-xs tracking-wider">
-          Episodes ({visibleEpisodes.length}/{totalCount})
+          {t("podcast:feed.episodePosition", {
+            visible: formatter.formatNumber(visibleEpisodes.length),
+            total: formatter.formatNumber(totalCount),
+          })}
         </Text>
         <View className="flex-row items-center">
           <Info size={12} color={colors.text.muted} />
           <Text className="ml-1 text-text-muted text-[10px] font-mono uppercase">
-            Feed limit
+            {t("podcast:feed.feedLimit")}
           </Text>
         </View>
       </View>
@@ -1017,14 +1063,14 @@ export const PodcastDetailView = ({
             }
             setLocalSearchInput(next);
           }}
-          placeholder="Search episodes by keyword"
+          placeholder={t("podcast:feed.searchPlaceholder")}
           placeholderTextColor={colors.text.muted}
           className="ml-2 flex-1 text-text-primary text-sm"
         />
       </View>
 
       <View className="mb-2 flex-row flex-wrap items-center gap-2">
-        {PROGRESS_FILTER_OPTIONS.map(({ value, label }) => {
+        {PROGRESS_FILTER_OPTIONS.map((value) => {
           const isActive = progressFilter === value;
           return (
             <TouchableOpacity
@@ -1042,7 +1088,7 @@ export const PodcastDetailView = ({
                   isActive ? "text-action-primary-bg" : "text-text-muted"
                 }`}
               >
-                {label}
+                {t(`podcast:feed.filters.${value}`)}
               </Text>
             </TouchableOpacity>
           );
@@ -1051,7 +1097,7 @@ export const PodcastDetailView = ({
 
       {normalizedQuery ? (
         <Text className="mb-2 text-text-muted text-[10px] font-mono uppercase">
-          Search: "{normalizedQuery}"
+          {t("podcast:feed.searchQuery", { query: searchInput.trim() })}
         </Text>
       ) : null}
     </View>
@@ -1168,7 +1214,11 @@ export const PodcastDetailView = ({
                 <ActivityIndicator size="small" color={colors.text.muted} />
               ) : null}
               <Text className="ml-2 text-text-primary text-xs font-mono uppercase">
-                {loadingMore ? "Loading..." : "Load more episodes"}
+                {t(
+                  loadingMore
+                    ? "podcast:feed.loadingMore"
+                    : "podcast:feed.loadMore",
+                )}
               </Text>
             </TouchableOpacity>
           </View>

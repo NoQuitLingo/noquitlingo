@@ -11,6 +11,8 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { Mic, RefreshCw, Send, Square } from "lucide-react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
@@ -165,6 +167,7 @@ export const DictionaryConversationSection = memo(
     conversation,
     onLatestUserLayout,
   }: ConversationSectionProps) {
+    const { t } = useI18n();
     const { colors } = useMobileTheme();
     const themedStyles = useThemedStyles(styles);
     const previousStatusRef = useRef(conversation.data.status);
@@ -193,8 +196,10 @@ export const DictionaryConversationSection = memo(
         conversation.data.status === "limit_reached"
       ) {
         void showNativeAlert({
-          title: "Follow-up limit reached",
-          message: `This lookup reached the ${conversation.data.maxTurns}-question limit.`,
+          title: describeMessage("dictionary:conversation.limitTitle"),
+          message: describeMessage("dictionary:conversation.limitMessage", {
+            maxTurns: conversation.data.maxTurns,
+          }),
           dedupeKey: "contextual-lookup-limit-reached",
         });
       }
@@ -204,12 +209,12 @@ export const DictionaryConversationSection = memo(
       ) {
         AccessibilityInfo.announceForAccessibility(
           conversation.data.status === "error"
-            ? "Follow-up answer failed."
-            : "Follow-up answer complete.",
+            ? t("dictionary:conversation.answerFailedAnnouncement")
+            : t("dictionary:conversation.answerCompleteAnnouncement"),
         );
       }
       previousStatusRef.current = conversation.data.status;
-    }, [conversation.data.maxTurns, conversation.data.status]);
+    }, [conversation.data.maxTurns, conversation.data.status, t]);
 
     const { messages, status, error } = conversation.data;
     if (messages.length === 0 && !error && status !== "limit_reached") {
@@ -218,7 +223,7 @@ export const DictionaryConversationSection = memo(
 
     return (
       <View
-        accessibilityLabel="Follow-up conversation"
+        accessibilityLabel={t("dictionary:conversation.label")}
         style={themedStyles.section}
         onLayout={(event: LayoutChangeEvent) => {
           sectionYRef.current = event.nativeEvent.layout.y;
@@ -271,7 +276,9 @@ export const DictionaryConversationSection = memo(
                       size="small"
                       color={colors.action.primaryBg}
                     />
-                    <Text style={themedStyles.notice}>Thinking…</Text>
+                    <Text style={themedStyles.notice}>
+                      {t("dictionary:conversation.thinking")}
+                    </Text>
                   </View>
                 ) : null}
 
@@ -279,7 +286,7 @@ export const DictionaryConversationSection = memo(
                 message.status === "streaming" &&
                 message.content ? (
                   <ActivityIndicator
-                    accessibilityLabel="Generating follow-up answer"
+                    accessibilityLabel={t("dictionary:conversation.generating")}
                     size="small"
                     color={colors.action.primaryBg}
                   />
@@ -288,17 +295,21 @@ export const DictionaryConversationSection = memo(
                 {message.role === "assistant" && message.status === "error" ? (
                   <View accessibilityRole="alert" style={themedStyles.error}>
                     <Text style={themedStyles.errorText}>
-                      {message.error?.message || "The follow-up answer failed."}
+                      {t("dictionary:conversation.answerFailed")}
                     </Text>
                     {message.error?.retryable ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Retry follow-up answer"
+                        accessibilityLabel={t(
+                          "dictionary:conversation.retryLabel",
+                        )}
                         onPress={() => conversation.actions.retry(message.id)}
                         style={themedStyles.retry}
                       >
                         <RefreshCw size={13} color={colors.status.errorFg} />
-                        <Text style={themedStyles.retryText}>Retry</Text>
+                        <Text style={themedStyles.retryText}>
+                          {t("dictionary:conversation.retry")}
+                        </Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -309,7 +320,7 @@ export const DictionaryConversationSection = memo(
         })}
         {error && messages.length === 0 ? (
           <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            {error.message}
+            {t("dictionary:conversation.answerFailed")}
           </Text>
         ) : null}
       </View>
@@ -326,6 +337,7 @@ export const DictionaryConversationComposer = memo(
     conversation,
     sessionKey,
   }: ComposerProps) {
+    const { t, formatter } = useI18n();
     const { colors } = useMobileTheme();
     const themedStyles = useThemedStyles(styles);
     const [question, setQuestion] = useState("");
@@ -362,8 +374,8 @@ export const DictionaryConversationComposer = memo(
           style={themedStyles.composer}
         >
           <TextInput
-            accessibilityLabel="Ask a follow-up question"
-            placeholder="Ask about this word or phrase…"
+            accessibilityLabel={t("dictionary:conversation.askLabel")}
+            placeholder={t("dictionary:conversation.askPlaceholder")}
             placeholderTextColor={colors.text.muted}
             multiline
             maxLength={MAX_QUESTION_CHARS}
@@ -377,12 +389,12 @@ export const DictionaryConversationComposer = memo(
               accessibilityRole="button"
               accessibilityLabel={
                 dictation.phase === "listening"
-                  ? "Stop voice input"
+                  ? t("dictionary:conversation.stopVoice")
                   : dictation.phase === "connecting"
-                    ? "Cancel voice input"
+                    ? t("dictionary:conversation.cancelVoice")
                     : dictation.phase === "finalizing"
-                      ? "Finishing voice input"
-                      : "Start voice input"
+                      ? t("dictionary:conversation.finishingVoice")
+                      : t("dictionary:conversation.startVoice")
               }
               accessibilityState={{
                 disabled:
@@ -422,7 +434,7 @@ export const DictionaryConversationComposer = memo(
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Send follow-up question"
+            accessibilityLabel={t("dictionary:conversation.send")}
             accessibilityState={{ disabled: !canSend }}
             disabled={!canSend}
             hitSlop={8}
@@ -446,20 +458,23 @@ export const DictionaryConversationComposer = memo(
               ]}
             >
               {dictation.phase === "connecting"
-                ? "Connecting voice input…"
+                ? t("dictionary:conversation.connectingVoice")
                 : dictation.phase === "listening"
-                  ? "Listening… Tap stop when finished."
+                  ? t("dictionary:conversation.listeningVoice")
                   : dictation.phase === "finalizing"
-                    ? "Finishing transcription…"
+                    ? t("dictionary:conversation.finishingTranscription")
                     : dictation.error
-                      ? dictation.error
+                      ? t("dictionary:conversation.voiceError")
                       : conversation.data.status === "streaming"
-                        ? "Answering…"
+                        ? t("dictionary:conversation.answering")
                         : null}
             </Text>
             {question.length >= COUNT_HINT_CHARS ? (
               <Text style={themedStyles.metaText}>
-                {question.length}/{MAX_QUESTION_CHARS}
+                {t("dictionary:conversation.characterCount", {
+                  formattedCount: formatter.formatNumber(question.length),
+                  formattedMaximum: formatter.formatNumber(MAX_QUESTION_CHARS),
+                })}
               </Text>
             ) : null}
           </View>

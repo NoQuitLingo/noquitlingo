@@ -119,7 +119,7 @@ describe("PodcastPlaybackErrorAlert", () => {
     expect(
       screen.getByText("Connection interrupted. Your place is saved."),
     ).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Try again")).toBeTruthy();
   });
 
   it("waits until foreground before showing an error raised in background", () => {
@@ -151,7 +151,7 @@ describe("PodcastPlaybackErrorAlert", () => {
     renderPlaybackError();
     act(() => usePodcastStore.getState().setPlaybackError(recoverableError));
 
-    fireEvent.press(screen.getByText("Retry"));
+    fireEvent.press(screen.getByText("Try again"));
 
     await waitFor(() => expect(mockResume).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Playback interrupted")).toBeNull();

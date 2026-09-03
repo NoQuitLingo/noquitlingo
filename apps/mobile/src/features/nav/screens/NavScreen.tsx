@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
@@ -75,7 +84,6 @@ import {
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
 import { cacheProtectedCovers } from "../navCoverCache";
 import {
-  COLLECTION_META,
   type CollectionId,
   type ContinueItem,
   type DashboardView,
@@ -96,13 +104,17 @@ import {
 } from "../navDashboardBuilders";
 import {
   ArrowRight,
+  BookOpen,
   Download,
+  Headphones,
+  Images,
   ListMusic,
+  Radio,
   ScanText,
   Search,
 } from "lucide-react-native";
 import {
-  getOcrJobLabel,
+  getOcrJobLabelState,
   isActiveOcrJob,
 } from "../../visual-reading/comicOcrJobState";
 import {
@@ -115,56 +127,28 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
-const COLLECTION_EMPTY_META: Record<
+const COLLECTION_IDS: CollectionId[] = [
+  "reading",
+  "podcast",
+  "audiobook",
+  "visual-reading",
+];
+
+const COLLECTION_ICONS: Record<
   CollectionId,
-  {
-    setupDescription: string;
-    setupActionLabel: string;
-    setupPath: string;
-    browseActionLabel: string;
-    browseDescription: (count: number) => string;
-    heroLabel: string;
-  }
+  ComponentType<{ size?: number; color?: string }>
 > = {
-  reading: {
-    setupDescription:
-      "Add an EPUB for reading and sentence study, or a PDF for fixed-layout reading.",
-    setupActionLabel: "Open Sources",
-    setupPath: mobileRoutes.tabSources({ tab: "library" }),
-    browseActionLabel: "Browse all Reading Sources",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Choose Reading Source",
-  },
-  podcast: {
-    setupDescription:
-      "Find a podcast channel for normal or intensive listening.",
-    setupActionLabel: "Find Podcasts",
-    setupPath: mobileRoutes.podcastSearchTab(),
-    browseActionLabel: "Open Podcast Hub",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Open Podcast Hub",
-  },
-  audiobook: {
-    setupDescription:
-      "Add an audiobook to listen casually or study with subtitles.",
-    setupActionLabel: "Open Sources",
-    setupPath: mobileRoutes.tabSources({ tab: "library" }),
-    browseActionLabel: "Browse all Audiobooks",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Choose Audiobook",
-  },
-  "visual-reading": {
-    setupDescription: "Add comics or image-page EPUBs for visual reading.",
-    setupActionLabel: "Open Visual Reading",
-    setupPath: mobileRoutes.visualReadingLibrary(),
-    browseActionLabel: "Open Visual Reading",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Open Visual Reading",
-  },
+  reading: BookOpen,
+  podcast: Radio,
+  audiobook: Headphones,
+  "visual-reading": Images,
+};
+
+const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
+  reading: mobileRoutes.tabSources({ tab: "library" }),
+  podcast: mobileRoutes.podcastSearchTab(),
+  audiobook: mobileRoutes.tabSources({ tab: "library" }),
+  "visual-reading": mobileRoutes.visualReadingLibrary(),
 };
 
 const getComicOcrSourceId = (source: SourceCard) => `comic:${source.itemId}:0`;
@@ -279,7 +263,94 @@ const parseRouteCollectionId = (
 };
 
 export default function NavScreen() {
+  const { t, formatMessage, formatter, locale } = useI18n();
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
+  const collectionMeta = useMemo(
+    () => ({
+      reading: {
+        title: t("navigation:dashboard.collections.reading.title"),
+        subtitle: t("navigation:dashboard.collections.reading.subtitle"),
+        description: t("navigation:dashboard.collections.reading.description"),
+        icon: COLLECTION_ICONS.reading,
+      },
+      podcast: {
+        title: t("navigation:dashboard.collections.podcast.title"),
+        subtitle: t("navigation:dashboard.collections.podcast.subtitle"),
+        description: t("navigation:dashboard.collections.podcast.description"),
+        icon: COLLECTION_ICONS.podcast,
+      },
+      audiobook: {
+        title: t("navigation:dashboard.collections.audiobook.title"),
+        subtitle: t("navigation:dashboard.collections.audiobook.subtitle"),
+        description: t(
+          "navigation:dashboard.collections.audiobook.description",
+        ),
+        icon: COLLECTION_ICONS.audiobook,
+      },
+      "visual-reading": {
+        title: t("navigation:dashboard.collections.visualReading.title"),
+        subtitle: t("navigation:dashboard.collections.visualReading.subtitle"),
+        description: t(
+          "navigation:dashboard.collections.visualReading.description",
+        ),
+        icon: COLLECTION_ICONS["visual-reading"],
+      },
+    }),
+    [locale, t],
+  );
+  const collectionEmptyMeta = useMemo(() => {
+    const browseDescription = (count: number) =>
+      t("navigation:dashboard.sourceAvailable", {
+        count,
+        formattedCount: formatter.formatNumber(count),
+      });
+    return {
+      reading: {
+        setupDescription: t("navigation:dashboard.empty.reading.description"),
+        setupActionLabel: t("navigation:dashboard.empty.reading.setup"),
+        setupPath: COLLECTION_SETUP_PATHS.reading,
+        browseActionLabel: t("navigation:dashboard.empty.reading.browse"),
+        browseDescription,
+        heroLabel: t("navigation:dashboard.empty.reading.hero"),
+      },
+      podcast: {
+        setupDescription: t("navigation:dashboard.empty.podcast.description"),
+        setupActionLabel: t("navigation:dashboard.empty.podcast.setup"),
+        setupPath: COLLECTION_SETUP_PATHS.podcast,
+        browseActionLabel: t("navigation:dashboard.empty.podcast.browse"),
+        browseDescription,
+        heroLabel: t("navigation:dashboard.empty.podcast.hero"),
+      },
+      audiobook: {
+        setupDescription: t("navigation:dashboard.empty.audiobook.description"),
+        setupActionLabel: t("navigation:dashboard.empty.audiobook.setup"),
+        setupPath: COLLECTION_SETUP_PATHS.audiobook,
+        browseActionLabel: t("navigation:dashboard.empty.audiobook.browse"),
+        browseDescription,
+        heroLabel: t("navigation:dashboard.empty.audiobook.hero"),
+      },
+      "visual-reading": {
+        setupDescription: t(
+          "navigation:dashboard.empty.visualReading.description",
+        ),
+        setupActionLabel: t("navigation:dashboard.empty.visualReading.setup"),
+        setupPath: COLLECTION_SETUP_PATHS["visual-reading"],
+        browseActionLabel: t("navigation:dashboard.empty.visualReading.browse"),
+        browseDescription,
+        heroLabel: t("navigation:dashboard.empty.visualReading.hero"),
+      },
+    } satisfies Record<
+      CollectionId,
+      {
+        setupDescription: string;
+        setupActionLabel: string;
+        setupPath: string;
+        browseActionLabel: string;
+        browseDescription: (count: number) => string;
+        heroLabel: string;
+      }
+    >;
+  }, [formatter, locale, t]);
   const themedNavScreenStyles = useThemedStyles(navScreenStyles);
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -555,7 +626,9 @@ export default function NavScreen() {
       buildReadingSourceCards({
         assetUrlResolver: resolveAssetUrl,
         epubDetails,
+        formatNumber: formatter.formatNumber,
         items: page.source?.items ?? [],
+        t,
       })
         .filter((source) => {
           if (seenSourceIds.has(source.id)) return false;
@@ -567,7 +640,7 @@ export default function NavScreen() {
           toneIndex: page.offset + source.toneIndex,
         })),
     );
-  }, [epubDetails, readingSourcesQuery.data?.pages]);
+  }, [epubDetails, formatter, readingSourcesQuery.data?.pages, t]);
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
   const collectionDetailSummary = sourcesQuery.data?.sourceSummary ?? null;
   const sourceSummary = sourceSummaryQuery.data ?? null;
@@ -582,15 +655,19 @@ export default function NavScreen() {
       buildSourceSummaryPreviewSources({
         assetUrlResolver: resolveAssetUrl,
         epubDetails,
+        formatNumber: formatter.formatNumber,
         summary: sourceSummary,
+        t,
       }),
-    [epubDetails, sourceSummary],
+    [epubDetails, formatter, sourceSummary, t],
   );
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     const detailedSources = buildCollectionSources({
       assetUrlResolver: resolveAssetUrl,
+      formatNumber: formatter.formatNumber,
       podcastFeeds,
+      t,
     });
 
     if (activeCollectionQueryId === "reading") {
@@ -607,7 +684,9 @@ export default function NavScreen() {
     const summarySources = buildSourceSummaryPreviewSources({
       assetUrlResolver: resolveAssetUrl,
       epubDetails,
+      formatNumber: formatter.formatNumber,
       summary: collectionDetailSummary,
+      t,
     });
 
     return {
@@ -618,8 +697,10 @@ export default function NavScreen() {
     activeCollectionQueryId,
     collectionDetailSummary,
     epubDetails,
+    formatter,
     podcastFeeds,
     readingSourceCards,
+    t,
   ]);
 
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
@@ -628,12 +709,12 @@ export default function NavScreen() {
 
   const collections = useMemo(
     () =>
-      (Object.keys(COLLECTION_META) as CollectionId[]).map((id) => ({
+      COLLECTION_IDS.map((id) => ({
         id,
-        ...COLLECTION_META[id],
+        ...collectionMeta[id],
         count: collectionCounts[id] || 0,
       })),
-    [collectionCounts],
+    [collectionCounts, collectionMeta],
   );
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
@@ -703,8 +784,10 @@ export default function NavScreen() {
     return buildContinueItems({
       assetUrlResolver: resolveAssetUrl,
       continueRecords,
+      formatNumber: formatter.formatNumber,
+      t,
     });
-  }, [continueRecords]);
+  }, [continueRecords, formatter, t]);
   const continueCardLayoutStyles = useMemo(() => {
     const slotStyles = new Map<string, { width: number }>();
     for (const item of continueItems) {
@@ -856,10 +939,7 @@ export default function NavScreen() {
 
   const openSetupDestination = useCallback(
     (collectionId: CollectionId) => {
-      openPath(
-        COLLECTION_EMPTY_META[collectionId].setupPath,
-        "collection_setup",
-      );
+      openPath(collectionEmptyMeta[collectionId].setupPath, "collection_setup");
     },
     [openPath],
   );
@@ -966,7 +1046,12 @@ export default function NavScreen() {
 
       return (
         <TouchableOpacity
-          accessibilityLabel={`Start OCR for ${source.title}`}
+          accessibilityLabel={t(
+            "navigation:dashboard.visualReading.ocrStartA11y",
+            {
+              title: source.title,
+            },
+          )}
           accessibilityRole="button"
           activeOpacity={0.85}
           disabled={isBusy}
@@ -1007,9 +1092,35 @@ export default function NavScreen() {
       }
 
       const sourceId = getComicOcrSourceId(source);
+      const labelState = getOcrJobLabelState(
+        ocrJobsBySourceId[sourceId],
+        false,
+      );
       const label = startingOcrSourceIds[sourceId]
-        ? "OCR..."
-        : getOcrJobLabel(ocrJobsBySourceId[sourceId], null);
+        ? t("content:comic.ocrWorking")
+        : labelState
+          ? t(
+              labelState.kind === "queued"
+                ? "content:comic.ocrQueued"
+                : labelState.kind === "processing"
+                  ? "content:comic.ocrProgress"
+                  : labelState.kind === "failed"
+                    ? "content:comic.ocrFailed"
+                    : labelState.kind === "ready"
+                      ? "content:comic.ocrJobReady"
+                      : labelState.kind === "cancelled"
+                        ? "content:comic.ocrCancelled"
+                        : "content:comic.ocrWholeComic",
+              {
+                progress:
+                  labelState.kind === "processing"
+                    ? formatter.formatNumber(labelState.progressPercent / 100, {
+                        style: "percent",
+                      })
+                    : undefined,
+              },
+            )
+          : null;
       if (!label) return null;
 
       return (
@@ -1020,7 +1131,13 @@ export default function NavScreen() {
         </View>
       );
     },
-    [ocrJobsBySourceId, startingOcrSourceIds, themedNavScreenStyles],
+    [
+      formatter,
+      ocrJobsBySourceId,
+      startingOcrSourceIds,
+      t,
+      themedNavScreenStyles,
+    ],
   );
 
   const goBack = useCallback(() => {
@@ -1052,24 +1169,23 @@ export default function NavScreen() {
   } = (() => {
     if (isNoHistoryAndAllSourcesEmpty) {
       return {
-        title: "Add a source to start learning",
-        description:
-          "Choose a reading source, podcast, audiobook, PDF, or comic. Your sessions will appear here after you start.",
+        title: t("navigation:dashboard.home.allEmptyTitle"),
+        description: t("navigation:dashboard.home.allEmptyDescription"),
         actions: [
           {
             id: "podcast-search",
-            label: "Find Podcasts",
+            label: t("navigation:dashboard.actions.findPodcasts"),
             onPress: () => openSetupDestination("podcast"),
             variant: "primary",
           },
           {
             id: "sources",
-            label: "Open Sources",
+            label: t("navigation:dashboard.actions.openSources"),
             onPress: () => openSetupDestination("reading"),
           },
           {
             id: "visual-reading",
-            label: "Open Visual Reading",
+            label: t("navigation:dashboard.actions.openVisualReading"),
             onPress: () => openSetupDestination("visual-reading"),
           },
         ],
@@ -1078,13 +1194,11 @@ export default function NavScreen() {
 
     if (hasSourceData) {
       const actions: NoHistoryTaskHeroAction[] = [];
-      for (const collectionId of Object.keys(
-        COLLECTION_META,
-      ) as CollectionId[]) {
+      for (const collectionId of COLLECTION_IDS) {
         if ((collectionCounts[collectionId] || 0) <= 0) continue;
         actions.push({
           id: collectionId,
-          label: COLLECTION_EMPTY_META[collectionId].heroLabel,
+          label: collectionEmptyMeta[collectionId].heroLabel,
           onPress: () => openCollection(collectionId),
           variant: actions.length === 0 ? "primary" : "secondary",
         });
@@ -1092,16 +1206,15 @@ export default function NavScreen() {
       }
 
       return {
-        title: "Start your first 5-minute session",
-        description:
-          "Choose a source and LumoraLingo will remember your progress here.",
+        title: t("navigation:dashboard.home.firstSessionTitle"),
+        description: t("navigation:dashboard.home.firstSessionDescription"),
         actions:
           actions.length > 0
             ? actions
             : [
                 {
                   id: "podcast-search",
-                  label: "Find Podcasts",
+                  label: t("navigation:dashboard.actions.findPodcasts"),
                   onPress: () => openSetupDestination("podcast"),
                   variant: "primary",
                 },
@@ -1113,18 +1226,18 @@ export default function NavScreen() {
       actions: [
         {
           id: "reading",
-          label: "Start Reading",
+          label: t("navigation:dashboard.actions.startReading"),
           onPress: () => handleNoHistoryPrimaryStart("reading"),
           variant: "primary",
         },
         {
           id: "podcast",
-          label: "Start Podcast",
+          label: t("navigation:dashboard.actions.startPodcast"),
           onPress: () => handleNoHistoryPrimaryStart("podcast"),
         },
         {
           id: "audiobook",
-          label: "Start Audiobook",
+          label: t("navigation:dashboard.actions.startAudiobook"),
           onPress: () => handleNoHistoryPrimaryStart("audiobook"),
         },
       ],
@@ -1132,8 +1245,8 @@ export default function NavScreen() {
   })();
 
   const sourceModes = useMemo<LearningMode[]>(() => {
-    return buildSourceModes({ activeSource, epubDetails });
-  }, [activeSource, epubDetails]);
+    return buildSourceModes({ activeSource, epubDetails, t });
+  }, [activeSource, epubDetails, locale, t]);
   const resumeMode = sourceModes.find((mode) => mode.id === "resume-last");
   const handleOpenSourceMode = useCallback(
     (mode: LearningMode) => {
@@ -1178,6 +1291,20 @@ export default function NavScreen() {
     isSourceDataLoading: collectionSourcesLoading,
     view,
   });
+  const formatSourcesFailureMessage = useCallback(
+    (failure: unknown) =>
+      formatMessage(
+        getMobileActionFailureFeedback(failure, {
+          titleDescriptor: describeMessage(
+            "navigation:dashboard.errors.sourcesTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "navigation:dashboard.errors.sourcesMessage",
+          ),
+        }).messageDescriptor,
+      ),
+    [formatMessage],
+  );
   const animateHomeEntrance = shouldAnimateHomeEntranceRef.current;
   const handleLoadMoreCollectionSources = useCallback(() => {
     if (
@@ -1237,7 +1364,7 @@ export default function NavScreen() {
       testID="nav-collection-header"
     >
       <HeaderBackButton
-        accessibilityLabel="Back to Home"
+        accessibilityLabel={t("navigation:actions.goHome")}
         className="-ml-2 mr-1"
         onPress={goBack}
         testID="nav-collection-back-button"
@@ -1300,15 +1427,19 @@ export default function NavScreen() {
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-primary font-semibold">
-                Dashboard unavailable
+                {t("navigation:dashboard.errors.dashboardTitle")}
               </Text>
               <Text className="text-text-muted text-xs mt-1 leading-5">
-                {
+                {formatMessage(
                   getMobileActionFailureFeedback(error, {
-                    title: "Dashboard unavailable",
-                    message: "The dashboard could not be loaded. Please retry.",
-                  }).message
-                }
+                    titleDescriptor: describeMessage(
+                      "navigation:dashboard.errors.dashboardTitle",
+                    ),
+                    messageDescriptor: describeMessage(
+                      "navigation:dashboard.errors.dashboardMessage",
+                    ),
+                  }).messageDescriptor,
+                )}
               </Text>
               <TouchableOpacity
                 className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1318,7 +1449,7 @@ export default function NavScreen() {
                 }}
               >
                 <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                  Retry
+                  {t("common:actions.retry")}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1329,7 +1460,7 @@ export default function NavScreen() {
               <ContentEntrance animate={animateHomeEntrance} index={0}>
                 <View className="mb-2 mt-3">
                   <Text className="text-text-primary text-2xl font-bold tracking-tight">
-                    Pick up where you left off.
+                    {t("navigation:dashboard.home.continueTitle")}
                   </Text>
                 </View>
 
@@ -1405,15 +1536,10 @@ export default function NavScreen() {
                     style={nativeWindFallbacks.borderDefault}
                   >
                     <Text className="text-text-primary font-semibold">
-                      Sources unavailable
+                      {t("navigation:dashboard.errors.sourcesTitle")}
                     </Text>
                     <Text className="text-text-muted text-xs mt-1 leading-5">
-                      {
-                        getMobileActionFailureFeedback(homeSourcesError, {
-                          title: "Sources unavailable",
-                          message: "Sources could not be loaded. Please retry.",
-                        }).message
-                      }
+                      {formatSourcesFailureMessage(homeSourcesError)}
                     </Text>
                     <TouchableOpacity
                       className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1423,7 +1549,7 @@ export default function NavScreen() {
                       }}
                     >
                       <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                        Retry Sources
+                        {t("navigation:dashboard.actions.retrySources")}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -1431,7 +1557,7 @@ export default function NavScreen() {
                   <View className="mt-4" testID="mobile-home-collections">
                     {collections.map((collection) => {
                       const sourceList = homePreviewSources[collection.id];
-                      const emptyMeta = COLLECTION_EMPTY_META[collection.id];
+                      const emptyMeta = collectionEmptyMeta[collection.id];
                       const hasAvailableSources = collection.count > 0;
 
                       return (
@@ -1470,7 +1596,12 @@ export default function NavScreen() {
                                   style={nativeWindFallbacks.borderDefault}
                                 >
                                   <Text className="text-text-muted text-[10px] font-bold uppercase mr-1">
-                                    {collection.count} sources
+                                    {t("navigation:dashboard.sourceCount", {
+                                      count: collection.count,
+                                      formattedCount: formatter.formatNumber(
+                                        collection.count,
+                                      ),
+                                    })}
                                   </Text>
                                   <ArrowRight
                                     size={12}
@@ -1521,7 +1652,11 @@ export default function NavScreen() {
                                   : emptyMeta.setupDescription}
                               </Text>
                               <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">
-                                {hasAvailableSources ? "Browse" : "Start setup"}
+                                {hasAvailableSources
+                                  ? t("navigation:dashboard.actions.browse")
+                                  : t(
+                                      "navigation:dashboard.actions.startSetup",
+                                    )}
                               </Text>
                             </TouchableOpacity>
                           )}
@@ -1552,15 +1687,10 @@ export default function NavScreen() {
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-primary font-semibold">
-                    Sources unavailable
+                    {t("navigation:dashboard.errors.sourcesTitle")}
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {
-                      getMobileActionFailureFeedback(collectionSourcesError, {
-                        title: "Sources unavailable",
-                        message: "Sources could not be loaded. Please retry.",
-                      }).message
-                    }
+                    {formatSourcesFailureMessage(collectionSourcesError)}
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1568,7 +1698,7 @@ export default function NavScreen() {
                     onPress={refetchCollectionSources}
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      Retry Sources
+                      {t("navigation:dashboard.actions.retrySources")}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1579,13 +1709,13 @@ export default function NavScreen() {
                 >
                   <Text className="text-text-primary font-semibold">
                     {activeCollectionId === "visual-reading"
-                      ? "No comics yet"
-                      : "No sources yet"}
+                      ? t("navigation:dashboard.visualReading.emptyTitle")
+                      : t("navigation:dashboard.source.noneTitle")}
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
                     {activeCollectionId === "visual-reading"
-                      ? "ZIP/CBZ comics and image-page EPUBs from your local libraries will appear here."
-                      : "Open Sources to browse this collection."}
+                      ? t("navigation:dashboard.visualReading.emptyMessage")
+                      : t("navigation:dashboard.source.noneMessage")}
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1601,8 +1731,8 @@ export default function NavScreen() {
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
                       {activeCollectionId === "visual-reading"
-                        ? "Open Visual Reading"
-                        : "Open Sources"}
+                        ? t("navigation:dashboard.actions.openVisualReading")
+                        : t("navigation:dashboard.actions.openSources")}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1638,7 +1768,9 @@ export default function NavScreen() {
                                 : source.sourceType.toUpperCase()
                             }
                             problemLabel={
-                              source.isProblem ? "FAILED" : undefined
+                              source.isProblem
+                                ? t("navigation:dashboard.source.failed")
+                                : undefined
                             }
                             recyclingKey={source.id}
                             showBorder={false}
@@ -1673,7 +1805,9 @@ export default function NavScreen() {
           activeCollectionId ? (
             <>
               <HeaderBackButton
-                accessibilityLabel="Back to Sources"
+                accessibilityLabel={t(
+                  "navigation:dashboard.source.backToSources",
+                )}
                 className="-ml-2 mb-1 mt-3"
                 onPress={goBack}
                 testID="nav-source-back-button"
@@ -1689,15 +1823,10 @@ export default function NavScreen() {
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-primary font-semibold">
-                    Sources unavailable
+                    {t("navigation:dashboard.errors.sourcesTitle")}
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {
-                      getMobileActionFailureFeedback(collectionSourcesError, {
-                        title: "Sources unavailable",
-                        message: "Sources could not be loaded. Please retry.",
-                      }).message
-                    }
+                    {formatSourcesFailureMessage(collectionSourcesError)}
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
@@ -1705,7 +1834,7 @@ export default function NavScreen() {
                     onPress={refetchCollectionSources}
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      Retry Sources
+                      {t("navigation:dashboard.actions.retrySources")}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1715,11 +1844,10 @@ export default function NavScreen() {
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-primary font-semibold">
-                    Source not found
+                    {t("navigation:dashboard.errors.sourceNotFoundTitle")}
                   </Text>
                   <Text className="text-text-muted text-xs mt-1 leading-5">
-                    This source may have been removed or is not available in the
-                    current collection.
+                    {t("navigation:dashboard.errors.sourceNotFoundMessage")}
                   </Text>
                 </View>
               )}
@@ -1733,14 +1861,16 @@ export default function NavScreen() {
           activeCollectionId ? (
             <>
               <HeaderBackButton
-                accessibilityLabel="Back to Sources"
+                accessibilityLabel={t(
+                  "navigation:dashboard.source.backToSources",
+                )}
                 className="-ml-2 mb-1 mt-3"
                 onPress={goBack}
                 testID="nav-source-back-button"
               />
 
               <NavSourceDetail
-                collectionTitle={COLLECTION_META[activeCollectionId].title}
+                collectionTitle={collectionMeta[activeCollectionId].title}
                 epubDetailLoading={Boolean(
                   activeSource.sourceType === "epub" &&
                   epubDetails[activeSource.itemId]?.loading,

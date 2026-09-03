@@ -7,6 +7,7 @@ import {
   View,
 } from "react-native";
 import { BookOpen } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastTranscriptAction } from "./transcriptionAction";
@@ -30,17 +31,20 @@ export function PodcastTranscriptActionButton({
   const { STYLE_TINT_PRIMARY, STYLE_TINT_DANGER, STYLE_PLAYER_SPEED_OPTION } =
     usePodcastStyles();
   const { colors } = useMobileTheme();
+  const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const isBusy = isStarting || action.kind === "wait";
   const isDisabled = isStarting || action.disabled;
   const stateLabel =
     action.kind === "open"
-      ? "Ready"
+      ? t("podcast:transcription.action.ready")
       : action.kind === "wait"
-        ? "Working"
+        ? t("podcast:transcription.action.working")
         : action.kind === "retry"
           ? null
-          : "AI";
+          : t("podcast:transcription.action.ai");
+  const label = formatMessage(action.labelDescriptor);
+  const description = formatMessage(action.descriptionDescriptor);
   const actionStyle =
     action.kind === "open"
       ? STYLE_TINT_PRIMARY
@@ -52,9 +56,12 @@ export function PodcastTranscriptActionButton({
     <TouchableOpacity
       testID="podcast-transcript-action"
       accessibilityRole="button"
-      accessibilityLabel={`${action.label}: ${action.description}${
-        stateLabel ? `. ${stateLabel}` : ""
-      }`}
+      accessibilityLabel={t(
+        stateLabel
+          ? "podcast:transcription.action.a11y"
+          : "podcast:transcription.action.a11yNoState",
+        { label, description, state: stateLabel || undefined },
+      )}
       accessibilityState={{ disabled: isDisabled, busy: isBusy }}
       disabled={isDisabled}
       onPress={() => {
@@ -78,7 +85,7 @@ export function PodcastTranscriptActionButton({
         style={themedStyles.primaryActionText}
         numberOfLines={1}
       >
-        {action.label}
+        {label}
       </Text>
       {stateLabel ? (
         <Text className="font-mono text-[9px] font-bold uppercase text-text-muted">

@@ -516,8 +516,8 @@ describe("StatsScreen", () => {
       dialogTitle: "Export Learning Trends",
     });
     expect(mockShowNativeNotice).toHaveBeenCalledWith({
-      title: "Export ready",
-      message: "Learning trends are ready in the share sheet.",
+      title: { id: "learning:performance.export.readyTitle" },
+      message: { id: "learning:performance.export.readyMessage" },
       tone: "success",
     });
     expect(mockShowNativeNotice.mock.calls.flat()).not.toContain(fileUri);

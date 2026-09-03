@@ -21,6 +21,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { Image } from "expo-image";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
@@ -89,11 +90,11 @@ type SourceShelfGridProps = {
 export function SourceShelfGrid({
   activeSourceType,
   contentContainerStyle,
-  emptyMessage = "No items in this source shelf yet.",
+  emptyMessage,
   imageAuthToken,
   isLoading,
   items,
-  loadingMessage = "Loading shelf items...",
+  loadingMessage,
   initialScrollOffset = 0,
   ListHeaderComponent,
   onEndReached,
@@ -103,6 +104,10 @@ export function SourceShelfGrid({
 }: SourceShelfGridProps) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const resolvedEmptyMessage = emptyMessage ?? t("sources:library.empty.shelf");
+  const resolvedLoadingMessage =
+    loadingMessage ?? t("sources:library.loading.shelfItems");
   const listRef = useRef<LegendListRef>(null);
   const restoredOffsetRef = useRef<number | null>(null);
   const legendListInitialScrollOffset =
@@ -174,14 +179,24 @@ export function SourceShelfGrid({
       isLoading ? (
         <View style={themedStyles.glassCard} className="items-center px-4 py-6">
           <ActivityIndicator size="small" color={colors.text.primary} />
-          <Text className="mt-3 text-sm text-text-muted">{loadingMessage}</Text>
+          <Text className="mt-3 text-sm text-text-muted">
+            {resolvedLoadingMessage}
+          </Text>
         </View>
       ) : (
         <View style={themedStyles.emptyCard} className="px-4 py-5">
-          <Text className="text-sm text-text-muted">{emptyMessage}</Text>
+          <Text className="text-sm text-text-muted">
+            {resolvedEmptyMessage}
+          </Text>
         </View>
       ),
-    [colors, emptyMessage, isLoading, loadingMessage, themedStyles],
+    [
+      colors,
+      isLoading,
+      resolvedEmptyMessage,
+      resolvedLoadingMessage,
+      themedStyles,
+    ],
   );
 
   useEffect(() => {
@@ -301,6 +316,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
 }: SourceShelfItemCardProps) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
     coverImageUrl,
@@ -311,13 +327,18 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
     activeSourceType,
     item.source_format,
   );
-  const fallbackCoverLabel = getGeneratedCoverLabel(generatedCoverKind);
-  const indexState = getShelfIndexPresentation(item);
+  const fallbackCoverLabel = getGeneratedCoverLabel(generatedCoverKind, t);
+  const indexState = getShelfIndexPresentation(item, { formatter, t });
 
   return (
     <View style={themedStyles.libraryGridCell}>
       <Pressable
-        accessibilityLabel={`Open ${item.title}${activeSourceType === "visual-reading" ? "" : " details"}`}
+        accessibilityLabel={t(
+          activeSourceType === "visual-reading"
+            ? "sources:library.a11y.openItem"
+            : "sources:library.a11y.openItemDetails",
+          { title: item.title },
+        )}
         accessibilityRole="button"
         onPress={() => onSelectItem(item)}
         style={themedStyles.libraryItemShell}
@@ -351,7 +372,9 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
 
             {indexState ? (
               <View
-                accessibilityLabel={`Index status: ${indexState.label}`}
+                accessibilityLabel={t("sources:library.index.statusA11y", {
+                  status: indexState.label,
+                })}
                 style={[
                   themedStyles.libraryStatusBadge,
                   getIndexBadgeToneStyle(indexState.tone, themedStyles),
@@ -384,7 +407,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             {item.title}
           </Text>
           <Text className="mt-1 text-xs text-text-muted">
-            {formatShelfItemTime(item)}
+            {formatShelfItemTime(item, { formatter, t })}
           </Text>
           {indexState ? (
             <Text style={themedStyles.libraryStatusHint} numberOfLines={2}>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   createAudioPlayer,
   type AudioPlayer,
@@ -114,7 +115,7 @@ export function useInlineExpoAudioPlayer({
         operation: "player.audio.playback_rate.change",
       });
       showNativeNotice({
-        message: "Playback speed wasn't changed. Try again.",
+        message: describeMessage("player:errors.playbackRate"),
         tone: "warning",
         dedupeKey: "unified-player-rate-failed",
       });
@@ -152,8 +153,7 @@ export function useInlineExpoAudioPlayer({
         isPlaying: previousPlaying,
       };
       showNativeNotice({
-        message:
-          "We couldn't pause the audio. It may still be playing. Try again.",
+        message: describeMessage("player:errors.pauseAudio"),
         tone: "warning",
         dedupeKey: "unified-player-pause-failed",
       });
@@ -191,7 +191,7 @@ export function useInlineExpoAudioPlayer({
         isPlaying: previousPlaying,
       };
       showNativeNotice({
-        message: "We couldn't play the audio. It remains paused. Try again.",
+        message: describeMessage("player:errors.playAudio"),
         tone: "warning",
         dedupeKey: "unified-player-play-failed",
       });
@@ -239,8 +239,7 @@ export function useInlineExpoAudioPlayer({
         committedAudioStatusRef.current = previousCommittedStatus;
         if (reason === "manual") {
           showNativeNotice({
-            message:
-              "We couldn't move playback. The previous position was restored. Try again.",
+            message: describeMessage("player:errors.seekAudio"),
             tone: "warning",
             dedupeKey: "unified-player-seek-failed",
           });

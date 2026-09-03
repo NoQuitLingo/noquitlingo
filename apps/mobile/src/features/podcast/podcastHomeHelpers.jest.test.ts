@@ -1,14 +1,16 @@
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import type { PodcastHomeHelpersLocalization } from "./podcastHomeHelpers";
 import {
   buildDownloadCoverImageMap,
   filterRecentlyPlayedItems,
   formatClockTime,
-  formatDownloadSize,
+  formatDownloadSize as formatDownloadSizeLocalized,
   getRecentlyPlayedProgressPercent,
-  groupFavoritesByFeed,
+  groupFavoritesByFeed as groupFavoritesByFeedLocalized,
   getVisibleFavoriteFeedSections,
   isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
-  normalizeRecentlyPlayedItems,
+  normalizeRecentlyPlayedItems as normalizeRecentlyPlayedItemsLocalized,
   resolvePodcastEpisodeArtworkImageUrl,
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkImageUrls,
@@ -19,6 +21,26 @@ import {
   resolvePodcastFavoritePlaybackBadgeState,
   sortFavoritesByFavoriteTime,
 } from "./podcastHomeHelpers";
+
+let localization: PodcastHomeHelpersLocalization;
+
+beforeAll(async () => {
+  const runtime = await createTestI18nRuntime("en-US");
+  localization = {
+    formatter: runtime.formatter,
+    t: runtime.t.bind(runtime),
+  };
+});
+
+const formatDownloadSize = (bytes: number) =>
+  formatDownloadSizeLocalized(bytes, localization.formatter);
+const normalizeRecentlyPlayedItems = (
+  payload: unknown,
+  resolver?: Parameters<typeof normalizeRecentlyPlayedItemsLocalized>[2],
+) => normalizeRecentlyPlayedItemsLocalized(payload, localization, resolver);
+const groupFavoritesByFeed = (
+  items: Parameters<typeof groupFavoritesByFeedLocalized>[0],
+) => groupFavoritesByFeedLocalized(items, localization.formatter.compare);
 
 describe("podcastHomeHelpers under Jest", () => {
   it("normalizes route params and top tabs", () => {
@@ -61,15 +83,31 @@ describe("podcastHomeHelpers under Jest", () => {
   it("normalizes and filters recently played items", () => {
     const normalized = normalizeRecentlyPlayedItems([
       {
-        episode: { id: 1, title: "", duration_seconds: 10, position_seconds: 8 },
+        episode: {
+          id: 1,
+          title: "",
+          duration_seconds: 10,
+          position_seconds: 8,
+        },
         feed: { id: 10, title: "" },
       },
       {
-        episode: { id: 2, title: "Episode 2", duration_seconds: 10, position_seconds: 6 },
+        episode: {
+          id: 2,
+          title: "Episode 2",
+          duration_seconds: 10,
+          position_seconds: 6,
+        },
         feed: { id: 20, title: "Feed 2" },
       },
       {
-        episode: { id: 4, title: "Episode 4", duration_seconds: 10, position_seconds: 4, is_finished: true },
+        episode: {
+          id: 4,
+          title: "Episode 4",
+          duration_seconds: 10,
+          position_seconds: 4,
+          is_finished: true,
+        },
         feed: { id: 40, title: "Feed 4" },
       },
       { episode: { id: 3 } },
@@ -78,7 +116,9 @@ describe("podcastHomeHelpers under Jest", () => {
     expect(normalized).toHaveLength(3);
     expect(normalized[0]?.episode.title).toBe("Episode 1");
     expect(normalized[0]?.feed.title).toBe("Unknown Feed");
-    expect(filterRecentlyPlayedItems(normalized).map((item) => item.episode.id)).toEqual([2]);
+    expect(
+      filterRecentlyPlayedItems(normalized).map((item) => item.episode.id),
+    ).toEqual([2]);
   });
 
   it("normalizes empty recently played data and preserves null image URLs", () => {
@@ -189,25 +229,55 @@ describe("podcastHomeHelpers under Jest", () => {
 
   it("sorts and groups favorites by existing ordering rules", () => {
     const items = [
-      { favorited_at: "2024-01-01T00:00:00Z", episode: { id: 1 }, feed: { id: 1, title: "B" } },
-      { favorited_at: "2024-02-01T00:00:00Z", episode: { id: 2 }, feed: { id: 2, title: "A" } },
-      { favorited_at: "2024-03-01T00:00:00Z", episode: { id: 3 }, feed: { id: 1, title: "B" } },
+      {
+        favorited_at: "2024-01-01T00:00:00Z",
+        episode: { id: 1 },
+        feed: { id: 1, title: "B" },
+      },
+      {
+        favorited_at: "2024-02-01T00:00:00Z",
+        episode: { id: 2 },
+        feed: { id: 2, title: "A" },
+      },
+      {
+        favorited_at: "2024-03-01T00:00:00Z",
+        episode: { id: 3 },
+        feed: { id: 1, title: "B" },
+      },
     ];
 
-    expect(sortFavoritesByFavoriteTime(items).map((item) => item.episode.id)).toEqual([3, 2, 1]);
-    expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([1, 2]);
-    expect(groupFavoritesByFeed(items)[0]?.data.map((item) => item.episode.id)).toEqual([3, 1]);
+    expect(
+      sortFavoritesByFavoriteTime(items).map((item) => item.episode.id),
+    ).toEqual([3, 2, 1]);
+    expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([
+      1, 2,
+    ]);
+    expect(
+      groupFavoritesByFeed(items)[0]?.data.map((item) => item.episode.id),
+    ).toEqual([3, 1]);
   });
 
   it("sorts favorites with invalid or missing timestamps as oldest", () => {
     const items = [
-      { favorited_at: "bad-date", episode: { id: 1 }, feed: { id: 1, title: "B" } },
+      {
+        favorited_at: "bad-date",
+        episode: { id: 1 },
+        feed: { id: 1, title: "B" },
+      },
       { episode: { id: 2 }, feed: { id: 2, title: "A" } },
-      { favorited_at: "2024-03-01T00:00:00Z", episode: { id: 3 }, feed: { id: 3, title: "C" } },
+      {
+        favorited_at: "2024-03-01T00:00:00Z",
+        episode: { id: 3 },
+        feed: { id: 3, title: "C" },
+      },
     ];
 
-    expect(sortFavoritesByFavoriteTime(items).map((item) => item.episode.id)).toEqual([3, 1, 2]);
-    expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([3, 2, 1]);
+    expect(
+      sortFavoritesByFavoriteTime(items).map((item) => item.episode.id),
+    ).toEqual([3, 1, 2]);
+    expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([
+      3, 2, 1,
+    ]);
   });
 
   it("uses feed artwork when refreshing downloaded episode metadata without episode artwork", () => {
@@ -246,17 +316,34 @@ describe("podcastHomeHelpers under Jest", () => {
       },
     });
 
-    expect(metadata.image_url).toBe("/api/podcast/episode/42/artwork?variant=thumb");
+    expect(metadata.image_url).toBe(
+      "/api/podcast/episode/42/artwork?variant=thumb",
+    );
   });
 
   it("keeps favorite feed headers visible while hiding collapsed feed episodes", () => {
     const items = [
-      { favorited_at: "2024-01-01T00:00:00Z", episode: { id: 1 }, feed: { id: 1, title: "B" } },
-      { favorited_at: "2024-02-01T00:00:00Z", episode: { id: 2 }, feed: { id: 2, title: "A" } },
-      { favorited_at: "2024-03-01T00:00:00Z", episode: { id: 3 }, feed: { id: 1, title: "B" } },
+      {
+        favorited_at: "2024-01-01T00:00:00Z",
+        episode: { id: 1 },
+        feed: { id: 1, title: "B" },
+      },
+      {
+        favorited_at: "2024-02-01T00:00:00Z",
+        episode: { id: 2 },
+        feed: { id: 2, title: "A" },
+      },
+      {
+        favorited_at: "2024-03-01T00:00:00Z",
+        episode: { id: 3 },
+        feed: { id: 1, title: "B" },
+      },
     ];
 
-    const sections = getVisibleFavoriteFeedSections(groupFavoritesByFeed(items), new Set([1]));
+    const sections = getVisibleFavoriteFeedSections(
+      groupFavoritesByFeed(items),
+      new Set([1]),
+    );
 
     expect(sections.map((section) => section.feedId)).toEqual([1, 2]);
     expect(sections[0]?.data).toEqual([]);
@@ -285,7 +372,9 @@ describe("podcastHomeHelpers under Jest", () => {
       } as any,
     });
 
-    expect(metadata.image_url).toBe("/api/podcast/feed/7/artwork?variant=thumb");
+    expect(metadata.image_url).toBe(
+      "/api/podcast/feed/7/artwork?variant=thumb",
+    );
   });
 
   it("prefers structured feed thumbnail artwork for download cover maps", () => {

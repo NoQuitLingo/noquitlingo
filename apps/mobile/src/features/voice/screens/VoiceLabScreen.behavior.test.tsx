@@ -172,10 +172,10 @@ describe("VoiceLabScreen Web-aligned hierarchy", () => {
 
     expect(screen.getByText("Voice Service Lab")).toBeTruthy();
     expect(screen.getAllByText("Conversation Flow")).toHaveLength(2);
-    expect(screen.getByText("Google Gemini")).toBeTruthy();
-    expect(screen.getByText("Deepgram")).toBeTruthy();
-    expect(screen.getByText("ElevenLabs")).toBeTruthy();
-    expect(screen.getByText("Dashscope")).toBeTruthy();
+    expect(screen.getAllByText("Google Gemini").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Deepgram").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("ElevenLabs").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Dashscope").length).toBeGreaterThan(0);
 
     expect(screen.getByTestId("voice-lab-conversation-loop")).toBeTruthy();
     expect(screen.getByText("Interactive Speech")).toBeTruthy();

@@ -25,6 +25,8 @@ import {
   type AudiobookBundle,
   type AudiobookProgressResponse,
 } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   filterCollocationsByLevel,
   notifyContentProgressChanged,
@@ -85,6 +87,7 @@ function resolveAudioUrl(
 }
 
 export default function AudiobookPlayerScreen() {
+  const { formatMessage, formatter, t } = useI18n();
   const { nativeWindFallbacks, surfaces, colors } = useMobileTheme();
   const { bookId, startAt } = useLocalSearchParams<{
     bookId: string;
@@ -280,7 +283,7 @@ export default function AudiobookPlayerScreen() {
         ? createMediaActivityContribution({
             id: "mobile:audiobook-player",
             platform: "mobile",
-            title: data?.title || "Audiobook",
+            title: data?.title || t("content:audiobook.singular"),
             priority: 50,
             resource: {
               type: "audiobook_chapter",
@@ -324,6 +327,7 @@ export default function AudiobookPlayerScreen() {
       roundedActivityPositionSeconds,
       segments,
       selectedWord,
+      t,
     ],
   );
 
@@ -653,8 +657,7 @@ export default function AudiobookPlayerScreen() {
           operation: "audiobook.audio.pause",
         });
         showNativeNotice({
-          message:
-            "We couldn't pause the audiobook. It may still be playing. Try again.",
+          message: describeMessage("content:audiobook.pauseFailed"),
           tone: "warning",
         });
         return;
@@ -681,8 +684,7 @@ export default function AudiobookPlayerScreen() {
           operation: "audiobook.audio.play",
         });
         showNativeNotice({
-          message:
-            "We couldn't play the audiobook. It remains paused. Try again.",
+          message: describeMessage("content:audiobook.playFailed"),
           tone: "warning",
         });
         return;
@@ -704,9 +706,8 @@ export default function AudiobookPlayerScreen() {
     try {
       await audiobookApi.transcribe(bookId, track, true);
       showNativeNotice({
-        title: "Transcription started",
-        message:
-          "Subtitle generation is running in the background. Return in a moment to check its progress.",
+        title: describeMessage("content:audiobook.transcriptionStarted"),
+        message: describeMessage("content:audiobook.transcriptionBackground"),
         tone: "info",
       });
       trackEvent({
@@ -760,8 +761,7 @@ export default function AudiobookPlayerScreen() {
           operation: "audiobook.audio.seek",
         });
         showNativeNotice({
-          message:
-            "We couldn't move playback. The previous position was kept. Try again.",
+          message: describeMessage("content:audiobook.seekFailed"),
           tone: "warning",
           dedupeKey: "audiobook-seek-failed",
         });
@@ -837,16 +837,22 @@ export default function AudiobookPlayerScreen() {
         );
         closeInspector();
       } catch (error) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              title: "Word not marked as known",
-              message: "We couldn't save this change. Try again.",
-            },
-            { operation: "audiobook.lexical_mastery.mark_known" },
-          ),
+        const feedback = getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "content:audiobook.wordKnownTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "content:audiobook.wordKnownMessage",
+            ),
+          },
+          { operation: "audiobook.lexical_mastery.mark_known" },
         );
+        void showNativeAlert({
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
+        });
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -859,16 +865,22 @@ export default function AudiobookPlayerScreen() {
         recordLookupInteraction({ type: "vocabulary_review_enrolled" });
         closeInspector();
       } catch (error) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              title: "Word not added to review",
-              message: "We couldn't add this word. Try again.",
-            },
-            { operation: "audiobook.lexical_mastery.add_to_review" },
-          ),
+        const feedback = getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "content:audiobook.wordReviewTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "content:audiobook.wordReviewMessage",
+            ),
+          },
+          { operation: "audiobook.lexical_mastery.add_to_review" },
         );
+        void showNativeAlert({
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
+        });
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -897,6 +909,11 @@ export default function AudiobookPlayerScreen() {
     [activeSegmentIndex, nativeWindFallbacks, renderSegmentText, seekTo],
   );
 
+  const loadFailure = getMobileActionFailureFeedback(error, {
+    titleDescriptor: describeMessage("content:audiobook.readerUnavailable"),
+    messageDescriptor: describeMessage("content:audiobook.openFailed"),
+  });
+
   if (!bookId) {
     return null;
   }
@@ -917,19 +934,14 @@ export default function AudiobookPlayerScreen() {
       <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View className="flex-1 justify-center items-center px-6">
           <Text className="text-action-destructive-bg font-bold mb-2">
-            Audiobook unavailable
+            {formatMessage(loadFailure.titleDescriptor)}
           </Text>
           <Text
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
             className="text-text-muted text-center"
           >
-            {
-              getMobileActionFailureFeedback(error, {
-                title: "Audiobook unavailable",
-                message: "We couldn't load this audiobook. Try again.",
-              }).message
-            }
+            {formatMessage(loadFailure.messageDescriptor)}
           </Text>
           <View className="mt-4 flex-row gap-3">
             <TouchableOpacity
@@ -937,7 +949,9 @@ export default function AudiobookPlayerScreen() {
               onPress={() => void refetch()}
               className="bg-action-primary-bg px-4 py-3 rounded-lg"
             >
-              <Text className="font-semibold text-text-inverse">Try again</Text>
+              <Text className="font-semibold text-text-inverse">
+                {t("common:actions.retry")}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
@@ -945,7 +959,9 @@ export default function AudiobookPlayerScreen() {
               className="border border-border-default bg-surface-card px-4 py-3 rounded-lg"
               style={nativeWindFallbacks.borderDefault}
             >
-              <Text className="font-semibold text-text-primary">Back</Text>
+              <Text className="font-semibold text-text-primary">
+                {t("common:actions.back")}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -962,7 +978,7 @@ export default function AudiobookPlayerScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity
-          accessibilityLabel="Go back"
+          accessibilityLabel={t("common:actions.back")}
           accessibilityRole="button"
           onPress={() => router.back()}
           className="p-2 -ml-2"
@@ -1007,7 +1023,10 @@ export default function AudiobookPlayerScreen() {
                     : "text-text-secondary"
                 }`}
               >
-                {item.title || `Track ${item.index + 1}`}
+                {item.title ||
+                  t("content:audiobook.track", {
+                    number: formatter.formatNumber(item.index + 1),
+                  })}
               </Text>
             </TouchableOpacity>
           ))}
@@ -1037,7 +1056,7 @@ export default function AudiobookPlayerScreen() {
             accessibilityRole="alert"
             className="text-text-muted text-center text-sm"
           >
-            We couldn't prepare the audiobook audio.
+            {t("content:audiobook.audioPrepareFailed")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -1048,7 +1067,7 @@ export default function AudiobookPlayerScreen() {
             }
           >
             <Text className="text-text-primary text-sm font-semibold">
-              Try audio again
+              {t("content:audiobook.tryAudioAgain")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1065,7 +1084,7 @@ export default function AudiobookPlayerScreen() {
         }}
         ListEmptyComponent={
           <Text className="text-text-muted text-center mt-10">
-            No subtitle segments for this track.
+            {t("content:audiobook.noSubtitles")}
           </Text>
         }
         renderItem={renderTranscriptSegment}

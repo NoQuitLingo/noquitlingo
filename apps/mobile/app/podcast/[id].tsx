@@ -10,6 +10,11 @@ import {
   podcastApi,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { audioService } from "../../src/services/AudioService";
 import { ChevronLeft } from "lucide-react-native";
@@ -42,6 +47,7 @@ import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function PodcastDetailScreen() {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { colors, surfaces } = useMobileTheme();
+  const { t } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
@@ -83,7 +89,8 @@ export default function PodcastDetailScreen() {
     number | null
   >(null);
   const [playlistSaving, setPlaylistSaving] = useState(false);
-  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
+  const [playlistFeedback, setPlaylistFeedback] =
+    useState<MessageDescriptor | null>(null);
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
     "error" | "info"
   >("info");
@@ -109,7 +116,7 @@ export default function PodcastDetailScreen() {
     isLoading,
     isFetchingNextPage,
     hasNextPage,
-    error,
+    hasError: error,
     failure,
     refetch,
     fetchNextPage,
@@ -144,9 +151,10 @@ export default function PodcastDetailScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Podcast not refreshed",
-            message:
-              "We couldn't refresh this podcast. The current episode list is still available. Try again.",
+            titleDescriptor: describeMessage("podcast:feed.refreshFailedTitle"),
+            messageDescriptor: describeMessage(
+              "podcast:feed.refreshFailedMessage",
+            ),
           },
           { operation: "podcast.feed.refresh" },
         ),
@@ -161,9 +169,8 @@ export default function PodcastDetailScreen() {
         });
         if (!refreshFailureShown) {
           void showNativeAlert({
-            title: "Podcast not reloaded",
-            message:
-              "The podcast was refreshed, but the latest episodes couldn't be loaded. Try again.",
+            title: describeMessage("podcast:feed.reloadFailedTitle"),
+            message: describeMessage("podcast:feed.reloadFailedMessage"),
           });
         }
       } finally {
@@ -250,7 +257,7 @@ export default function PodcastDetailScreen() {
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
           <TouchableOpacity
-            accessibilityLabel="Back to podcasts"
+            accessibilityLabel={t("podcast:feed.back")}
             accessibilityRole="button"
             onPress={handleBack}
             className="p-2 -ml-2"
@@ -261,7 +268,7 @@ export default function PodcastDetailScreen() {
             accessibilityRole="header"
             className="text-text-primary font-bold ml-2 text-sm flex-1"
           >
-            Podcast
+            {t("podcast:title")}
           </Text>
         </View>
         <View className="flex-1 justify-center items-center px-6">
@@ -269,10 +276,10 @@ export default function PodcastDetailScreen() {
             accessibilityRole="header"
             className="text-text-primary text-lg font-semibold text-center"
           >
-            Podcast unavailable
+            {t("podcast:feed.unavailableTitle")}
           </Text>
           <Text className="text-text-secondary text-center mt-2 mb-4">
-            We couldn't load this podcast. Check your connection and try again.
+            {t("podcast:feed.unavailableMessage")}
           </Text>
           <View className="flex-row gap-3">
             <TouchableOpacity
@@ -281,7 +288,7 @@ export default function PodcastDetailScreen() {
               className="bg-action-primary-bg px-4 py-3 rounded-xl"
             >
               <Text className="text-action-primary-fg font-semibold">
-                Try Again
+                {t("podcast:actions.tryAgain")}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -289,7 +296,9 @@ export default function PodcastDetailScreen() {
               onPress={handleBack}
               className="bg-surface-card px-4 py-3 rounded-xl"
             >
-              <Text className="text-text-primary font-semibold">Back</Text>
+              <Text className="text-text-primary font-semibold">
+                {t("common:actions.back")}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -305,7 +314,7 @@ export default function PodcastDetailScreen() {
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
           <TouchableOpacity
-            accessibilityLabel="Back to podcasts"
+            accessibilityLabel={t("podcast:feed.back")}
             accessibilityRole="button"
             onPress={handleBack}
             className="p-2 -ml-2"
@@ -316,18 +325,18 @@ export default function PodcastDetailScreen() {
             accessibilityRole="header"
             className="text-text-primary font-bold ml-2 text-sm flex-1"
           >
-            Podcast
+            {t("podcast:title")}
           </Text>
         </View>
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Loading podcast"
+          accessibilityLabel={t("podcast:feed.loading")}
           className="flex-1 justify-center items-center"
         >
           <ActivityIndicator color={colors.text.primary} size="large" />
           <Text className="text-text-muted mt-4 text-center px-6">
-            Loading podcast…
+            {t("podcast:feed.loadingMessage")}
           </Text>
         </View>
       </SafeAreaView>
@@ -343,8 +352,8 @@ export default function PodcastDetailScreen() {
         operation: "podcast.subscription.subscribe",
       });
       void showNativeAlert({
-        title: "Subscription not added",
-        message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+        title: describeMessage("podcast:subscription.notAddedTitle"),
+        message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
       });
     }
   };
@@ -360,8 +369,12 @@ export default function PodcastDetailScreen() {
         getMobileActionFailureFeedback(
           playlistError,
           {
-            title: "Playlists unavailable",
-            message: "We couldn't load your playlists. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
           },
           { operation: "podcast.playlists.load_for_episode" },
         ),
@@ -389,7 +402,11 @@ export default function PodcastDetailScreen() {
       if (existingPlaylist && alreadyAdded) {
         setPlaylists(latestPlaylists);
         setPlaylistFeedbackTone("info");
-        setPlaylistFeedback(`Already in ${existingPlaylist.name}`);
+        setPlaylistFeedback(
+          describeMessage("podcast:playlists.alreadyIn", {
+            name: existingPlaylist.name,
+          }),
+        );
         return;
       }
 
@@ -409,11 +426,15 @@ export default function PodcastDetailScreen() {
         getMobileActionFailureFeedback(
           e,
           {
-            title: "Episode not added",
-            message: "We couldn't add this episode to the playlist. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedMessage",
+            ),
           },
           { operation: "podcast.playlist.episode_add" },
-        ).message,
+        ).messageDescriptor,
       );
     } finally {
       setPlaylistSaving(false);
@@ -434,11 +455,15 @@ export default function PodcastDetailScreen() {
         getMobileActionFailureFeedback(
           e,
           {
-            title: "Playlist not created",
-            message: "The playlist wasn't created. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.notCreatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.notCreatedMessage",
+            ),
           },
           { operation: "podcast.playlist.create_with_episode" },
-        ).message,
+        ).messageDescriptor,
       );
     } finally {
       setPlaylistSaving(false);
@@ -467,10 +492,14 @@ export default function PodcastDetailScreen() {
         getMobileActionFailureFeedback(
           e,
           {
-            title: "Favorite not updated",
-            message: nextFavorite
-              ? "We couldn't add this episode to favorites. Try again."
-              : "We couldn't remove this episode from favorites. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:favorite.notUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              nextFavorite
+                ? "podcast:favorite.addFailedMessage"
+                : "podcast:favorite.removeFailedMessage",
+            ),
           },
           { operation: "podcast.favorite.update" },
         ),
@@ -490,7 +519,12 @@ export default function PodcastDetailScreen() {
         className="h-14 flex-row items-center px-4 border-b bg-surface-card"
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
-        <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
+        <TouchableOpacity
+          accessibilityLabel={t("podcast:feed.back")}
+          accessibilityRole="button"
+          onPress={handleBack}
+          className="p-2 -ml-2"
+        >
           <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text

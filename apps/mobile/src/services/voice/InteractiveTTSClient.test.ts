@@ -160,12 +160,12 @@ describe("InteractiveTTSClient", () => {
 
     await expect(connecting).rejects.toMatchObject({
       code: "provider_timeout",
-      message: "The speech service reported an error.",
+      message: "voice_synthesis_error",
     });
     expect(onError).toHaveBeenCalledWith({
       type: "error",
       code: "provider_timeout",
-      message: "The speech service reported an error.",
+      message: "voice_synthesis_error",
       scope: "utterance",
       retryable: true,
     });

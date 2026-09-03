@@ -8,6 +8,7 @@ import {
   type ImageSourcePropType,
 } from "react-native";
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "./podcast/podcastStyles";
 import { useMobileTheme } from "../theme/mobileThemeContext";
@@ -46,20 +47,22 @@ export function PlayerBarView({
   onClose,
 }: PlayerBarViewProps) {
   const { colors, floatingGlassSurface } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const { STYLE_PLAYER_COVER_FALLBACK, STYLE_PLAYER_PRIMARY_BUTTON } =
     usePodcastStyles();
   const playbackLabel = hasPlaybackError
     ? canRetryPlaybackError
-      ? "Playback interrupted"
-      : "Playback unavailable"
+      ? t("podcast:player.playbackInterruptedTitle")
+      : t("podcast:player.playbackUnavailable")
     : isLoading
-      ? "Loading"
+      ? t("podcast:player.status.loading")
       : isPlaying
-        ? "Playing"
-        : "Paused";
-  const durationMinutes = Math.floor(
-    durationSeconds ? durationSeconds / 60 : 0,
-  );
+        ? t("podcast:player.status.playing")
+        : t("podcast:player.status.paused");
+  const durationLabel = formatter.formatDuration(durationSeconds || 0, {
+    maxUnits: 1,
+    unitDisplay: "narrow",
+  });
 
   return (
     <View
@@ -74,7 +77,7 @@ export function PlayerBarView({
           onPress={onPress}
           className="flex-1 flex-row items-center mr-2"
           accessibilityRole="button"
-          accessibilityLabel="Open podcast player"
+          accessibilityLabel={t("podcast:player.openPlayer")}
         >
           {artworkSource ? (
             <Image
@@ -102,7 +105,10 @@ export function PlayerBarView({
               className="text-action-primary-bg text-[10px] font-mono"
               numberOfLines={1}
             >
-              {playbackLabel} • {durationMinutes}m
+              {formatter.formatList([playbackLabel, durationLabel], {
+                style: "short",
+                type: "unit",
+              })}
             </Text>
           </View>
         </Pressable>
@@ -113,10 +119,10 @@ export function PlayerBarView({
             accessibilityRole="button"
             accessibilityLabel={
               hasPlaybackError
-                ? "Retry podcast"
+                ? t("podcast:player.retryPlayback")
                 : shouldPauseOnToggle
-                  ? "Pause podcast"
-                  : "Resume podcast"
+                  ? t("podcast:player.pause")
+                  : t("podcast:player.resume")
             }
             accessibilityState={{ busy: isLoading }}
             className="w-8 h-8 rounded-full items-center justify-center mr-2"
@@ -144,7 +150,7 @@ export function PlayerBarView({
         <TouchableOpacity
           onPress={onOpenCurrentList}
           accessibilityRole="button"
-          accessibilityLabel="Open current podcast list"
+          accessibilityLabel={t("podcast:player.openList")}
           hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
           className="w-8 h-8 rounded-full items-center justify-center mr-2 bg-surface-canvas"
         >
@@ -154,7 +160,7 @@ export function PlayerBarView({
         <TouchableOpacity
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close podcast mini player"
+          accessibilityLabel={t("podcast:player.closeMiniPlayer")}
           hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
           className="p-1"
         >

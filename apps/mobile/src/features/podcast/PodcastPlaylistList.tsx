@@ -9,6 +9,8 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ListMusic } from "lucide-react-native";
 
 import { audioService } from "../../services/AudioService";
@@ -73,6 +75,7 @@ export function PodcastPlaylistListSurface({
   onPlayFromTop,
 }: PodcastPlaylistListSurfaceProps) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const renderItem = useCallback(
     ({ item }: { item: PodcastPlaylist }) => (
       <PodcastPlaylistRailRow
@@ -105,9 +108,11 @@ export function PodcastPlaylistListSurface({
       ListEmptyComponent={
         <View className="items-center py-14">
           <ListMusic size={34} color={colors.text.muted} />
-          <Text className="mt-3 text-text-muted text-sm">No playlists yet</Text>
+          <Text className="mt-3 text-text-muted text-sm">
+            {t("podcast:playlists.emptyTitle")}
+          </Text>
           <Text className="mt-2 text-center text-text-muted text-xs">
-            Create a playlist and add episodes from feed pages.
+            {t("podcast:playlists.emptyFeedMessage")}
           </Text>
         </View>
       }
@@ -228,8 +233,12 @@ export function PodcastPlaylistList({
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Playlist not playing",
-              message: "We couldn't play this playlist. Try again.",
+              titleDescriptor: describeMessage(
+                "podcast:playlists.playFailedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.playFailedMessage",
+              ),
             },
             { operation: "podcast.playlist.play" },
           ),

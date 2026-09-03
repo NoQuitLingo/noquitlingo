@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type {
@@ -80,6 +81,7 @@ export function ReadingCollocationDiagnostics({
   request?: ArticleReaderDiagnostics;
   loader: CollocationLoaderDiagnostics;
 }) {
+  const { t, formatter } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const [expanded, setExpanded] = useState(false);
   if (!visible) return null;
@@ -95,15 +97,19 @@ export function ReadingCollocationDiagnostics({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Open reading collocation diagnostics"
+        accessibilityLabel={t("reading:diagnostics.open")}
         testID="reading-collocation-diagnostics-open"
         onPress={() => setExpanded(true)}
         style={themedStyles.badge}
       >
         <Text style={themedStyles.badgeText}>
-          🔍 Colloc {bootstrapEnabled ? "ON" : "OFF"}{" "}
-          {snapshot?.cache_hit_count || 0}/
-          {snapshot?.requested_sentence_count || 0}
+          {t("reading:diagnostics.badge", {
+            status: bootstrapEnabled ? "ON" : "OFF",
+            hits: formatter.formatNumber(snapshot?.cache_hit_count || 0),
+            requested: formatter.formatNumber(
+              snapshot?.requested_sentence_count || 0,
+            ),
+          })}
         </Text>
       </Pressable>
     );
@@ -112,10 +118,10 @@ export function ReadingCollocationDiagnostics({
   return (
     <View testID="reading-collocation-diagnostics" style={themedStyles.panel}>
       <View style={themedStyles.header}>
-        <Text style={themedStyles.title}>🔍 Collocation Bootstrap</Text>
+        <Text style={themedStyles.title}>{t("reading:diagnostics.title")}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close reading collocation diagnostics"
+          accessibilityLabel={t("reading:diagnostics.close")}
           onPress={() => setExpanded(false)}
           hitSlop={8}
         >

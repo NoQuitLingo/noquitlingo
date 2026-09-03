@@ -37,6 +37,8 @@ const settingsMocks = vi.hoisted(() => ({
   listSources: vi.fn(),
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
   setTheme: vi.fn(),
+  setUiLocalePreference: vi.fn(),
+  setExplanationLocale: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
@@ -122,6 +124,8 @@ const storeMockState = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   settings: {
     theme: "system" as "system" | "light" | "dark",
+    uiLocalePreference: "system" as "system" | "en-US" | "zh-CN",
+    explanationLocale: "en-US" as "en-US" | "zh-CN",
     ttsRate: 1,
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
@@ -183,6 +187,7 @@ vi.mock("lucide-react-native", () => ({
   Key: () => null,
   ListChecks: () => null,
   LogOut: () => null,
+  Languages: () => null,
   Plus: () => null,
   Palette: () => null,
   RefreshCw: () => null,
@@ -641,6 +646,18 @@ vi.mock("@lumoralingo/store", async () => {
       storeMockState.settings.theme = theme;
       notifySettingsListeners();
     },
+    setUiLocalePreference: (
+      uiLocalePreference: "system" | "en-US" | "zh-CN",
+    ) => {
+      settingsMocks.setUiLocalePreference(uiLocalePreference);
+      storeMockState.settings.uiLocalePreference = uiLocalePreference;
+      notifySettingsListeners();
+    },
+    setExplanationLocale: (explanationLocale: "en-US" | "zh-CN") => {
+      settingsMocks.setExplanationLocale(explanationLocale);
+      storeMockState.settings.explanationLocale = explanationLocale;
+      notifySettingsListeners();
+    },
     setTtsRate: settingsMocks.setTtsRate,
     setPodcastSpeed: vi.fn(),
     setPodcastProxyPlaybackEnabled: vi.fn(),
@@ -784,6 +801,8 @@ describe("SettingsScreen saved accounts", () => {
     focusEffects.callbacks = [];
     storeMockState.listeners.clear();
     storeMockState.settings.theme = "system";
+    storeMockState.settings.uiLocalePreference = "system";
+    storeMockState.settings.explanationLocale = "en-US";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
@@ -1052,6 +1071,44 @@ describe("SettingsScreen saved accounts", () => {
     ).toEqual(["System", "Light", "Dark"]);
   });
 
+  it("updates the app language preference", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("App language")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText("Simplified Chinese"));
+
+    expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("zh-CN");
+    expect(storeMockState.settings.uiLocalePreference).toBe("zh-CN");
+  });
+
+  it("updates the explanation language independently", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<LearningSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("Explanation language")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText("Simplified Chinese"));
+
+    expect(settingsMocks.setExplanationLocale).toHaveBeenCalledWith("zh-CN");
+    expect(storeMockState.settings.explanationLocale).toBe("zh-CN");
+  });
+
   it("updates the global collocation display level", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1253,12 +1310,15 @@ describe("SettingsScreen saved accounts", () => {
     });
 
     expect(screen.queryByLabelText("Switch to reader@test.com")).toBeNull();
-    expect(screen.queryByLabelText("Delete reader@test.com")).toBeNull();
+    expect(
+      screen.queryByLabelText("Remove reader@test.com from this device"),
+    ).toBeNull();
     expect(screen.getByText("second@test.com")).toBeTruthy();
     expect(screen.getByLabelText("Switch to second@test.com")).toBeTruthy();
     expect(
       StyleSheet.flatten(
-        screen.getByLabelText("Delete second@test.com").props.style,
+        screen.getByLabelText("Remove second@test.com from this device").props
+          .style,
       ),
     ).toMatchObject({
       backgroundColor: "transparent",
@@ -1324,16 +1384,20 @@ describe("SettingsScreen saved accounts", () => {
     });
     await settleAsyncStateUpdates();
     settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
-    fireEvent.press(screen.getByLabelText("Delete second@test.com"));
+    fireEvent.press(
+      screen.getByLabelText("Remove second@test.com from this device"),
+    );
 
     await act(async () => {
       await flushMicrotasks();
     });
     expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
-      title: "Remove account from this device?",
-      message:
-        "The saved session for second@test.com will be removed. Your LumoraLingo account and synced learning data will not be deleted.",
-      confirmLabel: "Remove",
+      title: { id: "auth:account.remove.title" },
+      message: {
+        id: "auth:account.remove.message",
+        values: { email: "second@test.com" },
+      },
+      confirmLabel: { id: "auth:account.actions.remove" },
       role: "destructive",
     });
 
@@ -1404,7 +1468,7 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByText("Update"));
 
     expect(screen.getByTestId("password-form-error").props.children).toBe(
-      "Please fill in all fields.",
+      "Enter both current and new password.",
     );
   });
 

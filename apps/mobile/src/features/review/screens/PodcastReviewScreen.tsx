@@ -1,4 +1,9 @@
 import { contentReviewApi } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, ArrowLeft } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -150,6 +155,7 @@ const resolveResumeState = ({
 
 export default function PodcastReviewScreen() {
   const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { formatMessage, t } = useI18n();
   const router = useRouter();
   const { itemId } = useLocalSearchParams<{ itemId?: string }>();
   const [item, setItem] = useState<PodcastReviewItem | null>(null);
@@ -168,7 +174,7 @@ export default function PodcastReviewScreen() {
   const [loading, setLoading] = useState(true);
   const [progressReady, setProgressReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [progressSaveAttempt, setProgressSaveAttempt] = useState(0);
   const [progressSaveFailed, setProgressSaveFailed] = useState(false);
@@ -222,7 +228,7 @@ export default function PodcastReviewScreen() {
   useEffect(() => {
     if (!itemId) {
       setLoading(false);
-      setError("Missing podcast review item.");
+      setError(describeMessage("podcast:review.missingItem"));
       return;
     }
 
@@ -245,9 +251,13 @@ export default function PodcastReviewScreen() {
         if (!cancelled) {
           setError(
             getMobileActionFailureFeedback(loadError, {
-              title: "Podcast review unavailable",
-              message: "We couldn't load this podcast review. Try again.",
-            }).message,
+              titleDescriptor: describeMessage(
+                "podcast:review.unavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:review.unavailableMessage",
+              ),
+            }).messageDescriptor,
           );
         }
       })
@@ -295,9 +305,13 @@ export default function PodcastReviewScreen() {
         if (!cancelled) {
           setError(
             getMobileActionFailureFeedback(startError, {
-              title: "Podcast review unavailable",
-              message: "We couldn't start this review session. Try again.",
-            }).message,
+              titleDescriptor: describeMessage(
+                "podcast:review.unavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:review.startUnavailableMessage",
+              ),
+            }).messageDescriptor,
           );
         }
       });
@@ -415,7 +429,7 @@ export default function PodcastReviewScreen() {
         },
       });
       showNativeNotice({
-        message: "Podcast review schedule updated.",
+        message: describeMessage("podcast:review.scheduleUpdated"),
         tone: "success",
       });
       backToPodcastReview();
@@ -425,8 +439,10 @@ export default function PodcastReviewScreen() {
       });
       void showNativeAlert(
         getMobileActionFailureFeedback(completeError, {
-          title: "Review not completed",
-          message: "Your review is still open. Try again.",
+          titleDescriptor: describeMessage("podcast:review.notCompletedTitle"),
+          messageDescriptor: describeMessage(
+            "podcast:review.notCompletedMessage",
+          ),
         }),
       );
     } finally {
@@ -454,8 +470,8 @@ export default function PodcastReviewScreen() {
       });
       void showNativeAlert(
         getMobileActionFailureFeedback(abandonError, {
-          title: "Review still open",
-          message: "The review wasn't abandoned. Try again or go back.",
+          titleDescriptor: describeMessage("podcast:review.stillOpenTitle"),
+          messageDescriptor: describeMessage("podcast:review.stillOpenMessage"),
         }),
       );
     } finally {
@@ -468,7 +484,7 @@ export default function PodcastReviewScreen() {
       <SafeScreen className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.text.primary} />
         <Text className="mt-3 text-xs uppercase tracking-widest text-text-muted">
-          Loading Podcast Review
+          {t("podcast:review.loading")}
         </Text>
       </SafeScreen>
     );
@@ -479,30 +495,31 @@ export default function PodcastReviewScreen() {
     return (
       <SafeScreen className="p-5">
         <TouchableOpacity
-          accessibilityLabel="Back to podcast reviews"
+          accessibilityLabel={t("podcast:review.back")}
           accessibilityRole="button"
           className="flex-row items-center gap-2 py-3"
           onPress={backToPodcastReview}
         >
           <ArrowLeft size={16} color={colors.text.muted} />
           <Text className="text-text-muted text-xs uppercase tracking-widest">
-            Back
+            {t("podcast:review.backShort")}
           </Text>
         </TouchableOpacity>
         <SurfaceCard variant="glass" className="rounded-3xl p-5 mt-6">
           <AlertTriangle size={24} color={colors.status.warning} />
           <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
-            {hasLoadFailure
-              ? "Podcast review unavailable"
-              : "Nothing to review"}
+            {t(
+              hasLoadFailure
+                ? "podcast:review.unavailableTitle"
+                : "podcast:review.nothingTitle",
+            )}
           </Text>
           <Text
             accessibilityLiveRegion={hasLoadFailure ? "polite" : undefined}
             accessibilityRole={hasLoadFailure ? "alert" : undefined}
             className="text-text-secondary mt-2 leading-5"
           >
-            {error ||
-              "This episode has no difficult sentences ready for review."}
+            {error ? formatMessage(error) : t("podcast:review.nothingMessage")}
           </Text>
           {hasLoadFailure && itemId ? (
             <TouchableOpacity
@@ -517,7 +534,7 @@ export default function PodcastReviewScreen() {
               }}
             >
               <Text className="text-sm font-semibold text-text-inverse">
-                Try again
+                {t("podcast:actions.tryAgain")}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -542,7 +559,7 @@ export default function PodcastReviewScreen() {
           </TouchableOpacity>
           <View className="flex-1">
             <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-              Podcast Review
+              {t("podcast:review.title")}
             </Text>
             <Text
               className="text-xl font-serif font-bold text-text-primary"
@@ -567,11 +584,10 @@ export default function PodcastReviewScreen() {
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-sm font-semibold text-text-primary">
-            Progress not saved
+            {t("podcast:review.progressNotSavedTitle")}
           </Text>
           <Text className="mt-1 text-sm leading-5 text-text-secondary">
-            Your answers remain on this screen. Try saving them again before
-            leaving.
+            {t("podcast:review.progressNotSavedMessage")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -579,7 +595,7 @@ export default function PodcastReviewScreen() {
             onPress={() => setProgressSaveAttempt((attempt) => attempt + 1)}
           >
             <Text className="text-sm font-semibold text-text-inverse">
-              Try again
+              {t("podcast:actions.tryAgain")}
             </Text>
           </TouchableOpacity>
         </View>

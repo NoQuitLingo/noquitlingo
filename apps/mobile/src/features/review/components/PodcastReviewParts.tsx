@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Eye, HelpCircle, RotateCcw } from "lucide-react-native";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
@@ -22,6 +24,7 @@ export function PodcastReviewProgressSummary({
   hardAgainCount: number;
 }) {
   const { nativeWindFallbacks } = useMobileTheme();
+  const { formatter, t } = useI18n();
   return (
     <View className="flex-row gap-3 mb-4">
       <View
@@ -29,10 +32,13 @@ export function PodcastReviewProgressSummary({
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-          Progress
+          {t("podcast:review.progress")}
         </Text>
         <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
-          {currentCount} / {totalCount}
+          {t("podcast:review.progressPosition", {
+            current: formatter.formatNumber(currentCount),
+            total: formatter.formatNumber(totalCount),
+          })}
         </Text>
       </View>
       <View
@@ -40,10 +46,10 @@ export function PodcastReviewProgressSummary({
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-          Hard Again
+          {t("podcast:review.hardAgain")}
         </Text>
         <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
-          {hardAgainCount}
+          {formatter.formatNumber(hardAgainCount)}
         </Text>
       </View>
     </View>
@@ -68,18 +74,20 @@ export function PodcastReviewSignalCard({
   onGotIt: () => void;
 }) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
       <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-        Sentence {sentenceNumber}
+        {t("podcast:review.sentence", {
+          number: formatter.formatNumber(sentenceNumber),
+        })}
       </Text>
       <Text className="text-2xl font-serif font-bold text-text-primary leading-9 mt-4">
-        {revealed ? signal?.sentence_text : "Tap Reveal when you are ready."}
+        {revealed ? signal?.sentence_text : t("podcast:review.revealPrompt")}
       </Text>
       {!revealed ? (
         <Text className="text-text-secondary mt-3 leading-5">
-          Try to recall why this podcast sentence was marked unclear before
-          revealing the transcript.
+          {t("podcast:review.recallPrompt")}
         </Text>
       ) : null}
 
@@ -93,7 +101,7 @@ export function PodcastReviewSignalCard({
         >
           <Eye size={14} color={colors.text.secondary} />
           <Text className="ml-2 text-text-secondary text-xs font-bold uppercase">
-            Reveal
+            {t("podcast:review.reveal")}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -103,7 +111,7 @@ export function PodcastReviewSignalCard({
         >
           <HelpCircle size={14} color={colors.status.warning} />
           <Text className="ml-2 text-status-warning-fg text-xs font-bold uppercase">
-            Still Unclear
+            {t("podcast:review.stillUnclear")}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -112,7 +120,7 @@ export function PodcastReviewSignalCard({
         >
           <CheckCircle2 size={14} color={colors.text.inverse} />
           <Text className="ml-2 text-text-inverse text-xs font-bold uppercase">
-            Got It
+            {t("podcast:review.gotIt")}
           </Text>
         </TouchableOpacity>
       </View>
@@ -126,19 +134,32 @@ export function PodcastReviewContext({
   signal: PodcastReviewSignalViewModel | null;
 }) {
   const { nativeWindFallbacks } = useMobileTheme();
+  const { formatter, t } = useI18n();
+  const start = t("podcast:review.startAt", {
+    time: formatter.formatDuration(
+      Math.max(0, Math.floor(signal?.start_time_seconds || 0)),
+      { maxUnits: 1, unitDisplay: "short" },
+    ),
+  });
+  const end =
+    signal?.end_time_seconds != null
+      ? t("podcast:review.endAt", {
+          time: formatter.formatDuration(Math.floor(signal.end_time_seconds), {
+            maxUnits: 1,
+            unitDisplay: "short",
+          }),
+        })
+      : null;
   return (
     <View
       className="mt-5 rounded-2xl bg-surface-raised border border-border-default p-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">
-        Context
+        {t("podcast:review.context")}
       </Text>
       <Text className="text-text-secondary text-sm leading-5">
-        Start {Math.max(0, Math.floor(signal?.start_time_seconds || 0))}s
-        {signal?.end_time_seconds != null
-          ? ` · End ${Math.floor(signal.end_time_seconds)}s`
-          : ""}
+        {end ? t("podcast:review.contextRange", { start, end }) : start}
       </Text>
     </View>
   );
@@ -152,14 +173,15 @@ export function PodcastReviewCompleteCard({
   disabled?: boolean;
 }) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
       <CheckCircle2 size={32} color={colors.status.success} />
       <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
-        Review pass complete
+        {t("podcast:review.passComplete")}
       </Text>
       <Text className="text-text-secondary mt-2 leading-5">
-        Save the session to update this episode's next review schedule.
+        {t("podcast:review.passCompleteMessage")}
       </Text>
       <TouchableOpacity
         className="mt-5 rounded-2xl bg-action-primary-bg px-4 py-4 items-center"
@@ -167,7 +189,7 @@ export function PodcastReviewCompleteCard({
         disabled={disabled}
       >
         <Text className="text-text-inverse text-xs font-bold uppercase tracking-widest">
-          Save Schedule
+          {t("podcast:review.saveSchedule")}
         </Text>
       </TouchableOpacity>
     </SurfaceCard>
@@ -208,14 +230,15 @@ export function PodcastReviewBody({
   onAbandon: () => void;
 }) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t } = useI18n();
   const abandonDisabled = submitting || !sessionReady;
 
   const handleAbandon = async () => {
     if (abandonDisabled) return;
     const confirmed = await confirmNativeDialog({
-      title: "Abandon review?",
-      message: "Your current review progress will not be scheduled.",
-      confirmLabel: "Abandon",
+      title: describeMessage("podcast:review.abandonTitle"),
+      message: describeMessage("podcast:review.abandonMessage"),
+      confirmLabel: describeMessage("podcast:review.abandon"),
       role: "destructive",
     });
     if (confirmed) onAbandon();
@@ -259,7 +282,7 @@ export function PodcastReviewBody({
       >
         <RotateCcw size={14} color={colors.text.muted} />
         <Text className="ml-2 text-xs font-bold uppercase tracking-widest text-text-secondary">
-          Abandon Review
+          {t("podcast:review.abandonReview")}
         </Text>
       </TouchableOpacity>
     </ScrollView>

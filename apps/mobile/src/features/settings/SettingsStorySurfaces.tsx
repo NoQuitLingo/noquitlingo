@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { getServerHostLabel } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ArrowLeftRight,
   Bell,
@@ -58,30 +59,51 @@ export type SettingsStoryCacheInfo = {
 };
 
 export function SettingsGeneralSurface() {
+  const { formatter, t } = useI18n();
   return (
-    <SettingsFrame title="Settings">
-      <SettingsSection title="Preferences">
-        <SettingsRow icon={Palette} label="Appearance" value="System" />
-        <SettingsRow icon={Volume2} label="Auto-Pronounce" switchValue />
-        <SettingsRow icon={Gauge} label="Speech Speed" value="1.25x" />
-        <SettingsRow icon={Bell} label="Daily Reminder" switchValue={false} />
-      </SettingsSection>
-      <SettingsSection title="Learning & Intensive Player">
+    <SettingsFrame title={t("settings:screen.title")}>
+      <SettingsSection title={t("settings:screen.categories.preferences")}>
         <SettingsRow
-          icon={Gauge}
-          label="Marker Prefetch Explanation"
+          icon={Palette}
+          label={t("settings:theme.title")}
+          value={t("settings:theme.system")}
+        />
+        <SettingsRow
+          icon={Volume2}
+          label={t("settings:preferences.autoPronounce")}
           switchValue
         />
         <SettingsRow
           icon={Gauge}
-          label="Collocation Display Level"
-          value="Core"
+          label={t("settings:preferences.speechSpeed")}
+          value={t("settings:preferences.speedValue", {
+            speed: formatter.formatNumber(1.25),
+          })}
         />
-        <SettingsRow icon={Gauge} label="Podcast Shortcut Mode" value="Vim" />
+        <SettingsRow
+          icon={Bell}
+          label={t("settings:notifications.dailyReminder")}
+          switchValue={false}
+        />
+      </SettingsSection>
+      <SettingsSection title={t("settings:learning.sectionTitle")}>
+        <SettingsRow
+          icon={Gauge}
+          label={t("settings:learning.markerPrefetch")}
+          switchValue
+        />
+        <SettingsRow
+          icon={Gauge}
+          label={t("settings:learning.collocationLevel")}
+          value={t("settings:learning.collocation.core")}
+        />
+        <SettingsRow
+          icon={Gauge}
+          label={t("settings:learning.podcastShortcutMode")}
+          value={t("settings:learning.shortcut.vim")}
+        />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          These controls align the mobile learning loop with web defaults for
-          collocation filtering, marker prefetch, and intensive listening
-          behavior.
+          {t("settings:story.learningHelp")}
         </Text>
       </SettingsSection>
     </SettingsFrame>
@@ -93,13 +115,14 @@ export function SettingsAccountsSurface({
 }: {
   accounts: SettingsStoryAccount[];
 }) {
+  const { t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const activeAccount = accounts.find((account) => account.active);
 
   return (
-    <SettingsFrame title="Account Manager">
-      <SettingsSection title="Account">
+    <SettingsFrame title={t("settings:story.accountManager")}>
+      <SettingsSection title={t("settings:account.title")}>
         <View
           className="flex-row items-center p-4 rounded-xl"
           style={themedStyles.rowShell}
@@ -111,22 +134,28 @@ export function SettingsAccountsSurface({
           </View>
           <View className="ml-4 flex-1">
             <Text className="text-text-primary font-bold text-lg">
-              {activeAccount ? "Primary Learner" : "User"}
+              {activeAccount
+                ? t("settings:story.primaryLearner")
+                : t("settings:story.user")}
             </Text>
             <Text className="text-text-muted text-sm">
-              {activeAccount?.email || "No active session"}
+              {activeAccount?.email || t("auth:account.noActiveSession")}
             </Text>
             {activeAccount?.backendBaseUrl ? (
               <Text className="text-text-muted text-xs mt-1">
                 {getServerHostLabel(
                   activeAccount.backendBaseUrl,
-                  "Unknown server",
+                  t("auth:account.unknownServer"),
                 )}
               </Text>
             ) : null}
           </View>
         </View>
-        <SettingsRow icon={Key} label="Change Password" value="Secure" />
+        <SettingsRow
+          icon={Key}
+          label={t("auth:account.actions.changePassword")}
+          value={t("settings:story.secure")}
+        />
         <View className="px-2 pb-2">
           {accounts.map((account) => (
             <View
@@ -139,7 +168,10 @@ export function SettingsAccountsSurface({
                   {account.email}
                 </Text>
                 <Text className="text-text-muted text-xs mt-1">
-                  {getServerHostLabel(account.backendBaseUrl, "Unknown server")}
+                  {getServerHostLabel(
+                    account.backendBaseUrl,
+                    t("auth:account.unknownServer"),
+                  )}
                 </Text>
               </View>
               <View className="flex-row items-center gap-2">
@@ -149,18 +181,26 @@ export function SettingsAccountsSurface({
                     style={nativeWindFallbacks.primarySoft}
                   >
                     <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
-                      Active
+                      {t("settings:story.active")}
                     </Text>
                   </View>
                 ) : (
                   <ActionPill
                     icon={ArrowLeftRight}
-                    label={account.switching ? "Switching" : "Switch"}
+                    label={
+                      account.switching
+                        ? t("settings:account.switching")
+                        : t("settings:story.switch")
+                    }
                   />
                 )}
                 <ActionPill
                   icon={Trash2}
-                  label={account.removing ? "Deleting" : "Delete"}
+                  label={
+                    account.removing
+                      ? t("settings:story.deleting")
+                      : t("common:actions.delete")
+                  }
                   danger
                 />
               </View>
@@ -179,32 +219,33 @@ export function SettingsServerConnectionSurface({
   enabled?: boolean;
   backendBaseUrl?: string;
 }) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   return (
-    <SettingsFrame title="Connection">
-      <SettingsSection title="Server Connection">
+    <SettingsFrame title={t("settings:story.connection")}>
+      <SettingsSection title={t("settings:server.title")}>
         <SettingsRow
           icon={Cloud}
-          label="Use a Custom Server"
+          label={t("settings:server.customToggle")}
           switchValue={enabled}
         />
         {enabled ? (
           <View className="p-4 gap-3">
             <View>
               <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                Server Address
+                {t("settings:server.address")}
               </Text>
               <TextInput
                 editable={false}
                 value={backendBaseUrl}
                 className="rounded-xl p-3 text-text-primary"
                 style={themedStyles.textInputShell}
-                placeholder="https://your-domain.com"
+                placeholder={t("settings:server.addressPlaceholder")}
                 placeholderTextColor={colors.text.muted}
               />
               <Text className="text-text-muted text-xs mt-2">
-                Enter the server origin. Do not add /api at the end.
+                {t("settings:server.addressHelp")}
               </Text>
             </View>
           </View>
@@ -219,6 +260,7 @@ export function SettingsPlaybackCacheSurface({
 }: {
   cacheInfo: SettingsStoryCacheInfo;
 }) {
+  const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const usagePercent =
@@ -226,18 +268,27 @@ export function SettingsPlaybackCacheSurface({
       ? Math.min(100, (cacheInfo.sizeBytes / cacheInfo.maxSizeBytes) * 100)
       : 0;
   const summary = cacheInfo.busy
-    ? "Checking..."
+    ? t("settings:podcast.cache.checking")
     : cacheInfo.available
-      ? `${formatCacheBytes(cacheInfo.sizeBytes)} / ${formatCacheBytes(cacheInfo.maxSizeBytes)}`
-      : "Unavailable";
+      ? t("settings:podcast.cache.usage", {
+          maximum: formatter.formatFileSize(cacheInfo.maxSizeBytes),
+          used: formatter.formatFileSize(cacheInfo.sizeBytes),
+        })
+      : t("settings:podcast.cache.unavailable");
 
   return (
-    <SettingsFrame title="Podcast Cache">
-      <SettingsSection title="Podcast">
-        <SettingsRow icon={Gauge} label="Default Podcast Speed" value="1.5x" />
+    <SettingsFrame title={t("settings:story.podcastCache")}>
+      <SettingsSection title={t("settings:podcast.title")}>
+        <SettingsRow
+          icon={Gauge}
+          label={t("settings:podcast.speed")}
+          value={t("settings:preferences.speedValue", {
+            speed: formatter.formatNumber(1.5),
+          })}
+        />
         <SettingsRow
           icon={Cloud}
-          label="Use Server for Podcast Audio"
+          label={t("settings:podcast.proxyAudio")}
           switchValue
         />
         <View className="p-4 rounded-xl" style={themedStyles.rowShell}>
@@ -246,12 +297,11 @@ export function SettingsPlaybackCacheSurface({
               <View className="flex-row items-center">
                 <Cloud size={20} color={colors.text.muted} />
                 <Text className="text-text-primary ml-3 font-semibold">
-                  Playback Cache
+                  {t("settings:podcast.cache.title")}
                 </Text>
               </View>
               <Text className="text-text-muted text-xs leading-5 mt-2">
-                Podcast audio kept temporarily for smoother playback. Downloaded
-                episodes are managed separately.
+                {t("settings:podcast.cache.description")}
               </Text>
             </View>
             <Text className="text-text-secondary text-xs font-bold text-right mt-1">
@@ -269,12 +319,12 @@ export function SettingsPlaybackCacheSurface({
           <View className="flex-row gap-2 mt-4">
             <CacheButton
               icon={cacheInfo.busy ? undefined : RefreshCw}
-              label="Refresh"
+              label={t("common:actions.refresh")}
               busy={cacheInfo.busy}
             />
             <CacheButton
               icon={Trash2}
-              label="Clear"
+              label={t("common:actions.clear")}
               disabled={!cacheInfo.available}
               danger={cacheInfo.available}
             />
@@ -297,12 +347,13 @@ export function SettingsWordbooksSurface({
   wordbooks: SettingsStoryWordbook[];
   activeWordCount?: number;
 }) {
+  const { formatter, t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const activeWordbooks = wordbooks.filter((book) => book.active);
 
   return (
-    <SettingsFrame title="Wordbooks">
-      <SettingsSection title="Shared Wordbooks">
+    <SettingsFrame title={t("settings:wordbooks.title")}>
+      <SettingsSection title={t("settings:wordbooks.title")}>
         <View className="p-4 gap-3">
           <View className="flex-row gap-2">
             <View
@@ -312,7 +363,7 @@ export function SettingsWordbooksSurface({
               <View className="flex-row items-center justify-center">
                 <Upload size={14} color={colors.action.primaryBg} />
                 <Text className="ml-2 text-action-primary-bg text-xs font-bold uppercase">
-                  Import File
+                  {t("settings:wordbooks.importFile")}
                 </Text>
               </View>
             </View>
@@ -324,8 +375,7 @@ export function SettingsWordbooksSurface({
             </View>
           </View>
           <Text className="text-text-muted text-xs leading-5">
-            Import a txt/csv word list. Active books highlight matching words in
-            mobile reading and intensive player.
+            {t("settings:story.wordbooksDescription")}
           </Text>
           {activeWordbooks.length > 0 ? (
             <View
@@ -333,9 +383,15 @@ export function SettingsWordbooksSurface({
               style={nativeWindFallbacks.borderSubtle}
             >
               <Text className="text-text-secondary text-xs leading-5">
-                {activeWordbooks.length} active wordbook
-                {activeWordbooks.length > 1 ? "s" : ""}:{" "}
-                {activeWordbooks.map((book) => book.name).join(", ")}
+                {t("settings:story.activeWordbooks", {
+                  count: activeWordbooks.length,
+                  formattedCount: formatter.formatNumber(
+                    activeWordbooks.length,
+                  ),
+                  names: formatter.formatList(
+                    activeWordbooks.map((book) => book.name),
+                  ),
+                })}
               </Text>
             </View>
           ) : null}
@@ -369,8 +425,17 @@ export function SettingsWordbooksSurface({
                       </Text>
                     </View>
                     <Text className="text-text-muted text-xs mt-1">
-                      {book.wordCount} words
-                      {book.active ? " - active in highlights" : ""}
+                      {t(
+                        book.active
+                          ? "settings:story.wordSummaryActive"
+                          : "settings:story.wordSummary",
+                        {
+                          count: book.wordCount,
+                          formattedCount: formatter.formatNumber(
+                            book.wordCount,
+                          ),
+                        },
+                      )}
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-2">
@@ -385,7 +450,9 @@ export function SettingsWordbooksSurface({
                       <Text
                         className={`text-[10px] font-bold uppercase ${book.active ? "text-action-primary-bg" : "text-text-secondary"}`}
                       >
-                        {book.active ? "Enabled" : "Enable"}
+                        {book.active
+                          ? t("settings:story.enabled")
+                          : t("settings:story.enable")}
                       </Text>
                     </View>
                     <View
@@ -400,7 +467,9 @@ export function SettingsWordbooksSurface({
             ))}
           </View>
           <Text className="text-text-muted text-xs">
-            Active highlighted words: {activeWordCount}
+            {t("settings:story.activeHighlightedWords", {
+              formattedCount: formatter.formatNumber(activeWordCount),
+            })}
           </Text>
         </View>
       </SettingsSection>
@@ -560,18 +629,6 @@ function CacheButton({
       </View>
     </Pressable>
   );
-}
-
-function formatCacheBytes(bytes: number) {
-  const safeBytes = Math.max(0, Number(bytes) || 0);
-  if (safeBytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const unitIndex = Math.min(
-    units.length - 1,
-    Math.floor(Math.log(safeBytes) / Math.log(1024)),
-  );
-  const value = safeBytes / 1024 ** unitIndex;
-  return `${value.toFixed(unitIndex === 0 || value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
 const styles = createThemedStyles(({ colors, shadows }) => ({

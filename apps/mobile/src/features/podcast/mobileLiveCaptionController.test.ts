@@ -139,9 +139,7 @@ describe("mobile live caption controller", () => {
 
     harness.client.callbacks.onDisconnect?.();
 
-    expect(harness.errors).toEqual([
-      "The live caption connection closed unexpectedly. Try again.",
-    ]);
+    expect(harness.errors).toEqual(["caption_connection_closed"]);
     expect(harness.removeSampleListener).toHaveBeenCalledOnce();
   });
 
@@ -250,7 +248,7 @@ describe("mobile live caption controller", () => {
       }),
     ).toEqual({
       canStartLiveCaptions: false,
-      unavailableMessage: "Live CC requires a playable audio source.",
+      unavailableReason: "missing-source",
     });
     expect(
       getMobileLiveCaptionAvailability({
@@ -259,13 +257,13 @@ describe("mobile live caption controller", () => {
       }),
     ).toEqual({
       canStartLiveCaptions: false,
-      unavailableMessage: "Live captions are unavailable on this device.",
+      unavailableReason: "unsupported-device",
     });
     expect(
       getMobileLiveCaptionAvailability({
         hasAudioSource: true,
         isAudioSamplingAvailable: true,
       }),
-    ).toEqual({ canStartLiveCaptions: true, unavailableMessage: undefined });
+    ).toEqual({ canStartLiveCaptions: true });
   });
 });

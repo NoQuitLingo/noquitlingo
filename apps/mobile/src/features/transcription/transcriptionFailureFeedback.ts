@@ -1,8 +1,12 @@
 import { getActionFailureFeedback } from "@lumoralingo/shared";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 
 export interface TranscriptionFailureFeedback {
-  title: string;
-  message: string;
+  title: MessageDescriptor;
+  message: MessageDescriptor;
 }
 
 export type TranscriptionFailureSource = "audiobook" | "podcast" | "voice";
@@ -60,9 +64,8 @@ export function getTranscriptionFailureFeedback(
     )
   ) {
     return {
-      title: "Mobile transcription unavailable",
-      message:
-        "This server isn't ready to receive podcast audio from mobile. Ask its administrator to enable mobile transcription, then try again.",
+      title: describeMessage("errors:transcription.mobileUnavailableTitle"),
+      message: describeMessage("errors:transcription.mobileUnavailableMessage"),
     };
   }
 
@@ -74,32 +77,29 @@ export function getTranscriptionFailureFeedback(
     )
   ) {
     return {
-      title: "Transcription unavailable",
-      message:
-        "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
+      title: describeMessage("errors:transcription.unavailableTitle"),
+      message: describeMessage("errors:transcription.unavailableMessage"),
     };
   }
 
   if (status === 401) {
     return {
-      title: "Sign-in required",
-      message:
-        "Your session has expired. Sign in again, then retry transcription.",
+      title: describeMessage("errors:transcription.signInTitle"),
+      message: describeMessage("errors:transcription.signInMessage"),
     };
   }
 
   if (status === 403) {
     return {
-      title: "Transcription not allowed",
-      message:
-        "This account does not have access to transcribe this audio. Check the active account and try again.",
+      title: describeMessage("errors:transcription.notAllowedTitle"),
+      message: describeMessage("errors:transcription.notAllowedMessage"),
     };
   }
 
   if (status === 429) {
     return {
-      title: "Transcription service busy",
-      message: "Wait a moment for another transcription to finish, then retry.",
+      title: describeMessage("errors:transcription.busyTitle"),
+      message: describeMessage("errors:transcription.busyMessage"),
     };
   }
 
@@ -108,14 +108,18 @@ export function getTranscriptionFailureFeedback(
     /too large|maximum upload|upload.*limit|exceeds?.*bytes/i.test(message)
   ) {
     return {
-      title:
-        source === "podcast" ? "Episode is too large" : "Audio is too large",
-      message:
+      title: describeMessage(
         source === "podcast"
-          ? "This episode exceeds the server's transcription upload limit."
+          ? "errors:transcription.episodeTooLargeTitle"
+          : "errors:transcription.audioTooLargeTitle",
+      ),
+      message: describeMessage(
+        source === "podcast"
+          ? "errors:transcription.episodeTooLargeMessage"
           : source === "audiobook"
-            ? "This audiobook track exceeds the server's transcription limit."
-            : "This recording exceeds the server's transcription limit.",
+            ? "errors:transcription.audiobookTooLargeMessage"
+            : "errors:transcription.recordingTooLargeMessage",
+      ),
     };
   }
 
@@ -125,8 +129,8 @@ export function getTranscriptionFailureFeedback(
     )
   ) {
     return {
-      title: "Connection problem",
-      message: "Check your internet connection and try again.",
+      title: describeMessage("errors:transcription.connectionTitle"),
+      message: describeMessage("errors:transcription.connectionMessage"),
     };
   }
 
@@ -137,34 +141,40 @@ export function getTranscriptionFailureFeedback(
     )
   ) {
     return {
-      title: "Downloaded audio unavailable",
-      message:
-        "Delete and download this episode again, then retry transcription.",
+      title: describeMessage("errors:transcription.downloadUnavailableTitle"),
+      message: describeMessage(
+        "errors:transcription.downloadUnavailableMessage",
+      ),
     };
   }
 
   if (/unsupported audio format|not a supported audio format/i.test(message)) {
     return {
-      title: "Audio format not supported",
-      message:
+      title: describeMessage("errors:transcription.formatUnsupportedTitle"),
+      message: describeMessage(
         source === "podcast"
-          ? "This episode's audio format isn't supported for transcription."
+          ? "errors:transcription.episodeFormatUnsupportedMessage"
           : source === "audiobook"
-            ? "This audiobook's audio format isn't supported for transcription."
-            : "This recording format isn't supported. Record it again and try once more.",
+            ? "errors:transcription.audiobookFormatUnsupportedMessage"
+            : "errors:transcription.recordingFormatUnsupportedMessage",
+      ),
     };
   }
 
-  const fallbackMessage =
-    source === "podcast"
-      ? "We couldn't start transcription for this episode. Try again."
-      : source === "audiobook"
-        ? "We couldn't start transcription for this audiobook. Try again."
-        : "We couldn't transcribe this recording. Try again.";
-  return getActionFailureFeedback(failure, {
-    title: "Transcription not started",
-    message: fallbackMessage,
+  const feedback = getActionFailureFeedback(failure, {
+    titleDescriptor: describeMessage("errors:transcription.notStartedTitle"),
+    messageDescriptor: describeMessage(
+      source === "podcast"
+        ? "errors:transcription.episodeNotStartedMessage"
+        : source === "audiobook"
+          ? "errors:transcription.audiobookNotStartedMessage"
+          : "errors:transcription.recordingNotStartedMessage",
+    ),
   });
+  return {
+    title: feedback.titleDescriptor,
+    message: feedback.messageDescriptor,
+  };
 }
 
 export const getAudiobookTranscriptionFailureFeedback = (failure: unknown) =>

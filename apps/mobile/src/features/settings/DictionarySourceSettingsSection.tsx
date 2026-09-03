@@ -2,10 +2,9 @@ import {
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
 } from "@lumoralingo/api";
-import {
-  DICTIONARY_UNAVAILABLE_DESCRIPTION,
-  DICTIONARY_UNAVAILABLE_TITLE,
-} from "@lumoralingo/shared";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { BookOpen, Check, GripVertical } from "lucide-react-native";
 import {
   memo,
@@ -107,6 +106,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   renderDragHandle,
   source,
 }: DictionarySourceRowProps) {
+  const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const rowInteractionDisabled =
@@ -136,10 +136,18 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   const dragHandle = (
     <Pressable
       accessibilityActions={[
-        { label: "Move up", name: "decrement" },
-        { label: "Move down", name: "increment" },
+        {
+          label: t("settings:dictionaries.source.moveUp"),
+          name: "decrement",
+        },
+        {
+          label: t("settings:dictionaries.source.moveDown"),
+          name: "increment",
+        },
       ]}
-      accessibilityLabel={`Reorder ${source.display_name} dictionary source`}
+      accessibilityLabel={t("settings:dictionaries.source.reorder", {
+        name: source.display_name,
+      })}
       accessibilityRole="adjustable"
       accessibilityState={{ disabled: !canReorder }}
       disabled={!canReorder}
@@ -167,7 +175,9 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
           ? renderDragHandle(dragHandle)
           : dragHandle}
         <TouchableOpacity
-          accessibilityLabel={`${source.display_name} dictionary source`}
+          accessibilityLabel={t("settings:dictionaries.source.label", {
+            name: source.display_name,
+          })}
           accessibilityRole="checkbox"
           accessibilityState={{
             checked: enabled,
@@ -190,10 +200,15 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
                 </Text>
               </View>
               <Text className="text-text-muted text-xs mt-1">
-                {source.kind}
                 {typeof source.entry_count === "number"
-                  ? ` - ${source.entry_count.toLocaleString()} entries`
-                  : ""}
+                  ? t("settings:dictionaries.source.summaryWithEntries", {
+                      count: source.entry_count,
+                      formattedCount: formatter.formatNumber(
+                        source.entry_count,
+                      ),
+                      kind: source.kind,
+                    })
+                  : source.kind}
               </Text>
             </View>
             <View
@@ -222,13 +237,14 @@ export function DictionarySourceSettingsSection({
   onDragActiveChange,
   onSetEnabledDictionarySourceIds,
 }: DictionarySourceSettingsSectionProps) {
+  const { formatMessage, t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
     string[]
   >([]);
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<MessageDescriptor | null>(null);
   const activeDictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceOrderRef = useRef<string[]>([]);
@@ -419,7 +435,7 @@ export function DictionarySourceSettingsSection({
           if (saveRunIdRef.current === saveRunId) {
             failedSaveSourceIdsRef.current = pendingSourceIds;
             setSaveError(
-              "Dictionary source changes weren't saved. Your choices remain here so you can try again.",
+              describeMessage("settings:dictionaries.source.saveError"),
             );
           }
         })
@@ -616,10 +632,10 @@ export function DictionarySourceSettingsSection({
         {dictionaryUnavailable ? (
           <View className="px-3 py-4">
             <Text className="font-medium text-text-primary">
-              {DICTIONARY_UNAVAILABLE_TITLE}
+              {t("settings:dictionaries.unavailableTitle")}
             </Text>
             <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+              {t("settings:dictionaries.unavailableDescription")}
             </Text>
           </View>
         ) : (
@@ -657,7 +673,7 @@ export function DictionarySourceSettingsSection({
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-sm leading-5 text-text-secondary">
-            {saveError}
+            {formatMessage(saveError)}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -665,7 +681,7 @@ export function DictionarySourceSettingsSection({
             onPress={retryDictionarySourceSave}
           >
             <Text className="text-xs font-semibold text-text-inverse">
-              Try again
+              {t("common:actions.retry")}
             </Text>
           </TouchableOpacity>
         </View>

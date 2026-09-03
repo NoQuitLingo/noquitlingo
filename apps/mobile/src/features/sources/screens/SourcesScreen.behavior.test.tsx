@@ -768,7 +768,7 @@ describe("SourcesScreen local library", () => {
     expect(screen.getByLabelText("Back to Library")).toBeTruthy();
     expect(screen.queryByText("Back to Library")).toBeNull();
     expect(screen.getByText("Study Modes")).toBeTruthy();
-    fireEvent.press(screen.getByText("Casual"));
+    fireEvent.press(screen.getByText("Casual Listening"));
 
     await act(async () => {
       await Promise.resolve();
@@ -790,7 +790,7 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.openItem.mockRejectedValueOnce(
       new Error("open rejected"),
     );
-    fireEvent.press(screen.getByText("Casual"));
+    fireEvent.press(screen.getByText("Casual Listening"));
     await act(async () => {
       await Promise.resolve();
     });
@@ -1122,7 +1122,7 @@ describe("SourcesScreen local library", () => {
   it("refreshes the reading shelf scope when PDF items are present", async () => {
     await renderSourcesScreen();
 
-    fireEvent.press(screen.getByLabelText("Refresh shelf"));
+    fireEvent.press(screen.getByLabelText("Refresh Shelf"));
 
     await act(async () => {
       await Promise.resolve();

@@ -20,6 +20,12 @@ import {
 } from "lucide-react-native";
 import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
 import {
+  message as describeMessage,
+  type I18nRuntime,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   groupEpubUnitsByToc,
   getEpubUnitMetricLabel,
   isSentenceStudyCapableArticle,
@@ -75,6 +81,7 @@ interface ArticleItem {
 type MetricType = "words" | "sentences";
 
 type BookArticleCountMap = Record<string, number>;
+type MobileArticleListLocalization = Pick<I18nRuntime, "formatter" | "t">;
 
 const READING_UNITS_PAGE_SIZE = 80;
 const READING_UNITS_REQUEST_LIMIT = 500;
@@ -142,20 +149,29 @@ export const isMobileBookUnavailable = (
 };
 
 const getMobileBookStatusLabel = (
-  book?: BookItem | null,
-  metricType: MetricType = "words",
+  book: BookItem | null | undefined,
+  metricType: MetricType,
+  localization: MobileArticleListLocalization,
 ) => {
   const status = normalizeMobileBookIndexStatus(book);
-  if (status === "failed") return "Conversion failed";
-  if (status === "migration_blocked") return "Learning migration";
-  if (status === "pending_materialization") return "Unsupported";
+  if (status === "failed") {
+    return localization.t("reading:library.bookStatus.conversionFailed");
+  }
+  if (status === "migration_blocked") {
+    return localization.t("reading:library.bookStatus.learningMigration");
+  }
+  if (status === "pending_materialization") {
+    return localization.t("reading:library.bookStatus.unsupported");
+  }
   if (status === "too_many_units" && metricType === "sentences") {
-    return "Too large for study";
+    return localization.t("reading:library.bookStatus.tooLargeForStudy");
   }
   if (status === "too_many_units") return null;
-  if (status === "indexing") return "Indexing";
+  if (status === "indexing") {
+    return localization.t("reading:library.bookStatus.indexing");
+  }
   if (status === "queued" || status === "discovered" || status === "pending") {
-    return "Queued for indexing";
+    return localization.t("reading:library.bookStatus.queued");
   }
   return null;
 };
@@ -163,16 +179,16 @@ const getMobileBookStatusLabel = (
 export const getMobileUnavailableBookMessage = (
   book?: BookItem | null,
   metricType: MetricType = "words",
-) => {
+): MessageDescriptor => {
   const status = normalizeMobileBookIndexStatus(book);
   if (status === "too_many_units" && metricType === "sentences") {
-    return "This book is too large for Sentence Study. Reading is still available.";
+    return describeMessage("reading:library.bookStatus.tooLargeMessage");
   }
   if (MOBILE_READING_INDEX_PENDING_STATUSES.has(status ?? "")) {
-    return "This book is still being indexed. Refresh the shelf and try again when indexing finishes.";
+    return describeMessage("reading:library.bookStatus.indexingMessage");
   }
   if (status === "migration_blocked") {
-    return "Saved reading and review positions are being migrated. Try again after indexing finishes.";
+    return describeMessage("reading:library.bookStatus.migrationMessage");
   }
   if (status === "pending_materialization") {
     const sourceFormat =
@@ -180,8 +196,10 @@ export const getMobileUnavailableBookMessage = (
         ? book.source_format.trim().toUpperCase()
         : null;
     return sourceFormat
-      ? `${sourceFormat} reading is not supported yet.`
-      : "This local book format is not supported for Reading yet.";
+      ? describeMessage("reading:library.bookStatus.formatUnsupported", {
+          format: sourceFormat,
+        })
+      : describeMessage("reading:library.bookStatus.unsupportedMessage");
   }
   const sourceFormat =
     typeof book?.source_format === "string" && book.source_format.trim()
@@ -189,10 +207,15 @@ export const getMobileUnavailableBookMessage = (
       : null;
 
   if (sourceFormat && sourceFormat !== "EPUB") {
-    return `${sourceFormat} conversion failed. Import a DRM-free EPUB instead.`;
+    return describeMessage(
+      "reading:library.bookStatus.formatConversionFailed",
+      {
+        format: sourceFormat,
+      },
+    );
   }
 
-  return "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
+  return describeMessage("reading:library.bookStatus.conversionFailedMessage");
 };
 
 export const resolveMobileSelectedBookId = (
@@ -244,15 +267,22 @@ const getBookArticleCount = (
 export const getMobileBookArticleCountLabel = (
   book: BookItem,
   articleCountsByBookKey: BookArticleCountMap,
-  metricType: MetricType = "words",
+  metricType: MetricType,
+  localization: MobileArticleListLocalization,
 ) => {
   if (isMobileBookUnavailable(book, metricType)) {
-    return getMobileBookStatusLabel(book, metricType) ?? "Not ready";
+    return (
+      getMobileBookStatusLabel(book, metricType, localization) ??
+      localization.t("reading:library.bookStatus.notReady")
+    );
   }
 
   const count = getBookArticleCount(book, articleCountsByBookKey);
-  if (count === null) return "Articles loading";
-  return `${count} ${count === 1 ? "article" : "articles"}`;
+  if (count === null) return localization.t("reading:library.loading.articles");
+  return localization.t("reading:library.counts.article", {
+    count,
+    formattedCount: localization.formatter.formatNumber(count),
+  });
 };
 
 const setBookArticleCountAliases = (
@@ -287,7 +317,9 @@ const asRecord = (value: unknown): Record<string, unknown> | null => {
     : null;
 };
 
-export const getMobileArticleLoadErrorMessage = (error: unknown) => {
+export const getMobileArticleLoadErrorMessage = (
+  error: unknown,
+): MessageDescriptor => {
   const errorRecord = asRecord(error);
   const details = asRecord(errorRecord?.details);
   const detailMessage =
@@ -302,12 +334,14 @@ export const getMobileArticleLoadErrorMessage = (error: unknown) => {
     (detailMessage === "Local book conversion failed" ||
       message === "Local book conversion failed")
   ) {
-    return /drm/i.test(`${detailError || ""} ${String(message || "")}`)
-      ? "This book appears to be DRM-protected. Import a DRM-free EPUB and try again."
-      : "This book couldn't be prepared for reading. Import a DRM-free EPUB and try again.";
+    return describeMessage(
+      /drm/i.test(`${detailError || ""} ${String(message || "")}`)
+        ? "reading:library.errors.drmMessage"
+        : "reading:library.errors.prepareMessage",
+    );
   }
 
-  return "We couldn't load the chapters. Try again.";
+  return describeMessage("reading:library.errors.chaptersMessage");
 };
 
 export const mobileBookDropdownStyles = {
@@ -386,23 +420,37 @@ export const filterArticlesForMetric = <T extends ArticleItem>(
 export const getMobileArticleMetricLabel = (
   item: ArticleItem,
   metricType: MetricType,
+  localization: MobileArticleListLocalization,
 ) => {
   if (
     item.content_profile === "image_pages" ||
     item.content_profile === "fixed_layout" ||
     item.content_profile === "mixed"
   ) {
-    return getEpubUnitMetricLabel(item);
+    return getEpubUnitMetricLabel(item, localization);
   }
 
   if (metricType === "sentences") {
-    return `${item.sentence_count || 0} sentences`;
+    const sentenceCount = Number(item.sentence_count || 0);
+    return localization.t("reading:library.counts.sentence", {
+      count: sentenceCount,
+      formattedCount: localization.formatter.formatNumber(sentenceCount),
+    });
   }
 
   const sentenceCount = Number(item.sentence_count || 0);
   const wordCount = Number(item.word_count || 0);
   const resolvedWordCount = wordCount > 0 ? wordCount : sentenceCount * 15;
-  return `${sentenceCount} sentences · ${resolvedWordCount} words`;
+  return localization.t("reading:library.counts.sentenceWord", {
+    sentences: localization.t("reading:library.counts.sentence", {
+      count: sentenceCount,
+      formattedCount: localization.formatter.formatNumber(sentenceCount),
+    }),
+    words: localization.t("reading:library.counts.word", {
+      count: resolvedWordCount,
+      formattedCount: localization.formatter.formatNumber(resolvedWordCount),
+    }),
+  });
 };
 
 const getMobileArticleProgressTotal = (item: ArticleItem) => {
@@ -414,9 +462,16 @@ const getMobileArticleProgressTotal = (item: ArticleItem) => {
   return Number.isFinite(total) ? Math.floor(total) : 0;
 };
 
-export const getMobileArticleStatusLabel = (status?: string | null) => {
-  if (status === "completed") return "COMPLETED";
-  if (status === "in_progress") return "IN PROGRESS";
+export const getMobileArticleStatusLabel = (
+  status: string | null | undefined,
+  localization: MobileArticleListLocalization,
+) => {
+  if (status === "completed") {
+    return localization.t("reading:library.statuses.completed");
+  }
+  if (status === "in_progress") {
+    return localization.t("reading:library.statuses.inProgress");
+  }
   return null;
 };
 
@@ -475,6 +530,8 @@ export default function UnifiedArticleListMobile({
   onArticlePress,
 }: UnifiedArticleListMobileProps) {
   const { colors, nativeWindFallbacks, surfaces } = useMobileTheme();
+  const { formatMessage, formatter, t } = useI18n();
+  const localization = useMemo(() => ({ formatter, t }), [formatter, t]);
   const [books, setBooks] = useState<BookItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
@@ -495,7 +552,8 @@ export default function UnifiedArticleListMobile({
   const [bookLoadFailed, setBookLoadFailed] = useState(false);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
-  const [articleLoadError, setArticleLoadError] = useState<string | null>(null);
+  const [articleLoadError, setArticleLoadError] =
+    useState<MessageDescriptor | null>(null);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
   const [markingReadSourceIds, setMarkingReadSourceIds] = useState<Set<string>>(
     () => new Set(),
@@ -972,8 +1030,9 @@ export default function UnifiedArticleListMobile({
           index: Number.isFinite(index) ? index : null,
         };
       }),
+      { formatter, t },
     );
-  }, [articleListToc, articles, metricType]);
+  }, [articleListToc, articles, formatter, metricType, t]);
   const shouldGroupArticlesByToc = tocArticleGroups.length > 0;
 
   const resolveSourceId = useCallback(
@@ -1034,14 +1093,19 @@ export default function UnifiedArticleListMobile({
         const feedback = getMobileActionFailureFeedback(
           error,
           {
-            title: "Chapter not marked as read",
-            message:
-              "We couldn't save this update. The chapter is still marked unread. Try again.",
+            titleDescriptor: describeMessage(
+              "reading:library.errors.markReadTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:library.errors.markReadMessage",
+            ),
           },
           { operation: "reading.chapter.mark_read" },
         );
         showNativeNotice({
           ...feedback,
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
           tone: "warning",
           dedupeKey: `reading-mark-read-failed:${sourceId}`,
         });
@@ -1061,7 +1125,7 @@ export default function UnifiedArticleListMobile({
     const pushSection = (
       sectionTitle: string,
       data: ArticleItem[],
-      isCompletedSection = sectionTitle.includes("Completed"),
+      isCompletedSection = false,
     ) => {
       if (data.length === 0) return;
       rows.push({
@@ -1091,10 +1155,16 @@ export default function UnifiedArticleListMobile({
       return rows;
     }
 
-    pushSection("01. To Read", nonCompletedArticles);
     pushSection(
-      `${nonCompletedArticles.length > 0 ? "02." : "01."} Completed`,
+      t("reading:library.sections.toRead", { order: "01" }),
+      nonCompletedArticles,
+    );
+    pushSection(
+      t("reading:library.sections.completed", {
+        order: nonCompletedArticles.length > 0 ? "02" : "01",
+      }),
       completedArticles,
+      true,
     );
 
     return rows;
@@ -1103,6 +1173,7 @@ export default function UnifiedArticleListMobile({
     nonCompletedArticles,
     resolveSourceId,
     shouldGroupArticlesByToc,
+    t,
     tocArticleGroups,
   ]);
 
@@ -1122,23 +1193,37 @@ export default function UnifiedArticleListMobile({
               </Text>
             </View>
             <Text className="text-sm font-mono text-text-secondary">
-              {row.count}
+              {formatter.formatNumber(row.count)}
             </Text>
           </View>
         );
       }
 
       const { item, sourceId } = row;
-      const statusLabel = getMobileArticleStatusLabel(item.status);
+      const statusLabel = getMobileArticleStatusLabel(
+        item.status,
+        localization,
+      );
       const isCompleted = item.status === "completed";
       const isMarkingRead = markingReadSourceIds.has(sourceId);
       const canMarkRead = getMobileArticleProgressTotal(item) > 0;
       const unitNumber = Number(item.index) + 1;
       const fallbackChapterLabel = Number.isFinite(unitNumber)
-        ? `${shouldGroupArticlesByToc ? "Unit" : "Chapter"} ${unitNumber.toString().padStart(2, "0")}`
-        : shouldGroupArticlesByToc
-          ? "Unit"
-          : "Chapter";
+        ? t(
+            shouldGroupArticlesByToc
+              ? "reading:library.labels.unitNumber"
+              : "reading:library.labels.chapterNumber",
+            {
+              number: formatter
+                .formatNumber(unitNumber, { minimumIntegerDigits: 2 })
+                .padStart(2, "0"),
+            },
+          )
+        : t(
+            shouldGroupArticlesByToc
+              ? "reading:library.labels.unit"
+              : "reading:library.labels.chapter",
+          );
 
       return (
         <TouchableOpacity
@@ -1163,7 +1248,7 @@ export default function UnifiedArticleListMobile({
                   >
                     {item.chapter || fallbackChapterLabel}
                   </Text>
-                  {statusLabel === "COMPLETED" && (
+                  {item.status === "completed" && statusLabel && (
                     <View style={mobileArticleRowStyles.status}>
                       <CheckCircle size={12} color={colors.text.primary} />
                       <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
@@ -1171,7 +1256,7 @@ export default function UnifiedArticleListMobile({
                       </Text>
                     </View>
                   )}
-                  {statusLabel === "IN PROGRESS" && (
+                  {item.status === "in_progress" && statusLabel && (
                     <View style={mobileArticleRowStyles.status}>
                       <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
                       <Text
@@ -1186,11 +1271,12 @@ export default function UnifiedArticleListMobile({
                 {showMarkRead && (
                   <Pressable
                     testID={`article-mark-read-${sourceId}`}
-                    accessibilityLabel={
+                    accessibilityLabel={t(
                       isCompleted
-                        ? `${item.title} already marked read`
-                        : `Mark ${item.title} as read`
-                    }
+                        ? "reading:library.a11y.alreadyMarkedRead"
+                        : "reading:library.a11y.markAsRead",
+                      { title: item.title },
+                    )}
                     accessibilityRole="button"
                     style={[
                       mobileArticleRowStyles.markReadAction,
@@ -1211,11 +1297,13 @@ export default function UnifiedArticleListMobile({
                       <CheckCircle size={13} color={colors.action.primaryBg} />
                     )}
                     <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
-                      {isCompleted
-                        ? "Read"
-                        : isMarkingRead
-                          ? "Saving"
-                          : "Mark read"}
+                      {t(
+                        isCompleted
+                          ? "reading:library.actions.read"
+                          : isMarkingRead
+                            ? "reading:library.actions.saving"
+                            : "reading:library.actions.markRead",
+                      )}
                     </Text>
                   </Pressable>
                 )}
@@ -1235,7 +1323,11 @@ export default function UnifiedArticleListMobile({
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-muted text-[10px] font-mono">
-                    {getMobileArticleMetricLabel(item, metricType)}
+                    {getMobileArticleMetricLabel(
+                      item,
+                      metricType,
+                      localization,
+                    )}
                   </Text>
                 </View>
               </View>
@@ -1257,13 +1349,16 @@ export default function UnifiedArticleListMobile({
     [
       colors,
       currentBook?.title,
+      formatter,
       handleMarkArticleRead,
+      localization,
       markingReadSourceIds,
       metricType,
       nativeWindFallbacks,
       onArticlePress,
       shouldGroupArticlesByToc,
       showMarkRead,
+      t,
     ],
   );
 
@@ -1275,7 +1370,7 @@ export default function UnifiedArticleListMobile({
     <View className="items-center py-4">
       <ActivityIndicator color={colors.text.primary} size="small" />
       <Text className="mt-2 text-xs text-text-muted">
-        Loading more chapters...
+        {t("reading:library.loading.chapters")}
       </Text>
     </View>
   ) : null;
@@ -1299,14 +1394,14 @@ export default function UnifiedArticleListMobile({
       >
         <BookOpen size={48} color={colors.text.secondary} />
         <Text className="mt-4 text-center text-lg font-semibold text-text-primary">
-          Books unavailable
+          {t("reading:library.errors.booksTitle")}
         </Text>
         <Text
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
           className="mt-2 text-center leading-5 text-text-muted"
         >
-          We couldn't load your books. Try again.
+          {t("reading:library.errors.booksMessage")}
         </Text>
         <View className="mt-5 flex-row gap-3">
           <TouchableOpacity
@@ -1315,7 +1410,7 @@ export default function UnifiedArticleListMobile({
             onPress={() => void loadBooks()}
           >
             <Text className="text-sm font-semibold text-text-inverse">
-              Try again
+              {t("reading:actions.tryAgain")}
             </Text>
           </TouchableOpacity>
           {onBackPress ? (
@@ -1326,7 +1421,7 @@ export default function UnifiedArticleListMobile({
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-sm font-semibold text-text-primary">
-                Back
+                {t("reading:actions.back")}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -1347,7 +1442,7 @@ export default function UnifiedArticleListMobile({
             >
               <ChevronLeft color={colors.text.secondary} size={16} />
               <Text className="ml-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                Back
+                {t("reading:actions.back")}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -1366,7 +1461,7 @@ export default function UnifiedArticleListMobile({
                 numberOfLines={1}
                 style={mobileBookDropdownStyles.title}
               >
-                {currentBook?.title || "Select Book"}
+                {currentBook?.title || t("reading:library.actions.selectBook")}
               </Text>
               <ChevronDown
                 size={16}
@@ -1377,7 +1472,7 @@ export default function UnifiedArticleListMobile({
           </View>
           {showSettings && onSettingsPress && (
             <TouchableOpacity
-              accessibilityLabel="Open reading settings"
+              accessibilityLabel={t("reading:library.actions.openSettings")}
               accessibilityRole="button"
               className="bg-surface-card p-2 rounded-full border border-border"
               style={nativeWindFallbacks.borderDefault}
@@ -1392,14 +1487,14 @@ export default function UnifiedArticleListMobile({
           <View className="items-center py-20 px-6">
             <BookOpen size={48} color={colors.text.secondary} />
             <Text className="text-text-primary mt-4 text-center text-lg font-semibold">
-              Unable to open this book
+              {t("reading:library.errors.bookTitle")}
             </Text>
             <Text
               accessibilityLiveRegion="polite"
               accessibilityRole="alert"
               className="text-text-muted mt-2 text-center leading-5"
             >
-              {articleLoadError}
+              {formatMessage(articleLoadError)}
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
@@ -1408,7 +1503,7 @@ export default function UnifiedArticleListMobile({
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-primary text-sm font-semibold">
-                Try again
+                {t("reading:actions.tryAgain")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1463,10 +1558,12 @@ export default function UnifiedArticleListMobile({
                 fontFamily: "sans-serif",
               }}
             >
-              Select Book
+              {t("reading:library.actions.selectBook")}
             </Text>
             <TouchableOpacity
-              accessibilityLabel="Close book selector"
+              accessibilityLabel={t(
+                "reading:library.actions.closeBookSelector",
+              )}
               accessibilityRole="button"
               onPress={() => setIsBookModalVisible(false)}
             >
@@ -1533,6 +1630,7 @@ export default function UnifiedArticleListMobile({
                       item,
                       articleCountsByBookKey,
                       metricType,
+                      localization,
                     )}
                   </Text>
                 </TouchableOpacity>

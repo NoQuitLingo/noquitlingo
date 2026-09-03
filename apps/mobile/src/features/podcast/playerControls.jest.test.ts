@@ -4,7 +4,6 @@ import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
   getPodcastPlayerVisibleProgress,
-  getPodcastLiveCaptionButtonText,
   shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
@@ -18,8 +17,7 @@ describe("podcast player controls under Jest", () => {
         isDownloading: false,
       }),
     ).toEqual({
-      accessibilityLabel: "Download podcast episode",
-      label: "Download",
+      state: "download",
       selected: false,
     });
     expect(
@@ -28,8 +26,7 @@ describe("podcast player controls under Jest", () => {
         isDownloading: true,
       }),
     ).toEqual({
-      accessibilityLabel: "Podcast episode download in progress",
-      label: "Saving",
+      state: "saving",
       selected: false,
     });
     expect(
@@ -38,8 +35,7 @@ describe("podcast player controls under Jest", () => {
         isDownloading: false,
       }),
     ).toEqual({
-      accessibilityLabel: "Remove downloaded podcast episode",
-      label: "Downloaded",
+      state: "downloaded",
       selected: true,
     });
   });
@@ -50,8 +46,7 @@ describe("podcast player controls under Jest", () => {
     expect(actions).toEqual([
       {
         key: "speed",
-        label: "Speed",
-        value: "1.25x",
+        value: 1.25,
         enabled: true,
       },
     ]);
@@ -61,10 +56,6 @@ describe("podcast player controls under Jest", () => {
     expect(PODCAST_PLAYBACK_SPEED_OPTIONS).toEqual([
       0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
     ]);
-  });
-
-  it("uses explicit mobile Live CC text in the scrollable action row", () => {
-    expect(getPodcastLiveCaptionButtonText()).toBe("Live CC");
   });
 
   it("keeps the Live CC offset control open across play/pause toggles", () => {
@@ -120,7 +111,7 @@ describe("podcast player controls under Jest", () => {
         hasPlaybackTiming: false,
         isPlaying: false,
       }),
-    ).toBe("LOADING");
+    ).toBe("loading");
 
     expect(
       getPodcastPlayerStatusLabel({
@@ -129,7 +120,7 @@ describe("podcast player controls under Jest", () => {
         hasPlaybackTiming: true,
         isPlaying: false,
       }),
-    ).toBe("LOADING");
+    ).toBe("loading");
   });
 
   it("shows a terminal playback error ahead of loading or paused state", () => {
@@ -141,7 +132,7 @@ describe("podcast player controls under Jest", () => {
         hasPlaybackTiming: true,
         isPlaying: false,
       }),
-    ).toBe("PLAYBACK ERROR");
+    ).toBe("error");
   });
 
   it("shows playing only after timing is ready and playback is active", () => {
@@ -152,7 +143,7 @@ describe("podcast player controls under Jest", () => {
         hasPlaybackTiming: true,
         isPlaying: true,
       }),
-    ).toBe("NOW PLAYING");
+    ).toBe("playing");
 
     expect(
       getPodcastPlayerStatusLabel({
@@ -161,7 +152,7 @@ describe("podcast player controls under Jest", () => {
         hasPlaybackTiming: true,
         isPlaying: false,
       }),
-    ).toBe("PAUSED");
+    ).toBe("paused");
   });
 
   it("shows playing for confirmed playback even when duration is unavailable", () => {
@@ -172,7 +163,7 @@ describe("podcast player controls under Jest", () => {
         hasPlaybackTiming: false,
         isPlaying: true,
       }),
-    ).toBe("NOW PLAYING");
+    ).toBe("playing");
   });
 
   it("hides stale global timing until the route episode becomes current", () => {

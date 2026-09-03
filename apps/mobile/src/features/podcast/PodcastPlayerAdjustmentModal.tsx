@@ -1,9 +1,11 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Gauge, Minus, Plus, Radio, X } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlayerAdjustmentMode } from "./playerControls";
+import type { MobileLiveCaptionStatus } from "./liveCaptions";
 
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 type AdjustmentMode = Exclude<PodcastPlayerAdjustmentMode, null>;
@@ -18,7 +20,7 @@ interface PodcastPlayerAdjustmentModalProps {
   canDecreaseCaptionLookahead: boolean;
   canIncreaseCaptionLookahead: boolean;
   liveCaptionsOpen: boolean;
-  liveCaptionStatus: string;
+  liveCaptionStatus: MobileLiveCaptionStatus;
   onClose: () => void;
   onDecreaseSpeed: () => void;
   onIncreaseSpeed: () => void;
@@ -32,6 +34,8 @@ interface StepperProps {
   canIncrease: boolean;
   decreaseTestID: string;
   increaseTestID: string;
+  decreaseLabel: string;
+  increaseLabel: string;
   label: string;
   onDecrease: () => void;
   onIncrease: () => void;
@@ -42,6 +46,8 @@ function AdjustmentStepper({
   canIncrease,
   decreaseTestID,
   increaseTestID,
+  decreaseLabel,
+  increaseLabel,
   label,
   onDecrease,
   onIncrease,
@@ -57,6 +63,7 @@ function AdjustmentStepper({
       <TouchableOpacity
         testID={decreaseTestID}
         accessibilityRole="button"
+        accessibilityLabel={decreaseLabel}
         accessibilityState={{ disabled: !canDecrease }}
         disabled={!canDecrease}
         onPress={onDecrease}
@@ -74,6 +81,7 @@ function AdjustmentStepper({
       <TouchableOpacity
         testID={increaseTestID}
         accessibilityRole="button"
+        accessibilityLabel={increaseLabel}
         accessibilityState={{ disabled: !canIncrease }}
         disabled={!canIncrease}
         onPress={onIncrease}
@@ -88,15 +96,6 @@ function AdjustmentStepper({
     </View>
   );
 }
-
-const liveCaptionStatusLabels: Record<string, string> = {
-  idle: "Off",
-  connecting: "Connecting",
-  listening: "Listening",
-  paused: "Paused",
-  unavailable: "Unavailable",
-  error: "Needs attention",
-};
 
 export function PodcastPlayerAdjustmentModal({
   visible,
@@ -124,14 +123,23 @@ export function PodcastPlayerAdjustmentModal({
     STYLE_TINT_DANGER,
   } = usePodcastStyles();
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const isSpeedMode = mode === "speed";
-  const title = isSpeedMode ? "Playback speed" : "Live CC timing";
-  const description = isSpeedMode
-    ? "Fine-tune the current speed in 0.1x steps."
-    : "Nudge captions earlier or later while listening.";
-  const liveCaptionStatusLabel = liveCaptionsOpen
-    ? liveCaptionStatusLabels[liveCaptionStatus] || liveCaptionStatus
-    : "Off";
+  const title = t(
+    isSpeedMode
+      ? "podcast:player.adjustment.speedTitle"
+      : "podcast:player.adjustment.timingTitle",
+  );
+  const description = t(
+    isSpeedMode
+      ? "podcast:player.adjustment.speedDescription"
+      : "podcast:player.adjustment.timingDescription",
+  );
+  const liveCaptionStatusLabel = !liveCaptionsOpen
+    ? t("podcast:player.adjustment.statusOff")
+    : liveCaptionStatus === "error"
+      ? t("podcast:player.adjustment.statusAttention")
+      : t(`podcast:player.liveCaptions.statuses.${liveCaptionStatus}`);
 
   if (!visible) {
     return null;
@@ -176,7 +184,7 @@ export function PodcastPlayerAdjustmentModal({
             </View>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Close player settings"
+              accessibilityLabel={t("podcast:player.adjustment.close")}
               onPress={onClose}
               className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             >
@@ -190,6 +198,8 @@ export function PodcastPlayerAdjustmentModal({
               canIncrease={canIncreaseSpeed}
               decreaseTestID="playback-speed-decrease"
               increaseTestID="playback-speed-increase"
+              decreaseLabel={t("podcast:player.adjustment.decreaseSpeed")}
+              increaseLabel={t("podcast:player.adjustment.increaseSpeed")}
               label={playbackRateLabel}
               onDecrease={onDecreaseSpeed}
               onIncrease={onIncreaseSpeed}
@@ -205,10 +215,12 @@ export function PodcastPlayerAdjustmentModal({
                 <View className="flex-row items-start justify-between gap-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                      Timing offset
+                      {t("podcast:player.adjustment.timingOffset")}
                     </Text>
                     <Text className="mt-1 text-sm font-semibold text-text-primary">
-                      Current lead: {captionLookaheadLabel}
+                      {t("podcast:player.adjustment.currentLead", {
+                        offset: captionLookaheadLabel,
+                      })}
                     </Text>
                   </View>
                   <View
@@ -231,6 +243,8 @@ export function PodcastPlayerAdjustmentModal({
                 canIncrease={canIncreaseCaptionLookahead}
                 decreaseTestID="caption-offset-decrease"
                 increaseTestID="caption-offset-increase"
+                decreaseLabel={t("podcast:player.adjustment.decreaseOffset")}
+                increaseLabel={t("podcast:player.adjustment.increaseOffset")}
                 label={captionLookaheadLabel}
                 onDecrease={onDecreaseCaptionLookahead}
                 onIncrease={onIncreaseCaptionLookahead}
@@ -240,20 +254,20 @@ export function PodcastPlayerAdjustmentModal({
                 style={STYLE_BORDER_DEFAULT}
               >
                 <Text className="text-center text-xs font-semibold text-text-muted">
-                  Captions late? Tap +. Early? Tap -.
+                  {t("podcast:player.adjustment.hint")}
                 </Text>
               </View>
               {liveCaptionsOpen ? (
                 <TouchableOpacity
                   testID="live-caption-stop-button"
                   accessibilityRole="button"
-                  accessibilityLabel="Turn off Live CC"
+                  accessibilityLabel={t("podcast:player.adjustment.turnOff")}
                   onPress={onStopLiveCaptions}
                   className="mt-3 items-center rounded-2xl border px-4 py-3"
                   style={STYLE_TINT_DANGER}
                 >
                   <Text className="text-xs font-bold uppercase tracking-widest text-status-error-fg">
-                    Turn off Live CC
+                    {t("podcast:player.adjustment.turnOff")}
                   </Text>
                 </TouchableOpacity>
               ) : null}

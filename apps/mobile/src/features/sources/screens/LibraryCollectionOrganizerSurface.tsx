@@ -1,3 +1,5 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -41,23 +43,20 @@ import {
 
 const INSTRUCTION_MAX_LENGTH = 1000;
 const AI_ICON_SHEEN_START_X = -AI_ICON_SHEEN_WIDTH;
-const INSTRUCTION_EXAMPLES = [
+const getInstructionExamples = (t: I18nRuntime["t"]) => [
   {
-    label: "Topic & series",
-    instruction:
-      "Group by topic, and keep books from the same series together.",
+    label: t("sources:organizer.examples.topicLabel"),
+    instruction: t("sources:organizer.examples.topicInstruction"),
   },
   {
-    label: "English level",
-    instruction:
-      "Group by English level: beginner, intermediate, and advanced.",
+    label: t("sources:organizer.examples.levelLabel"),
+    instruction: t("sources:organizer.examples.levelInstruction"),
   },
   {
-    label: "Book type",
-    instruction:
-      "Separate fiction, nonfiction, language learning, and reference books.",
+    label: t("sources:organizer.examples.typeLabel"),
+    instruction: t("sources:organizer.examples.typeInstruction"),
   },
-] as const;
+];
 
 export type LibraryCollectionOrganizerError = {
   message: string;
@@ -124,9 +123,6 @@ type PreviewRow = {
   title: string;
 };
 
-const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
-  `${count} ${count === 1 ? singular : plural}`;
-
 const bookMeta = (book: LibraryCollectionAIBook) =>
   [book.author, book.language, book.source_format?.toUpperCase()]
     .filter((value): value is string => Boolean(value?.trim()))
@@ -137,7 +133,7 @@ const fallbackQuality = (): LibraryCollectionAIPreviewQuality => ({
   checked_item_count: 0,
   fallback_item_count: 0,
   fallback_item_ids: [],
-  warnings: ["No independent quality result was returned."],
+  warnings: [],
 });
 
 function GlossyBotIcon() {
@@ -269,10 +265,14 @@ function PreviewCollectionRow({
   isLast: boolean;
   row: PreviewRow;
 }) {
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
-  const countLabel = pluralize(row.itemCount, "book");
+  const countLabel = t("sources:organizer.counts.book", {
+    count: row.itemCount,
+    formattedCount: formatter.formatNumber(row.itemCount),
+  });
 
   return (
     <View
@@ -283,9 +283,14 @@ function PreviewCollectionRow({
     >
       <Pressable
         accessibilityHint={
-          expanded ? "Collapses the book list." : "Expands the book list."
+          expanded
+            ? t("sources:organizer.a11y.collapse")
+            : t("sources:organizer.a11y.expand")
         }
-        accessibilityLabel={`${row.title}, ${countLabel}`}
+        accessibilityLabel={t("sources:organizer.a11y.row", {
+          count: countLabel,
+          title: row.title,
+        })}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         android_ripple={{ color: colors.surface.subtle }}
@@ -334,7 +339,9 @@ function PreviewCollectionRow({
               const needsReview = fallbackItemIds.has(book.item_id);
               const detail = [
                 metadata,
-                needsReview ? "Kept unclassified after AI checks" : "",
+                needsReview
+                  ? t("sources:organizer.bookList.keptUnclassified")
+                  : "",
               ]
                 .filter(Boolean)
                 .join(" · ");
@@ -355,8 +362,7 @@ function PreviewCollectionRow({
             })
           ) : (
             <Text style={themedStyles.emptyBookList}>
-              No current books. This collection can still be used for future
-              books.
+              {t("sources:organizer.bookList.empty")}
             </Text>
           )}
         </View>
@@ -414,6 +420,7 @@ function InitialPreview({
 }: {
   preview: LibraryCollectionAIPreviewResponse;
 }) {
+  const { formatter, t } = useI18n();
   const collections = preview.collections ?? [];
   const unclassifiedItems = preview.unclassified_items ?? [];
   const quality = preview.quality ?? fallbackQuality();
@@ -433,21 +440,28 @@ function InitialPreview({
       itemCount: unclassifiedItems.length,
       items: unclassifiedItems,
       key: "system:unclassified",
-      summary: "Books that do not safely match a confirmed collection.",
-      title: "Unclassified",
+      summary: t("sources:organizer.rows.unclassifiedSummary"),
+      title: t("sources:organizer.rows.unclassified"),
     },
   ];
 
   return (
     <View>
       <PreviewOverview
-        description="Review this structure before applying it to your shelf."
+        description={t("sources:organizer.initial.mobileDescription")}
         meta={[
-          pluralize(collections.length, "collection"),
-          `${assignedItemIds.size} categorized`,
-          `${unclassifiedItems.length} unclassified`,
+          t("sources:organizer.counts.collection", {
+            count: collections.length,
+            formattedCount: formatter.formatNumber(collections.length),
+          }),
+          t("sources:organizer.counts.categorized", {
+            formattedCount: formatter.formatNumber(assignedItemIds.size),
+          }),
+          t("sources:organizer.counts.unclassified", {
+            formattedCount: formatter.formatNumber(unclassifiedItems.length),
+          }),
         ]}
-        title="Proposed collections"
+        title={t("sources:organizer.initial.title")}
       />
       <PreviewCollectionList fallbackItemIds={fallbackItemIds} rows={rows} />
     </View>
@@ -459,6 +473,7 @@ function PendingPreview({
 }: {
   preview: LibraryCollectionAIPendingPreviewResponse;
 }) {
+  const { formatter, t } = useI18n();
   const existing = (preview.existing_collections ?? []).filter(
     (collection) => collection.item_count > 0,
   );
@@ -468,7 +483,7 @@ function PendingPreview({
   const fallbackItemIds = new Set(quality.fallback_item_ids ?? []);
   const rows: PreviewRow[] = [
     ...existing.map((collection) => ({
-      eyebrow: "Join existing collection",
+      eyebrow: t("sources:organizer.rows.joinExisting"),
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.collection_key,
@@ -476,7 +491,7 @@ function PendingPreview({
       title: collection.title,
     })),
     ...proposed.map((collection) => ({
-      eyebrow: "Create new collection",
+      eyebrow: t("sources:organizer.rows.createNew"),
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.candidate_key,
@@ -486,13 +501,12 @@ function PendingPreview({
     ...(unclassifiedItems.length > 0
       ? [
           {
-            eyebrow: "Keep unclassified",
+            eyebrow: t("sources:organizer.rows.keepUnclassified"),
             itemCount: unclassifiedItems.length,
             items: unclassifiedItems,
             key: "system:unclassified",
-            summary:
-              "These books will remain available from All books and Unclassified.",
-            title: "Unclassified",
+            summary: t("sources:organizer.rows.keepUnclassifiedSummary"),
+            title: t("sources:organizer.rows.unclassified"),
           },
         ]
       : []),
@@ -501,14 +515,24 @@ function PendingPreview({
   return (
     <View>
       <PreviewOverview
-        description="Existing book memberships will not change."
+        description={t("sources:organizer.pending.description")}
         meta={[
-          pluralize(preview.pending_item_count, "new book"),
-          `${existing.length} joining existing`,
-          `${proposed.length} new ${proposed.length === 1 ? "collection" : "collections"}`,
-          `${unclassifiedItems.length} unclassified`,
+          t("sources:organizer.counts.newBook", {
+            count: preview.pending_item_count,
+            formattedCount: formatter.formatNumber(preview.pending_item_count),
+          }),
+          t("sources:organizer.counts.joiningExisting", {
+            formattedCount: formatter.formatNumber(existing.length),
+          }),
+          t("sources:organizer.counts.newCollection", {
+            count: proposed.length,
+            formattedCount: formatter.formatNumber(proposed.length),
+          }),
+          t("sources:organizer.counts.unclassified", {
+            formattedCount: formatter.formatNumber(unclassifiedItems.length),
+          }),
         ]}
-        title="Review decisions"
+        title={t("sources:organizer.pending.title")}
       />
       <PreviewCollectionList fallbackItemIds={fallbackItemIds} rows={rows} />
     </View>
@@ -522,12 +546,13 @@ function ErrorMessage({
   error: LibraryCollectionOrganizerError;
   onOpenSettings: () => void;
 }) {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   return (
     <View accessibilityRole="alert" style={themedStyles.errorBlock}>
       <Text style={themedStyles.errorTitle}>
-        AI organization was not completed
+        {t("sources:organizer.mobileErrorTitle")}
       </Text>
       <Text style={themedStyles.errorMessage}>{error.message}</Text>
       {error.openSettings ? (
@@ -538,7 +563,9 @@ function ErrorMessage({
           style={themedStyles.settingsLink}
         >
           <Settings color={colors.action.primaryBg} size={17} />
-          <Text style={themedStyles.settingsLinkText}>Open Settings</Text>
+          <Text style={themedStyles.settingsLinkText}>
+            {t("sources:organizer.actions.openSettings")}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -550,6 +577,8 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
 }: LibraryCollectionOrganizerSurfaceProps) {
+  const { formatter, t } = useI18n();
+  const instructionExamples = getInstructionExamples(t);
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
@@ -561,19 +590,31 @@ export function LibraryCollectionOrganizerSurface({
   const footer = (() => {
     switch (state.phase) {
       case "loading":
-        return <FooterButton label="Cancel" onPress={actions.close} />;
+        return (
+          <FooterButton
+            label={t("sources:organizer.actions.cancel")}
+            onPress={actions.close}
+          />
+        );
       case "applying":
-        return <FooterButton disabled label="Applying…" primary showSpinner />;
+        return (
+          <FooterButton
+            disabled
+            label={t("sources:organizer.actions.applying")}
+            primary
+            showSpinner
+          />
+        );
       case "initial-preview":
         return (
           <>
             <FooterButton
-              label="Edit instruction"
+              label={t("sources:organizer.actions.editInstruction")}
               onPress={actions.editInstruction}
             />
             <FooterButton
               disabled={(state.preview.collections ?? []).length === 0}
-              label="Apply collections"
+              label={t("sources:organizer.actions.applyCollections")}
               onPress={actions.applyInitialPreview}
               primary
             />
@@ -582,10 +623,13 @@ export function LibraryCollectionOrganizerSurface({
       case "pending-preview":
         return (
           <>
-            <FooterButton label="Cancel" onPress={actions.close} />
+            <FooterButton
+              label={t("sources:organizer.actions.cancel")}
+              onPress={actions.close}
+            />
             <FooterButton
               disabled={pendingItemIdsFromPreview(state.preview).length === 0}
-              label="Apply decisions"
+              label={t("sources:organizer.actions.applyDecisions")}
               onPress={actions.applyPendingPreview}
               primary
             />
@@ -594,9 +638,12 @@ export function LibraryCollectionOrganizerSurface({
       case "pending-error":
         return (
           <>
-            <FooterButton label="Cancel" onPress={actions.close} />
             <FooterButton
-              label="Try again"
+              label={t("sources:organizer.actions.cancel")}
+              onPress={actions.close}
+            />
+            <FooterButton
+              label={t("sources:organizer.actions.tryAgain")}
               onPress={actions.retryPendingPreview}
               primary
             />
@@ -614,7 +661,7 @@ export function LibraryCollectionOrganizerSurface({
         accessibilityHint={
           trigger.disabled
             ? trigger.disabledHint
-            : "Opens a reviewable AI collection preview."
+            : t("sources:organizer.a11y.openPreview")
         }
         accessibilityLabel={trigger.label}
         accessibilityRole="button"
@@ -651,7 +698,7 @@ export function LibraryCollectionOrganizerSurface({
                 {dialogTitle}
               </Text>
               <Pressable
-                accessibilityLabel="Close dialog"
+                accessibilityLabel={t("sources:organizer.a11y.closeDialog")}
                 accessibilityRole="button"
                 disabled={state.phase === "applying"}
                 hitSlop={6}
@@ -677,10 +724,10 @@ export function LibraryCollectionOrganizerSurface({
                 >
                   <ActivityIndicator color={colors.text.muted} size="small" />
                   <Text style={themedStyles.loadingTitle}>
-                    Creating and checking suggestions…
+                    {t("sources:organizer.loading.creating")}
                   </Text>
                   <Text style={themedStyles.loadingMessage}>
-                    Nothing changes until you review and apply the result.
+                    {t("sources:organizer.loading.creatingMessage")}
                   </Text>
                 </View>
               ) : state.phase === "applying" ? (
@@ -690,7 +737,7 @@ export function LibraryCollectionOrganizerSurface({
                 >
                   <ActivityIndicator color={colors.text.muted} size="small" />
                   <Text style={themedStyles.loadingTitle}>
-                    Applying the reviewed collections…
+                    {t("sources:organizer.loading.applying")}
                   </Text>
                 </View>
               ) : state.phase === "initial-preview" ? (
@@ -711,16 +758,16 @@ export function LibraryCollectionOrganizerSurface({
                     />
                   ) : null}
                   <Text style={themedStyles.fieldLabel}>
-                    How should this shelf be organized?
+                    {t("sources:organizer.prompt.label")}
                   </Text>
                   <View style={themedStyles.inputShell}>
                     <TextInput
-                      accessibilityLabel="How should this shelf be organized?"
+                      accessibilityLabel={t("sources:organizer.prompt.label")}
                       autoCapitalize="sentences"
                       maxLength={INSTRUCTION_MAX_LENGTH}
                       multiline
                       onChangeText={actions.changeInstruction}
-                      placeholder="For example: group by topic, keep series together, and separate reference books."
+                      placeholder={t("sources:organizer.prompt.placeholder")}
                       placeholderTextColor={colors.text.muted}
                       style={themedStyles.input}
                       value={state.instruction}
@@ -730,12 +777,13 @@ export function LibraryCollectionOrganizerSurface({
                         numberOfLines={1}
                         style={[themedStyles.fieldHint, themedStyles.inputHint]}
                       >
-                        One sentence is enough · {state.instruction.length}/
-                        {INSTRUCTION_MAX_LENGTH}
+                        {t("sources:organizer.prompt.hint")} ·{" "}
+                        {formatter.formatNumber(state.instruction.length)}/
+                        {formatter.formatNumber(INSTRUCTION_MAX_LENGTH)}
                       </Text>
                       <Pressable
-                        accessibilityHint="Creates a reviewable AI organization preview."
-                        accessibilityLabel="Send instruction"
+                        accessibilityHint={t("sources:organizer.a11y.sendHint")}
+                        accessibilityLabel={t("sources:organizer.a11y.send")}
                         accessibilityRole="button"
                         accessibilityState={{
                           disabled: state.previewDisabled,
@@ -760,13 +808,15 @@ export function LibraryCollectionOrganizerSurface({
                     style={themedStyles.quickReplies}
                     testID="library-collection-quick-replies"
                   >
-                    {INSTRUCTION_EXAMPLES.map((example, index) => {
+                    {instructionExamples.map((example, index) => {
                       const selected =
                         state.instruction === example.instruction;
                       return (
                         <Pressable
                           key={example.label}
-                          accessibilityHint={`Fills: ${example.instruction}`}
+                          accessibilityHint={t("sources:organizer.a11y.fill", {
+                            instruction: example.instruction,
+                          })}
                           accessibilityLabel={example.label}
                           accessibilityRole="button"
                           accessibilityState={{ selected }}
@@ -800,9 +850,7 @@ export function LibraryCollectionOrganizerSurface({
                   <View style={themedStyles.privacy}>
                     <Info color={colors.text.muted} size={17} />
                     <Text style={themedStyles.privacyText}>
-                      AI receives book metadata such as title, author, summary,
-                      language, format, and folder label. Book contents and
-                      absolute paths are not sent.
+                      {t("sources:organizer.prompt.privacy")}
                     </Text>
                   </View>
                 </View>

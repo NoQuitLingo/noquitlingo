@@ -8,6 +8,7 @@ import {
   Volume2,
   Zap,
 } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Image } from "expo-image";
 import {
   ActivityIndicator,
@@ -195,6 +196,7 @@ export function SentenceReviewCard({
   loadingContext?: boolean;
 }) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const sourceTitle = currentItem.source_title?.trim();
   const chapterTitle = currentItem.chapter_title?.trim();
@@ -257,13 +259,16 @@ export function SentenceReviewCard({
               style={nativeWindFallbacks.borderSubtle}
             >
               <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
-                Card{" "}
-                <Text className="text-text-primary">{currentIndex + 1}</Text> /{" "}
-                {queueLength}
+                {t("learning:sentenceReview.cardPosition", {
+                  current: formatter.formatNumber(currentIndex + 1),
+                  total: formatter.formatNumber(queueLength),
+                })}
               </Text>
               <View className="w-px h-3 bg-border-subtle" />
               <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
-                Pending <Text className="text-text-primary">{queueLength}</Text>
+                {t("learning:sentenceReview.pendingCount", {
+                  count: formatter.formatNumber(queueLength),
+                })}
               </Text>
             </View>
           </View>
@@ -272,6 +277,8 @@ export function SentenceReviewCard({
               className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
               style={nativeWindFallbacks.borderSubtle}
               onPress={() => onPlayAudio(currentItem.sentence_text)}
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:sentenceReview.playSentence")}
             >
               <Volume2 size={15} color={colors.text.muted} />
             </TouchableOpacity>
@@ -284,6 +291,8 @@ export function SentenceReviewCard({
               }
               onPress={onToggleContext}
               disabled={loadingContext}
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:sentenceReview.toggleContext")}
             >
               {loadingContext ? (
                 <ActivityIndicator size="small" color={colors.status.info} />
@@ -298,6 +307,8 @@ export function SentenceReviewCard({
               className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
               style={nativeWindFallbacks.borderSubtle}
               onPress={onRefresh}
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
             >
               <RefreshCw size={15} color={colors.text.muted} />
             </TouchableOpacity>
@@ -318,7 +329,7 @@ export function SentenceReviewCard({
               >
                 <BookOpen size={12} color={colors.text.primary} />
                 <Text className="text-action-primary-bg text-[10px] font-mono uppercase tracking-widest">
-                  Tap highlights for definition
+                  {t("learning:sentenceReview.tapHighlights")}
                 </Text>
               </View>
             </View>
@@ -334,7 +345,11 @@ export function SentenceReviewCard({
 
         <View className="pt-4 items-center">
           <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
-            {currentItem.is_first_review ? "First Review" : "Scheduled Review"}
+            {t(
+              currentItem.is_first_review
+                ? "learning:sentenceReview.firstReview"
+                : "learning:sentenceReview.scheduledReview",
+            )}
           </Text>
         </View>
       </View>
@@ -393,6 +408,7 @@ export function SentenceReviewHelpPanel({
   isLoadingHelp: boolean;
 }) {
   const { colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   const themedStyles = useThemedStyles(styles);
   return (
     <View
@@ -402,7 +418,10 @@ export function SentenceReviewHelpPanel({
       <View className="flex-row items-center mb-2">
         <Zap size={16} color={colors.status.warning} />
         <Text className="text-status-warning-fg font-bold ml-2 uppercase text-xs">
-          AI Assistance (Stage {helpStage}/4)
+          {t("learning:sentenceReview.helpStage", {
+            stage: formatter.formatNumber(helpStage),
+            total: formatter.formatNumber(4),
+          })}
         </Text>
       </View>
       {isLoadingHelp && !helpContent ? (
@@ -440,6 +459,7 @@ export function SentenceReviewActions({
   onSkipHelp: () => void;
 }) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   return (
     <View className="px-4 pt-2 pb-4">
@@ -454,9 +474,11 @@ export function SentenceReviewActions({
               onPress={() => onHelpResponse(false)}
               disabled={isSubmitting}
             >
-              <Text className="text-text-primary font-bold">Still Unclear</Text>
+              <Text className="text-text-primary font-bold">
+                {t("learning:sentenceReview.stillUnclear")}
+              </Text>
               <Text className="text-text-muted text-[10px] uppercase">
-                Next Stage
+                {t("learning:sentenceReview.nextStage")}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -466,13 +488,13 @@ export function SentenceReviewActions({
               disabled={isSubmitting}
             >
               <Text className="font-bold" style={themedStyles.primarySoftText}>
-                I Understand Now
+                {t("learning:sentenceReview.understandNow")}
               </Text>
               <Text
                 className="text-[10px] uppercase"
                 style={themedStyles.primaryMutedText}
               >
-                Continue
+                {t("learning:sentenceReview.continue")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -483,7 +505,7 @@ export function SentenceReviewActions({
           >
             <SkipForward size={12} color={colors.text.muted} />
             <Text className="text-text-muted text-xs uppercase tracking-wider">
-              Skip for now
+              {t("learning:sentenceReview.skipForNow")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -500,7 +522,7 @@ export function SentenceReviewActions({
           >
             <RotateCcw color={colors.status.error} size={24} />
             <Text className="text-action-destructive-bg text-xs mt-2 font-bold uppercase">
-              Forgot
+              {t("learning:sentenceReview.forgot")}
             </Text>
           </TouchableOpacity>
 
@@ -512,7 +534,7 @@ export function SentenceReviewActions({
           >
             <CheckCircle color={colors.text.primary} size={24} />
             <Text className="text-action-primary-bg text-xs mt-2 font-bold uppercase">
-              Remembered
+              {t("learning:sentenceReview.remembered")}
             </Text>
           </TouchableOpacity>
 
@@ -524,7 +546,7 @@ export function SentenceReviewActions({
           >
             <Zap color={colors.status.warning} size={24} />
             <Text className="text-status-warning-fg text-xs mt-2 font-bold uppercase">
-              Easy
+              {t("learning:sentenceReview.easy")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -536,7 +558,7 @@ export function SentenceReviewActions({
           onPress={onNext}
         >
           <Text className="font-bold uppercase tracking-wide text-text-inverse">
-            Next
+            {t("learning:sentenceReview.next")}
           </Text>
           <SkipForward size={15} color={colors.text.inverse} />
         </TouchableOpacity>
@@ -555,6 +577,7 @@ export function SentenceReviewEmptyState({
   onRefresh: () => void;
 }) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t } = useI18n();
   return (
     <View className="flex-1 items-center justify-center p-6">
       <TouchableOpacity
@@ -562,10 +585,10 @@ export function SentenceReviewEmptyState({
         style={nativeWindFallbacks.borderDefault}
         onPress={onBack}
         accessibilityRole="button"
-        accessibilityLabel="Back to review hub"
+        accessibilityLabel={t("learning:sentenceReview.backToHub")}
       >
         <Text className="text-text-secondary text-xs font-bold uppercase tracking-wide">
-          Back
+          {t("learning:sentenceReview.back")}
         </Text>
       </TouchableOpacity>
       <View
@@ -575,10 +598,10 @@ export function SentenceReviewEmptyState({
         <CheckCircle size={48} color={colors.text.primary} />
       </View>
       <Text className="text-text-primary text-3xl font-serif mt-2">
-        All Caught Up
+        {t("learning:sentenceReview.emptyTitle")}
       </Text>
       <Text className="text-text-secondary text-center mt-2 mb-8">
-        You've completed your review queue for now. Outstanding effort!
+        {t("learning:sentenceReview.emptyMessage")}
       </Text>
       <View className="w-full gap-3">
         <TouchableOpacity
@@ -587,7 +610,7 @@ export function SentenceReviewEmptyState({
         >
           <Zap size={16} color={colors.text.inverse} />
           <Text className="text-text-inverse font-bold uppercase tracking-wide ml-2">
-            Random Review
+            {t("learning:sentenceReview.randomReview")}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -597,7 +620,7 @@ export function SentenceReviewEmptyState({
         >
           <RefreshCw size={16} color={colors.text.muted} />
           <Text className="text-text-primary font-bold uppercase tracking-wide ml-2">
-            Refresh Queue
+            {t("learning:sentenceReview.refreshQueue")}
           </Text>
         </TouchableOpacity>
       </View>

@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -45,6 +46,7 @@ export function NavSourceResumeDock({
   onOpenMode,
   resumeMode,
 }: NavSourceResumeDockProps) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [collapsed, setCollapsed] = useState(false);
@@ -115,7 +117,7 @@ export function NavSourceResumeDock({
           ]}
         >
           <Text numberOfLines={1} style={themedStyles.resumeDockEyebrow}>
-            Continue session
+            {t("navigation:dashboard.source.continueSession")}
           </Text>
           <Text numberOfLines={1} style={themedStyles.resumeDockTitle}>
             {resumeMode.title}
@@ -135,23 +137,24 @@ export function NavSourceDetail({
   source,
   sourceModes,
 }: NavSourceDetailProps) {
+  const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const problemTitle =
     source.problemTitle ||
     (source.sourceType === "comic"
-      ? "Unreadable archive"
-      : "Source unavailable");
+      ? t("navigation:dashboard.errors.unreadableArchive")
+      : t("navigation:dashboard.errors.sourceUnavailable"));
   const problemText =
     source.problemText ||
     (source.sourceType === "comic"
-      ? "LumoraLingo found this comic, but it does not contain readable image pages."
-      : "This source cannot be opened right now.");
+      ? t("navigation:dashboard.errors.unreadableArchiveMessage")
+      : t("navigation:dashboard.errors.sourceUnavailableMessage"));
   const studyModes = sourceModes.filter((mode) => mode.id !== "resume-last");
   const modePickerDescription =
     source.sourceType === "epub"
-      ? "Choose a study path for this book."
-      : "Choose a study path for this source.";
+      ? t("navigation:dashboard.source.chooseBookMode")
+      : t("navigation:dashboard.source.chooseSourceMode");
   const normalizedStat = source.stat.trim();
   const compactMetadata = [
     source.subtitle,
@@ -180,7 +183,11 @@ export function NavSourceDetail({
               coverGlyph={source.coverGlyph}
               coverImage={resolveCoverUri(source.coverImage)}
               imageAuthToken={imageAuthToken}
-              problemLabel={source.isProblem ? "FAILED" : undefined}
+              problemLabel={
+                source.isProblem
+                  ? t("navigation:dashboard.source.failed")
+                  : undefined
+              }
               recyclingKey={source.id}
               showBorder={false}
               subtitle={source.subtitle}
@@ -233,10 +240,13 @@ export function NavSourceDetail({
           <View style={themedStyles.modeHeader}>
             <View style={themedStyles.modeTitleRow}>
               <Text className="font-serif text-xl font-bold text-text-primary">
-                Study Modes
+                {t("navigation:dashboard.source.studyModes")}
               </Text>
               <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                {studyModes.length} {studyModes.length === 1 ? "mode" : "modes"}
+                {t("navigation:dashboard.modeCount", {
+                  count: studyModes.length,
+                  formattedCount: formatter.formatNumber(studyModes.length),
+                })}
               </Text>
             </View>
             <Text className="mt-1 text-xs text-text-muted">
@@ -280,7 +290,7 @@ export function NavSourceDetail({
             <View style={themedStyles.loadingRow}>
               <ActivityIndicator color={colors.text.primary} size="small" />
               <Text className="ml-2 text-xs text-text-muted">
-                Loading chapter status...
+                {t("navigation:dashboard.source.loadingChapterStatus")}
               </Text>
             </View>
           ) : null}

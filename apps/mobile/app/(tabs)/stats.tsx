@@ -9,13 +9,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   usePerformanceStats,
-  formatDuration,
-  formatWordCount,
   getPerformanceWindowDays,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
+import { message, type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   BookOpen,
   Clock,
@@ -95,19 +95,34 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   },
 }));
 
-const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
-  const headers = [
-    "Period",
-    "Total (min)",
-    "Reading (min)",
-    "Visual Reading (min)",
-    "YouTube (min)",
-    "Sentence (min)",
-    "Voice (min)",
-    "Review (min)",
-    "Podcast Normal (min)",
-    "Podcast Intensive (min)",
-  ];
+type LearningTrendsCsvHeaders = readonly [
+  period: string,
+  totalMinutes: string,
+  readingMinutes: string,
+  visualReadingMinutes: string,
+  youtubeMinutes: string,
+  sentenceMinutes: string,
+  voiceMinutes: string,
+  reviewMinutes: string,
+  podcastNormalMinutes: string,
+  podcastIntensiveMinutes: string,
+];
+
+const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
+  day: "learning:performance.granularity.day",
+  week: "learning:performance.granularity.week",
+  month: "learning:performance.granularity.month",
+};
+
+const escapeCsvCell = (value: string | number): string => {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+const buildLearningTrendsCsv = (
+  dailyData: DailyStudyEntry[],
+  headers: LearningTrendsCsvHeaders,
+): string => {
   const rows = dailyData.map((d) => [
     d.label || d.date,
     Math.round(d.total / 60),
@@ -121,10 +136,13 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
     Math.round((d.podcast_intensive || 0) / 60),
   ]);
 
-  return [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+  return [headers, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(","))
+    .join("\n");
 };
 
 export default function StatsScreen() {
+  const { formatter, t } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -244,7 +262,18 @@ export default function StatsScreen() {
   const handleExportLearningTrends = async () => {
     setExportingTrends(true);
     try {
-      const csv = buildLearningTrendsCsv(dayData);
+      const csv = buildLearningTrendsCsv(dayData, [
+        t("learning:performance.csv.period"),
+        t("learning:performance.csv.totalMinutes"),
+        t("learning:performance.csv.readingMinutes"),
+        t("learning:performance.csv.visualReadingMinutes"),
+        t("learning:performance.csv.youtubeMinutes"),
+        t("learning:performance.csv.sentenceMinutes"),
+        t("learning:performance.csv.voiceMinutes"),
+        t("learning:performance.csv.reviewMinutes"),
+        t("learning:performance.csv.podcastNormalMinutes"),
+        t("learning:performance.csv.podcastIntensiveMinutes"),
+      ]);
       const today = new Date().toISOString().split("T")[0];
       const fileUri = `${cacheDirectory || ""}learning-trends-${granularity}-${today}.csv`;
 
@@ -253,18 +282,17 @@ export default function StatsScreen() {
       if (canShare) {
         await Sharing.shareAsync(fileUri, {
           mimeType: "text/csv",
-          dialogTitle: "Export Learning Trends",
+          dialogTitle: t("learning:performance.export.dialogTitle"),
         });
         showNativeNotice({
-          title: "Export ready",
-          message: "Learning trends are ready in the share sheet.",
+          title: message("learning:performance.export.readyTitle"),
+          message: message("learning:performance.export.readyMessage"),
           tone: "success",
         });
       } else {
         showNativeNotice({
-          title: "Sharing unavailable",
-          message:
-            "The CSV was saved temporarily on this device, but sharing isn't available.",
+          title: message("learning:performance.export.unavailableTitle"),
+          message: message("learning:performance.export.unavailableMessage"),
           tone: "warning",
           durationMs: 6000,
         });
@@ -275,8 +303,10 @@ export default function StatsScreen() {
       });
       void showNativeAlert(
         getMobileActionFailureFeedback(error, {
-          title: "Export not completed",
-          message: "Learning trends weren't exported. Try again.",
+          titleDescriptor: message("learning:performance.export.failedTitle"),
+          messageDescriptor: message(
+            "learning:performance.export.failedMessage",
+          ),
         }),
       );
     } finally {
@@ -309,7 +339,7 @@ export default function StatsScreen() {
                   <Text
                     className={`text-xs font-mono font-bold ${granularity === option.value ? "text-text-inverse" : "text-text-muted"}`}
                   >
-                    {option.label}
+                    {t(GRANULARITY_LABEL_KEYS[option.value])}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -318,6 +348,7 @@ export default function StatsScreen() {
             <TouchableOpacity
               className="w-9 h-9 rounded-lg bg-surface-card border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
+              accessibilityLabel={t("learning:performance.actions.refresh")}
               onPress={() => {
                 void Promise.all([
                   refetch(),
@@ -335,23 +366,27 @@ export default function StatsScreen() {
                 onPress={() => router.push("/performance/analytics-debug")}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Events
+                  {t("learning:performance.actions.events")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                accessibilityLabel="Open Voice Practice"
+                accessibilityLabel={t(
+                  "learning:performance.actions.openVoicePractice",
+                )}
                 onPress={() => router.push(mobileRoutes.voice())}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Voice Practice
+                  {t("learning:performance.actions.voicePractice")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                accessibilityLabel="Open Voice Lab"
+                accessibilityLabel={t(
+                  "learning:performance.actions.openVoiceLab",
+                )}
                 onPress={() => router.push(mobileRoutes.voiceLab())}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Voice Lab
+                  {t("learning:performance.actions.voiceLab")}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -366,11 +401,10 @@ export default function StatsScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="font-semibold text-text-primary">
-              Some trends are unavailable
+              {t("learning:performance.errors.detailsTitle")}
             </Text>
             <Text className="mt-1 text-sm leading-5 text-text-muted">
-              We couldn't load the detailed study-time trends. Your summary is
-              still available.
+              {t("learning:performance.errors.detailsMessage")}
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
@@ -378,7 +412,7 @@ export default function StatsScreen() {
               onPress={() => void fetchStudyDetails(days, granularity)}
             >
               <Text className="text-sm font-semibold text-text-inverse">
-                Try again
+                {t("learning:performance.actions.retry")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -403,13 +437,16 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {formatDuration(study_time?.total_minutes || 0)}
+                {formatter.formatDuration(
+                  (study_time?.total_minutes || 0) * 60,
+                  { maxUnits: 2, unitDisplay: "narrow" },
+                )}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Total Time
+                {t("learning:performance.kpis.totalTime")}
               </Text>
             </View>
           </View>
@@ -429,13 +466,16 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {formatWordCount(reading_stats?.total_words || 0)}
+                {formatter.formatNumber(reading_stats?.total_words || 0, {
+                  notation: "compact",
+                  maximumFractionDigits: 1,
+                })}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Words Read
+                {t("learning:performance.kpis.wordsRead")}
               </Text>
             </View>
           </View>
@@ -455,13 +495,13 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {reading_stats?.articles_count || 0}
+                {formatter.formatNumber(reading_stats?.articles_count || 0)}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Articles
+                {t("learning:performance.kpis.articles")}
               </Text>
             </View>
           </View>
@@ -481,20 +521,23 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+                {formatter.formatNumber(profile?.clear_rate || 0, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                })}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Clear Rate
+                {t("learning:performance.kpis.clearRate")}
               </Text>
             </View>
           </View>
         </View>
 
         <SectionCard
-          title="Learning Trends"
+          title={t("learning:performance.sections.trends")}
           action={
             <TouchableOpacity
               testID="stats-learning-trends-export"
@@ -502,7 +545,7 @@ export default function StatsScreen() {
               disabled={exportingTrends || isStudyTimeDetailLoading}
               className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
-              accessibilityLabel="Export Learning Trends"
+              accessibilityLabel={t("learning:performance.actions.export")}
             >
               <Download size={14} color={colors.text.muted} />
             </TouchableOpacity>
@@ -523,7 +566,7 @@ export default function StatsScreen() {
                 color={colors.data.studyTimeReading}
               />
               <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                Loading Trends
+                {t("learning:performance.loading.trends")}
               </Text>
             </View>
           ) : (
@@ -536,11 +579,11 @@ export default function StatsScreen() {
           )}
         </SectionCard>
 
-        <SectionCard title="Learning Activity">
+        <SectionCard title={t("learning:performance.sections.activity")}>
           <LearningActivityHeatmap dailyData={yearlyDayData} />
         </SectionCard>
 
-        <SectionCard title="Podcast Listening Ranking">
+        <SectionCard title={t("learning:performance.sections.podcastRanking")}>
           <PodcastRanking channels={podcastChannels} />
         </SectionCard>
       </ScrollView>

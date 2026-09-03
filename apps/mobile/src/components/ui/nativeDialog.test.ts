@@ -46,8 +46,8 @@ describe("nativeDialog", () => {
     expect(getActiveNativeDialog()).toMatchObject({
       kind: "alert",
       title: "Unable to save",
-      confirmLabel: "OK",
     });
+    expect(getActiveNativeDialog()?.confirmLabel).toBeUndefined();
 
     dismissActiveNativeDialog(false);
     await expect(second).resolves.toBeUndefined();

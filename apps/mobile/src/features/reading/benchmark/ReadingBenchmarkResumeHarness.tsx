@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   useCallback,
   useEffect,
@@ -42,6 +43,7 @@ export function ReadingBenchmarkResumeHarness({
   data,
   onBenchmarkEvent,
 }: ReadingBenchmarkResumeHarnessProps) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const rendererRef = useRef<NativeReadingRendererHandle>(null);
   const [articleReady, setArticleReady] = useState(false);
@@ -162,10 +164,10 @@ export function ReadingBenchmarkResumeHarness({
             fontWeight: "700",
           }}
         >
-          Real Resume Harness
+          {t("diagnostics:readingBenchmark.resume.title")}
         </Text>
         <Text style={{ color: colors.text.muted, marginTop: 8 }}>
-          Bootstrapping fixture article...
+          {t("diagnostics:readingBenchmark.resume.bootstrapping")}
         </Text>
       </View>
     );

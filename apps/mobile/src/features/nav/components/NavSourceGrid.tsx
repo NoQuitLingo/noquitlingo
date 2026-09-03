@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -154,6 +155,7 @@ export const SourceGridCard = memo(function SourceGridCard({
   source,
   sourceCardWidth,
 }: SourceGridCardProps) {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const [showProblemReason, setShowProblemReason] = useState(false);
   const handlePress = useCallback(() => {
@@ -205,20 +207,26 @@ export const SourceGridCard = memo(function SourceGridCard({
         {coverStatus}
         {source.isProblem ? (
           <TouchableOpacity
-            accessibilityLabel={`Show failure reason for ${source.title}`}
+            accessibilityLabel={t(
+              "navigation:dashboard.a11y.showFailureReason",
+              { title: source.title },
+            )}
             accessibilityRole="button"
             activeOpacity={0.85}
             onPress={toggleProblemReason}
             style={themedStyles.coverProblemBadge}
             testID={problemBadgeTestId(source.id)}
           >
-            <Text style={themedStyles.coverProblemBadgeText}>FAILED</Text>
+            <Text style={themedStyles.coverProblemBadgeText}>
+              {t("navigation:dashboard.source.failed")}
+            </Text>
           </TouchableOpacity>
         ) : null}
         {source.isProblem && showProblemReason ? (
           <View style={themedStyles.problemTooltip}>
             <Text style={themedStyles.problemTooltipTitle}>
-              {source.problemTitle || "Source failed"}
+              {source.problemTitle ||
+                t("navigation:dashboard.source.sourceFailed")}
             </Text>
             <Text style={themedStyles.problemTooltipText}>
               {source.problemText || source.summary}
@@ -263,6 +271,7 @@ export function NavSourceGrid({
   sources,
   style,
 }: NavSourceGridProps) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const cellStyle = useMemo<StyleProp<ViewStyle>>(
@@ -330,7 +339,7 @@ export function NavSourceGrid({
       ListFooterComponent={
         isLoadingMore ? (
           <View
-            accessibilityLabel="Loading more reading sources"
+            accessibilityLabel={t("navigation:dashboard.source.loadingMore")}
             accessibilityRole="progressbar"
             style={themedStyles.loadingMore}
           >

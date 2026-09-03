@@ -4,11 +4,13 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BookOpen, Headphones } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { rgbaToken } from "../../../styles/tokens";
 import {
@@ -34,17 +36,34 @@ export function AudiobookLibraryLoadingState() {
   );
 }
 
-export function AudiobookLibraryErrorState() {
-  const { surfaces } = useMobileTheme();
+export function AudiobookLibraryErrorState({
+  onRetry,
+}: {
+  onRetry?: () => void;
+}) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks, surfaces } = useMobileTheme();
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View className="flex-1 justify-center items-center px-6">
         <Text className="text-action-destructive-bg text-center font-bold mb-2">
-          Failed to load audiobooks
+          {t("content:audiobook.failedToLoad")}
         </Text>
         <Text className="text-text-muted text-center text-sm">
-          Please check server connection and try again.
+          {t("content:audiobook.checkConnection")}
         </Text>
+        {onRetry ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-4 rounded-lg border border-border-default px-4 py-3"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={onRetry}
+          >
+            <Text className="text-text-primary font-semibold">
+              {t("common:actions.retry")}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </SafeAreaView>
   );
@@ -54,13 +73,14 @@ export function AudiobookLibraryContent({
   books,
   onOpenBook,
 }: AudiobookLibraryContentProps) {
+  const { t } = useI18n();
   const { surfaces } = useMobileTheme();
   const themedAudiobookLibraryStyles = useThemedStyles(audiobookLibraryStyles);
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View className="flex-1 px-4 pt-4">
         <Text className="text-text-primary text-2xl font-bold font-serif mb-6">
-          Audiobooks
+          {t("content:audiobook.title")}
         </Text>
 
         <FlatList
@@ -88,10 +108,16 @@ export function AudiobookLibraryCard({
   item: AudiobookLibraryItem;
   onPress: () => void;
 }) {
+  const { formatter, t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const themedAudiobookLibraryStyles = useThemedStyles(audiobookLibraryStyles);
+  const trackCount = item.track_count || 0;
   return (
     <Pressable
+      accessibilityLabel={t("content:audiobook.openBookA11y", {
+        title: item.title,
+      })}
+      accessibilityRole="button"
       className="bg-surface-card p-4 rounded-xl border border-border-default mb-3"
       style={[
         nativeWindFallbacks.borderDefault,
@@ -115,7 +141,7 @@ export function AudiobookLibraryCard({
           </Text>
           {!!item.author && (
             <Text className="text-text-muted text-xs mt-1">
-              by {item.author}
+              {t("content:audiobook.byAuthor", { author: item.author })}
             </Text>
           )}
           <View className="flex-row mt-2">
@@ -125,17 +151,20 @@ export function AudiobookLibraryCard({
                 style={themedAudiobookLibraryStyles.subtitleBadge}
               >
                 <Text className="text-action-info-bg text-[10px] font-bold">
-                  SUBTITLES
+                  {t("content:audiobook.subtitles")}
                 </Text>
               </View>
             )}
-            {(item.track_count || 0) > 1 && (
+            {trackCount > 1 && (
               <View
                 className="px-2 py-1 rounded-full"
                 style={themedAudiobookLibraryStyles.trackBadge}
               >
                 <Text className="text-action-primary-bg text-[10px] font-bold">
-                  {item.track_count} TRACKS
+                  {t("content:audiobook.trackCount", {
+                    count: trackCount,
+                    formattedCount: formatter.formatNumber(trackCount),
+                  })}
                 </Text>
               </View>
             )}
@@ -147,11 +176,14 @@ export function AudiobookLibraryCard({
 }
 
 export function AudiobookLibraryEmptyState() {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   return (
     <View className="items-center py-20">
       <BookOpen size={48} color={colors.text.muted} />
-      <Text className="text-text-muted mt-4">No audiobooks found</Text>
+      <Text className="text-text-muted mt-4">
+        {t("content:audiobook.emptyFound")}
+      </Text>
     </View>
   );
 }

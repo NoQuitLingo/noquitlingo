@@ -9,10 +9,11 @@ import {
   View,
 } from "react-native";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
+import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Circle, Path, Svg } from "react-native-svg";
 import {
   buildLearningActivityScale,
-  formatSeconds,
   getLearningActivityLevel,
   toLearningActivityMinutes,
   type LearningActivityLevel,
@@ -254,6 +255,62 @@ const getPodcastNormalSeconds = (day: DailyStudyEntry) =>
 const getPodcastIntensiveSeconds = (day: DailyStudyEntry) =>
   day.podcast_intensive ?? 0;
 
+const formatStudyDuration = (
+  formatter: LocaleFormatter,
+  seconds: number,
+): string =>
+  formatter.formatDuration(Math.max(0, seconds), {
+    maxUnits: 2,
+    unitDisplay: "narrow",
+  });
+
+const formatStudyPeriod = (
+  formatter: LocaleFormatter,
+  entry: Pick<
+    DailyStudyEntry,
+    "date" | "label" | "period_start" | "period_end"
+  >,
+): string => {
+  if (entry.label && !/^\d{4}-\d{2}(?:-\d{2})?$/.test(entry.label)) {
+    return entry.label;
+  }
+
+  if (/^\d{4}-\d{2}$/.test(entry.label ?? "")) {
+    return (
+      formatter.formatCalendarDate(`${entry.label}-01`, {
+        year: "numeric",
+        month: "short",
+      }) ||
+      entry.label ||
+      entry.date
+    );
+  }
+
+  const start = entry.period_start ?? entry.date;
+  if (entry.period_end && entry.period_end !== start) {
+    const startLabel = formatter.formatCalendarDate(start, {
+      month: "short",
+      day: "numeric",
+    });
+    const endLabel = formatter.formatCalendarDate(entry.period_end, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    if (startLabel && endLabel) return `${startLabel} – ${endLabel}`;
+  }
+
+  return (
+    formatter.formatCalendarDate(entry.date, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) ||
+    entry.label ||
+    entry.date
+  );
+};
+
 export const performanceThemeValuesByTheme = createThemedValues(
   ({ colors }) => {
     const chartColors = {
@@ -275,55 +332,55 @@ export const performanceThemeValuesByTheme = createThemedValues(
     ];
     const studyTimeSeries: Array<{
       key: StudyTimeSeriesKey;
-      label: string;
+      labelKey: MessageKey;
       color: string;
       getSeconds: (day: DailyStudyEntry) => number;
     }> = [
       {
         key: "reading",
-        label: "Reading",
+        labelKey: "learning:performance.series.reading",
         color: chartColors.reading,
         getSeconds: (day) => day.reading,
       },
       {
         key: "sentence",
-        label: "Sentence",
+        labelKey: "learning:performance.series.sentence",
         color: chartColors.sentence,
         getSeconds: (day) => day.sentence_study,
       },
       {
         key: "visual",
-        label: "Visual",
+        labelKey: "learning:performance.series.visual",
         color: chartColors.visual,
         getSeconds: (day) => day.visual_reading || 0,
       },
       {
         key: "youtube",
-        label: "YouTube",
+        labelKey: "learning:performance.series.youtube",
         color: chartColors.youtube,
         getSeconds: (day) => day.youtube ?? 0,
       },
       {
         key: "voice",
-        label: "Voice",
+        labelKey: "learning:performance.series.voice",
         color: chartColors.voice,
         getSeconds: (day) => day.voice,
       },
       {
         key: "review",
-        label: "Review",
+        labelKey: "learning:performance.series.review",
         color: chartColors.review,
         getSeconds: (day) => day.review || 0,
       },
       {
         key: "podcastNormal",
-        label: "Podcast Normal",
+        labelKey: "learning:performance.series.podcastNormal",
         color: chartColors.podcast,
         getSeconds: getPodcastNormalSeconds,
       },
       {
         key: "podcastIntensive",
-        label: "Podcast Intensive",
+        labelKey: "learning:performance.series.podcastIntensive",
         color: chartColors.podcastIntensive,
         getSeconds: getPodcastIntensiveSeconds,
       },
@@ -380,6 +437,7 @@ export const DailyTrendChart = ({
 }: {
   dailyData: DailyStudyEntry[];
 }) => {
+  const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { studyTimeSeries } = usePerformanceThemeValues();
   const scrollRef = useRef<ScrollView | null>(null);
@@ -390,7 +448,10 @@ export const DailyTrendChart = ({
   );
 
   const sortedData = useMemo(
-    () => [...dailyData].sort((a, b) => a.date.localeCompare(b.date)),
+    () =>
+      [...dailyData].sort((a, b) =>
+        a.date < b.date ? -1 : a.date > b.date ? 1 : 0,
+      ),
     [dailyData],
   );
   // Resolve the default during render so the details panel is present on the
@@ -405,7 +466,7 @@ export const DailyTrendChart = ({
   if (sortedData.length === 0) {
     return (
       <Text className="text-text-muted font-mono text-sm italic">
-        &gt;&gt; NO_DATA_AVAILABLE
+        {t("learning:performance.chart.noData")}
       </Text>
     );
   }
@@ -457,10 +518,10 @@ export const DailyTrendChart = ({
         }}
       >
         <Text className="absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-          {formatSeconds(maxTotal)}
+          {formatStudyDuration(formatter, maxTotal)}
         </Text>
         <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-          0m
+          {formatStudyDuration(formatter, 0)}
         </Text>
 
         <ScrollView
@@ -502,7 +563,10 @@ export const DailyTrendChart = ({
                     width: barWidth,
                     marginRight: idx === sortedData.length - 1 ? 0 : barGap,
                   }}
-                  accessibilityLabel={`View study details for ${d.label || d.date}`}
+                  accessibilityLabel={t(
+                    "learning:performance.chart.viewDetails",
+                    { period: formatStudyPeriod(formatter, d) },
+                  )}
                 >
                   <View
                     testID="daily-trend-segment-stack"
@@ -541,10 +605,12 @@ export const DailyTrendChart = ({
         >
           <View className="mb-2 flex-row items-center justify-between">
             <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">
-              {activeDay.label || activeDay.date}
+              {formatStudyPeriod(formatter, activeDay)}
             </Text>
             <Text className="text-text-primary text-xs font-mono font-bold">
-              TOTAL {formatSeconds(activeDay.total)}
+              {t("learning:performance.chart.total", {
+                duration: formatStudyDuration(formatter, activeDay.total),
+              })}
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
@@ -556,10 +622,13 @@ export const DailyTrendChart = ({
                   className="w-[48%] flex-row items-center justify-between mb-1"
                 >
                   <Text className="text-[11px]" style={{ color: series.color }}>
-                    {series.label}
+                    {t(series.labelKey)}
                   </Text>
                   <Text className="text-[11px]" style={{ color: series.color }}>
-                    {formatSeconds(series.getSeconds(activeDay))}
+                    {formatStudyDuration(
+                      formatter,
+                      series.getSeconds(activeDay),
+                    )}
                   </Text>
                 </View>
               ))}
@@ -577,7 +646,12 @@ export const DailyTrendChart = ({
               onPress={() => toggleSeries(legend.key)}
               activeOpacity={0.75}
               accessibilityRole="button"
-              accessibilityLabel={`${hidden ? "Show" : "Hide"} ${legend.label}`}
+              accessibilityLabel={t(
+                hidden
+                  ? "learning:performance.chart.showSeries"
+                  : "learning:performance.chart.hideSeries",
+                { series: t(legend.labelKey) },
+              )}
               accessibilityState={{ selected: hidden }}
               style={{ opacity: hidden ? 0.45 : 1 }}
             >
@@ -586,7 +660,7 @@ export const DailyTrendChart = ({
                 style={{ backgroundColor: legend.color }}
               />
               <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
-                {legend.label}
+                {t(legend.labelKey)}
               </Text>
             </TouchableOpacity>
           );
@@ -601,6 +675,7 @@ export const LearningActivityHeatmap = ({
 }: {
   dailyData: DailyStudyEntry[];
 }) => {
+  const { formatter, t } = useI18n();
   const { contributionColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
   const heatmapRef = useRef<ScrollView | null>(null);
@@ -654,7 +729,7 @@ export const LearningActivityHeatmap = ({
   if (activities.length === 0) {
     return (
       <Text className="text-text-muted font-mono text-sm italic">
-        &gt;&gt; NO_DATA_AVAILABLE
+        {t("learning:performance.chart.noData")}
       </Text>
     );
   }
@@ -672,20 +747,6 @@ export const LearningActivityHeatmap = ({
     columns.push(padded.slice(col * 7, col * 7 + 7));
   }
 
-  const monthNames = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
   let previousMonth = -1;
   const monthLabels = columns.map((column) => {
     const firstCell = column.find((item) => item !== null) as
@@ -694,14 +755,22 @@ export const LearningActivityHeatmap = ({
     const month = parseDateKey(firstCell.date).getMonth();
     if (month !== previousMonth) {
       previousMonth = month;
-      return monthNames[month] || "";
+      return formatter.formatCalendarDate(firstCell.date, { month: "short" });
     }
     return "";
   });
 
   const blockSize = 11;
   const blockGap = 3;
-  const weekdayLabels = ["", "Mon", "", "Wed", "", "Fri", ""];
+  const weekdayLabels = [
+    "",
+    formatter.formatCalendarDate("2023-01-02", { weekday: "short" }),
+    "",
+    formatter.formatCalendarDate("2023-01-04", { weekday: "short" }),
+    "",
+    formatter.formatCalendarDate("2023-01-06", { weekday: "short" }),
+    "",
+  ];
 
   return (
     <View>
@@ -766,7 +835,14 @@ export const LearningActivityHeatmap = ({
                       <Pressable
                         key={`${columnIndex}-${rowIndex}-${cell.date}`}
                         accessibilityRole="button"
-                        accessibilityLabel={`${cell.date}, ${cell.count} ${cell.count === 1 ? "minute" : "minutes"} studied`}
+                        accessibilityLabel={t(
+                          "learning:performance.heatmap.studiedMinutes",
+                          {
+                            date: formatter.formatCalendarDate(cell.date),
+                            count: cell.count,
+                            formattedCount: formatter.formatNumber(cell.count),
+                          },
+                        )}
                         accessibilityState={{ selected: isSelected }}
                         hitSlop={2}
                         onPress={() => setSelectedActivityDate(cell.date)}
@@ -808,23 +884,26 @@ export const LearningActivityHeatmap = ({
           style={themedStyles.heatmapSelectionSummary}
         >
           <Text className="text-xs font-mono font-bold text-text-primary">
-            {selectedActivity.date}
+            {formatter.formatCalendarDate(selectedActivity.date)}
           </Text>
           <Text className="text-xs font-mono font-bold text-text-primary">
-            {selectedActivity.count} min
+            {formatStudyDuration(formatter, selectedActivity.count * 60)}
           </Text>
         </View>
       ) : null}
 
       <View style={themedStyles.heatmapLegend}>
         <Text className="text-[10px] font-mono text-text-muted">
-          Compared with your active days
+          {t("learning:performance.heatmap.comparedActiveDays")}
         </Text>
         <View
           testID="learning-activity-legend-items"
+          accessibilityLabel={t("learning:performance.heatmap.intensity")}
           style={themedStyles.heatmapLegendItems}
         >
-          <Text className="text-[10px] font-mono text-text-muted">Less</Text>
+          <Text className="text-[10px] font-mono text-text-muted">
+            {t("learning:performance.heatmap.less")}
+          </Text>
           {contributionColors.map((color, level) => (
             <View
               key={`legend-${level}`}
@@ -834,7 +913,9 @@ export const LearningActivityHeatmap = ({
               ]}
             />
           ))}
-          <Text className="text-[10px] font-mono text-text-muted">More</Text>
+          <Text className="text-[10px] font-mono text-text-muted">
+            {t("learning:performance.heatmap.more")}
+          </Text>
         </View>
       </View>
     </View>
@@ -846,6 +927,7 @@ export const PodcastRanking = ({
 }: {
   channels: PodcastChannelEntry[];
 }) => {
+  const { formatter, t } = useI18n();
   const { chartColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
   const sorted = [...channels].sort(
@@ -855,7 +937,7 @@ export const PodcastRanking = ({
   if (sorted.length === 0) {
     return (
       <Text className="text-text-muted font-mono text-sm italic">
-        &gt;&gt; NO_PODCAST_LISTENING_DATA
+        {t("learning:performance.podcast.noData")}
       </Text>
     );
   }
@@ -870,13 +952,15 @@ export const PodcastRanking = ({
     <View>
       <View style={themedStyles.podcastRankingSummary}>
         <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
-          Top Channels
+          {t("learning:performance.podcast.topChannels")}
         </Text>
         <Text
           className="text-xs font-mono font-bold"
           style={{ color: chartColors.podcast }}
         >
-          {formatSeconds(totalSeconds)} total
+          {t("learning:performance.podcast.total", {
+            duration: formatStudyDuration(formatter, totalSeconds),
+          })}
         </Text>
       </View>
 
@@ -911,9 +995,13 @@ export const PodcastRanking = ({
               <View
                 style={themedStyles.podcastRankingBadge}
                 testID={`podcast-ranking-badge-${channel.feed_id}`}
+                accessible
+                accessibilityLabel={t("learning:performance.podcast.rank", {
+                  rank: formatter.formatNumber(index + 1),
+                })}
               >
                 <Text className="text-[10px] font-mono font-bold text-text-inverse">
-                  {index + 1}
+                  {formatter.formatNumber(index + 1)}
                 </Text>
               </View>
             </View>
@@ -929,10 +1017,16 @@ export const PodcastRanking = ({
                     className="text-xs font-mono font-bold"
                     style={{ color: chartColors.podcast }}
                   >
-                    {formatSeconds(channelSeconds)}
+                    {formatStudyDuration(formatter, channelSeconds)}
                   </Text>
                   <Text className="text-[10px] font-mono text-text-muted">
-                    {percent.toFixed(1)}% of total
+                    {t("learning:performance.podcast.percentOfTotal", {
+                      percent: formatter.formatNumber(percent / 100, {
+                        style: "percent",
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      }),
+                    })}
                   </Text>
                 </View>
 
@@ -958,6 +1052,7 @@ export const MemoryCurveChart = ({
 }: {
   data: MemoryCurveData | undefined;
 }) => {
+  const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const { chartColors } = usePerformanceThemeValues();
   const actual = data?.actual || [];
@@ -973,7 +1068,7 @@ export const MemoryCurveChart = ({
   if (validActual.length === 0 || theoretical.length === 0) {
     return (
       <Text className="text-text-muted font-mono text-sm italic">
-        &gt;&gt; INSUFFICIENT_DATA
+        {t("learning:performance.memory.insufficient")}
       </Text>
     );
   }
@@ -1025,12 +1120,20 @@ export const MemoryCurveChart = ({
   const actualPath = buildPath(actual);
   const theoreticalPath = buildPath(theoretical);
 
+  const formattedDifference = formatter.formatNumber(Math.abs(avgDiff) / 100, {
+    style: "percent",
+    maximumFractionDigits: 0,
+  });
   const statusText =
     avgDiff > 3
-      ? `+${Math.abs(avgDiff).toFixed(0)}% better`
+      ? t("learning:performance.memory.better", {
+          percent: formattedDifference,
+        })
       : avgDiff < -3
-        ? `${Math.abs(avgDiff).toFixed(0)}% below`
-        : "on track";
+        ? t("learning:performance.memory.below", {
+            percent: formattedDifference,
+          })
+        : t("learning:performance.memory.onTrack");
   const statusColor =
     avgDiff > 3
       ? colors.status.success
@@ -1043,13 +1146,16 @@ export const MemoryCurveChart = ({
       <View className="flex-row items-end justify-between mb-3">
         <View>
           <Text className="text-text-muted text-xs font-mono">
-            Memory Index
+            {t("learning:performance.memory.index")}
           </Text>
           <Text
             className="text-2xl font-bold font-mono"
             style={{ color: chartColors.reading }}
           >
-            {Math.round(avgRetention * 100)}%
+            {formatter.formatNumber(avgRetention, {
+              style: "percent",
+              maximumFractionDigits: 0,
+            })}
           </Text>
         </View>
         <View className="items-end">
@@ -1057,7 +1163,12 @@ export const MemoryCurveChart = ({
             {statusText}
           </Text>
           <Text className="text-[10px] font-mono text-text-muted">
-            {data?.total_words_analyzed || 0} words analyzed
+            {t("learning:performance.memory.wordsAnalyzed", {
+              count: data?.total_words_analyzed || 0,
+              formattedCount: formatter.formatNumber(
+                data?.total_words_analyzed || 0,
+              ),
+            })}
           </Text>
         </View>
       </View>
@@ -1090,9 +1201,13 @@ export const MemoryCurveChart = ({
           ))}
         </Svg>
         <View className="flex-row justify-between w-full px-4 mt-2">
-          <Text className="text-text-muted text-[10px] font-mono">Today</Text>
           <Text className="text-text-muted text-[10px] font-mono">
-            Day {maxDay}
+            {t("learning:performance.memory.today")}
+          </Text>
+          <Text className="text-text-muted text-[10px] font-mono">
+            {t("learning:performance.memory.day", {
+              day: formatter.formatNumber(maxDay),
+            })}
           </Text>
         </View>
       </View>
@@ -1105,7 +1220,7 @@ export const MemoryCurveChart = ({
               style={{ backgroundColor: chartColors.reading }}
             />
             <Text className="text-[10px] font-mono text-text-muted">
-              Actual
+              {t("learning:performance.memory.actual")}
             </Text>
           </View>
           <View className="flex-row items-center gap-1.5">
@@ -1114,7 +1229,7 @@ export const MemoryCurveChart = ({
               style={{ backgroundColor: chartColors.podcast }}
             />
             <Text className="text-[10px] font-mono text-text-muted">
-              Theoretical
+              {t("learning:performance.memory.theoretical")}
             </Text>
           </View>
         </View>

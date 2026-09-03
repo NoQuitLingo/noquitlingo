@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import React from "react";
 import {
   ActivityIndicator,
@@ -13,7 +15,7 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 type MobileReadingLoadStateProps = {
-  error: string | null;
+  error: MessageDescriptor | null;
   isMigrationBlocked?: boolean;
   onRetry: () => void;
   onBack: () => void;
@@ -26,13 +28,14 @@ export function MobileReadingLoadState({
   onBack,
 }: MobileReadingLoadStateProps) {
   const { colors } = useMobileTheme();
+  const { t, formatMessage } = useI18n();
   const themedStyles = useThemedStyles(styles);
   if (!error) {
     return (
       <View style={themedStyles.page}>
         <ActivityIndicator
           testID="mobile-reading-loading-indicator"
-          accessibilityLabel="Loading book"
+          accessibilityLabel={t("reading:loadState.loadingBook")}
           size="large"
           color={colors.text.primary}
         />
@@ -44,32 +47,40 @@ export function MobileReadingLoadState({
     <View style={themedStyles.page}>
       <View
         testID="mobile-reading-load-error"
-        accessibilityLabel="Book load error"
+        accessibilityLabel={t("reading:loadState.loadError")}
         accessibilityRole="alert"
         style={themedStyles.card}
       >
         <Text style={themedStyles.eyebrow}>
-          {isMigrationBlocked ? "Learning migration" : "Reading"}
+          {t(
+            isMigrationBlocked
+              ? "reading:loadState.migration"
+              : "reading:loadState.reading",
+          )}
         </Text>
-        <Text style={themedStyles.title}>Book unavailable</Text>
-        <Text style={themedStyles.message}>{error}</Text>
+        <Text style={themedStyles.title}>
+          {t("reading:loadState.unavailable")}
+        </Text>
+        <Text style={themedStyles.message}>{formatMessage(error)}</Text>
         <View style={themedStyles.actions}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Try loading book again"
+            accessibilityLabel={t("reading:loadState.retryA11y")}
             onPress={onRetry}
             style={themedStyles.primaryButton}
           >
-            <Text style={themedStyles.primaryButtonText}>Try again</Text>
+            <Text style={themedStyles.primaryButtonText}>
+              {t("reading:actions.tryAgain")}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Back to library"
+            accessibilityLabel={t("reading:actions.backToLibrary")}
             onPress={onBack}
             style={themedStyles.secondaryButton}
           >
             <Text style={themedStyles.secondaryButtonText}>
-              Back to library
+              {t("reading:actions.backToLibrary")}
             </Text>
           </TouchableOpacity>
         </View>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { type PodcastPlaybackError, usePodcastStore } from "@lumoralingo/store";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   confirmNativeDialog,
@@ -21,17 +22,19 @@ export function PodcastPlaybackErrorAlert() {
 
     lastQueuedErrorRef.current = playbackError;
     const controller = new AbortController();
-    const title = playbackError.recoverable
-      ? "Playback interrupted"
-      : "Audio unavailable";
+    const title = describeMessage(
+      playbackError.recoverable
+        ? "podcast:player.playbackInterruptedTitle"
+        : "podcast:player.audioUnavailableTitle",
+    );
     const message = getPodcastPlaybackErrorMessage(playbackError.category);
 
     if (playbackError.recoverable) {
       void confirmNativeDialog({
         title,
         message,
-        confirmLabel: "Retry",
-        cancelLabel: "Not now",
+        confirmLabel: describeMessage("common:actions.retry"),
+        cancelLabel: describeMessage("common:actions.notNow"),
         signal: controller.signal,
       }).then((shouldRetry) => {
         if (shouldRetry) void audioService.resume();

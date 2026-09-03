@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
 import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
-import type { NativeDialogRequest } from "../../components/ui/nativeDialog";
+import type { PresentedNativeDialogRequest } from "../../components/ui/NativeDialogRenderer.types";
 import { PodcastImportReportSurface } from "../../features/podcast/PodcastImportReportSurface";
 import {
   PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
@@ -17,16 +18,22 @@ const meta = {
 export default meta;
 
 const noop = () => {};
-const fatalImportRequest: NativeDialogRequest = {
-  id: 1,
-  kind: "alert",
-  ...PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
-  confirmLabel: "OK",
-  role: "default",
-};
 
 function FatalImportFixture() {
   const [visible, setVisible] = useState(true);
+  const { formatMessage, t } = useI18n();
+  const fatalImportRequest: PresentedNativeDialogRequest = {
+    id: 1,
+    kind: "alert",
+    title: formatMessage(
+      PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK.titleDescriptor,
+    ),
+    message: formatMessage(
+      PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK.messageDescriptor,
+    ),
+    confirmLabel: t("common:actions.ok"),
+    role: "default",
+  };
 
   return (
     <View className="min-h-[460px] justify-center gap-4">

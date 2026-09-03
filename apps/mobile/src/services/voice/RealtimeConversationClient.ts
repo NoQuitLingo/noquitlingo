@@ -448,7 +448,7 @@ export class RealtimeConversationClient {
       const safeError: ConversationErrorEvent = {
         type: "error",
         code,
-        message: "The live conversation service reported an error.",
+        message: "realtime_conversation_error",
         retryable: message.retryable === true,
         ...(turnId ? { turn_id: turnId } : {}),
         ...(responseId ? { response_id: responseId } : {}),

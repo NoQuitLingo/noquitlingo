@@ -17,7 +17,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
   classifyPodcastSearchInput,
-  PODCAST_FEED_URL_INVALID_MESSAGE,
   usePodcastCategories,
   usePodcastSearch,
   useSubscriptions,
@@ -30,6 +29,8 @@ import {
   type PodcastFavoriteItem,
   type PodcastFeed,
 } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   selectCurrentEpisode,
   selectIsPlaying,
@@ -38,7 +39,6 @@ import {
 } from "@lumoralingo/store";
 import { downloadService } from "../../../services/DownloadService";
 import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
-import { formatDuration } from "@lumoralingo/shared";
 import {
   addEpisodeToPlaylist,
   createPlaylist,
@@ -133,7 +133,6 @@ import {
   buildDownloadCoverImageMap,
   filterRecentlyPlayedItems,
   formatClockTime,
-  formatDownloadSize,
   getRecentlyPlayedProgressPercent,
   groupFavoritesByFeed,
   getVisibleFavoriteFeedSections,
@@ -263,21 +262,32 @@ const styles = createThemedStyles(({ colors, themeId }) => ({
 
 const topTabMeta: Array<{
   key: PodcastTopTab;
-  label: string;
   Icon: typeof Library;
 }> = [
-  { key: "library", label: "Library", Icon: Library },
-  { key: "search", label: "Search", Icon: Search },
-  { key: "downloads", label: "Downloads", Icon: CloudOff },
-  { key: "favorites", label: "Favorites", Icon: Heart },
-  { key: "playlists", label: "Playlists", Icon: ListMusic },
+  { key: "library", Icon: Library },
+  { key: "search", Icon: Search },
+  { key: "downloads", Icon: CloudOff },
+  { key: "favorites", Icon: Heart },
+  { key: "playlists", Icon: ListMusic },
 ];
+
+const formatTopTabLabel = (
+  tab: PodcastTopTab,
+  t: ReturnType<typeof useI18n>["t"],
+) => {
+  if (tab === "search") return t("podcast:tabs.search");
+  if (tab === "downloads") return t("podcast:tabs.downloads");
+  if (tab === "favorites") return t("podcast:tabs.favorites");
+  if (tab === "playlists") return t("podcast:tabs.playlists");
+  return t("podcast:tabs.library");
+};
 
 const PODCAST_DISCOVERY_LIMIT = 100;
 
 export function PodcastHomeScreen() {
   const { surfaces, colors, statusViewStyle } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   const router = useRouter();
   const params = useLocalSearchParams<{
     tab?: string | string[];
@@ -326,7 +336,7 @@ export function PodcastHomeScreen() {
   const {
     feeds: subscriptions,
     isLoading: subsLoading,
-    error: subscriptionsError,
+    hasError: subscriptionsError,
     failure: subscriptionsFailure,
     refetch,
   } = useSubscriptions(podcastQueryOptions);
@@ -335,7 +345,7 @@ export function PodcastHomeScreen() {
   const {
     trending,
     isLoading: trendingLoading,
-    error: trendingError,
+    hasError: trendingError,
     errorCode: trendingErrorCode,
     failure: trendingFailure,
     refetch: refetchTrending,
@@ -346,7 +356,7 @@ export function PodcastHomeScreen() {
   const {
     results: searchResults,
     isLoading: searchLoading,
-    error: searchError,
+    hasError: searchError,
     errorCode: searchErrorCode,
     failure: searchFailure,
     refetch: refetchSearch,
@@ -361,7 +371,7 @@ export function PodcastHomeScreen() {
   const {
     items: favoriteItems,
     isLoading: favoritesLoading,
-    error: favoritesError,
+    hasError: favoritesError,
     failure: favoritesFailure,
     refetch: refetchFavorites,
   } = usePodcastFavorites(200, 0, podcastQueryOptions);
@@ -427,16 +437,20 @@ export function PodcastHomeScreen() {
     : trendingErrorCode;
   const discoveryErrorMessage = discoveryError
     ? discoveryErrorCode === "discovery_rate_limited"
-      ? "Podcast search is busy right now. Try again shortly."
-      : discoveryError
+      ? t("podcast:discovery.rateLimited")
+      : t("podcast:discovery.unavailableMessage")
     : null;
   const discoveryTitle = isDiscoverySearchMode
     ? selectedPodcastCategory
-      ? `Search Results in ${selectedPodcastCategory.name}`
-      : "Search Results"
+      ? t("podcast:discovery.searchResultsIn", {
+          category: selectedPodcastCategory.name,
+        })
+      : t("podcast:discovery.searchResults")
     : selectedPodcastCategory
-      ? `Trending in ${selectedPodcastCategory.name}`
-      : "Trending Podcasts";
+      ? t("podcast:discovery.trendingIn", {
+          category: selectedPodcastCategory.name,
+        })
+      : t("podcast:discovery.trending");
 
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
@@ -539,8 +553,8 @@ export function PodcastHomeScreen() {
   );
 
   const groupedByFeed = useMemo(() => {
-    return groupFavoritesByFeed(favoriteItems);
-  }, [favoriteItems]);
+    return groupFavoritesByFeed(favoriteItems, formatter.compare);
+  }, [favoriteItems, formatter]);
 
   const visibleGroupedByFeed = useMemo(
     () =>
@@ -773,13 +787,17 @@ export function PodcastHomeScreen() {
       const payload = (await podcastApi.getRecentlyPlayed()) as unknown;
       setRecentlyPlayed(
         filterRecentlyPlayedItems(
-          normalizeRecentlyPlayedItems(payload, resolveAssetUrl),
+          normalizeRecentlyPlayedItems(
+            payload,
+            { formatter, t },
+            resolveAssetUrl,
+          ),
         ),
       );
     } catch {
       // Keep the current rail visible when a background refresh fails.
     }
-  }, []);
+  }, [formatter, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -846,8 +864,8 @@ export function PodcastHomeScreen() {
       const rssUrl = item.rss_url?.trim();
       if (!rssUrl) {
         showNativeNotice({
-          title: "Subscription unavailable",
-          message: "This podcast doesn't provide a usable subscription link.",
+          title: describeMessage("podcast:subscription.unavailableTitle"),
+          message: describeMessage("podcast:subscription.missingLink"),
           tone: "warning",
         });
         return;
@@ -864,14 +882,14 @@ export function PodcastHomeScreen() {
           operation: "podcast.subscription.subscribe",
         });
         void showNativeAlert({
-          title: "Subscription not added",
-          message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+          title: describeMessage("podcast:subscription.notAddedTitle"),
+          message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
         });
       } finally {
         setSubscribingRssUrl(null);
       }
     },
-    [isSubscribing, subscribe, subscribingRssUrl],
+    [isSubscribing, subscribe, subscribingRssUrl, t],
   );
 
   const renderDiscoveryItem = useCallback(
@@ -904,9 +922,11 @@ export function PodcastHomeScreen() {
   const handleLibraryFeedUnsubscribe = useCallback(
     async (feed: PodcastFeed) => {
       const confirmed = await confirmNativeDialog({
-        title: "Unsubscribe from podcast?",
-        message: `Remove “${feed.title}” from subscriptions? Downloaded episodes stay on this device.`,
-        confirmLabel: "Unsubscribe",
+        title: describeMessage("podcast:subscription.confirmTitle"),
+        message: describeMessage("podcast:subscription.confirmMessage", {
+          title: feed.title,
+        }),
+        confirmLabel: describeMessage("podcast:actions.unsubscribe"),
         role: "destructive",
       });
       if (!confirmed) return;
@@ -918,12 +938,12 @@ export function PodcastHomeScreen() {
           operation: "podcast.subscription.unsubscribe",
         });
         void showNativeAlert({
-          title: "Subscription not removed",
-          message: getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
+          title: describeMessage("podcast:subscription.notRemovedTitle"),
+          message: getPodcastSubscriptionErrorMessage(error, "unsubscribe", t),
         });
       }
     },
-    [unsubscribe],
+    [t, unsubscribe],
   );
 
   const handlePlay = (episodeId: number) => {
@@ -941,8 +961,7 @@ export function PodcastHomeScreen() {
         ...(sourceType
           ? {
               sourceType,
-              sourceName:
-                sourceType.charAt(0).toUpperCase() + sourceType.slice(1),
+              sourceName: formatTopTabLabel(sourceType, t),
             }
           : {}),
       },
@@ -989,10 +1008,14 @@ export function PodcastHomeScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Favorite not updated",
-            message: nextFavorite
-              ? "We couldn't add this episode to favorites. Try again."
-              : "We couldn't remove this episode from favorites. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:favorite.notUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              nextFavorite
+                ? "podcast:favorite.addFailedMessage"
+                : "podcast:favorite.removeFailedMessage",
+            ),
           },
           { operation: "podcast.favorite.update" },
         ),
@@ -1013,8 +1036,12 @@ export function PodcastHomeScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Playlists unavailable",
-            message: "We couldn't load your playlists. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
           },
           { operation: "podcast.playlists.load_for_episode" },
         ),
@@ -1034,8 +1061,12 @@ export function PodcastHomeScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Episode not added",
-            message: "We couldn't add this episode to the playlist. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedMessage",
+            ),
           },
           { operation: "podcast.playlist.episode_add" },
         ).message,
@@ -1057,8 +1088,12 @@ export function PodcastHomeScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Playlist not created",
-            message: "The playlist wasn't created. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.notCreatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.notCreatedMessage",
+            ),
           },
           { operation: "podcast.playlist.create_with_episode" },
         ).message,
@@ -1090,8 +1125,12 @@ export function PodcastHomeScreen() {
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Playlist not deleted",
-              message: "The playlist wasn't deleted. Try again.",
+              titleDescriptor: describeMessage(
+                "podcast:playlists.notDeletedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.notDeletedMessage",
+              ),
             },
             { operation: "podcast.playlist.delete" },
           ),
@@ -1113,13 +1152,12 @@ export function PodcastHomeScreen() {
       if (canShare) {
         await Sharing.shareAsync(fileUri, {
           mimeType: "text/xml",
-          dialogTitle: "Share podcast subscriptions",
+          dialogTitle: t("podcast:actions.shareSubscriptions"),
         });
       } else {
         showNativeNotice({
-          title: "Sharing unavailable",
-          message:
-            "Your subscriptions were not shared. Enable a sharing app, then try again.",
+          title: describeMessage("podcast:export.sharingUnavailableTitle"),
+          message: describeMessage("podcast:export.sharingUnavailableMessage"),
           tone: "warning",
           durationMs: 6000,
         });
@@ -1129,9 +1167,8 @@ export function PodcastHomeScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Subscriptions not exported",
-            message:
-              "We couldn't export your subscriptions. Try again when you're ready.",
+            titleDescriptor: describeMessage("podcast:export.failedTitle"),
+            messageDescriptor: describeMessage("podcast:export.failedMessage"),
           },
           { operation: "podcast.subscriptions.export" },
         ),
@@ -1155,7 +1192,7 @@ export function PodcastHomeScreen() {
 
       const asset = result.assets[0];
       setImporting(true);
-      setImportStatusText("Importing subscriptions…");
+      setImportStatusText(t("podcast:import.importing"));
       const outcome = await performPodcastSubscriptionImport({
         asset,
         importFile: podcastApi.importOPMLFromFile,
@@ -1180,7 +1217,7 @@ export function PodcastHomeScreen() {
         resource: {
           type: "podcast_subscription_collection",
           id: "subscriptions",
-          title: "Podcast subscriptions",
+          title: t("podcast:import.importingA11y"),
         },
         imported: report.imported,
         skipped: report.skipped,
@@ -1204,7 +1241,7 @@ export function PodcastHomeScreen() {
         });
         showNativeNotice(PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE);
       }
-      setImportStatusText("Import complete");
+      setImportStatusText(t("podcast:import.completeShort"));
     } catch (error) {
       void showNativeAlert(
         getMobileActionFailureFeedback(
@@ -1235,8 +1272,8 @@ export function PodcastHomeScreen() {
 
     if (input.kind === "invalid-feed-url") {
       void showNativeAlert({
-        title: "Podcast link not valid",
-        message: PODCAST_FEED_URL_INVALID_MESSAGE,
+        title: describeMessage("podcast:feed.invalidLinkTitle"),
+        message: describeMessage("podcast:feed.invalidLinkMessage"),
       });
       return;
     }
@@ -1259,9 +1296,10 @@ export function PodcastHomeScreen() {
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Podcast couldn't be opened",
-              message:
-                "We couldn't read that podcast feed. Check the link and try again.",
+              titleDescriptor: describeMessage("podcast:feed.openFailedTitle"),
+              messageDescriptor: describeMessage(
+                "podcast:feed.openFailedMessage",
+              ),
             },
             { operation: "podcast.feed.preview" },
           ),
@@ -1330,7 +1368,7 @@ export function PodcastHomeScreen() {
         <View className="mb-2 flex-row items-start">
           {isFromNavPodcastSource ? (
             <HeaderBackButton
-              accessibilityLabel="Back to Home"
+              accessibilityLabel={t("podcast:actions.backHome")}
               className="-ml-2 mr-1"
               onPress={() => router.dismissTo(mobileRoutes.tabHome() as never)}
               testID="podcast-home-back-button"
@@ -1339,16 +1377,16 @@ export function PodcastHomeScreen() {
 
           <View className="flex-1">
             <Text className="text-text-primary text-2xl font-bold font-serif">
-              Podcast
+              {t("podcast:title")}
             </Text>
             <Text className="mt-0.5 text-text-muted text-xs uppercase">
-              Audio Learning
+              {t("podcast:subtitle")}
             </Text>
           </View>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {topTabMeta.map(({ key, label, Icon }) => {
+          {topTabMeta.map(({ key, Icon }) => {
             const active = activeTab === key;
             return (
               <TouchableOpacity
@@ -1369,7 +1407,7 @@ export function PodcastHomeScreen() {
                   <Text
                     className={`ml-1.5 text-[11px] font-bold uppercase ${active ? "text-action-primary-bg" : "text-text-muted"}`}
                   >
-                    {label}
+                    {formatTopTabLabel(key, t)}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -1392,24 +1430,33 @@ export function PodcastHomeScreen() {
               <>
                 <View className="mb-3 flex-row items-center justify-between">
                   <Text className="text-text-muted text-xs">
-                    {subscriptions.length} subscriptions
+                    {t("podcast:counts.subscription", {
+                      count: subscriptions.length,
+                      formattedCount: formatter.formatNumber(
+                        subscriptions.length,
+                      ),
+                    })}
                   </Text>
                   <View className="flex-row items-center">
                     <IconButton
-                      accessibilityLabel="Refresh podcast library"
+                      accessibilityLabel={t("podcast:actions.refreshLibrary")}
                       onPress={handleRefreshLibrary}
                       className="mr-2 h-8 w-8 rounded-full"
                       icon={<RefreshCw size={14} color={colors.text.muted} />}
                     />
                     <IconButton
-                      accessibilityLabel="Import podcast subscriptions"
+                      accessibilityLabel={t(
+                        "podcast:actions.importSubscriptions",
+                      )}
                       onPress={handleImportOpml}
                       disabled={importing}
                       className="mr-2 h-8 w-8 rounded-full"
                       icon={<Upload size={14} color={colors.text.muted} />}
                     />
                     <IconButton
-                      accessibilityLabel="Export podcast subscriptions"
+                      accessibilityLabel={t(
+                        "podcast:actions.exportSubscriptions",
+                      )}
                       onPress={handleExportOpml}
                       disabled={exporting}
                       className="h-8 w-8 rounded-full"
@@ -1432,7 +1479,7 @@ export function PodcastHomeScreen() {
                     <View className="mb-2 flex-row items-center">
                       <Clock size={13} color={colors.text.primary} />
                       <Text className="ml-2 text-text-muted text-xs font-bold uppercase">
-                        Continue Listening
+                        {t("podcast:continueListening.title")}
                       </Text>
                     </View>
 
@@ -1503,8 +1550,10 @@ export function PodcastHomeScreen() {
                               </Text>
                               <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase">
                                 {remaining > 0
-                                  ? `${formatClockTime(remaining)} left`
-                                  : "Completed"}
+                                  ? t("podcast:status.remaining", {
+                                      time: formatClockTime(remaining),
+                                    })
+                                  : t("podcast:status.completed")}
                               </Text>
                             </View>
                           </TouchableOpacity>
@@ -1520,7 +1569,7 @@ export function PodcastHomeScreen() {
                 <View
                   accessible
                   accessibilityRole="progressbar"
-                  accessibilityLabel="Loading podcast subscriptions"
+                  accessibilityLabel={t("podcast:library.loading")}
                   className="items-center py-10"
                 >
                   <ActivityIndicator color={colors.text.primary} />
@@ -1531,11 +1580,10 @@ export function PodcastHomeScreen() {
                     accessibilityRole="header"
                     className="text-text-primary text-xl font-bold"
                   >
-                    Subscriptions unavailable
+                    {t("podcast:library.unavailableTitle")}
                   </Text>
                   <Text className="mt-2 text-center text-text-secondary text-sm">
-                    We couldn't load your podcast subscriptions. Check your
-                    connection and try again.
+                    {t("podcast:library.unavailableMessage")}
                   </Text>
                   <TouchableOpacity
                     accessibilityRole="button"
@@ -1545,7 +1593,7 @@ export function PodcastHomeScreen() {
                     <View className="flex-row items-center">
                       <RefreshCw size={14} color={colors.text.inverse} />
                       <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-                        Try Again
+                        {t("podcast:actions.tryAgain")}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -1559,11 +1607,10 @@ export function PodcastHomeScreen() {
                     <Rss size={34} color={colors.text.primary} />
                   </View>
                   <Text className="mt-4 text-text-primary text-xl font-bold">
-                    No podcasts yet
+                    {t("podcast:library.emptyTitle")}
                   </Text>
                   <Text className="mt-2 text-center text-text-secondary text-sm">
-                    Search for your favorite podcasts or import existing
-                    subscriptions.
+                    {t("podcast:library.emptyMessage")}
                   </Text>
                   <TouchableOpacity
                     className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
@@ -1572,7 +1619,7 @@ export function PodcastHomeScreen() {
                     <View className="flex-row items-center">
                       <Search size={14} color={colors.text.inverse} />
                       <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-                        Find Podcasts
+                        {t("podcast:actions.findPodcasts")}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -1598,13 +1645,13 @@ export function PodcastHomeScreen() {
               testID="podcast-search-field"
               value={searchInput}
               onChangeText={setSearchInput}
-              placeholder="Search podcasts or paste a feed link…"
+              placeholder={t("podcast:discovery.searchPlaceholder")}
               onSubmitEditing={() => {
                 void handleSubmitSearch();
               }}
             />
             <IconButton
-              accessibilityLabel="Search podcasts"
+              accessibilityLabel={t("podcast:discovery.searchA11y")}
               onPress={() => {
                 void handleSubmitSearch();
               }}
@@ -1644,7 +1691,7 @@ export function PodcastHomeScreen() {
                         : "text-text-secondary"
                     }`}
                   >
-                    All
+                    {t("podcast:discovery.allCategories")}
                   </Text>
                 </Pressable>
                 {podcastCategories.map((category) => {
@@ -1709,8 +1756,8 @@ export function PodcastHomeScreen() {
                   accessibilityRole="progressbar"
                   accessibilityLabel={
                     isResolvingRssFeed
-                      ? "Opening podcast"
-                      : "Searching podcasts"
+                      ? t("podcast:discovery.openingA11y")
+                      : t("podcast:discovery.searchingA11y")
                   }
                   className="items-center py-12"
                 >
@@ -1720,8 +1767,8 @@ export function PodcastHomeScreen() {
                   />
                   <Text className="mt-3 text-text-muted text-xs font-mono uppercase">
                     {isResolvingRssFeed
-                      ? "Opening podcast…"
-                      : "Searching podcasts…"}
+                      ? t("podcast:discovery.opening")
+                      : t("podcast:discovery.searching")}
                   </Text>
                 </View>
               ) : discoveryErrorMessage ? (
@@ -1733,7 +1780,7 @@ export function PodcastHomeScreen() {
                     accessibilityRole="header"
                     className="text-center text-text-primary text-base font-semibold"
                   >
-                    Podcasts unavailable
+                    {t("podcast:discovery.unavailableTitle")}
                   </Text>
                   <Text
                     accessibilityRole="alert"
@@ -1751,7 +1798,7 @@ export function PodcastHomeScreen() {
                     }
                   >
                     <Text className="text-text-inverse text-[11px] font-bold uppercase">
-                      Try Again
+                      {t("podcast:actions.tryAgain")}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1762,8 +1809,10 @@ export function PodcastHomeScreen() {
                 >
                   <Text className="text-center text-text-muted text-sm">
                     {isDiscoverySearchMode
-                      ? `No podcasts found for "${searchQuery}".`
-                      : "No podcasts found"}
+                      ? t("podcast:discovery.noResultsFor", {
+                          query: searchQuery,
+                        })
+                      : t("podcast:discovery.noResults")}
                   </Text>
                 </View>
               )
@@ -1775,7 +1824,7 @@ export function PodcastHomeScreen() {
           {activeDownloads.length > 0 ? (
             <View className="mb-4">
               <Text className="mb-2 text-text-muted text-xs font-bold uppercase">
-                In Progress
+                {t("podcast:status.inProgress")}
               </Text>
               {activeDownloads.map((item) => (
                 <View
@@ -1797,13 +1846,20 @@ export function PodcastHomeScreen() {
                       className="text-text-primary text-sm font-bold"
                       numberOfLines={1}
                     >
-                      {item.episode?.title || `Episode ${item.episodeId}`}
+                      {item.episode?.title ||
+                        t("podcast:labels.episodeFallback", {
+                          id: formatter.formatNumber(item.episodeId),
+                        })}
                     </Text>
                     <View className="mt-1 flex-row items-center">
                       <View
                         accessible
                         accessibilityRole="progressbar"
-                        accessibilityLabel={`Download progress for ${item.episode?.title || "episode"}`}
+                        accessibilityLabel={t("podcast:downloads.progress", {
+                          title:
+                            item.episode?.title ||
+                            t("podcast:labels.episodeGeneric"),
+                        })}
                         accessibilityValue={{
                           min: 0,
                           max: 100,
@@ -1817,14 +1873,21 @@ export function PodcastHomeScreen() {
                         />
                       </View>
                       <Text className="text-text-muted text-xs font-mono">
-                        {Math.round((item.progress || 0) * 100)}%
+                        {formatter.formatNumber(item.progress || 0, {
+                          maximumFractionDigits: 0,
+                          style: "percent",
+                        })}
                       </Text>
                     </View>
                   </View>
                   <View className="ml-2 flex-row items-center gap-1.5">
                     {(item.status === "paused" || item.status === "error") && (
                       <IconButton
-                        accessibilityLabel={`Retry download for ${item.episode?.title || "episode"}`}
+                        accessibilityLabel={t("podcast:actions.retryDownload", {
+                          title:
+                            item.episode?.title ||
+                            t("podcast:labels.episodeGeneric"),
+                        })}
                         onPress={() => handleRetryDownload(item.episodeId)}
                         icon={
                           <RefreshCw color={colors.status.error} size={16} />
@@ -1833,7 +1896,11 @@ export function PodcastHomeScreen() {
                       />
                     )}
                     <IconButton
-                      accessibilityLabel={`Cancel download for ${item.episode?.title || "episode"}`}
+                      accessibilityLabel={t("podcast:actions.cancelDownload", {
+                        title:
+                          item.episode?.title ||
+                          t("podcast:labels.episodeGeneric"),
+                      })}
                       onPress={() => handleCancelDownload(item.episodeId)}
                       icon={<XCircle color={colors.status.error} size={16} />}
                       style={statusViewStyle("danger")}
@@ -1851,7 +1918,7 @@ export function PodcastHomeScreen() {
             ListEmptyComponent={
               <View className="mt-10 items-center">
                 <Text className="text-text-muted text-sm">
-                  No downloaded episodes
+                  {t("podcast:downloads.emptyTitle")}
                 </Text>
               </View>
             }
@@ -1903,10 +1970,10 @@ export function PodcastHomeScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={
                       isCurrentPodcastBuffering && isCurrentDownloadEpisode
-                        ? "Podcast is loading"
+                        ? t("podcast:downloads.podcastLoading")
                         : isCurrentPodcastPlaying && isCurrentDownloadEpisode
-                          ? "Podcast is playing"
-                          : "Play podcast"
+                          ? t("podcast:downloads.podcastPlaying")
+                          : t("podcast:downloads.playPodcast")
                     }
                     accessibilityState={{
                       busy:
@@ -1950,11 +2017,11 @@ export function PodcastHomeScreen() {
                     </Text>
                     <View className="mt-1 flex-row flex-wrap items-center gap-2">
                       <Text className="text-text-muted text-xs">
-                        {formatDownloadSize(item.size)} •{" "}
-                        {formatDuration(
-                          (item.episode.duration_seconds || 0) / 60,
+                        {formatter.formatFileSize(item.size)} •{" "}
+                        {formatter.formatDuration(
+                          item.episode.duration_seconds || 0,
+                          { maxUnits: 2, unitDisplay: "short" },
                         )}
-                        m
                       </Text>
                       {isFinished ? (
                         <View
@@ -1966,7 +2033,7 @@ export function PodcastHomeScreen() {
                             color={colors.status.success}
                           />
                           <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                            Completed
+                            {t("podcast:status.completed")}
                           </Text>
                         </View>
                       ) : null}
@@ -1977,8 +2044,8 @@ export function PodcastHomeScreen() {
                     <IconButton
                       accessibilityLabel={
                         isFavorite
-                          ? "Remove from favorites"
-                          : "Add to favorites"
+                          ? t("podcast:actions.removeFromFavorites")
+                          : t("podcast:actions.addToFavorites")
                       }
                       disabled={!!removingFavorite[item.episode.id]}
                       onPress={() =>
@@ -2005,12 +2072,14 @@ export function PodcastHomeScreen() {
                       }
                     />
                     <IconButton
-                      accessibilityLabel="Add episode to playlist"
+                      accessibilityLabel={t(
+                        "podcast:actions.addEpisodeToPlaylist",
+                      )}
                       onPress={() => handleAddToPlaylist(item.episode.id)}
                       icon={<ListPlus size={16} color={colors.text.muted} />}
                     />
                     <IconButton
-                      accessibilityLabel="Open intensive listening"
+                      accessibilityLabel={t("podcast:actions.openIntensive")}
                       onPress={() => handleOpenIntensive(item.episode)}
                       icon={
                         <BookOpen size={16} color={colors.action.primaryBg} />
@@ -2018,7 +2087,9 @@ export function PodcastHomeScreen() {
                       style={statusViewStyle("primary")}
                     />
                     <IconButton
-                      accessibilityLabel="Delete downloaded episode"
+                      accessibilityLabel={t(
+                        "podcast:actions.deleteDownloadedEpisode",
+                      )}
                       onPress={() =>
                         handleConfirmDeleteDownload(
                           item.episode.id,
@@ -2038,7 +2109,7 @@ export function PodcastHomeScreen() {
         <View className="flex-1 px-4 pt-4">
           <View className="mb-3 flex-row gap-2">
             <TouchableOpacity
-              accessibilityLabel="By favorite time"
+              accessibilityLabel={t("podcast:favorites.sortByTime")}
               accessibilityRole="button"
               accessibilityState={{ selected: sortMode === "favorite-time" }}
               onPress={() => setSortMode("favorite-time")}
@@ -2052,11 +2123,11 @@ export function PodcastHomeScreen() {
               <Text
                 className={`text-xs ${sortMode === "favorite-time" ? "text-action-primary-bg" : "text-text-muted"}`}
               >
-                By favorite time
+                {t("podcast:favorites.sortByTime")}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              accessibilityLabel="Group by channel"
+              accessibilityLabel={t("podcast:favorites.groupByChannel")}
               accessibilityRole="button"
               accessibilityState={{ selected: sortMode === "channel-grouped" }}
               onPress={() => setSortMode("channel-grouped")}
@@ -2070,7 +2141,7 @@ export function PodcastHomeScreen() {
               <Text
                 className={`text-xs ${sortMode === "channel-grouped" ? "text-action-primary-bg" : "text-text-muted"}`}
               >
-                Group by channel
+                {t("podcast:favorites.groupByChannel")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -2079,7 +2150,7 @@ export function PodcastHomeScreen() {
             <View
               accessible
               accessibilityRole="progressbar"
-              accessibilityLabel="Loading podcast favorites"
+              accessibilityLabel={t("podcast:favorites.loading")}
               className="items-center py-10"
             >
               <ActivityIndicator color={colors.text.primary} />
@@ -2090,11 +2161,10 @@ export function PodcastHomeScreen() {
                 accessibilityRole="header"
                 className="text-text-primary text-xl font-bold"
               >
-                Favorites unavailable
+                {t("podcast:favorites.unavailableTitle")}
               </Text>
               <Text className="mt-2 text-center text-text-secondary text-sm">
-                We couldn't load your favorite episodes. Check your connection
-                and try again.
+                {t("podcast:favorites.unavailableMessage")}
               </Text>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -2104,7 +2174,7 @@ export function PodcastHomeScreen() {
                 <View className="flex-row items-center">
                   <RefreshCw size={14} color={colors.text.inverse} />
                   <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-                    Try Again
+                    {t("podcast:actions.tryAgain")}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -2117,7 +2187,7 @@ export function PodcastHomeScreen() {
               ListEmptyComponent={
                 <View className="mt-10 items-center">
                   <Text className="text-text-muted text-sm">
-                    No favorite episodes yet
+                    {t("podcast:favorites.empty")}
                   </Text>
                 </View>
               }
@@ -2152,7 +2222,10 @@ export function PodcastHomeScreen() {
                     </Text>
                   </View>
                   <Text className="text-text-muted text-xs">
-                    {section.itemCount} favorites
+                    {t("podcast:counts.favorite", {
+                      count: section.itemCount,
+                      formattedCount: formatter.formatNumber(section.itemCount),
+                    })}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -2167,7 +2240,10 @@ export function PodcastHomeScreen() {
             onPress={Keyboard.dismiss}
           >
             <Text className="text-text-muted text-xs">
-              {playlists.length} playlists
+              {t("podcast:counts.playlist", {
+                count: playlists.length,
+                formattedCount: formatter.formatNumber(playlists.length),
+              })}
             </Text>
             <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
           </Pressable>
@@ -2196,7 +2272,7 @@ export function PodcastHomeScreen() {
           >
             <View className="flex-row items-center">
               <ActivityIndicator
-                accessibilityLabel="Importing podcast subscriptions"
+                accessibilityLabel={t("podcast:import.importingA11y")}
                 size="small"
                 color={colors.text.primary}
               />
@@ -2204,7 +2280,7 @@ export function PodcastHomeScreen() {
                 accessibilityLiveRegion="polite"
                 className="ml-3 text-text-primary font-semibold"
               >
-                {importStatusText || "Importing subscriptions…"}
+                {importStatusText || t("podcast:import.importing")}
               </Text>
             </View>
           </View>

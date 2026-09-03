@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef } from "react";
 import {
   Animated,
@@ -141,6 +142,7 @@ export function StackedContinueCardMobile({
   resolveCoverUri,
   toneIndex,
 }: StackedContinueCardProps) {
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const items = layerItems(item);
   const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
@@ -233,7 +235,14 @@ export function StackedContinueCardMobile({
 
     return (
       <View
-        accessibilityLabel={`${completed.chapterBadge || "Chapter"} completed. ${next.chapterBadge || "Next chapter"} ready.`}
+        accessibilityLabel={t("navigation:dashboard.continue.handoff", {
+          completed:
+            completed.chapterBadge ||
+            t("navigation:dashboard.continue.chapterFallback"),
+          next:
+            next.chapterBadge ||
+            t("navigation:dashboard.continue.nextChapterFallback"),
+        })}
         style={themedStyles.container}
         testID="stacked-continue-card"
       >
@@ -265,7 +274,9 @@ export function StackedContinueCardMobile({
           style={themedStyles.countPill}
           testID="continue-stack-count"
         >
-          <Text style={themedStyles.countText}>Next</Text>
+          <Text style={themedStyles.countText}>
+            {t("navigation:dashboard.continue.nextBadge")}
+          </Text>
         </View>
       </View>
     );
@@ -275,7 +286,11 @@ export function StackedContinueCardMobile({
 
   return (
     <View
-      accessibilityLabel={`${item.title}, ${item.stackCount} unfinished chapters`}
+      accessibilityLabel={t("navigation:dashboard.continue.stackA11y", {
+        count: item.stackCount ?? 1,
+        formattedCount: formatter.formatNumber(item.stackCount ?? 1),
+        title: item.title,
+      })}
       style={themedStyles.container}
       testID="stacked-continue-card"
     >

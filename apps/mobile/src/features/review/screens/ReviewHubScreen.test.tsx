@@ -368,7 +368,7 @@ describe("ReviewHubScreen", () => {
       ).toBeGreaterThanOrEqual(1);
     });
 
-    expect(screen.getByText("All caught up")).toBeTruthy();
+    expect(screen.getAllByText("All caught up")).toHaveLength(2);
     expect(
       screen.getByText(
         "You've finished everything currently due. New review items will appear here when their schedule is ready.",

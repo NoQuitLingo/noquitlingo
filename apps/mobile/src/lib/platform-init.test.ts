@@ -42,6 +42,7 @@ describe("platform init", () => {
   it("applies only synced account preferences to the settings store", () => {
     useSettingsStore.setState({
       autoPronounce: true,
+      uiLocalePreference: "system",
       backendBaseUrl: "http://local-device:8000",
       enabledDictionarySourceIds: [],
       contextualLookupMaxTurns: 10,
@@ -50,6 +51,7 @@ describe("platform init", () => {
 
     applySyncedPreferencesToSettingsStore({
       autoPronounce: false,
+      uiLocalePreference: "zh-CN",
       backendBaseUrl: "https://should-not-sync.example.com",
       enabledDictionarySourceIds: [
         "local_collins",
@@ -61,6 +63,7 @@ describe("platform init", () => {
     });
 
     expect(useSettingsStore.getState().autoPronounce).toBe(false);
+    expect(useSettingsStore.getState().uiLocalePreference).toBe("zh-CN");
     expect(useSettingsStore.getState().enabledDictionarySourceIds).toEqual([
       "local_collins",
       "free_ecdict",

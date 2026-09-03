@@ -94,7 +94,9 @@ describe("mobile unified player layout", () => {
 
     expect(sheetSource).toBeDefined();
     expect(sheetSource).toContain("backgroundColor={colors.surface.card}");
-    expect(sheetSource).toContain('accessibilityLabel="Collapse study basket"');
+    expect(sheetSource).toContain(
+      'accessibilityLabel={t("player:basket.collapse")}',
+    );
     expect(sheetSource).toContain("<ArrowRight");
     expect(sheetSource).not.toContain("<ArrowLeft");
     expect(sheetSource?.match(/(?:relative )?h-7 w-7/g)).toHaveLength(2);
@@ -184,7 +186,7 @@ describe("mobile unified player layout", () => {
         contentLoading: true,
         hasPlaybackUrl: false,
       }),
-    ).toBe("Loading audio...");
+    ).toBe("loading");
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
@@ -192,7 +194,7 @@ describe("mobile unified player layout", () => {
         contentLoading: false,
         hasPlaybackUrl: true,
       }),
-    ).toBe("We couldn't load the audio. Try again.");
+    ).toBe("load_failed");
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
@@ -208,9 +210,7 @@ describe("mobile unified player layout", () => {
         contentLoading: false,
         hasPlaybackUrl: false,
       }),
-    ).toBe(
-      "Audio isn't available in this player. Go back and open the content again.",
-    );
+    ).toBe("missing");
   });
 
   it("publishes a replay transition reset after the final replay loop", () => {

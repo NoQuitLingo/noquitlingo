@@ -2,6 +2,8 @@ import type {
   PodcastClipPlanConfirmResponse,
   PodcastClipPlanResponse,
 } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   PODCAST_CLIP_COVERAGE_STEPS,
   usePodcastClipPlan,
@@ -55,14 +57,17 @@ export function PodcastClipPlanCardView({
   controller: UsePodcastClipPlanResult;
 }) {
   const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { formatMessage, formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const { data, actions } = controller;
   const [detailsVisible, setDetailsVisible] = useState(false);
   const errorMessage = data.error
     ? getMobileActionFailureFeedback(data.error, {
-        title: "Clip Plan unavailable",
-        message: "Could not build the Clip Plan.",
-      }).message
+        titleDescriptor: describeMessage("podcast:clip.planUnavailableTitle"),
+        messageDescriptor: describeMessage(
+          "podcast:clip.planUnavailableMessage",
+        ),
+      }).messageDescriptor
     : null;
 
   if (errorMessage && !data.plan) {
@@ -72,10 +77,10 @@ export function PodcastClipPlanCardView({
         style={themedStyles.errorSurface}
       >
         <Text className="font-bold text-status-error-fg">
-          Clip Plan unavailable
+          {t("podcast:clip.planUnavailableTitle")}
         </Text>
         <Text className="mt-1 text-xs leading-5 text-text-secondary">
-          {errorMessage}
+          {formatMessage(errorMessage)}
         </Text>
       </View>
     );
@@ -89,7 +94,7 @@ export function PodcastClipPlanCardView({
       >
         <ActivityIndicator color={colors.text.muted} />
         <Text className="ml-3 text-sm text-text-muted">
-          Finding useful moments…
+          {t("podcast:clip.findingMoments")}
         </Text>
       </View>
     );
@@ -112,15 +117,18 @@ export function PodcastClipPlanCardView({
         </View>
         <View className="min-w-0 flex-1">
           <Text className="font-semibold text-text-primary">
-            Create review clips
+            {t("podcast:clip.createTitle")}
           </Text>
           <Text className="mt-0.5 text-xs text-text-muted">
-            {data.plan.candidate_count} useful moments · repeats merged
+            {t("podcast:clip.usefulMoments", {
+              count: data.plan.candidate_count,
+              formattedCount: formatter.formatNumber(data.plan.candidate_count),
+            })}
           </Text>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Why these moments were selected"
+          accessibilityLabel={t("podcast:clip.whySelected")}
           accessibilityState={{ expanded: detailsVisible }}
           className="h-8 w-8 items-center justify-center rounded-full"
           onPress={() => setDetailsVisible((value) => !value)}
@@ -134,17 +142,16 @@ export function PodcastClipPlanCardView({
           className="mt-3 rounded-xl border border-border-subtle bg-surface-card p-3 text-xs leading-5 text-text-secondary"
           style={nativeWindFallbacks.borderSubtle}
         >
-          Strong moments combine replay, slower playback, lookups, saves, and
-          unclear marks. Moments added with Clip are always kept.
+          {t("podcast:clip.selectionExplanation")}
         </Text>
       ) : null}
 
       <View className="mt-5 flex-row items-center justify-between">
         <Text className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
-          Coverage
+          {t("podcast:clip.coverage")}
         </Text>
         <Text className="text-sm font-bold text-text-primary">
-          {data.snapshot.coverageLabel}
+          {t(`podcast:clip.coverageLevels.${data.snapshot.coverageKey}`)}
         </Text>
       </View>
       <CoverageSlider
@@ -158,9 +165,14 @@ export function PodcastClipPlanCardView({
           className="flex-1 rounded-xl border border-border-subtle bg-surface-card p-3"
           style={nativeWindFallbacks.borderSubtle}
         >
-          <Text className="text-[10px] uppercase text-text-muted">Save</Text>
+          <Text className="text-[10px] uppercase text-text-muted">
+            {t("podcast:clip.save")}
+          </Text>
           <Text className="mt-1 text-lg font-semibold text-text-primary">
-            {count} clips
+            {t("podcast:clip.clipCount", {
+              count,
+              formattedCount: formatter.formatNumber(count),
+            })}
           </Text>
         </View>
         <View
@@ -168,10 +180,15 @@ export function PodcastClipPlanCardView({
           style={nativeWindFallbacks.borderSubtle}
         >
           <Text className="text-[10px] uppercase text-text-muted">
-            First pass
+            {t("podcast:clip.firstPass")}
           </Text>
           <Text className="mt-1 text-lg font-semibold text-text-primary">
-            ~{data.snapshot.estimatedMinutes} min
+            {t("podcast:clip.estimatedMinutes", {
+              time: formatter.formatDuration(
+                data.snapshot.estimatedMinutes * 60,
+                { maxUnits: 1, unitDisplay: "short" },
+              ),
+            })}
           </Text>
         </View>
       </View>
@@ -179,8 +196,10 @@ export function PodcastClipPlanCardView({
       <View className="mt-3 flex-row items-center">
         <Scissors size={14} color={colors.action.primaryBg} />
         <Text className="ml-2 text-xs text-text-secondary">
-          {data.plan.manual_count} manual clips + {automaticCount} strongest
-          signals
+          {t("podcast:clip.selectionSummary", {
+            manual: formatter.formatNumber(data.plan.manual_count),
+            automatic: formatter.formatNumber(automaticCount),
+          })}
         </Text>
       </View>
 
@@ -206,17 +225,23 @@ export function PodcastClipPlanCardView({
           className={`${data.saveState === "saved" ? "ml-2 " : ""}font-bold text-text-inverse`}
         >
           {data.saveState === "saved"
-            ? `${count} clips saved`
-            : `Save ${count} clips`}
+            ? t("podcast:clip.saved", {
+                count,
+                formattedCount: formatter.formatNumber(count),
+              })
+            : t("podcast:clip.saveCount", {
+                count,
+                formattedCount: formatter.formatNumber(count),
+              })}
         </Text>
       </Pressable>
       {errorMessage ? (
         <Text className="mt-2 text-center text-xs text-status-error-fg">
-          {errorMessage}
+          {formatMessage(errorMessage)}
         </Text>
       ) : null}
       <Text className="mt-2 text-center text-[10px] leading-4 text-text-muted">
-        Saved as new. Scheduling starts after the first answer.
+        {t("podcast:clip.scheduleHint")}
       </Text>
     </View>
   );
@@ -232,6 +257,7 @@ function CoverageSlider({
   onChange: (value: PodcastClipCoverage) => void;
 }) {
   const themedStyles = useThemedStyles(styles);
+  const { t } = useI18n();
   const [width, setWidth] = useState(0);
   const widthRef = useRef(0);
   const update = (locationX: number) => {
@@ -252,12 +278,14 @@ function CoverageSlider({
     <View className="mt-3">
       <View
         accessibilityRole="adjustable"
-        accessibilityLabel="Clip coverage"
+        accessibilityLabel={t("podcast:clip.coverageA11y")}
         accessibilityValue={{
           min: 0,
           max: 3,
           now: value,
-          text: PODCAST_CLIP_COVERAGE_STEPS[value].label,
+          text: t(
+            `podcast:clip.coverageLevels.${PODCAST_CLIP_COVERAGE_STEPS[value].key}`,
+          ),
         }}
         accessibilityState={{ disabled }}
         className="h-8 justify-center"
@@ -276,8 +304,8 @@ function CoverageSlider({
           }
         }}
         accessibilityActions={[
-          { name: "increment", label: "More Clips" },
-          { name: "decrement", label: "Fewer Clips" },
+          { name: "increment", label: t("podcast:clip.moreClips") },
+          { name: "decrement", label: t("podcast:clip.fewerClips") },
         ]}
       >
         <View className="h-1.5 rounded-full bg-surface-raised" />
@@ -291,8 +319,8 @@ function CoverageSlider({
       </View>
       <View className="flex-row justify-between">
         {PODCAST_CLIP_COVERAGE_STEPS.map((step) => (
-          <Text key={step.label} className="text-[9px] text-text-muted">
-            {step.label}
+          <Text key={step.key} className="text-[9px] text-text-muted">
+            {t(`podcast:clip.coverageLevels.${step.key}`)}
           </Text>
         ))}
       </View>
