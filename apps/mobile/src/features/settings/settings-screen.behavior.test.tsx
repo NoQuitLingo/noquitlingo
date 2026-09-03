@@ -121,7 +121,7 @@ const expoUiMockState = vi.hoisted(() => ({
 const storeMockState = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   settings: {
-    theme: "light" as "light" | "dark",
+    theme: "system" as "system" | "light" | "dark",
     ttsRate: 1,
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
@@ -636,7 +636,7 @@ vi.mock("@lumoralingo/store", async () => {
     refreshUser: settingsMocks.refreshUser,
   };
   const settingsActions = {
-    setTheme: (theme: "light" | "dark") => {
+    setTheme: (theme: "system" | "light" | "dark") => {
       settingsMocks.setTheme(theme);
       storeMockState.settings.theme = theme;
       notifySettingsListeners();
@@ -783,7 +783,7 @@ describe("SettingsScreen saved accounts", () => {
     expoUiMockState.menuActions = [];
     focusEffects.callbacks = [];
     storeMockState.listeners.clear();
-    storeMockState.settings.theme = "light";
+    storeMockState.settings.theme = "system";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
@@ -1026,7 +1026,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
   });
 
-  it("updates the app theme from preferences", async () => {
+  it("updates the app to follow the system theme from preferences", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -1034,21 +1034,22 @@ describe("SettingsScreen saved accounts", () => {
       accounts: [],
       tokensByAccountId: {},
     });
+    storeMockState.settings.theme = "light";
 
     renderWithProviders(<PreferencesSettingsScreen />);
     await waitFor(() => {
       expect(screen.getByText("Appearance")).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByText("Dark"));
+    fireEvent.press(screen.getByText("System"));
 
-    expect(settingsMocks.setTheme).toHaveBeenCalledWith("dark");
-    expect(storeMockState.settings.theme).toBe("dark");
+    expect(settingsMocks.setTheme).toHaveBeenCalledWith("system");
+    expect(storeMockState.settings.theme).toBe("system");
     expect(
       expoUiMockState.segmentedControlProps.find((props) =>
-        props.values?.includes("Light"),
+        props.values?.includes("System"),
       )?.values,
-    ).toEqual(["Light", "Dark"]);
+    ).toEqual(["System", "Light", "Dark"]);
   });
 
   it("updates the global collocation display level", async () => {

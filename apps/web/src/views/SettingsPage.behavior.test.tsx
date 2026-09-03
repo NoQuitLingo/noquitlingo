@@ -18,7 +18,7 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
-    theme: "light" as "light" | "dark",
+    theme: "system" as "system" | "light" | "dark",
     autoPronounce: true,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
@@ -260,7 +260,7 @@ describe("SettingsPage Storybook opener", () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     settingsMocks.globalSettings = {
-      theme: "light",
+      theme: "system",
       autoPronounce: true,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
@@ -369,7 +369,7 @@ describe("SettingsPage Storybook opener", () => {
     expect(await screen.findByText("App & UI")).toBeInTheDocument();
     expect(screen.getByText("Learning")).toBeInTheDocument();
     expect(screen.getByText("Content & Playback")).toBeInTheDocument();
-    expect(screen.getByText("System")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "System" })).toBeInTheDocument();
     expect(screen.queryByText("General Preferences")).not.toBeInTheDocument();
     expect(screen.queryByText("Podcast Defaults")).not.toBeInTheDocument();
   });
@@ -381,7 +381,9 @@ describe("SettingsPage Storybook opener", () => {
 
     const appAndUi = sectionNamed("App & UI");
     expect(appAndUi.getByText("Appearance")).toBeInTheDocument();
-    expect(appAndUi.getByRole("button", { name: "Light" })).toBeInTheDocument();
+    expect(
+      appAndUi.getByRole("button", { name: "System" }),
+    ).toBeInTheDocument();
     expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(

@@ -7,6 +7,7 @@ export const ActivityIndicator = reactNativeMock.ActivityIndicator;
 export const Alert = reactNativeMock.Alert;
 export const Animated = reactNativeMock.Animated;
 export const AppState = reactNativeMock.AppState;
+export const Appearance = reactNativeMock.Appearance;
 export const BackHandler = reactNativeMock.BackHandler;
 export const Dimensions = reactNativeMock.Dimensions;
 export const FlatList = reactNativeMock.FlatList;
@@ -27,6 +28,7 @@ export const Switch = reactNativeMock.Switch;
 export const Text = reactNativeMock.Text;
 export const TextInput = reactNativeMock.TextInput;
 export const TouchableOpacity = reactNativeMock.TouchableOpacity;
+export const useColorScheme = reactNativeMock.useColorScheme;
 export const useWindowDimensions = reactNativeMock.useWindowDimensions;
 export const View = reactNativeMock.View;
 

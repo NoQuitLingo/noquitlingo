@@ -1776,7 +1776,7 @@ ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
 
 ipcMain.handle(IPC_CHANNELS.setNativeTheme, (event, rawTheme: unknown) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.setNativeTheme);
-  if (rawTheme !== "light" && rawTheme !== "dark") {
+  if (rawTheme !== "system" && rawTheme !== "light" && rawTheme !== "dark") {
     return false;
   }
   nativeTheme.themeSource = rawTheme;

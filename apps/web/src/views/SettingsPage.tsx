@@ -46,11 +46,12 @@ import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
   getServerHostLabel,
-  isThemeId,
+  isThemePreference,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
+  THEME_PREFERENCES,
   type CollocationDisplayLevel,
-  type ThemeId,
+  type ThemePreference,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
 import { getAuthBaseUrl } from "../api/auth";
@@ -247,10 +248,12 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
   );
 };
 
-const THEME_OPTIONS: ThemeId[] = ["light", "dark"];
+const THEME_OPTIONS: ThemePreference[] = [...THEME_PREFERENCES];
 
-const getThemeLabel = (value: number | string) =>
-  value === "dark" ? "Dark" : "Light";
+const getThemeLabel = (value: number | string) => {
+  if (value === "system") return "System";
+  return value === "dark" ? "Dark" : "Light";
+};
 
 const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
   "basic",
@@ -265,7 +268,7 @@ const getCollocationDisplayLevelLabel = (value: number | string) => {
 };
 
 interface WebSettings {
-  theme: ThemeId;
+  theme: ThemePreference;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
@@ -1958,14 +1961,14 @@ const SettingsPage = () => {
               >
                 <SettingsRow
                   title="Appearance"
-                  description="Choose the app theme used across Web, Desktop, and Mobile."
+                  description="Follow this device's appearance or choose a fixed light or dark theme across Web, Desktop, and Mobile."
                 >
                   <Select
                     options={THEME_OPTIONS}
                     value={settings.theme}
                     getOptionLabel={getThemeLabel}
                     onChange={(value) => {
-                      if (isThemeId(value)) {
+                      if (isThemePreference(value)) {
                         updateSetting("theme", value);
                       }
                     }}

@@ -1,4 +1,7 @@
-import { DEFAULT_THEME_ID, resolveThemeId } from "@lumoralingo/shared/theme";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  normalizeThemePreference,
+} from "@lumoralingo/shared/theme";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -36,7 +39,7 @@ export function stripDeprecatedSettings(
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      theme: DEFAULT_THEME_ID,
+      theme: DEFAULT_THEME_PREFERENCE,
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,
@@ -120,7 +123,7 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
-          theme: resolveThemeId(supportedPersisted.theme),
+          theme: normalizeThemePreference(supportedPersisted.theme),
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,

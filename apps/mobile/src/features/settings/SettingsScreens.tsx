@@ -63,7 +63,7 @@ import {
   normalizeDictionaryRuntimeState,
   type AccountProfile,
   type CollocationDisplayLevel,
-  type ThemeId,
+  type ThemePreference,
 } from "@lumoralingo/shared";
 import {
   activateMobileAccountById,
@@ -219,7 +219,8 @@ type SettingsRouteScreen =
 let cachedDictionarySources: DictionarySourceSummary[] = [];
 let cachedDictionaryRuntimeState: DictionaryRuntimeState | undefined;
 
-const themeOptions: ExpoSettingsPickerOption<ThemeId>[] = [
+const themeOptions: ExpoSettingsPickerOption<ThemePreference>[] = [
+  { label: "System", value: "system" },
   { label: "Light", value: "light" },
   { label: "Dark", value: "dark" },
 ];

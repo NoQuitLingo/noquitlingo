@@ -18,10 +18,13 @@ type FlatListProps<ItemT> = {
     };
   }) => React.ReactNode;
   keyExtractor?: (item: ItemT, index: number) => string;
-  ListHeaderComponent?: React.ComponentType<unknown> | React.ReactElement | null;
-  ListFooterComponent?: React.ComponentType<unknown> | React.ReactElement | null;
+  ListHeaderComponent?:
+    React.ComponentType<unknown> | React.ReactElement | null;
+  ListFooterComponent?:
+    React.ComponentType<unknown> | React.ReactElement | null;
   ListEmptyComponent?: React.ComponentType<unknown> | React.ReactElement | null;
-  ItemSeparatorComponent?: React.ComponentType<unknown> | React.ReactElement | null;
+  ItemSeparatorComponent?:
+    React.ComponentType<unknown> | React.ReactElement | null;
   children?: React.ReactNode;
 } & Record<string, any>;
 
@@ -52,7 +55,8 @@ export function createHostComponent(ReactModule: ReactModule, name: string) {
 
 function renderOptionalComponent(
   ReactModule: ReactModule,
-  component: React.ComponentType<unknown> | React.ReactElement | null | undefined,
+  component:
+    React.ComponentType<unknown> | React.ReactElement | null | undefined,
 ) {
   if (!component) {
     return null;
@@ -122,7 +126,10 @@ function createImage(ReactModule: ReactModule) {
   const Image = createHostComponent(ReactModule, "Image") as ReturnType<
     typeof createHostComponent
   > & {
-    getSize: (uri: string, success?: (width: number, height: number) => void) => void;
+    getSize: (
+      uri: string,
+      success?: (width: number, height: number) => void,
+    ) => void;
     prefetch: () => Promise<boolean>;
     resolveAssetSource: (source: unknown) => unknown;
   };
@@ -188,6 +195,11 @@ export function createReactNativeMock(ReactModule: ReactModule) {
       addEventListener: () => createEventSubscription(),
       currentState: "active",
     },
+    Appearance: {
+      addChangeListener: () => createEventSubscription(),
+      getColorScheme: () => "light" as const,
+      setColorScheme: () => undefined,
+    },
     BackHandler: {
       addEventListener: () => createEventSubscription(),
       exitApp: () => undefined,
@@ -198,7 +210,10 @@ export function createReactNativeMock(ReactModule: ReactModule) {
       get: () => windowMetrics,
       removeEventListener: () => undefined,
     },
-    KeyboardAvoidingView: createHostComponent(ReactModule, "KeyboardAvoidingView"),
+    KeyboardAvoidingView: createHostComponent(
+      ReactModule,
+      "KeyboardAvoidingView",
+    ),
     Easing: {
       cubic: (value: number) => value,
       out: (easing: unknown) => easing,
@@ -252,7 +267,8 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     },
     Platform: {
       OS: "ios",
-      select: (options: Record<string, unknown>) => options.ios ?? options.default,
+      select: (options: Record<string, unknown>) =>
+        options.ios ?? options.default,
     },
     Pressable,
     ScrollView,
@@ -272,6 +288,7 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     Text,
     TextInput,
     TouchableOpacity: createHostComponent(ReactModule, "TouchableOpacity"),
+    useColorScheme: () => "light" as const,
     useWindowDimensions: () => windowMetrics,
     View,
   };

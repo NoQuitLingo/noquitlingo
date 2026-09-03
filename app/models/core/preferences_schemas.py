@@ -43,7 +43,7 @@ PreferenceKey = Literal[
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
-    "theme": "light",
+    "theme": "system",
     "ttsRate": 1.0,
     "podcastSpeed": 1.0,
     "podcastLiveCaptionLookaheadSeconds": 4,
@@ -140,7 +140,7 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
         if key in LOCAL_ONLY_PREFERENCE_KEYS or key not in SYNCABLE_PREFERENCE_DEFAULTS:
             raise ValueError(f"Unsupported synced preference key: {key}")
         if key == "theme":
-            if value not in {"dark", "light"}:
+            if value not in {"system", "light", "dark"}:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "podcastKeymapMode":
