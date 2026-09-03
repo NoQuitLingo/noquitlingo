@@ -1,0 +1,278 @@
+{
+  "tabs": {
+    "home": "首页",
+    "sources": "资源",
+    "review": "复习",
+    "stats": "统计",
+    "settings": "设置",
+    "dictionary": "词典",
+    "podcast": "播客",
+    "audiobook": "有声书"
+  },
+  "actions": {
+    "goHome": "返回首页",
+    "back": "返回",
+    "openAccountMenu": "打开账号菜单",
+    "openAccountMenuFor": "打开 {{name}} 的账号菜单"
+  },
+  "account": {
+    "learnerFallback": "学习者"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "阅读资源",
+        "subtitle": "EPUB 与 PDF 书籍",
+        "description": "选择 EPUB 或 PDF，然后进入对应的阅读流程。"
+      },
+      "podcast": {
+        "title": "播客资源",
+        "subtitle": "已订阅频道",
+        "description": "打开频道节目，并进入互动字幕精听。"
+      },
+      "audiobook": {
+        "title": "有声书资源",
+        "subtitle": "有声读物",
+        "description": "在同一个资源中进行轻松听读或时间轴字幕学习。"
+      },
+      "visualReading": {
+        "title": "视觉阅读",
+        "subtitle": "漫画与图片故事",
+        "description": "阅读图片故事和漫画，并保存页面进度。"
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "添加 EPUB 进行阅读和逐句学习，或添加 PDF 进行固定版式阅读。",
+        "setup": "打开资源",
+        "browse": "浏览全部阅读资源",
+        "hero": "选择阅读资源"
+      },
+      "podcast": {
+        "description": "查找播客频道，进行普通收听或精听。",
+        "setup": "查找播客",
+        "browse": "打开播客中心",
+        "hero": "打开播客中心"
+      },
+      "audiobook": {
+        "description": "添加有声书，轻松听读或结合字幕学习。",
+        "setup": "打开资源",
+        "browse": "浏览全部有声书",
+        "hero": "选择有声书"
+      },
+      "visualReading": {
+        "description": "添加漫画或图片页 EPUB 进行视觉阅读。",
+        "setup": "打开视觉阅读",
+        "browse": "打开视觉阅读",
+        "hero": "打开视觉阅读"
+      }
+    },
+    "home": {
+      "continueTitle": "继续上次的学习。",
+      "allEmptyTitle": "添加资源，开始学习",
+      "allEmptyDescription": "选择阅读资源、播客、有声书或漫画。开始后，你的学习会话会显示在这里。",
+      "firstSessionTitle": "开始第一次 5 分钟学习",
+      "firstSessionDescription": "选择一个资源，LumoraLingo 会在这里记住你的进度。",
+      "oneTapDescription": "轻点一下即可打开学习工作区。",
+      "quickActions": "快捷操作"
+    },
+    "actions": {
+      "findPodcasts": "查找播客",
+      "openSources": "打开资源",
+      "openVisualReading": "打开视觉阅读",
+      "browse": "浏览",
+      "startSetup": "开始设置",
+      "startReading": "开始阅读",
+      "startPodcast": "开始听播客",
+      "startAudiobook": "开始听有声书",
+      "retrySources": "重试加载资源",
+      "loadMoreSources": "加载更多资源",
+      "retryLoadingSources": "重试加载资源"
+    },
+    "a11y": {
+      "openCollection": "打开{{title}}",
+      "openSource": "打开{{title}}",
+      "scrollCollectionLeft": "向左滚动{{title}}",
+      "scrollCollectionRight": "向右滚动{{title}}",
+      "enterCollection": "进入{{title}}",
+      "showFailureReason": "显示“{{title}}”的失败原因"
+    },
+    "sourceCount_other": "{{formattedCount}} 个资源",
+    "sourceAvailable_other": "有 {{formattedCount}} 个资源可用。",
+    "modeCount_other": "{{formattedCount}} 种模式",
+    "episodeCount_other": "{{formattedCount}} 集节目",
+    "activityProgress": "{{studied}}/{{total}} 个活跃章节",
+    "openingPodcast": {
+      "title": "正在打开播客资源",
+      "message": "正在准备播客工作区…"
+    },
+    "errors": {
+      "homeTitle": "首页暂不可用",
+      "homeMessage": "无法加载首页，请重试。",
+      "dashboardTitle": "主页暂不可用",
+      "dashboardMessage": "无法加载主页，请重试。",
+      "sourcesTitle": "资源暂不可用",
+      "sourcesMessage": "无法加载你的资源，请重试。",
+      "sourceNotFoundTitle": "未找到资源",
+      "sourceNotFoundMessage": "这个资源可能已被移除，或不在当前集合中。",
+      "sourceUnavailable": "资源暂不可用",
+      "unreadableArchive": "无法读取压缩包",
+      "unreadableArchiveMessage": "LumoraLingo 找到了这部漫画，但其中没有可读取的图片页。",
+      "sourceUnavailableMessage": "当前无法打开这个资源。",
+      "archiveUnreadable": "LumoraLingo 找到了这个压缩包，但无法读取。",
+      "readingSourceTitle": "阅读资源暂不可用",
+      "readingDetailsMessage": "无法加载这本书的详情，请重试。",
+      "readingSourcesMessage": "无法加载你的阅读资源，请重试。",
+      "readingLoadMoreMessage": "无法加载更多阅读资源，请重试。",
+      "readingSourceMessage": "无法加载这个阅读资源，请重试。",
+      "audiobooksTitle": "有声书暂不可用",
+      "audiobooksMessage": "无法加载你的有声书资源，请重试。"
+    },
+    "source": {
+      "collection": "集合",
+      "backToCollections": "返回集合",
+      "backToSources": "返回资源",
+      "studyModes": "学习模式",
+      "chooseBookMode": "为这本书选择一种学习方式。",
+      "chooseSourceMode": "为这个资源选择一种学习方式。",
+      "continueSession": "继续学习",
+      "loadingChapterStatus": "正在加载章节状态…",
+      "loadingMore": "正在加载更多资源…",
+      "loading": "正在加载资源",
+      "loadingReading": "正在加载阅读资源",
+      "loadingAudiobook": "正在加载有声书资源",
+      "loadingVisualReading": "正在加载视觉阅读资源",
+      "loadingCollections": "正在加载资源集合",
+      "loadingHome": "正在加载首页",
+      "noneTitle": "未找到资源",
+      "noneMessage": "添加或订阅资源，即可开始使用这个集合学习。",
+      "ready": "可用",
+      "subscribed": "已订阅",
+      "untitled": "未命名",
+      "continueLearning": "继续学习",
+      "readingSource": "阅读资源",
+      "podcastChannel": "播客频道",
+      "audiobookSource": "有声书资源",
+      "visualReading": "视觉阅读",
+      "generic": "资源",
+      "learningSource": "学习资源",
+      "pdfDocument": "PDF 文档",
+      "epubSource": "EPUB 资源",
+      "failed": "失败",
+      "sourceFailed": "资源处理失败",
+      "learningMigration": "学习数据迁移",
+      "unsupported": "暂不支持",
+      "drmBlocked": "受 DRM 限制",
+      "drmMessage": "这个文件受 DRM 保护。请添加不含 DRM 的副本后继续。",
+      "conversionFailed": "转换失败",
+      "migrationMessage": "正在迁移已保存的阅读和复习位置，请在索引完成后重试。",
+      "formatNotReady": "{{format}} 阅读尚未准备好。",
+      "formatIndexFailed": "无法为 {{format}} 建立索引。",
+      "indexing": "正在索引",
+      "queued": "已排队",
+      "tooLarge": "内容过大",
+      "notReady": "尚未就绪",
+      "untitledComic": "未命名漫画",
+      "comicFormat": "{{format}} 漫画",
+      "comicSummary": "图片故事，支持保存页面进度。",
+      "comicUnavailableMessage": "LumoraLingo 找到了这个文件，但无法将它作为可阅读的视觉故事打开。",
+      "needsAttention": "需要处理",
+      "pageCount_other": "{{formattedCount}} 页",
+      "trackCount_other": "{{formattedCount}} 个音轨",
+      "podcastHubTitle": "播客中心",
+      "podcastHubSubtitle": "节目库 / 发现 / 下载",
+      "podcastHubSummary": "打开完整的播客工作区，使用全部功能。",
+      "podcastHubAction": "打开播客工作区"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "沉浸阅读",
+        "description": "打开章节列表，然后进入阅读模式。"
+      },
+      "sentenceMastery": {
+        "title": "逐句精学",
+        "description": "打开章节列表，逐句拆解学习。"
+      },
+      "resumeChapter": {
+        "title": "继续上次章节",
+        "description": "直接回到最近未完成的章节。"
+      },
+      "pdfReading": {
+        "title": "PDF 阅读",
+        "description": "打开固定版式 PDF 阅读器，并保存页面进度。"
+      },
+      "pdfReader": {
+        "title": "PDF 阅读器",
+        "description": "打开原生页面阅读器，并同步 PDF 页面进度。"
+      },
+      "channelFeed": {
+        "title": "频道节目",
+        "description": "进入资源频道并选择节目。"
+      },
+      "interactiveTranscript": {
+        "title": "互动字幕",
+        "description": "通过字幕流程进行精听。"
+      },
+      "visualReader": {
+        "title": "视觉阅读器",
+        "description": "打开图片页阅读器并同步页面进度。"
+      },
+      "casualListening": {
+        "title": "轻松听读",
+        "description": "按章节打开有声书播放。"
+      },
+      "timelineStudy": {
+        "title": "时间轴字幕学习",
+        "description": "打开时间轴字幕精听播放器。"
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "阅读",
+        "podcast": "播客",
+        "visualReading": "视觉阅读",
+        "pdf": "PDF",
+        "audiobook": "有声书"
+      },
+      "badges": {
+        "sentence": "逐句",
+        "intensive": "精听",
+        "timeline": "时间轴",
+        "casual": "轻松听读",
+        "comic": "漫画",
+        "playlist": "播放列表",
+        "channel": "频道",
+        "single": "单集"
+      },
+      "actions": {
+        "playlist": "继续播放列表",
+        "channel": "继续频道",
+        "podcast": "继续播客"
+      },
+      "chapter": "第 {{number}} 章",
+      "next": "接下来：{{title}}",
+      "handoff": "{{completed}}已完成，{{next}}已就绪。",
+      "chapterFallback": "当前章节",
+      "nextChapterFallback": "下一章",
+      "stackA11y_other": "{{title}}，还有 {{formattedCount}} 个未完成章节",
+      "nextBadge": "下一章"
+    },
+    "visualReading": {
+      "emptyTitle": "添加漫画或图片页 EPUB，开始视觉阅读。",
+      "emptyMessage": "LumoraLingo 会扫描你的本地资料库，并在 Web 与移动端之间保存页面进度。",
+      "formats": "支持格式：.cbz、.zip、.cbr、.rar、图片页 .epub",
+      "unavailableTitle": "视觉阅读暂不可用",
+      "unavailableMessage": "无法加载你的视觉阅读资源，请重试。",
+      "ocrStartTitle": "无法启动 OCR",
+      "ocrStartMessage": "无法为这部漫画启动 OCR，请重试。",
+      "ocrStartA11y": "为《{{title}}》启动 OCR",
+      "retryOcr": "重试 OCR",
+      "ocrAllPages": "识别全部页面",
+      "closeActions": "关闭漫画操作",
+      "comicActions": "漫画操作",
+      "ocrFailed": "OCR 失败",
+      "ocrReady": "OCR 已就绪",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

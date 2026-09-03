@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "Action not completed",
+    "message": "We couldn't complete this action. Try again."
+  },
+  "authentication": {
+    "title": "Sign-in required",
+    "message": "Your session has expired. Sign in again, then retry this action."
+  },
+  "authorization": {
+    "title": "Action not allowed",
+    "message": "This account does not have permission to complete this action."
+  },
+  "connection": {
+    "title": "Connection problem",
+    "message": "Check your connection and try again."
+  },
+  "fileTooLarge": {
+    "title": "File too large",
+    "message": "The selected file exceeds the server's upload limit."
+  },
+  "rateLimited": {
+    "title": "Please wait",
+    "message": "The service is busy. Wait a moment, then try again."
+  },
+  "service": {
+    "title": "Service unavailable",
+    "message": "The service couldn't complete this action. Try again later."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "Mobile transcription unavailable",
+    "mobileUnavailableMessage": "This server isn't ready to receive podcast audio from mobile. Ask its administrator to enable mobile transcription, then try again.",
+    "unavailableTitle": "Transcription unavailable",
+    "unavailableMessage": "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.",
+    "signInTitle": "Sign-in required",
+    "signInMessage": "Your session has expired. Sign in again, then retry transcription.",
+    "notAllowedTitle": "Transcription not allowed",
+    "notAllowedMessage": "This account does not have access to transcribe this audio. Check the active account and try again.",
+    "busyTitle": "Transcription service busy",
+    "busyMessage": "Wait a moment for another transcription to finish, then retry.",
+    "episodeTooLargeTitle": "Episode is too large",
+    "audioTooLargeTitle": "Audio is too large",
+    "episodeTooLargeMessage": "This episode exceeds the server's transcription upload limit.",
+    "audiobookTooLargeMessage": "This audiobook track exceeds the server's transcription limit.",
+    "recordingTooLargeMessage": "This recording exceeds the server's transcription limit.",
+    "connectionTitle": "Connection problem",
+    "connectionMessage": "Check your internet connection and try again.",
+    "downloadUnavailableTitle": "Downloaded audio unavailable",
+    "downloadUnavailableMessage": "Delete and download this episode again, then retry transcription.",
+    "formatUnsupportedTitle": "Audio format not supported",
+    "episodeFormatUnsupportedMessage": "This episode's audio format isn't supported for transcription.",
+    "audiobookFormatUnsupportedMessage": "This audiobook's audio format isn't supported for transcription.",
+    "recordingFormatUnsupportedMessage": "This recording format isn't supported. Record it again and try once more.",
+    "notStartedTitle": "Transcription not started",
+    "episodeNotStartedMessage": "We couldn't start transcription for this episode. Try again.",
+    "audiobookNotStartedMessage": "We couldn't start transcription for this audiobook. Try again.",
+    "recordingNotStartedMessage": "We couldn't transcribe this recording. Try again."
+  }
+}

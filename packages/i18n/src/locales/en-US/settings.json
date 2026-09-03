@@ -1,0 +1,444 @@
+{
+  "notifications": {
+    "dailyReminder": "Daily reminder",
+    "channelName": "Daily reminder",
+    "title": "Time to practice! 🧠",
+    "body": "Keep your streak alive. Fifteen minutes of practice can move you forward.",
+    "unavailableTitle": "Notifications unavailable",
+    "unavailableMessage": "Notifications aren't available on this device. Check notification permissions in system settings and try again."
+  },
+  "screen": {
+    "title": "Settings",
+    "groups": {
+      "appUi": "App & UI",
+      "learning": "Learning",
+      "contentPlayback": "Content & Playback",
+      "system": "System"
+    },
+    "categories": {
+      "preferences": "Preferences",
+      "preferencesSummary": "Theme, pronunciation, speech, and reminders",
+      "learning": "Learning & Intensive Player",
+      "learningSummary": "Collocations, review capture, replay behavior",
+      "wordbooks": "Shared Wordbooks",
+      "dictionaries": "Dictionaries",
+      "podcast": "Podcast",
+      "server": "Server Connection"
+    },
+    "version": "Lumora Lingo v1.0.0 (Mobile)"
+  },
+  "theme": {
+    "title": "Appearance",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "preferences": {
+    "autoPronounce": "Auto-Pronunciation",
+    "speechSpeed": "Speech Speed",
+    "speedValue": "{{speed}}x"
+  },
+  "learning": {
+    "sectionTitle": "Learning & Intensive Player",
+    "markerPrefetch": "Marker Mode Prefetch Explanation",
+    "collocationLevel": "Collocation Display Level",
+    "lookupLimit": "Lookup Follow-up Limit",
+    "podcastShortcutMode": "Podcast Shortcut Mode",
+    "replayAfterMark": "Replay After Mark",
+    "revealContext": "Reveal Context On Final Replay",
+    "levelHelp": "Basic shows difficult collocations only, Core adds medium phrases, and Full shows all phrases. The level applies across every learning mode and syncs with Web.",
+    "collocation": {
+      "basic": "Basic",
+      "core": "Core",
+      "full": "Full"
+    },
+    "shortcut": {
+      "standard": "Standard",
+      "vim": "Vim"
+    },
+    "questions_one": "{{count}} question",
+    "questions_other": "{{count}} questions",
+    "replayOff": "Off",
+    "totalPlays_one": "{{count}} total play",
+    "totalPlays_other": "{{count}} total plays"
+  },
+  "account": {
+    "title": "Account",
+    "actionsTitle": "Account Actions",
+    "savedTitle": "Saved Accounts",
+    "switching": "Switching…",
+    "tapToSwitch": "Tap to switch account",
+    "switchTo": "Switch to {{email}}",
+    "deleteNamed": "Delete {{email}}",
+    "password": {
+      "current": "Current Password",
+      "new": "New Password",
+      "changedTitle": "Password not changed",
+      "changedMessage": "We couldn't update your password. Check your current password and try again."
+    }
+  },
+  "wordbooks": {
+    "title": "Shared Wordbooks",
+    "count_one": "{{formattedCount}} wordbook",
+    "count_other": "{{formattedCount}} wordbooks",
+    "entries_one": "{{formattedCount}} entry",
+    "entries_other": "{{formattedCount}} entries",
+    "working": "Working…",
+    "importFile": "Import File",
+    "empty": "No wordbooks yet. Import a file to create one.",
+    "importedFileName": "Imported Wordbook.txt",
+    "importSummary": "Import complete for \"{{name}}\": added {{importedCount}}; duplicates skipped {{duplicateCount}}; invalid rows skipped {{skippedCount}}.",
+    "deleteTitle": "Delete \"{{name}}\"?",
+    "deleteNamed": "Delete {{name}}",
+    "label": "{{name}} wordbook",
+    "refresh": "Refresh wordbooks",
+    "deleteMessage": "This removes the wordbook and its highlights from your account. This can't be undone.",
+    "unavailableTitle": "Wordbooks unavailable",
+    "refreshError": "We couldn't refresh your wordbooks. Try again.",
+    "loadError": "We couldn't load your wordbooks. Try refreshing.",
+    "importErrorTitle": "Wordbook not imported",
+    "importErrorMessage": "We couldn't import this wordbook. Your existing wordbooks were not changed.",
+    "updateErrorTitle": "Wordbook not updated",
+    "updateErrorMessage": "We couldn't save this change. The previous setting was restored.",
+    "deleteErrorTitle": "Wordbook not deleted",
+    "deleteErrorMessage": "We couldn't delete this wordbook. It is still available."
+  },
+  "dictionaries": {
+    "title": "Dictionaries",
+    "enabled": "{{formattedCount}} enabled",
+    "unavailableTitle": "No dictionary is available",
+    "unavailableDescription": "Configure a dictionary to look up definitions, examples, and pronunciation.",
+    "source": {
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "reorder": "Reorder {{name}} dictionary source",
+      "label": "{{name}} dictionary source",
+      "entries_one": "{{formattedCount}} entry",
+      "entries_other": "{{formattedCount}} entries",
+      "summaryWithEntries_one": "{{kind}} — {{formattedCount}} entry",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}} entries",
+      "saveError": "Dictionary source changes weren't saved. Your choices remain here so you can try again."
+    }
+  },
+  "server": {
+    "title": "Server Connection",
+    "sectionTitle": "Server",
+    "customToggle": "Use a Custom Server",
+    "address": "Server Address",
+    "addressPlaceholder": "https://your-domain.com",
+    "addressHelp": "Enter the server origin, such as https://your-domain.com. Do not add /api at the end.",
+    "customEnabled": "Custom server enabled",
+    "default": "Default server"
+  },
+  "podcast": {
+    "title": "Podcast",
+    "speed": "Default Podcast Speed",
+    "speedSummary": "{{speed}}× playback",
+    "proxyAudio": "Use Server for Podcast Audio",
+    "cache": {
+      "title": "Playback Cache",
+      "description": "Podcast audio kept temporarily for smoother playback. Downloaded episodes are managed separately.",
+      "checking": "Checking…",
+      "unavailable": "Unavailable",
+      "usage": "{{used}} / {{maximum}}",
+      "controlsUnavailable": "Playback cache controls aren't available on this device.",
+      "unavailableTitle": "Playback cache unavailable",
+      "unavailableMessage": "We couldn't read playback cache details. Try again.",
+      "clearTitle": "Clear playback cache?",
+      "clearMessage": "Remove podcast audio kept temporarily for playback? Downloaded episodes stay on this device.",
+      "cleared": "Playback cache cleared. Podcast downloads were not changed.",
+      "clearErrorTitle": "Playback cache not cleared",
+      "clearErrorMessage": "We couldn't clear the playback cache. Podcast downloads were not changed. Try again."
+    }
+  },
+  "story": {
+    "learningHelp": "These controls align the mobile learning loop with Web defaults for collocation filtering, marker prefetch, and intensive listening behavior.",
+    "accountManager": "Account Manager",
+    "primaryLearner": "Primary Learner",
+    "user": "User",
+    "secure": "Secure",
+    "active": "Active",
+    "switch": "Switch",
+    "deleting": "Deleting",
+    "connection": "Connection",
+    "podcastCache": "Podcast Cache",
+    "wordbooksDescription": "Import a TXT or CSV word list. Active books highlight matching words in mobile reading and the intensive player.",
+    "activeWordbooks_one": "{{formattedCount}} active wordbook: {{names}}",
+    "activeWordbooks_other": "{{formattedCount}} active wordbooks: {{names}}",
+    "wordSummary_one": "{{formattedCount}} word",
+    "wordSummary_other": "{{formattedCount}} words",
+    "wordSummaryActive_one": "{{formattedCount}} word — active in highlights",
+    "wordSummaryActive_other": "{{formattedCount}} words — active in highlights",
+    "enabled": "Enabled",
+    "enable": "Enable",
+    "activeHighlightedWords": "Active highlighted words: {{formattedCount}}"
+  },
+  "developer": {
+    "designSystemTitle": "Design System",
+    "designSystemDescription": "Open native Storybook inside this development client."
+  },
+  "web": {
+    "actionFailure": {
+      "title": "Settings action not completed"
+    },
+    "accountSettings": "Account Settings",
+    "preferences": {
+      "themeDescription": "Follow this device's appearance or choose a fixed light or dark theme across Web, Desktop, and Mobile.",
+      "autoPronounceDescription": "Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
+    },
+    "learning": {
+      "markerPrefetchDescription": "In Reading Marker Mode, prefetch stage-1 context explanation for marked words and collocations so click-to-learn opens faster.",
+      "collocationDescription": "Choose how many detected collocations appear across Reading, Sentence Study, Podcast Intensive Listening, Audiobook, and Review. Basic shows difficult phrases only, Core adds medium phrases, and Full shows all phrases. Synced across Web and Mobile.",
+      "lookupDescription": "Maximum follow-up questions available in each contextual dictionary lookup. Synced across Web and Mobile.",
+      "shortcutTitle": "Intensive Shortcut Mode",
+      "shortcutDescription": "Choose keyboard behavior for podcast intensive listening. Standard uses common keys; Vim enables j/k movement and quick-jump flow.",
+      "replayDescription": "Choose the total number of plays after pressing M or Mark. Off records the unclear moment without replaying it.",
+      "revealDescription": "During Mask, reveal only subtitles overlapping the replay window on the final play. Revealed context resets when a new masked session begins.",
+      "transcriptOnDemandTitle": "Transcript On-Demand In Review",
+      "transcriptOnDemandDescription": "Keep the transcript hidden by default in unclear-mark review and reveal it only when needed."
+    },
+    "wordbooks": {
+      "importErrorMessage": "We couldn't import this wordbook. Check the file and try again.",
+      "updateErrorMessage": "We couldn't update your active wordbooks. Try again.",
+      "deleteConfirmTitle": "Delete wordbook?",
+      "deleteConfirmMessage": "{{name}} will be permanently deleted. This cannot be undone.",
+      "deleting": "Deleting…",
+      "deleteAction": "Delete wordbook"
+    },
+    "dictionary": {
+      "unavailableTitle": "No dictionary is available",
+      "unavailableDescription": "Configure a dictionary to look up definitions, examples, and pronunciation.",
+      "activeTitle": "Active Dictionaries",
+      "activeDescription": "Switch ready dictionary sources on or off for lookup. Changes save automatically; at least one ready source stays active.",
+      "filesTitle": "Dictionary Files Folder",
+      "filesDescription": "Load prepared LumoraLingo dictionary files from this folder. Dictionary source files must be prepared before they can be used.",
+      "defaultFilesFolder": "Default dictionary files folder",
+      "choose": "Choose",
+      "chooseProcessedFolder": "Choose processed dictionary folder",
+      "folderLocalOnly": "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
+      "folderSaved": "Dictionary folder saved. New lookups will use processed dictionaries from this folder.",
+      "folderNotSaved": "Dictionary folder could not be saved.",
+      "folderSaveError": "We couldn't save the dictionary folder. Try again.",
+      "source": {
+        "reorder": "Reorder {{name}} dictionary source",
+        "dragToReorder": "Drag to reorder",
+        "label": "{{name}} dictionary source",
+        "entries_one": "{{formattedCount}} entry",
+        "entries_other": "{{formattedCount}} entries",
+        "mustStayActive": "At least one dictionary source must stay active.",
+        "turnOff": "Turn off dictionary source",
+        "turnOn": "Turn on dictionary source",
+        "notReady": "Dictionary source is not ready for lookup."
+      },
+      "import": {
+        "localRootPlaceholder": "Optional local dictionary folder",
+        "serverRootPlaceholder": "Optional server dictionary folder",
+        "localTitle": "Import And Build",
+        "serverTitle": "Server Import And Build",
+        "customTitle": "Custom Dictionaries",
+        "localDescription": "Scan local dictionary folders, prepare them for lookup, and review each build before enabling a source.",
+        "serverDescription": "Build dictionaries from source files already available in the configured server-side dictionary roots.",
+        "customDescription": "Custom dictionary builds require Desktop local mode or a self-hosted server-side dictionary import setup.",
+        "unavailable": "Dictionary import isn't available in this setup.",
+        "notChecked": "Dictionary import availability has not been checked yet.",
+        "capabilityError": "Dictionary import availability couldn't be checked. Try again.",
+        "jobsLoaded_one": "Loaded {{count}} dictionary build job.",
+        "jobsLoaded_other": "Loaded {{count}} dictionary build jobs.",
+        "noJobs": "No dictionary build jobs yet.",
+        "jobsLoadError": "We couldn't load dictionary build jobs. Try again.",
+        "localFolderOnly": "Local folder selection is only available in Desktop local dictionary mode.",
+        "chooseFolder": "Choose dictionary folder",
+        "folderSelected": "Dictionary folder selected.",
+        "blockingIssues_one": "Scan found {{count}} blocking issue.",
+        "blockingIssues_other": "Scan found {{count}} blocking issues.",
+        "sourcesFound_one": "Scan found {{count}} dictionary source.",
+        "sourcesFound_other": "Scan found {{count}} dictionary sources.",
+        "scanError": "We couldn't scan that dictionary folder. Check the folder and try again.",
+        "selectSource": "Select at least one dictionary source.",
+        "buildStarted": "Dictionary build job started.",
+        "startError": "We couldn't start the dictionary build. Try again.",
+        "cancelRequested": "Dictionary build cancellation requested.",
+        "cancelError": "We couldn't cancel this build. Check its status and try again.",
+        "rebuildStarted": "Dictionary rebuild job started.",
+        "retryError": "We couldn't restart this dictionary build. Try again.",
+        "checkingCapability": "Checking dictionary import capability…",
+        "remoteDesktopHelp": "This Desktop session is connected to another server, which cannot read folders on this computer. Add dictionary files to a folder allowed by that server, or switch Desktop to device-only mode.",
+        "availabilityHelp": "Custom dictionary builds are available in Desktop device-only mode or on a self-hosted server with local import enabled. You can still enable and use dictionaries already registered on this server.",
+        "serverEnabled": "Server-side import is enabled",
+        "serverHelp": "Paths are resolved on the dictionary service host. Leave the field empty to scan configured server roots, or enter a path under an allowed root.",
+        "choose": "Choose",
+        "scan": "Scan",
+        "planSummary_one": "{{formattedCount}} source — {{size}}",
+        "planSummary_other": "{{formattedCount}} sources — {{size}}",
+        "selectAll": "Select All",
+        "buildSelected": "Build Selected",
+        "noSources": "No dictionary sources were discovered.",
+        "mddCount": "{{formattedCount}} MDD",
+        "noMdd": "No MDD",
+        "buildJobs": "Build Jobs",
+        "noBuildJobs": "No build jobs yet.",
+        "rebuildOf": "rebuild of {{jobId}}",
+        "progressEntries": "{{formattedCount}} entries",
+        "progressResources": "{{formattedCount}} resources",
+        "progressErrors": "{{formattedCount}} errors",
+        "progressRate": "{{rate}}/s",
+        "progressSources": "{{compiled}}/{{selected}} sources",
+        "warnings_one": "{{formattedCount}} warning",
+        "warnings_other": "{{formattedCount}} warnings",
+        "rebuild": "Rebuild",
+        "issue": "Needs attention: {{subject}}",
+        "genericIssue": "A dictionary source needs attention.",
+        "buildFailure": "This dictionary build did not complete. Review local service logs for details.",
+        "skippedSource": "{{name}} was skipped during this build.",
+        "statuses": {
+          "queued": "Queued",
+          "running": "Running",
+          "cancelling": "Cancelling",
+          "succeeded": "Succeeded",
+          "completedWithErrors": "Completed With Errors",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "unknown": "Unknown"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "Content & Playback",
+      "defaultSpeedTitle": "Default Playback Speed",
+      "defaultSpeedDescription": "Set the preferred playback speed for all podcast episodes. It is applied when a new episode starts.",
+      "proxyDescription": "Play and download podcast audio through your current server. Turn this off if direct podcast downloads work better for you.",
+      "transcriptionTitle": "Transcription Server Address",
+      "transcriptionDescription": "Optional address for a separate transcription service. Leave it empty to use your current server.",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "System",
+      "customDescription": "Connect LumoraLingo to a different server instead of this installation's default.",
+      "designSystemTitle": "Design System",
+      "designSystemDescription": "Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first.",
+      "openDesignSystem": "Open Design System"
+    },
+    "desktop": {
+      "loading": "Loading desktop details…",
+      "appVersionTitle": "App Version",
+      "appVersionDescription": "The installed LumoraLingo desktop version.",
+      "operatingSystemTitle": "Operating System",
+      "operatingSystemDescription": "The operating system running LumoraLingo.",
+      "serviceModeTitle": "Service Mode",
+      "serviceModeDescription": "How this desktop installation connects to app services.",
+      "serviceModes": {
+        "sidecar": "Built-in local service",
+        "managed": "Managed local service",
+        "external": "Connected server",
+        "off": "Not running",
+        "unknown": "Unknown"
+      },
+      "logs": {
+        "title": "Open Log Folder",
+        "description": "Open local desktop logs for troubleshooting and support.",
+        "opening": "Opening…",
+        "open": "Open Logs",
+        "opened": "Local logs opened. Nothing was uploaded.",
+        "openError": "The log folder couldn't be opened. Export diagnostics instead."
+      },
+      "diagnostics": {
+        "title": "Export Diagnostics",
+        "description": "Create a local support bundle with desktop details and logs. Nothing is uploaded automatically.",
+        "copied": "Copied",
+        "copyFailed": "Copy Failed",
+        "copyDetails": "Copy Desktop Details",
+        "exportBundle": "Export Bundle",
+        "infoCopied": "Environment info copied.",
+        "copyError": "Environment info wasn't copied. Try again.",
+        "exported": "Diagnostics exported.",
+        "notExported": "No diagnostics bundle was exported. Try again if needed.",
+        "exportError": "We couldn't export diagnostics. Try again."
+      },
+      "backup": {
+        "title": "Local Backup",
+        "description": "Export Local-Only learning data, settings, metadata, offline changes, and conflict state as JSON.",
+        "mediaNotice": "Media files are not included in this JSON backup. Imported and downloaded files stay on this device unless a separate media archive action is added.",
+        "loadingPreview": "Loading preview…",
+        "noPreview": "No local backup preview available.",
+        "exporting": "Exporting…",
+        "export": "Export Local Backup",
+        "refreshPreview": "Refresh Preview",
+        "pendingChanges": "Pending changes",
+        "mergeableMetadata": "Mergeable metadata",
+        "localOnlyMedia": "Local-only media",
+        "conflicts": "Conflicts",
+        "mediaExcluded": "Media excluded",
+        "mediaValue": "{{count}} files / {{size}}",
+        "onlyLocalMode": "Local backup export is only available in Desktop Local-Only mode.",
+        "dialogTitle": "Export Local Backup",
+        "jsonFiles": "JSON Files",
+        "exported": "Local backup exported. Media files were not included.",
+        "canceled": "Backup export canceled.",
+        "exportError": "We couldn't export the backup. Try again.",
+        "previewError": "We couldn't refresh the backup summary. Try again."
+      },
+      "providers": {
+        "title": "AI and Voice Services",
+        "description": "These settings apply only to device-only Desktop mode and take priority over system settings. Passwords and access keys aren't stored here. Restart Desktop after saving. Connected services may receive selected content when you use them.",
+        "unavailable": "Local service settings are available only when LumoraLingo Desktop uses device-only mode.",
+        "saved": "Local service settings saved. Restart LumoraLingo Desktop to apply them.",
+        "notSaved": "Local service settings could not be saved.",
+        "saveError": "We couldn't save the local service settings. Try again.",
+        "saving": "Saving service settings…",
+        "mode": "Mode",
+        "serviceName": "Service name",
+        "serviceAddress": "Service address",
+        "optional": "optional",
+        "modeA11y": "{{service}} service mode",
+        "nameA11y": "{{service}} service name",
+        "addressA11y": "{{service}} service address",
+        "modes": {
+          "disabled": "Disabled",
+          "local": "On-device service",
+          "remote": "Connected service"
+        },
+        "domains": {
+          "ai": {
+            "label": "AI",
+            "description": "AI explanations, coaching, and generated learning content."
+          },
+          "voice": {
+            "label": "Voice",
+            "description": "Transcription, speech playback, and voice practice."
+          },
+          "ocr": {
+            "label": "Image Text",
+            "description": "Recognize text in visual reading and image-based content."
+          },
+          "transcription": {
+            "label": "Transcription",
+            "description": "Podcast and audiobook transcript generation."
+          },
+          "realtimeCaption": {
+            "label": "Live Captions",
+            "description": "Realtime captioning for supported playback surfaces."
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "Learning Content Folder",
+        "description": "Choose where LumoraLingo keeps downloaded learning content on this device. Library, cache, and temporary files are organized automatically.",
+        "chooseDialog": "Choose learning content folder",
+        "choose": "Choose Folder",
+        "updated": "Learning content folder updated."
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "Language",
+    "uiTitle": "App language",
+    "uiDescription": "Choose the language used by menus, controls, and messages.",
+    "explanationTitle": "Explanation language",
+    "explanationDescription": "Choose the support language used by the deepest learning assistance stage.",
+    "options": {
+      "system": "Follow system",
+      "enUS": "English (United States)",
+      "zhCN": "Simplified Chinese"
+    }
+  }
+}

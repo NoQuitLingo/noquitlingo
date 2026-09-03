@@ -1,0 +1,285 @@
+{
+  "tabs": {
+    "home": "Home",
+    "sources": "Sources",
+    "review": "Review",
+    "stats": "Stats",
+    "settings": "Settings",
+    "dictionary": "Dictionary",
+    "podcast": "Podcast",
+    "audiobook": "Audiobooks"
+  },
+  "actions": {
+    "goHome": "Go home",
+    "back": "Back",
+    "openAccountMenu": "Open account menu",
+    "openAccountMenuFor": "Open account menu for {{name}}"
+  },
+  "account": {
+    "learnerFallback": "Learner"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "Reading Sources",
+        "subtitle": "EPUB and PDF books",
+        "description": "Choose an EPUB or PDF, then open its reading workflow."
+      },
+      "podcast": {
+        "title": "Podcast Sources",
+        "subtitle": "Subscribed channels",
+        "description": "Open channel feeds and enter intensive transcript sessions."
+      },
+      "audiobook": {
+        "title": "Audiobook Sources",
+        "subtitle": "Narrated books",
+        "description": "Use one source for casual listening and timeline study."
+      },
+      "visualReading": {
+        "title": "Visual Reading",
+        "subtitle": "Comics and image stories",
+        "description": "Image-based stories and comics with saved page progress."
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "Add an EPUB for reading and sentence study, or a PDF for fixed-layout reading.",
+        "setup": "Open Sources",
+        "browse": "Browse all Reading Sources",
+        "hero": "Choose Reading Source"
+      },
+      "podcast": {
+        "description": "Find a podcast channel for normal or intensive listening.",
+        "setup": "Find Podcasts",
+        "browse": "Open Podcast Hub",
+        "hero": "Open Podcast Hub"
+      },
+      "audiobook": {
+        "description": "Add an audiobook to listen casually or study with subtitles.",
+        "setup": "Open Sources",
+        "browse": "Browse all Audiobooks",
+        "hero": "Choose Audiobook"
+      },
+      "visualReading": {
+        "description": "Add comics or image-page EPUBs for visual reading.",
+        "setup": "Open Visual Reading",
+        "browse": "Open Visual Reading",
+        "hero": "Open Visual Reading"
+      }
+    },
+    "home": {
+      "continueTitle": "Pick up where you left off.",
+      "allEmptyTitle": "Add a source to start learning",
+      "allEmptyDescription": "Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+      "firstSessionTitle": "Start your first 5-minute session",
+      "firstSessionDescription": "Choose a source and LumoraLingo will remember your progress here.",
+      "oneTapDescription": "One tap opens the learning workspace.",
+      "quickActions": "Quick actions"
+    },
+    "actions": {
+      "findPodcasts": "Find Podcasts",
+      "openSources": "Open Sources",
+      "openVisualReading": "Open Visual Reading",
+      "browse": "Browse",
+      "startSetup": "Start setup",
+      "startReading": "Start Reading",
+      "startPodcast": "Start Podcast",
+      "startAudiobook": "Start Audiobook",
+      "retrySources": "Retry Sources",
+      "loadMoreSources": "Load more sources",
+      "retryLoadingSources": "Retry loading sources"
+    },
+    "a11y": {
+      "openCollection": "Open {{title}}",
+      "openSource": "Open {{title}}",
+      "scrollCollectionLeft": "Scroll {{title}} left",
+      "scrollCollectionRight": "Scroll {{title}} right",
+      "enterCollection": "Enter {{title}}",
+      "showFailureReason": "Show failure reason for {{title}}"
+    },
+    "sourceCount_one": "{{formattedCount}} source",
+    "sourceCount_other": "{{formattedCount}} sources",
+    "sourceAvailable_one": "{{formattedCount}} source available.",
+    "sourceAvailable_other": "{{formattedCount}} sources available.",
+    "modeCount_one": "{{formattedCount}} mode",
+    "modeCount_other": "{{formattedCount}} modes",
+    "episodeCount_one": "{{formattedCount}} episode",
+    "episodeCount_other": "{{formattedCount}} episodes",
+    "activityProgress": "{{studied}}/{{total}} active",
+    "openingPodcast": {
+      "title": "Opening Podcast Sources",
+      "message": "Preparing the podcast workspace..."
+    },
+    "errors": {
+      "homeTitle": "Home unavailable",
+      "homeMessage": "We couldn't load your home screen. Try again.",
+      "dashboardTitle": "Dashboard unavailable",
+      "dashboardMessage": "The dashboard could not be loaded. Please retry.",
+      "sourcesTitle": "Sources unavailable",
+      "sourcesMessage": "We couldn't load your sources. Try again.",
+      "sourceNotFoundTitle": "Source not found",
+      "sourceNotFoundMessage": "This source may have been removed or is not available in the current collection.",
+      "sourceUnavailable": "Source unavailable",
+      "unreadableArchive": "Unreadable archive",
+      "unreadableArchiveMessage": "LumoraLingo found this comic, but it does not contain readable image pages.",
+      "sourceUnavailableMessage": "This source cannot be opened right now.",
+      "archiveUnreadable": "LumoraLingo found this archive but cannot read it.",
+      "readingSourceTitle": "Reading source unavailable",
+      "readingDetailsMessage": "We couldn't load this book's details. Try again.",
+      "readingSourcesMessage": "We couldn't load your reading sources. Try again.",
+      "readingLoadMoreMessage": "We couldn't load more reading sources. Try again.",
+      "readingSourceMessage": "We couldn't load this reading source. Try again.",
+      "audiobooksTitle": "Audiobooks unavailable",
+      "audiobooksMessage": "We couldn't load your audiobook sources. Try again."
+    },
+    "source": {
+      "collection": "Collection",
+      "backToCollections": "Back to Collections",
+      "backToSources": "Back to Sources",
+      "studyModes": "Study Modes",
+      "chooseBookMode": "Choose a study path for this book.",
+      "chooseSourceMode": "Choose a study path for this source.",
+      "continueSession": "Continue session",
+      "loadingChapterStatus": "Loading chapter status...",
+      "loadingMore": "Loading more sources...",
+      "loading": "Loading sources",
+      "loadingReading": "Loading reading sources",
+      "loadingAudiobook": "Loading audiobook sources",
+      "loadingVisualReading": "Loading visual reading sources",
+      "loadingCollections": "Loading source collections",
+      "loadingHome": "Loading home dashboard",
+      "noneTitle": "No sources found",
+      "noneMessage": "Add or subscribe to a source to start learning from this collection.",
+      "ready": "Ready",
+      "subscribed": "Subscribed",
+      "untitled": "Untitled",
+      "continueLearning": "Continue learning",
+      "readingSource": "Reading source",
+      "podcastChannel": "Podcast channel",
+      "audiobookSource": "Audiobook source",
+      "visualReading": "Visual reading",
+      "generic": "Source",
+      "learningSource": "Learning source",
+      "pdfDocument": "PDF document",
+      "epubSource": "EPUB source",
+      "failed": "FAILED",
+      "sourceFailed": "Source failed",
+      "learningMigration": "Learning migration",
+      "unsupported": "Unsupported",
+      "drmBlocked": "DRM blocked",
+      "drmMessage": "This file is protected by DRM. Add a DRM-free copy to continue.",
+      "conversionFailed": "Conversion failed",
+      "migrationMessage": "Saved reading and review positions are being migrated. Try again after indexing finishes.",
+      "formatNotReady": "{{format}} reading is not ready yet.",
+      "formatIndexFailed": "{{format}} could not be indexed.",
+      "indexing": "Indexing",
+      "queued": "Queued",
+      "tooLarge": "Too large",
+      "notReady": "Not ready",
+      "untitledComic": "Untitled comic",
+      "comicFormat": "{{format}} comic",
+      "comicSummary": "Image-based story with saved page progress.",
+      "comicUnavailableMessage": "LumoraLingo found this file, but it cannot be opened as a readable visual story.",
+      "needsAttention": "Needs attention",
+      "pageCount_one": "{{formattedCount}} page",
+      "pageCount_other": "{{formattedCount}} pages",
+      "trackCount_one": "{{formattedCount}} track",
+      "trackCount_other": "{{formattedCount}} tracks",
+      "podcastHubTitle": "Podcast Hub",
+      "podcastHubSubtitle": "Library / Discover / Downloads",
+      "podcastHubSummary": "Open the full podcast workspace with all features.",
+      "podcastHubAction": "Open podcast workspace"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "Immersive Reading",
+        "description": "Open the chapter list, then enter reading mode."
+      },
+      "sentenceMastery": {
+        "title": "Sentence Mastery",
+        "description": "Open the chapter list and study sentence by sentence."
+      },
+      "resumeChapter": {
+        "title": "Resume Last Chapter",
+        "description": "Jump directly to your latest unfinished chapter."
+      },
+      "pdfReading": {
+        "title": "PDF Reading",
+        "description": "Open the fixed-layout PDF reader with saved page progress."
+      },
+      "pdfReader": {
+        "title": "PDF Reader",
+        "description": "Open the native page reader and keep PDF page progress synced."
+      },
+      "channelFeed": {
+        "title": "Channel Feed",
+        "description": "Enter the source channel and pick episodes."
+      },
+      "interactiveTranscript": {
+        "title": "Interactive Transcript",
+        "description": "Use intensive listening with the transcript workflow."
+      },
+      "visualReader": {
+        "title": "Visual Reader",
+        "description": "Open the image-page reader and keep page progress synced."
+      },
+      "casualListening": {
+        "title": "Casual Listening",
+        "description": "Open audiobook playback by chapter."
+      },
+      "timelineStudy": {
+        "title": "Timeline Subtitle Study",
+        "description": "Open the timeline intensive subtitle player."
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "Reading",
+        "podcast": "Podcast",
+        "visualReading": "Visual Reading",
+        "pdf": "PDF",
+        "audiobook": "Audiobook"
+      },
+      "badges": {
+        "sentence": "Sentence",
+        "intensive": "Intensive",
+        "timeline": "Timeline",
+        "casual": "Casual",
+        "comic": "Comic",
+        "playlist": "PLAYLIST",
+        "channel": "CHANNEL",
+        "single": "SINGLE"
+      },
+      "actions": {
+        "playlist": "Continue playlist",
+        "channel": "Continue channel",
+        "podcast": "Continue podcast"
+      },
+      "chapter": "Ch {{number}}",
+      "next": "Next: {{title}}",
+      "handoff": "{{completed}} completed. {{next}} ready.",
+      "chapterFallback": "Chapter",
+      "nextChapterFallback": "Next chapter",
+      "stackA11y_one": "{{title}}, {{formattedCount}} unfinished chapter",
+      "stackA11y_other": "{{title}}, {{formattedCount}} unfinished chapters",
+      "nextBadge": "Next"
+    },
+    "visualReading": {
+      "emptyTitle": "Add comics or image-page EPUBs to start visual reading.",
+      "emptyMessage": "LumoraLingo scans your local libraries and saves page progress across Web and Mobile.",
+      "formats": "Supported formats: .cbz, .zip, .cbr, .rar, image-page .epub",
+      "unavailableTitle": "Visual reading unavailable",
+      "unavailableMessage": "We couldn't load your visual reading sources. Try again.",
+      "ocrStartTitle": "OCR couldn't start",
+      "ocrStartMessage": "OCR couldn't start for this comic. Try again.",
+      "ocrStartA11y": "Start OCR for {{title}}",
+      "retryOcr": "Retry OCR",
+      "ocrAllPages": "OCR all pages",
+      "closeActions": "Close comic actions",
+      "comicActions": "Comic actions",
+      "ocrFailed": "OCR failed",
+      "ocrReady": "OCR ready",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

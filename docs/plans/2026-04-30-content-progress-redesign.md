@@ -52,8 +52,7 @@ Reading and Sentence Study both read and write `ContentProgress`.
 
 ```ts
 type ContentAnchor =
-  | { kind: "sentence"; index: number }
-  | { kind: "page"; index: number };
+  { kind: "sentence"; index: number } | { kind: "page"; index: number };
 ```
 
 Rules:
@@ -265,8 +264,8 @@ Top-anchor algorithm:
 Text rules:
 
 - save the top sentence anchor
-- if the top area is a title, blank area, or unnumbered block, choose the next正文 sentence
-- near the end, if no later sentence exists, choose the last正文 sentence
+- if the top area is a title, blank area, or unnumbered block, choose the next body-text sentence
+- near the end, if no later sentence exists, choose the last body-text sentence
 
 Page rules:
 
@@ -335,9 +334,11 @@ Lists and bundles derive state from `ContentProgress` plus provider metadata.
 ```ts
 const current = anchor == null ? 0 : anchor.index + 1;
 const status =
-  anchor == null ? "not_started" :
-  anchor.index >= total - 1 ? "completed" :
-  "in_progress";
+  anchor == null
+    ? "not_started"
+    : anchor.index >= total - 1
+      ? "completed"
+      : "in_progress";
 ```
 
 Backend status names should be:

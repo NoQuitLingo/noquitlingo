@@ -1,210 +1,213 @@
-# 复习系统设计文档
+# Review System Design
 
-> 日期: 2026-01-03  
-> 状态: 历史设计基线；目标评分、首个 due 和调度方向已于 2026-08-09 部分取代
+> Date: 2026-01-03
+>
+> Status: Historical design baseline; the target rating model, initial due date, and scheduling direction were partially superseded on 2026-08-09.
 
-> **Supersession notice (2026-08-09):** “一句一项、保留原始语境和三个主操作”继续有效；SM-2、数字 quality、Forgot 后再评分和首次到期行为由 `docs/plans/2026-08-09-mode-owned-context-review-design.md` 取代。本文继续用于解释现有实现的来源。
+> **Supersession notice (2026-08-09):** “One sentence per item, original context retained, and three primary actions” remains valid. SM-2, numeric quality values, rating again after Forgot, and initial-due behavior are superseded by `docs/plans/2026-08-09-mode-owned-context-review-design.md`. This document remains useful for explaining the origin of the existing implementation.
 
-## 概述
+## Overview
 
-设计一个基于 SM-2 算法的间隔重复复习系统，用于巩固 Sentence Study 模式中学习的内容。
+Design a spaced-repetition review system, originally based on SM-2, for reinforcing material learned in Sentence Study.
 
-## 核心设计决策
+## Core Design Decisions
 
-| 决策点 | 选择 | 理由 |
-|-------|------|------|
-| 目标用户 | 日常学习者优先，兼顾备考 | 覆盖主流场景 |
-| 复习单位 | 句子（带语境） | 词汇不能脱离语境 |
-| 交互方式 | 被动回忆（翻卡） | 用户负担最小 |
-| 评分选项 | 3 个按钮 | 平衡简洁与精度 |
-| 算法 | SM-2 | 成熟可靠 |
-
----
-
-## 1. 复习对象
-
-### 进入复习队列的条件
-
-| 学习时的行为 | 是否复习 |
-|-------------|---------|
-| 点击 "Unclear" | ✅ 是 |
-| 点击 "Clear"，但查过词/短语 | ✅ 是 |
-| 点击 "Clear"，无任何交互 | ❌ 否 |
-
-### 复习时展示内容
-
-- 句子原文
-- 高亮用户曾查过的词/短语
-- 小标签显示来源文章和困难类型
+| Decision             | Choice                                  | Rationale                         |
+| -------------------- | --------------------------------------- | --------------------------------- |
+| Target user          | Everyday learners first, exam prep also | Covers the primary use cases      |
+| Review unit          | Sentence with context                   | Vocabulary should retain context  |
+| Interaction          | Passive recall by flipping a card       | Minimizes user burden             |
+| Rating choices       | Three buttons                           | Balances simplicity and precision |
+| Historical algorithm | SM-2                                    | Mature and well understood        |
 
 ---
 
-## 2. SM-2 调度算法
+## 1. Review Items
 
-### 核心参数
+### Eligibility for the Review Queue
 
-| 参数 | 说明 | 初始值 |
-|-----|------|-------|
-| Easiness Factor (EF) | 难度因子 | 2.5 |
-| Interval | 复习间隔（天） | 1 |
-| Repetition | 连续成功次数 | 0 |
+| Learning behavior                                | Add to review? |
+| ------------------------------------------------ | -------------- |
+| Selected Unclear                                 | Yes            |
+| Selected Clear after looking up a word or phrase | Yes            |
+| Selected Clear without any interaction           | No             |
 
-### 评分映射
+### Content Shown During Review
 
-| 用户操作 | Quality |
-|---------|---------|
-| 🔴 忘了 | 1 |
-| ✅ 想起来了 | 3 |
-| ⚡ 太简单 | 5 |
+- The original sentence.
+- Words or phrases previously looked up by the user, highlighted in context.
+- A compact source-article and difficulty-type label.
 
-### 间隔计算
+---
 
-**失败 (Q < 3)**：
-- Repetition = 0
-- Interval = 1 天
+## 2. Historical SM-2 Scheduling Algorithm
 
-**成功 (Q ≥ 3)**：
-- 第 1 次：Interval = 1 天
-- 第 2 次：Interval = 6 天
-- 第 n 次：Interval = 上次间隔 × EF
+### Core Parameters
 
-### EF 调整公式
+| Parameter            | Meaning                        | Initial value |
+| -------------------- | ------------------------------ | ------------- |
+| Easiness Factor (EF) | Difficulty factor              | 2.5           |
+| Interval             | Review interval in days        | 1             |
+| Repetition           | Consecutive successful recalls | 0             |
 
-```
-新 EF = EF + (0.1 - (5 - Q) × (0.08 + (5 - Q) × 0.02))
-新 EF = max(1.3, 新 EF)
+### Rating Mapping
+
+| User action | Quality |
+| ----------- | ------- |
+| Forgot      | 1       |
+| Remembered  | 3       |
+| Too Easy    | 5       |
+
+### Interval Calculation
+
+**Failure (`Q < 3`):**
+
+- `Repetition = 0`
+- `Interval = 1 day`
+
+**Success (`Q >= 3`):**
+
+- First success: `Interval = 1 day`
+- Second success: `Interval = 6 days`
+- Later successes: `Interval = previous interval * EF`
+
+### EF Adjustment
+
+```text
+new EF = EF + (0.1 - (5 - Q) * (0.08 + (5 - Q) * 0.02))
+new EF = max(1.3, new EF)
 ```
 
 ---
 
-## 3. 记忆曲线
+## 3. Memory Curve
 
-### 双曲线对比
+### Curve Comparison
 
-**标准 Ebbinghaus 曲线**：
+**Standard Ebbinghaus curve:**
+
+```text
+R(t) = e^(-t/S)   // S is the stability constant, default 10
 ```
-R(t) = e^(-t/S)   // S = 稳定性常数，默认 10
-```
 
-**用户实际曲线**：
-- 在 1/3/7/14/30 天各时间点统计
-- 保留率 = 成功回忆数 / 总复习数
-- 成功 = "想起来了" 或 "太简单"
+**Observed user curve:**
 
-### 可视化
+- Aggregate measurements at 1, 3, 7, 14, and 30 days.
+- Retention rate = successful recalls / total reviews.
+- Remembered and Too Easy count as successful recalls.
 
-- X 轴：复习间隔天数（SM-2 调度间隔）
-- Y 轴：保留率 (0% - 100%)
-- 蓝线：理论曲线（Ebbinghaus 参考基准）
-- 绿线：用户在该间隔下的实际成功率
+### Visualization
 
-> 注：X 轴显示的是 SM-2 复习间隔而非"距首次学习天数"，
-> 因为对于使用间隔重复的用户，这更有实操参考价值。
+- X axis: the review interval in days assigned by SM-2.
+- Y axis: retention rate from 0% to 100%.
+- Blue line: theoretical Ebbinghaus reference curve.
+- Green line: the user's observed success rate at each interval.
+
+> The X axis represents the SM-2 interval, not elapsed days since first learning. For users practicing spaced repetition, the scheduled interval is more actionable.
 
 ---
 
-## 4. 数据模型
+## 4. Data Model
 
-### ReviewItem（复习项）
+### `ReviewItem`
 
-| 字段 | 类型 | 说明 |
-|-----|------|------|
-| id | int | 主键 |
-| user_id | string | 用户标识 |
-| source_id | string | 文章来源 |
-| sentence_index | int | 句子索引 |
-| sentence_text | string | 句子原文 |
-| highlighted_items | json | 查过的词/短语 |
-| difficulty_type | string | 困难类型 |
-| easiness_factor | float | EF 值 |
-| interval_days | float | 当前间隔 |
-| repetition | int | 连续成功次数 |
-| next_review_at | datetime | 下次复习时间 |
-| last_reviewed_at | datetime | 上次复习时间 |
-| created_at | datetime | 首次学习时间 |
+| Field               | Type     | Meaning                                |
+| ------------------- | -------- | -------------------------------------- |
+| `id`                | int      | Primary key                            |
+| `user_id`           | string   | User identity                          |
+| `source_id`         | string   | Source article                         |
+| `sentence_index`    | int      | Sentence index                         |
+| `sentence_text`     | string   | Original sentence                      |
+| `highlighted_items` | json     | Words and phrases previously looked up |
+| `difficulty_type`   | string   | Difficulty category                    |
+| `easiness_factor`   | float    | Current EF                             |
+| `interval_days`     | float    | Current interval                       |
+| `repetition`        | int      | Consecutive successful recalls         |
+| `next_review_at`    | datetime | Next due time                          |
+| `last_reviewed_at`  | datetime | Previous review time                   |
+| `created_at`        | datetime | Initial learning time                  |
 
-### ReviewLog（复习记录）
+### `ReviewLog`
 
-| 字段 | 类型 | 说明 |
-|-----|------|------|
-| id | int | 主键 |
-| review_item_id | int | 关联复习项 |
-| quality | int | 评分 (1/3/5) |
-| interval_at_review | float | 复习时的间隔 |
-| reviewed_at | datetime | 复习时间 |
+| Field                | Type     | Meaning                      |
+| -------------------- | -------- | ---------------------------- |
+| `id`                 | int      | Primary key                  |
+| `review_item_id`     | int      | Related review item          |
+| `quality`            | int      | Historical score: 1, 3, or 5 |
+| `interval_at_review` | float    | Interval at review time      |
+| `reviewed_at`        | datetime | Review time                  |
 
 ---
 
-## 5. API 设计
+## 5. API Design
 
-### 获取复习队列
+### Retrieve the Review Queue
 
-```
+```http
 GET /api/review/queue
 Response: { items: ReviewItem[], count: int }
 ```
 
-### 提交复习结果
+### Submit a Review Result
 
-```
+```http
 POST /api/review/complete
 Body: { item_id: int, quality: int }
 Response: { next_review_at, new_interval, new_ef }
 ```
 
-### 创建复习项
+### Create a Review Item
 
-```
+```http
 POST /api/review/create
 Body: { source_id, sentence_index, sentence_text, highlighted_items, difficulty_type }
 ```
 
-### 获取记忆曲线
+### Retrieve the Memory Curve
 
-```
+```http
 GET /api/review/memory-curve
 Response: { theoretical: [...], actual: [...] }
 ```
 
 ---
 
-## 6. 前端 UI
+## 6. Frontend UI
 
-### 复习页面布局
+### Review Page
 
-```
+```text
 ┌─────────────────────────────────────┐
-│  Review Queue                    🔄  │
+│  Review Queue                       │
 ├─────────────────────────────────────┤
-│  📖 Climate Today · 🏷️ vocab        │  ← 小标签
+│  Climate Today · vocab              │
 │                                     │
 │  "The unprecedented surge in        │
 │   climate awareness has led to      │
 │   significant policy changes."      │
 │                                     │
 ├─────────────────────────────────────┤
-│  ┌──────┐  ┌──────────┐  ┌───────┐  │
-│  │ 忘了  │  │ 想起来了  │  │太简单 │  │
-│  └──────┘  └──────────┘  └───────┘  │
+│  [ Forgot ] [ Remembered ] [ Easy ] │
 └─────────────────────────────────────┘
 ```
 
-### 空状态
+### Empty State
 
-```
+```text
 ┌─────────────────────────────────────┐
-│              ✅                      │
-│        暂无待复习内容                 │
+│                 Done                │
+│       Nothing is due for review     │
 │                                     │
-│       继续学习新内容吧！              │
+│        Continue learning new        │
+│              material               │
 └─────────────────────────────────────┘
 ```
 
 ---
 
-## 实现优先级
+## Implementation Priority
 
-1. **P0**: 数据模型 + 创建复习项逻辑
-2. **P0**: 复习队列 API + SM-2 算法
-3. **P1**: 复习页面 UI
-4. **P2**: 记忆曲线统计与可视化
+1. **P0:** Data model and review-item creation.
+2. **P0:** Review queue API and SM-2 algorithm.
+3. **P1:** Review page UI.
+4. **P2:** Memory-curve statistics and visualization.

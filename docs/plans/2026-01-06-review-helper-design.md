@@ -1,82 +1,85 @@
-# Review Helper：复习遗忘时的多阶段解释功能
+# Review Helper: Multi-Stage Explanations After Forgetting
 
-> **Supersession notice (2026-08-09):** 本文是历史实现基线。目标合同现在使用四阶段渐进帮助；点击 Forgot 时立即记录 Again，之后“现在懂了”只结束 remediation，不再产生 `quality=2` 或 Hard。以 `docs/plans/2026-08-09-mode-owned-context-review-design.md` 为准。
+> **Supersession notice (2026-08-09):** This document is a historical implementation baseline. The target contract now uses four progressive-help stages. Selecting Forgot records Again immediately; selecting “I understand now” after remediation only ends remediation and no longer produces `quality=2` or Hard. See `docs/plans/2026-08-09-mode-owned-context-review-design.md` for the current contract.
 
-## 背景
+## Background
 
-当前复习系统中，用户点击「忘了」后直接跳转到下一个复习项，没有提供任何帮助。这导致用户即使完成了复习，也可能依然不理解内容。
+In the original review system, selecting Forgot immediately advanced to the next review item without offering help. A user could therefore finish a review while still not understanding the content.
 
-**目标**：在用户表示"忘了"时，提供渐进式的解释帮助，让用户能够在复习过程中回忆/理解内容。
+**Goal:** When the user reports forgetting, provide progressive explanatory help so they can recall or understand the content during the review.
 
-## 设计决策
+## Design Decisions
 
-### 交互模式：简化版「一键唤醒」
+### Interaction Model: One-Step Recall Assistance
 
-- 点击「忘了」后**展开唤醒面板**（非模态对话框）
-- **直接显示阶段1解释**，无需额外点击
-- 用户可选择：
-  - 「想起来了」→ 记录后继续
-  - 「还是不懂」→ 显示阶段2
-  - 「跳过」→ 快速跳到下一个
+- Selecting Forgot expands an inline recall panel rather than opening a modal.
+- Stage 1 appears immediately without another action.
+- The user may then choose:
+  - **I remember now**: record the result and continue;
+  - **Still unclear**: show Stage 2;
+  - **Skip**: advance directly to the next item.
 
-### 解释内容策略
+### Explanation Strategy
 
-| 情况 | 解释目标 | API 调用 |
-|------|----------|----------|
-| 有 `highlighted_items` | 解释这些词/短语在句子中的含义 | `explain-word` |
-| 无 `highlighted_items` | 解释整个句子 | `simplify` |
+| Condition                 | Explanation target                             | API call       |
+| ------------------------- | ---------------------------------------------- | -------------- |
+| `highlighted_items` exist | Explain those words or phrases in the sentence | `explain-word` |
+| No `highlighted_items`    | Explain the complete sentence                  | `simplify`     |
 
-### Quality 评分映射
+### Historical Quality Mapping
 
-| 场景 | SM-2 Quality |
-|------|--------------|
-| 直接点「想起来了」 | 3 |
-| 直接点「太简单」 | 5 |
-| 忘了 → 阶段1/2想起 | 2 |
-| 忘了 → 阶段3或跳过 | 1 |
+| Scenario                               | SM-2 quality |
+| -------------------------------------- | ------------ |
+| Select Remembered directly             | 3            |
+| Select Too Easy directly               | 5            |
+| Forgot -> recalled during Stage 1 or 2 | 2            |
+| Forgot -> Stage 3 or Skip              | 1            |
 
-## 技术实现
+## Technical Implementation
 
-### 前端 (`ReviewQueue.jsx`)
+### Frontend (`ReviewQueue.jsx`)
 
-**新增状态**:
+**New state:**
+
 ```javascript
 const [showHelpPanel, setShowHelpPanel] = useState(false);
 const [helpStage, setHelpStage] = useState(1);
-const [helpContent, setHelpContent] = useState('');
+const [helpContent, setHelpContent] = useState("");
 const [isLoadingHelp, setIsLoadingHelp] = useState(false);
 ```
 
-**新增函数**:
-- `handleForgot()` - 展开面板并触发阶段1解释
-- `handleHelpResponse(remembered)` - 处理用户响应
-- `streamExplanation(stage)` - SSE 流式获取解释
+**New functions:**
 
-### 后端复用
+- `handleForgot()`: expand the panel and request the Stage 1 explanation.
+- `handleHelpResponse(remembered)`: process the user's response.
+- `streamExplanation(stage)`: retrieve the explanation over SSE.
 
-不需要新 API，复用现有端点：
-- `POST /api/sentence-study/explain-word` - 词/短语解释
-- `POST /api/sentence-study/simplify` - 整句解释
+### Backend Reuse
 
-## UI 设计
+No new API is required. Reuse:
 
-```
+- `POST /api/sentence-study/explain-word`: word or phrase explanation.
+- `POST /api/sentence-study/simplify`: full-sentence explanation.
+
+## UI Design
+
+```text
 ┌─────────────────────────────────────────────────┐
-│  📖 Book Name          🏷️ word                  │
+│  Book Name                       word            │
 ├─────────────────────────────────────────────────┤
 │    "The sentence with [highlighted] word."      │
 ├─────────────────────────────────────────────────┤
-│  💡 STAGE 1                                     │
+│  STAGE 1                                        │
 │  ─────────────────────────────────────────────  │
-│  流式显示的解释内容...                          │
+│  The streamed explanation appears here...      │
 ├─────────────────────────────────────────────────┤
-│  [ 想起来了 ✓ ]    [ 还是不懂 → ]              │
-│  [       跳过，下一个 →        ]               │
+│  [ I remember now ]    [ Still unclear -> ]     │
+│  [             Skip to next ->             ]    │
 └─────────────────────────────────────────────────┘
 ```
 
-## 验证方案
+## Verification Plan
 
-1. **功能测试**：完整走完 3 阶段流程
-2. **边界测试**：无 highlighted_items 时 fallback 到整句
-3. **UI 测试**：流式文本显示正常
+1. **Functional test:** Complete all three historical help stages.
+2. **Boundary test:** Verify fallback to a whole-sentence explanation when `highlighted_items` is empty.
+3. **UI test:** Verify that streamed text renders correctly.
