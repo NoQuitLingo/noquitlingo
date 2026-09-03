@@ -19234,17 +19234,17 @@
     "resolvedValue": "#1c1c1e",
     "resolvedValues": {
       "light": "#1c1c1e",
-      "dark": "#93c5fd"
+      "dark": "#cbd1d9"
     },
     "webValue": "#1c1c1e",
     "rnValue": "#1c1c1e",
     "webValuesByTheme": {
       "light": "#1c1c1e",
-      "dark": "#93c5fd"
+      "dark": "#cbd1d9"
     },
     "rnValuesByTheme": {
       "light": "#1c1c1e",
-      "dark": "#93c5fd"
+      "dark": "#cbd1d9"
     },
     "webCssVar": "--color-learning-collocation-underline",
     "webRgbVar": "--color-learning-collocation-underline-rgb",
@@ -19252,7 +19252,7 @@
     "extensions": {
       "com.lumoralingo": {
         "themes": {
-          "dark": "{color.hue.blue.300}"
+          "dark": "{color.neutral.300}"
         }
       }
     },

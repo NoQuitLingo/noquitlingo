@@ -97,6 +97,30 @@ export const HighlightStates = {
   ),
 };
 
+function DetectedCollocationsFixture() {
+  return (
+    <NarrowSentenceFixture title="Detected collocations">
+      <NativeSentence
+        text={sentence}
+        sentenceIndex={3}
+        showHighlights
+        collocations={collocations}
+        onWordPress={() => {}}
+      />
+    </NarrowSentenceFixture>
+  );
+}
+
+export const DetectedCollocationsLight = {
+  parameters: { theme: "light" },
+  render: () => <DetectedCollocationsFixture />,
+};
+
+export const DetectedCollocationsDark = {
+  parameters: { theme: "dark" },
+  render: () => <DetectedCollocationsFixture />,
+};
+
 export const LongUnspacedCjk = {
   render: () => (
     <NarrowSentenceFixture title="Long unspaced Chinese">

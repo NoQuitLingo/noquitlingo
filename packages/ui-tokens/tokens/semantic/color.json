@@ -906,7 +906,7 @@
           "$extensions": {
             "com.lumoralingo": {
               "themes": {
-                "dark": "{color.hue.blue.300}"
+                "dark": "{color.neutral.300}"
               }
             }
           }
