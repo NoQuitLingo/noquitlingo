@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces import content_annotations as router
+from app.app_factory import register_exception_handlers
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 
 
@@ -76,6 +77,7 @@ async def _annotation_client(
     db_session, *, user_id: str = "u1"
 ) -> AsyncGenerator[AsyncClient, None]:
     app = FastAPI()
+    register_exception_handlers(app)
     app.include_router(router.router)
 
     async def override_get_db():
@@ -199,9 +201,7 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
             f"/api/content/annotations/{created['id']}"
         )
         assert missing_revision_delete.status_code == 422
-        assert (
-            missing_revision_delete.json()["detail"]["code"] == "pdf_revision_required"
-        )
+        assert missing_revision_delete.json()["error"] == "pdf.revision.required"
 
         delete_response = await client.delete(
             f"/api/content/annotations/{created['id']}",
@@ -271,7 +271,7 @@ async def test_pdf_highlight_create_requires_expected_revision(db_session):
         )
 
     assert response.status_code == 422
-    assert response.json()["detail"]["code"] == "pdf_revision_required"
+    assert response.json()["error"] == "pdf.revision.required"
 
 
 @pytest.mark.asyncio
@@ -322,9 +322,9 @@ async def test_pdf_highlights_fail_closed_after_document_replacement(db_session)
             },
         )
         assert stale_list.status_code == 409
-        assert stale_list.json()["detail"]["code"] == "pdf_revision_changed"
+        assert stale_list.json()["error"] == "pdf.revision.changed"
         assert (
-            stale_list.json()["detail"]["current_document_revision"] == PDF_REVISION_B
+            stale_list.json()["params"]["current_document_revision"] == PDF_REVISION_B
         )
 
         current_list = await client.get(
@@ -348,14 +348,14 @@ async def test_pdf_highlights_fail_closed_after_document_replacement(db_session)
             },
         )
         assert stale_create.status_code == 409
-        assert stale_create.json()["detail"]["code"] == "pdf_revision_changed"
+        assert stale_create.json()["error"] == "pdf.revision.changed"
 
         stale_delete = await client.delete(
             f"/api/content/annotations/{create_response.json()['id']}",
             params={"document_revision": PDF_REVISION_A},
         )
         assert stale_delete.status_code == 409
-        assert stale_delete.json()["detail"]["code"] == "pdf_revision_changed"
+        assert stale_delete.json()["error"] == "pdf.revision.changed"
 
 
 @pytest.mark.asyncio
@@ -376,7 +376,7 @@ async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
             },
         )
         assert invalid_source.status_code == 400
-        assert invalid_source.json()["detail"] == "Only PDF highlights are supported."
+        assert invalid_source.json()["error"] == "request.invalid"
 
         invalid_page = await client.post(
             "/api/content/annotations",
@@ -392,7 +392,7 @@ async def test_pdf_highlight_annotations_validate_pdf_contract(db_session):
             },
         )
         assert invalid_page.status_code == 400
-        assert invalid_page.json()["detail"] == "PDF highlight page is out of range."
+        assert invalid_page.json()["error"] == "request.invalid"
 
         invalid_color = await client.post(
             "/api/content/annotations",

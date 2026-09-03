@@ -30,7 +30,11 @@ export function applyEpubNextChapterHandoff<
     chapterBadge?: string;
     progress?: number;
   },
->(record: EpubContinueGroupingRecord, nextItem: T): StackableContinueItem<T> {
+>(
+  record: EpubContinueGroupingRecord,
+  nextItem: T,
+  formatChapterBadge: (chapterNumber: number) => string,
+): StackableContinueItem<T> {
   const handoff = record.next_chapter_handoff;
   if (!handoff || handoff.kind !== "completed_to_next") return nextItem;
 
@@ -38,7 +42,7 @@ export function applyEpubNextChapterHandoff<
     ...nextItem,
     id: `${nextItem.id}:completed:${handoff.completed_source_id}`,
     subtitle: handoff.completed_subtitle,
-    chapterBadge: `Ch ${handoff.completed_unit_index + 1}`,
+    chapterBadge: formatChapterBadge(handoff.completed_unit_index + 1),
     progress: 100,
   };
   return {

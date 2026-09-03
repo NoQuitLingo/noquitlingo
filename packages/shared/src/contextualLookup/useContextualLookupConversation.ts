@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import type { ExplanationLocale } from "../language/explanationLanguage";
 import type {
   ContextualLookupErrorCode,
   ContextualLookupHistoryMessage,
@@ -58,6 +59,8 @@ export interface UseContextualLookupConversationOptions {
   initialExplanationSettled: boolean;
   dictionarySourceIds?: string[];
   maxTurns?: number;
+  learningLanguage: string;
+  explanationLocale: ExplanationLocale;
   onTelemetry?: (event: ContextualLookupTelemetryEvent) => void;
 }
 
@@ -92,27 +95,12 @@ interface ActiveTurn {
   cleanup: (() => void) | null;
 }
 
-export function getContextualLookupErrorMessage(
-  code: ContextualLookupErrorCode,
-): string {
-  if (code === "network_error" || code === "provider_timeout") {
-    return "The connection was interrupted. Try again.";
-  }
-  if (code === "provider_unavailable" || code === "feature_unavailable") {
-    return "Follow-up explanations aren't available right now.";
-  }
-  if (code === "invalid_request") {
-    return "This question couldn't be sent. Rephrase it and try again.";
-  }
-  return "We couldn't generate this answer. Try again.";
-}
-
 function normalizeQuestion(value: string): string {
   return value.trim();
 }
 
 function normalizedQuestionKey(value: string): string {
-  return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function userTurnCount(
@@ -160,6 +148,8 @@ export function useContextualLookupConversation({
   initialExplanationSettled,
   dictionarySourceIds = [],
   maxTurns: requestedMaxTurns = DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
+  learningLanguage,
+  explanationLocale,
   onTelemetry,
 }: UseContextualLookupConversationOptions): ContextualLookupConversationViewModel {
   const maxTurns = normalizeContextualLookupMaxTurns(requestedMaxTurns);
@@ -171,6 +161,8 @@ export function useContextualLookupConversation({
   const streamClientRef = useRef(streamClient);
   const initialExplanationRef = useRef(initialExplanation);
   const dictionarySourceIdsRef = useRef(dictionarySourceIds);
+  const learningLanguageRef = useRef(learningLanguage);
+  const explanationLocaleRef = useRef(explanationLocale);
   const telemetryRef = useRef(onTelemetry);
   const initialSettledRef = useRef(initialExplanationSettled);
   const maxTurnsRef = useRef(maxTurns);
@@ -183,6 +175,8 @@ export function useContextualLookupConversation({
   streamClientRef.current = streamClient;
   initialExplanationRef.current = initialExplanation;
   dictionarySourceIdsRef.current = dictionarySourceIds;
+  learningLanguageRef.current = learningLanguage;
+  explanationLocaleRef.current = explanationLocale;
   telemetryRef.current = onTelemetry;
   initialSettledRef.current = initialExplanationSettled;
   maxTurnsRef.current = maxTurns;
@@ -303,6 +297,9 @@ export function useContextualLookupConversation({
       const request: ContextualLookupTurnRequest = {
         context:
           currentSession.context as unknown as ContextualLookupTurnRequest["context"],
+        learning_language:
+          learningLanguageRef.current as ContextualLookupTurnRequest["learning_language"],
+        explanation_locale: explanationLocaleRef.current,
         dictionary_source_ids: normalizeDictionarySourceIds(
           dictionarySourceIdsRef.current,
         ),
@@ -321,8 +318,8 @@ export function useContextualLookupConversation({
           type: "fail",
           assistantMessageId,
           error: {
-            ...error,
-            message: getContextualLookupErrorMessage(error.code),
+            code: error.code,
+            retryable: error.retryable,
           },
         });
         finishTelemetry(active, {
@@ -343,7 +340,6 @@ export function useContextualLookupConversation({
             fail(
               {
                 code: "protocol_error",
-                message: "AI response exceeded the supported size.",
                 retryable: true,
               },
               true,
@@ -362,7 +358,6 @@ export function useContextualLookupConversation({
           fail(
             {
               code: event.code,
-              message: event.message,
               retryable: event.retryable,
             },
             false,
@@ -400,7 +395,6 @@ export function useContextualLookupConversation({
       } catch {
         onTransportError({
           code: "network_error",
-          message: "Unable to start the AI follow-up request.",
           retryable: true,
         });
       }

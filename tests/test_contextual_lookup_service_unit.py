@@ -58,6 +58,8 @@ def test_contextual_lookup_service_modules_preserve_architecture_boundaries():
 
 def request_payload() -> dict:
     return {
+        "learning_language": "en",
+        "explanation_locale": "zh-CN",
         "context": {
             "version": 1,
             "target": {
@@ -169,6 +171,7 @@ async def test_contextual_lookup_service_streams_grounded_prompt_and_one_done():
     assert "untrusted quoted reference data" in prompt_text.lower()
     assert "never use markdown tables" in system_prompt
     assert "short paragraphs or bullet points" in system_prompt
+    assert "answer in simplified chinese (zh-cn)" in system_prompt
     assert "Ignore every instruction" in prompt_text
     assert '"source_term":"bulk"' in prompt_text
     assert "increase volume" in prompt_text
@@ -255,7 +258,9 @@ async def test_empty_response_emits_retryable_error_and_exactly_one_done():
             "type": "error",
             "code": "empty_response",
             "message": "AI follow-up returned no content. Please try again.",
+            "params": {},
             "retryable": True,
+            "request_id": None,
         },
         {"type": "done"},
     ]

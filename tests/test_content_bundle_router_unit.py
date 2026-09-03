@@ -874,7 +874,7 @@ async def test_get_content_bundle_rejects_stale_pdf_unit_revision(
         await router.get_content_bundle("pdf:pdf-item:0", user_id="u1", db=db_session)
 
     assert exc.value.status_code == 409
-    assert exc.value.detail["code"] == "pdf_revision_unavailable"
+    assert exc.value.code == "pdf.revision.unavailable"
 
 
 @pytest.mark.asyncio
@@ -1063,7 +1063,7 @@ async def test_get_content_asset_returns_stable_pdf_runtime_overload(
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0",
             "pages/0",
@@ -1072,7 +1072,8 @@ async def test_get_content_asset_returns_stable_pdf_runtime_overload(
         )
 
     assert exc.value.status_code == 503
-    assert exc.value.detail["code"] == "pdf_runtime_busy"
+    assert exc.value.code == "pdf.runtime.busy"
+    assert exc.value.retryable is True
     assert int(exc.value.headers["Retry-After"]) >= 1
 
 
@@ -1126,9 +1127,8 @@ async def test_get_content_asset_rejects_requested_stale_pdf_revision(
         )
 
     assert exc.value.status_code == 409
-    assert exc.value.detail == {
-        "code": "pdf_revision_changed",
-        "message": "PDF document revision changed; reload the document.",
+    assert exc.value.code == "pdf.revision.changed"
+    assert exc.value.safe_params == {
         "current_document_revision": "sha256:" + "b" * 64,
     }
 
@@ -1235,7 +1235,7 @@ async def test_get_content_asset_rejects_pdf_file_changed_after_index(
         )
 
     assert exc.value.status_code == 409
-    assert exc.value.detail["code"] == "pdf_revision_changed"
+    assert exc.value.code == "pdf.revision.changed"
 
 
 @pytest.mark.asyncio
@@ -1409,17 +1409,14 @@ async def test_get_content_asset_rejects_oversized_pdf_document(
     monkeypatch.setattr(router, "PdfProvider", _Provider)
     monkeypatch.setattr(router, "_MAX_PDF_DOCUMENT_BYTES", 9)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0", "document", user_id="u1", db=db_session
         )
 
     assert exc.value.status_code == 413
-    assert exc.value.detail == {
-        "code": "pdf_document_too_large",
-        "message": "PDF document exceeds the serving size limit.",
-        "max_bytes": 9,
-    }
+    assert exc.value.code == "pdf.document.too.large"
+    assert exc.value.safe_params == {"max_bytes": 9}
 
 
 @pytest.mark.asyncio
@@ -1481,7 +1478,7 @@ async def test_get_content_asset_rejects_invalid_pdf_document_range(
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0",
             "document",
@@ -1491,6 +1488,8 @@ async def test_get_content_asset_rejects_invalid_pdf_document_range(
         )
 
     assert exc.value.status_code == 416
+    assert exc.value.code == "pdf.range.not.satisfiable"
+    assert exc.value.safe_params == {"size_bytes": len(pdf_bytes)}
 
 
 def test_get_content_asset_route_supports_pdf_document_head(monkeypatch, tmp_path):
@@ -2268,13 +2267,18 @@ async def test_get_article_content_surfaces_terminal_migration_blocker_without_r
     )
     monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_article_content(
             "epub:book:0", user_id="u1", db=cast(Any, object())
         )
 
     assert exc.value.status_code == 422
-    assert exc.value.detail == blocker
+    assert exc.value.code == "epub.migration.blocked"
+    assert exc.value.safe_params == {
+        "index_status": "migration_blocked",
+        "policy_version": None,
+    }
+    assert "error" not in exc.value.safe_params
     assert triggered == []
 
 

@@ -1,3 +1,7 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
+
+export type EpubTocLocalization = Pick<I18nRuntime, "formatter" | "t">;
+
 export type EpubTocItem = {
   id: string;
   title: string;
@@ -40,7 +44,9 @@ function hasSourceId(item: EpubTocItem): boolean {
   return typeof item.source_id === "string" && item.source_id.trim().length > 0;
 }
 
-function parseSourceIdIndex(sourceId: string | null | undefined): number | null {
+function parseSourceIdIndex(
+  sourceId: string | null | undefined,
+): number | null {
   const value = sourceId?.trim();
   if (!value) return null;
   const match = value.match(/:(\d+)$/);
@@ -65,14 +71,17 @@ function getUnitIndex(unit: EpubTocUnit): number | null {
   return parseSourceIdIndex(unit.source_id);
 }
 
-function sortedUnits<TUnit extends EpubTocUnit>(units: TUnit[]): TUnit[] {
+function sortedUnits<TUnit extends EpubTocUnit>(
+  units: TUnit[],
+  localization: EpubTocLocalization,
+): TUnit[] {
   return [...units].sort((a, b) => {
     const aIndex = getUnitIndex(a);
     const bIndex = getUnitIndex(b);
     if (aIndex !== null && bIndex !== null) return aIndex - bIndex;
     if (aIndex !== null) return -1;
     if (bIndex !== null) return 1;
-    return a.title.localeCompare(b.title);
+    return localization.formatter.compare(a.title, b.title);
   });
 }
 
@@ -82,7 +91,9 @@ function getNavigableTocSections(items: EpubTocItem[]) {
       const index = getTocItemIndex(item);
       return index === null ? null : { item, index };
     })
-    .filter((entry): entry is { item: EpubTocItem; index: number } => entry !== null)
+    .filter(
+      (entry): entry is { item: EpubTocItem; index: number } => entry !== null,
+    )
     .sort((a, b) => a.index - b.index);
 }
 
@@ -122,14 +133,25 @@ export function flattenEpubToc(
 export function groupEpubUnitsByToc<TUnit extends EpubTocUnit>(
   toc: EpubTocItem[] | null | undefined,
   units: TUnit[] | null | undefined,
+  localization: EpubTocLocalization,
 ): EpubTocUnitGroup<TUnit>[] {
-  const orderedUnits = sortedUnits(Array.isArray(units) ? units : []);
+  const orderedUnits = sortedUnits(
+    Array.isArray(units) ? units : [],
+    localization,
+  );
   if (orderedUnits.length === 0) return [];
 
   const tocItems = Array.isArray(toc) ? toc : [];
   const sections = getNavigableTocSections(tocItems);
   if (sections.length === 0) {
-    return [{ id: "generated-sections", title: "Sections", tocItem: null, units: orderedUnits }];
+    return [
+      {
+        id: "generated-sections",
+        title: localization.t("reading:toc.generatedSections"),
+        tocItem: null,
+        units: orderedUnits,
+      },
+    ];
   }
 
   const groups: EpubTocUnitGroup<TUnit>[] = [];
@@ -141,7 +163,7 @@ export function groupEpubUnitsByToc<TUnit extends EpubTocUnit>(
   if (frontMatter.length > 0) {
     groups.push({
       id: "generated-front-matter",
-      title: "Front Matter",
+      title: localization.t("reading:toc.frontMatter"),
       tocItem: null,
       units: frontMatter,
     });
@@ -164,16 +186,22 @@ export function groupEpubUnitsByToc<TUnit extends EpubTocUnit>(
   });
 
   const groupedSourceIds = new Set(
-    groups.flatMap((group) => group.units.map((unit) => sourceIdKey(unit.source_id))).filter(Boolean),
+    groups
+      .flatMap((group) =>
+        group.units.map((unit) => sourceIdKey(unit.source_id)),
+      )
+      .filter(Boolean),
   );
   const ungrouped = orderedUnits.filter((unit) => {
     const sourceId = sourceIdKey(unit.source_id);
-    return sourceId ? !groupedSourceIds.has(sourceId) : getUnitIndex(unit) === null;
+    return sourceId
+      ? !groupedSourceIds.has(sourceId)
+      : getUnitIndex(unit) === null;
   });
   if (ungrouped.length > 0) {
     groups.push({
       id: "generated-additional-sections",
-      title: "Additional Sections",
+      title: localization.t("reading:toc.additionalSections"),
       tocItem: null,
       units: ungrouped,
     });
@@ -185,9 +213,13 @@ export function groupEpubUnitsByToc<TUnit extends EpubTocUnit>(
 export function buildEnrichedEpubToc(
   toc: EpubTocItem[] | null | undefined,
   units: EpubTocUnit[] | null | undefined,
+  localization: EpubTocLocalization,
 ): EpubTocItem[] {
   const tocItems = Array.isArray(toc) ? toc : [];
-  const orderedUnits = sortedUnits(Array.isArray(units) ? units : []);
+  const orderedUnits = sortedUnits(
+    Array.isArray(units) ? units : [],
+    localization,
+  );
   if (orderedUnits.length === 0) return tocItems;
 
   const sections = getNavigableTocSections(tocItems);
@@ -195,7 +227,10 @@ export function buildEnrichedEpubToc(
     return orderedUnits.map(unitToGeneratedTocItem);
   }
 
-  const rangeByItem = new Map<EpubTocItem, { start: number; end: number | null }>();
+  const rangeByItem = new Map<
+    EpubTocItem,
+    { start: number; end: number | null }
+  >();
   sections.forEach((section, position) => {
     rangeByItem.set(section.item, {
       start: section.index,
@@ -222,10 +257,12 @@ export function buildEnrichedEpubToc(
   };
 
   const enrichItem = (item: EpubTocItem): EpubTocItem => {
-    const officialChildren = (Array.isArray(item.children) ? item.children : []).map(
-      enrichItem,
+    const officialChildren = (
+      Array.isArray(item.children) ? item.children : []
+    ).map(enrichItem);
+    const generatedChildren = supplementUnitsForItem(item).map(
+      unitToGeneratedTocItem,
     );
-    const generatedChildren = supplementUnitsForItem(item).map(unitToGeneratedTocItem);
     return {
       ...item,
       children: [...officialChildren, ...generatedChildren],
@@ -247,7 +284,7 @@ export function buildEnrichedEpubToc(
       ? [
           {
             id: "generated-front-matter",
-            title: "Front Matter",
+            title: localization.t("reading:toc.frontMatter"),
             children: frontMatterChildren,
           },
         ]
@@ -296,7 +333,10 @@ export function countNavigableEpubTocItems(
 export function getAdjacentNavigableEpubTocItems(
   items: EpubTocItem[] | null | undefined,
   sourceId: string | null | undefined,
-): { previous: NavigableEpubTocNeighbor | null; next: NavigableEpubTocNeighbor | null } {
+): {
+  previous: NavigableEpubTocNeighbor | null;
+  next: NavigableEpubTocNeighbor | null;
+} {
   const normalizedSourceId = sourceId?.trim();
   if (!normalizedSourceId) {
     return { previous: null, next: null };

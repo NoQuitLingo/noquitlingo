@@ -18,7 +18,11 @@ export function compareActivitySources(
   if (priority !== 0) return priority;
   const time = sourceTime(right) - sourceTime(left);
   if (time !== 0) return time;
-  return left.ownerId.localeCompare(right.ownerId);
+  return left.ownerId < right.ownerId
+    ? -1
+    : left.ownerId > right.ownerId
+      ? 1
+      : 0;
 }
 
 function best(
@@ -55,8 +59,7 @@ export function selectPrimaryActivitySource<
       (source) => source.role === "primary" && source.attention === "visible",
     ) as T | undefined) ??
     (best(foreground, (source) => source.role === "primary") as
-      | T
-      | undefined) ??
+      T | undefined) ??
     (best(
       eligible,
       (source) =>

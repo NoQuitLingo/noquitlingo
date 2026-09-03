@@ -12,6 +12,8 @@ import {
 } from "./contextualLookup";
 
 const request: ContextualLookupTurnRequest = {
+  learning_language: "en",
+  explanation_locale: "zh-CN",
   context: {
     version: 1,
     target: { text: "opaque" },

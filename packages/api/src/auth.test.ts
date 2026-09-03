@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe("AuthService API errors", () => {
-  it("preserves object detail payloads while exposing their message", async () => {
+  it("does not promote legacy detail payloads into product-facing errors", async () => {
     const service = new AuthService(memoryStorage);
     vi.stubGlobal(
       "fetch",
@@ -39,23 +39,25 @@ describe("AuthService API errors", () => {
     ).rejects.toMatchObject({
       name: "ApiError",
       status: 422,
-      message: "Local book conversion failed",
-      details: {
-        message: "Local book conversion failed",
-        error: "ebook-convert failed: DRMError",
-      },
+      message: "Request failed with status 422.",
+      code: "request.failed",
+      params: {},
+      retryable: false,
     } satisfies Partial<ApiError>);
   });
 
-  it("uses the safe response message when object details only contain a support code", async () => {
+  it("parses the structured error contract and support code", async () => {
     const service = new AuthService(memoryStorage);
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
+            error: "service.unavailable",
             message: "The service could not complete the request.",
-            detail: { request_id: "request-123" },
+            params: { operation: "continue" },
+            retryable: true,
+            request_id: "request-123",
           }),
           {
             status: 500,
@@ -69,7 +71,10 @@ describe("AuthService API errors", () => {
       name: "ApiError",
       status: 500,
       message: "The service could not complete the request.",
-      details: { request_id: "request-123" },
+      code: "service.unavailable",
+      params: { operation: "continue" },
+      retryable: true,
+      requestId: "request-123",
     } satisfies Partial<ApiError>);
   });
 });

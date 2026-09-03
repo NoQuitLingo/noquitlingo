@@ -50,19 +50,25 @@ def test_run_finished_event():
 
 
 def test_run_error_event():
-    """Test run error event"""
+    """Test run errors transport safe descriptors without provider diagnostics."""
+    provider_traceback = "Traceback (most recent call last):\n  File..."
     event = RunErrorEvent(
         run_id="run_fail_001",
-        error_message="LLM API rate limit exceeded",
-        error_code="RATE_LIMIT",
-        traceback="Traceback (most recent call last):\n  File...",
+        error_message="The service is busy. Try again later.",
+        error_code="service.rate_limited",
+        message_descriptor={"id": "errors:rateLimited.message"},
+        retryable=True,
+        traceback=provider_traceback,
     )
 
     assert event.type == AUIEventType.RUN_ERROR
     assert event.run_id == "run_fail_001"
-    assert event.error_message == "LLM API rate limit exceeded"
-    assert event.error_code == "RATE_LIMIT"
-    assert event.traceback is not None
+    assert event.error_message == "The service is busy. Try again later."
+    assert event.error_code == "service.rate_limited"
+    assert event.message_descriptor.id == "errors:rateLimited.message"
+    assert event.retryable is True
+    assert "traceback" not in event.model_dump()
+    assert provider_traceback not in event.model_dump_json()
 
 
 def test_complete_run_lifecycle_success():
@@ -135,15 +141,19 @@ def test_run_event_serialization():
 
 
 def test_run_error_without_traceback():
-    """Test run error with minimal info"""
+    """Test run error defaults to the safe service failure contract."""
     event = RunErrorEvent(
-        run_id="run_simple_error", error_message="Something went wrong"
+        run_id="run_simple_error",
+        error_message="The service could not complete this request.",
     )
 
     assert event.run_id == "run_simple_error"
-    assert event.error_message == "Something went wrong"
-    assert event.error_code is None
-    assert event.traceback is None
+    assert event.error_message == "The service could not complete this request."
+    assert event.error_code == "service.unavailable"
+    assert event.message_descriptor.id == "errors:service.message"
+    assert event.params == {}
+    assert event.retryable is True
+    assert "traceback" not in event.model_dump()
 
 
 def test_multiple_runs_different_ids():

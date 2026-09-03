@@ -9,6 +9,15 @@ import {
 } from "@lumoralingo/api";
 import { parseJSONSSEStream } from "../utils/sseParser";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  DEFAULT_EXPLANATION_LOCALE,
+  normalizeExplanationLocale,
+  type ExplanationLocale,
+} from "../language/explanationLanguage";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  normalizeLearningLanguage,
+} from "../language/learningLanguage";
 
 export type ReviewItem = ReviewQueueItem;
 export type { ReviewStats, SentenceReviewAction };
@@ -95,6 +104,8 @@ export type ReviewQueueObservation =
 
 export interface ReviewQueueOptions {
   limit?: number;
+  learningLanguage?: string;
+  explanationLocale?: ExplanationLocale;
   randomMode?: boolean;
   streamExplanation?: ReviewExplanationStreamer;
   onAnswerAccepted?: (event: ReviewAnswerAcceptedEvent) => void;
@@ -159,6 +170,12 @@ const toObservationItem = (item: ReviewItem): ReviewObservationItem => ({
 });
 
 export function useReviewQueue(options: ReviewQueueOptions = {}) {
+  const learningLanguage = normalizeLearningLanguage(
+    options.learningLanguage ?? DEFAULT_LEARNING_LANGUAGE,
+  );
+  const explanationLocale = normalizeExplanationLocale(
+    options.explanationLocale ?? DEFAULT_EXPLANATION_LOCALE,
+  );
   const [queue, setQueue] = useState<ReviewItem[]>([]);
   const [stats, setStats] = useState<ReviewStats>({
     total_items: 0,
@@ -560,7 +577,12 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setIsLoadingHelp(true);
       setHelpContent("");
       setHelpStage(stage);
-      const request = buildExplanationRequest(currentItem, stage);
+      const request = buildExplanationRequest(
+        currentItem,
+        stage,
+        learningLanguage,
+        explanationLocale,
+      );
       let isCustomStreamer = false;
       let hasReportedStreamFailure = false;
 
@@ -629,7 +651,12 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         }
       }
     },
-    [currentItem, options.streamExplanation],
+    [
+      currentItem,
+      explanationLocale,
+      learningLanguage,
+      options.streamExplanation,
+    ],
   );
 
   const ensureForgotBeforeAnswerHelp = useCallback(
@@ -803,6 +830,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 function buildExplanationRequest(
   currentItem: ReviewItem,
   stage: number,
+  learningLanguage: string,
+  explanationLocale: ExplanationLocale,
 ): ReviewExplanationRequest {
   const hasHighlights = currentItem.highlighted_items.length > 0;
   if (hasHighlights) {
@@ -813,6 +842,8 @@ function buildExplanationRequest(
       payload: {
         text: currentItem.highlighted_items.join(", "),
         sentence: currentItem.sentence_text,
+        learning_language: learningLanguage,
+        explanation_locale: explanationLocale,
         style:
           stage === 1
             ? "brief"
@@ -820,7 +851,7 @@ function buildExplanationRequest(
               ? "default"
               : stage === 3
                 ? "simple"
-                : "chinese_deep",
+                : "deep",
       },
     };
   }
@@ -832,7 +863,10 @@ function buildExplanationRequest(
     payload: {
       sentence: currentItem.sentence_text,
       simplify_type: "meaning",
+      workflow: "sentence_study",
       stage,
+      learning_language: learningLanguage,
+      explanation_locale: explanationLocale,
     },
   };
 }

@@ -15,6 +15,15 @@ import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelectio
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import { normalizeDictionaryRuntimeState } from "../utils/dictionaryAvailability";
 import {
+  DEFAULT_EXPLANATION_LOCALE,
+  normalizeExplanationLocale,
+  type ExplanationLocale,
+} from "../language/explanationLanguage";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  normalizeLearningLanguage,
+} from "../language/learningLanguage";
+import {
   freezeContextualLookupSession,
   useContextualLookupConversation,
   type ContextualLookupSession,
@@ -186,7 +195,11 @@ export type LookupObservationDetail =
 
 export type LookupObservation = LookupObservationBase & LookupObservationDetail;
 
+export type ExplanationStyle = "default" | "simple" | "deep" | "brief";
+
 export interface UseWordExplainerOptions {
+  learningLanguage?: string;
+  explanationLocale?: ExplanationLocale;
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
   onLookupObservation?: (observation: LookupObservation) => void;
   createLookupSessionId?: () => string;
@@ -212,7 +225,9 @@ export interface ExplainWordPayload {
     source_term: string;
     relation?: string;
   };
-  style: string;
+  style: ExplanationStyle;
+  learning_language: string;
+  explanation_locale: ExplanationLocale;
 }
 
 export interface WordExplanationStreamHandlers {
@@ -254,6 +269,8 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
     payload.lookup_origin?.source_term || "",
     payload.lookup_origin?.relation || "",
     payload.style,
+    payload.learning_language,
+    payload.explanation_locale,
   ]);
 
 const WEB_SETTINGS_STORAGE_KEY = "user_settings";
@@ -374,6 +391,8 @@ const mergePhraseAndKeywordInspectorData = (
  */
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const {
+    learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+    explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
     onLookupLogged,
     onLookupObservation,
     createLookupSessionId = createDefaultLookupSessionId,
@@ -389,6 +408,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     contextualLookupMaxTurns,
     onContextualLookupTelemetry,
   } = options;
+  const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
+  const explanationLocale = normalizeExplanationLocale(
+    requestedExplanationLocale,
+  );
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [lookupRequest, setLookupRequest] =
@@ -505,7 +528,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   // Streaming explanation state
   const [contextExplanation, setContextExplanation] = useState("");
   const [isExplaining, setIsExplaining] = useState(false);
-  const [explainStyle, setExplainStyle] = useState("default");
+  const [explainStyle, setExplainStyle] = useState<ExplanationStyle>("default");
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imagePrompt, setImagePrompt] = useState<string | null>(null);
@@ -534,6 +557,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     initialExplanationSettled: !isExplaining,
     dictionarySourceIds: contextualLookupDictionarySourceIds,
     maxTurns: contextualLookupMaxTurns,
+    learningLanguage,
+    explanationLocale,
     onTelemetry: handleContextualLookupTelemetry,
   });
   const resetConversation = conversation.actions.reset;
@@ -1103,6 +1128,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       prev_sentence: extraContext.prevSentence,
       next_sentence: extraContext.nextSentence,
       style: explainStyle,
+      learning_language: learningLanguage,
+      explanation_locale: explanationLocale,
       lookup_origin: toExplainLookupOrigin(lookupOrigin),
     };
 
@@ -1115,6 +1142,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     selectedWord,
     currentSentenceContext,
     explainStyle,
+    learningLanguage,
+    explanationLocale,
     extraContext,
     lookupOrigin,
     startContextExplanation,
@@ -1212,6 +1241,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           next_sentence: explanationContext.nextSentence,
           lookup_origin: toExplainLookupOrigin(origin),
           style: "default",
+          learning_language: learningLanguage,
+          explanation_locale: explanationLocale,
         });
       }
 
@@ -1230,6 +1261,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       clearPendingDictionaryLookup,
       createLookupSessionId,
       emitLookupObservation,
+      explanationLocale,
+      learningLanguage,
       resetConversation,
       scheduleDictionaryLookup,
       startContextExplanation,
@@ -1306,11 +1339,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const changeExplainStyle = useCallback(
     (newStyle: string) => {
       const style = newStyle.trim();
-      if (!style || style === explainStyle) return;
-      setExplainStyle(style);
+      if (
+        !["default", "simple", "deep", "brief"].includes(style) ||
+        style === explainStyle
+      ) {
+        return;
+      }
+      const nextStyle = style as ExplanationStyle;
+      setExplainStyle(nextStyle);
       emitLookupObservation({
         type: "explanation_style_selected",
-        style,
+        style: nextStyle,
       });
     },
     [emitLookupObservation, explainStyle],
@@ -1382,7 +1421,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     (word: string, sentence: string, style = "default") => {
       const cleanWord = (word || "").toLowerCase().trim();
       const cleanSentence = (sentence || "").trim();
-      const cleanStyle = (style || "default").trim() || "default";
+      const requestedStyle = (style || "default").trim() || "default";
+      const cleanStyle = ["default", "simple", "deep", "brief"].includes(
+        requestedStyle,
+      )
+        ? (requestedStyle as ExplanationStyle)
+        : "default";
 
       if (!cleanWord || cleanWord.length < 2 || !cleanSentence) {
         return;
@@ -1399,6 +1443,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             text: cleanWord,
             sentence: cleanSentence,
             style: cleanStyle,
+            learning_language: learningLanguage,
+            explanation_locale: explanationLocale,
           });
         } catch (error) {
           reportSharedActionFailure(error, {
@@ -1413,7 +1459,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         prefetchInFlightRef.current.delete(key);
       });
     },
-    [prefetchExplanation],
+    [explanationLocale, learningLanguage, prefetchExplanation],
   );
 
   return {

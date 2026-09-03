@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from lumoralingo_dictionary.schemas.artifact import is_valid_source_id
 
+from app.models.core.language_schemas import ExplanationLocale, LearningLanguage
+
 ContextualLookupSceneKind = Literal[
     "reading",
     "sentence_study",
@@ -123,6 +125,8 @@ class ContextualLookupHistoryMessage(StrictLookupModel):
 
 class ContextualLookupTurnRequest(StrictLookupModel):
     context: ContextualLookupContext
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
     dictionary_source_ids: Annotated[
         list[str], Field(default_factory=list, max_length=4)
     ]

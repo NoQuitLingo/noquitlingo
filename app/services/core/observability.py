@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from threading import RLock
 from typing import Any, Mapping
 
+from fastapi import HTTPException
+
 
 _REQUEST_CONTEXT: contextvars.ContextVar[RequestContext | None]
 _REQUEST_CONTEXT = contextvars.ContextVar("lumoralingo_request_context", default=None)
@@ -77,7 +79,7 @@ class RequestContext:
         return "<unresolved>"
 
 
-class ApplicationError(RuntimeError):
+class ApplicationError(HTTPException):
     """Internal failure with one stable, safe HTTP representation."""
 
     def __init__(
@@ -88,18 +90,22 @@ class ApplicationError(RuntimeError):
         safe_message: str,
         retryable: bool = False,
         diagnostic_fields: Mapping[str, Any] | None = None,
-        safe_detail: Any | None = None,
+        safe_params: Mapping[str, Any] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> None:
-        normalized_code = re.sub(r"[^A-Z0-9_]+", "_", str(code).upper()).strip("_")
-        self.code = normalized_code or "APPLICATION_ERROR"
+        normalized_code = re.sub(r"[^a-z0-9]+", ".", str(code).lower()).strip(".")
+        self.code = normalized_code or "application.error"
         self.status_code = int(status_code)
         self.safe_message = str(safe_message)
         self.retryable = bool(retryable)
         self.diagnostic_fields = dict(diagnostic_fields or {})
-        self.safe_detail = safe_detail
+        self.safe_params = dict(safe_params or {})
         self.headers = {str(key): str(value) for key, value in (headers or {}).items()}
-        super().__init__(self.safe_message)
+        super().__init__(
+            status_code=self.status_code,
+            detail=self.safe_message,
+            headers=self.headers,
+        )
 
 
 def new_request_id() -> str:

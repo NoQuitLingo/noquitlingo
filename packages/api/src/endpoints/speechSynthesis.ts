@@ -29,28 +29,32 @@ export type SpeechSynthesisPlaybackFormat = {
 type HeadersReader = Pick<Headers, "get">;
 
 export type SpeechSynthesisErrorPayload = {
-  error: {
-    code: string;
-    message: string;
-  };
+  error: string;
+  message?: string;
+  params?: Record<string, unknown>;
+  retryable?: boolean;
+  request_id?: string;
 };
 
 const SPEECH_SYNTHESIS_ERROR_MESSAGES = {
-  invalid_request: "Check the text and voice settings, then try again.",
-  unsupported_capability:
+  "speech.synthesis.request.invalid":
+    "Check the text and voice settings, then try again.",
+  "speech.synthesis.capability.unsupported":
     "This speech option isn't available. Choose another voice or format.",
-  synthesis_disabled:
+  "speech.synthesis.disabled":
     "Speech isn't available with the current service settings.",
-  provider_not_configured:
+  "speech.synthesis.provider.not.configured":
     "Speech isn't available with the current service settings.",
-  protocol_mismatch:
+  "speech.synthesis.protocol.mismatch":
     "Speech isn't available with the current service settings.",
-  capacity_exhausted:
+  "speech.synthesis.capacity.exhausted":
     "The speech service is busy. Wait a moment and try again.",
-  provider_unavailable:
+  "speech.synthesis.provider.unavailable":
     "The speech service is temporarily unavailable. Try again.",
-  provider_timeout: "The speech service took too long to respond. Try again.",
-  synthesis_failed: "The speech service couldn't generate audio. Try again.",
+  "speech.synthesis.provider.timeout":
+    "The speech service took too long to respond. Try again.",
+  "speech.synthesis.failed":
+    "The speech service couldn't generate audio. Try again.",
 } as const;
 
 type SpeechSynthesisErrorCode = keyof typeof SPEECH_SYNTHESIS_ERROR_MESSAGES;
@@ -61,13 +65,15 @@ function getSafeSpeechSynthesisErrorCode(
   return typeof value === "string" &&
     Object.hasOwn(SPEECH_SYNTHESIS_ERROR_MESSAGES, value)
     ? (value as SpeechSynthesisErrorCode)
-    : "synthesis_failed";
+    : "speech.synthesis.failed";
 }
 
 export class SpeechSynthesisApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly retryAfterSeconds: number | null;
+  readonly retryable: boolean;
+  readonly requestId?: string;
   readonly response: Response;
 
   constructor(
@@ -75,12 +81,16 @@ export class SpeechSynthesisApiError extends Error {
     code: string,
     message: string,
     retryAfterSeconds: number | null,
+    retryable: boolean,
+    requestId?: string,
   ) {
     super(message);
     this.name = "SpeechSynthesisApiError";
     this.status = response.status;
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.retryable = retryable;
+    this.requestId = requestId;
     this.response = response;
   }
 }
@@ -179,11 +189,18 @@ export async function requireSpeechSynthesisSuccess(
 ): Promise<Response> {
   if (response.ok) return response;
 
-  let code: SpeechSynthesisErrorCode = "synthesis_failed";
+  let code: SpeechSynthesisErrorCode = "speech.synthesis.failed";
+  let retryable = response.status >= 500 || response.status === 429;
+  let requestId: string | undefined;
   try {
     const payload =
       (await response.json()) as Partial<SpeechSynthesisErrorPayload>;
-    code = getSafeSpeechSynthesisErrorCode(payload.error?.code);
+    code = getSafeSpeechSynthesisErrorCode(payload.error);
+    retryable = payload.retryable === true;
+    requestId =
+      typeof payload.request_id === "string" && payload.request_id.trim()
+        ? payload.request_id.trim()
+        : undefined;
   } catch {
     // Preserve the stable local fallback for malformed service responses.
   }
@@ -193,6 +210,8 @@ export async function requireSpeechSynthesisSuccess(
     code,
     SPEECH_SYNTHESIS_ERROR_MESSAGES[code],
     optionalPositiveInteger(response.headers.get("retry-after")),
+    retryable,
+    requestId,
   );
 }
 

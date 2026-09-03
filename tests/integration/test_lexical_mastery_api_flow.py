@@ -70,4 +70,7 @@ async def test_lexical_mastery_http_api_rejects_empty_canonical_text(client):
     )
 
     assert response.status_code == 422
-    assert response.json()["detail"] == "Lexical item text must not be empty"
+    error = response.json()
+    assert error["error"] == "request.validation"
+    assert error["message"] == "Request validation failed."
+    assert "Lexical item text must not be empty" not in response.text

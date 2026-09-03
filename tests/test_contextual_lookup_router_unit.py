@@ -11,6 +11,8 @@ from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRe
 def request() -> ContextualLookupTurnRequest:
     return ContextualLookupTurnRequest.model_validate(
         {
+            "learning_language": "en",
+            "explanation_locale": "zh-CN",
             "context": {
                 "version": 1,
                 "target": {"text": "opaque"},
@@ -21,9 +23,7 @@ def request() -> ContextualLookupTurnRequest:
                 },
                 "scene": {
                     "kind": "reading",
-                    "snippets": [
-                        {"index": 2, "text": "The rule was opaque."}
-                    ],
+                    "snippets": [{"index": 2, "text": "The rule was opaque."}],
                 },
             },
             "dictionary_source_ids": [],
@@ -57,8 +57,7 @@ async def test_contextual_lookup_router_encodes_service_events_without_extra_don
         chunks.append(chunk.decode() if isinstance(chunk, bytes) else chunk)
     body = "".join(chunks)
     events = [
-        json.loads(block.removeprefix("data: "))
-        for block in body.strip().split("\n\n")
+        json.loads(block.removeprefix("data: ")) for block in body.strip().split("\n\n")
     ]
 
     assert events == [

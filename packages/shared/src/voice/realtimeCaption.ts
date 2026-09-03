@@ -353,7 +353,7 @@ export class ProviderNeutralRealtimeCaptionClient {
       const event: CaptionErrorEvent = {
         type: "error",
         code: getSafeVoiceErrorCode(message.code),
-        message: "The live transcription service reported an error.",
+        message: "realtime_caption_error",
         retryable: message.retryable === true,
       };
       const error = new RealtimeCaptionClientError(event.message, event.code);

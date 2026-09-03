@@ -1,14 +1,24 @@
 import { useState, useRef, useCallback } from "react";
 import { apiGet, apiPost } from "@lumoralingo/api";
+import { message, type MessageDescriptor } from "@lumoralingo/i18n";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  DEFAULT_EXPLANATION_LOCALE,
+  normalizeExplanationLocale,
+  type ExplanationLocale,
+} from "../language/explanationLanguage";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  normalizeLearningLanguage,
+} from "../language/learningLanguage";
 
 export interface VoicePracticeState {
   sessionId: string;
   currentText: string;
   isTextVisible: boolean;
-  step: "original" | "explain_en" | "explain_cn" | "simplified";
+  step: "original" | "explain_target" | "explain_support" | "verify";
   isLoading: boolean;
-  errorMessage: string | null;
+  errorDescriptor: MessageDescriptor | null;
   scaffoldUsed: boolean;
   // Scaffolds
   sourceWord: string;
@@ -31,16 +41,29 @@ export interface VoicePracticeActions {
   speak: (text: string, lang?: string) => Promise<void>; // UI implements this
 }
 
+export interface VoicePracticeLanguageOptions {
+  learningLanguage?: string;
+  explanationLocale?: ExplanationLocale;
+}
+
 export function useVoicePracticeSession(
   playAudio: (text: string, lang?: string) => Promise<void>,
+  {
+    learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+    explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
+  }: VoicePracticeLanguageOptions = {},
 ) {
+  const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
+  const explanationLocale = normalizeExplanationLocale(
+    requestedExplanationLocale,
+  );
   const [state, setState] = useState<VoicePracticeState>({
     sessionId: `session-${Date.now()}`,
     currentText: "The ubiquity of smartphones has changed how we communicate.",
     isTextVisible: false,
     step: "original",
     isLoading: false,
-    errorMessage: null,
+    errorDescriptor: null,
     scaffoldUsed: false,
     sourceWord: "",
     definition: "",
@@ -66,7 +89,7 @@ export function useVoicePracticeSession(
         setState((prev) => ({
           ...prev,
           currentText: data.text,
-          errorMessage: null,
+          errorDescriptor: null,
           sourceWord: data.source_word || "",
           definition: data.definition || "",
           translation: data.translation || "",
@@ -90,7 +113,7 @@ export function useVoicePracticeSession(
         });
         setState((prev) => ({
           ...prev,
-          errorMessage: "We couldn't load another practice example. Try again.",
+          errorDescriptor: message("voice:practice.nextContentError"),
         }));
       }
     },
@@ -114,11 +137,13 @@ export function useVoicePracticeSession(
   };
 
   const interact = async (intention: "huh" | "got_it" | "continue") => {
-    setState((prev) => ({ ...prev, isLoading: true, errorMessage: null }));
+    setState((prev) => ({ ...prev, isLoading: true, errorDescriptor: null }));
     try {
       const body: any = {
         session_id: state.sessionId,
         user_intention: intention,
+        learning_language: learningLanguage,
+        explanation_locale: explanationLocale,
       };
 
       // Context logic (simplified for now)
@@ -150,8 +175,11 @@ export function useVoicePracticeSession(
       }));
 
       // Speak
-      const langHint = data.next_step === "explain_cn" ? "cn" : "en";
-      await playAudio(data.audio_text, langHint);
+      const languageHint =
+        data.next_step === "explain_support"
+          ? explanationLocale
+          : learningLanguage;
+      await playAudio(data.audio_text, languageHint);
 
       if (data.next_step === "original") {
         // Reset for new round
@@ -172,13 +200,13 @@ export function useVoicePracticeSession(
       setState((prev) => ({
         ...prev,
         isLoading: false,
-        errorMessage: "We couldn't continue this practice session. Try again.",
+        errorDescriptor: message("voice:practice.continueError"),
       }));
     }
   };
 
   const start = async () => {
-    setState((prev) => ({ ...prev, isLoading: true, errorMessage: null }));
+    setState((prev) => ({ ...prev, isLoading: true, errorDescriptor: null }));
     await fetchNextContent();
     setState((prev) => ({ ...prev, isLoading: false }));
   };

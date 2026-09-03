@@ -1,4 +1,12 @@
 import {
+  DEFAULT_UI_LOCALE_PREFERENCE,
+  normalizeUiLocalePreference,
+} from "@lumoralingo/i18n";
+import {
+  isExplanationLocale,
+  type ExplanationLocale,
+} from "@lumoralingo/shared/language";
+import {
   DEFAULT_THEME_PREFERENCE,
   normalizeThemePreference,
 } from "@lumoralingo/shared/theme";
@@ -40,6 +48,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       theme: DEFAULT_THEME_PREFERENCE,
+      uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,
@@ -63,8 +72,13 @@ export const useSettingsStore = create<SettingsState>()(
       enabledDictionarySourceIds: [],
       contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
+      explanationLocale: null,
       lastReviewMode: null,
       setTheme: (theme) => set({ theme }),
+      setUiLocalePreference: (uiLocalePreference) =>
+        set({
+          uiLocalePreference: normalizeUiLocalePreference(uiLocalePreference),
+        }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
       setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
@@ -110,6 +124,8 @@ export const useSettingsStore = create<SettingsState>()(
           ),
         }),
       setLearningLanguage: () => set({ learningLanguage: "en" }),
+      setExplanationLocale: (explanationLocale: ExplanationLocale) =>
+        set({ explanationLocale }),
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {
@@ -124,10 +140,18 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...supportedPersisted,
           theme: normalizeThemePreference(supportedPersisted.theme),
+          uiLocalePreference: normalizeUiLocalePreference(
+            supportedPersisted.uiLocalePreference,
+          ),
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,
           ),
+          explanationLocale: isExplanationLocale(
+            supportedPersisted.explanationLocale,
+          )
+            ? supportedPersisted.explanationLocale
+            : current.explanationLocale,
           activeWordbookWords: [],
           activeWordbookPhrases: [],
         };

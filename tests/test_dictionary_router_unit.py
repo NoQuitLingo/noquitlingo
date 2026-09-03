@@ -104,23 +104,29 @@ async def test_get_dict_asset_reads_disk_file_in_threadpool(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_context_paths(monkeypatch):
-    monkeypatch.setattr(router.llm_service, "async_client", None)
-    no_client = await router.api_dict_context(
-        router.DictionaryContextRequest(word="a", sentence="b")
+    request = router.DictionaryContextRequest(
+        word="a",
+        sentence="b",
+        learning_language="en",
+        explanation_locale="zh-CN",
     )
-    assert "not configured" in no_client["explanation"]
+    monkeypatch.setattr(router.llm_service, "async_client", None)
+    with pytest.raises(router.ApplicationError) as unavailable:
+        await router.api_dict_context(request)
+    assert unavailable.value.code == "dictionary.context.generation.unavailable"
 
     async def fake_json_completion(**kwargs):
         assert kwargs["json_tool"]["name"] == "return_dictionary_context"
+        prompt = kwargs["messages"][0]["content"]
+        assert "learners of English" in prompt
+        assert "Simplified Chinese (zh-CN)" in prompt
         return '{"explanation":"ok","needs_image":true,"image_prompt":"p"}'
 
     monkeypatch.setattr(router.llm_service, "async_client", object())
     monkeypatch.setattr(
         router.llm_service, "create_primary_json_completion", fake_json_completion
     )
-    parsed = await router.api_dict_context(
-        router.DictionaryContextRequest(word="a", sentence="b")
-    )
+    parsed = await router.api_dict_context(request)
     assert parsed == {"explanation": "ok", "needs_image": True, "image_prompt": "p"}
 
     async def fake_text_completion(**_kwargs):
@@ -129,9 +135,7 @@ async def test_context_paths(monkeypatch):
     monkeypatch.setattr(
         router.llm_service, "create_primary_json_completion", fake_text_completion
     )
-    fallback = await router.api_dict_context(
-        router.DictionaryContextRequest(word="a", sentence="b")
-    )
+    fallback = await router.api_dict_context(request)
     assert fallback["explanation"] == "plain text"
     assert fallback["needs_image"] is False
 
@@ -141,10 +145,9 @@ async def test_context_paths(monkeypatch):
     monkeypatch.setattr(
         router.llm_service, "create_primary_json_completion", fail_completion
     )
-    err = await router.api_dict_context(
-        router.DictionaryContextRequest(word="a", sentence="b")
-    )
-    assert "error occurred" in err["explanation"]
+    with pytest.raises(router.ApplicationError) as failed:
+        await router.api_dict_context(request)
+    assert failed.value.code == "dictionary.context.generation.failed"
 
 
 @pytest.mark.asyncio
@@ -167,6 +170,8 @@ async def test_context_image_decision_suppresses_abstract_psychological_states(
         router.DictionaryContextRequest(
             word="feel judged",
             sentence="Many students refuse to speak because they feel judged.",
+            learning_language="en",
+            explanation_locale="zh-CN",
         )
     )
 

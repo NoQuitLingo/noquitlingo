@@ -11,7 +11,24 @@ describe("getSignInErrorFeedback", () => {
   ])("returns credential-safe feedback for %s", (message) => {
     expect(getSignInErrorFeedback(new Error(message))).toEqual({
       kind: "credentials",
-      message: "Email or password is incorrect.",
+      messageDescriptor: {
+        id: "auth:login.errors.credentialsIncorrect",
+      },
+      reviewOptions: false,
+    });
+  });
+
+  it("classifies a safe 401 API error without reading raw server copy", () => {
+    const error = Object.assign(new Error("Sign-in is required."), {
+      status: 401,
+      code: "auth.authentication_required",
+    });
+
+    expect(getSignInErrorFeedback(error)).toEqual({
+      kind: "credentials",
+      messageDescriptor: {
+        id: "auth:login.errors.credentialsIncorrect",
+      },
       reviewOptions: false,
     });
   });
@@ -24,7 +41,7 @@ describe("getSignInErrorFeedback", () => {
   ])("returns recoverable connection feedback for %s", (error) => {
     expect(getSignInErrorFeedback(error)).toEqual({
       kind: "connection",
-      message: "Unable to sign in. Check your connection and try again.",
+      messageDescriptor: { id: "auth:login.errors.connection" },
       reviewOptions: true,
     });
   });

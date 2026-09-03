@@ -1,7 +1,7 @@
 import type { LookupObservation } from "../hooks/useWordExplainer";
 import type { ReviewActivityAnalyticsSource } from "./reviewActivityTracker";
 
-const EXPLANATION_STYLES = new Set(["default", "simple", "chinese_deep"]);
+const EXPLANATION_STYLES = new Set(["default", "simple", "deep"]);
 const RELATED_TERM_RELATIONS = new Set([
   "antonym",
   "cross_reference",

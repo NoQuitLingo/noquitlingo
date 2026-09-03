@@ -22,6 +22,7 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_progress_content_id,
     build_audiobook_progress_locator,
 )
+from app.services.core.observability import ApplicationError
 from app.services.learning.progress_activity import progress_activity_at
 from app.services.content.core.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
@@ -403,12 +404,10 @@ async def transcribe_audiobook(
             lambda: _resolve_audiobook_transcription_engine(remote_url, api_key)
         )
     except AudiobookTranscriptionRuntimeUnavailable:
-        raise HTTPException(
+        raise ApplicationError(
+            code="audiobook.transcription_runtime_unavailable",
             status_code=503,
-            detail={
-                "code": "transcription_runtime_unavailable",
-                "message": "Audiobook transcription is not configured on this server.",
-            },
+            safe_message="Audiobook transcription is not configured.",
         ) from None
 
     # Start background task

@@ -1,3 +1,7 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { useQuery } from "@tanstack/react-query";
 import {
   ApiError,
@@ -76,10 +80,9 @@ const articleReaderApiStatus = (error: unknown): number | null => {
 };
 
 export const getArticleReaderErrorCode = (error: unknown): string => {
+  if (error instanceof ApiError) return error.code;
   if (!error || typeof error !== "object") return "";
-  const details = (error as { details?: unknown }).details;
-  if (!details || typeof details !== "object") return "";
-  const code = (details as { code?: unknown }).code;
+  const code = (error as { code?: unknown }).code;
   return typeof code === "string" ? code.trim() : "";
 };
 
@@ -94,21 +97,23 @@ export function shouldRetryArticleReaderRequest(
   return status >= 500;
 }
 
-export function getArticleReaderErrorMessage(error: unknown): string {
-  if (getArticleReaderErrorCode(error) === "epub_migration_blocked") {
-    return "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.";
+export function getArticleReaderErrorDescriptor(
+  error: unknown,
+): MessageDescriptor {
+  if (getArticleReaderErrorCode(error) === "epub.migration.blocked") {
+    return describeMessage("reading:errors.migrationBlocked");
   }
   const status = articleReaderApiStatus(error);
   if (status === 409) {
-    return "This book is still being prepared. Please try again shortly.";
+    return describeMessage("reading:errors.preparing");
   }
   if (status === 404) {
-    return "This book is not available in the current library.";
+    return describeMessage("reading:errors.notInLibrary");
   }
   return getActionFailureFeedback(error, {
-    title: "Book unavailable",
-    message: "We couldn't load this book. Try again.",
-  }).message;
+    titleDescriptor: describeMessage("reading:errors.unavailableTitle"),
+    messageDescriptor: describeMessage("reading:errors.loadFailed"),
+  }).messageDescriptor;
 }
 
 export interface ArticleDetail {
@@ -390,7 +395,9 @@ export function useArticleReader(
     article,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
-    error: query.error ? getArticleReaderErrorMessage(query.error) : null,
+    errorDescriptor: query.error
+      ? getArticleReaderErrorDescriptor(query.error)
+      : null,
     errorCode: query.error ? getArticleReaderErrorCode(query.error) : null,
     refetch: query.refetch,
     tracker,

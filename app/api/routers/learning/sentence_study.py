@@ -377,7 +377,10 @@ async def simplify_sentence(
         async for chunk_json in sentence_study_service.stream_simplification(
             sentence=req.sentence,
             simplify_type=req.simplify_type,
+            workflow=req.workflow,
             stage=req.stage,
+            learning_language=req.learning_language,
+            explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
         ):
@@ -404,14 +407,18 @@ async def explain_word_in_context(
     _ = user_id
     text_to_explain = req.text or req.word
     if not text_to_explain:
-        raise HTTPException(
-            status_code=400, detail="Either 'text' or 'word' must be provided"
+        raise ApplicationError(
+            code="WORD_EXPLANATION_TARGET_REQUIRED",
+            status_code=400,
+            safe_message="A word or phrase is required for explanation.",
         )
 
     identity = sentence_study_service.build_explanation_cache_identity(
         text=text_to_explain,
         sentence=req.sentence,
         style=req.style,
+        learning_language=req.learning_language,
+        explanation_locale=req.explanation_locale,
         prev_sentence=req.prev_sentence,
         next_sentence=req.next_sentence,
         lookup_origin=req.lookup_origin,
@@ -444,6 +451,8 @@ async def explain_word_in_context(
             text=text_to_explain,
             sentence=req.sentence,
             style=req.style,
+            learning_language=req.learning_language,
+            explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
             lookup_origin=req.lookup_origin,
@@ -478,14 +487,18 @@ async def explain_word_sync(
 
     text_to_explain = req.text or req.word
     if not text_to_explain:
-        raise HTTPException(
-            status_code=400, detail="Either 'text' or 'word' must be provided"
+        raise ApplicationError(
+            code="WORD_EXPLANATION_TARGET_REQUIRED",
+            status_code=400,
+            safe_message="A word or phrase is required for explanation.",
         )
 
     identity = sentence_study_service.build_explanation_cache_identity(
         text=text_to_explain,
         sentence=req.sentence,
         style=req.style,
+        learning_language=req.learning_language,
+        explanation_locale=req.explanation_locale,
         prev_sentence=req.prev_sentence,
         next_sentence=req.next_sentence,
         lookup_origin=req.lookup_origin,
@@ -518,6 +531,8 @@ async def explain_word_sync(
             text=text_to_explain,
             sentence=req.sentence,
             style=req.style,
+            learning_language=req.learning_language,
+            explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
             lookup_origin=req.lookup_origin,
@@ -534,12 +549,17 @@ async def explain_word_sync(
             "type": "complete",
             "content": explanation,
         }
-    except Exception as e:
+    except Exception as exc:
         logger.error(
             "[explain-word-sync] error_type=%s",
-            type(e).__name__,
+            type(exc).__name__,
         )
-        raise HTTPException(status_code=500, detail="Explanation generation failed")
+        raise ApplicationError(
+            code="WORD_EXPLANATION_GENERATION_FAILED",
+            status_code=500,
+            safe_message="The explanation could not be generated. Try again later.",
+            retryable=True,
+        ) from exc
 
 
 # ============================================================

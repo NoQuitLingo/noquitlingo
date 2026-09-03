@@ -121,6 +121,8 @@ async def test_evidence_provider_allows_only_ready_redistributable_entry_sources
 
     prompt_request = ContextualLookupTurnRequest.model_validate(
         {
+            "learning_language": "en",
+            "explanation_locale": "zh-CN",
             "context": {
                 "version": 1,
                 "target": {"text": "bulk up"},
@@ -158,9 +160,7 @@ async def test_evidence_provider_uses_one_bounded_key_word_fallback():
         }
     )
     provider = DictionaryEvidenceProvider(
-        source_service=FakeSourceService(
-            [source("free_one", redistributable=True)]
-        ),
+        source_service=FakeSourceService([source("free_one", redistributable=True)]),
         query_service=query,
     )
 
@@ -194,9 +194,7 @@ async def test_evidence_provider_caps_definitions_examples_and_total_text():
         examples=[],
     )
     provider = DictionaryEvidenceProvider(
-        source_service=FakeSourceService(
-            [source("free_one", redistributable=True)]
-        ),
+        source_service=FakeSourceService([source("free_one", redistributable=True)]),
         query_service=FakeQueryService(
             {"word": [lookup("free_one", entry=rich_entry)]}
         ),
@@ -210,11 +208,7 @@ async def test_evidence_provider_caps_definitions_examples_and_total_text():
     )
 
     assert len(evidence[0]["senses"]) <= 2
-    total_text = sum(
-        len(value)
-        for item in evidence
-        for value in _walk_strings(item)
-    )
+    total_text = sum(len(value) for item in evidence for value in _walk_strings(item))
     assert total_text <= 600
     assert "<b>" not in str(evidence)
     assert "http" not in str(evidence).lower()

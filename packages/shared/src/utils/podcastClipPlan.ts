@@ -1,11 +1,15 @@
 export type PodcastClipCoverage = 0 | 1 | 2 | 3;
+export type PodcastClipCoverageKey = "essential" | "balanced" | "deep" | "all";
 
 export const PODCAST_CLIP_COVERAGE_STEPS = [
-  { label: "Essential", ratio: 0.28 },
-  { label: "Balanced", ratio: 0.53 },
-  { label: "Deep", ratio: 0.78 },
-  { label: "All", ratio: 1 },
-] as const;
+  { key: "essential", ratio: 0.28 },
+  { key: "balanced", ratio: 0.53 },
+  { key: "deep", ratio: 0.78 },
+  { key: "all", ratio: 1 },
+] as const satisfies ReadonlyArray<{
+  key: PodcastClipCoverageKey;
+  ratio: number;
+}>;
 
 export function getPodcastClipPlanScopeKey(
   episodeId: string | number | null | undefined,
@@ -19,7 +23,7 @@ export function getPodcastClipPlanScopeKey(
 
 export interface PodcastClipPlanSnapshot {
   coverage: PodcastClipCoverage;
-  coverageLabel: string;
+  coverageKey: PodcastClipCoverageKey;
   clipCount: number;
   estimatedMinutes: number;
   manualClipCount: number;
@@ -49,7 +53,7 @@ export function getPodcastClipPlanSnapshot({
 
   return {
     coverage,
-    coverageLabel: step.label,
+    coverageKey: step.key,
     clipCount,
     estimatedMinutes:
       clipCount === 0 ? 0 : Math.max(1, Math.round(clipCount * 0.6)),

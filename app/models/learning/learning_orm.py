@@ -696,8 +696,8 @@ class PracticeSettings(Base):
     __table_args__ = (
         UniqueConstraint("user_id", name="uq_practice_settings_user"),
         CheckConstraint(
-            "feedback_language IN ('zh', 'en', 'mixed')",
-            name="ck_practice_settings_feedback_language",
+            "feedback_mode IN ('target', 'explanation', 'bilingual')",
+            name="ck_practice_settings_feedback_mode",
         ),
         CheckConstraint(
             "difficulty_preference IN ('auto', 'easy', 'core', 'stretch')",
@@ -707,8 +707,8 @@ class PracticeSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    feedback_language: Mapped[str] = mapped_column(
-        Text, nullable=False, default="mixed"
+    feedback_mode: Mapped[str] = mapped_column(
+        Text, nullable=False, default="bilingual"
     )
     difficulty_preference: Mapped[str] = mapped_column(
         Text, nullable=False, default="auto"

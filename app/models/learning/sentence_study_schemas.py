@@ -7,7 +7,9 @@ Extracted from sentence_study.py router for better separation of concerns.
 from datetime import datetime
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.models.core.language_schemas import ExplanationLocale, LearningLanguage
 
 
 # ============================================================
@@ -36,7 +38,7 @@ class UnclearSentenceInfo(BaseModel):
     unclear_choice: Optional[str] = (
         None  # vocabulary (words), grammar (structure), meaning (context), both (everything)
     )
-    max_simplify_stage: int = 0  # Highest stage reached (1-3)
+    max_simplify_stage: int = 0  # Highest stage reached (Reading 1-3; Study 1-4)
 
 
 class StudyHighlightsResponse(BaseModel):
@@ -70,7 +72,7 @@ class RecordRequest(BaseModel):
     phrase_clicks: List[str] = []  # Collocation/phrase clicks
     dwell_time_ms: int = 0
     word_count: int = 0  # Number of words in the sentence
-    max_simplify_stage: Optional[int] = None  # 1=English, 2=Detailed, 3=Chinese
+    max_simplify_stage: Optional[int] = None  # Sentence Study assistance stage (1-4)
     user_id: str = "default_user"  # Added field
 
     # Detailed interaction log (e.g. sequence of "lookup_word", "req_simple_english")
@@ -102,12 +104,23 @@ class SentenceReviewEvidenceResponse(BaseModel):
 
 
 class SimplifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     sentence: str
     simplify_type: str  # vocabulary (words), grammar (structure), meaning (context), both (everything)
-    stage: int = 1  # 1=English, 2=Detailed English with examples, 3=Chinese deep dive
-    # Optional context for "both" mode
+    workflow: Literal["sentence_study", "reading"]
+    stage: int = Field(default=1, ge=1, le=4)
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
+    # Optional context for deeper explanation stages.
     prev_sentence: Optional[str] = None
     next_sentence: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_workflow_stage(self):
+        if self.workflow == "reading" and self.stage > 3:
+            raise ValueError("reading sentence assistance supports stages 1-3")
+        return self
 
 
 class SimplifyResponse(BaseModel):
@@ -115,7 +128,7 @@ class SimplifyResponse(BaseModel):
     simplified: str
     simplify_type: str
     stage: int
-    has_next_stage: bool  # True if stage < 3
+    has_next_stage: bool  # Workflow-specific stage availability
 
 
 # ============================================================
@@ -132,7 +145,9 @@ class ExplainWordRequest(BaseModel):
     prev_sentence: Optional[str] = None
     next_sentence: Optional[str] = None
     lookup_origin: Optional[Dict[str, str]] = None
-    style: str = "default"  # active: default/simple/chinese_deep/brief; deprecated: detailed/english_structure
+    style: Literal["default", "simple", "deep", "brief"] = "default"
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
 
 
 # ============================================================

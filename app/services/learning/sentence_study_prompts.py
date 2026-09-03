@@ -1,161 +1,119 @@
-SUPPORTED_EXPLAIN_STYLES = {
-    "default",
-    "simple",
-    "chinese_deep",
-    "brief",
-    "detailed",
-    "english_structure",
-}
+SUPPORTED_EXPLAIN_STYLES = {"default", "simple", "deep", "brief"}
 
-DEPRECATED_EXPLAIN_STYLES = {
-    "detailed",
-    "english_structure",
-}
-
-EXPLAIN_PROMPT_VERSION = 5
+EXPLAIN_PROMPT_VERSION = 6
 
 
 SIMPLIFY_PROMPTS = {
     "stage1": """Rewrite this sentence using simpler vocabulary (COCA 0-2000 most common words).
-Keep the sentence structure exactly the same, only replace difficult words with simpler synonyms.
+Keep the sentence structure exactly the same and replace only difficult words with simpler synonyms.
+The rewritten sentence must remain in {output_language}.
 
 Original: "{sentence}"
 
-Return ONLY the simplified sentence, no explanation.""",
-    "stage2": """Break this sentence into shorter, simpler sentences (Subject-Verb-Object).
+Return ONLY the simplified sentence, with no explanation or preamble.""",
+    "stage2": """Break this sentence into shorter, simpler Subject-Verb-Object sentences.
 Keep the meaning but remove complex clauses. Use simple connecting words if needed.
+The rewritten sentences must remain in {output_language}.
 
 Original: "{sentence}"
 
-Return ONLY the simplified structure (2-3 short sentences), no explanation.""",
-    "stage3": """The learner has seen the simplified vocabulary and grammar but still finds it unclear.
-Provide a clear ENGLISH analysis of the sentence structure and meaning.
+Return ONLY 2-3 short sentences, with no explanation or preamble.""",
+    "stage3": """The learner has seen simpler vocabulary and grammar but still finds the sentence unclear.
+Provide a clear analysis of the sentence structure and meaning in {output_language}.
 
 Sentence: "{sentence}"
 
 Context:
 {context}
 
-Respond in this format:
-1. **Analysis**: [Identify the main Subject, Verb, and Object. Explain how clauses are connected.]
-2. **Meaning**: [Simple English explanation of the overall meaning]
-3. **Key Terms**: [Briefly explain 1-2 difficult words/phrases]
+Use short localized headings for these sections:
+1. Identify the main subject, verb, and object, and explain how clauses connect.
+2. Explain the overall meaning simply.
+3. Briefly explain one or two difficult words or phrases.
 
-Keep it encouraging and simple.""",
-    "stage4": """学习者经过前面的英文解释仍然不理解。请用中文提供深度解析。
+Keep it direct, encouraging, and easy to understand. Do not add a greeting.""",
+    "deep": """The learner still does not understand the sentence after simpler assistance.
+Provide a detailed explanation in {output_language}.
 
-句子："{sentence}"
+Sentence: "{sentence}"
 
-上下文：
+Context:
 {context}
 
-请提供：
-1. **中文翻译**：准确顺畅的翻译
-2. **结构分析**：拆解句子成分
-3. **难点精讲**：重点讲解单词或语法难点
-4. **语境提示**：为什么这里用这个表达
+Use clear localized headings and cover:
+1. An accurate, natural translation or paraphrase.
+2. The sentence structure and clause relationships.
+3. Important vocabulary or grammar difficulties.
+4. Why the expression is used in this context.
 
-用中文回答，条理清晰。""",
+Write only in {output_language}. Start directly with the explanation, with no greeting, confirmation, or task restatement.""",
 }
 
 
 EXPLAIN_PROMPTS = {
-    "default_word": """Explain the meaning of "{text}" in the following sentence using simple, colloquial English.
+    "default_word": """Explain the meaning of "{text}" in the following sentence using simple, colloquial {output_language}.
 
 {context}
 
 Requirements:
-1. Accuracy comes first: do not sacrifice the exact meaning just to sound casual.
-2. Start with the precise meaning that fits this context, then explain it in friendly simple English.
-3. Say when people typically use this word, using a clear "When ..." sentence if it helps.
+1. Accuracy comes first: do not sacrifice the exact contextual meaning just to sound casual.
+2. Start with the precise meaning that fits this context, then explain it in friendly, simple language.
+3. Say when people typically use this word when that helps.
 4. If there are multiple meanings, choose the one that fits the context.
-5. Provide 1-2 simple example sentences (do not use the original sentence).
-6. Keep it casual and easy to understand.
+5. Provide 1-2 simple example sentences, not the original sentence.
+6. Write only in {output_language}.
 
-Do not start with phrases like "Sure", "Sure, here is a breakdown", "Here is a breakdown", or any similar preamble.
+Do not start with a greeting, confirmation, task restatement, or phrases like "Sure" or "Here is a breakdown".
 The first line must start directly with the explanation of the word.""",
-    "default_phrase": """Explain the meaning of the phrase "{text}" in the following sentence using simple, colloquial English.
+    "default_phrase": """Explain the meaning of the phrase "{text}" in the following sentence using simple, colloquial {output_language}.
 
 {context}
 
 Requirements:
-1. Accuracy comes first: do not sacrifice the exact meaning just to sound casual.
-2. Start with the precise meaning that fits this context, then explain it in friendly simple English.
-3. Explain when this phrase is typically used, using a clear "When ..." sentence if it helps.
-4. Provide 1-2 daily life example sentences (do not use the original sentence).
-5. Keep it casual and easy to understand.
+1. Accuracy comes first: do not sacrifice the exact contextual meaning just to sound casual.
+2. Start with the precise meaning that fits this context, then explain it in friendly, simple language.
+3. Explain when this phrase is typically used when that helps.
+4. Provide 1-2 simple daily-life examples, not the original sentence.
+5. Write only in {output_language}.
 
-Do not start with phrases like "Sure", "Sure, here is a breakdown", "Here is a breakdown", or any similar preamble.
+Do not start with a greeting, confirmation, task restatement, or phrases like "Sure" or "Here is a breakdown".
 The first line must start directly with the explanation of the phrase.""",
-    "simple": """Explain the {item_type} "{text}" in the context of the sentence below.
+    "simple": """Explain the {item_type} "{text}" in the sentence context below.
 
-Explanation must be in SIMPLE ENGLISH, suitable for a beginner learner.
-Use simple vocabulary and short sentences.
-
-Context:
-{context}
-
-Target: "{text}"
-
-Give only the explanation, no preamble.""",
-    "brief": """Give a very brief (1 sentence) explanation of "{text}" in this context:
+Write in simple {output_language} suitable for a beginner. Use short sentences and common words.
 
 Context:
 {context}
 
 Target: "{text}"
 
-Respond in simple English, one sentence only.""",
-    "detailed": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
- 结合以下上下文进行全方位的中文讲解：
-
- 上下文：
- {context}
-
- 讲解要求：
- 1. 解释在当前语境下的确切含义
- 2. 分析上下文中的词汇, 语法结构或搭配用法
- 3. 给出一个类似用法的例句 (不要使用上面的原句)
- 4. 为什么这个表达对中国学习者可能困难
-
- 目标词汇："{text}"
-
- 直接给出讲解内容，不要有多余的开场白。""",
-    "chinese_deep": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
-结合以下上下文进行全方位的中文讲解。
-
-输出要求：
-- 第一行必须直接开始讲解"{text}"的含义或用法。
-- 不要以寒暄、确认或任务复述开头。
-- 不要以“好的”、“以下是”、“下面是”、“在给定上下文中”、“对'{text}'的解释如下”等开场白开始。
-- 不要说“我将/我们来/让我们/这里是”。
-- 只输出给学习者看的解释内容。
-
-上下文：
-{context}
-
-讲解要求：
-1. 解释在当前语境下的确切含义
-2. 分析上下文中的词汇, 语法结构或搭配用法
-3. 如果有引申义或特殊语气，请指出
-4. 使用中文回答，讲解要深入浅出
-
-目标词汇："{text}"
-
-直接给出讲解内容，不要有多余的开场白。""",
-    "english_structure": """Analyze the sentence structure and explain "{text}" in SIMPLE ENGLISH.
+Give only the explanation, with no preamble.""",
+    "brief": """Give a one-sentence explanation of "{text}" in this context.
 
 Context:
 {context}
 
 Target: "{text}"
 
-Respond in this format:
-1. **Analysis**: Identify the subject, verb, and how "{text}" fits in the sentence.
-2. **Meaning**: Simple definition of "{text}" in this specific context.
-3. **Usage**: A short note on how to use this word/phrase.
+Write one short sentence in simple {output_language}, with no preamble.""",
+    "deep": """Explain the contextual meaning and usage of the {item_type} "{text}" in depth.
 
-Keep English simple and clear.""",
+Output contract:
+- Write only in {output_language}.
+- Start directly with the meaning or usage of "{text}".
+- Do not begin with a greeting, confirmation, task restatement, or generic preamble.
+- Output only learner-facing explanation content.
+
+Context:
+{context}
+
+Cover:
+1. The precise meaning in this context.
+2. Relevant vocabulary, grammar, or collocation behavior.
+3. Any figurative meaning, implication, or special tone.
+4. A clear explanation that is detailed but easy to follow.
+
+Target: {text}""",
 }
 
 

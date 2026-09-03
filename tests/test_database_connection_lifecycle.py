@@ -266,6 +266,8 @@ async def test_streamed_explanation_wait_releases_pool_connection(
         text="take off",
         sentence="They take off at noon.",
         style="default",
+        learning_language="en",
+        explanation_locale="zh-CN",
     )
     async with session_factory() as db:
         cached = await service.load_explanation_from_db(db, identity.cache_key)
@@ -289,6 +291,9 @@ async def test_streamed_explanation_wait_releases_pool_connection(
             async for item in service.stream_word_explanation(
                 text="take off",
                 sentence="They take off at noon.",
+                style="default",
+                learning_language="en",
+                explanation_locale="zh-CN",
                 identity=identity,
                 cached_explanation=cached,
                 persist_complete=persist,

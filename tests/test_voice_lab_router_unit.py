@@ -34,7 +34,7 @@ async def test_get_config_and_error(monkeypatch):
     with pytest.raises(ApplicationError) as exc:
         await router.get_config()
     assert exc.value.status_code == 500
-    assert exc.value.code == "VOICE_LAB_INTERNAL_ERROR"
+    assert exc.value.code == "voice.lab.internal.error"
 
 
 @pytest.mark.asyncio

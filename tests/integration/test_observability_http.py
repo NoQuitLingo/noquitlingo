@@ -39,9 +39,10 @@ def test_request_context_correlates_application_error_and_duration(caplog):
     assert len(request_id) == 16
     assert response.status_code == 503
     assert response.json()["request_id"] == request_id
-    assert response.json()["error"] == "PROVIDER_OUTPUT_INVALID"
+    assert response.json()["error"] == "provider.output.invalid"
     assert response.json()["message"] == "The provider returned an invalid response."
-    assert response.json()["detail"] == {"retryable": True}
+    assert response.json()["params"] == {}
+    assert response.json()["retryable"] is True
 
     application_errors = [
         record
@@ -79,7 +80,10 @@ def test_handled_http_500_hides_internal_detail_and_logs_traceback(caplog):
     assert response.json()["message"] == (
         "The service could not complete this request. Try again later."
     )
-    assert response.json()["detail"] is None
+    assert response.json()["params"] == {}
+    assert response.json()["retryable"] is True
+    assert "database password" not in response.text
+    assert "secret" not in response.text
     records = [
         record
         for record in caplog.records

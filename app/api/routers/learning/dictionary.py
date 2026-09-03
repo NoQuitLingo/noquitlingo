@@ -6,7 +6,16 @@ from pathlib import Path
 import mimetypes
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.core.llm import llm_service
-from app.services.core.observability import fingerprint_text, log_event
+from app.models.core.language_schemas import (
+    ExplanationLocale,
+    LearningLanguage,
+    language_instruction,
+)
+from app.services.core.observability import (
+    ApplicationError,
+    fingerprint_text,
+    log_event,
+)
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
@@ -38,6 +47,8 @@ router = APIRouter()
 class DictionaryContextRequest(BaseModel):
     word: str
     sentence: str
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
 
 
 LocalImportResourcePolicy = Literal["skip", "sidecar", "mdd-under-limit", "all"]
@@ -238,15 +249,22 @@ async def api_dict_context(
     _ = user_id
     try:
         if not llm_service.async_client:
-            return {"explanation": "AI client is not configured (API Key missing)."}
+            raise ApplicationError(
+                code="dictionary.context_generation_unavailable",
+                status_code=503,
+                safe_message="Contextual explanation is currently unavailable.",
+                retryable=True,
+            )
 
+        learning_language = language_instruction(payload.learning_language)
+        explanation_language = language_instruction(payload.explanation_locale)
         prompt = f"""
-        You are an English tutor. Analyze the following word/phrase in the context of the sentence.
+        You are a tutor for learners of {learning_language}. Analyze the following word/phrase in the context of the sentence.
 
         Word: "{payload.word}"
         Sentence: "{payload.sentence}"
 
-        1. Provide a brief explanation of the meaning in this context (in Chinese, max 2 sentences).
+        1. Provide a brief explanation of the meaning in this context in {explanation_language} (max 2 sentences).
         2. Determine if this word/phrase is suitable for visual illustration (concrete nouns, action verbs, physical descriptions).
            - Suitable: deforestation, sprint, glossy, stumble, volcano
            - Unsuitable: democracy, however, realize, very, abstract concepts, grammar words
@@ -254,7 +272,7 @@ async def api_dict_context(
 
         Return strictly valid JSON:
         {{
-            "explanation": "中文解释...",
+            "explanation": "contextual explanation in the required language",
             "needs_image": true/false,
             "image_prompt": "A detailed illustration of..." (or null)
         }}
@@ -288,9 +306,16 @@ async def api_dict_context(
         except json.JSONDecodeError:
             # Fallback if model returns raw text despite instructions
             return {"explanation": content, "needs_image": False, "image_prompt": None}
-    except Exception:
+    except ApplicationError:
+        raise
+    except Exception as exc:
         logger.exception("AI Error")
-        return {"explanation": "An error occurred while generating explanation."}
+        raise ApplicationError(
+            code="dictionary.context_generation_failed",
+            status_code=503,
+            safe_message="Contextual explanation could not be generated.",
+            retryable=True,
+        ) from exc
 
 
 @router.post("/api/dictionary/lookup")

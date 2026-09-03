@@ -9,12 +9,13 @@ import uuid
 from anyio import CancelScope
 from fastapi import APIRouter, Depends, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 from starlette.types import Receive, Scope, Send
 
 from app.api.deps.auth import get_current_user_id
 from app.models.voice.speech_synthesis_schemas import SpeechSynthesisRequestBody
+from app.services.core.observability import ApplicationError
 from app.services.voice.speech_synthesis.configured import (
     speech_synthesis_service,
 )
@@ -33,6 +34,30 @@ _ERROR_STATUS = {
     "provider_unavailable": 503,
     "provider_timeout": 504,
     "synthesis_failed": 502,
+}
+
+_ERROR_CODES = {
+    "invalid_request": "speech.synthesis.request_invalid",
+    "unsupported_capability": "speech.synthesis.capability_unsupported",
+    "synthesis_disabled": "speech.synthesis.disabled",
+    "provider_not_configured": "speech.synthesis.provider_not_configured",
+    "protocol_mismatch": "speech.synthesis.protocol_mismatch",
+    "capacity_exhausted": "speech.synthesis.capacity_exhausted",
+    "provider_unavailable": "speech.synthesis.provider_unavailable",
+    "provider_timeout": "speech.synthesis.provider_timeout",
+    "synthesis_failed": "speech.synthesis.failed",
+}
+
+_ERROR_SAFE_MESSAGES = {
+    "invalid_request": "The speech synthesis request is invalid.",
+    "unsupported_capability": "The requested speech option is unavailable.",
+    "synthesis_disabled": "Speech synthesis is disabled.",
+    "provider_not_configured": "Speech synthesis is not configured.",
+    "protocol_mismatch": "The speech service is incompatible with this request.",
+    "capacity_exhausted": "The speech service is busy. Try again shortly.",
+    "provider_unavailable": "The speech service is temporarily unavailable.",
+    "provider_timeout": "The speech service timed out.",
+    "synthesis_failed": "Speech audio could not be generated.",
 }
 
 
@@ -56,20 +81,24 @@ class _ProviderClosingStreamingResponse(StreamingResponse):
                     await self._close_callback()
 
 
-def _error_response(
+def _application_error(
     code: str,
-    message: str,
     *,
     retry_after_seconds: int | None = None,
-) -> JSONResponse:
+) -> ApplicationError:
+    status_code = _ERROR_STATUS.get(code, 502)
     headers = (
         {"Retry-After": str(retry_after_seconds)}
         if retry_after_seconds is not None
         else None
     )
-    return JSONResponse(
-        status_code=_ERROR_STATUS.get(code, 502),
-        content={"error": {"code": code, "message": message}},
+    return ApplicationError(
+        code=_ERROR_CODES.get(code, "speech.synthesis.failed"),
+        status_code=status_code,
+        safe_message=_ERROR_SAFE_MESSAGES.get(
+            code, "Speech audio could not be generated."
+        ),
+        retryable=status_code in {429, 502, 503, 504},
         headers=headers,
     )
 
@@ -83,11 +112,8 @@ class _SpeechSynthesisRoute(APIRoute):
         async def speech_synthesis_route_handler(request: Request):
             try:
                 return await route_handler(request)
-            except RequestValidationError:
-                return _error_response(
-                    "invalid_request",
-                    "Invalid speech synthesis request",
-                )
+            except RequestValidationError as exc:
+                raise _application_error("invalid_request") from exc
 
         return speech_synthesis_route_handler
 
@@ -134,11 +160,10 @@ async def synthesize_speech(
             domain_request.output_format,
             (time.monotonic() - started_at) * 1000,
         )
-        return _error_response(
+        raise _application_error(
             exc.code,
-            exc.message,
             retry_after_seconds=exc.retry_after_seconds,
-        )
+        ) from exc
 
     headers = {
         "X-Accel-Buffering": "no",

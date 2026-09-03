@@ -372,9 +372,10 @@ describe("useSentenceStudy content progress", () => {
     });
 
     expect(sentenceStudyApi.simplify).not.toHaveBeenCalled();
-    expect(study.simplifiedText).toBe(
-      "We couldn't save this review item. Try again.",
-    );
+    expect(study.simplifiedText).toBeNull();
+    expect(study.simplificationErrorDescriptor).toEqual({
+      id: "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+    });
   });
 
   it("records an assisted got-it response without misclassifying it as clear", async () => {

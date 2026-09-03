@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   buildEnrichedEpubToc,
@@ -8,7 +9,18 @@ import {
   getAdjacentNavigableEpubTocItems,
   groupEpubUnitsByToc,
   type EpubTocItem,
+  type EpubTocLocalization,
 } from "./epubToc";
+
+let localization: EpubTocLocalization;
+
+beforeAll(async () => {
+  const runtime = await createTestI18nRuntime("en-US");
+  localization = {
+    formatter: runtime.formatter,
+    t: runtime.t.bind(runtime),
+  };
+});
 
 describe("epubToc helpers", () => {
   const toc: EpubTocItem[] = [
@@ -135,14 +147,22 @@ describe("epubToc helpers", () => {
       { index: 3, title: "WHAT IS ECONOMICS?", source_id: "epub:book@u2:3" },
       { index: 4, title: "STUDYING SCARCITY", source_id: "epub:book@u2:4" },
       { index: 5, title: "MICROECONOMICS", source_id: "epub:book@u2:5" },
-      { index: 8, title: "TRADE-OFFS AND OPPORTUNITY COST", source_id: "epub:book@u2:8" },
-      { index: 9, title: "CONSIDERING OPPORTUNITY COST", source_id: "epub:book@u2:9" },
+      {
+        index: 8,
+        title: "TRADE-OFFS AND OPPORTUNITY COST",
+        source_id: "epub:book@u2:8",
+      },
+      {
+        index: 9,
+        title: "CONSIDERING OPPORTUNITY COST",
+        source_id: "epub:book@u2:9",
+      },
     ];
 
-    const enriched = buildEnrichedEpubToc(officialToc, units);
+    const enriched = buildEnrichedEpubToc(officialToc, units, localization);
 
     expect(enriched.map((item) => item.title)).toEqual([
-      "Front Matter",
+      "Front matter",
       "What is Economics?",
       "Trade-Offs and Opportunity Cost",
     ]);
@@ -178,16 +198,20 @@ describe("epubToc helpers", () => {
       { index: 1, title: "Title Page", source_id: "epub:book@u2:1" },
       { index: 3, title: "WHAT IS ECONOMICS?", source_id: "epub:book@u2:3" },
       { index: 4, title: "STUDYING SCARCITY", source_id: "epub:book@u2:4" },
-      { index: 8, title: "TRADE-OFFS AND OPPORTUNITY COST", source_id: "epub:book@u2:8" },
+      {
+        index: 8,
+        title: "TRADE-OFFS AND OPPORTUNITY COST",
+        source_id: "epub:book@u2:8",
+      },
     ];
 
     expect(
-      groupEpubUnitsByToc(officialToc, units).map((group) => ({
+      groupEpubUnitsByToc(officialToc, units, localization).map((group) => ({
         title: group.title,
         unitTitles: group.units.map((unit) => unit.title),
       })),
     ).toEqual([
-      { title: "Front Matter", unitTitles: ["Title Page"] },
+      { title: "Front matter", unitTitles: ["Title Page"] },
       {
         title: "What is Economics?",
         unitTitles: ["WHAT IS ECONOMICS?", "STUDYING SCARCITY"],

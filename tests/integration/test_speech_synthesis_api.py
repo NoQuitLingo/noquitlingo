@@ -8,6 +8,7 @@ from starlette.requests import ClientDisconnect
 
 from app.api.deps.auth import get_current_user_id
 from app.api.routers.voice_interfaces import speech_synthesis
+from app.app_factory import register_exception_handlers
 from app.services.voice.speech_synthesis.base import (
     SynthesisAudioInfo,
     SynthesisCapabilities,
@@ -135,6 +136,7 @@ class _DisconnectAdapter(_ApiAdapter):
 @pytest.mark.asyncio
 async def test_post_speech_synthesis_streams_audio_without_content_length():
     app = FastAPI()
+    register_exception_handlers(app)
     app.include_router(speech_synthesis.router)
     service = SpeechSynthesisService(
         provider_id="edge",
@@ -142,8 +144,8 @@ async def test_post_speech_synthesis_streams_audio_without_content_length():
         max_text_chars=2000,
     )
     app.dependency_overrides[get_current_user_id] = lambda: "user-1"
-    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = (
-        lambda: service
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
+        service
     )
 
     async with httpx.AsyncClient(
@@ -332,10 +334,11 @@ async def test_speech_synthesis_diagnostics_never_log_text(caplog):
 
 async def _post_with_service(service, payload):
     app = FastAPI()
+    register_exception_handlers(app)
     app.include_router(speech_synthesis.router)
     app.dependency_overrides[get_current_user_id] = lambda: "user-1"
-    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = (
-        lambda: service
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
+        service
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -368,9 +371,9 @@ async def test_post_speech_synthesis_maps_capability_and_disabled_errors():
     disabled = await _post_with_service(disabled_service, {"text": "hello"})
 
     assert unsupported.status_code == 422
-    assert unsupported.json()["error"]["code"] == "unsupported_capability"
+    assert unsupported.json()["error"] == "speech.synthesis.capability.unsupported"
     assert disabled.status_code == 503
-    assert disabled.json()["error"]["code"] == "synthesis_disabled"
+    assert disabled.json()["error"] == "speech.synthesis.disabled"
 
 
 @pytest.mark.asyncio
@@ -391,12 +394,15 @@ async def test_post_speech_synthesis_normalizes_schema_validation_errors():
     )
 
     assert response.status_code == 422
-    assert response.json() == {
-        "error": {
-            "code": "invalid_request",
-            "message": "Invalid speech synthesis request",
-        }
+    payload = response.json()
+    assert payload == {
+        "error": "speech.synthesis.request.invalid",
+        "message": "The speech synthesis request is invalid.",
+        "params": {},
+        "retryable": False,
+        "request_id": payload["request_id"],
     }
+    assert payload["request_id"]
 
 
 class _CapacityAdapter(_ApiAdapter):
@@ -418,7 +424,9 @@ async def test_post_speech_synthesis_forwards_retry_after_for_capacity():
 
     assert response.status_code == 429
     assert response.headers["retry-after"] == "7"
-    assert response.json()["error"]["code"] == "capacity_exhausted"
+    payload = response.json()
+    assert payload["error"] == "speech.synthesis.capacity.exhausted"
+    assert payload["retryable"] is True
 
 
 @pytest.mark.asyncio
