@@ -40,7 +40,7 @@ else:
 
 logger = logging.getLogger(__name__)
 
-EPUB_ACCESS_SCHEMA_VERSION = 1
+EPUB_ACCESS_SCHEMA_VERSION = 2
 EPUB_ACCESS_INDEX_SPACING_BYTES = 4 * 1024 * 1024
 EPUB_ACCESS_DESCRIPTOR_CACHE_BYTES = 64 * 1024 * 1024
 EPUB_ACCESS_DESCRIPTOR_CACHE_MIN_ENTRY_BYTES = 64 * 1024
@@ -144,6 +144,7 @@ class EpubArtifactAccessManifest(BaseModel):
     index_schema_version: int = Field(ge=1)
     gzip_sha256: str = Field(pattern=_SHA256_PATTERN)
     gzip_size: int = Field(ge=1, le=EPUB_ACCESS_MAX_ENVELOPE_BYTES)
+    seek_index_sha256: str = Field(pattern=_SHA256_PATTERN)
     envelope_sha256: str = Field(pattern=_SHA256_PATTERN)
     envelope_size: int = Field(ge=1, le=EPUB_ACCESS_MAX_ENVELOPE_BYTES)
     package: EpubArtifactAccessFragment
@@ -262,6 +263,7 @@ def _build_manifest(
     *,
     gzip_sha256: str,
     gzip_size: int,
+    seek_index_sha256: str,
     envelope_sha256: str,
     spacing_bytes: int,
 ) -> EpubArtifactAccessManifest:
@@ -291,6 +293,7 @@ def _build_manifest(
         index_schema_version=artifact.index_schema_version,
         gzip_sha256=gzip_sha256,
         gzip_size=gzip_size,
+        seek_index_sha256=seek_index_sha256,
         envelope_sha256=envelope_sha256,
         envelope_size=layout.envelope_size,
         package=EpubArtifactAccessFragment(
@@ -498,6 +501,7 @@ class EpubArtifactAccessStore:
             layout,
             gzip_sha256=gzip_sha256,
             gzip_size=gzip_size,
+            seek_index_sha256=hashlib.sha256(index_bytes).hexdigest(),
             envelope_sha256=envelope_sha256,
             spacing_bytes=spacing_bytes,
         )
@@ -813,6 +817,10 @@ class EpubArtifactAccessStore:
             )
         gzip_identity_ms = (time.perf_counter() - gzip_identity_started) * 1000
 
+        if hashlib.sha256(index_bytes).hexdigest() != manifest.seek_index_sha256:
+            raise EpubArtifactAccessCorruptError(
+                "gzip seek index digest does not match access manifest"
+            )
         seek_index_import_started = time.perf_counter()
         _validate_imported_index(artifact_path, index_bytes)
         seek_index_import_ms = (time.perf_counter() - seek_index_import_started) * 1000
