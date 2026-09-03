@@ -232,8 +232,6 @@ export function registerFileSystemIpcHandlers({
         return {
           ok: false,
           errorCode: "invalid_request",
-          errorMessage:
-            "The file request wasn't valid. Choose a folder and try again.",
         } satisfies SaveFileToPathResult;
       }
 
@@ -244,8 +242,6 @@ export function registerFileSystemIpcHandlers({
           return {
             ok: false,
             errorCode: "invalid_request",
-            errorMessage:
-              "This folder can't be used. Choose another folder and try again.",
           } satisfies SaveFileToPathResult;
         }
 
@@ -281,8 +277,6 @@ export function registerFileSystemIpcHandlers({
         return {
           ok: false,
           errorCode: "write_failed",
-          errorMessage:
-            "The file couldn't be saved. Check folder access and try again.",
         } satisfies SaveFileToPathResult;
       }
     },
@@ -297,7 +291,6 @@ export function registerFileSystemIpcHandlers({
         return {
           ok: false,
           errorCode: "invalid_request",
-          errorMessage: "The download couldn't start. Try again.",
         } satisfies SaveFileToPathResult;
       }
 
@@ -310,8 +303,6 @@ export function registerFileSystemIpcHandlers({
           return {
             ok: false,
             errorCode: "invalid_request",
-            errorMessage:
-              "This folder can't be used. Choose another folder and try again.",
           } satisfies SaveFileToPathResult;
         }
 
@@ -408,7 +399,6 @@ export function registerFileSystemIpcHandlers({
           return {
             ok: false,
             errorCode: "cancelled",
-            errorMessage: "Download cancelled.",
           } satisfies SaveFileToPathResult;
         }
 
@@ -419,8 +409,6 @@ export function registerFileSystemIpcHandlers({
         return {
           ok: false,
           errorCode: "write_failed",
-          errorMessage:
-            "The episode couldn't be downloaded. Check your connection and folder access, then try again.",
         } satisfies SaveFileToPathResult;
       } finally {
         activePodcastDownloads.delete(request.transferId);

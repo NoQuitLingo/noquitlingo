@@ -1,6 +1,8 @@
 import { dialog } from "electron";
 import electronUpdater from "electron-updater";
 
+import { translateDesktopMessage } from "./i18n";
+
 const { autoUpdater } = electronUpdater;
 
 interface DesktopAutoUpdaterOptions {
@@ -37,11 +39,10 @@ export function createDesktopAutoUpdater({
     if (!shouldEnableAutoUpdate(isPackaged)) {
       await dialog.showMessageBox({
         type: "info",
-        title: "Updates unavailable",
-        message: "This installation can't check for updates automatically.",
-        detail:
-          "Install the latest version from the same place you installed LumoraLingo.",
-        buttons: ["Close"],
+        title: translateDesktopMessage("desktop:updater.unavailableTitle"),
+        message: translateDesktopMessage("desktop:updater.unavailableMessage"),
+        detail: translateDesktopMessage("desktop:updater.unavailableDetail"),
+        buttons: [translateDesktopMessage("desktop:updater.actions.close")],
         noLink: true,
       });
       return;
@@ -64,10 +65,13 @@ export function createDesktopAutoUpdater({
       manualUpdateCheckPending = false;
       const response = await dialog.showMessageBox({
         type: "error",
-        title: "Couldn't check for updates",
-        message: "LumoraLingo couldn't check for updates.",
-        detail: "Check your connection, then try again.",
-        buttons: ["Try Again", "Close"],
+        title: translateDesktopMessage("desktop:updater.checkFailedTitle"),
+        message: translateDesktopMessage("desktop:updater.checkFailedMessage"),
+        detail: translateDesktopMessage("desktop:updater.checkFailedDetail"),
+        buttons: [
+          translateDesktopMessage("desktop:updater.actions.tryAgain"),
+          translateDesktopMessage("desktop:updater.actions.close"),
+        ],
         defaultId: 0,
         cancelId: 1,
         noLink: true,
@@ -110,10 +114,12 @@ export function createDesktopAutoUpdater({
       logDesktop(`Auto-updater: update available ${info.version}`);
       void dialog.showMessageBox({
         type: "info",
-        title: "Update found",
-        message: `LumoraLingo ${info.version} is downloading in the background.`,
-        detail: "You can keep using the app while the download finishes.",
-        buttons: ["OK"],
+        title: translateDesktopMessage("desktop:updater.updateFoundTitle"),
+        message: translateDesktopMessage("desktop:updater.updateFoundMessage", {
+          version: info.version,
+        }),
+        detail: translateDesktopMessage("desktop:updater.updateFoundDetail"),
+        buttons: [translateDesktopMessage("desktop:updater.actions.ok")],
         noLink: true,
       });
     });
@@ -124,9 +130,9 @@ export function createDesktopAutoUpdater({
         manualUpdateCheckPending = false;
         void dialog.showMessageBox({
           type: "info",
-          title: "LumoraLingo is up to date",
-          message: "You're using the latest available version.",
-          buttons: ["OK"],
+          title: translateDesktopMessage("desktop:updater.upToDateTitle"),
+          message: translateDesktopMessage("desktop:updater.upToDateMessage"),
+          buttons: [translateDesktopMessage("desktop:updater.actions.ok")],
           noLink: true,
         });
       }
@@ -144,11 +150,15 @@ export function createDesktopAutoUpdater({
       void dialog
         .showMessageBox({
           type: "info",
-          title: "Update ready",
-          message: `LumoraLingo ${info.version} is ready to install.`,
-          detail:
-            "Restart now to apply it, or choose Later to keep working. The update will also install when you exit the app.",
-          buttons: ["Restart Now", "Later"],
+          title: translateDesktopMessage("desktop:updater.readyTitle"),
+          message: translateDesktopMessage("desktop:updater.readyMessage", {
+            version: info.version,
+          }),
+          detail: translateDesktopMessage("desktop:updater.readyDetail"),
+          buttons: [
+            translateDesktopMessage("desktop:updater.actions.restartNow"),
+            translateDesktopMessage("desktop:updater.actions.later"),
+          ],
           defaultId: 0,
           cancelId: 1,
           noLink: true,

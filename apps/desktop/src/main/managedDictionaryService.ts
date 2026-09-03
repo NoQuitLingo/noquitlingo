@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { translateDesktopMessage } from "./i18n";
 import type { StartupIssue } from "./managedBackend";
 
 const DEFAULT_DICTIONARY_HEALTH_URL = "http://127.0.0.1:8011/readyz";
@@ -176,9 +177,8 @@ export function createManagedDictionaryServiceController({
     if (!command) {
       return {
         code: "dictionary_launcher_missing",
-        title: "LumoraLingo couldn't start",
-        message:
-          "A required local service is missing. Reinstall LumoraLingo, then try again. Your learning data remains on this device.",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceMissing"),
         diagnosticDetail:
           "Provide a dictionary sidecar binary/script in resources/backend or set LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
       };
@@ -206,9 +206,8 @@ export function createManagedDictionaryServiceController({
       await stop();
       return {
         code: "dictionary_start_timeout",
-        title: "LumoraLingo couldn't start",
-        message:
-          "A local service took too long to start. Try again. If it keeps happening, restart LumoraLingo.",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceTimeout"),
         diagnosticDetail: `Probe URL: ${getDictionaryHealthUrl()}`,
       };
     }

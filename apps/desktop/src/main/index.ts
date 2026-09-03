@@ -79,6 +79,13 @@ import {
   type DesktopSettingsStore,
 } from "./desktopSettings";
 import {
+  getDesktopLocaleResolution,
+  initializeDesktopI18n,
+  synchronizeDesktopI18n,
+  translateDesktopMessage,
+} from "./i18n";
+import { resolveUiLocale } from "@lumoralingo/i18n";
+import {
   createDesktopProfileStore,
   type DesktopProfileStore,
 } from "./desktopProfileStore";
@@ -104,6 +111,7 @@ let desktopProfileStore: DesktopProfileStore | null = null;
 let desktopSettingsStore: DesktopSettingsStore | null = null;
 let activityHubTickTimer: ReturnType<typeof setInterval> | null = null;
 let activityCaptureEnabled = false;
+let refreshApplicationMenu = (): void => {};
 let refreshTrayMenu = (): void => {};
 
 const LINUX_SANDBOX_RUNTIME_REPORT_FILE = "linux-sandbox-runtime-report.json";
@@ -170,6 +178,7 @@ const contextInspectorController = createContextInspectorWindowController({
   getMainWindow: () => mainWindow,
   getState: () => desktopActivityHub.getState(),
   subscribeState: desktopActivityHub.subscribe,
+  getUiLocale: () => getDesktopLocaleResolution().locale,
   logDesktop,
 });
 
@@ -247,6 +256,19 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
           logDesktop(
             `Desktop settings were committed, but managed services could not apply them: ${error instanceof Error ? error.message : String(error)}`,
           );
+        }
+        if (
+          previousSettings.uiLocalePreference !==
+            nextSettings.uiLocalePreference ||
+          previousSettings.resolvedUiLocale !== nextSettings.resolvedUiLocale
+        ) {
+          await synchronizeDesktopI18n({
+            preference: nextSettings.uiLocalePreference,
+            preferredLanguages: app.getPreferredSystemLanguages(),
+          });
+          desktopActivityHub.tick();
+          refreshApplicationMenu();
+          refreshTrayMenu();
         }
         if (
           previousSettings.contextInspectorEnabled !==
@@ -1165,11 +1187,13 @@ function sendRendererKey(keyCode: string): void {
 async function promptRelaunch(): Promise<void> {
   const response = await dialog.showMessageBox({
     type: "error",
-    title: "LumoraLingo needs to restart",
-    message: "LumoraLingo ran into a problem.",
-    detail:
-      "Relaunch to continue. Changes that were not saved on the current screen may need to be entered again.",
-    buttons: ["Relaunch", "Close App"],
+    title: translateDesktopMessage("desktop:startup.restart.title"),
+    message: translateDesktopMessage("desktop:startup.restart.message"),
+    detail: translateDesktopMessage("desktop:startup.restart.detail"),
+    buttons: [
+      translateDesktopMessage("desktop:startup.restart.relaunch"),
+      translateDesktopMessage("desktop:startup.restart.closeApp"),
+    ],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -1200,6 +1224,7 @@ async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
   );
   await win.loadFile(join(__dirname, "../renderer/index.html"), {
     query: {
+      locale: getDesktopLocaleResolution().locale,
       title: issue.title,
       message: issue.message,
     },
@@ -1249,9 +1274,8 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
     if (retries <= 0) {
       await showStartupIssue(win, {
         code: "web_app_unreachable",
-        title: "LumoraLingo couldn't start",
-        message:
-          "LumoraLingo couldn't connect. Check your connection, then try again. Your local learning data remains on this device.",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.connectionFailed"),
         diagnosticDetail: `Target URL: ${url}`,
       });
       return;
@@ -1599,7 +1623,22 @@ async function commitDesktopSettingsPatch(rawPatch: unknown) {
   }
 
   try {
-    return await getDesktopSettingsStore().patchSettingsSnapshot(rawPatch);
+    const currentSettings = readDesktopSettingsSnapshot();
+    const preference = Object.prototype.hasOwnProperty.call(
+      rawPatch,
+      "uiLocalePreference",
+    )
+      ? rawPatch.uiLocalePreference
+      : currentSettings.uiLocalePreference;
+    const localeResolution = resolveUiLocale({
+      preference,
+      preferredLanguages: app.getPreferredSystemLanguages(),
+    });
+    return await getDesktopSettingsStore().patchSettingsSnapshot({
+      ...rawPatch,
+      uiLocalePreference: localeResolution.preference,
+      resolvedUiLocale: localeResolution.locale,
+    });
   } catch (error) {
     logDesktop(
       `Failed to patch desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
@@ -1634,17 +1673,19 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
   const iso = new Date().toISOString().replace(/[:.]/g, "-");
   const defaultFileName = `lumoralingo-diagnostics-${iso}.zip`;
 
+  const saveDialogOptions = {
+    title: translateDesktopMessage("desktop:diagnostics.exportTitle"),
+    defaultPath: join(app.getPath("downloads"), defaultFileName),
+    filters: [
+      {
+        name: translateDesktopMessage("desktop:diagnostics.zipFiles"),
+        extensions: ["zip"],
+      },
+    ],
+  };
   const saveResult = mainWindow
-    ? await dialog.showSaveDialog(mainWindow, {
-        title: "Export Diagnostics Bundle",
-        defaultPath: join(app.getPath("downloads"), defaultFileName),
-        filters: [{ name: "ZIP Files", extensions: ["zip"] }],
-      })
-    : await dialog.showSaveDialog({
-        title: "Export Diagnostics Bundle",
-        defaultPath: join(app.getPath("downloads"), defaultFileName),
-        filters: [{ name: "ZIP Files", extensions: ["zip"] }],
-      });
+    ? await dialog.showSaveDialog(mainWindow, saveDialogOptions)
+    : await dialog.showSaveDialog(saveDialogOptions);
 
   if (saveResult.canceled || !saveResult.filePath) {
     return null;
@@ -1815,6 +1856,21 @@ app.on("second-instance", (_event, argv) => {
 });
 
 app.whenReady().then(async () => {
+  const initialSettings = readDesktopSettingsSnapshot();
+  const initialLocale = await initializeDesktopI18n({
+    preference: initialSettings.uiLocalePreference,
+    preferredLanguages: app.getPreferredSystemLanguages(),
+  });
+  if (
+    initialSettings.uiLocalePreference !== initialLocale.preference ||
+    initialSettings.resolvedUiLocale !== initialLocale.locale
+  ) {
+    await getDesktopSettingsStore().patchSettingsSnapshot({
+      uiLocalePreference: initialLocale.preference,
+      resolvedUiLocale: initialLocale.locale,
+    });
+  }
+
   registerLocalMediaProtocolHandler({
     isDesktopPathAllowed,
     logDesktop,
@@ -1822,14 +1878,17 @@ app.whenReady().then(async () => {
   registerProtocolClient(app, DESKTOP_PROTOCOL);
   applyAutoLaunchSetting();
   desktopTaskStore.restore();
-  setupDesktopApplicationMenu({
-    getMainWindow: () => mainWindow,
-    loadWindowUrl,
-    sendRendererKey,
-    getDesktopLogDir,
-    getDesktopLogPath,
-    checkForUpdatesFromMenu: desktopAutoUpdater.checkForUpdatesFromMenu,
-  });
+  refreshApplicationMenu = () => {
+    setupDesktopApplicationMenu({
+      getMainWindow: () => mainWindow,
+      loadWindowUrl,
+      sendRendererKey,
+      getDesktopLogDir,
+      getDesktopLogPath,
+      checkForUpdatesFromMenu: desktopAutoUpdater.checkForUpdatesFromMenu,
+    });
+  };
+  refreshApplicationMenu();
   trayManager.setupTray();
   desktopAutoUpdater.setupAutoUpdater();
 
@@ -1843,6 +1902,20 @@ app.whenReady().then(async () => {
   app.on("activate", () => {
     if (!mainWindow || mainWindow.isDestroyed()) {
       createMainWindow();
+    }
+
+    const settings = readDesktopSettingsSnapshot();
+    if (settings.uiLocalePreference === "system") {
+      const resolution = resolveUiLocale({
+        preference: settings.uiLocalePreference,
+        preferredLanguages: app.getPreferredSystemLanguages(),
+      });
+      if (settings.resolvedUiLocale !== resolution.locale) {
+        void getDesktopSettingsStore().patchSettingsSnapshot({
+          uiLocalePreference: resolution.preference,
+          resolvedUiLocale: resolution.locale,
+        });
+      }
     }
   });
 

@@ -201,7 +201,7 @@ export function createDesktopTaskStore({
 
   const list = (): DesktopTaskRecord[] => {
     return Array.from(tasks.values()).sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt),
+      b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0,
     );
   };
 

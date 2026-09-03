@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import {
+  DEFAULT_UI_LOCALE,
+  DEFAULT_UI_LOCALE_PREFERENCE,
+  isSupportedUiLocale,
+  normalizeUiLocalePreference,
+} from "@lumoralingo/i18n";
 import type {
   DesktopProviderConfig,
   DesktopProviderDomain,
@@ -35,6 +41,8 @@ const VALID_PROVIDER_MODES = new Set<DesktopProviderMode>([
 
 export const DEFAULT_DESKTOP_SETTINGS_SNAPSHOT: DesktopSettingsSnapshot = {
   desktopRuntimeMode: "unset",
+  uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
+  resolvedUiLocale: DEFAULT_UI_LOCALE,
   backendBaseUrl: "",
   backendOverrideEnabled: false,
   cloudSyncEnabled: false,
@@ -109,6 +117,10 @@ export function normalizeDesktopSettingsSnapshot(
   return {
     ...source,
     desktopRuntimeMode: normalizeRuntimeMode(source.desktopRuntimeMode),
+    uiLocalePreference: normalizeUiLocalePreference(source.uiLocalePreference),
+    resolvedUiLocale: isSupportedUiLocale(source.resolvedUiLocale)
+      ? source.resolvedUiLocale
+      : DEFAULT_DESKTOP_SETTINGS_SNAPSHOT.resolvedUiLocale,
     backendBaseUrl,
     backendOverrideEnabled:
       typeof source.backendOverrideEnabled === "boolean"

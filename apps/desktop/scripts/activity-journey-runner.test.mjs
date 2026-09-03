@@ -92,7 +92,7 @@ const update = state({
   ],
   narration: {
     kind: "ongoing_activity",
-    text: "正在复习",
+    message: { id: "activity:ongoing.review.active" },
     sourceRefs: ["desktop-renderer", "web:sentence-review"],
   },
 });
@@ -116,7 +116,7 @@ const after = state({
   ],
   narration: {
     kind: "ongoing_activity",
-    text: "正在选择复习模式",
+    message: { id: "activity:ongoing.review.choosing" },
     sourceRefs: ["desktop-renderer", "web:review-hub"],
   },
 });

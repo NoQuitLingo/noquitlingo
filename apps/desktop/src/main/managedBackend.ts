@@ -2,6 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { translateDesktopMessage } from "./i18n";
+
 const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/readyz";
 
 export type BackendMode = "external" | "managed" | "sidecar" | "off";
@@ -205,9 +207,8 @@ export function createManagedBackendController({
       );
       return {
         code: "backend_launcher_missing",
-        title: "LumoraLingo couldn't start",
-        message:
-          "A required local service is missing. Reinstall LumoraLingo, then try again. Your learning data remains on this device.",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceMissing"),
         diagnosticDetail:
           "Provide a sidecar backend binary/script in resources/backend or set LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD.",
       };
@@ -241,9 +242,8 @@ export function createManagedBackendController({
       await stop();
       return {
         code: "backend_start_timeout",
-        title: "LumoraLingo couldn't start",
-        message:
-          "A local service took too long to start. Try again. If it keeps happening, restart LumoraLingo.",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceTimeout"),
         diagnosticDetail: `Probe URL: ${getBackendHealthUrl()}`,
       };
     }

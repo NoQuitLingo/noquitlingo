@@ -126,7 +126,6 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       return {
         ok: false,
         errorCode: "write_failed",
-        errorMessage: "The file couldn't be saved. Try again.",
       } satisfies SaveFileToPathResult;
     }
     return result as SaveFileToPathResult;
@@ -158,7 +157,6 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
         return {
           ok: false,
           errorCode: "write_failed",
-          errorMessage: "The episode couldn't be downloaded. Try again.",
         } satisfies SaveFileToPathResult;
       }
       return result as SaveFileToPathResult;
