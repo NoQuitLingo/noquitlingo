@@ -1,10 +1,14 @@
 import {
-  DEFAULT_THEME_ID,
-  resolveThemeId,
-  type ThemeId,
+  DEFAULT_THEME_PREFERENCE,
+  normalizeThemePreference,
+  resolveThemePreference,
+  type ResolvedTheme,
+  type ThemeColorScheme,
+  type ThemePreference,
 } from "@lumoralingo/shared/theme";
 
 import { applyWebTheme } from "./webTheme";
+import { readWebSystemColorScheme } from "./webSystemTheme";
 
 export const WEB_SETTINGS_STORAGE_KEY = "user_settings";
 
@@ -20,21 +24,21 @@ function resolveStorage(storage?: ThemeStorage): ThemeStorage | null {
   return window.localStorage;
 }
 
-export function readStoredWebTheme(storage?: ThemeStorage): ThemeId {
+export function readStoredWebTheme(storage?: ThemeStorage): ThemePreference {
   const resolvedStorage = resolveStorage(storage);
   if (!resolvedStorage) {
-    return DEFAULT_THEME_ID;
+    return DEFAULT_THEME_PREFERENCE;
   }
 
   try {
     const raw = resolvedStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
     if (!raw) {
-      return DEFAULT_THEME_ID;
+      return DEFAULT_THEME_PREFERENCE;
     }
     const parsed = JSON.parse(raw) as { theme?: unknown };
-    return resolveThemeId(parsed.theme);
+    return normalizeThemePreference(parsed.theme);
   } catch {
-    return DEFAULT_THEME_ID;
+    return DEFAULT_THEME_PREFERENCE;
   }
 }
 
@@ -43,10 +47,12 @@ export function initializeWebThemeFromStorage(
     ? null
     : document.documentElement,
   storage?: ThemeStorage,
-): ThemeId {
-  const theme = readStoredWebTheme(storage);
+  systemColorScheme: ThemeColorScheme = readWebSystemColorScheme(),
+): ResolvedTheme {
+  const preference = readStoredWebTheme(storage);
+  const resolvedTheme = resolveThemePreference(preference, systemColorScheme);
   if (element) {
-    applyWebTheme(element, theme);
+    applyWebTheme(element, resolvedTheme);
   }
-  return theme;
+  return resolvedTheme;
 }

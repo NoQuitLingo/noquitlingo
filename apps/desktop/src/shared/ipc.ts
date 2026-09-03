@@ -1,4 +1,4 @@
-import type { ThemeId } from "@lumoralingo/shared/theme";
+import type { ThemePreference } from "@lumoralingo/shared/theme";
 import type {
   ActivityHubSnapshotV1,
   ActivityNarrationItemV1,
@@ -325,7 +325,7 @@ export type LumoraDesktopApi = {
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;
-  setNativeTheme: (theme: ThemeId) => Promise<boolean>;
+  setNativeTheme: (theme: ThemePreference) => Promise<boolean>;
   getActivityCaptureEnabled: () => Promise<boolean>;
   publishActivityFrame: (frame: ActivityProducerFrameV1) => void;
   subscribeActivityCaptureEnabled: (

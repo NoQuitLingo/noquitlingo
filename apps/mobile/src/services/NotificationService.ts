@@ -1,6 +1,7 @@
 import * as Device from "expo-device";
 import type * as ExpoNotifications from "expo-notifications";
-import { Platform } from "react-native";
+import { Appearance, Platform } from "react-native";
+import { resolveThemePreference } from "@lumoralingo/shared/theme";
 import { useSettingsStore } from "@lumoralingo/store";
 import { mobileRoutes } from "../navigation/routes";
 import { getMobileTheme } from "../theme/mobileTheme";
@@ -73,7 +74,11 @@ class NotificationService {
       if (!Notifications) return false;
 
       if (Platform.OS === "android") {
-        const { colors } = getMobileTheme(useSettingsStore.getState().theme);
+        const theme = resolveThemePreference(
+          useSettingsStore.getState().theme,
+          Appearance.getColorScheme(),
+        );
+        const { colors } = getMobileTheme(theme);
         await Notifications.setNotificationChannelAsync("daily-reminder", {
           name: "Daily Reminder",
           importance: Notifications.AndroidImportance.MAX,

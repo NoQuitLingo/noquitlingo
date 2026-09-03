@@ -115,17 +115,18 @@ describe("GlobalContext synced preferences", () => {
     });
   });
 
-  it("routes theme updates to synced preferences and the document root", async () => {
+  it("routes system theme updates while applying the resolved theme", async () => {
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
     await act(async () => {
-      result.current.actions.updateSetting("theme", "light");
+      result.current.actions.updateSetting("theme", "system");
     });
 
     expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
       "theme",
-      "light",
+      "system",
     );
+    expect(result.current.state.settings.theme).toBe("system");
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
@@ -173,13 +174,23 @@ describe("GlobalContext synced preferences", () => {
     ).not.toHaveBeenCalledWith("backendBaseUrl", expect.anything());
   });
 
-  it("uses the default theme for unsupported locally persisted values", () => {
+  it("keeps a locally persisted system preference", () => {
     contextMocks.syncedData.hydrated = false;
     localStorage.setItem("user_settings", JSON.stringify({ theme: "system" }));
 
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
-    expect(result.current.state.settings.theme).toBe("light");
+    expect(result.current.state.settings.theme).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("uses the system default for unsupported locally persisted values", () => {
+    contextMocks.syncedData.hydrated = false;
+    localStorage.setItem("user_settings", JSON.stringify({ theme: "auto" }));
+
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    expect(result.current.state.settings.theme).toBe("system");
   });
 
   it("repairs unsupported locally persisted learning languages", () => {

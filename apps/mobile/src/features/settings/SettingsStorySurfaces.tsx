@@ -58,16 +58,10 @@ export type SettingsStoryCacheInfo = {
 };
 
 export function SettingsGeneralSurface() {
-  const { themeId } = useMobileTheme();
-
   return (
     <SettingsFrame title="Settings">
       <SettingsSection title="Preferences">
-        <SettingsRow
-          icon={Palette}
-          label="Appearance"
-          value={themeId === "dark" ? "Dark" : "Light"}
-        />
+        <SettingsRow icon={Palette} label="Appearance" value="System" />
         <SettingsRow icon={Volume2} label="Auto-Pronounce" switchValue />
         <SettingsRow icon={Gauge} label="Speech Speed" value="1.25x" />
         <SettingsRow icon={Bell} label="Daily Reminder" switchValue={false} />

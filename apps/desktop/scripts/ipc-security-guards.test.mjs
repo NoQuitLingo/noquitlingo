@@ -59,7 +59,7 @@ assert.match(
 );
 assert.match(
   indexSource,
-  /rawTheme !== "light" && rawTheme !== "dark"/,
+  /rawTheme !== "system" &&\s+rawTheme !== "light" &&\s+rawTheme !== "dark"/,
   "native theme IPC should reject unknown renderer values",
 );
 assert.match(

@@ -11,12 +11,12 @@ import {
 import type { ReactNode } from "react";
 import {
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
-  DEFAULT_THEME_ID,
+  DEFAULT_THEME_PREFERENCE,
   SYNCED_PREFERENCE_KEYS,
   normalizeContextualLookupMaxTurns,
-  resolveThemeId,
+  normalizeThemePreference,
   useSyncedPreferences,
-  type ThemeId,
+  type ThemePreference,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
 import {
@@ -32,7 +32,7 @@ import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
 
 export interface GlobalSettings {
-  theme: ThemeId;
+  theme: ThemePreference;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
@@ -72,7 +72,7 @@ interface GlobalContextValue {
 const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
-  theme: DEFAULT_THEME_ID,
+  theme: DEFAULT_THEME_PREFERENCE,
   autoPronounce: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
@@ -195,7 +195,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const normalized = parsed
         ? {
             ...parsed,
-            theme: resolveThemeId(parsed.theme),
+            theme: normalizeThemePreference(parsed.theme),
             learningLanguage: DEFAULT_SETTINGS.learningLanguage,
             activeWordbookWords: cachedWordbookSnapshot?.words || [],
             activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
@@ -316,7 +316,8 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           continue;
         }
         const settingKey = key as keyof GlobalSettings;
-        const normalizedValue = key === "theme" ? resolveThemeId(value) : value;
+        const normalizedValue =
+          key === "theme" ? normalizeThemePreference(value) : value;
         if (next[settingKey] !== normalizedValue) {
           (next as Record<string, unknown>)[key] = normalizedValue;
           changed = true;
@@ -438,7 +439,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       key === "learningLanguage"
         ? "en"
         : key === "theme"
-          ? resolveThemeId(value)
+          ? normalizeThemePreference(value)
           : value
     ) as GlobalSettings[K];
     setSettings((prev) => ({

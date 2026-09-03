@@ -21,7 +21,7 @@ import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
-import { View, ActivityIndicator, AppState, Appearance } from "react-native";
+import { View, ActivityIndicator, AppState } from "react-native";
 import {
   useAuthStore,
   useCurrentUser,
@@ -45,7 +45,7 @@ import {
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { motionTokens } from "../src/styles/tokens";
-import { MobileThemeScope, useMobileTheme } from "../src/theme";
+import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
@@ -285,10 +285,6 @@ function RootContent() {
 function MobileThemeStatusBar() {
   const { colorScheme } = useMobileTheme();
 
-  useEffect(() => {
-    Appearance.setColorScheme(colorScheme);
-  }, [colorScheme]);
-
   return <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />;
 }
 
@@ -296,10 +292,10 @@ function ThemedRootContent() {
   const theme = useSettingsStore((state) => state.theme);
 
   return (
-    <MobileThemeScope theme={theme} style={{ flex: 1 }}>
+    <MobileAppThemeScope preference={theme} style={{ flex: 1 }}>
       <MobileThemeStatusBar />
       <RootContent />
-    </MobileThemeScope>
+    </MobileAppThemeScope>
   );
 }
 

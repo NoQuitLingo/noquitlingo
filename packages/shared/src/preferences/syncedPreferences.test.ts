@@ -8,8 +8,8 @@ import {
 } from "./syncedPreferences";
 
 describe("synced preference primitives", () => {
-  it("uses the shared light theme default", () => {
-    expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("light");
+  it("uses the shared system theme preference default", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("system");
   });
 
   it("builds account and backend scoped keys", () => {
@@ -82,7 +82,10 @@ describe("synced preference primitives", () => {
     expect(() =>
       normalizeSyncedPreferencePatch({ collocationDisplayLevel: "expert" }),
     ).toThrow();
-    expect(() => normalizeSyncedPreferencePatch({ theme: "system" })).toThrow(
+    expect(normalizeSyncedPreferencePatch({ theme: "system" })).toEqual({
+      theme: "system",
+    });
+    expect(() => normalizeSyncedPreferencePatch({ theme: "auto" })).toThrow(
       "Invalid theme",
     );
   });
